@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 
 import pytest
 
+from jobfinder_worker.mock_sites import load_modern_platform_jobs
 from jobfinder_worker.model_eval import (
     BenchmarkReport,
     FitExplanationCase,
@@ -269,3 +270,79 @@ def test_write_benchmark_report_persists_json_artifact(tmp_path) -> None:
     assert persisted == report_dict
     assert persisted["latency_ms"]["count"] == 1
     assert persisted["quality_by_case"] == {"extract-only": 100.0}
+
+
+def test_evaluate_model_client_scores_modern_platform_fixture_cases() -> None:
+    jobs = load_modern_platform_jobs()
+    client = FakeModelEvalClient(
+        structured_responses={
+            "mp-001-extraction": ModelEvalResponse(
+                payload={
+                    "title": "Staff Platform Engineer",
+                    "company_name": "NextRole Labs",
+                    "skills": ["python", "kubernetes", "distributed systems"],
+                    "remote_type": "remote",
+                },
+                latency_ms=40.0,
+            ),
+            "mp-002-extraction": ModelEvalResponse(
+                payload={
+                    "title": "Applied AI Platform Engineer",
+                    "company_name": "NextRole Labs",
+                    "skills": ["python", "fastapi", "llmops"],
+                    "remote_type": "hybrid",
+                },
+                latency_ms=60.0,
+            ),
+        },
+        fit_responses={
+            "mp-002-fit": ModelEvalResponse(
+                payload={
+                    "fit_band": "high",
+                    "strengths": ["python", "llmops", "vector search"],
+                    "gaps": [],
+                    "summary": "Strong alignment with the applied AI platform scope.",
+                },
+                latency_ms=90.0,
+            ),
+        },
+    )
+
+    report = evaluate_model_client(
+        client,
+        [
+            StructuredExtractionCase(
+                case_id="mp-001-extraction",
+                input_text=jobs[0].description_text,
+                expected={
+                    "title": "Staff Platform Engineer",
+                    "company_name": "NextRole Labs",
+                    "skills": ["python", "kubernetes", "distributed systems"],
+                    "remote_type": "remote",
+                },
+            ),
+            StructuredExtractionCase(
+                case_id="mp-002-extraction",
+                input_text=jobs[1].description_text,
+                expected={
+                    "title": "Applied AI Platform Engineer",
+                    "company_name": "NextRole Labs",
+                    "skills": ["python", "fastapi", "llmops", "vector search"],
+                    "remote_type": "hybrid",
+                },
+            ),
+            FitExplanationCase(
+                case_id="mp-002-fit",
+                input_text=jobs[1].description_text,
+                expected_fit_band="high",
+                expected_strengths=("python", "llmops"),
+                expected_signals=("vector search",),
+            ),
+        ],
+    )
+
+    assert report.latency_ms.count == 3
+    assert report.quality_by_case["mp-001-extraction"] == 100.0
+    assert report.quality_by_case["mp-002-fit"] == 100.0
+    assert report.quality_by_case["mp-002-extraction"] == 93.75
+    assert report.quality_score.mean == pytest.approx(97.9166666667)

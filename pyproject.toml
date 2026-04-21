@@ -37,6 +37,9 @@ include = ["jobfinder_api*", "jobfinder_core*", "jobfinder_worker*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+markers = [
+  "ollama: requires a local Ollama runtime with the configured models",
+]
 
 [tool.ruff]
 line-length = 100

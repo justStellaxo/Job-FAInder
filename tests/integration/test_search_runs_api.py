@@ -109,16 +109,56 @@ async def test_get_search_run_results(client, db_session) -> None:
             llm_raw_response={"response": '{"company_name":"Example GmbH"}'},
         )
     )
+    db_session.add(
+        SearchRunResultORM(
+            search_run_id=created["id"],
+            source_name="modern-platform",
+            external_job_id="mp-002",
+            canonical_url="https://example.com/jobs/mp-002",
+            company_name="NextRole Labs",
+            title="Applied AI Platform Engineer",
+            location_raw="Munich, Germany",
+            location_normalized="munich, germany",
+            remote_type="hybrid",
+            description_text="Build retrieval and evaluation systems.",
+            required_skills=["python", "fastapi", "llmops", "vector search"],
+            rules_score=87.5,
+            final_score=87.5,
+            fit_band="high",
+            matching_skills=["python", "fastapi"],
+            missing_skills=[],
+            reasons=["Title matches target role.", "Remote mode 'hybrid' fits preferences."],
+            llm_model="batiai/qwen3.6-35b:iq4",
+            llm_task_type="job_extraction",
+            llm_route_name="structured",
+            llm_prompt_version="job_extraction_v1",
+            llm_latency_ms=160.0,
+            llm_validation_status="validated",
+            llm_raw_response={
+                "response": (
+                    '{"company_name":"NextRole Labs","title":"Applied AI Platform Engineer"}'
+                )
+            },
+        )
+    )
     db_session.commit()
 
     response = await client.get(f"/api/v1/search-runs/{created['id']}/results")
 
     assert response.status_code == 200
     results = response.json()
-    assert len(results) == 1
+    assert len(results) == 2
+    assert [row["external_job_id"] for row in results] == ["mp-002", "gh-123"]
     assert results[0]["search_run_id"] == created["id"]
-    assert results[0]["external_job_id"] == "gh-123"
-    assert results[0]["title"] == "Senior Backend Engineer"
+    assert results[0]["title"] == "Applied AI Platform Engineer"
+    assert results[0]["llm_task_type"] == "job_extraction"
+    assert results[0]["llm_route_name"] == "structured"
+    assert results[0]["llm_latency_ms"] == 160.0
+    assert results[0]["llm_raw_response"] == {
+        "response": '{"company_name":"NextRole Labs","title":"Applied AI Platform Engineer"}'
+    }
+    assert results[1]["external_job_id"] == "gh-123"
+    assert results[1]["title"] == "Senior Backend Engineer"
     assert results[0]["llm_model"] == "batiai/qwen3.6-35b:iq4"
     assert results[0]["llm_prompt_version"] == "job_extraction_v1"
     assert results[0]["llm_validation_status"] == "validated"

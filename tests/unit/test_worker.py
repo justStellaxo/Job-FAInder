@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import pytest
 
@@ -78,6 +78,41 @@ class FailingOllamaGateway:
         )
 
 
+@dataclass
+class MappingOllamaGateway:
+    payloads: dict[str, JobExtractionPayload]
+    latencies_ms: dict[str, float] = field(default_factory=dict)
+    calls: list[str] = field(default_factory=list)
+
+    def extract_job(self, job) -> JobExtractionResult:
+        self.calls.append(job.external_job_id)
+        payload = self.payloads[job.external_job_id]
+        latency_ms = self.latencies_ms.get(job.external_job_id, 100.0)
+        return JobExtractionResult(
+            payload=payload,
+            prompt_version="job_extraction_v1",
+            validation_status="validated",
+            gateway_result=OllamaGatewayResult(
+                task_type="job_extraction",
+                prompt=f"extract {job.external_job_id}",
+                content=payload.model_dump_json(),
+                routing=RoutingDecision(
+                    task_type="job_extraction",
+                    model_name="batiai/qwen3.6-35b:iq4",
+                    route_name="structured",
+                    reason="task type maps to the structured extraction model",
+                ),
+                timing=OllamaTiming(
+                    started_at_s=1.0,
+                    finished_at_s=1.0 + (latency_ms / 1000.0),
+                    latency_ms=latency_ms,
+                ),
+                request_metadata={"job_id": job.external_job_id},
+                response_metadata={"raw_response": {"response": payload.model_dump_json()}},
+            ),
+        )
+
+
 def test_worker_pipeline_preview_reports_expected_counts() -> None:
     result = run_pipeline_preview()
 
@@ -90,12 +125,15 @@ def test_worker_pipeline_preview_reports_expected_counts() -> None:
 def test_fetch_jobs_for_source_uses_registered_fetchers() -> None:
     greenhouse_jobs = fetch_jobs_for_source("greenhouse")
     lever_jobs = fetch_jobs_for_source("lever")
+    modern_jobs = fetch_jobs_for_source("modern-platform")
     company_jobs = fetch_jobs_for_source("company-careers")
 
     assert len(greenhouse_jobs) == 1
     assert greenhouse_jobs[0].source_name == "greenhouse"
     assert len(lever_jobs) == 1
     assert lever_jobs[0].source_name == "lever"
+    assert len(modern_jobs) == 2
+    assert modern_jobs[0].source_name == "modern-platform"
     assert company_jobs == []
 
 
@@ -253,6 +291,102 @@ def test_run_search_run_persists_llm_failure_metadata_and_falls_back(db_session)
     assert results[0].llm_prompt_version == "job_extraction_v1"
     assert results[0].llm_validation_status == "invalid_payload"
     assert results[0].llm_raw_response == {"response": "not-json"}
+
+
+def test_run_search_run_processes_modern_fixture_pipeline_with_llm_metadata(db_session) -> None:
+    profile = create_search_profile(
+        db_session,
+        SearchProfileCreate(
+            name="Worker Run Modern Fixture",
+            target_titles=[
+                "Applied AI Platform Engineer",
+                "Staff Platform Engineer",
+                "Python Backend Developer",
+            ],
+            required_skills=["python", "fastapi", "llmops"],
+            nice_to_have_skills=["vector search", "kubernetes"],
+            remote_preferences=["remote", "hybrid"],
+        ),
+    )
+    search_run = create_search_run(
+        db_session,
+        SearchRunCreate(
+            search_profile_id=profile.id,
+            source_names=["greenhouse", "lever", "modern-platform"],
+        ),
+    )
+    gateway = MappingOllamaGateway(
+        payloads={
+            "gh-001": JobExtractionPayload(
+                company_name="Signal Stack",
+                title="Python Backend Developer",
+                location_raw="Berlin, Germany",
+                remote_type="hybrid",
+                required_skills=["python", "fastapi", "postgresql", "docker"],
+                summary="Backend platform role.",
+            ),
+            "mp-001": JobExtractionPayload(
+                company_name="NextRole Labs",
+                title="Staff Platform Engineer",
+                location_raw="Germany (Remote)",
+                remote_type="remote",
+                required_skills=["python", "kubernetes", "distributed systems", "observability"],
+                summary="Platform reliability and Kubernetes ownership.",
+            ),
+            "mp-002": JobExtractionPayload(
+                company_name="NextRole Labs",
+                title="Applied AI Platform Engineer",
+                location_raw="Munich, Germany",
+                remote_type="hybrid",
+                required_skills=["python", "fastapi", "llmops", "vector search", "evaluation"],
+                summary="Applied AI platform and evaluation tooling.",
+            ),
+        },
+        latencies_ms={"gh-001": 110.0, "mp-001": 140.0, "mp-002": 160.0},
+    )
+
+    result = run_search_run(search_run.id, session=db_session, llm_gateway=gateway)
+
+    assert result["status"] == "completed"
+    assert result["input_jobs"] == 4
+    assert result["unique_jobs"] == 3
+    assert result["duplicate_groups"] == 1
+    assert result["persisted_results"] == 3
+    assert result["llm_enabled"] is True
+    assert result["llm_enriched_jobs"] == 2
+    assert result["llm_failed_jobs"] == 0
+    assert gateway.calls == ["gh-001", "mp-001", "mp-002"]
+
+    results = list_search_run_results(db_session, search_run.id)
+    assert [row.external_job_id for row in results] == ["mp-002", "gh-001", "mp-001"]
+    assert [row.fit_band for row in results] == ["high", "medium", "medium"]
+    assert results[0].final_score == pytest.approx(87.5)
+    assert results[1].final_score == pytest.approx(73.33)
+    assert results[2].final_score == pytest.approx(64.17)
+    assert results[0].matching_skills == ["fastapi", "llmops", "python"]
+    assert results[0].missing_skills == []
+    assert results[0].llm_model == "batiai/qwen3.6-35b:iq4"
+    assert results[0].llm_task_type == "job_extraction"
+    assert results[0].llm_route_name == "structured"
+    assert results[0].llm_prompt_version == "job_extraction_v1"
+    assert results[0].llm_latency_ms == pytest.approx(160.0)
+    assert results[0].llm_validation_status == "validated"
+    assert results[0].llm_raw_response == {
+        "response": (
+            '{"company_name":"NextRole Labs","title":"Applied AI Platform Engineer",'
+            '"location_raw":"Munich, Germany","remote_type":"hybrid",'
+            '"required_skills":["python","fastapi","llmops","vector search","evaluation"],'
+            '"summary":"Applied AI platform and evaluation tooling."}'
+        )
+    }
+    assert results[2].remote_type == "remote"
+    assert results[2].location_raw == "Germany (Remote)"
+    assert results[2].required_skills == [
+        "python",
+        "kubernetes",
+        "distributed systems",
+        "observability",
+    ]
 
 
 def test_run_search_run_rejects_completed_runs(db_session) -> None:

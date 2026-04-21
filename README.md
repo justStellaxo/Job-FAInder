@@ -79,4 +79,10 @@ python -m jobfinder_worker.bootstrap_ollama
 python -m jobfinder_worker.main --run-id <search-run-id>
 ```
 
+An optional acceptance check against a real local `Ollama` runtime is available for the modern mock-platform corpus:
+
+```bash
+JOBFINDER_RUN_OLLAMA_ACCEPTANCE=true .venv/bin/pytest -q -m ollama
+```
+
 `GET /api/v1/search-runs/{id}/results` returns persisted results ordered by `final_score` descending.
