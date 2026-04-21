@@ -25,4 +25,7 @@ src/jobfinder_core/scoring.py
 src/jobfinder_worker/__init__.py
 src/jobfinder_worker/fetchers.py
 src/jobfinder_worker/main.py
+src/jobfinder_worker/mock_sites.py
+src/jobfinder_worker/model_eval.py
+src/jobfinder_worker/ollama_agent.py
 src/jobfinder_worker/search_runs.py

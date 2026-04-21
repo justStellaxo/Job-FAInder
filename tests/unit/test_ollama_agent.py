@@ -1,0 +1,144 @@
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+import pytest
+
+from jobfinder_worker.ollama_agent import OllamaGateway, RoutingDecision
+
+
+@dataclass
+class FakeJsonHttpClient:
+    response: dict[str, object]
+    calls: list[tuple[str, dict[str, object], float | None]] = field(default_factory=list)
+
+    def post_json(
+        self,
+        url: str,
+        payload: dict[str, object],
+        timeout_s: float | None = None,
+    ) -> dict[str, object]:
+        self.calls.append((url, payload, timeout_s))
+        return self.response
+
+
+def test_route_selects_models_deterministically() -> None:
+    gateway = OllamaGateway(
+        base_url="http://ollama.local",
+        structured_model="phi3:mini",
+        reasoning_model="llama3.1:8b",
+    )
+
+    assert gateway.route("extraction") == RoutingDecision(
+        task_type="extraction",
+        model_name="phi3:mini",
+        route_name="structured",
+        reason="task type maps to the structured extraction model",
+    )
+    assert gateway.route("fit_explanation") == RoutingDecision(
+        task_type="fit_explanation",
+        model_name="llama3.1:8b",
+        route_name="reasoning",
+        reason="task type maps to the reasoning model",
+    )
+    assert gateway.route("company_summary") == RoutingDecision(
+        task_type="company_summary",
+        model_name="llama3.1:8b",
+        route_name="reasoning",
+        reason="task type maps to the reasoning model",
+    )
+    assert gateway.route("relationship_inference") == RoutingDecision(
+        task_type="relationship_inference",
+        model_name="llama3.1:8b",
+        route_name="reasoning",
+        reason="task type maps to the reasoning model",
+    )
+
+
+def test_generate_records_timing_and_metadata() -> None:
+    client = FakeJsonHttpClient(
+        response={
+            "model": "phi3:mini",
+            "created_at": "2026-04-21T10:00:00Z",
+            "response": '{"company_name":"Acme"}',
+            "done": True,
+            "total_duration": 123456789,
+        }
+    )
+    clock_values = iter([100.0, 100.25])
+
+    gateway = OllamaGateway(
+        base_url="http://ollama.local/",
+        structured_model="phi3:mini",
+        reasoning_model="llama3.1:8b",
+        client=client,
+        timeout_s=12.5,
+        clock=lambda: next(clock_values),
+    )
+
+    result = gateway.generate(
+        "extraction",
+        "Extract the company name.",
+        system_prompt="Return only JSON.",
+        options={"temperature": 0.0, "num_ctx": 1024},
+    )
+
+    assert result.task_type == "extraction"
+    assert result.content == '{"company_name":"Acme"}'
+    assert result.routing.model_name == "phi3:mini"
+    assert result.routing.route_name == "structured"
+    assert result.timing.started_at_s == 100.0
+    assert result.timing.finished_at_s == 100.25
+    assert result.timing.latency_ms == pytest.approx(250.0)
+    assert result.request_metadata == {
+        "base_url": "http://ollama.local",
+        "endpoint": "/api/generate",
+        "model": "phi3:mini",
+        "task_type": "extraction",
+        "route_name": "structured",
+        "prompt_length": 25,
+        "has_system_prompt": True,
+        "option_keys": ["num_ctx", "temperature"],
+    }
+    assert result.response_metadata["model"] == "phi3:mini"
+    assert result.response_metadata["created_at"] == "2026-04-21T10:00:00Z"
+    assert result.response_metadata["total_duration"] == 123456789
+    assert result.response_metadata["raw_response"] == client.response
+
+    assert client.calls == [
+        (
+            "http://ollama.local/api/generate",
+            {
+                "model": "phi3:mini",
+                "prompt": "Extract the company name.",
+                "stream": False,
+                "system": "Return only JSON.",
+                "options": {"temperature": 0.0, "num_ctx": 1024},
+            },
+            12.5,
+        )
+    ]
+
+
+def test_generate_uses_chat_like_message_content_when_present() -> None:
+    client = FakeJsonHttpClient(
+        response={
+            "model": "llama3.1:8b",
+            "message": {"role": "assistant", "content": "Reasoned answer."},
+            "done": True,
+        }
+    )
+    clock_values = iter([1.0, 1.1])
+
+    gateway = OllamaGateway(
+        base_url="http://ollama.local",
+        structured_model="phi3:mini",
+        reasoning_model="llama3.1:8b",
+        client=client,
+        clock=lambda: next(clock_values),
+    )
+
+    result = gateway.generate("company_summary", "Summarize the company.")
+
+    assert result.content == "Reasoned answer."
+    assert result.routing.route_name == "reasoning"

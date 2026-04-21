@@ -19,6 +19,7 @@ Implemented:
 - duplicate detection
 - worker pipeline preview
 - persisted search-run read API, including `GET /api/v1/search-runs/{id}/results`
+- deterministic mock-site fixtures and an Ollama dual-model gateway for evaluation work
 - Docker Compose baseline for `api`, `worker`, `postgres`, `redis`, `n8n`, and `ollama`
 
 Planned next:
@@ -46,6 +47,7 @@ See:
 
 - [docs/search-first-scope.md](/home/stella/PycharmProjects/JobFINDER/docs/search-first-scope.md)
 - [docs/detailed-roadmap.md](/home/stella/PycharmProjects/JobFINDER/docs/detailed-roadmap.md)
+- [docs/model-eval-testing-plan.md](/home/stella/PycharmProjects/JobFINDER/docs/model-eval-testing-plan.md)
 
 ## Run Locally
 

@@ -1,0 +1,229 @@
+from __future__ import annotations
+
+import json
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from time import perf_counter
+from typing import Any, Protocol, runtime_checkable
+from urllib import error, request
+
+from jobfinder_api.config import settings
+
+_STRUCTURED_TASK_HINTS = ("extract", "extraction")
+_REASONING_TASK_HINTS = (
+    "fit_explanation",
+    "company_summary",
+    "relationship_inference",
+    "summary",
+    "explain",
+    "inference",
+    "infer",
+    "relationship",
+)
+
+
+@runtime_checkable
+class JsonHttpClient(Protocol):
+    def post_json(
+        self,
+        url: str,
+        payload: Mapping[str, Any],
+        timeout_s: float | None = None,
+    ) -> Mapping[str, Any]:
+        ...
+
+
+@dataclass(frozen=True)
+class RoutingDecision:
+    task_type: str
+    model_name: str
+    route_name: str
+    reason: str
+
+
+@dataclass(frozen=True)
+class OllamaTiming:
+    started_at_s: float
+    finished_at_s: float
+    latency_ms: float
+
+
+@dataclass(frozen=True)
+class OllamaGatewayResult:
+    task_type: str
+    prompt: str
+    content: str
+    routing: RoutingDecision
+    timing: OllamaTiming
+    request_metadata: dict[str, Any]
+    response_metadata: dict[str, Any]
+
+
+class UrllibJsonHttpClient:
+    def post_json(
+        self,
+        url: str,
+        payload: Mapping[str, Any],
+        timeout_s: float | None = None,
+    ) -> Mapping[str, Any]:
+        data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        req = request.Request(
+            url,
+            data=data,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+
+        try:
+            with request.urlopen(req, timeout=timeout_s) as response:
+                body = response.read().decode("utf-8")
+        except error.HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="replace")
+            msg = f"Ollama request failed with status {exc.code}: {detail}"
+            raise RuntimeError(msg) from exc
+
+        if not body:
+            return {}
+
+        parsed = json.loads(body)
+        if not isinstance(parsed, dict):
+            msg = "Ollama response must be a JSON object."
+            raise ValueError(msg)
+        return parsed
+
+
+class OllamaGateway:
+    def __init__(
+        self,
+        base_url: str,
+        structured_model: str,
+        reasoning_model: str,
+        *,
+        client: JsonHttpClient | None = None,
+        timeout_s: float | None = 60.0,
+        clock: Callable[[], float] = perf_counter,
+    ) -> None:
+        self._base_url = base_url.rstrip("/")
+        self._structured_model = structured_model
+        self._reasoning_model = reasoning_model
+        self._client = client or UrllibJsonHttpClient()
+        self._timeout_s = timeout_s
+        self._clock = clock
+
+    def route(self, task_type: str) -> RoutingDecision:
+        normalized_task = self._normalize_task_type(task_type)
+        if self._is_structured_task(normalized_task):
+            return RoutingDecision(
+                task_type=normalized_task,
+                model_name=self._structured_model,
+                route_name="structured",
+                reason="task type maps to the structured extraction model",
+            )
+
+        return RoutingDecision(
+            task_type=normalized_task,
+            model_name=self._reasoning_model,
+            route_name="reasoning",
+            reason="task type maps to the reasoning model",
+        )
+
+    def generate(
+        self,
+        task_type: str,
+        prompt: str,
+        *,
+        system_prompt: str | None = None,
+        options: Mapping[str, Any] | None = None,
+        output_format: str | Mapping[str, Any] | None = None,
+    ) -> OllamaGatewayResult:
+        routing = self.route(task_type)
+        request_started_at = self._clock()
+
+        payload: dict[str, Any] = {
+            "model": routing.model_name,
+            "prompt": prompt,
+            "stream": False,
+        }
+        if system_prompt is not None:
+            payload["system"] = system_prompt
+        if options is not None:
+            payload["options"] = dict(options)
+        if output_format is not None:
+            payload["format"] = output_format
+
+        response = self._client.post_json(
+            f"{self._base_url}/api/generate",
+            payload,
+            timeout_s=self._timeout_s,
+        )
+        request_finished_at = self._clock()
+
+        content = self._extract_content(response)
+        timing = OllamaTiming(
+            started_at_s=request_started_at,
+            finished_at_s=request_finished_at,
+            latency_ms=round((request_finished_at - request_started_at) * 1000.0, 3),
+        )
+        request_metadata = {
+            "base_url": self._base_url,
+            "endpoint": "/api/generate",
+            "model": routing.model_name,
+            "task_type": routing.task_type,
+            "route_name": routing.route_name,
+            "prompt_length": len(prompt),
+            "has_system_prompt": system_prompt is not None,
+            "option_keys": sorted(options.keys()) if options is not None else [],
+        }
+        response_metadata = {
+            key: value for key, value in response.items() if key not in {"response", "message"}
+        }
+        response_metadata["raw_response"] = response
+
+        return OllamaGatewayResult(
+            task_type=routing.task_type,
+            prompt=prompt,
+            content=content,
+            routing=routing,
+            timing=timing,
+            request_metadata=request_metadata,
+            response_metadata=response_metadata,
+        )
+
+    @staticmethod
+    def _normalize_task_type(task_type: str) -> str:
+        return task_type.strip().lower()
+
+    @staticmethod
+    def _is_structured_task(task_type: str) -> bool:
+        return any(hint in task_type for hint in _STRUCTURED_TASK_HINTS) and not any(
+            hint in task_type for hint in _REASONING_TASK_HINTS
+        )
+
+    @staticmethod
+    def _extract_content(response: Mapping[str, Any]) -> str:
+        response_text = response.get("response")
+        if isinstance(response_text, str):
+            return response_text
+
+        message = response.get("message")
+        if isinstance(message, Mapping):
+            content = message.get("content")
+            if isinstance(content, str):
+                return content
+
+        return ""
+
+
+def build_default_ollama_gateway(
+    *,
+    client: JsonHttpClient | None = None,
+    clock: Callable[[], float] = perf_counter,
+) -> OllamaGateway:
+    return OllamaGateway(
+        base_url=settings.ollama_host,
+        structured_model=settings.ollama_structured_model,
+        reasoning_model=settings.ollama_reasoning_model,
+        client=client,
+        timeout_s=settings.ollama_timeout_seconds,
+        clock=clock,
+    )

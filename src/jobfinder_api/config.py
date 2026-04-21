@@ -7,6 +7,9 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://jobfinder:jobfinder@localhost:5432/jobfinder"
     redis_url: str = "redis://localhost:6379/0"
     ollama_host: str = "http://localhost:11434"
+    ollama_structured_model: str = "batiai/qwen3.6-35b:iq4"
+    ollama_reasoning_model: str = "qwen3.5:27b"
+    ollama_timeout_seconds: float = 60.0
 
     model_config = SettingsConfigDict(env_prefix="JOBFINDER_", extra="ignore")
 

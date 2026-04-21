@@ -3,25 +3,25 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from jobfinder_core.models import JobPosting
-from jobfinder_core.sample_data import (
-    build_company_careers_sample_jobs,
-    build_greenhouse_sample_jobs,
-    build_lever_sample_jobs,
+from jobfinder_worker.mock_sites import (
+    load_company_careers_jobs,
+    load_greenhouse_jobs,
+    load_lever_jobs,
 )
 
 Fetcher = Callable[[], list[JobPosting]]
 
 
 def fetch_greenhouse_jobs() -> list[JobPosting]:
-    return build_greenhouse_sample_jobs()
+    return load_greenhouse_jobs()
 
 
 def fetch_lever_jobs() -> list[JobPosting]:
-    return build_lever_sample_jobs()
+    return load_lever_jobs()
 
 
 def fetch_company_careers_jobs() -> list[JobPosting]:
-    return build_company_careers_sample_jobs()
+    return load_company_careers_jobs()
 
 
 FETCHERS: dict[str, Fetcher] = {
