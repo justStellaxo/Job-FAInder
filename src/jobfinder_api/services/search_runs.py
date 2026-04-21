@@ -5,7 +5,7 @@ from collections.abc import Sequence
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from jobfinder_api.models import SearchRunORM, SearchRunSourceORM
+from jobfinder_api.models import SearchRunORM, SearchRunSourceORM, utc_now
 from jobfinder_api.schemas.search_runs import SearchRunCreate
 
 
@@ -48,3 +48,72 @@ def create_search_run(session: Session, payload: SearchRunCreate) -> SearchRunOR
         msg = "Created search run could not be reloaded."
         raise RuntimeError(msg)
     return created
+
+
+def mark_search_run_running(session: Session, search_run: SearchRunORM) -> SearchRunORM:
+    search_run.status = "running"
+    search_run.started_at = utc_now()
+    search_run.completed_at = None
+    search_run.error_message = None
+    for source in search_run.sources:
+        source.status = "running"
+        source.error_message = None
+        source.fetched_count = 0
+
+    session.add(search_run)
+    session.commit()
+
+    updated = get_search_run(session, search_run.id)
+    if updated is None:
+        msg = "Running search run could not be reloaded."
+        raise RuntimeError(msg)
+    return updated
+
+
+def mark_search_run_completed(
+    session: Session,
+    search_run: SearchRunORM,
+    *,
+    fetched_counts: dict[str, int],
+) -> SearchRunORM:
+    search_run.status = "completed"
+    search_run.completed_at = utc_now()
+    search_run.error_message = None
+    for source in search_run.sources:
+        source.status = "completed"
+        source.error_message = None
+        source.fetched_count = fetched_counts.get(source.source_name, 0)
+
+    session.add(search_run)
+    session.commit()
+
+    updated = get_search_run(session, search_run.id)
+    if updated is None:
+        msg = "Completed search run could not be reloaded."
+        raise RuntimeError(msg)
+    return updated
+
+
+def mark_search_run_failed(
+    session: Session,
+    search_run: SearchRunORM,
+    *,
+    error_message: str,
+) -> SearchRunORM:
+    search_run.status = "failed"
+    search_run.completed_at = utc_now()
+    search_run.error_message = error_message
+    for source in search_run.sources:
+        if source.status == "completed":
+            continue
+        source.status = "failed"
+        source.error_message = error_message
+
+    session.add(search_run)
+    session.commit()
+
+    updated = get_search_run(session, search_run.id)
+    if updated is None:
+        msg = "Failed search run could not be reloaded."
+        raise RuntimeError(msg)
+    return updated

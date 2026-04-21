@@ -9,6 +9,9 @@ from jobfinder_api.services.search_runs import (
     create_search_run,
     get_search_run,
     list_search_runs,
+    mark_search_run_completed,
+    mark_search_run_failed,
+    mark_search_run_running,
 )
 
 __all__ = [
@@ -20,4 +23,7 @@ __all__ = [
     "create_search_run",
     "get_search_run",
     "list_search_runs",
+    "mark_search_run_completed",
+    "mark_search_run_failed",
+    "mark_search_run_running",
 ]
