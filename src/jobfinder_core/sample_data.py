@@ -15,7 +15,7 @@ def build_sample_profile() -> CandidateProfile:
     )
 
 
-def build_sample_jobs() -> list[JobPosting]:
+def build_greenhouse_sample_jobs() -> list[JobPosting]:
     return [
         JobPosting(
             source_name="greenhouse",
@@ -28,7 +28,12 @@ def build_sample_jobs() -> list[JobPosting]:
             remote_type="hybrid",
             description_text="Build backend services with Python, FastAPI and PostgreSQL.",
             required_skills=["python", "fastapi", "postgresql", "docker"],
-        ),
+        )
+    ]
+
+
+def build_lever_sample_jobs() -> list[JobPosting]:
+    return [
         JobPosting(
             source_name="lever",
             external_job_id="lv-001",
@@ -43,5 +48,17 @@ def build_sample_jobs() -> list[JobPosting]:
                 "for our platform."
             ),
             required_skills=["python", "fastapi", "postgresql", "docker"],
-        ),
+        )
+    ]
+
+
+def build_company_careers_sample_jobs() -> list[JobPosting]:
+    return []
+
+
+def build_sample_jobs() -> list[JobPosting]:
+    return [
+        *build_greenhouse_sample_jobs(),
+        *build_lever_sample_jobs(),
+        *build_company_careers_sample_jobs(),
     ]

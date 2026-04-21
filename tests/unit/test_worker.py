@@ -4,6 +4,7 @@ from jobfinder_api.schemas.search_profiles import SearchProfileCreate
 from jobfinder_api.schemas.search_runs import SearchRunCreate
 from jobfinder_api.services.search_profiles import create_search_profile
 from jobfinder_api.services.search_runs import create_search_run, get_search_run
+from jobfinder_worker.fetchers import fetch_jobs_for_source
 from jobfinder_worker.main import run_pipeline_preview, run_search_run
 
 
@@ -14,6 +15,18 @@ def test_worker_pipeline_preview_reports_expected_counts() -> None:
     assert result["unique_jobs"] == 1
     assert result["duplicate_groups"] == 1
     assert result["scored_jobs"][0]["score"] >= 75.0
+
+
+def test_fetch_jobs_for_source_uses_registered_fetchers() -> None:
+    greenhouse_jobs = fetch_jobs_for_source("greenhouse")
+    lever_jobs = fetch_jobs_for_source("lever")
+    company_jobs = fetch_jobs_for_source("company-careers")
+
+    assert len(greenhouse_jobs) == 1
+    assert greenhouse_jobs[0].source_name == "greenhouse"
+    assert len(lever_jobs) == 1
+    assert lever_jobs[0].source_name == "lever"
+    assert company_jobs == []
 
 
 def test_run_search_run_updates_persisted_statuses(db_session) -> None:
@@ -72,3 +85,31 @@ def test_run_search_run_rejects_completed_runs(db_session) -> None:
 
     with pytest.raises(ValueError, match="not executable"):
         run_search_run(search_run.id, session=db_session)
+
+
+def test_run_search_run_marks_unknown_sources_as_failed(db_session) -> None:
+    profile = create_search_profile(
+        db_session,
+        SearchProfileCreate(
+            name="Worker Run Invalid Source",
+            target_titles=["Python Backend Developer"],
+            required_skills=["python"],
+        ),
+    )
+    search_run = create_search_run(
+        db_session,
+        SearchRunCreate(
+            search_profile_id=profile.id,
+            source_names=["unknown-source"],
+        ),
+    )
+
+    with pytest.raises(ValueError, match="Unsupported source"):
+        run_search_run(search_run.id, session=db_session)
+
+    updated_run = get_search_run(db_session, search_run.id)
+    assert updated_run is not None
+    assert updated_run.status == "failed"
+    assert updated_run.error_message == "Unsupported source 'unknown-source'."
+    assert updated_run.sources[0].status == "failed"
+    assert updated_run.sources[0].error_message == "Unsupported source 'unknown-source'."

@@ -9,7 +9,9 @@ from jobfinder_api.services.search_runs import (
     mark_search_run_running,
 )
 from jobfinder_core import deduplicate_postings, score_job
-from jobfinder_core.sample_data import build_sample_jobs, build_sample_profile
+from jobfinder_core.models import JobPosting
+from jobfinder_core.sample_data import build_sample_profile
+from jobfinder_worker.fetchers import fetch_jobs_for_source
 
 
 def process_search_run(session: Session, run_id: str) -> dict[str, object]:
@@ -24,7 +26,13 @@ def process_search_run(session: Session, run_id: str) -> dict[str, object]:
     search_run = mark_search_run_running(session, search_run)
 
     try:
-        jobs = build_sample_jobs()
+        jobs: list[JobPosting] = []
+        fetched_counts: dict[str, int] = {}
+        for source in search_run.sources:
+            source_jobs = fetch_jobs_for_source(source.source_name)
+            jobs.extend(source_jobs)
+            fetched_counts[source.source_name] = len(source_jobs)
+
         profile = build_sample_profile()
         dedupe_result = deduplicate_postings(jobs)
         scored_jobs = [
@@ -34,9 +42,6 @@ def process_search_run(session: Session, run_id: str) -> dict[str, object]:
             }
             for job in dedupe_result.unique_postings
         ]
-        fetched_counts: dict[str, int] = {}
-        for job in jobs:
-            fetched_counts[job.source_name] = fetched_counts.get(job.source_name, 0) + 1
 
         search_run = mark_search_run_completed(
             session,
