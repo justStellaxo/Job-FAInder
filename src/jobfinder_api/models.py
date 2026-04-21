@@ -1,0 +1,77 @@
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from uuid import uuid4
+
+from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from jobfinder_api.db import Base
+
+
+def utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
+class SearchProfileORM(Base):
+    __tablename__ = "search_profiles"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    name: Mapped[str] = mapped_column(String(120), unique=True, index=True)
+    target_titles: Mapped[list[str]] = mapped_column(JSON, default=list)
+    required_skills: Mapped[list[str]] = mapped_column(JSON, default=list)
+    nice_to_have_skills: Mapped[list[str]] = mapped_column(JSON, default=list)
+    preferred_locations: Mapped[list[str]] = mapped_column(JSON, default=list)
+    remote_preferences: Mapped[list[str]] = mapped_column(JSON, default=list)
+    preferred_languages: Mapped[list[str]] = mapped_column(JSON, default=list)
+    salary_min: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    salary_max: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    blacklisted_companies: Mapped[list[str]] = mapped_column(JSON, default=list)
+    whitelisted_companies: Mapped[list[str]] = mapped_column(JSON, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utc_now,
+        onupdate=utc_now,
+    )
+
+    search_runs: Mapped[list[SearchRunORM]] = relationship(
+        back_populates="search_profile",
+        cascade="all, delete-orphan",
+    )
+
+
+class SearchRunORM(Base):
+    __tablename__ = "search_runs"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    search_profile_id: Mapped[str] = mapped_column(
+        ForeignKey("search_profiles.id", ondelete="CASCADE"),
+        index=True,
+    )
+    status: Mapped[str] = mapped_column(String(32), default="pending")
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    search_profile: Mapped[SearchProfileORM] = relationship(back_populates="search_runs")
+    sources: Mapped[list[SearchRunSourceORM]] = relationship(
+        back_populates="search_run",
+        cascade="all, delete-orphan",
+    )
+
+
+class SearchRunSourceORM(Base):
+    __tablename__ = "search_run_sources"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    search_run_id: Mapped[str] = mapped_column(
+        ForeignKey("search_runs.id", ondelete="CASCADE"),
+        index=True,
+    )
+    source_name: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(32), default="pending")
+    fetched_count: Mapped[int] = mapped_column(Integer, default=0)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    search_run: Mapped[SearchRunORM] = relationship(back_populates="sources")

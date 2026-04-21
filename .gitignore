@@ -1,0 +1,14 @@
+.pytest_cache/
+.ruff_cache/
+.codex/
+.idea/
+.coverage
+.venv/
+__pycache__/
+*.pyc
+.env
+dist/
+build/
+.mypy_cache/
+htmlcov/
+node_modules/

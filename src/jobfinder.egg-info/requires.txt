@@ -1,0 +1,13 @@
+sqlalchemy<3.0,>=2.0
+fastapi<1.0,>=0.115
+pydantic<3.0,>=2.9
+pydantic-settings<3.0,>=2.5
+psycopg[binary]<4.0,>=3.2
+uvicorn<1.0,>=0.30
+
+[dev]
+alembic<2.0,>=1.13
+httpx<1.0,>=0.27
+pytest<9.0,>=8.3
+pyyaml<7.0,>=6.0
+ruff<1.0,>=0.6
