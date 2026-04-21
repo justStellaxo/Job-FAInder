@@ -11,6 +11,9 @@ class Settings(BaseSettings):
     ollama_reasoning_model: str = "qwen3.5:27b"
     ollama_timeout_seconds: float = 60.0
     ollama_runtime_enabled: bool = False
+    ollama_pull_enabled: bool = True
+    ollama_startup_timeout_seconds: float = 600.0
+    ollama_poll_interval_seconds: float = 2.0
 
     model_config = SettingsConfigDict(env_prefix="JOBFINDER_", extra="ignore")
 

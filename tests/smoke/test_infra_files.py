@@ -22,6 +22,16 @@ def test_api_dockerfile_runs_api_module() -> None:
 
 def test_worker_dockerfile_runs_worker_module() -> None:
     dockerfile = (ROOT / "apps" / "worker" / "Dockerfile").read_text()
+    entrypoint = (ROOT / "apps" / "worker" / "entrypoint.sh").read_text()
 
     assert "apps/worker/entrypoint.sh" in dockerfile
-    assert "jobfinder_worker.main" in (ROOT / "apps" / "worker" / "entrypoint.sh").read_text()
+    assert "jobfinder_worker.bootstrap_ollama" in entrypoint
+    assert "jobfinder_worker.main" in entrypoint
+
+
+def test_docker_compose_enables_worker_ollama_runtime() -> None:
+    compose = yaml.safe_load((ROOT / "docker-compose.yml").read_text())
+    worker_env = compose["services"]["worker"]["environment"]
+
+    assert worker_env["JOBFINDER_OLLAMA_RUNTIME_ENABLED"] == "true"
+    assert worker_env["JOBFINDER_OLLAMA_PULL_ENABLED"] == "true"
