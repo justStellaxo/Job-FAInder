@@ -3,7 +3,11 @@ import pytest
 from jobfinder_api.schemas.search_profiles import SearchProfileCreate
 from jobfinder_api.schemas.search_runs import SearchRunCreate
 from jobfinder_api.services.search_profiles import create_search_profile
-from jobfinder_api.services.search_runs import create_search_run, get_search_run
+from jobfinder_api.services.search_runs import (
+    create_search_run,
+    get_search_run,
+    list_search_run_results,
+)
 from jobfinder_worker.fetchers import fetch_jobs_for_source
 from jobfinder_worker.main import run_pipeline_preview, run_search_run
 
@@ -51,6 +55,11 @@ def test_run_search_run_updates_persisted_statuses(db_session) -> None:
     assert result["status"] == "completed"
     assert result["input_jobs"] == 2
     assert result["unique_jobs"] == 1
+    assert result["persisted_results"] == 1
+
+    results = list_search_run_results(db_session, search_run.id)
+    assert len(results) == 1
+    assert results[0].search_run_id == search_run.id
 
     updated_run = get_search_run(db_session, search_run.id)
     assert updated_run is not None
@@ -62,6 +71,37 @@ def test_run_search_run_updates_persisted_statuses(db_session) -> None:
         "lever": 1,
         "company-careers": 0,
     }
+
+
+def test_run_search_run_persists_scoring_from_search_profile(db_session) -> None:
+    profile = create_search_profile(
+        db_session,
+        SearchProfileCreate(
+            name="Worker Run Blacklist",
+            target_titles=["Python Backend Developer"],
+            required_skills=["python"],
+            blacklisted_companies=["Signal Stack"],
+        ),
+    )
+    search_run = create_search_run(
+        db_session,
+        SearchRunCreate(
+            search_profile_id=profile.id,
+            source_names=["greenhouse", "lever"],
+        ),
+    )
+
+    result = run_search_run(search_run.id, session=db_session)
+
+    assert result["status"] == "completed"
+    assert result["persisted_results"] == 1
+
+    results = list_search_run_results(db_session, search_run.id)
+    assert len(results) == 1
+    assert results[0].final_score == 0.0
+    assert results[0].rules_score == 0.0
+    assert results[0].reasons == ["Company is blacklisted."]
+    assert results[0].missing_skills == ["python"]
 
 
 def test_run_search_run_rejects_completed_runs(db_session) -> None:

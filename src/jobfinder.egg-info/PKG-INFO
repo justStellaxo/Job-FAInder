@@ -2,20 +2,21 @@ Metadata-Version: 2.4
 Name: jobfinder
 Version: 0.1.0
 Summary: Local-first AI-assisted job search operations platform
-Requires-Python: >=3.12
+Requires-Python: <3.15,>=3.12
 Description-Content-Type: text/markdown
-Requires-Dist: sqlalchemy<3.0,>=2.0
-Requires-Dist: fastapi<1.0,>=0.115
-Requires-Dist: pydantic<3.0,>=2.9
-Requires-Dist: pydantic-settings<3.0,>=2.5
-Requires-Dist: psycopg[binary]<4.0,>=3.2
-Requires-Dist: uvicorn<1.0,>=0.30
+Requires-Dist: sqlalchemy==2.0.49
+Requires-Dist: fastapi==0.136.0
+Requires-Dist: pydantic==2.13.3
+Requires-Dist: pydantic-settings==2.14.0
+Requires-Dist: psycopg[binary]==3.3.3
+Requires-Dist: uvicorn==0.44.0
+Requires-Dist: alembic==1.18.4
 Provides-Extra: dev
-Requires-Dist: alembic<2.0,>=1.13; extra == "dev"
-Requires-Dist: httpx<1.0,>=0.27; extra == "dev"
-Requires-Dist: pytest<9.0,>=8.3; extra == "dev"
-Requires-Dist: pyyaml<7.0,>=6.0; extra == "dev"
-Requires-Dist: ruff<1.0,>=0.6; extra == "dev"
+Requires-Dist: anyio==4.13.0; extra == "dev"
+Requires-Dist: httpx==0.28.1; extra == "dev"
+Requires-Dist: pytest==8.4.2; extra == "dev"
+Requires-Dist: pyyaml==6.0.3; extra == "dev"
+Requires-Dist: ruff==0.15.11; extra == "dev"
 
 # JobFINDER
 
@@ -37,6 +38,7 @@ Implemented:
 - deterministic job scoring
 - duplicate detection
 - worker pipeline preview
+- persisted search-run read API, including `GET /api/v1/search-runs/{id}/results`
 - Docker Compose baseline for `api`, `worker`, `postgres`, `redis`, `n8n`, and `ollama`
 
 Planned next:
@@ -68,10 +70,13 @@ See:
 ## Run Locally
 
 ```bash
+python3.12 -m venv .venv
 .venv/bin/pip install -e ".[dev]"
 .venv/bin/pytest
 .venv/bin/uvicorn jobfinder_api.main:app --reload
 ```
+
+The supported local baseline is Python `3.12`, matching the Docker images in this repo.
 
 ## Docker
 
@@ -79,4 +84,6 @@ See:
 docker compose up --build
 ```
 
-The Docker stack is intentionally small and aligned with the tested Python foundation. Untested application behavior has not been scaffolded as fake production code.
+The API container now applies Alembic migrations on startup before serving traffic. The Docker stack is intentionally small and aligned with the tested Python foundation.
+
+`GET /api/v1/search-runs/{id}/results` returns persisted results ordered by `final_score` descending.

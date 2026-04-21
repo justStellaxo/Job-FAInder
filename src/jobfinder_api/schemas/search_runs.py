@@ -32,6 +32,30 @@ class SearchRunSourceRead(BaseModel):
     error_message: str | None
 
 
+class SearchRunResultRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    search_run_id: str
+    source_name: str
+    external_job_id: str
+    canonical_url: str
+    company_name: str
+    title: str
+    location_raw: str
+    location_normalized: str | None
+    remote_type: str
+    description_text: str
+    required_skills: list[str]
+    rules_score: float
+    final_score: float
+    fit_band: str
+    matching_skills: list[str]
+    missing_skills: list[str]
+    reasons: list[str]
+    created_at: datetime
+
+
 class SearchRunRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

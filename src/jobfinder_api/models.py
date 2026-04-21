@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from uuid import uuid4
 
-from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, DateTime, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from jobfinder_api.db import Base
@@ -59,6 +59,10 @@ class SearchRunORM(Base):
         back_populates="search_run",
         cascade="all, delete-orphan",
     )
+    results: Mapped[list[SearchRunResultORM]] = relationship(
+        back_populates="search_run",
+        cascade="all, delete-orphan",
+    )
 
 
 class SearchRunSourceORM(Base):
@@ -75,3 +79,32 @@ class SearchRunSourceORM(Base):
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     search_run: Mapped[SearchRunORM] = relationship(back_populates="sources")
+
+
+class SearchRunResultORM(Base):
+    __tablename__ = "search_run_results"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    search_run_id: Mapped[str] = mapped_column(
+        ForeignKey("search_runs.id", ondelete="CASCADE"),
+        index=True,
+    )
+    source_name: Mapped[str] = mapped_column(String(64))
+    external_job_id: Mapped[str] = mapped_column(String(255))
+    canonical_url: Mapped[str] = mapped_column(Text)
+    company_name: Mapped[str] = mapped_column(String(255))
+    title: Mapped[str] = mapped_column(String(255))
+    location_raw: Mapped[str] = mapped_column(String(255))
+    location_normalized: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    remote_type: Mapped[str] = mapped_column(String(32))
+    description_text: Mapped[str] = mapped_column(Text)
+    required_skills: Mapped[list[str]] = mapped_column(JSON, default=list)
+    rules_score: Mapped[float] = mapped_column(Float)
+    final_score: Mapped[float] = mapped_column(Float)
+    fit_band: Mapped[str] = mapped_column(String(16))
+    matching_skills: Mapped[list[str]] = mapped_column(JSON, default=list)
+    missing_skills: Mapped[list[str]] = mapped_column(JSON, default=list)
+    reasons: Mapped[list[str]] = mapped_column(JSON, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+
+    search_run: Mapped[SearchRunORM] = relationship(back_populates="results")

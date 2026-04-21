@@ -2,10 +2,10 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, selectinload
 
-from jobfinder_api.models import SearchRunORM, SearchRunSourceORM, utc_now
+from jobfinder_api.models import SearchRunORM, SearchRunResultORM, SearchRunSourceORM, utc_now
 from jobfinder_api.schemas.search_runs import SearchRunCreate
 
 
@@ -16,7 +16,11 @@ def list_search_runs(
 ) -> Sequence[SearchRunORM]:
     statement = (
         select(SearchRunORM)
-        .options(selectinload(SearchRunORM.sources))
+        .options(
+            selectinload(SearchRunORM.search_profile),
+            selectinload(SearchRunORM.sources),
+            selectinload(SearchRunORM.results),
+        )
         .order_by(SearchRunORM.started_at.desc())
     )
     if search_profile_id is not None:
@@ -27,10 +31,27 @@ def list_search_runs(
 def get_search_run(session: Session, run_id: str) -> SearchRunORM | None:
     statement = (
         select(SearchRunORM)
-        .options(selectinload(SearchRunORM.sources))
+        .options(
+            selectinload(SearchRunORM.search_profile),
+            selectinload(SearchRunORM.sources),
+            selectinload(SearchRunORM.results),
+        )
         .where(SearchRunORM.id == run_id)
     )
     return session.scalar(statement)
+
+
+def list_search_run_results(session: Session, run_id: str) -> Sequence[SearchRunResultORM]:
+    statement = (
+        select(SearchRunResultORM)
+        .where(SearchRunResultORM.search_run_id == run_id)
+        .order_by(
+            SearchRunResultORM.final_score.desc(),
+            SearchRunResultORM.created_at.asc(),
+            SearchRunResultORM.id.asc(),
+        )
+    )
+    return session.scalars(statement).all()
 
 
 def create_search_run(session: Session, payload: SearchRunCreate) -> SearchRunORM:
@@ -48,6 +69,22 @@ def create_search_run(session: Session, payload: SearchRunCreate) -> SearchRunOR
         msg = "Created search run could not be reloaded."
         raise RuntimeError(msg)
     return created
+
+
+def replace_search_run_results(
+    session: Session,
+    search_run: SearchRunORM,
+    results: Sequence[SearchRunResultORM],
+) -> Sequence[SearchRunResultORM]:
+    session.execute(
+        delete(SearchRunResultORM).where(SearchRunResultORM.search_run_id == search_run.id),
+    )
+    for result in results:
+        result.search_run_id = search_run.id
+    session.add_all(results)
+    session.commit()
+
+    return list_search_run_results(session, search_run.id)
 
 
 def mark_search_run_running(session: Session, search_run: SearchRunORM) -> SearchRunORM:

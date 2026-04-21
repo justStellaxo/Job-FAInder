@@ -2,16 +2,60 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
+from jobfinder_api.models import SearchProfileORM, SearchRunORM, SearchRunResultORM
 from jobfinder_api.services.search_runs import (
     get_search_run,
     mark_search_run_completed,
     mark_search_run_failed,
     mark_search_run_running,
+    replace_search_run_results,
 )
-from jobfinder_core import deduplicate_postings, score_job
-from jobfinder_core.models import JobPosting
-from jobfinder_core.sample_data import build_sample_profile
+from jobfinder_core import (
+    CandidateProfile,
+    JobPosting,
+    JobScore,
+    deduplicate_postings,
+    score_job,
+)
 from jobfinder_worker.fetchers import fetch_jobs_for_source
+
+
+def _build_candidate_profile(search_profile: SearchProfileORM) -> CandidateProfile:
+    return CandidateProfile(
+        full_name=search_profile.name,
+        target_titles=search_profile.target_titles,
+        preferred_locations=search_profile.preferred_locations,
+        remote_preferences=list(search_profile.remote_preferences),
+        must_have_skills=search_profile.required_skills,
+        nice_to_have_skills=search_profile.nice_to_have_skills,
+        blacklisted_companies=search_profile.blacklisted_companies,
+    )
+
+
+def _build_search_run_result(
+    search_run: SearchRunORM,
+    job: JobPosting,
+    score: JobScore,
+) -> SearchRunResultORM:
+    return SearchRunResultORM(
+        search_run_id=search_run.id,
+        source_name=job.source_name,
+        external_job_id=job.external_job_id,
+        canonical_url=str(job.canonical_url),
+        company_name=job.company_name,
+        title=job.title,
+        location_raw=job.location_raw,
+        location_normalized=job.location_normalized,
+        remote_type=job.remote_type,
+        description_text=job.description_text,
+        required_skills=list(job.required_skills),
+        rules_score=score.rules_score,
+        final_score=score.final_score,
+        fit_band=score.fit_band,
+        matching_skills=list(score.matching_skills),
+        missing_skills=list(score.missing_skills),
+        reasons=list(score.reasons),
+    )
 
 
 def process_search_run(session: Session, run_id: str) -> dict[str, object]:
@@ -33,15 +77,25 @@ def process_search_run(session: Session, run_id: str) -> dict[str, object]:
             jobs.extend(source_jobs)
             fetched_counts[source.source_name] = len(source_jobs)
 
-        profile = build_sample_profile()
+        if search_run.search_profile is None:
+            msg = f"Search run '{run_id}' does not have an associated search profile."
+            raise ValueError(msg)
+
+        profile = _build_candidate_profile(search_run.search_profile)
         dedupe_result = deduplicate_postings(jobs)
-        scored_jobs = [
-            {
-                "job_id": job.external_job_id,
-                "score": score_job(job, profile).final_score,
-            }
-            for job in dedupe_result.unique_postings
-        ]
+        scored_jobs: list[dict[str, object]] = []
+        scored_result_rows = []
+        for job in dedupe_result.unique_postings:
+            score = score_job(job, profile)
+            scored_jobs.append(
+                {
+                    "job_id": job.external_job_id,
+                    "score": score.final_score,
+                }
+            )
+            scored_result_rows.append(_build_search_run_result(search_run, job, score))
+
+        replace_search_run_results(session, search_run, scored_result_rows)
 
         search_run = mark_search_run_completed(
             session,
@@ -54,6 +108,7 @@ def process_search_run(session: Session, run_id: str) -> dict[str, object]:
             "input_jobs": len(jobs),
             "unique_jobs": len(dedupe_result.unique_postings),
             "duplicate_groups": len(dedupe_result.duplicate_groups),
+            "persisted_results": len(scored_result_rows),
             "scored_jobs": scored_jobs,
         }
     except Exception as exc:

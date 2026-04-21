@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import pytest
 
+from jobfinder_api.models import SearchRunResultORM
+
 pytestmark = pytest.mark.anyio
 
 
@@ -73,6 +75,45 @@ async def test_get_search_run_by_id(client) -> None:
     assert response.json()["id"] == created["id"]
 
 
+async def test_get_search_run_results(client, db_session) -> None:
+    profile = (await client.post("/api/v1/search-profiles", json=build_profile_payload())).json()
+    created = (
+        await client.post("/api/v1/search-runs", json=build_run_payload(profile["id"]))
+    ).json()
+
+    db_session.add(
+        SearchRunResultORM(
+            search_run_id=created["id"],
+            source_name="greenhouse",
+            external_job_id="gh-123",
+            canonical_url="https://example.com/jobs/gh-123",
+            company_name="Example GmbH",
+            title="Senior Backend Engineer",
+            location_raw="Berlin, Germany",
+            location_normalized="Berlin",
+            remote_type="hybrid",
+            description_text="Build and operate backend systems.",
+            required_skills=["python", "fastapi"],
+            rules_score=0.8,
+            final_score=0.92,
+            fit_band="strong",
+            matching_skills=["python", "fastapi"],
+            missing_skills=["kubernetes"],
+            reasons=["Matches core stack", "Location aligned"],
+        )
+    )
+    db_session.commit()
+
+    response = await client.get(f"/api/v1/search-runs/{created['id']}/results")
+
+    assert response.status_code == 200
+    results = response.json()
+    assert len(results) == 1
+    assert results[0]["search_run_id"] == created["id"]
+    assert results[0]["external_job_id"] == "gh-123"
+    assert results[0]["title"] == "Senior Backend Engineer"
+
+
 async def test_create_search_run_requires_existing_profile(client) -> None:
     response = await client.post(
         "/api/v1/search-runs",
@@ -96,6 +137,13 @@ async def test_create_search_run_rejects_duplicate_sources(client) -> None:
 
 async def test_missing_search_run_returns_not_found(client) -> None:
     response = await client.get("/api/v1/search-runs/does-not-exist")
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Search run not found."
+
+
+async def test_missing_search_run_results_returns_not_found(client) -> None:
+    response = await client.get("/api/v1/search-runs/does-not-exist/results")
 
     assert response.status_code == 404
     assert response.json()["detail"] == "Search run not found."

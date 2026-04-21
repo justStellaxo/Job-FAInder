@@ -13,12 +13,16 @@ src/jobfinder_api/main.py
 src/jobfinder_api/models.py
 src/jobfinder_api/schemas/__init__.py
 src/jobfinder_api/schemas/search_profiles.py
+src/jobfinder_api/schemas/search_runs.py
 src/jobfinder_api/services/__init__.py
 src/jobfinder_api/services/search_profiles.py
+src/jobfinder_api/services/search_runs.py
 src/jobfinder_core/__init__.py
 src/jobfinder_core/dedupe.py
 src/jobfinder_core/models.py
 src/jobfinder_core/sample_data.py
 src/jobfinder_core/scoring.py
 src/jobfinder_worker/__init__.py
+src/jobfinder_worker/fetchers.py
 src/jobfinder_worker/main.py
+src/jobfinder_worker/search_runs.py

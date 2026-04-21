@@ -13,7 +13,11 @@ from jobfinder_api.schemas.search_profiles import (
     SearchProfileRead,
     SearchProfileUpdate,
 )
-from jobfinder_api.schemas.search_runs import SearchRunCreate, SearchRunRead
+from jobfinder_api.schemas.search_runs import (
+    SearchRunCreate,
+    SearchRunRead,
+    SearchRunResultRead,
+)
 from jobfinder_api.services.search_profiles import (
     create_search_profile,
     get_search_profile,
@@ -24,6 +28,7 @@ from jobfinder_api.services.search_profiles import (
 from jobfinder_api.services.search_runs import (
     create_search_run,
     get_search_run,
+    list_search_run_results,
     list_search_runs,
 )
 from jobfinder_core import CandidateProfile, JobPosting, deduplicate_postings, score_job
@@ -181,5 +186,20 @@ def create_app() -> FastAPI:
                 detail="Search run not found.",
             )
         return SearchRunRead.model_validate(run)
+
+    @app.get("/api/v1/search-runs/{run_id}/results", response_model=list[SearchRunResultRead])
+    def list_search_run_results_endpoint(
+        run_id: str,
+        session: SessionDependency,
+    ) -> list[SearchRunResultRead]:
+        run = get_search_run(session, run_id)
+        if run is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Search run not found.",
+            )
+
+        results = list_search_run_results(session, run_id)
+        return [SearchRunResultRead.model_validate(result) for result in results]
 
     return app

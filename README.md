@@ -18,6 +18,7 @@ Implemented:
 - deterministic job scoring
 - duplicate detection
 - worker pipeline preview
+- persisted search-run read API, including `GET /api/v1/search-runs/{id}/results`
 - Docker Compose baseline for `api`, `worker`, `postgres`, `redis`, `n8n`, and `ollama`
 
 Planned next:
@@ -64,3 +65,5 @@ docker compose up --build
 ```
 
 The API container now applies Alembic migrations on startup before serving traffic. The Docker stack is intentionally small and aligned with the tested Python foundation.
+
+`GET /api/v1/search-runs/{id}/results` returns persisted results ordered by `final_score` descending.
