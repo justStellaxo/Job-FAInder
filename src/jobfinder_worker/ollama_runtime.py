@@ -45,6 +45,22 @@ class OllamaRuntimeHttpClient:
                 names.append(name.strip())
         return tuple(dict.fromkeys(names))
 
+    def list_running_models(self, *, timeout_s: float | None = None) -> tuple[str, ...]:
+        payload = self._request_json("/api/ps", timeout_s=timeout_s)
+        models = payload.get("models", [])
+        if not isinstance(models, list):
+            msg = "Ollama ps response must contain a 'models' list."
+            raise OllamaRuntimeError(msg)
+
+        names: list[str] = []
+        for model in models:
+            if not isinstance(model, Mapping):
+                continue
+            name = model.get("name")
+            if isinstance(name, str) and name.strip():
+                names.append(name.strip())
+        return tuple(dict.fromkeys(names))
+
     def pull_model(self, model_name: str, *, timeout_s: float | None = None) -> None:
         payload = self._request_json(
             "/api/pull",
@@ -53,6 +69,16 @@ class OllamaRuntimeHttpClient:
         )
         if isinstance(payload.get("error"), str) and payload["error"].strip():
             msg = f"Failed to pull Ollama model '{model_name}': {payload['error']}"
+            raise OllamaRuntimeError(msg)
+
+    def unload_model(self, model_name: str, *, timeout_s: float | None = None) -> None:
+        payload = self._request_json(
+            "/api/generate",
+            payload={"model": model_name, "prompt": "", "keep_alive": "0s", "stream": False},
+            timeout_s=timeout_s,
+        )
+        if isinstance(payload.get("error"), str) and payload["error"].strip():
+            msg = f"Failed to unload Ollama model '{model_name}': {payload['error']}"
             raise OllamaRuntimeError(msg)
 
     def _request_json(

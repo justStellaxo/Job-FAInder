@@ -99,7 +99,9 @@ def test_generate_records_timing_and_metadata() -> None:
         "route_name": "structured",
         "prompt_length": 25,
         "has_system_prompt": True,
+        "keep_alive": None,
         "option_keys": ["num_ctx", "temperature"],
+        "request_retries": 0,
     }
     assert result.response_metadata["model"] == "phi3:mini"
     assert result.response_metadata["created_at"] == "2026-04-21T10:00:00Z"
@@ -119,6 +121,83 @@ def test_generate_records_timing_and_metadata() -> None:
             12.5,
         )
     ]
+
+
+def test_generate_retries_transient_failures() -> None:
+    class FlakyJsonHttpClient:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def post_json(
+            self,
+            url: str,
+            payload: dict[str, object],
+            timeout_s: float | None = None,
+        ) -> dict[str, object]:
+            self.calls += 1
+            if self.calls == 1:
+                raise RuntimeError("temporary failure")
+            return {"response": '{"company_name":"Acme"}', "done": True}
+
+    client = FlakyJsonHttpClient()
+    clock_values = iter([10.0, 10.4])
+    gateway = OllamaGateway(
+        base_url="http://ollama.local",
+        structured_model="phi3:mini",
+        reasoning_model="llama3.1:8b",
+        client=client,
+        request_retries=1,
+        keep_alive="15m",
+        clock=lambda: next(clock_values),
+    )
+
+    result = gateway.generate("extraction", "Extract the company name.")
+
+    assert result.content == '{"company_name":"Acme"}'
+    assert result.request_metadata["request_retries"] == 1
+    assert result.request_metadata["keep_alive"] == "15m"
+    assert client.calls == 2
+
+
+def test_generate_unloads_running_models_after_resource_limit_error(monkeypatch) -> None:
+    class ResourceLimitedJsonHttpClient:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def post_json(
+            self,
+            url: str,
+            payload: dict[str, object],
+            timeout_s: float | None = None,
+        ) -> dict[str, object]:
+            self.calls += 1
+            if self.calls == 1:
+                raise RuntimeError("model failed to load due to resource limitations")
+            return {"response": '{"company_name":"Acme"}', "done": True}
+
+    unloaded = {"called": False}
+    client = ResourceLimitedJsonHttpClient()
+    clock_values = iter([5.0, 5.3])
+    gateway = OllamaGateway(
+        base_url="http://ollama.local",
+        structured_model="phi3:mini",
+        reasoning_model="llama3.1:8b",
+        client=client,
+        request_retries=1,
+        clock=lambda: next(clock_values),
+    )
+
+    monkeypatch.setattr(
+        gateway,
+        "_unload_running_models",
+        lambda: unloaded.__setitem__("called", True),
+    )
+
+    result = gateway.generate("company_summary", "Summarize the company.")
+
+    assert result.content == '{"company_name":"Acme"}'
+    assert client.calls == 2
+    assert unloaded["called"] is True
 
 
 def test_generate_uses_chat_like_message_content_when_present() -> None:

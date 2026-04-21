@@ -15,6 +15,7 @@ from jobfinder_worker.llm_contracts import (
     LlmContractError,
     validate_job_extraction_payload,
 )
+from jobfinder_worker.ollama_runtime import OllamaRuntimeHttpClient
 
 _STRUCTURED_TASK_HINTS = ("extract", "extraction")
 _REASONING_TASK_HINTS = (
@@ -131,6 +132,8 @@ class OllamaGateway:
         *,
         client: JsonHttpClient | None = None,
         timeout_s: float | None = 60.0,
+        keep_alive: str | None = None,
+        request_retries: int = 0,
         clock: Callable[[], float] = perf_counter,
     ) -> None:
         self._base_url = base_url.rstrip("/")
@@ -138,6 +141,8 @@ class OllamaGateway:
         self._reasoning_model = reasoning_model
         self._client = client or UrllibJsonHttpClient()
         self._timeout_s = timeout_s
+        self._keep_alive = keep_alive
+        self._request_retries = max(request_retries, 0)
         self._clock = clock
 
     def route(self, task_type: str) -> RoutingDecision:
@@ -174,6 +179,8 @@ class OllamaGateway:
             "prompt": prompt,
             "stream": False,
         }
+        if self._keep_alive is not None:
+            payload["keep_alive"] = self._keep_alive
         if system_prompt is not None:
             payload["system"] = system_prompt
         if options is not None:
@@ -181,11 +188,24 @@ class OllamaGateway:
         if output_format is not None:
             payload["format"] = output_format
 
-        response = self._client.post_json(
-            f"{self._base_url}/api/generate",
-            payload,
-            timeout_s=self._timeout_s,
-        )
+        response: Mapping[str, Any] | None = None
+        last_error: Exception | None = None
+        for _attempt in range(self._request_retries + 1):
+            try:
+                response = self._client.post_json(
+                    f"{self._base_url}/api/generate",
+                    payload,
+                    timeout_s=self._timeout_s,
+                )
+                break
+            except Exception as exc:
+                last_error = exc
+                if self._is_resource_limited_error(exc):
+                    self._unload_running_models()
+
+        if response is None:
+            assert last_error is not None
+            raise last_error
         request_finished_at = self._clock()
 
         content = self._extract_content(response)
@@ -202,7 +222,9 @@ class OllamaGateway:
             "route_name": routing.route_name,
             "prompt_length": len(prompt),
             "has_system_prompt": system_prompt is not None,
+            "keep_alive": self._keep_alive,
             "option_keys": sorted(options.keys()) if options is not None else [],
+            "request_retries": self._request_retries,
         }
         response_metadata = {
             key: value for key, value in response.items() if key not in {"response", "message"}
@@ -309,6 +331,23 @@ class OllamaGateway:
             f"description_text: {job.description_text}\n"
         )
 
+    @staticmethod
+    def _is_resource_limited_error(exc: Exception) -> bool:
+        message = str(exc).lower()
+        return "resource limitations" in message or "model failed to load" in message
+
+    def _unload_running_models(self) -> None:
+        runtime_client = OllamaRuntimeHttpClient(base_url=self._base_url)
+        try:
+            running_models = runtime_client.list_running_models(timeout_s=self._timeout_s)
+        except Exception:
+            return
+        for model_name in running_models:
+            try:
+                runtime_client.unload_model(model_name, timeout_s=self._timeout_s)
+            except Exception:
+                continue
+
 
 def build_default_ollama_gateway(
     *,
@@ -321,5 +360,7 @@ def build_default_ollama_gateway(
         reasoning_model=settings.ollama_reasoning_model,
         client=client,
         timeout_s=settings.ollama_timeout_seconds,
+        keep_alive=settings.ollama_keep_alive,
+        request_retries=settings.ollama_request_retries,
         clock=clock,
     )

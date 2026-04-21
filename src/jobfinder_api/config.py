@@ -9,7 +9,9 @@ class Settings(BaseSettings):
     ollama_host: str = "http://localhost:11434"
     ollama_structured_model: str = "batiai/qwen3.6-35b:iq4"
     ollama_reasoning_model: str = "qwen3.5:27b"
-    ollama_timeout_seconds: float = 60.0
+    ollama_timeout_seconds: float = 180.0
+    ollama_keep_alive: str = "30m"
+    ollama_request_retries: int = 1
     ollama_runtime_enabled: bool = False
     ollama_pull_enabled: bool = True
     ollama_startup_timeout_seconds: float = 600.0

@@ -85,4 +85,10 @@ An optional acceptance check against a real local `Ollama` runtime is available 
 JOBFINDER_RUN_OLLAMA_ACCEPTANCE=true .venv/bin/pytest -q -m ollama
 ```
 
+That acceptance profile now includes:
+
+- direct model-eval checks on the modern fixture corpus
+- a real `search_run` worker execution against SQLite
+- persisted result verification through `GET /api/v1/search-runs/{id}/results`
+
 `GET /api/v1/search-runs/{id}/results` returns persisted results ordered by `final_score` descending.
