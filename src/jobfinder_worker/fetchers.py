@@ -7,6 +7,7 @@ from jobfinder_worker.mock_sites import (
     load_company_careers_jobs,
     load_greenhouse_jobs,
     load_lever_jobs,
+    load_modern_platform_jobs,
 )
 
 Fetcher = Callable[[], list[JobPosting]]
@@ -24,9 +25,14 @@ def fetch_company_careers_jobs() -> list[JobPosting]:
     return load_company_careers_jobs()
 
 
+def fetch_modern_platform_jobs() -> list[JobPosting]:
+    return load_modern_platform_jobs()
+
+
 FETCHERS: dict[str, Fetcher] = {
     "greenhouse": fetch_greenhouse_jobs,
     "lever": fetch_lever_jobs,
+    "modern-platform": fetch_modern_platform_jobs,
     "company-careers": fetch_company_careers_jobs,
 }
 
