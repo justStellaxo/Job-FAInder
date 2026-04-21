@@ -5,6 +5,11 @@ from jobfinder_api.services.search_profiles import (
     list_search_profiles,
     update_search_profile,
 )
+from jobfinder_api.services.search_runs import (
+    create_search_run,
+    get_search_run,
+    list_search_runs,
+)
 
 __all__ = [
     "create_search_profile",
@@ -12,4 +17,7 @@ __all__ = [
     "get_search_profile_by_name",
     "list_search_profiles",
     "update_search_profile",
+    "create_search_run",
+    "get_search_run",
+    "list_search_runs",
 ]

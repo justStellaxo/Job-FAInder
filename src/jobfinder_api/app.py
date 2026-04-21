@@ -13,12 +13,18 @@ from jobfinder_api.schemas.search_profiles import (
     SearchProfileRead,
     SearchProfileUpdate,
 )
+from jobfinder_api.schemas.search_runs import SearchRunCreate, SearchRunRead
 from jobfinder_api.services.search_profiles import (
     create_search_profile,
     get_search_profile,
     get_search_profile_by_name,
     list_search_profiles,
     update_search_profile,
+)
+from jobfinder_api.services.search_runs import (
+    create_search_run,
+    get_search_run,
+    list_search_runs,
 )
 from jobfinder_core import CandidateProfile, JobPosting, deduplicate_postings, score_job
 from jobfinder_core.models import DedupeResult, JobScore
@@ -135,5 +141,45 @@ def create_app() -> FastAPI:
 
         updated = update_search_profile(session, profile, payload)
         return SearchProfileRead.model_validate(updated)
+
+    @app.get("/api/v1/search-runs", response_model=list[SearchRunRead])
+    def list_search_runs_endpoint(
+        session: SessionDependency,
+        search_profile_id: str | None = None,
+    ) -> list[SearchRunRead]:
+        runs = list_search_runs(session, search_profile_id=search_profile_id)
+        return [SearchRunRead.model_validate(run) for run in runs]
+
+    @app.post(
+        "/api/v1/search-runs",
+        response_model=SearchRunRead,
+        status_code=status.HTTP_201_CREATED,
+    )
+    def create_search_run_endpoint(
+        payload: SearchRunCreate,
+        session: SessionDependency,
+    ) -> SearchRunRead:
+        profile = get_search_profile(session, payload.search_profile_id)
+        if profile is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Search profile not found.",
+            )
+
+        run = create_search_run(session, payload)
+        return SearchRunRead.model_validate(run)
+
+    @app.get("/api/v1/search-runs/{run_id}", response_model=SearchRunRead)
+    def get_search_run_endpoint(
+        run_id: str,
+        session: SessionDependency,
+    ) -> SearchRunRead:
+        run = get_search_run(session, run_id)
+        if run is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Search run not found.",
+            )
+        return SearchRunRead.model_validate(run)
 
     return app

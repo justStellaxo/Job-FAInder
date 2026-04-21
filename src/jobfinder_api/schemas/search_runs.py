@@ -1,0 +1,44 @@
+from __future__ import annotations
+
+from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+
+class SearchRunCreate(BaseModel):
+    search_profile_id: str = Field(min_length=1, max_length=36)
+    source_names: list[str] = Field(min_length=1)
+
+    @field_validator("source_names")
+    @classmethod
+    def validate_source_names(cls, value: list[str]) -> list[str]:
+        normalized = [source_name.strip() for source_name in value]
+        if any(not source_name for source_name in normalized):
+            msg = "source_names must not contain blank values"
+            raise ValueError(msg)
+        if len(set(normalized)) != len(normalized):
+            msg = "source_names must be unique"
+            raise ValueError(msg)
+        return normalized
+
+
+class SearchRunSourceRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    source_name: str
+    status: str
+    fetched_count: int
+    error_message: str | None
+
+
+class SearchRunRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    search_profile_id: str
+    status: str
+    started_at: datetime
+    completed_at: datetime | None
+    error_message: str | None
+    sources: list[SearchRunSourceRead]

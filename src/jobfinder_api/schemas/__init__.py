@@ -3,5 +3,13 @@ from jobfinder_api.schemas.search_profiles import (
     SearchProfileRead,
     SearchProfileUpdate,
 )
+from jobfinder_api.schemas.search_runs import SearchRunCreate, SearchRunRead, SearchRunSourceRead
 
-__all__ = ["SearchProfileCreate", "SearchProfileRead", "SearchProfileUpdate"]
+__all__ = [
+    "SearchProfileCreate",
+    "SearchProfileRead",
+    "SearchProfileUpdate",
+    "SearchRunCreate",
+    "SearchRunRead",
+    "SearchRunSourceRead",
+]
