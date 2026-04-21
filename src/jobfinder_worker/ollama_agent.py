@@ -8,6 +8,12 @@ from typing import Any, Protocol, runtime_checkable
 from urllib import error, request
 
 from jobfinder_api.config import settings
+from jobfinder_core import JobPosting
+from jobfinder_worker.llm_contracts import (
+    JOB_EXTRACTION_PROMPT_VERSION,
+    JobExtractionPayload,
+    validate_job_extraction_payload,
+)
 
 _STRUCTURED_TASK_HINTS = ("extract", "extraction")
 _REASONING_TASK_HINTS = (
@@ -57,6 +63,13 @@ class OllamaGatewayResult:
     timing: OllamaTiming
     request_metadata: dict[str, Any]
     response_metadata: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class JobExtractionResult:
+    payload: JobExtractionPayload
+    prompt_version: str
+    gateway_result: OllamaGatewayResult
 
 
 class UrllibJsonHttpClient:
@@ -189,6 +202,26 @@ class OllamaGateway:
             response_metadata=response_metadata,
         )
 
+    def extract_job(self, job: JobPosting) -> JobExtractionResult:
+        prompt = self._build_job_extraction_prompt(job)
+        result = self.generate(
+            "job_extraction",
+            prompt,
+            system_prompt=(
+                "You extract structured job metadata for ranking. "
+                "Return only a JSON object with company_name, title, location_raw, "
+                "remote_type, required_skills, and summary."
+            ),
+            options={"temperature": 0},
+            output_format="json",
+        )
+        payload = validate_job_extraction_payload(self._parse_json_content(result.content))
+        return JobExtractionResult(
+            payload=payload,
+            prompt_version=JOB_EXTRACTION_PROMPT_VERSION,
+            gateway_result=result,
+        )
+
     @staticmethod
     def _normalize_task_type(task_type: str) -> str:
         return task_type.strip().lower()
@@ -212,6 +245,33 @@ class OllamaGateway:
                 return content
 
         return ""
+
+    @staticmethod
+    def _parse_json_content(content: str) -> Mapping[str, Any]:
+        try:
+            parsed = json.loads(content)
+        except json.JSONDecodeError as exc:
+            msg = "Ollama extraction did not return valid JSON."
+            raise ValueError(msg) from exc
+        if not isinstance(parsed, Mapping):
+            msg = "Ollama extraction response must be a JSON object."
+            raise ValueError(msg)
+        return parsed
+
+    @staticmethod
+    def _build_job_extraction_prompt(job: JobPosting) -> str:
+        required_skills = ", ".join(job.required_skills) if job.required_skills else "none"
+        return (
+            "Extract normalized job metadata from this posting.\n"
+            f"source_name: {job.source_name}\n"
+            f"external_job_id: {job.external_job_id}\n"
+            f"company_name: {job.company_name}\n"
+            f"title: {job.title}\n"
+            f"location_raw: {job.location_raw}\n"
+            f"remote_type: {job.remote_type}\n"
+            f"required_skills: {required_skills}\n"
+            f"description_text: {job.description_text}\n"
+        )
 
 
 def build_default_ollama_gateway(

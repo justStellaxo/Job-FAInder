@@ -10,6 +10,7 @@ class Settings(BaseSettings):
     ollama_structured_model: str = "batiai/qwen3.6-35b:iq4"
     ollama_reasoning_model: str = "qwen3.5:27b"
     ollama_timeout_seconds: float = 60.0
+    ollama_runtime_enabled: bool = False
 
     model_config = SettingsConfigDict(env_prefix="JOBFINDER_", extra="ignore")
 

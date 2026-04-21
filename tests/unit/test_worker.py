@@ -1,3 +1,5 @@
+from dataclasses import dataclass
+
 import pytest
 
 from jobfinder_api.schemas.search_profiles import SearchProfileCreate
@@ -9,7 +11,41 @@ from jobfinder_api.services.search_runs import (
     list_search_run_results,
 )
 from jobfinder_worker.fetchers import fetch_jobs_for_source
+from jobfinder_worker.llm_contracts import JobExtractionPayload
 from jobfinder_worker.main import run_pipeline_preview, run_search_run
+from jobfinder_worker.ollama_agent import (
+    JobExtractionResult,
+    OllamaGatewayResult,
+    OllamaTiming,
+    RoutingDecision,
+)
+
+
+@dataclass
+class FakeOllamaGateway:
+    payload: JobExtractionPayload
+    calls: int = 0
+
+    def extract_job(self, job) -> JobExtractionResult:
+        self.calls += 1
+        return JobExtractionResult(
+            payload=self.payload,
+            prompt_version="job_extraction_v1",
+            gateway_result=OllamaGatewayResult(
+                task_type="job_extraction",
+                prompt=f"extract {job.external_job_id}",
+                content="{}",
+                routing=RoutingDecision(
+                    task_type="job_extraction",
+                    model_name="batiai/qwen3.6-35b:iq4",
+                    route_name="structured",
+                    reason="task type maps to the structured extraction model",
+                ),
+                timing=OllamaTiming(started_at_s=1.0, finished_at_s=1.1, latency_ms=100.0),
+                request_metadata={},
+                response_metadata={},
+            ),
+        )
 
 
 def test_worker_pipeline_preview_reports_expected_counts() -> None:
@@ -56,6 +92,9 @@ def test_run_search_run_updates_persisted_statuses(db_session) -> None:
     assert result["input_jobs"] == 2
     assert result["unique_jobs"] == 1
     assert result["persisted_results"] == 1
+    assert result["llm_enabled"] is False
+    assert result["llm_enriched_jobs"] == 0
+    assert result["llm_failed_jobs"] == 0
 
     results = list_search_run_results(db_session, search_run.id)
     assert len(results) == 1
@@ -102,6 +141,48 @@ def test_run_search_run_persists_scoring_from_search_profile(db_session) -> None
     assert results[0].rules_score == 0.0
     assert results[0].reasons == ["Company is blacklisted."]
     assert results[0].missing_skills == ["python"]
+
+
+def test_run_search_run_enriches_jobs_with_ollama_extraction(db_session) -> None:
+    profile = create_search_profile(
+        db_session,
+        SearchProfileCreate(
+            name="Worker Run LLM",
+            target_titles=["Principal Platform Engineer"],
+            required_skills=["rust", "distributed systems"],
+        ),
+    )
+    search_run = create_search_run(
+        db_session,
+        SearchRunCreate(
+            search_profile_id=profile.id,
+            source_names=["greenhouse"],
+        ),
+    )
+    gateway = FakeOllamaGateway(
+        payload=JobExtractionPayload(
+            company_name="Signal Stack",
+            title="Principal Platform Engineer",
+            location_raw="Remote - Germany",
+            remote_type="remote",
+            required_skills=["rust", "distributed systems"],
+            summary="Platform role focused on distributed systems.",
+        )
+    )
+
+    result = run_search_run(search_run.id, session=db_session, llm_gateway=gateway)
+
+    assert result["status"] == "completed"
+    assert result["llm_enabled"] is True
+    assert result["llm_enriched_jobs"] == 1
+    assert result["llm_failed_jobs"] == 0
+    assert gateway.calls == 1
+
+    results = list_search_run_results(db_session, search_run.id)
+    assert len(results) == 1
+    assert results[0].title == "Principal Platform Engineer"
+    assert results[0].remote_type == "remote"
+    assert results[0].required_skills == ["rust", "distributed systems"]
 
 
 def test_run_search_run_rejects_completed_runs(db_session) -> None:

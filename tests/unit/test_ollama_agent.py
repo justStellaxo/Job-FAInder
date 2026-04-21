@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 
 import pytest
 
+from jobfinder_core import JobPosting
 from jobfinder_worker.ollama_agent import OllamaGateway, RoutingDecision
 
 
@@ -142,3 +143,46 @@ def test_generate_uses_chat_like_message_content_when_present() -> None:
 
     assert result.content == "Reasoned answer."
     assert result.routing.route_name == "reasoning"
+
+
+def test_extract_job_validates_structured_payload() -> None:
+    client = FakeJsonHttpClient(
+        response={
+            "model": "phi3:mini",
+            "response": (
+                '{"company_name":" Signal Stack ","title":"Python Backend Developer",'
+                '"location_raw":"Berlin, Germany","remote_type":"hybrid",'
+                '"required_skills":["Python","fastapi","python"],'
+                '"summary":" Builds APIs. "}'
+            ),
+            "done": True,
+        }
+    )
+    clock_values = iter([10.0, 10.05])
+    gateway = OllamaGateway(
+        base_url="http://ollama.local",
+        structured_model="phi3:mini",
+        reasoning_model="llama3.1:8b",
+        client=client,
+        clock=lambda: next(clock_values),
+    )
+
+    result = gateway.extract_job(
+        JobPosting(
+            source_name="greenhouse",
+            external_job_id="gh-123",
+            canonical_url="https://example.com/jobs/gh-123",
+            company_name="Signal Stack",
+            title="Backend Engineer",
+            location_raw="Berlin",
+            remote_type="unknown",
+            description_text="Build APIs with Python and FastAPI.",
+            required_skills=["python"],
+        )
+    )
+
+    assert result.payload.company_name == "Signal Stack"
+    assert result.payload.required_skills == ["python", "fastapi"]
+    assert result.prompt_version == "job_extraction_v1"
+    assert result.gateway_result.routing.route_name == "structured"
+    assert client.calls[0][1]["format"] == "json"
