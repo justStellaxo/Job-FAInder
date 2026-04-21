@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from time import monotonic, sleep
 from urllib import error, request
@@ -112,7 +112,9 @@ def ensure_ollama_runtime(
     clock: Callable[[], float] = monotonic,
     sleeper: Callable[[float], None] = sleep,
 ) -> OllamaRuntimeStatus:
-    timeout_seconds = timeout_s if timeout_s is not None else settings.ollama_startup_timeout_seconds
+    timeout_seconds = (
+        timeout_s if timeout_s is not None else settings.ollama_startup_timeout_seconds
+    )
     poll_interval = (
         poll_interval_s
         if poll_interval_s is not None
@@ -138,7 +140,9 @@ def ensure_ollama_runtime(
             if should_pull:
                 for model_name in status.missing_models:
                     runtime_client.pull_model(model_name, timeout_s=settings.ollama_timeout_seconds)
-                available_models = runtime_client.list_models(timeout_s=settings.ollama_timeout_seconds)
+                available_models = runtime_client.list_models(
+                    timeout_s=settings.ollama_timeout_seconds
+                )
                 status = OllamaRuntimeStatus(
                     base_url=settings.ollama_host,
                     required_models=required_models,
