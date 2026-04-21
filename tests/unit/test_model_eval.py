@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
 
 import pytest
@@ -10,7 +11,9 @@ from jobfinder_worker.model_eval import (
     ModelEvalResponse,
     OllamaModelEvalClient,
     StructuredExtractionCase,
+    benchmark_report_to_dict,
     evaluate_model_client,
+    write_benchmark_report,
 )
 from jobfinder_worker.ollama_agent import OllamaGatewayResult, OllamaTiming, RoutingDecision
 
@@ -234,3 +237,35 @@ def test_ollama_model_eval_client_adapts_gateway_results() -> None:
             None,
         ),
     ]
+
+
+def test_write_benchmark_report_persists_json_artifact(tmp_path) -> None:
+    client = FakeModelEvalClient(
+        structured_responses={
+            "extract-only": ModelEvalResponse(
+                payload={"company_name": "Acme"},
+                latency_ms=12.0,
+            ),
+        },
+        fit_responses={},
+    )
+    report = evaluate_model_client(
+        client,
+        [
+            StructuredExtractionCase(
+                case_id="extract-only",
+                input_text="Extract company.",
+                expected={"company_name": "Acme"},
+            )
+        ],
+    )
+
+    report_dict = benchmark_report_to_dict(report)
+    output_path = write_benchmark_report(report, tmp_path / "reports" / "benchmark.json")
+    persisted = json.loads(output_path.read_text(encoding="utf-8"))
+
+    assert isinstance(report, BenchmarkReport)
+    assert output_path.exists()
+    assert persisted == report_dict
+    assert persisted["latency_ms"]["count"] == 1
+    assert persisted["quality_by_case"] == {"extract-only": 100.0}

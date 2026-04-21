@@ -4,6 +4,7 @@ import json
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from math import ceil
+from pathlib import Path
 from statistics import mean, median
 from time import perf_counter
 from typing import Any, Protocol, TypeVar, runtime_checkable
@@ -159,6 +160,39 @@ def evaluate_model_client(
     )
 
 
+def benchmark_report_to_dict(report: BenchmarkReport) -> dict[str, Any]:
+    return {
+        "case_results": [
+            {
+                "case_id": result.case_id,
+                "case_type": result.case_type,
+                "latency_ms": result.latency_ms,
+                "quality": {
+                    "score": result.quality.score,
+                    "matched_items": result.quality.matched_items,
+                    "total_items": result.quality.total_items,
+                    "details": result.quality.details,
+                },
+                "payload": result.payload,
+            }
+            for result in report.case_results
+        ],
+        "latency_ms": _metric_summary_to_dict(report.latency_ms),
+        "quality_score": _metric_summary_to_dict(report.quality_score),
+        "quality_by_case": report.quality_by_case,
+    }
+
+
+def write_benchmark_report(report: BenchmarkReport, output_path: str | Path) -> Path:
+    path = Path(output_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps(benchmark_report_to_dict(report), indent=2, sort_keys=True),
+        encoding="utf-8",
+    )
+    return path
+
+
 def _invoke_client[T_case, T_response](
     fn: Any,
     case: T_case,
@@ -189,6 +223,15 @@ def _summarize_metric(values: Any) -> MetricSummary:
         median=float(median(collected)),
         p95=float(_percentile_nearest_rank(collected, 95.0)),
     )
+
+
+def _metric_summary_to_dict(summary: MetricSummary) -> dict[str, float | int]:
+    return {
+        "count": summary.count,
+        "mean": summary.mean,
+        "median": summary.median,
+        "p95": summary.p95,
+    }
 
 
 def _percentile_nearest_rank(values: list[float], percentile: float) -> float:

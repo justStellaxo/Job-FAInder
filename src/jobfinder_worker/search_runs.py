@@ -22,6 +22,7 @@ from jobfinder_core import (
 )
 from jobfinder_worker.fetchers import fetch_jobs_for_source
 from jobfinder_worker.ollama_agent import (
+    JobExtractionError,
     JobExtractionResult,
     build_default_ollama_gateway,
 )
@@ -48,7 +49,37 @@ def _build_search_run_result(
     search_run: SearchRunORM,
     job: JobPosting,
     score: JobScore,
+    *,
+    llm_extraction: JobExtractionResult | None = None,
+    llm_error: JobExtractionError | None = None,
 ) -> SearchRunResultORM:
+    llm_gateway_result = llm_extraction.gateway_result if llm_extraction is not None else None
+    if llm_gateway_result is None and llm_error is not None:
+        llm_gateway_result = llm_error.gateway_result
+
+    llm_model = None
+    llm_task_type = None
+    llm_route_name = None
+    llm_latency_ms = None
+    llm_raw_response = None
+    if llm_gateway_result is not None:
+        llm_model = llm_gateway_result.routing.model_name
+        llm_task_type = llm_gateway_result.task_type
+        llm_route_name = llm_gateway_result.routing.route_name
+        llm_latency_ms = llm_gateway_result.timing.latency_ms
+        raw_response = llm_gateway_result.response_metadata.get("raw_response")
+        if isinstance(raw_response, dict):
+            llm_raw_response = raw_response
+
+    llm_prompt_version = None
+    llm_validation_status = None
+    if llm_extraction is not None:
+        llm_prompt_version = llm_extraction.prompt_version
+        llm_validation_status = llm_extraction.validation_status
+    elif llm_error is not None:
+        llm_prompt_version = llm_error.prompt_version
+        llm_validation_status = llm_error.validation_status
+
     return SearchRunResultORM(
         search_run_id=search_run.id,
         source_name=job.source_name,
@@ -67,6 +98,13 @@ def _build_search_run_result(
         matching_skills=list(score.matching_skills),
         missing_skills=list(score.missing_skills),
         reasons=list(score.reasons),
+        llm_model=llm_model,
+        llm_task_type=llm_task_type,
+        llm_route_name=llm_route_name,
+        llm_prompt_version=llm_prompt_version,
+        llm_latency_ms=llm_latency_ms,
+        llm_validation_status=llm_validation_status,
+        llm_raw_response=llm_raw_response,
     )
 
 
@@ -91,7 +129,7 @@ def _apply_job_extraction(
             "required_skills": extraction.payload.required_skills or list(job.required_skills),
         }
     )
-    return enriched_job, enriched_job != job
+    return enriched_job, enriched_job.model_dump() != job.model_dump()
 
 
 def process_search_run(
@@ -131,12 +169,17 @@ def process_search_run(
         llm_failed_jobs = 0
         for job in dedupe_result.unique_postings:
             scored_job = job
+            llm_extraction = None
+            llm_error = None
             if effective_llm_gateway is not None:
                 try:
-                    extraction = effective_llm_gateway.extract_job(job)
-                    scored_job, enriched = _apply_job_extraction(job, extraction)
+                    llm_extraction = effective_llm_gateway.extract_job(job)
+                    scored_job, enriched = _apply_job_extraction(job, llm_extraction)
                     if enriched:
                         llm_enriched_jobs += 1
+                except JobExtractionError as exc:
+                    llm_error = exc
+                    llm_failed_jobs += 1
                 except Exception:
                     llm_failed_jobs += 1
 
@@ -147,7 +190,15 @@ def process_search_run(
                     "score": score.final_score,
                 }
             )
-            scored_result_rows.append(_build_search_run_result(search_run, scored_job, score))
+            scored_result_rows.append(
+                _build_search_run_result(
+                    search_run,
+                    scored_job,
+                    score,
+                    llm_extraction=llm_extraction,
+                    llm_error=llm_error,
+                )
+            )
 
         replace_search_run_results(session, search_run, scored_result_rows)
 

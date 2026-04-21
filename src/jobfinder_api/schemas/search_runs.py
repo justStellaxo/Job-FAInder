@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -53,6 +54,13 @@ class SearchRunResultRead(BaseModel):
     matching_skills: list[str]
     missing_skills: list[str]
     reasons: list[str]
+    llm_model: str | None
+    llm_task_type: str | None
+    llm_route_name: str | None
+    llm_prompt_version: str | None
+    llm_latency_ms: float | None
+    llm_validation_status: str | None
+    llm_raw_response: dict[str, Any] | None
     created_at: datetime
 
 

@@ -105,6 +105,13 @@ class SearchRunResultORM(Base):
     matching_skills: Mapped[list[str]] = mapped_column(JSON, default=list)
     missing_skills: Mapped[list[str]] = mapped_column(JSON, default=list)
     reasons: Mapped[list[str]] = mapped_column(JSON, default=list)
+    llm_model: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    llm_task_type: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    llm_route_name: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    llm_prompt_version: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    llm_latency_ms: Mapped[float | None] = mapped_column(Float, nullable=True)
+    llm_validation_status: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    llm_raw_response: Mapped[dict[str, object] | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
 
     search_run: Mapped[SearchRunORM] = relationship(back_populates="results")

@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 import pytest
 
 from jobfinder_core import JobPosting
-from jobfinder_worker.ollama_agent import OllamaGateway, RoutingDecision
+from jobfinder_worker.ollama_agent import JobExtractionError, OllamaGateway, RoutingDecision
 
 
 @dataclass
@@ -184,5 +184,41 @@ def test_extract_job_validates_structured_payload() -> None:
     assert result.payload.company_name == "Signal Stack"
     assert result.payload.required_skills == ["python", "fastapi"]
     assert result.prompt_version == "job_extraction_v1"
+    assert result.validation_status == "validated"
     assert result.gateway_result.routing.route_name == "structured"
     assert client.calls[0][1]["format"] == "json"
+
+
+def test_extract_job_wraps_invalid_payloads_with_metadata() -> None:
+    client = FakeJsonHttpClient(
+        response={
+            "model": "phi3:mini",
+            "response": '{"company_name":"Signal Stack"}',
+            "done": True,
+        }
+    )
+    gateway = OllamaGateway(
+        base_url="http://ollama.local",
+        structured_model="phi3:mini",
+        reasoning_model="llama3.1:8b",
+        client=client,
+    )
+
+    with pytest.raises(JobExtractionError, match="failed validation") as exc_info:
+        gateway.extract_job(
+            JobPosting(
+                source_name="greenhouse",
+                external_job_id="gh-123",
+                canonical_url="https://example.com/jobs/gh-123",
+                company_name="Signal Stack",
+                title="Backend Engineer",
+                location_raw="Berlin",
+                remote_type="unknown",
+                description_text="Build APIs with Python and FastAPI.",
+                required_skills=["python"],
+            )
+        )
+
+    assert exc_info.value.validation_status == "invalid_payload"
+    assert exc_info.value.prompt_version == "job_extraction_v1"
+    assert exc_info.value.gateway_result is not None

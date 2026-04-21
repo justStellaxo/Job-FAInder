@@ -61,5 +61,12 @@ def test_search_run_results_table_has_expected_columns(db_session) -> None:
         "matching_skills",
         "missing_skills",
         "reasons",
+        "llm_model",
+        "llm_task_type",
+        "llm_route_name",
+        "llm_prompt_version",
+        "llm_latency_ms",
+        "llm_validation_status",
+        "llm_raw_response",
         "created_at",
     }.issubset(columns)

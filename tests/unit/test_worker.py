@@ -14,6 +14,7 @@ from jobfinder_worker.fetchers import fetch_jobs_for_source
 from jobfinder_worker.llm_contracts import JobExtractionPayload
 from jobfinder_worker.main import run_pipeline_preview, run_search_run
 from jobfinder_worker.ollama_agent import (
+    JobExtractionError,
     JobExtractionResult,
     OllamaGatewayResult,
     OllamaTiming,
@@ -31,6 +32,7 @@ class FakeOllamaGateway:
         return JobExtractionResult(
             payload=self.payload,
             prompt_version="job_extraction_v1",
+            validation_status="validated",
             gateway_result=OllamaGatewayResult(
                 task_type="job_extraction",
                 prompt=f"extract {job.external_job_id}",
@@ -45,6 +47,34 @@ class FakeOllamaGateway:
                 request_metadata={},
                 response_metadata={},
             ),
+        )
+
+
+@dataclass
+class FailingOllamaGateway:
+    calls: int = 0
+
+    def extract_job(self, job) -> JobExtractionResult:
+        self.calls += 1
+        gateway_result = OllamaGatewayResult(
+            task_type="job_extraction",
+            prompt=f"extract {job.external_job_id}",
+            content="not-json",
+            routing=RoutingDecision(
+                task_type="job_extraction",
+                model_name="batiai/qwen3.6-35b:iq4",
+                route_name="structured",
+                reason="task type maps to the structured extraction model",
+            ),
+            timing=OllamaTiming(started_at_s=2.0, finished_at_s=2.2, latency_ms=200.0),
+            request_metadata={},
+            response_metadata={"raw_response": {"response": "not-json"}},
+        )
+        raise JobExtractionError(
+            "Job extraction response failed validation: invalid json",
+            prompt_version="job_extraction_v1",
+            validation_status="invalid_payload",
+            gateway_result=gateway_result,
         )
 
 
@@ -183,6 +213,46 @@ def test_run_search_run_enriches_jobs_with_ollama_extraction(db_session) -> None
     assert results[0].title == "Principal Platform Engineer"
     assert results[0].remote_type == "remote"
     assert results[0].required_skills == ["rust", "distributed systems"]
+    assert results[0].llm_model == "batiai/qwen3.6-35b:iq4"
+    assert results[0].llm_task_type == "job_extraction"
+    assert results[0].llm_route_name == "structured"
+    assert results[0].llm_prompt_version == "job_extraction_v1"
+    assert results[0].llm_validation_status == "validated"
+    assert results[0].llm_latency_ms == pytest.approx(100.0)
+
+
+def test_run_search_run_persists_llm_failure_metadata_and_falls_back(db_session) -> None:
+    profile = create_search_profile(
+        db_session,
+        SearchProfileCreate(
+            name="Worker Run LLM Failure",
+            target_titles=["Python Backend Developer"],
+            required_skills=["python"],
+        ),
+    )
+    search_run = create_search_run(
+        db_session,
+        SearchRunCreate(
+            search_profile_id=profile.id,
+            source_names=["greenhouse"],
+        ),
+    )
+    gateway = FailingOllamaGateway()
+
+    result = run_search_run(search_run.id, session=db_session, llm_gateway=gateway)
+
+    assert result["status"] == "completed"
+    assert result["llm_enabled"] is True
+    assert result["llm_enriched_jobs"] == 0
+    assert result["llm_failed_jobs"] == 1
+    assert gateway.calls == 1
+
+    results = list_search_run_results(db_session, search_run.id)
+    assert len(results) == 1
+    assert results[0].llm_model == "batiai/qwen3.6-35b:iq4"
+    assert results[0].llm_prompt_version == "job_extraction_v1"
+    assert results[0].llm_validation_status == "invalid_payload"
+    assert results[0].llm_raw_response == {"response": "not-json"}
 
 
 def test_run_search_run_rejects_completed_runs(db_session) -> None:

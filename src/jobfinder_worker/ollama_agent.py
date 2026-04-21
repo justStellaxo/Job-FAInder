@@ -12,6 +12,7 @@ from jobfinder_core import JobPosting
 from jobfinder_worker.llm_contracts import (
     JOB_EXTRACTION_PROMPT_VERSION,
     JobExtractionPayload,
+    LlmContractError,
     validate_job_extraction_payload,
 )
 
@@ -69,7 +70,23 @@ class OllamaGatewayResult:
 class JobExtractionResult:
     payload: JobExtractionPayload
     prompt_version: str
+    validation_status: str
     gateway_result: OllamaGatewayResult
+
+
+class JobExtractionError(RuntimeError):
+    def __init__(
+        self,
+        message: str,
+        *,
+        prompt_version: str,
+        validation_status: str,
+        gateway_result: OllamaGatewayResult | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.prompt_version = prompt_version
+        self.validation_status = validation_status
+        self.gateway_result = gateway_result
 
 
 class UrllibJsonHttpClient:
@@ -204,21 +221,40 @@ class OllamaGateway:
 
     def extract_job(self, job: JobPosting) -> JobExtractionResult:
         prompt = self._build_job_extraction_prompt(job)
-        result = self.generate(
-            "job_extraction",
-            prompt,
-            system_prompt=(
-                "You extract structured job metadata for ranking. "
-                "Return only a JSON object with company_name, title, location_raw, "
-                "remote_type, required_skills, and summary."
-            ),
-            options={"temperature": 0},
-            output_format="json",
-        )
-        payload = validate_job_extraction_payload(self._parse_json_content(result.content))
+        try:
+            result = self.generate(
+                "job_extraction",
+                prompt,
+                system_prompt=(
+                    "You extract structured job metadata for ranking. "
+                    "Return only a JSON object with company_name, title, location_raw, "
+                    "remote_type, required_skills, and summary."
+                ),
+                options={"temperature": 0},
+                output_format="json",
+            )
+        except Exception as exc:
+            msg = f"Job extraction request failed: {exc}"
+            raise JobExtractionError(
+                msg,
+                prompt_version=JOB_EXTRACTION_PROMPT_VERSION,
+                validation_status="request_failed",
+            ) from exc
+
+        try:
+            payload = validate_job_extraction_payload(self._parse_json_content(result.content))
+        except (LlmContractError, ValueError) as exc:
+            msg = f"Job extraction response failed validation: {exc}"
+            raise JobExtractionError(
+                msg,
+                prompt_version=JOB_EXTRACTION_PROMPT_VERSION,
+                validation_status="invalid_payload",
+                gateway_result=result,
+            ) from exc
         return JobExtractionResult(
             payload=payload,
             prompt_version=JOB_EXTRACTION_PROMPT_VERSION,
+            validation_status="validated",
             gateway_result=result,
         )
 

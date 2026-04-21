@@ -100,6 +100,13 @@ async def test_get_search_run_results(client, db_session) -> None:
             matching_skills=["python", "fastapi"],
             missing_skills=["kubernetes"],
             reasons=["Matches core stack", "Location aligned"],
+            llm_model="batiai/qwen3.6-35b:iq4",
+            llm_task_type="job_extraction",
+            llm_route_name="structured",
+            llm_prompt_version="job_extraction_v1",
+            llm_latency_ms=187.5,
+            llm_validation_status="validated",
+            llm_raw_response={"response": '{"company_name":"Example GmbH"}'},
         )
     )
     db_session.commit()
@@ -112,6 +119,9 @@ async def test_get_search_run_results(client, db_session) -> None:
     assert results[0]["search_run_id"] == created["id"]
     assert results[0]["external_job_id"] == "gh-123"
     assert results[0]["title"] == "Senior Backend Engineer"
+    assert results[0]["llm_model"] == "batiai/qwen3.6-35b:iq4"
+    assert results[0]["llm_prompt_version"] == "job_extraction_v1"
+    assert results[0]["llm_validation_status"] == "validated"
 
 
 async def test_create_search_run_requires_existing_profile(client) -> None:
