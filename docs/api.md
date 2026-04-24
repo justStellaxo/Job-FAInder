@@ -156,7 +156,7 @@ Privacy note: `ResumeDetailRead` includes extracted `raw_text` for detail views 
 
 ### `POST /api/v1/resumes/{resume_id}/parse`
 
-Runs the deterministic resume parser and persists extracted resume facts. Repeated calls for the same resume, parser version, and extracted text return the existing parse and do not duplicate facts.
+Runs resume parsing and persists extracted resume facts. When `JOBFINDER_OLLAMA_RUNTIME_ENABLED=true`, parsing uses the configured Ollama gateway and records model metadata in `structured_json`; otherwise it uses the deterministic parser. Repeated calls for the same resume, parser version, and extracted text return the existing parse and do not duplicate facts.
 
 ### `GET /api/v1/resumes/{resume_id}/facts`
 
@@ -263,6 +263,7 @@ Request body:
 - `resume_id`
 
 If omitted, the result resume match resume is used when available.
+When `JOBFINDER_OLLAMA_RUNTIME_ENABLED=true`, suggestions are generated through the configured Ollama gateway and constrained to parsed resume facts. Otherwise the deterministic skill/fact fallback is used.
 
 ### `GET /api/v1/resume-enhancement-runs/{run_id}`
 

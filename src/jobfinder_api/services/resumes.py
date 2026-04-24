@@ -174,6 +174,7 @@ def parse_resume(session: Session, resume: ResumeORM) -> ResumeParseORM:
         filename=resume.original_filename,
     )
     raw_text = extracted.raw_text
+    facts, parser_metadata = _extract_resume_facts(raw_text)
     existing_parse = session.scalar(
         select(ResumeParseORM)
         .where(
@@ -200,6 +201,7 @@ def parse_resume(session: Session, resume: ResumeORM) -> ResumeParseORM:
             "document_parser": extracted.parser_name,
             "page_count": extracted.page_count,
             "warning": extracted.warning,
+            **parser_metadata,
         },
     )
     session.add(parsed)
@@ -213,7 +215,7 @@ def parse_resume(session: Session, resume: ResumeORM) -> ResumeParseORM:
             )
         )
     }
-    for fact in _extract_facts(raw_text):
+    for fact in facts:
         fact_type = str(fact["fact_type"])
         fact_value = str(fact["fact_value"])
         normalized_value = _normalize(fact_value)[:255]
@@ -313,6 +315,41 @@ def _extract_facts(raw_text: str) -> list[dict[str, object]]:
                 }
             )
     return facts
+
+
+def _extract_resume_facts(raw_text: str) -> tuple[list[dict[str, object]], dict[str, object]]:
+    if not settings.ollama_runtime_enabled:
+        return _extract_facts(raw_text), {"parser_mode": "deterministic"}
+
+    try:
+        from jobfinder_worker.ollama_agent import build_default_ollama_gateway
+
+        result = build_default_ollama_gateway().parse_resume(raw_text)
+    except Exception as exc:
+        return _extract_facts(raw_text), {
+            "parser_mode": "deterministic_fallback",
+            "llm_error": str(exc),
+        }
+
+    facts = [
+        {
+            "fact_type": fact.category,
+            "fact_value": fact.text,
+            "source_text": fact.source_span.text,
+            "source_start": fact.source_span.start,
+            "source_end": fact.source_span.end,
+            "confidence": 0.85,
+        }
+        for fact in result.payload.facts
+    ]
+    return facts, {
+        "parser_mode": "ollama",
+        "llm_model": result.gateway_result.model,
+        "llm_prompt_version": result.prompt_version,
+        "llm_route_name": result.gateway_result.route_name,
+        "llm_latency_ms": result.gateway_result.timing.latency_ms,
+        "llm_validation_status": result.validation_status,
+    }
 
 
 def build_profile_values_from_resume(resume: ResumeORM) -> dict[str, object]:

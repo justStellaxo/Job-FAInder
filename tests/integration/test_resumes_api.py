@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from io import BytesIO
+from types import SimpleNamespace
 
 import pytest
 from docx import Document
@@ -113,6 +114,51 @@ async def test_resume_parse_is_idempotent(client) -> None:
     assert [(fact["fact_type"], fact["normalized_value"]) for fact in second_facts] == [
         (fact["fact_type"], fact["normalized_value"]) for fact in first_facts
     ]
+
+
+async def test_resume_parse_uses_ollama_when_enabled(client, monkeypatch) -> None:
+    from jobfinder_worker import ollama_agent
+
+    class FakeGateway:
+        def parse_resume(self, raw_text):
+            return SimpleNamespace(
+                payload=SimpleNamespace(
+                    facts=[
+                        SimpleNamespace(
+                            category="skill",
+                            text="Python",
+                            source_span=SimpleNamespace(start=0, end=6, text="Python"),
+                        )
+                    ]
+                ),
+                prompt_version="resume_parse_test",
+                validation_status="validated",
+                gateway_result=SimpleNamespace(
+                    model="fake-model",
+                    route_name="structured",
+                    timing=SimpleNamespace(latency_ms=1.0),
+                ),
+            )
+
+    monkeypatch.setattr(settings, "ollama_runtime_enabled", True)
+    monkeypatch.setattr(ollama_agent, "build_default_ollama_gateway", lambda: FakeGateway())
+    resume = (
+        await client.post(
+            "/api/v1/resumes",
+            json={
+                "original_filename": "ai.txt",
+                "content_type": "text/plain",
+                "raw_text": "Python APIs",
+            },
+        )
+    ).json()
+
+    parse_response = await client.post(f"/api/v1/resumes/{resume['id']}/parse")
+
+    assert parse_response.status_code == 200
+    payload = parse_response.json()
+    assert payload["structured_json"]["parser_mode"] == "ollama"
+    assert payload["structured_json"]["llm_model"] == "fake-model"
 
 
 async def test_safe_resume_schemas_omit_storage_path_from_api_models(client) -> None:
@@ -355,3 +401,90 @@ async def test_resume_enhancement_rejects_unlinked_resume(client, db_session) ->
 
     assert response.status_code == 409
     assert response.json()["detail"] == "Resume is not linked to the result search profile."
+
+
+async def test_resume_enhancement_uses_ollama_when_enabled(
+    client,
+    db_session,
+    monkeypatch,
+) -> None:
+    from jobfinder_api.models import SearchRunResultORM
+    from jobfinder_worker import ollama_agent
+
+    class FakeGateway:
+        def enhance_resume_for_job(self, context):
+            fact_id = context["resume_fact_ids"][0]
+            return SimpleNamespace(
+                payload=SimpleNamespace(
+                    suggestions=[
+                        SimpleNamespace(
+                            target_section="Experience",
+                            suggested_text="Surface Python API work for this backend role.",
+                            rationale="Python is supported by a parsed resume fact.",
+                            truthfulness_status="supported",
+                            supporting_resume_fact_refs=[fact_id],
+                        )
+                    ]
+                )
+            )
+
+    resume = (
+        await client.post(
+            "/api/v1/resumes",
+            json={
+                "original_filename": "enhance-ai.txt",
+                "content_type": "text/plain",
+                "raw_text": "Built Python APIs with FastAPI.",
+            },
+        )
+    ).json()
+    await client.post(f"/api/v1/resumes/{resume['id']}/parse")
+    profile = (
+        await client.post(
+            "/api/v1/search-profiles/from-resume",
+            json={"resume_id": resume["id"], "name": "AI Enhancement Profile"},
+        )
+    ).json()
+    run = (
+        await client.post(
+            "/api/v1/search-runs",
+            json={"search_profile_id": profile["id"], "source_names": ["greenhouse"]},
+        )
+    ).json()
+    result = SearchRunResultORM(
+        search_run_id=run["id"],
+        source_name="greenhouse",
+        external_job_id="gh-ai-enhance",
+        canonical_url="https://example.com/jobs/gh-ai-enhance",
+        company_name="Example GmbH",
+        title="Backend Engineer",
+        location_raw="Berlin, Germany",
+        location_normalized="berlin, germany",
+        remote_type="hybrid",
+        description_text="Build Python services.",
+        required_skills=["python"],
+        rules_score=80.0,
+        final_score=80.0,
+        fit_band="high",
+        matching_skills=["python"],
+        missing_skills=[],
+        reasons=["Matches target role."],
+    )
+    db_session.add(result)
+    db_session.commit()
+    db_session.refresh(result)
+
+    monkeypatch.setattr(settings, "ollama_runtime_enabled", True)
+    monkeypatch.setattr(ollama_agent, "build_default_ollama_gateway", lambda: FakeGateway())
+
+    response = await client.post(
+        f"/api/v1/jobs/{result.id}/resume-enhancement-runs",
+        json={"resume_id": resume["id"]},
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["summary"] == "AI-generated suggestions constrained to parsed resume facts."
+    assert payload["suggestions"][0]["suggested_text"] == (
+        "Surface Python API work for this backend role."
+    )

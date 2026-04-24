@@ -14,10 +14,10 @@ This document describes the repository as it exists now. It is intentionally nar
 - search run create, list, detail, execute, results, and events
 - job listing and job detail for persisted `search_run_results`
 - company detail and relationship endpoints
-- TXT, Markdown, DOCX, and text-based PDF resume storage, idempotent parsing, profile linkage, and active-resume selection
+- TXT, Markdown, DOCX, and text-based PDF resume storage, idempotent parsing, optional Ollama resume fact extraction, profile linkage, and active-resume selection
 - profile creation from uploaded resume text
 - persisted resume match rows for search results
-- resume enhancement runs, suggestion decisions, and approved draft generation
+- resume enhancement runs, optional Ollama-backed suggestions, suggestion decisions, and approved draft generation
 - review actions for `saved`, `shortlisted`, and `ignored`
 
 See [api.md](/home/stella/PycharmProjects/JobFINDER/docs/api.md) for the actual surface.

@@ -3,6 +3,7 @@ from __future__ import annotations
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from jobfinder_api.config import settings
 from jobfinder_api.models import (
     ResumeDraftORM,
     ResumeDraftSectionORM,
@@ -39,6 +40,18 @@ def create_enhancement_run(
         summary="Review suggestions against the selected job before creating a draft.",
     )
     facts = _facts_for_resume(session, resume_id)
+    ai_suggestions = _build_ai_suggestions(result, facts)
+    if ai_suggestions is not None:
+        run.summary = "AI-generated suggestions constrained to parsed resume facts."
+        run.suggestions.extend(ai_suggestions)
+        session.add(run)
+        session.commit()
+        refreshed = get_enhancement_run(session, run.id)
+        if refreshed is None:
+            msg = "Enhancement run could not be reloaded."
+            raise RuntimeError(msg)
+        return refreshed
+
     fact_by_skill = {
         fact.normalized_value: fact
         for fact in facts
@@ -137,3 +150,66 @@ def _facts_for_resume(session: Session, resume_id: str | None) -> list[ResumeFac
         return []
     statement = select(ResumeFactORM).where(ResumeFactORM.resume_id == resume_id)
     return list(session.scalars(statement).all())
+
+
+def _build_ai_suggestions(
+    result: SearchRunResultORM,
+    facts: list[ResumeFactORM],
+) -> list[ResumeEnhancementSuggestionORM] | None:
+    if not settings.ollama_runtime_enabled or not facts:
+        return None
+
+    fact_by_id = {fact.id: fact for fact in facts}
+    context = {
+        "job": {
+            "title": result.title,
+            "company_name": result.company_name,
+            "location": result.location_raw,
+            "description_text": result.description_text,
+            "required_skills": result.required_skills,
+            "missing_skills": result.missing_skills,
+        },
+        "resume_fact_ids": list(fact_by_id),
+        "resume_facts": [
+            {
+                "fact_id": fact.id,
+                "category": fact.fact_type,
+                "text": fact.fact_value,
+                "source_text": fact.source_text,
+            }
+            for fact in facts
+        ],
+    }
+    try:
+        from jobfinder_worker.ollama_agent import build_default_ollama_gateway
+
+        enhancement = build_default_ollama_gateway().enhance_resume_for_job(context)
+    except Exception:
+        return None
+
+    suggestions: list[ResumeEnhancementSuggestionORM] = []
+    for suggestion in enhancement.payload.suggestions:
+        resume_fact = next(
+            (
+                fact_by_id[fact_id]
+                for fact_id in suggestion.supporting_resume_fact_refs
+                if fact_id in fact_by_id
+            ),
+            None,
+        )
+        suggestions.append(
+            ResumeEnhancementSuggestionORM(
+                resume_fact_id=resume_fact.id if resume_fact else None,
+                requirement_text=suggestion.target_section,
+                original_resume_text=(
+                    resume_fact.source_text or resume_fact.fact_value if resume_fact else None
+                ),
+                suggested_text=suggestion.suggested_text,
+                reason=suggestion.rationale
+                or "Generated from the selected job and parsed resume facts.",
+                confidence=0.75,
+                truthfulness_status=suggestion.truthfulness_status,
+                user_decision="pending",
+            )
+        )
+    return suggestions
