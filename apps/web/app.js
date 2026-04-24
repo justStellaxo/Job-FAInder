@@ -6,6 +6,7 @@ const state = {
   activeResultId: null,
   results: [],
   activeEnhancementRun: null,
+  detailActionError: "",
 };
 
 const elements = {
@@ -40,7 +41,7 @@ async function fetchJson(url, options = {}) {
     ...options,
   });
   if (!response.ok) {
-    const message = await response.text();
+    const message = await readErrorMessage(response);
     throw new Error(message || `Request failed: ${response.status}`);
   }
   return response.json();
@@ -52,10 +53,29 @@ async function fetchFormJson(url, formData) {
     body: formData,
   });
   if (!response.ok) {
-    const message = await response.text();
+    const message = await readErrorMessage(response);
     throw new Error(message || `Request failed: ${response.status}`);
   }
   return response.json();
+}
+
+async function readErrorMessage(response) {
+  const fallback = `Request failed: ${response.status}`;
+  const text = await response.text();
+  if (!text) return fallback;
+  try {
+    const parsed = JSON.parse(text);
+    const detail = parsed.detail || parsed.message || parsed.error;
+    if (Array.isArray(detail)) {
+      return detail
+        .map((item) => item.msg || item.message || item.detail || JSON.stringify(item))
+        .join("; ");
+    }
+    if (detail && typeof detail === "object") return JSON.stringify(detail);
+    return detail || fallback;
+  } catch {
+    return text;
+  }
 }
 
 function escapeHtml(value) {
@@ -95,6 +115,43 @@ function selectedResume() {
   return state.resumes.find((resume) => resume.id === profile.active_resume_id) || null;
 }
 
+function profileResumeIds(profile) {
+  const ids = new Set();
+  for (const field of ["resume_ids", "linked_resume_ids"]) {
+    for (const id of profile?.[field] || []) ids.add(id);
+  }
+  for (const resume of profile?.resumes || []) {
+    if (typeof resume === "string") ids.add(resume);
+    if (resume?.id) ids.add(resume.id);
+  }
+  return ids;
+}
+
+function isResumeLinkedToProfile(resume, profile) {
+  if (!resume || !profile) return false;
+  if (profileResumeIds(profile).has(resume.id)) return true;
+  if ([resume.profile_id, resume.search_profile_id].includes(profile.id)) return true;
+  for (const field of ["profile_ids", "search_profile_ids", "linked_profile_ids"]) {
+    if ((resume[field] || []).includes(profile.id)) return true;
+  }
+  for (const linkedProfile of resume.profiles || []) {
+    if (linkedProfile === profile.id || linkedProfile?.id === profile.id) return true;
+  }
+  return false;
+}
+
+function isGlobalResume(resume) {
+  return resume?.is_global === true || resume?.global === true || resume?.scope === "global";
+}
+
+function resumeStateLabels(resume, profile) {
+  const labels = [];
+  if (profile?.active_resume_id === resume?.id) labels.push("active");
+  if (isResumeLinkedToProfile(resume, profile)) labels.push("linked");
+  if (isGlobalResume(resume)) labels.push("global");
+  return labels.length ? labels : ["available"];
+}
+
 function fitClass(value) {
   return `score-chip ${value || "low"}`;
 }
@@ -105,6 +162,43 @@ function reviewClass(value) {
 
 function updateStatus(message) {
   elements.workspaceStatus.textContent = message;
+}
+
+function setDetailActionError(message) {
+  state.detailActionError = message || "";
+  const slot = elements.detailContent.querySelector("[data-detail-action-error]");
+  if (slot) {
+    slot.innerHTML = state.detailActionError
+      ? `<div class="action-error" role="alert">${escapeHtml(state.detailActionError)}</div>`
+      : "";
+  }
+}
+
+function renderDetailActionError() {
+  return `<div data-detail-action-error>${
+    state.detailActionError
+      ? `<div class="action-error" role="alert">${escapeHtml(state.detailActionError)}</div>`
+      : ""
+  }</div>`;
+}
+
+function setButtonBusy(button, busy, busyText = "Working...") {
+  if (!button) return;
+  if (busy) {
+    button.dataset.originalText = button.dataset.originalText || button.textContent.trim();
+    button.textContent = busyText;
+    button.disabled = true;
+    return;
+  }
+  button.textContent = button.dataset.originalText || button.textContent;
+  delete button.dataset.originalText;
+  button.disabled = false;
+}
+
+function setButtonsDisabled(buttons, disabled) {
+  for (const button of buttons) {
+    button.disabled = disabled;
+  }
 }
 
 function inferredSkills(title, level) {
@@ -142,27 +236,47 @@ function renderProfileSummary() {
     .join("");
 
   const resume = selectedResume();
-  elements.resumeSummary.innerHTML = resume
-    ? `<span class="chip">Active resume: ${escapeHtml(resume.original_filename)}</span>`
-    : "<span class='chip'>No active resume</span>";
+  if (resume) {
+    const labels = resumeStateLabels(resume, profile).join(", ");
+    elements.resumeSummary.innerHTML = `
+      <span class="chip">Profile active resume: ${escapeHtml(resume.original_filename)}</span>
+      <span class="chip">State: ${escapeHtml(labels)}</span>
+    `;
+  } else if (profile.active_resume_id) {
+    elements.resumeSummary.innerHTML = `
+      <span class="chip">Profile active resume id: ${escapeHtml(profile.active_resume_id)}</span>
+      <span class="chip">Resume record not loaded</span>
+    `;
+  } else {
+    elements.resumeSummary.innerHTML =
+      "<span class='chip'>No active resume for this profile</span><span class='chip'>Search uses profile criteria only</span>";
+  }
   renderResumeOptions();
 }
 
 function renderResumeOptions() {
+  const profile = selectedProfile();
   if (!state.resumes.length) {
     elements.resumeSelect.innerHTML = "<option value=''>No stored resumes</option>";
     elements.resumeSelect.disabled = true;
     return;
   }
-  const activeId = selectedProfile()?.active_resume_id || "";
+  const activeId = profile?.active_resume_id || "";
+  const activeResumeIsStored = state.resumes.some((resume) => resume.id === activeId);
   elements.resumeSelect.innerHTML = [
-    "<option value=''>No active resume</option>",
+    "<option value=''>No active resume for this profile</option>",
+    activeId && !activeResumeIsStored
+      ? `<option value="${escapeHtml(activeId)}">Current active resume (${escapeHtml(activeId)})</option>`
+      : "",
     ...state.resumes.map(
-      (resume) => `<option value="${escapeHtml(resume.id)}">${escapeHtml(resume.original_filename)}</option>`,
+      (resume) =>
+        `<option value="${escapeHtml(resume.id)}">${escapeHtml(resume.original_filename)} (${escapeHtml(
+          resumeStateLabels(resume, profile).join(", "),
+        )})</option>`,
     ),
   ].join("");
   elements.resumeSelect.value = activeId;
-  elements.resumeSelect.disabled = !selectedProfile();
+  elements.resumeSelect.disabled = !profile;
 }
 
 function renderRuns() {
@@ -403,6 +517,7 @@ async function attachResumeToProfile() {
 async function changeActiveResume() {
   const profile = selectedProfile();
   if (!profile) return;
+  elements.resumeSelect.disabled = true;
   try {
     const updated = await fetchJson(`/api/v1/search-profiles/${profile.id}/active-resume`, {
       method: "PATCH",
@@ -411,9 +526,16 @@ async function changeActiveResume() {
     await loadProfiles();
     elements.profileSelect.value = updated.id;
     renderProfileSummary();
-    updateStatus("Active resume updated.");
+    updateStatus(
+      elements.resumeSelect.value
+        ? "Active resume for this profile updated."
+        : "Active resume cleared; searches will use profile criteria only.",
+    );
   } catch (error) {
     updateStatus(`Active resume update failed: ${error.message}`);
+    renderProfileSummary();
+  } finally {
+    elements.resumeSelect.disabled = !selectedProfile();
   }
 }
 
@@ -453,12 +575,21 @@ async function runSearch() {
 
 async function updateReviewStatus(resultId, statusValue) {
   const noteField = document.getElementById("review-note");
-  await fetchJson(`/api/v1/results/${resultId}/${statusValue}`, {
-    method: "POST",
-    body: JSON.stringify({ note: noteField?.value?.trim() || null }),
-  });
-  if (state.activeRunId) {
-    await loadResults(state.activeRunId);
+  try {
+    setDetailActionError("");
+    await fetchJson(`/api/v1/results/${resultId}/${statusValue}`, {
+      method: "POST",
+      body: JSON.stringify({ note: noteField?.value?.trim() || null }),
+    });
+    if (state.activeRunId) {
+      await loadResults(state.activeRunId);
+    }
+    updateStatus(`Review marked ${statusValue}.`);
+  } catch (error) {
+    const message = `Review update failed: ${error.message}`;
+    setDetailActionError(message);
+    updateStatus(message);
+    throw error;
   }
 }
 
@@ -545,11 +676,12 @@ function renderEvidence(result) {
 function renderEnhancement(run) {
   if (!run) {
     return `
-      <div class="detail-card">
-        <h3>Resume enhancement</h3>
-        <p class="empty-note">Create an enhancement run to extract truthful resume edits for this job.</p>
-        <button class="secondary-button" data-enhancement-create="true">Create enhancement run</button>
-      </div>
+    <div class="detail-card">
+      <h3>Resume enhancement</h3>
+      ${renderDetailActionError()}
+      <p class="empty-note">Create an enhancement run to extract truthful resume edits for this job.</p>
+      <button class="secondary-button" data-enhancement-create="true">Create enhancement run</button>
+    </div>
     `;
   }
 
@@ -594,6 +726,7 @@ function renderEnhancement(run) {
         <h3>Resume enhancement</h3>
         <button class="secondary-button" data-draft-create="${escapeHtml(run.id)}">Create draft</button>
       </div>
+      ${renderDetailActionError()}
       <p>${escapeHtml(run.summary || "Suggestions are constrained to parsed resume facts.")}</p>
       <div class="suggestion-list">${suggestions || "<p class='empty-note'>No suggestions generated.</p>"}</div>
       <div class="draft-list">${drafts}</div>
@@ -607,6 +740,9 @@ async function refreshEnhancementRun(runId) {
 }
 
 async function loadResultDetail(resultId, existingRun = null) {
+  if (state.activeResultId !== resultId) {
+    state.detailActionError = "";
+  }
   const result = await fetchJson(`/api/v1/jobs/${resultId}`);
   const company = result.company_id ? await fetchJson(`/api/v1/companies/${result.company_id}`) : null;
   state.activeResultId = resultId;
@@ -648,41 +784,79 @@ async function loadResultDetail(resultId, existingRun = null) {
 
   for (const button of elements.detailContent.querySelectorAll("[data-review-action]")) {
     button.addEventListener("click", async () => {
-      await updateReviewStatus(resultId, button.dataset.reviewAction);
+      const reviewButtons = elements.detailContent.querySelectorAll("[data-review-action]");
+      setButtonsDisabled(reviewButtons, true);
+      try {
+        await updateReviewStatus(resultId, button.dataset.reviewAction);
+      } catch {
+        setButtonsDisabled(reviewButtons, false);
+      }
     });
   }
 
   const createButton = elements.detailContent.querySelector("[data-enhancement-create]");
   if (createButton) {
     createButton.addEventListener("click", async () => {
+      setButtonBusy(createButton, true, "Creating...");
+      setDetailActionError("");
       updateStatus("Creating resume enhancement run...");
-      const run = await fetchJson(`/api/v1/jobs/${resultId}/resume-enhancement-runs`, {
-        method: "POST",
-        body: JSON.stringify({ resume_id: result.resume_match?.resume_id || null }),
-      });
-      updateStatus("Resume enhancement run created.");
-      await refreshEnhancementRun(run.id);
+      try {
+        const run = await fetchJson(`/api/v1/jobs/${resultId}/resume-enhancement-runs`, {
+          method: "POST",
+          body: JSON.stringify({ resume_id: result.resume_match?.resume_id || null }),
+        });
+        updateStatus("Resume enhancement run created.");
+        await refreshEnhancementRun(run.id);
+      } catch (error) {
+        const message = `Enhancement run failed: ${error.message}`;
+        setDetailActionError(message);
+        updateStatus(message);
+        setButtonBusy(createButton, false);
+      }
     });
   }
 
   for (const button of elements.detailContent.querySelectorAll("[data-suggestion-id]")) {
     button.addEventListener("click", async () => {
-      await fetchJson(`/api/v1/resume-enhancement-suggestions/${button.dataset.suggestionId}`, {
-        method: "PATCH",
-        body: JSON.stringify({ user_decision: button.dataset.decision }),
-      });
-      await refreshEnhancementRun(state.activeEnhancementRun.id);
+      const cardButtons = button.closest(".suggestion-card")?.querySelectorAll("button") || [button];
+      setButtonsDisabled(cardButtons, true);
+      setDetailActionError("");
+      updateStatus(`${button.dataset.decision === "approved" ? "Approving" : "Rejecting"} suggestion...`);
+      try {
+        await fetchJson(`/api/v1/resume-enhancement-suggestions/${button.dataset.suggestionId}`, {
+          method: "PATCH",
+          body: JSON.stringify({ user_decision: button.dataset.decision }),
+        });
+        updateStatus(`Suggestion ${button.dataset.decision}.`);
+        await refreshEnhancementRun(state.activeEnhancementRun.id);
+      } catch (error) {
+        const message = `Suggestion update failed: ${error.message}`;
+        setDetailActionError(message);
+        updateStatus(message);
+        setButtonsDisabled(cardButtons, false);
+      }
     });
   }
 
   const draftButton = elements.detailContent.querySelector("[data-draft-create]");
   if (draftButton) {
     draftButton.addEventListener("click", async () => {
-      await fetchJson(`/api/v1/resume-enhancement-runs/${draftButton.dataset.draftCreate}/draft`, {
-        method: "POST",
-        body: JSON.stringify({ approved_only: true }),
-      });
-      await refreshEnhancementRun(draftButton.dataset.draftCreate);
+      setButtonBusy(draftButton, true, "Creating...");
+      setDetailActionError("");
+      updateStatus("Creating resume draft...");
+      try {
+        await fetchJson(`/api/v1/resume-enhancement-runs/${draftButton.dataset.draftCreate}/draft`, {
+          method: "POST",
+          body: JSON.stringify({ approved_only: true }),
+        });
+        updateStatus("Resume draft created.");
+        await refreshEnhancementRun(draftButton.dataset.draftCreate);
+      } catch (error) {
+        const message = `Draft generation failed: ${error.message}`;
+        setDetailActionError(message);
+        updateStatus(message);
+        setButtonBusy(draftButton, false);
+      }
     });
   }
 }

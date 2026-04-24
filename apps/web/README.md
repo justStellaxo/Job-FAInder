@@ -12,6 +12,12 @@ Implemented screens:
 - selected-job detail pane with company context, location-specific claims, evidence, resume match, review actions, and resume enhancement
 - static UI mockup gallery served at `/app/mockups`
 
+Resume/profile behavior:
+
+- the top-bar resume selector controls the active resume for the selected profile
+- resume options label known active, linked, global, or available state from fields returned by the API
+- when a profile has no active resume, searches run from profile criteria only and the UI says so explicitly
+
 Current UI constraints:
 
 - resume upload supports TXT, Markdown, DOCX, and text-based PDF files

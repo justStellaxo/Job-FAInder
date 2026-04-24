@@ -189,7 +189,9 @@ h3 {
   color: #344150;
 }
 
-.primary-button:disabled {
+.primary-button:disabled,
+.secondary-button:disabled,
+.ghost-button:disabled {
   cursor: wait;
   opacity: 0.58;
 }
@@ -315,7 +317,7 @@ h3 {
 .empty-note,
 .detail-card p,
 .evidence-row span,
-.suggestion-row small {
+.suggestion-card small {
   color: var(--muted);
 }
 
@@ -492,6 +494,15 @@ h3 {
   padding: 10px;
   border-left: 3px solid var(--cyan);
   background: #eef8f8;
+}
+
+.action-error {
+  padding: 9px 10px;
+  border: 1px solid rgba(182, 56, 50, 0.28);
+  border-radius: 8px;
+  background: rgba(182, 56, 50, 0.08);
+  color: var(--red);
+  font-weight: 800;
 }
 
 .suggestion-card > div {
