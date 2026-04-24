@@ -11,6 +11,7 @@ def build_payload(**overrides: object) -> dict[str, object]:
         "target_titles": ["Python Backend Developer", "Software Engineer"],
         "required_skills": ["python", "fastapi"],
         "nice_to_have_skills": ["postgresql", "docker"],
+        "priority_skills": ["python"],
         "preferred_locations": ["berlin, germany"],
         "remote_preferences": ["remote", "hybrid"],
         "preferred_languages": ["english", "german"],
@@ -29,6 +30,7 @@ async def test_create_and_list_search_profiles(client) -> None:
     assert create_response.status_code == 201
     created = create_response.json()
     assert created["name"] == "Backend Germany"
+    assert created["priority_skills"] == ["python"]
 
     list_response = await client.get("/api/v1/search-profiles")
 
@@ -55,6 +57,7 @@ async def test_patch_search_profile(client) -> None:
         json={
             "name": "Backend Europe",
             "preferred_locations": ["berlin, germany", "munich, germany"],
+            "priority_skills": ["python", "fastapi"],
             "salary_max": 105000,
         },
     )
@@ -63,6 +66,7 @@ async def test_patch_search_profile(client) -> None:
     updated = response.json()
     assert updated["name"] == "Backend Europe"
     assert updated["salary_max"] == 105000
+    assert updated["priority_skills"] == ["python", "fastapi"]
     assert updated["preferred_locations"] == ["berlin, germany", "munich, germany"]
 
 

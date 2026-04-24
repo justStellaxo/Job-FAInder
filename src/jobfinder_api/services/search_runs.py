@@ -1,11 +1,18 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from typing import Any
 
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, selectinload
 
-from jobfinder_api.models import SearchRunORM, SearchRunResultORM, SearchRunSourceORM, utc_now
+from jobfinder_api.models import (
+    SearchRunEventORM,
+    SearchRunORM,
+    SearchRunResultORM,
+    SearchRunSourceORM,
+    utc_now,
+)
 from jobfinder_api.schemas.search_runs import SearchRunCreate
 
 
@@ -19,7 +26,9 @@ def list_search_runs(
         .options(
             selectinload(SearchRunORM.search_profile),
             selectinload(SearchRunORM.sources),
-            selectinload(SearchRunORM.results),
+            selectinload(SearchRunORM.results).selectinload(SearchRunResultORM.company),
+            selectinload(SearchRunORM.results).selectinload(SearchRunResultORM.evidence_items),
+            selectinload(SearchRunORM.events),
         )
         .order_by(SearchRunORM.started_at.desc())
     )
@@ -34,7 +43,9 @@ def get_search_run(session: Session, run_id: str) -> SearchRunORM | None:
         .options(
             selectinload(SearchRunORM.search_profile),
             selectinload(SearchRunORM.sources),
-            selectinload(SearchRunORM.results),
+            selectinload(SearchRunORM.results).selectinload(SearchRunResultORM.company),
+            selectinload(SearchRunORM.results).selectinload(SearchRunResultORM.evidence_items),
+            selectinload(SearchRunORM.events),
         )
         .where(SearchRunORM.id == run_id)
     )
@@ -44,6 +55,10 @@ def get_search_run(session: Session, run_id: str) -> SearchRunORM | None:
 def list_search_run_results(session: Session, run_id: str) -> Sequence[SearchRunResultORM]:
     statement = (
         select(SearchRunResultORM)
+        .options(
+            selectinload(SearchRunResultORM.company),
+            selectinload(SearchRunResultORM.evidence_items),
+        )
         .where(SearchRunResultORM.search_run_id == run_id)
         .order_by(
             SearchRunResultORM.final_score.desc(),
@@ -54,6 +69,36 @@ def list_search_run_results(session: Session, run_id: str) -> Sequence[SearchRun
     return session.scalars(statement).all()
 
 
+def list_search_run_events(session: Session, run_id: str) -> Sequence[SearchRunEventORM]:
+    statement = (
+        select(SearchRunEventORM)
+        .where(SearchRunEventORM.search_run_id == run_id)
+        .order_by(
+            SearchRunEventORM.created_at.asc(),
+            SearchRunEventORM.id.asc(),
+        )
+    )
+    return session.scalars(statement).all()
+
+
+def append_search_run_event(
+    session: Session,
+    search_run: SearchRunORM,
+    *,
+    event_type: str,
+    message: str | None = None,
+    payload_json: dict[str, Any] | None = None,
+) -> SearchRunEventORM:
+    event = SearchRunEventORM(
+        event_type=event_type,
+        message=message,
+        payload_json=payload_json,
+    )
+    event.search_run = search_run
+    session.add(event)
+    return event
+
+
 def create_search_run(session: Session, payload: SearchRunCreate) -> SearchRunORM:
     search_run = SearchRunORM(
         search_profile_id=payload.search_profile_id,
@@ -62,6 +107,12 @@ def create_search_run(session: Session, payload: SearchRunCreate) -> SearchRunOR
         ],
     )
     session.add(search_run)
+    append_search_run_event(
+        session,
+        search_run,
+        event_type="created",
+        payload_json={"source_names": payload.source_names},
+    )
     session.commit()
 
     created = get_search_run(session, search_run.id)
@@ -92,12 +143,14 @@ def mark_search_run_running(session: Session, search_run: SearchRunORM) -> Searc
     search_run.started_at = utc_now()
     search_run.completed_at = None
     search_run.error_message = None
+    search_run.summary_json = None
     for source in search_run.sources:
         source.status = "running"
         source.error_message = None
         source.fetched_count = 0
 
     session.add(search_run)
+    append_search_run_event(session, search_run, event_type="running")
     session.commit()
 
     updated = get_search_run(session, search_run.id)
@@ -112,16 +165,24 @@ def mark_search_run_completed(
     search_run: SearchRunORM,
     *,
     fetched_counts: dict[str, int],
+    summary_json: dict[str, Any] | None = None,
 ) -> SearchRunORM:
     search_run.status = "completed"
     search_run.completed_at = utc_now()
     search_run.error_message = None
+    search_run.summary_json = summary_json
     for source in search_run.sources:
         source.status = "completed"
         source.error_message = None
         source.fetched_count = fetched_counts.get(source.source_name, 0)
 
     session.add(search_run)
+    append_search_run_event(
+        session,
+        search_run,
+        event_type="completed",
+        payload_json=summary_json,
+    )
     session.commit()
 
     updated = get_search_run(session, search_run.id)
@@ -147,6 +208,12 @@ def mark_search_run_failed(
         source.error_message = error_message
 
     session.add(search_run)
+    append_search_run_event(
+        session,
+        search_run,
+        event_type="failed",
+        message=error_message,
+    )
     session.commit()
 
     updated = get_search_run(session, search_run.id)

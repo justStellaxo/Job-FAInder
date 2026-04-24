@@ -5,6 +5,8 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from jobfinder_api.schemas.company import WebEvidenceRead
+
 
 class SearchRunCreate(BaseModel):
     search_profile_id: str = Field(min_length=1, max_length=36)
@@ -38,6 +40,7 @@ class SearchRunResultRead(BaseModel):
 
     id: str
     search_run_id: str
+    company_id: str | None
     source_name: str
     external_job_id: str
     canonical_url: str
@@ -61,6 +64,25 @@ class SearchRunResultRead(BaseModel):
     llm_latency_ms: float | None
     llm_validation_status: str | None
     llm_raw_response: dict[str, Any] | None
+    fit_explanation_summary: str | None
+    company_summary: str | None
+    company_domain: str | None
+    company_headquarters: str | None
+    company_relationship_summary: str | None
+    review_status: str
+    review_notes: str | None
+    evidence_items: list[WebEvidenceRead]
+    created_at: datetime
+
+
+class SearchRunEventRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    search_run_id: str
+    event_type: str
+    message: str | None
+    payload_json: dict[str, Any] | None
     created_at: datetime
 
 
@@ -73,4 +95,5 @@ class SearchRunRead(BaseModel):
     started_at: datetime
     completed_at: datetime | None
     error_message: str | None
+    summary_json: dict[str, Any] | None
     sources: list[SearchRunSourceRead]

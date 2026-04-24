@@ -1,147 +1,55 @@
 # JobFINDER Search-First Scope
 
-## 1. First Product Increment
+The active scope is defined in [product-build-plan.md](/home/stella/PycharmProjects/JobFINDER/docs/product-build-plan.md).
 
-The first real product increment is:
+## V1 Product Increment
 
-`AI-assisted job discovery and research platform`
+V1 is now:
 
-Not in scope yet:
+`resume-aware AI job discovery, company research, and honest resume preparation`
 
-- automatic applications
-- auto-generated submissions
+The core flow is:
+
+1. create a search setup from job title, optional level, location/home-office preference, and resume
+2. store multiple resumes per profile
+3. infer editable search criteria from an uploaded resume
+4. crawl and enrich job postings
+5. show results in a dense split table based on mockup `7. Split`
+6. open a detailed job page with posting facts, company/corp context, location-specific evidence, and resume fit
+7. generate truthful resume enhancement suggestions for that job
+8. save, ignore, or shortlist manually
+
+## In Scope
+
+- landing/setup page
+- resume upload and parse
+- profile generation from resume
+- multi-resume profile support
+- job crawling from allowed sources
+- normalized job list
+- AI extraction and scoring
+- precise company and location-specific research
+- detailed job page
+- resume-match analysis
+- honest resume enhancement suggestions
+- manual save, ignore, shortlist
+
+## Out Of Scope
+
+- auto-apply
 - email sending
-- browser auto-apply
-- follow-up automation
-
-The goal of the first increment is to make job search dramatically better, faster, and more informed before any submission workflow exists.
-
-## 2. Product Goal For V1
-
-Build a UI where you can:
-
-1. define search criteria
-2. run searches across multiple fetchers and research agents
-3. collect jobs from different sources
-4. enrich each result with company and web context
-5. deduplicate and rank results
-6. inspect why a result is relevant
-7. save, ignore, or shortlist jobs manually
-
-The system should feel like a high-signal research workstation for job hunting.
-
-## 3. Included Scope
-
-- dashboard UI
-- search form and filters
-- candidate profile and criteria management
-- source connectors for ATS and company pages
-- multi-fetcher job collection
-- enrichment workers
-- AI-assisted extraction and scoring
-- web search enrichment
-- company profile enrichment
-- company relationship enrichment
-- deduplication and ranking
-- shortlist and saved views
-- explainability and audit trail
-
-## 4. Excluded Scope
-
-- automated sending
-- application generation
-- follow-up emails
-- inbox automation
 - browser form submission
+- generated claims that are not supported by the resume
+- unverified company/location claims shown as facts
 
-## 5. Agent Responsibilities
-
-### Fetcher agents
-
-- query structured job sources
-- fetch company job pages
-- collect raw postings and metadata
-
-### Research agents
-
-- inspect the company website
-- inspect recent public web results
-- summarize business context
-- infer product domain
-- infer engineering maturity signals
-- find ownership relations
-- identify parent company / subsidiary relationships
-- identify German entity vs foreign parent where possible
-
-### Ranking agents
-
-- compare job requirements against your profile
-- explain why a role is relevant
-- flag uncertainty
-- suggest whether the job belongs in `high priority`, `review`, or `ignore`
-
-## 6. UI Scope
-
-### Search workspace
-
-- criteria editor
-- source selection
-- run search button
-- last run summary
-- active filters
-
-### Results explorer
-
-- results table or card grid
-- fit score
-- source badges
-- company badges
-- parent/subsidiary indicator
-- remote/hybrid/location tags
-- missing skills summary
-- explanation panel
-
-### Job detail view
-
-- normalized posting
-- raw source links
-- AI summary
-- company summary
-- company relationship summary
-- evidence/source list
-- timeline of fetch and enrichment runs
-
-### Saved and shortlist views
-
-- saved jobs
-- ignored jobs
-- shortlist jobs
-- notes per job
-
-## 7. Core Data Additions
-
-- `search_profile`
-- `search_run`
-- `search_result`
-- `company`
-- `company_alias`
-- `company_relationship`
-- `company_evidence`
-- `job_enrichment`
-- `web_evidence`
-- `saved_job`
-- `shortlist_entry`
-
-## 8. Acceptance Criteria
+## Acceptance Criteria
 
 V1 is successful when:
 
-- you can run one search from the UI
-- jobs are fetched from multiple sources
-- duplicates are reduced
-- results include company and web context
-- parent/subsidiary relationships are visible where detected
-- rankings are explainable
-- you can save and shortlist manually
-
-V1 is not blocked on any application submission feature.
+- a profile can hold multiple resumes
+- one resume can be selected for a search run
+- a search can be started from the landing/setup page
+- the job list is scannable with many rows
+- the detail page separates job facts, company facts, location facts, evidence, and AI interpretation
+- resume suggestions are traceable to resume facts and job requirements
+- unsupported suggestions are blocked or clearly marked

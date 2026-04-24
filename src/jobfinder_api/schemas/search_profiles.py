@@ -10,6 +10,7 @@ class SearchProfileBase(BaseModel):
     target_titles: list[str] = Field(default_factory=list)
     required_skills: list[str] = Field(default_factory=list)
     nice_to_have_skills: list[str] = Field(default_factory=list)
+    priority_skills: list[str] = Field(default_factory=list)
     preferred_locations: list[str] = Field(default_factory=list)
     remote_preferences: list[str] = Field(default_factory=list)
     preferred_languages: list[str] = Field(default_factory=list)
@@ -39,6 +40,7 @@ class SearchProfileUpdate(BaseModel):
     target_titles: list[str] | None = None
     required_skills: list[str] | None = None
     nice_to_have_skills: list[str] | None = None
+    priority_skills: list[str] | None = None
     preferred_locations: list[str] | None = None
     remote_preferences: list[str] | None = None
     preferred_languages: list[str] | None = None

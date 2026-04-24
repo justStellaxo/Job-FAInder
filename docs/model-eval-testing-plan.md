@@ -58,12 +58,15 @@ Route to `qwen3.6 MoE`:
 - company relationship inference
 - multi-source evidence synthesis
 - final ranking explanations
+- resume-to-job fit synthesis
+- resume enhancement suggestion review for borderline cases
 - difficult extraction with noisy source text
 - conflict resolution across evidence
 - borderline quality classification
 
 Route to `qwen3.5 dense`:
 
+- resume parsing into structured facts when text is clean
 - field extraction from structured pages
 - summarization of already-clean text
 - normalization and classification with tight schemas
@@ -217,9 +220,13 @@ Measure at least these dimensions:
 
 Build benchmark sets for:
 
+- resume parsing into facts with source spans
 - job extraction from HTML
 - job enrichment from dense company pages
+- location-specific company claim extraction
 - company relationship inference
+- resume-to-job requirement matching
+- truthful resume enhancement suggestions
 - fit scoring explanation
 - duplicate detection support
 - search result summarization
@@ -233,6 +240,7 @@ Use a mixed scoring model:
 - exact match for stable structured fields
 - partial credit for multi-label extraction
 - human review for ambiguous company relationship claims
+- deterministic failure for unsupported resume claims
 - deterministic checks for schema and evidence requirements
 - regression comparison against previous benchmark runs
 

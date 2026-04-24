@@ -15,37 +15,47 @@ This repository now contains a tested foundation for:
 Implemented:
 
 - health and planning API endpoints
+- search profile CRUD
+- persisted search runs, run events, and result review states
+- integrated zero-build dashboard served at `/app`
 - deterministic job scoring
 - duplicate detection
-- worker pipeline preview
-- persisted search-run read API, including `GET /api/v1/search-runs/{id}/results`
+- fixture-backed worker execution for supported source names
+- company intelligence, relationship mapping, and web evidence persistence
 - deterministic mock-site fixtures and an Ollama dual-model gateway for evaluation work
 - worker-side Ollama bootstrap that verifies and pulls required models before runtime
 - Docker Compose baseline for `api`, `worker`, `postgres`, `redis`, `n8n`, and `ollama`
+- static UI mockup gallery at `/app/mockups`
 
 Planned next:
 
-- search-first UI for discovery and review
-- real multi-source job connectors
-- AI-assisted research and enrichment
-- persistence layer
-- company intelligence and relationship mapping
-- manual-only workflow for the first product increment
+- redesign `/app` around the mockup `7. Split` interaction model
+- landing/setup page for job title, optional level, location/home-office, and resume upload
+- multiple resumes per profile with one active resume per search run
+- detailed job pages with job facts, company/corp context, location-specific evidence, and resume match
+- truthful resume enhancement suggestions based only on resume facts and job requirements
+- real multi-source job connectors after the UI and data model direction is stable
 
-## Search-First MVP
+## Product Direction
 
 The first usable version is explicitly **not** an auto-apply system.
 
-The first version should do this well:
+The active direction is a resume-aware job research workstation:
 
-- fetch jobs from multiple sources
-- enrich jobs with AI and web/company context
-- surface company associations such as parent companies and subsidiaries
-- let you filter, rank, and review results in a proper UI
-- keep applications manual and outside automation scope for now
+1. create a search setup from target title, optional level, location/home-office preference, and resume
+2. fetch and enrich job postings
+3. review jobs in a dense split table
+4. open detailed job pages with evidence-backed company and location context
+5. generate honest resume improvement suggestions for a selected job
+6. keep applications manual and outside automation scope
 
 See:
 
+- [docs/current-state.md](/home/stella/PycharmProjects/JobFINDER/docs/current-state.md)
+- [docs/product-build-plan.md](/home/stella/PycharmProjects/JobFINDER/docs/product-build-plan.md)
+- [docs/api.md](/home/stella/PycharmProjects/JobFINDER/docs/api.md)
+- [docs/setup.md](/home/stella/PycharmProjects/JobFINDER/docs/setup.md)
+- [docs/missing-files-checklist.md](/home/stella/PycharmProjects/JobFINDER/docs/missing-files-checklist.md)
 - [docs/search-first-scope.md](/home/stella/PycharmProjects/JobFINDER/docs/search-first-scope.md)
 - [docs/detailed-roadmap.md](/home/stella/PycharmProjects/JobFINDER/docs/detailed-roadmap.md)
 - [docs/model-eval-testing-plan.md](/home/stella/PycharmProjects/JobFINDER/docs/model-eval-testing-plan.md)
@@ -60,6 +70,8 @@ python3.12 -m venv .venv
 ```
 
 The supported local baseline is Python `3.12`, matching the Docker images in this repo.
+
+If an existing `.venv` was created with a different Python version, recreate it before trusting local results.
 
 ## Docker
 

@@ -1,13 +1,16 @@
 from dataclasses import dataclass, field
 
 import pytest
+from sqlalchemy import select
 
+from jobfinder_api.models import CompanyORM, CompanyRelationshipORM, WebEvidenceORM
 from jobfinder_api.schemas.search_profiles import SearchProfileCreate
 from jobfinder_api.schemas.search_runs import SearchRunCreate
 from jobfinder_api.services.search_profiles import create_search_profile
 from jobfinder_api.services.search_runs import (
     create_search_run,
     get_search_run,
+    list_search_run_events,
     list_search_run_results,
 )
 from jobfinder_worker.fetchers import fetch_jobs_for_source
@@ -167,17 +170,36 @@ def test_run_search_run_updates_persisted_statuses(db_session) -> None:
     results = list_search_run_results(db_session, search_run.id)
     assert len(results) == 1
     assert results[0].search_run_id == search_run.id
+    assert results[0].review_status == "unreviewed"
+    assert results[0].review_notes is None
+    assert results[0].company_id is not None
+    assert results[0].company_summary is not None
+    assert results[0].fit_explanation_summary is not None
+    assert len(results[0].evidence_items) >= 1
+
+    company = db_session.scalar(select(CompanyORM).where(CompanyORM.id == results[0].company_id))
+    assert company is not None
+    assert company.name == "Signal Stack"
 
     updated_run = get_search_run(db_session, search_run.id)
     assert updated_run is not None
     assert updated_run.status == "completed"
     assert updated_run.completed_at is not None
+    assert updated_run.summary_json == result
     source_counts = {source.source_name: source.fetched_count for source in updated_run.sources}
     assert source_counts == {
         "greenhouse": 1,
         "lever": 1,
         "company-careers": 0,
     }
+    assert [event.event_type for event in list_search_run_events(db_session, search_run.id)] == [
+        "created",
+        "running",
+        "source_fetched",
+        "source_fetched",
+        "source_fetched",
+        "completed",
+    ]
 
 
 def test_run_search_run_persists_scoring_from_search_profile(db_session) -> None:
@@ -257,6 +279,7 @@ def test_run_search_run_enriches_jobs_with_ollama_extraction(db_session) -> None
     assert results[0].llm_prompt_version == "job_extraction_v1"
     assert results[0].llm_validation_status == "validated"
     assert results[0].llm_latency_ms == pytest.approx(100.0)
+    assert results[0].review_status == "unreviewed"
 
 
 def test_run_search_run_persists_llm_failure_metadata_and_falls_back(db_session) -> None:
@@ -371,6 +394,14 @@ def test_run_search_run_processes_modern_fixture_pipeline_with_llm_metadata(db_s
     assert results[0].llm_prompt_version == "job_extraction_v1"
     assert results[0].llm_latency_ms == pytest.approx(160.0)
     assert results[0].llm_validation_status == "validated"
+    assert results[0].review_status == "unreviewed"
+    assert results[0].company_summary is not None
+    assert (
+        results[0].company_domain
+        == "AI platform tooling, retrieval systems, and evaluation workflows"
+    )
+    assert results[0].company_relationship_summary is not None
+    assert len(results[0].evidence_items) >= 2
     assert results[0].llm_raw_response == {
         "response": (
             '{"company_name":"NextRole Labs","title":"Applied AI Platform Engineer",'
@@ -387,6 +418,20 @@ def test_run_search_run_processes_modern_fixture_pipeline_with_llm_metadata(db_s
         "distributed systems",
         "observability",
     ]
+
+    companies = db_session.scalars(select(CompanyORM).order_by(CompanyORM.name.asc())).all()
+    assert [company.name for company in companies] == [
+        "NextRole Group",
+        "NextRole Labs",
+        "Signal Stack",
+    ]
+    relationships = db_session.scalars(select(CompanyRelationshipORM)).all()
+    assert len(relationships) == 1
+    assert relationships[0].relationship_type == "subsidiary"
+    assert relationships[0].confidence == pytest.approx(0.71)
+
+    evidence_items = db_session.scalars(select(WebEvidenceORM)).all()
+    assert len(evidence_items) >= 5
 
 
 def test_run_search_run_rejects_completed_runs(db_session) -> None:
@@ -438,3 +483,8 @@ def test_run_search_run_marks_unknown_sources_as_failed(db_session) -> None:
     assert updated_run.error_message == "Unsupported source 'unknown-source'."
     assert updated_run.sources[0].status == "failed"
     assert updated_run.sources[0].error_message == "Unsupported source 'unknown-source'."
+    assert [event.event_type for event in list_search_run_events(db_session, search_run.id)] == [
+        "created",
+        "running",
+        "failed",
+    ]

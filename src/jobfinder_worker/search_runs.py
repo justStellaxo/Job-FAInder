@@ -1,12 +1,23 @@
 from __future__ import annotations
 
+from collections import Counter
 from typing import Protocol
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from jobfinder_api.config import settings
-from jobfinder_api.models import SearchProfileORM, SearchRunORM, SearchRunResultORM
+from jobfinder_api.models import (
+    CompanyORM,
+    CompanyRelationshipORM,
+    SearchProfileORM,
+    SearchRunORM,
+    SearchRunResultORM,
+    WebEvidenceORM,
+    utc_now,
+)
 from jobfinder_api.services.search_runs import (
+    append_search_run_event,
     get_search_run,
     mark_search_run_completed,
     mark_search_run_failed,
@@ -19,6 +30,11 @@ from jobfinder_core import (
     JobScore,
     deduplicate_postings,
     score_job,
+)
+from jobfinder_worker.company_research import (
+    CompanyResearchResult,
+    RelationshipRecord,
+    build_company_research,
 )
 from jobfinder_worker.fetchers import fetch_jobs_for_source
 from jobfinder_worker.ollama_agent import (
@@ -33,6 +49,10 @@ class JobExtractionGateway(Protocol):
         ...
 
 
+def _normalize_company_name(value: str) -> str:
+    return " ".join(value.lower().strip().split())
+
+
 def _build_candidate_profile(search_profile: SearchProfileORM) -> CandidateProfile:
     return CandidateProfile(
         full_name=search_profile.name,
@@ -41,7 +61,12 @@ def _build_candidate_profile(search_profile: SearchProfileORM) -> CandidateProfi
         remote_preferences=list(search_profile.remote_preferences),
         must_have_skills=search_profile.required_skills,
         nice_to_have_skills=search_profile.nice_to_have_skills,
+        priority_skills=search_profile.priority_skills,
+        preferred_languages=search_profile.preferred_languages,
+        salary_min=search_profile.salary_min,
+        salary_max=search_profile.salary_max,
         blacklisted_companies=search_profile.blacklisted_companies,
+        whitelisted_companies=search_profile.whitelisted_companies,
     )
 
 
@@ -50,6 +75,8 @@ def _build_search_run_result(
     job: JobPosting,
     score: JobScore,
     *,
+    company_id: str | None = None,
+    company_research: CompanyResearchResult | None = None,
     llm_extraction: JobExtractionResult | None = None,
     llm_error: JobExtractionError | None = None,
 ) -> SearchRunResultORM:
@@ -80,8 +107,12 @@ def _build_search_run_result(
         llm_prompt_version = llm_error.prompt_version
         llm_validation_status = llm_error.validation_status
 
+    fit_explanation_summary = _build_fit_explanation_summary(score)
+    company_relationship_summary = _build_relationship_summary(company_research)
+
     return SearchRunResultORM(
         search_run_id=search_run.id,
+        company_id=company_id,
         source_name=job.source_name,
         external_job_id=job.external_job_id,
         canonical_url=str(job.canonical_url),
@@ -105,6 +136,15 @@ def _build_search_run_result(
         llm_latency_ms=llm_latency_ms,
         llm_validation_status=llm_validation_status,
         llm_raw_response=llm_raw_response,
+        fit_explanation_summary=fit_explanation_summary,
+        company_summary=company_research.summary if company_research is not None else None,
+        company_domain=company_research.product_domain if company_research is not None else None,
+        company_headquarters=(
+            company_research.headquarters if company_research is not None else None
+        ),
+        company_relationship_summary=company_relationship_summary,
+        review_status="unreviewed",
+        review_notes=None,
     )
 
 
@@ -132,6 +172,164 @@ def _apply_job_extraction(
     return enriched_job, enriched_job.model_dump() != job.model_dump()
 
 
+def _build_fit_explanation_summary(score: JobScore) -> str:
+    matched = ", ".join(score.matching_skills) if score.matching_skills else "none"
+    missing = ", ".join(score.missing_skills) if score.missing_skills else "none"
+    primary_reason = score.reasons[0] if score.reasons else "Manual review required."
+    return (
+        f"{score.fit_band.capitalize()} fit. Matched skills: {matched}. "
+        f"Missing skills: {missing}. {primary_reason}"
+    )
+
+
+def _build_relationship_summary(company_research: CompanyResearchResult | None) -> str | None:
+    if company_research is None:
+        return None
+    if not company_research.relationships:
+        return "No confirmed parent or same-group relationship."
+    relationship = company_research.relationships[0]
+    return (
+        f"{company_research.company_name} is mapped as {relationship.relationship_type} of "
+        f"{relationship.related_company_name} ({relationship.confidence:.0%} confidence)."
+    )
+
+
+def _get_company_by_normalized_name(session: Session, normalized_name: str) -> CompanyORM | None:
+    statement = select(CompanyORM).where(CompanyORM.normalized_name == normalized_name)
+    return session.scalar(statement)
+
+
+def _upsert_company(
+    session: Session,
+    *,
+    name: str,
+    normalized_name: str,
+    website_url: str | None,
+    industry: str | None,
+    product_domain: str | None,
+    headquarters: str | None,
+    size_hint: str | None,
+    summary: str | None,
+    hiring_relevance_notes: str | None,
+) -> CompanyORM:
+    company = _get_company_by_normalized_name(session, normalized_name)
+    if company is None:
+        company = CompanyORM(
+            name=name,
+            normalized_name=normalized_name,
+        )
+        session.add(company)
+
+    company.name = name
+    company.website_url = website_url
+    company.industry = industry
+    company.product_domain = product_domain
+    company.headquarters = headquarters
+    company.size_hint = size_hint
+    company.summary = summary
+    company.hiring_relevance_notes = hiring_relevance_notes
+    session.flush()
+    return company
+
+
+def _ensure_related_company(session: Session, relationship: RelationshipRecord) -> CompanyORM:
+    normalized_name = _normalize_company_name(relationship.related_company_name)
+    return _upsert_company(
+        session,
+        name=relationship.related_company_name,
+        normalized_name=normalized_name,
+        website_url=relationship.related_company_website_url,
+        industry=relationship.related_company_industry,
+        product_domain=relationship.related_company_domain,
+        headquarters=relationship.related_company_headquarters,
+        size_hint=None,
+        summary=relationship.related_company_summary,
+        hiring_relevance_notes=None,
+    )
+
+
+def _upsert_company_relationship(
+    session: Session,
+    *,
+    from_company: CompanyORM,
+    to_company: CompanyORM,
+    relationship: RelationshipRecord,
+) -> None:
+    statement = select(CompanyRelationshipORM).where(
+        CompanyRelationshipORM.from_company_id == from_company.id,
+        CompanyRelationshipORM.to_company_id == to_company.id,
+        CompanyRelationshipORM.relationship_type == relationship.relationship_type,
+    )
+    existing = session.scalar(statement)
+    if existing is None:
+        existing = CompanyRelationshipORM(
+            from_company=from_company,
+            to_company=to_company,
+            relationship_type=relationship.relationship_type,
+        )
+        session.add(existing)
+
+    existing.confidence = relationship.confidence
+    existing.source_url = relationship.source_url
+    existing.evidence_text = relationship.evidence_text
+    existing.last_verified_at = utc_now()
+
+
+def _attach_company_evidence(
+    result: SearchRunResultORM,
+    company: CompanyORM,
+    company_research: CompanyResearchResult,
+) -> None:
+    for evidence in company_research.evidence_items:
+        result.evidence_items.append(
+            WebEvidenceORM(
+                company_id=company.id,
+                evidence_kind=evidence.evidence_kind,
+                source_url=evidence.source_url,
+                title=evidence.title,
+                snippet=evidence.snippet,
+            )
+        )
+
+
+def _persist_company_context(
+    session: Session,
+    company_research: CompanyResearchResult,
+) -> CompanyORM:
+    normalized_name = _normalize_company_name(company_research.company_name)
+    company = _upsert_company(
+        session,
+        name=company_research.company_name,
+        normalized_name=normalized_name,
+        website_url=company_research.website_url,
+        industry=company_research.industry,
+        product_domain=company_research.product_domain,
+        headquarters=company_research.headquarters,
+        size_hint=company_research.size_hint,
+        summary=company_research.summary,
+        hiring_relevance_notes=company_research.hiring_relevance_notes,
+    )
+
+    for relationship in company_research.relationships:
+        related_company = _ensure_related_company(session, relationship)
+        if relationship.direction == "incoming":
+            _upsert_company_relationship(
+                session,
+                from_company=related_company,
+                to_company=company,
+                relationship=relationship,
+            )
+        else:
+            _upsert_company_relationship(
+                session,
+                from_company=company,
+                to_company=related_company,
+                relationship=relationship,
+            )
+
+    return company
+
+
 def process_search_run(
     session: Session,
     run_id: str,
@@ -156,6 +354,15 @@ def process_search_run(
             source_jobs = fetch_jobs_for_source(source.source_name)
             jobs.extend(source_jobs)
             fetched_counts[source.source_name] = len(source_jobs)
+            append_search_run_event(
+                session,
+                search_run,
+                event_type="source_fetched",
+                payload_json={
+                    "source_name": source.source_name,
+                    "fetched_count": len(source_jobs),
+                },
+            )
 
         if search_run.search_profile is None:
             msg = f"Search run '{run_id}' does not have an associated search profile."
@@ -184,32 +391,35 @@ def process_search_run(
                     llm_failed_jobs += 1
 
             score = score_job(scored_job, profile)
+            company_research = build_company_research(scored_job)
+            company = _persist_company_context(session, company_research)
             scored_jobs.append(
                 {
                     "job_id": scored_job.external_job_id,
                     "score": score.final_score,
+                    "fit_band": score.fit_band,
                 }
             )
-            scored_result_rows.append(
-                _build_search_run_result(
-                    search_run,
-                    scored_job,
-                    score,
-                    llm_extraction=llm_extraction,
-                    llm_error=llm_error,
-                )
+            result_row = _build_search_run_result(
+                search_run,
+                scored_job,
+                score,
+                company_id=company.id,
+                company_research=company_research,
+                llm_extraction=llm_extraction,
+                llm_error=llm_error,
             )
+            _attach_company_evidence(result_row, company, company_research)
+            scored_result_rows.append(result_row)
 
         replace_search_run_results(session, search_run, scored_result_rows)
 
-        search_run = mark_search_run_completed(
-            session,
-            search_run,
-            fetched_counts=fetched_counts,
-        )
-        return {
+        fit_band_counts = Counter(row.fit_band for row in scored_result_rows)
+        review_status_counts = Counter(row.review_status for row in scored_result_rows)
+
+        summary = {
             "run_id": search_run.id,
-            "status": search_run.status,
+            "status": "completed",
             "input_jobs": len(jobs),
             "unique_jobs": len(dedupe_result.unique_postings),
             "duplicate_groups": len(dedupe_result.duplicate_groups),
@@ -218,7 +428,17 @@ def process_search_run(
             "llm_enabled": effective_llm_gateway is not None,
             "llm_enriched_jobs": llm_enriched_jobs,
             "llm_failed_jobs": llm_failed_jobs,
+            "fit_band_counts": dict(fit_band_counts),
+            "review_status_counts": dict(review_status_counts),
         }
+        search_run = mark_search_run_completed(
+            session,
+            search_run,
+            fetched_counts=fetched_counts,
+            summary_json=summary,
+        )
+        summary["status"] = search_run.status
+        return summary
     except Exception as exc:
         mark_search_run_failed(session, search_run, error_message=str(exc))
         raise

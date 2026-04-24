@@ -28,7 +28,12 @@ class CandidateProfile(BaseModel):
     remote_preferences: list[RemoteType] = Field(default_factory=lambda: ["remote", "hybrid"])
     must_have_skills: list[str] = Field(default_factory=list)
     nice_to_have_skills: list[str] = Field(default_factory=list)
+    priority_skills: list[str] = Field(default_factory=list)
+    preferred_languages: list[str] = Field(default_factory=list)
+    salary_min: int | None = None
+    salary_max: int | None = None
     blacklisted_companies: list[str] = Field(default_factory=list)
+    whitelisted_companies: list[str] = Field(default_factory=list)
 
 
 class JobScore(BaseModel):

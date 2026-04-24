@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from jobfinder_api.models import SearchRunResultORM
+from jobfinder_api.models import CompanyORM, SearchRunResultORM, WebEvidenceORM
 
 pytestmark = pytest.mark.anyio
 
@@ -13,6 +13,7 @@ def build_profile_payload(**overrides: object) -> dict[str, object]:
         "target_titles": ["Python Backend Developer", "Software Engineer"],
         "required_skills": ["python", "fastapi"],
         "nice_to_have_skills": ["postgresql", "docker"],
+        "priority_skills": ["python"],
         "preferred_locations": ["berlin, germany"],
         "remote_preferences": ["remote", "hybrid"],
         "preferred_languages": ["english", "german"],
@@ -48,6 +49,7 @@ async def test_create_and_list_search_runs(client) -> None:
     created = create_response.json()
     assert created["search_profile_id"] == profile["id"]
     assert created["status"] == "pending"
+    assert created["summary_json"] is None
     assert [source["source_name"] for source in created["sources"]] == ["greenhouse", "lever"]
 
     list_response = await client.get("/api/v1/search-runs")
@@ -75,7 +77,33 @@ async def test_get_search_run_by_id(client) -> None:
     assert response.json()["id"] == created["id"]
 
 
+async def test_get_search_run_events(client) -> None:
+    profile = (await client.post("/api/v1/search-profiles", json=build_profile_payload())).json()
+    created = (
+        await client.post("/api/v1/search-runs", json=build_run_payload(profile["id"]))
+    ).json()
+
+    response = await client.get(f"/api/v1/search-runs/{created['id']}/events")
+
+    assert response.status_code == 200
+    events = response.json()
+    assert len(events) == 1
+    assert events[0]["event_type"] == "created"
+    assert events[0]["payload_json"] == {"source_names": ["greenhouse", "lever"]}
+
+
 async def test_get_search_run_results(client, db_session) -> None:
+    company = CompanyORM(
+        name="NextRole Labs",
+        normalized_name="nextrole labs",
+        website_url="https://nextrolelabs.example.com",
+        product_domain="AI platform tooling",
+        headquarters="Munich, Germany",
+        summary="Applied AI infrastructure company.",
+    )
+    db_session.add(company)
+    db_session.flush()
+
     profile = (await client.post("/api/v1/search-profiles", json=build_profile_payload())).json()
     created = (
         await client.post("/api/v1/search-runs", json=build_run_payload(profile["id"]))
@@ -84,6 +112,7 @@ async def test_get_search_run_results(client, db_session) -> None:
     db_session.add(
         SearchRunResultORM(
             search_run_id=created["id"],
+            company_id=company.id,
             source_name="greenhouse",
             external_job_id="gh-123",
             canonical_url="https://example.com/jobs/gh-123",
@@ -107,11 +136,16 @@ async def test_get_search_run_results(client, db_session) -> None:
             llm_latency_ms=187.5,
             llm_validation_status="validated",
             llm_raw_response={"response": '{"company_name":"Example GmbH"}'},
+            company_summary="Example GmbH builds backend tooling.",
+            company_domain="Developer tooling",
+            company_headquarters="Berlin, Germany",
+            company_relationship_summary="No confirmed parent or same-group relationship.",
         )
     )
     db_session.add(
         SearchRunResultORM(
             search_run_id=created["id"],
+            company_id=company.id,
             source_name="modern-platform",
             external_job_id="mp-002",
             canonical_url="https://example.com/jobs/mp-002",
@@ -139,6 +173,10 @@ async def test_get_search_run_results(client, db_session) -> None:
                     '{"company_name":"NextRole Labs","title":"Applied AI Platform Engineer"}'
                 )
             },
+            company_summary="Applied AI infrastructure company.",
+            company_domain="AI platform tooling",
+            company_headquarters="Munich, Germany",
+            company_relationship_summary="Mapped as subsidiary of NextRole Group.",
         )
     )
     db_session.commit()
@@ -162,6 +200,194 @@ async def test_get_search_run_results(client, db_session) -> None:
     assert results[0]["llm_model"] == "batiai/qwen3.6-35b:iq4"
     assert results[0]["llm_prompt_version"] == "job_extraction_v1"
     assert results[0]["llm_validation_status"] == "validated"
+    assert results[0]["review_status"] == "unreviewed"
+    assert results[0]["review_notes"] is None
+    assert results[0]["company_id"] == company.id
+    assert results[0]["company_domain"] == "AI platform tooling"
+    assert results[0]["evidence_items"] == []
+
+
+async def test_execute_search_run_completes_and_records_events(client) -> None:
+    profile = (await client.post("/api/v1/search-profiles", json=build_profile_payload())).json()
+    created = (
+        await client.post(
+            "/api/v1/search-runs",
+            json=build_run_payload(profile["id"], source_names=["greenhouse", "modern-platform"]),
+        )
+    ).json()
+
+    execute_response = await client.post(f"/api/v1/search-runs/{created['id']}/execute")
+
+    assert execute_response.status_code == 200
+    executed = execute_response.json()
+    assert executed["status"] == "completed"
+    assert executed["summary_json"]["input_jobs"] == 3
+    assert executed["summary_json"]["persisted_results"] == 3
+
+    events_response = await client.get(f"/api/v1/search-runs/{created['id']}/events")
+
+    assert events_response.status_code == 200
+    event_types = [event["event_type"] for event in events_response.json()]
+    assert event_types == ["created", "running", "source_fetched", "source_fetched", "completed"]
+
+
+async def test_review_result_endpoints_update_status_and_notes(client, db_session) -> None:
+    profile = (await client.post("/api/v1/search-profiles", json=build_profile_payload())).json()
+    created = (
+        await client.post("/api/v1/search-runs", json=build_run_payload(profile["id"]))
+    ).json()
+
+    result = SearchRunResultORM(
+        search_run_id=created["id"],
+        source_name="greenhouse",
+        external_job_id="gh-555",
+        canonical_url="https://example.com/jobs/gh-555",
+        company_name="Example GmbH",
+        title="Backend Engineer",
+        location_raw="Berlin, Germany",
+        location_normalized="berlin, germany",
+        remote_type="hybrid",
+        description_text="Build internal backend systems.",
+        required_skills=["python"],
+        rules_score=75.0,
+        final_score=75.0,
+        fit_band="high",
+        matching_skills=["python"],
+        missing_skills=[],
+        reasons=["Matches target role."],
+    )
+    db_session.add(result)
+    db_session.commit()
+    db_session.refresh(result)
+
+    save_response = await client.post(
+        f"/api/v1/results/{result.id}/save",
+        json={"note": "Worth following up this week."},
+    )
+    assert save_response.status_code == 200
+    assert save_response.json()["review_status"] == "saved"
+    assert save_response.json()["review_notes"] == "Worth following up this week."
+
+    shortlist_response = await client.post(
+        f"/api/v1/results/{result.id}/shortlist",
+        json={"note": "Top fit after first review."},
+    )
+    assert shortlist_response.status_code == 200
+    assert shortlist_response.json()["review_status"] == "shortlisted"
+
+    ignore_response = await client.post(
+        f"/api/v1/results/{result.id}/ignore",
+        json={"note": "Compensation looks too low."},
+    )
+    assert ignore_response.status_code == 200
+    ignored = ignore_response.json()
+    assert ignored["review_status"] == "ignored"
+    assert ignored["review_notes"] == "Compensation looks too low."
+
+    events_response = await client.get(f"/api/v1/search-runs/{created['id']}/events")
+    event_types = [event["event_type"] for event in events_response.json()]
+    assert event_types == [
+        "created",
+        "result_saved",
+        "result_shortlisted",
+        "result_ignored",
+    ]
+
+
+async def test_jobs_and_company_endpoints_return_enriched_context(client, db_session) -> None:
+    company = CompanyORM(
+        name="NextRole Labs",
+        normalized_name="nextrole labs",
+        website_url="https://nextrolelabs.example.com",
+        product_domain="AI platform tooling",
+        headquarters="Munich, Germany",
+        summary="Applied AI infrastructure company.",
+        hiring_relevance_notes="Strong fit for AI platform roles.",
+    )
+    db_session.add(company)
+    db_session.flush()
+
+    profile = (await client.post("/api/v1/search-profiles", json=build_profile_payload())).json()
+    run = (await client.post("/api/v1/search-runs", json=build_run_payload(profile["id"]))).json()
+
+    result = SearchRunResultORM(
+        search_run_id=run["id"],
+        company_id=company.id,
+        source_name="modern-platform",
+        external_job_id="mp-010",
+        canonical_url="https://example.com/jobs/mp-010",
+        company_name="NextRole Labs",
+        title="Applied AI Platform Engineer",
+        location_raw="Munich, Germany",
+        location_normalized="munich, germany",
+        remote_type="hybrid",
+        description_text="Build evaluation tooling.",
+        required_skills=["python", "fastapi", "llmops"],
+        rules_score=91.0,
+        final_score=91.0,
+        fit_band="high",
+        matching_skills=["python", "fastapi"],
+        missing_skills=[],
+        reasons=["Strong AI platform match."],
+        fit_explanation_summary="High fit. Matched skills: python, fastapi.",
+        company_summary="Applied AI infrastructure company.",
+        company_domain="AI platform tooling",
+        company_headquarters="Munich, Germany",
+        company_relationship_summary="Mapped as subsidiary of NextRole Group.",
+        review_status="saved",
+    )
+    db_session.add(result)
+    db_session.flush()
+    db_session.add(
+        WebEvidenceORM(
+            company_id=company.id,
+            search_run_result_id=result.id,
+            evidence_kind="company_profile",
+            source_url="https://nextrolelabs.example.com/platform",
+            title="Platform overview",
+            snippet="Evaluation tooling and retrieval systems.",
+        )
+    )
+    db_session.commit()
+
+    jobs_response = await client.get("/api/v1/jobs?review_status=saved")
+    assert jobs_response.status_code == 200
+    jobs = jobs_response.json()
+    assert len(jobs) == 1
+    assert jobs[0]["id"] == result.id
+    assert jobs[0]["company_summary"] == "Applied AI infrastructure company."
+    assert jobs[0]["evidence_items"][0]["evidence_kind"] == "company_profile"
+
+    job_detail_response = await client.get(f"/api/v1/jobs/{result.id}")
+    assert job_detail_response.status_code == 200
+    assert job_detail_response.json()["company_id"] == company.id
+
+    company_response = await client.get(f"/api/v1/companies/{company.id}")
+    assert company_response.status_code == 200
+    company_payload = company_response.json()
+    assert company_payload["name"] == "NextRole Labs"
+    assert company_payload["summary"] == "Applied AI infrastructure company."
+    assert company_payload["evidence_items"][0]["title"] == "Platform overview"
+
+    relationships_response = await client.get(f"/api/v1/companies/{company.id}/relationships")
+    assert relationships_response.status_code == 200
+    assert relationships_response.json() == []
+
+
+async def test_dashboard_route_serves_integrated_web_app(client) -> None:
+    response = await client.get("/app")
+
+    assert response.status_code == 200
+    assert "JobFINDER Workspace" in response.text
+    assert "/app/assets/app.js" in response.text
+
+
+async def test_dashboard_mockups_route_serves_ui_directions(client) -> None:
+    response = await client.get("/app/mockups")
+
+    assert response.status_code == 200
+    assert "JobFINDER UI Mockups" in response.text
+    assert "/app/assets/mockups.js" in response.text
 
 
 async def test_create_search_run_requires_existing_profile(client) -> None:

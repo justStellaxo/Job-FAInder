@@ -1,0 +1,104 @@
+# JobFINDER Setup
+
+This document describes the current local setup path for the repository.
+
+## Python Baseline
+
+The intended baseline is Python `3.12`.
+
+Repository signals for that baseline:
+
+- `pyproject.toml` requires `>=3.12,<3.15`
+- `.python-version` is `3.12`
+- the README and Docker images assume `3.12`
+
+If your local `.venv` was created with another interpreter version, recreate it before relying on local behavior.
+
+## Local Install
+
+```bash
+python3.12 -m venv .venv
+.venv/bin/pip install -e ".[dev]"
+```
+
+## Run Tests
+
+```bash
+.venv/bin/pytest -q
+```
+
+Optional acceptance profile for a real local Ollama runtime:
+
+```bash
+JOBFINDER_RUN_OLLAMA_ACCEPTANCE=true .venv/bin/pytest -q -m ollama
+```
+
+## Run API
+
+```bash
+.venv/bin/uvicorn jobfinder_api.main:app --reload
+```
+
+Main entry points:
+
+- API: `jobfinder_api.main:app`
+- current web UI: `http://127.0.0.1:8000/app`
+- UI mockup gallery: `http://127.0.0.1:8000/app/mockups`
+- worker preview or persisted run execution: `python -m jobfinder_worker.main`
+- Ollama bootstrap: `python -m jobfinder_worker.bootstrap_ollama`
+
+## Run Worker For A Persisted Search Run
+
+```bash
+python -m jobfinder_worker.main --run-id <search-run-id>
+```
+
+If local Ollama integration should be active:
+
+```bash
+export JOBFINDER_OLLAMA_RUNTIME_ENABLED=true
+python -m jobfinder_worker.bootstrap_ollama
+python -m jobfinder_worker.main --run-id <search-run-id>
+```
+
+## Docker
+
+```bash
+docker compose up --build
+```
+
+Compose services:
+
+- `api`
+- `worker`
+- `postgres`
+- `redis`
+- `n8n`
+- `ollama`
+
+## Environment Variables
+
+See [.env.example](/home/stella/PycharmProjects/JobFINDER/.env.example).
+
+Current settings read by the app:
+
+- `JOBFINDER_ENV`
+- `JOBFINDER_DATABASE_URL`
+- `JOBFINDER_REDIS_URL`
+- `JOBFINDER_OLLAMA_HOST`
+- `JOBFINDER_OLLAMA_STRUCTURED_MODEL`
+- `JOBFINDER_OLLAMA_REASONING_MODEL`
+- `JOBFINDER_OLLAMA_TIMEOUT_SECONDS`
+- `JOBFINDER_OLLAMA_KEEP_ALIVE`
+- `JOBFINDER_OLLAMA_REQUEST_RETRIES`
+- `JOBFINDER_OLLAMA_RUNTIME_ENABLED`
+- `JOBFINDER_OLLAMA_PULL_ENABLED`
+- `JOBFINDER_OLLAMA_STARTUP_TIMEOUT_SECONDS`
+- `JOBFINDER_OLLAMA_POLL_INTERVAL_SECONDS`
+
+## What Setup Still Lacks
+
+- CI workflow for tests and linting
+- a `Makefile` or `justfile` for common commands
+- setup docs for live external connectors because those connectors do not exist yet
+- exported `n8n` workflows and instructions for them

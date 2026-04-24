@@ -48,7 +48,7 @@ def db_session(migrated_sqlite_url: str) -> Generator[Session, None, None]:
 async def client(db_session: Session) -> AsyncGenerator[AsyncClient, None]:
     app = create_app()
 
-    def override_get_session() -> Generator[Session, None, None]:
+    async def override_get_session() -> AsyncGenerator[Session, None]:
         yield db_session
 
     app.dependency_overrides[get_session] = override_get_session

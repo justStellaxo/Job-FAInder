@@ -49,6 +49,7 @@ def update_search_profile(
         "target_titles": profile.target_titles,
         "required_skills": profile.required_skills,
         "nice_to_have_skills": profile.nice_to_have_skills,
+        "priority_skills": profile.priority_skills,
         "preferred_locations": profile.preferred_locations,
         "remote_preferences": profile.remote_preferences,
         "preferred_languages": profile.preferred_languages,
