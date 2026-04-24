@@ -154,6 +154,12 @@ Evidence provenance:
 - `evidence_claims.company_location_id` is populated only when the worker can resolve the claim to a specific company location by name, source URL, or unambiguous scope.
 - Ambiguous multi-location claims are left without a location link instead of being attached to the first/default location.
 
+Rerun durability:
+
+- `replace_search_run_results` now upserts by `(source_name, external_job_id)` or canonical URL fallback.
+- Existing result review status, review notes, creation time, and enhancement history are preserved across reruns.
+- Fresh evidence, resume match, and evidence-claim rows replace the generated enrichment surface for matched results.
+
 Important limitation:
 
 - there are not yet separate first-class tables for `job_source`, `job_posting`, `job_snapshot`, or `job_enrichment`

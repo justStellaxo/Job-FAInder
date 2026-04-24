@@ -317,6 +317,7 @@ def test_run_search_run_updates_persisted_statuses(db_session) -> None:
         "source_fetched",
         "source_fetched",
         "source_fetched",
+        "results_upserted",
         "completed",
     ]
 

@@ -9,6 +9,7 @@ from jobfinder_api.models import (
     SearchRunResultORM,
     WebEvidenceORM,
 )
+from jobfinder_api.services.search_runs import get_search_run, replace_search_run_results
 
 pytestmark = pytest.mark.anyio
 
@@ -234,7 +235,14 @@ async def test_execute_search_run_completes_and_records_events(client) -> None:
 
     assert events_response.status_code == 200
     event_types = [event["event_type"] for event in events_response.json()]
-    assert event_types == ["created", "running", "source_fetched", "source_fetched", "completed"]
+    assert event_types == [
+        "created",
+        "running",
+        "source_fetched",
+        "source_fetched",
+        "results_upserted",
+        "completed",
+    ]
 
 
 async def test_review_result_endpoints_update_status_and_notes(client, db_session) -> None:
@@ -298,6 +306,68 @@ async def test_review_result_endpoints_update_status_and_notes(client, db_sessio
         "result_shortlisted",
         "result_ignored",
     ]
+
+
+async def test_replace_search_run_results_preserves_review_state(client, db_session) -> None:
+    profile = (await client.post("/api/v1/search-profiles", json=build_profile_payload())).json()
+    run = (await client.post("/api/v1/search-runs", json=build_run_payload(profile["id"]))).json()
+    existing = SearchRunResultORM(
+        search_run_id=run["id"],
+        source_name="greenhouse",
+        external_job_id="gh-preserve",
+        canonical_url="https://example.com/jobs/gh-preserve",
+        company_name="Example GmbH",
+        title="Backend Engineer",
+        location_raw="Berlin, Germany",
+        location_normalized="berlin, germany",
+        remote_type="hybrid",
+        description_text="Build backend systems.",
+        required_skills=["python"],
+        rules_score=80.0,
+        final_score=80.0,
+        fit_band="high",
+        matching_skills=["python"],
+        missing_skills=[],
+        reasons=["Matches target role."],
+        review_status="saved",
+        review_notes="Keep this one.",
+    )
+    db_session.add(existing)
+    db_session.commit()
+    search_run = get_search_run(db_session, run["id"])
+    assert search_run is not None
+
+    replace_search_run_results(
+        db_session,
+        search_run,
+        [
+            SearchRunResultORM(
+                source_name="greenhouse",
+                external_job_id="gh-preserve",
+                canonical_url="https://example.com/jobs/gh-preserve",
+                company_name="Example GmbH",
+                title="Senior Backend Engineer",
+                location_raw="Berlin, Germany",
+                location_normalized="berlin, germany",
+                remote_type="hybrid",
+                description_text="Build backend systems and mentor engineers.",
+                required_skills=["python", "fastapi"],
+                rules_score=90.0,
+                final_score=90.0,
+                fit_band="high",
+                matching_skills=["python", "fastapi"],
+                missing_skills=[],
+                reasons=["Updated match."],
+            )
+        ],
+    )
+
+    rows = db_session.query(SearchRunResultORM).filter_by(search_run_id=run["id"]).all()
+    assert len(rows) == 1
+    assert rows[0].id == existing.id
+    assert rows[0].title == "Senior Backend Engineer"
+    assert rows[0].review_status == "saved"
+    assert rows[0].review_notes == "Keep this one."
 
 
 async def test_jobs_and_company_endpoints_return_enriched_context(client, db_session) -> None:

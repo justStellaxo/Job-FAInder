@@ -66,6 +66,7 @@ The worker can:
 - score jobs against selected resume facts when a run has a resume
 - persist company summaries, relationships, locations, evidence, and evidence claims
 - link evidence claims to the matching web evidence URL and, when unambiguous, the matching company location
+- upsert rerun results by source and external job id while preserving review notes/status
 - append run events and run summaries
 
 `POST /api/v1/search-runs/{id}/execute` now queues execution by default and keeps

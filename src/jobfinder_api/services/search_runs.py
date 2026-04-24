@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-from sqlalchemy import delete, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from jobfinder_api.models import (
@@ -149,15 +149,100 @@ def replace_search_run_results(
     search_run: SearchRunORM,
     results: Sequence[SearchRunResultORM],
 ) -> Sequence[SearchRunResultORM]:
-    session.execute(
-        delete(SearchRunResultORM).where(SearchRunResultORM.search_run_id == search_run.id),
-    )
+    existing_results = session.scalars(
+        select(SearchRunResultORM)
+        .options(
+            selectinload(SearchRunResultORM.evidence_items),
+            selectinload(SearchRunResultORM.resume_match),
+            selectinload(SearchRunResultORM.evidence_claims),
+            selectinload(SearchRunResultORM.enhancement_runs),
+        )
+        .where(SearchRunResultORM.search_run_id == search_run.id)
+    ).all()
+    existing_by_identity = {
+        _result_identity(existing): existing for existing in existing_results
+    }
+    persisted_results: list[SearchRunResultORM] = []
     for result in results:
         result.search_run_id = search_run.id
-    session.add_all(results)
+        existing = existing_by_identity.get(_result_identity(result))
+        if existing is None:
+            session.add(result)
+            persisted_results.append(result)
+            continue
+
+        _update_existing_result(existing, result)
+        persisted_results.append(existing)
+
+    append_search_run_event(
+        session,
+        search_run,
+        event_type="results_upserted",
+        payload_json={
+            "input_results": len(results),
+            "updated_results": sum(
+                1 for result in persisted_results if result in existing_results
+            ),
+            "preserved_results": len(existing_results),
+        },
+    )
     session.commit()
 
     return list_search_run_results(session, search_run.id)
+
+
+def _result_identity(result: SearchRunResultORM) -> tuple[str, str]:
+    if result.external_job_id:
+        return (result.source_name, result.external_job_id)
+    return (result.source_name, result.canonical_url)
+
+
+def _update_existing_result(
+    existing: SearchRunResultORM,
+    incoming: SearchRunResultORM,
+) -> None:
+    preserved_review_status = existing.review_status
+    preserved_review_notes = existing.review_notes
+    preserved_created_at = existing.created_at
+    for field_name in (
+        "company_id",
+        "source_name",
+        "external_job_id",
+        "canonical_url",
+        "company_name",
+        "title",
+        "location_raw",
+        "location_normalized",
+        "remote_type",
+        "description_text",
+        "required_skills",
+        "rules_score",
+        "final_score",
+        "fit_band",
+        "matching_skills",
+        "missing_skills",
+        "reasons",
+        "llm_model",
+        "llm_task_type",
+        "llm_route_name",
+        "llm_prompt_version",
+        "llm_latency_ms",
+        "llm_validation_status",
+        "llm_raw_response",
+        "fit_explanation_summary",
+        "company_summary",
+        "company_domain",
+        "company_headquarters",
+        "company_relationship_summary",
+    ):
+        setattr(existing, field_name, getattr(incoming, field_name))
+    existing.review_status = preserved_review_status
+    existing.review_notes = preserved_review_notes
+    existing.created_at = preserved_created_at
+    existing.company = incoming.company
+    existing.evidence_items = incoming.evidence_items
+    existing.resume_match = incoming.resume_match
+    existing.evidence_claims = incoming.evidence_claims
 
 
 def mark_search_run_running(session: Session, search_run: SearchRunORM) -> SearchRunORM:
