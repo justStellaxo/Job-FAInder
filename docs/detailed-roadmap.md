@@ -1,6 +1,6 @@
 # JobFINDER Detailed Roadmap
 
-The detailed roadmap is now consolidated in [product-build-plan.md](/home/stella/PycharmProjects/JobFINDER/docs/product-build-plan.md).
+The detailed roadmap is now consolidated in [product-build-plan.md](product-build-plan.md).
 
 ## Active Milestones
 

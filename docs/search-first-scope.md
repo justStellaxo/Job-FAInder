@@ -1,6 +1,6 @@
 # JobFINDER Search-First Scope
 
-The active scope is defined in [product-build-plan.md](/home/stella/PycharmProjects/JobFINDER/docs/product-build-plan.md).
+The active scope is defined in [product-build-plan.md](product-build-plan.md).
 
 ## V1 Product Increment
 

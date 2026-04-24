@@ -1,6 +1,6 @@
 # JobFINDER Alpha Plan
 
-The active alpha plan is now [product-build-plan.md](/home/stella/PycharmProjects/JobFINDER/docs/product-build-plan.md).
+The active alpha plan is now [product-build-plan.md](product-build-plan.md).
 
 ## Alpha Goal
 

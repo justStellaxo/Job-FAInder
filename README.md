@@ -52,14 +52,71 @@ The active direction is a resume-aware job research workstation:
 
 See:
 
-- [docs/current-state.md](/home/stella/PycharmProjects/JobFINDER/docs/current-state.md)
-- [docs/product-build-plan.md](/home/stella/PycharmProjects/JobFINDER/docs/product-build-plan.md)
-- [docs/api.md](/home/stella/PycharmProjects/JobFINDER/docs/api.md)
-- [docs/setup.md](/home/stella/PycharmProjects/JobFINDER/docs/setup.md)
-- [docs/missing-files-checklist.md](/home/stella/PycharmProjects/JobFINDER/docs/missing-files-checklist.md)
-- [docs/search-first-scope.md](/home/stella/PycharmProjects/JobFINDER/docs/search-first-scope.md)
-- [docs/detailed-roadmap.md](/home/stella/PycharmProjects/JobFINDER/docs/detailed-roadmap.md)
-- [docs/model-eval-testing-plan.md](/home/stella/PycharmProjects/JobFINDER/docs/model-eval-testing-plan.md)
+- [docs/current-state.md](docs/current-state.md)
+- [docs/product-build-plan.md](docs/product-build-plan.md)
+- [docs/api.md](docs/api.md)
+- [docs/setup.md](docs/setup.md)
+- [docs/missing-files-checklist.md](docs/missing-files-checklist.md)
+- [docs/search-first-scope.md](docs/search-first-scope.md)
+- [docs/detailed-roadmap.md](docs/detailed-roadmap.md)
+- [docs/model-eval-testing-plan.md](docs/model-eval-testing-plan.md)
+- [docs/architecture.md](docs/architecture.md)
+
+## Roadmap
+
+### ✅ Completed
+
+| Area | Status |
+|------|--------|
+| FastAPI backend with health, plan, score, and dedupe endpoints | Done |
+| Search profile CRUD | Done |
+| Search run lifecycle (create → execute → results → events) | Done |
+| Job listing and detail for persisted search run results | Done |
+| Review actions (`saved`, `shortlisted`, `ignored`) | Done |
+| Company intelligence, relationships, locations, evidence, evidence claims | Done |
+| Resume upload (TXT, MD, DOCX, text PDF) with deterministic parsing | Done |
+| Profile-from-resume creation and active resume selection | Done |
+| Resume matching against job requirements | Done |
+| Resume enhancement suggestions with truthfulness gates | Done |
+| Approved draft generation | Done |
+| Scoring and deduplication core logic | Done |
+| Fixture-backed worker execution (greenhouse, lever, modern-platform, company-careers) | Done |
+| Ollama dual-model gateway for evaluation | Done |
+| Ollama model bootstrap and pull on worker startup | Done |
+| Docker Compose stack (api, worker, postgres, redis, n8n, ollama) | Done |
+| Alembic migrations (6 migrations) | Done |
+| Unit, integration, acceptance, and smoke test suites | Done |
+| Zero-build split-table dashboard at `/app` | Done |
+| Static mockup gallery at `/app/mockups` | Done |
+
+### 🚧 In Progress
+
+| Area | Status |
+|------|--------|
+| Resume matching and enhancement UI | Active |
+| Company/corp overview and location-specific context | Active |
+
+### 🔮 Planned
+
+| Area | Priority |
+|------|----------|
+| Live Greenhouse connector | High |
+| Live Lever connector | High |
+| Company career page scraping | High |
+| OCR for scanned/image PDF resumes | Medium |
+| First-class `job_source`, `job_posting`, `job_snapshot`, `job_enrichment` tables | Medium |
+| CI/CD pipeline (GitHub Actions) | Medium |
+| Exported n8n workflows | Low |
+| Pre-commit hooks | Low |
+
+### 📋 Known Gaps
+
+- No real external source connectors (fixture-backed only)
+- No OCR for image-based PDFs
+- No CI/CD workflows (`.github/workflows/` does not exist)
+- No `docs/operations.md` for runbook-style operational guidance
+- No pre-commit hooks or `.editorconfig`
+- No exported n8n workflows (only `infra/n8n/README.md` documentation)
 
 ## Run Locally
 

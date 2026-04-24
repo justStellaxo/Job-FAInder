@@ -203,7 +203,7 @@ Notable current behavior:
 - default API-triggered search run execution is backgrounded in-process; production-grade distributed locking/queues are still future work
 - review state is stored on `search_run_results` rather than dedicated review tables
 - job detail is currently a client-side detail pane, not a separate routed page
-- the active target architecture is described in [product-build-plan.md](/home/stella/PycharmProjects/JobFINDER/docs/product-build-plan.md)
+- the active target architecture is described in [product-build-plan.md](product-build-plan.md)
 
 ## Near-Term Architectural Gaps
 

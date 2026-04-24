@@ -91,7 +91,7 @@ Compose services:
 
 ## Environment Variables
 
-See [.env.example](/home/stella/PycharmProjects/JobFINDER/.env.example).
+See [.env.example](../.env.example).
 
 Current settings read by the app:
 
@@ -111,7 +111,10 @@ Current settings read by the app:
 
 ## What Setup Still Lacks
 
-- CI workflow for tests and linting
-- a `Makefile` or `justfile` for common commands
-- setup docs for live external connectors because those connectors do not exist yet
-- exported `n8n` workflows and instructions for them
+- CI workflow for tests and linting (no `.github/workflows/` yet)
+- exported `n8n` workflows and instructions for them (`infra/n8n/` contains documentation only)
+- real job source connectors: the worker currently uses fixture-backed mock sites; real multi-source connectors (LinkedIn, Indeed, company career pages) are planned
+- dedicated first-class data model objects for `job_source`, `job_posting`, `job_snapshot`, `job_enrichment`, `company_alias`, `saved_job`, `ignored_job`, `shortlist_entry`, `workflow_run`, and `model_run` — these would require new Alembic migrations and service code
+- OCR for scanned/image-only PDF resumes: text-based PDFs, DOCX, TXT, and Markdown resumes are supported, but image-based PDFs are not yet processed
+- pre-commit hooks or `.editorconfig` for developer experience
+- operational docs for local and Docker runs (no `docs/operations.md` yet)

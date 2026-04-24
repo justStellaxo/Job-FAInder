@@ -20,7 +20,7 @@ This document describes the repository as it exists now. It is intentionally nar
 - resume enhancement runs, optional Ollama-backed suggestions, suggestion decisions, and approved draft generation
 - review actions for `saved`, `shortlisted`, and `ignored`
 
-See [api.md](/home/stella/PycharmProjects/JobFINDER/docs/api.md) for the actual surface.
+See [api.md](api.md) for the actual surface.
 
 ### Data Model
 
@@ -131,14 +131,14 @@ At the time of this update:
 
 For the actual state of the project, read in this order:
 
-1. [README.md](/home/stella/PycharmProjects/JobFINDER/README.md)
-2. [setup.md](/home/stella/PycharmProjects/JobFINDER/docs/setup.md)
-3. [api.md](/home/stella/PycharmProjects/JobFINDER/docs/api.md)
-4. [missing-files-checklist.md](/home/stella/PycharmProjects/JobFINDER/docs/missing-files-checklist.md)
+1. [README.md](../README.md)
+2. [setup.md](setup.md)
+3. [api.md](api.md)
+4. [missing-files-checklist.md](missing-files-checklist.md)
 
 For the target product direction, then read:
 
-1. [product-build-plan.md](/home/stella/PycharmProjects/JobFINDER/docs/product-build-plan.md)
-2. [search-first-scope.md](/home/stella/PycharmProjects/JobFINDER/docs/search-first-scope.md)
-3. [detailed-roadmap.md](/home/stella/PycharmProjects/JobFINDER/docs/detailed-roadmap.md)
-4. [implementation-plan.md](/home/stella/PycharmProjects/JobFINDER/docs/implementation-plan.md)
+1. [product-build-plan.md](product-build-plan.md)
+2. [search-first-scope.md](search-first-scope.md)
+3. [detailed-roadmap.md](detailed-roadmap.md)
+4. [implementation-plan.md](implementation-plan.md)
