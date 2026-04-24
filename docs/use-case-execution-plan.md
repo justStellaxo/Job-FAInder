@@ -32,7 +32,7 @@ The active execution plan is now [product-build-plan.md](/home/stella/PycharmPro
 
 ## Next Construction Order
 
-1. Add binary PDF/DOCX resume parsing.
+1. Add OCR support for scanned/image-only PDF resumes.
 2. Add raw posting and snapshot persistence.
 3. Add routed full job pages if the split detail pane becomes too constrained.
 4. Move fixture-backed sources toward live connectors.

@@ -4,8 +4,8 @@
 
 This document defines the implementation and test plan for the dual-model routing stack:
 
-- `qwen3.6 MoE` as the high-capacity primary model
-- `qwen3.5 dense` as the cheaper and more stable fallback model
+- `batiai/qwen3.6-35b:iq4` as the high-capacity structured model
+- `qwen3.6:27b` as the reasoning model
 
 The goal is to make model choice a controlled runtime decision instead of an implicit prompt detail. The system should route work to the model that best fits the task, cost envelope, latency budget, and confidence requirements.
 
@@ -41,9 +41,9 @@ The evaluation pipeline must be repeatable without depending on unstable externa
 
 ### 3.1 Primary routing principle
 
-Use `qwen3.6 MoE` for tasks that benefit from deeper reasoning, broader context use, or stronger synthesis.
+Use `qwen3.6:27b` for tasks that benefit from deeper reasoning, broader context use, or stronger synthesis.
 
-Use `qwen3.5 dense` for tasks that are:
+Use `batiai/qwen3.6-35b:iq4` for tasks that are:
 
 - short
 - schema-constrained
@@ -53,7 +53,7 @@ Use `qwen3.5 dense` for tasks that are:
 
 ### 3.2 Suggested task split
 
-Route to `qwen3.6 MoE`:
+Route to `qwen3.6:27b`:
 
 - company relationship inference
 - multi-source evidence synthesis
@@ -64,7 +64,7 @@ Route to `qwen3.6 MoE`:
 - conflict resolution across evidence
 - borderline quality classification
 
-Route to `qwen3.5 dense`:
+Route to `batiai/qwen3.6-35b:iq4`:
 
 - resume parsing into structured facts when text is clean
 - field extraction from structured pages
@@ -108,7 +108,7 @@ Fallback should be explicit and deterministic:
 1. Try the primary model if the task qualifies.
 2. Validate the output against schema and policy checks.
 3. If validation fails, retry once with tighter prompting.
-4. If it still fails and the task is eligible, fall back to `qwen3.5 dense`.
+4. If it still fails and the task is eligible, fall back to the alternate configured model.
 5. If both models fail, mark the run as failed and record the reason.
 
 Fallback should not silently change task semantics. The same schema contract must apply to both models.
@@ -170,8 +170,8 @@ Validation must happen after every model response.
 
 Create a harness that can run the same test corpus against:
 
-- `qwen3.6 MoE`
-- `qwen3.5 dense`
+- `batiai/qwen3.6-35b:iq4`
+- `qwen3.6:27b`
 - router-selected mode
 - forced fallback mode
 

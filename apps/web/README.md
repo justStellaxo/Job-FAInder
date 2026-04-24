@@ -14,6 +14,7 @@ Implemented screens:
 
 Current UI constraints:
 
-- resume upload currently expects readable text files through the zero-build browser path
+- resume upload supports TXT, Markdown, DOCX, and text-based PDF files
+- scanned/image-only PDFs are rejected until OCR support is added
 - job detail is client-side state in `/app`, not a separate browser route
 - the mockup gallery remains available as reference material only

@@ -494,7 +494,7 @@ Exit criteria:
 
 Status:
 
-- implemented for text resume payloads; binary PDF/DOCX parser support remains future work
+- implemented for TXT, Markdown, DOCX, and text-based PDF resume payloads; OCR for scanned PDFs remains future work
 
 ### Phase 2: Job List Redesign
 

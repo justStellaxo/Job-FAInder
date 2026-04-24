@@ -110,7 +110,7 @@ Sets or clears the active resume for a profile.
 
 ### `POST /api/v1/resumes`
 
-Creates a stored resume from JSON text payload.
+Creates a stored resume from a JSON text payload.
 
 Request body:
 
@@ -123,6 +123,23 @@ Current behavior:
 - stores the raw text under `JOBFINDER_RESUME_STORAGE_PATH`
 - rejects empty payloads and oversized payloads
 - returns metadata, checksum, storage path, and raw text
+
+### `POST /api/v1/resumes/upload`
+
+Creates a stored resume from a multipart file upload.
+
+Supported formats:
+
+- TXT
+- Markdown
+- DOCX
+- text-based PDF
+
+Current behavior:
+
+- stores the original uploaded bytes under `JOBFINDER_RESUME_STORAGE_PATH`
+- extracts readable text with `python-docx` for DOCX and `pypdf` for PDF
+- rejects encrypted PDFs, scanned/image-only PDFs, unsupported formats, empty payloads, and oversized payloads
 
 ### `GET /api/v1/resumes`
 

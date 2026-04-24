@@ -43,4 +43,4 @@ These are not just files. They imply schema and service work that does not exist
 - `infra/n8n/` has documentation only and no exported workflows
 - source intake is fixture-backed rather than live external integration
 - `/app` is now the resume-aware split workspace; detailed jobs are still client-side detail pane state, not routed pages
-- resume upload currently stores text content; binary PDF/DOCX parser support is still missing
+- resume upload supports text, DOCX, and text-based PDF content; OCR for scanned PDFs is still missing

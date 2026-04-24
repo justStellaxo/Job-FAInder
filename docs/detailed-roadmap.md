@@ -8,7 +8,7 @@ The detailed roadmap is now consolidated in [product-build-plan.md](/home/stella
 
 - landing page in the style of mockup `7. Split`
 - manual fields for job title, optional level, city/state/region, home office, or both
-- text resume upload and deterministic parsing
+- TXT, Markdown, DOCX, and text-based PDF resume upload and deterministic parsing
 - multiple resumes per profile
 - split table layout
 - filterable result columns
@@ -29,7 +29,7 @@ The detailed roadmap is now consolidated in [product-build-plan.md](/home/stella
 
 ### Milestone 1: Parser And Detail Hardening
 
-- PDF/DOCX resume parsing
+- OCR support for scanned/image-only PDF resumes
 - first-class raw posting and snapshot tables
 - separately routed job detail pages if client-side detail state becomes too constrained
 - stronger UI coverage for multiple resumes per profile

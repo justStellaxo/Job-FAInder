@@ -46,6 +46,18 @@ async function fetchJson(url, options = {}) {
   return response.json();
 }
 
+async function fetchFormJson(url, formData) {
+  const response = await fetch(url, {
+    method: "POST",
+    body: formData,
+  });
+  if (!response.ok) {
+    const message = await response.text();
+    throw new Error(message || `Request failed: ${response.status}`);
+  }
+  return response.json();
+}
+
 function escapeHtml(value) {
   return String(value ?? "")
     .replaceAll("&", "&amp;")
@@ -275,18 +287,27 @@ async function loadResults(runId) {
 async function readResumeFile() {
   const file = elements.resumeFileInput.files?.[0];
   if (!file) return null;
-  const rawText = await file.text();
-  if (!rawText.trim()) {
-    throw new Error("Resume file is empty.");
+  const extension = file.name.toLowerCase().split(".").pop();
+  const isTextResume = ["txt", "md", "text"].includes(extension);
+  let resume;
+  if (isTextResume) {
+    const rawText = await file.text();
+    if (!rawText.trim()) {
+      throw new Error("Resume file is empty.");
+    }
+    resume = await fetchJson("/api/v1/resumes", {
+      method: "POST",
+      body: JSON.stringify({
+        original_filename: file.name,
+        content_type: file.type || "text/plain",
+        raw_text: rawText,
+      }),
+    });
+  } else {
+    const formData = new FormData();
+    formData.append("file", file);
+    resume = await fetchFormJson("/api/v1/resumes/upload", formData);
   }
-  const resume = await fetchJson("/api/v1/resumes", {
-    method: "POST",
-    body: JSON.stringify({
-      original_filename: file.name,
-      content_type: file.type || "text/plain",
-      raw_text: rawText,
-    }),
-  });
   await fetchJson(`/api/v1/resumes/${resume.id}/parse`, { method: "POST" });
   await loadResumes();
   return resume;

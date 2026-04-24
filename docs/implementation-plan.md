@@ -27,7 +27,7 @@ The first construction target is not auto-apply. It is a precise job research an
 
 ## Next Build Order
 
-1. add binary PDF/DOCX resume parsing
+1. add OCR support for scanned/image-only PDF resumes
 2. add first-class raw posting, snapshot, and enrichment tables
 3. add separately routed full job pages if the detail pane becomes too constrained
 4. move fixture-backed source intake toward live connectors

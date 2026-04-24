@@ -14,7 +14,7 @@ This document describes the repository as it exists now. It is intentionally nar
 - search run create, list, detail, execute, results, and events
 - job listing and job detail for persisted `search_run_results`
 - company detail and relationship endpoints
-- resume storage, parsing, profile linkage, and active-resume selection
+- TXT, Markdown, DOCX, and text-based PDF resume storage, parsing, profile linkage, and active-resume selection
 - profile creation from uploaded resume text
 - persisted resume match rows for search results
 - resume enhancement runs, suggestion decisions, and approved draft generation
@@ -109,7 +109,7 @@ Examples of target-state items that are not first-class in the codebase yet:
 - dedicated `job_source`, `job_posting`, `job_snapshot`, and `job_enrichment` tables
 - exported `n8n` workflows
 - real external source connectors
-- binary PDF/DOCX resume parsing; current upload path expects text content
+- OCR for scanned/image-only PDF resumes
 - separate browser route per job detail; `/app` currently uses a client-side detail pane
 
 ## Verified Local State

@@ -23,7 +23,8 @@ Implemented:
 - duplicate detection
 - fixture-backed worker execution for supported source names
 - company intelligence, relationship mapping, location records, evidence claims, and web evidence persistence
-- resume text storage, deterministic resume parsing, profile-from-resume creation, and active resume selection
+- TXT, Markdown, DOCX, and text-based PDF resume storage, deterministic resume parsing,
+  profile-from-resume creation, and active resume selection
 - resume enhancement suggestions and approved draft generation with truthfulness gates
 - deterministic mock-site fixtures and an Ollama dual-model gateway for evaluation work
 - worker-side Ollama bootstrap that verifies and pulls required models before runtime
@@ -34,7 +35,7 @@ Still planned:
 
 - real multi-source job connectors after the UI and data model direction is stable
 - first-class raw posting, snapshot, and enrichment tables
-- binary PDF/DOCX resume parsing; the current upload path stores text content
+- OCR for scanned/image-only PDF resumes
 
 ## Product Direction
 

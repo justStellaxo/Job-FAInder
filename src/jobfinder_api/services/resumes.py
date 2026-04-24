@@ -19,6 +19,7 @@ from jobfinder_api.models import (
     utc_now,
 )
 from jobfinder_api.schemas.resumes import ResumeCreate
+from jobfinder_api.services.resume_documents import extract_resume_text
 
 RESUME_PARSER_VERSION = "deterministic_resume_parser_v1"
 
@@ -35,12 +36,6 @@ def _storage_root() -> Path:
     root = Path(settings.resume_storage_path)
     root.mkdir(parents=True, exist_ok=True)
     return root
-
-
-def _extract_text(content: bytes, content_type: str) -> str:
-    if content_type in {"text/plain", "text/markdown"}:
-        return content.decode("utf-8", errors="replace")
-    return content.decode("utf-8", errors="replace")
 
 
 def _write_resume_file(filename: str, content: bytes) -> tuple[str, str]:
@@ -76,14 +71,18 @@ def create_resume_from_bytes(
         raise ValueError(msg)
 
     storage_path, checksum = _write_resume_file(filename, content)
-    raw_text = _extract_text(content, content_type)
+    extracted = extract_resume_text(
+        content,
+        content_type=content_type,
+        filename=filename,
+    )
     resume = ResumeORM(
         original_filename=filename,
         content_type=content_type,
         storage_path=storage_path,
         checksum_sha256=checksum,
         size_bytes=len(content),
-        raw_text=raw_text,
+        raw_text=extracted.raw_text,
     )
     resume.versions.append(
         ResumeVersionORM(
@@ -168,12 +167,23 @@ def set_active_resume(
 
 
 def parse_resume(session: Session, resume: ResumeORM) -> ResumeParseORM:
-    raw_text = resume.raw_text or Path(resume.storage_path).read_text(encoding="utf-8")
+    content = Path(resume.storage_path).read_bytes()
+    extracted = extract_resume_text(
+        content,
+        content_type=resume.content_type,
+        filename=resume.original_filename,
+    )
+    raw_text = extracted.raw_text
     parsed = ResumeParseORM(
         resume_id=resume.id,
         parser_version=RESUME_PARSER_VERSION,
         raw_text=raw_text,
-        structured_json={"parser": RESUME_PARSER_VERSION},
+        structured_json={
+            "parser": RESUME_PARSER_VERSION,
+            "document_parser": extracted.parser_name,
+            "page_count": extracted.page_count,
+            "warning": extracted.warning,
+        },
     )
     session.add(parsed)
     session.flush()

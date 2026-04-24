@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi import Depends, FastAPI, File, HTTPException, UploadFile, status
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -56,6 +56,7 @@ from jobfinder_api.services.resume_enhancement import (
 )
 from jobfinder_api.services.resumes import (
     build_profile_values_from_resume,
+    create_resume_from_bytes,
     create_resume_from_text,
     get_resume,
     link_resume_to_profile,
@@ -323,6 +324,29 @@ def create_app() -> FastAPI:
     ) -> ResumeRead:
         try:
             resume = create_resume_from_text(session, payload)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return ResumeRead.model_validate(resume)
+
+    @app.post(
+        "/api/v1/resumes/upload",
+        response_model=ResumeRead,
+        status_code=status.HTTP_201_CREATED,
+    )
+    async def upload_resume_endpoint(
+        file: Annotated[UploadFile, File()],
+        session: SessionDependency,
+    ) -> ResumeRead:
+        filename = file.filename or "resume"
+        content_type = file.content_type or "application/octet-stream"
+        content = await file.read()
+        try:
+            resume = create_resume_from_bytes(
+                session,
+                filename=filename,
+                content_type=content_type,
+                content=content,
+            )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return ResumeRead.model_validate(resume)

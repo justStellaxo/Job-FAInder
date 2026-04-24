@@ -146,7 +146,7 @@ Supporting entities:
 Important limitation:
 
 - there are not yet separate first-class tables for `job_source`, `job_posting`, `job_snapshot`, or `job_enrichment`
-- binary resume parsing is not implemented; the current API stores uploaded text content
+- scanned/image-only PDF resume parsing is not implemented; current PDF support requires extractable text
 
 ## Infrastructure
 
@@ -195,7 +195,7 @@ The next meaningful structural additions would be:
 - real connector modules for live Greenhouse / Lever / company careers intake
 - CI automation
 - dedicated data model objects for raw postings, snapshots, and enrichments
-- binary resume parser support for PDF/DOCX inputs
+- OCR support for scanned/image-only PDF resumes
 - separately routed full job pages if the detail pane becomes too constrained
 - exported `n8n` workflows
 - stronger operational docs for local and Docker runs

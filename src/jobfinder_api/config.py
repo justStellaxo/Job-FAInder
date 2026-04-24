@@ -8,7 +8,7 @@ class Settings(BaseSettings):
     redis_url: str = "redis://localhost:6379/0"
     ollama_host: str = "http://localhost:11434"
     ollama_structured_model: str = "batiai/qwen3.6-35b:iq4"
-    ollama_reasoning_model: str = "qwen3.5:27b"
+    ollama_reasoning_model: str = "qwen3.6:27b"
     ollama_timeout_seconds: float = 180.0
     ollama_keep_alive: str = "30m"
     ollama_request_retries: int = 1

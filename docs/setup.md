@@ -61,6 +61,11 @@ python -m jobfinder_worker.bootstrap_ollama
 python -m jobfinder_worker.main --run-id <search-run-id>
 ```
 
+Current default local models:
+
+- structured model: `batiai/qwen3.6-35b:iq4`
+- reasoning model: `qwen3.6:27b`
+
 ## Docker
 
 ```bash
