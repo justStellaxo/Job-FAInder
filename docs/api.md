@@ -122,7 +122,8 @@ Current behavior:
 
 - stores the raw text under `JOBFINDER_RESUME_STORAGE_PATH`
 - rejects empty payloads and oversized payloads
-- returns metadata, checksum, storage path, and raw text
+- returns metadata, checksum, and raw text through the safe `ResumeDetailRead` route model
+- does not expose the internal storage path
 
 ### `POST /api/v1/resumes/upload`
 
@@ -139,19 +140,23 @@ Current behavior:
 
 - stores the original uploaded bytes under `JOBFINDER_RESUME_STORAGE_PATH`
 - extracts readable text with `python-docx` for DOCX and `pypdf` for PDF
-- rejects encrypted PDFs, scanned/image-only PDFs, unsupported formats, empty payloads, and oversized payloads
+- rejects encrypted PDFs, scanned/image-only PDFs, malformed PDF/DOCX files, unsupported formats, empty payloads, and oversized payloads
 
 ### `GET /api/v1/resumes`
 
 Returns all stored resumes.
 
+Privacy note: this response uses `ResumeSummaryRead` and excludes `raw_text` and `storage_path`.
+
 ### `GET /api/v1/resumes/{resume_id}`
 
 Returns one stored resume or `404`.
 
+Privacy note: `ResumeDetailRead` includes extracted `raw_text` for detail views but excludes internal `storage_path`.
+
 ### `POST /api/v1/resumes/{resume_id}/parse`
 
-Runs the deterministic resume parser and persists extracted resume facts.
+Runs the deterministic resume parser and persists extracted resume facts. Repeated calls for the same resume, parser version, and extracted text return the existing parse and do not duplicate facts.
 
 ### `GET /api/v1/resumes/{resume_id}/facts`
 

@@ -4,6 +4,8 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from jobfinder_core.statuses import UserDecision
+
 
 class ResumeCreate(BaseModel):
     original_filename: str = Field(min_length=1, max_length=255)
@@ -23,6 +25,22 @@ class ResumeRead(BaseModel):
     raw_text: str | None
     created_at: datetime
     updated_at: datetime
+
+
+class ResumeSummaryRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    original_filename: str
+    content_type: str
+    checksum_sha256: str
+    size_bytes: int
+    created_at: datetime
+    updated_at: datetime
+
+
+class ResumeDetailRead(ResumeSummaryRead):
+    raw_text: str | None
 
 
 class ProfileResumeRead(BaseModel):
@@ -92,7 +110,7 @@ class ResumeEnhancementRunCreate(BaseModel):
 
 
 class ResumeEnhancementSuggestionUpdate(BaseModel):
-    user_decision: str = Field(pattern="^(pending|approved|rejected)$")
+    user_decision: UserDecision
 
 
 class ResumeEnhancementSuggestionRead(BaseModel):

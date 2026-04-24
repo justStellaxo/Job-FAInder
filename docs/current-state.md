@@ -14,7 +14,7 @@ This document describes the repository as it exists now. It is intentionally nar
 - search run create, list, detail, execute, results, and events
 - job listing and job detail for persisted `search_run_results`
 - company detail and relationship endpoints
-- TXT, Markdown, DOCX, and text-based PDF resume storage, parsing, profile linkage, and active-resume selection
+- TXT, Markdown, DOCX, and text-based PDF resume storage, idempotent parsing, profile linkage, and active-resume selection
 - profile creation from uploaded resume text
 - persisted resume match rows for search results
 - resume enhancement runs, suggestion decisions, and approved draft generation
@@ -64,6 +64,7 @@ The worker can:
 - score jobs against a stored search profile
 - score jobs against selected resume facts when a run has a resume
 - persist company summaries, relationships, locations, evidence, and evidence claims
+- link evidence claims to the matching web evidence URL and, when unambiguous, the matching company location
 - append run events and run summaries
 
 ### Frontend
@@ -110,6 +111,7 @@ Examples of target-state items that are not first-class in the codebase yet:
 - exported `n8n` workflows
 - real external source connectors
 - OCR for scanned/image-only PDF resumes
+- raw resume text is only returned by create/upload/detail resume responses; list responses omit raw text and storage paths
 - separate browser route per job detail; `/app` currently uses a client-side detail pane
 
 ## Verified Local State

@@ -50,24 +50,33 @@ def extract_text_from_plaintext(content: bytes) -> ExtractedResumeText:
 
 
 def extract_text_from_docx(content: bytes) -> ExtractedResumeText:
-    document = Document(io.BytesIO(content))
     blocks: list[str] = []
-    for item in document.iter_inner_content():
-        if isinstance(item, Paragraph):
-            text = item.text.strip()
-            if text:
-                blocks.append(text)
-        elif isinstance(item, Table):
-            for row in item.rows:
-                cells = [" ".join(cell.text.split()) for cell in row.cells]
-                text = " | ".join(cell for cell in cells if cell)
+    try:
+        document = Document(io.BytesIO(content))
+        for item in document.iter_inner_content():
+            if isinstance(item, Paragraph):
+                text = item.text.strip()
                 if text:
                     blocks.append(text)
+            elif isinstance(item, Table):
+                for row in item.rows:
+                    cells = [" ".join(cell.text.split()) for cell in row.cells]
+                    text = " | ".join(cell for cell in cells if cell)
+                    if text:
+                        blocks.append(text)
+    except Exception as exc:
+        msg = "DOCX could not be parsed. Upload a valid DOCX resume."
+        raise ValueError(msg) from exc
     return _validated_text("\n".join(blocks), parser_name="python-docx")
 
 
 def extract_text_from_pdf(content: bytes) -> ExtractedResumeText:
-    reader = PdfReader(io.BytesIO(content), strict=False)
+    try:
+        reader = PdfReader(io.BytesIO(content), strict=False)
+    except Exception as exc:
+        msg = "PDF could not be parsed. Upload a valid text-based PDF."
+        raise ValueError(msg) from exc
+
     if reader.is_encrypted:
         try:
             reader.decrypt("")
@@ -76,11 +85,15 @@ def extract_text_from_pdf(content: bytes) -> ExtractedResumeText:
             raise ValueError(msg) from exc
 
     pages: list[str] = []
-    for index, page in enumerate(reader.pages, start=1):
-        text = page.extract_text(extraction_mode="layout") or page.extract_text() or ""
-        text = text.strip()
-        if text:
-            pages.append(f"Page {index}\n{text}")
+    try:
+        for index, page in enumerate(reader.pages, start=1):
+            text = page.extract_text(extraction_mode="layout") or page.extract_text() or ""
+            text = text.strip()
+            if text:
+                pages.append(f"Page {index}\n{text}")
+    except Exception as exc:
+        msg = "PDF text could not be extracted. Upload a valid text-based PDF."
+        raise ValueError(msg) from exc
 
     if not pages:
         msg = "PDF contains no extractable text. OCR is not supported yet."

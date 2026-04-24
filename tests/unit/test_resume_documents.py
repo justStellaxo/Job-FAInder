@@ -72,6 +72,24 @@ def test_extract_text_pdf_resume() -> None:
     assert "Python FastAPI Berlin" in result.raw_text
 
 
+def test_malformed_docx_returns_clear_error() -> None:
+    with pytest.raises(ValueError, match="DOCX could not be parsed"):
+        extract_resume_text(
+            b"not a valid docx package",
+            content_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            filename="broken.docx",
+        )
+
+
+def test_malformed_pdf_returns_clear_error() -> None:
+    with pytest.raises(ValueError, match="PDF could not be parsed"):
+        extract_resume_text(
+            b"%PDF-1.4\nnot a valid pdf",
+            content_type="application/pdf",
+            filename="broken.pdf",
+        )
+
+
 def test_empty_pdf_returns_clear_error() -> None:
     with pytest.raises(ValueError, match="no extractable text"):
         extract_resume_text(

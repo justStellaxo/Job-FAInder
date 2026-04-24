@@ -2,7 +2,13 @@ from __future__ import annotations
 
 import pytest
 
-from jobfinder_api.models import CompanyORM, SearchRunResultORM, WebEvidenceORM
+from jobfinder_api.models import (
+    CompanyLocationORM,
+    CompanyORM,
+    EvidenceClaimORM,
+    SearchRunResultORM,
+    WebEvidenceORM,
+)
 
 pytestmark = pytest.mark.anyio
 
@@ -125,7 +131,7 @@ async def test_get_search_run_results(client, db_session) -> None:
             required_skills=["python", "fastapi"],
             rules_score=0.8,
             final_score=0.92,
-            fit_band="strong",
+            fit_band="high",
             matching_skills=["python", "fastapi"],
             missing_skills=["kubernetes"],
             reasons=["Matches core stack", "Location aligned"],
@@ -338,14 +344,39 @@ async def test_jobs_and_company_endpoints_return_enriched_context(client, db_ses
     )
     db_session.add(result)
     db_session.flush()
+    evidence = WebEvidenceORM(
+        company_id=company.id,
+        search_run_result_id=result.id,
+        evidence_kind="company_profile",
+        source_url="https://nextrolelabs.example.com/platform",
+        title="Platform overview",
+        snippet="Evaluation tooling and retrieval systems.",
+    )
+    location = CompanyLocationORM(
+        company_id=company.id,
+        location_name="Munich, Germany",
+        location_scope="job_location",
+        city="Munich",
+        region="Bavaria",
+        country="Germany",
+        confidence=0.82,
+        evidence_text="The platform role is associated with Munich, Germany.",
+        source_url="https://nextrolelabs.example.com/platform",
+    )
+    db_session.add_all([evidence, location])
+    db_session.flush()
     db_session.add(
-        WebEvidenceORM(
+        EvidenceClaimORM(
             company_id=company.id,
+            company_location_id=location.id,
             search_run_result_id=result.id,
-            evidence_kind="company_profile",
-            source_url="https://nextrolelabs.example.com/platform",
-            title="Platform overview",
-            snippet="Evaluation tooling and retrieval systems.",
+            web_evidence_id=evidence.id,
+            claim_type="job_location",
+            claim_subject="NextRole Labs",
+            claim_text="The platform role is associated with Munich, Germany.",
+            location_scope="job_location",
+            confidence=0.82,
+            verification_status="verified",
         )
     )
     db_session.commit()
@@ -368,6 +399,9 @@ async def test_jobs_and_company_endpoints_return_enriched_context(client, db_ses
     assert company_payload["name"] == "NextRole Labs"
     assert company_payload["summary"] == "Applied AI infrastructure company."
     assert company_payload["evidence_items"][0]["title"] == "Platform overview"
+    assert company_payload["locations"][0]["location_name"] == "Munich, Germany"
+    assert company_payload["evidence_claims"][0]["web_evidence_id"] == evidence.id
+    assert company_payload["evidence_claims"][0]["company_location_id"] == location.id
 
     relationships_response = await client.get(f"/api/v1/companies/{company.id}/relationships")
     assert relationships_response.status_code == 200
@@ -398,6 +432,43 @@ async def test_create_search_run_requires_existing_profile(client) -> None:
 
     assert response.status_code == 404
     assert response.json()["detail"] == "Search profile not found."
+
+
+async def test_create_search_run_rejects_unlinked_resume(client) -> None:
+    first_resume = (
+        await client.post(
+            "/api/v1/resumes",
+            json={
+                "original_filename": "first.txt",
+                "content_type": "text/plain",
+                "raw_text": "Senior Backend Engineer with Python.",
+            },
+        )
+    ).json()
+    second_resume = (
+        await client.post(
+            "/api/v1/resumes",
+            json={
+                "original_filename": "second.txt",
+                "content_type": "text/plain",
+                "raw_text": "Platform Engineer with FastAPI.",
+            },
+        )
+    ).json()
+    profile = (
+        await client.post(
+            "/api/v1/search-profiles/from-resume",
+            json={"resume_id": first_resume["id"], "name": "Linked Resume Profile"},
+        )
+    ).json()
+
+    response = await client.post(
+        "/api/v1/search-runs",
+        json=build_run_payload(profile["id"], resume_id=second_resume["id"]),
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Resume is not linked to the selected search profile."
 
 
 async def test_create_search_run_rejects_duplicate_sources(client) -> None:

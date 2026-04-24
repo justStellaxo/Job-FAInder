@@ -11,6 +11,7 @@ from jobfinder_api.models import (
     ResumeFactORM,
     SearchRunResultORM,
 )
+from jobfinder_core.statuses import USER_DECISIONS
 
 
 def get_enhancement_run(session: Session, run_id: str) -> ResumeEnhancementRunORM | None:
@@ -94,6 +95,9 @@ def update_suggestion_decision(
     suggestion = session.get(ResumeEnhancementSuggestionORM, suggestion_id)
     if suggestion is None:
         return None
+    if user_decision not in USER_DECISIONS:
+        msg = "Invalid suggestion decision."
+        raise ValueError(msg)
     if (
         user_decision == "approved"
         and suggestion.truthfulness_status == "unsupported_do_not_claim"
@@ -112,7 +116,7 @@ def create_draft(session: Session, run: ResumeEnhancementRunORM) -> ResumeDraftO
         suggestion
         for suggestion in run.suggestions
         if suggestion.user_decision == "approved"
-        and suggestion.truthfulness_status in {"supported", "needs_user_confirmation"}
+        and suggestion.truthfulness_status in {"supported", "needs_verification"}
     ]
     draft = ResumeDraftORM(enhancement_run_id=run.id)
     draft.sections.append(

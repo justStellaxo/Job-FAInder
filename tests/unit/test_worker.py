@@ -3,7 +3,13 @@ from dataclasses import dataclass, field
 import pytest
 from sqlalchemy import select
 
-from jobfinder_api.models import CompanyORM, CompanyRelationshipORM, WebEvidenceORM
+from jobfinder_api.models import (
+    CompanyLocationORM,
+    CompanyORM,
+    CompanyRelationshipORM,
+    SearchRunResultORM,
+    WebEvidenceORM,
+)
 from jobfinder_api.schemas.search_profiles import SearchProfileCreate
 from jobfinder_api.schemas.search_runs import SearchRunCreate
 from jobfinder_api.services.search_profiles import create_search_profile
@@ -13,6 +19,7 @@ from jobfinder_api.services.search_runs import (
     list_search_run_events,
     list_search_run_results,
 )
+from jobfinder_worker.company_research import CompanyResearchResult, EvidenceClaimRecord
 from jobfinder_worker.fetchers import fetch_jobs_for_source
 from jobfinder_worker.llm_contracts import JobExtractionPayload
 from jobfinder_worker.main import run_pipeline_preview, run_search_run
@@ -23,6 +30,7 @@ from jobfinder_worker.ollama_agent import (
     OllamaTiming,
     RoutingDecision,
 )
+from jobfinder_worker.search_runs import _attach_evidence_claims
 
 
 @dataclass
@@ -114,6 +122,117 @@ class MappingOllamaGateway:
                 response_metadata={"raw_response": {"response": payload.model_dump_json()}},
             ),
         )
+
+
+def test_attach_evidence_claims_links_matching_source_and_location() -> None:
+    company = CompanyORM(id="company-1", name="Acme AI", normalized_name="acme ai")
+    result = SearchRunResultORM()
+    berlin_evidence = WebEvidenceORM(
+        id="evidence-berlin",
+        company_id=company.id,
+        evidence_kind="job_posting",
+        source_url="https://acme.example.com/jobs/berlin",
+        title="Berlin role",
+        snippet="Berlin AI platform role.",
+    )
+    munich_evidence = WebEvidenceORM(
+        id="evidence-munich",
+        company_id=company.id,
+        evidence_kind="job_posting",
+        source_url="https://acme.example.com/jobs/munich",
+        title="Munich role",
+        snippet="Munich AI platform role.",
+    )
+    about_evidence = WebEvidenceORM(
+        id="evidence-about",
+        company_id=company.id,
+        evidence_kind="company_profile",
+        source_url="https://acme.example.com/about",
+        title="About Acme AI",
+        snippet="Acme AI builds evaluation tooling.",
+    )
+    result.evidence_items.extend([berlin_evidence, munich_evidence, about_evidence])
+
+    berlin_location = CompanyLocationORM(
+        id="location-berlin",
+        company_id=company.id,
+        location_name="Berlin, Germany",
+        location_scope="job_location",
+        city="Berlin",
+        region="Berlin",
+        country="Germany",
+        source_url="https://acme.example.com/jobs/berlin",
+    )
+    munich_location = CompanyLocationORM(
+        id="location-munich",
+        company_id=company.id,
+        location_name="Munich, Germany",
+        location_scope="job_location",
+        city="Munich",
+        region="Bavaria",
+        country="Germany",
+        source_url="https://acme.example.com/jobs/munich",
+    )
+    company_research = CompanyResearchResult(
+        company_name="Acme AI",
+        website_url="https://acme.example.com",
+        industry="Software",
+        product_domain="AI evaluation tooling",
+        headquarters=None,
+        size_hint=None,
+        summary="Acme AI builds evaluation tooling.",
+        hiring_relevance_notes=None,
+        evidence_items=(),
+        relationships=(),
+        evidence_claims=(
+            EvidenceClaimRecord(
+                claim_type="berlin_role",
+                claim_subject="Acme AI Berlin",
+                claim_text="The Berlin, Germany posting is for AI platform work.",
+                location_scope="job_location",
+                confidence=0.82,
+                verification_status="verified",
+                source_url="https://acme.example.com/jobs/berlin/",
+                location_name="Berlin, Germany",
+            ),
+            EvidenceClaimRecord(
+                claim_type="company_domain",
+                claim_subject="Acme AI",
+                claim_text="Acme AI builds evaluation tooling.",
+                location_scope=None,
+                confidence=0.9,
+                verification_status="verified",
+                source_url="https://acme.example.com/about",
+            ),
+            EvidenceClaimRecord(
+                claim_type="ambiguous_location",
+                claim_subject="Acme AI",
+                claim_text="The posting is associated with a German office.",
+                location_scope="job_location",
+                confidence=0.5,
+                verification_status="needs_verification",
+                source_url="https://acme.example.com/about",
+            ),
+        ),
+    )
+
+    _attach_evidence_claims(
+        result,
+        company,
+        {
+            berlin_location.location_name: berlin_location,
+            munich_location.location_name: munich_location,
+        },
+        company_research,
+    )
+
+    claims_by_type = {claim.claim_type: claim for claim in result.evidence_claims}
+    assert claims_by_type["berlin_role"].web_evidence is berlin_evidence
+    assert claims_by_type["berlin_role"].company_location is berlin_location
+    assert claims_by_type["company_domain"].web_evidence is about_evidence
+    assert claims_by_type["company_domain"].company_location is None
+    assert claims_by_type["ambiguous_location"].web_evidence is about_evidence
+    assert claims_by_type["ambiguous_location"].company_location is None
 
 
 def test_worker_pipeline_preview_reports_expected_counts() -> None:
@@ -488,3 +607,104 @@ def test_run_search_run_marks_unknown_sources_as_failed(db_session) -> None:
         "running",
         "failed",
     ]
+
+
+def test_attach_evidence_claims_uses_matching_source_and_location() -> None:
+    company = CompanyORM(id="company-1", name="NextRole Labs", normalized_name="nextrole labs")
+    result = SearchRunResultORM(
+        id="result-1",
+        search_run_id="run-1",
+        company_id=company.id,
+        source_name="modern-platform",
+        external_job_id="mp-1",
+        canonical_url="https://jobs.example.com/mp-1",
+        company_name="NextRole Labs",
+        title="AI Platform Engineer",
+        location_raw="Munich, Germany",
+        location_normalized="munich, germany",
+        remote_type="hybrid",
+        description_text="Build AI platform tooling.",
+        required_skills=["python"],
+        rules_score=90.0,
+        final_score=90.0,
+        fit_band="high",
+        matching_skills=["python"],
+        missing_skills=[],
+        reasons=["Matched Python."],
+    )
+    first_evidence = WebEvidenceORM(
+        id="evidence-1",
+        company_id=company.id,
+        search_run_result_id=result.id,
+        evidence_kind="company_profile",
+        source_url="https://nextrole.example.com/company",
+        title="Company",
+        snippet="Company overview.",
+    )
+    location_evidence = WebEvidenceORM(
+        id="evidence-2",
+        company_id=company.id,
+        search_run_result_id=result.id,
+        evidence_kind="job_location",
+        source_url="https://nextrole.example.com/jobs/munich/",
+        title="Munich job",
+        snippet="Munich platform team.",
+    )
+    result.evidence_items.extend([first_evidence, location_evidence])
+    munich_location = CompanyLocationORM(
+        id="location-1",
+        company_id=company.id,
+        location_name="Munich, Germany",
+        location_scope="job_location",
+        city="Munich",
+        country="Germany",
+        source_url="https://nextrole.example.com/jobs/munich",
+    )
+    berlin_location = CompanyLocationORM(
+        id="location-2",
+        company_id=company.id,
+        location_name="Berlin, Germany",
+        location_scope="job_location",
+        city="Berlin",
+        country="Germany",
+        source_url="https://nextrole.example.com/jobs/berlin",
+    )
+    company_research = CompanyResearchResult(
+        company_name="NextRole Labs",
+        website_url="https://nextrole.example.com",
+        industry=None,
+        product_domain=None,
+        headquarters=None,
+        size_hint=None,
+        summary="AI platform company.",
+        hiring_relevance_notes=None,
+        evidence_items=(),
+        relationships=(),
+        evidence_claims=(
+            EvidenceClaimRecord(
+                claim_type="location",
+                claim_subject="NextRole Labs Munich, Germany",
+                claim_text="The role is tied to the Munich platform team.",
+                location_scope="job_location",
+                confidence=0.8,
+                verification_status="verified",
+                source_url="https://nextrole.example.com/jobs/munich",
+                location_name="Munich, Germany",
+            ),
+        ),
+    )
+
+    _attach_evidence_claims(
+        result,
+        company,
+        {
+            "Munich, Germany": munich_location,
+            "Berlin, Germany": berlin_location,
+        },
+        company_research,
+    )
+
+    assert len(result.evidence_claims) == 1
+    claim = result.evidence_claims[0]
+    assert claim.web_evidence is location_evidence
+    assert claim.company_location is munich_location

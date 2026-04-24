@@ -35,6 +35,7 @@ class EvidenceClaimRecord:
     confidence: float
     verification_status: str
     source_url: str
+    location_name: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -283,6 +284,7 @@ def build_company_research(job: JobPosting) -> CompanyResearchResult:
                 confidence=0.55,
                 verification_status="inferred",
                 source_url=str(job.canonical_url),
+                location_name=job.location_raw,
             ),
         ),
         relationships=(),

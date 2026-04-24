@@ -5,6 +5,9 @@ from io import BytesIO
 import pytest
 from docx import Document
 
+from jobfinder_api.config import settings
+from jobfinder_api.schemas.resumes import ResumeDetailRead, ResumeSummaryRead
+
 pytestmark = pytest.mark.anyio
 
 
@@ -77,6 +80,62 @@ async def test_resume_upload_parse_profile_and_search_run_link(client) -> None:
     assert run_response.json()["resume_id"] == resume["id"]
 
 
+async def test_resume_parse_is_idempotent(client) -> None:
+    resume_response = await client.post(
+        "/api/v1/resumes",
+        json={
+            "original_filename": "backend.txt",
+            "content_type": "text/plain",
+            "raw_text": (
+                "Senior Backend Engineer\n"
+                "Built Python APIs with FastAPI and PostgreSQL in Berlin.\n"
+            ),
+        },
+    )
+    assert resume_response.status_code == 201
+    resume = resume_response.json()
+
+    first_parse_response = await client.post(f"/api/v1/resumes/{resume['id']}/parse")
+    assert first_parse_response.status_code == 200
+    first_parse = first_parse_response.json()
+    first_facts_response = await client.get(f"/api/v1/resumes/{resume['id']}/facts")
+    assert first_facts_response.status_code == 200
+    first_facts = first_facts_response.json()
+
+    second_parse_response = await client.post(f"/api/v1/resumes/{resume['id']}/parse")
+    assert second_parse_response.status_code == 200
+    second_parse = second_parse_response.json()
+    second_facts_response = await client.get(f"/api/v1/resumes/{resume['id']}/facts")
+    assert second_facts_response.status_code == 200
+    second_facts = second_facts_response.json()
+
+    assert second_parse["id"] == first_parse["id"]
+    assert [(fact["fact_type"], fact["normalized_value"]) for fact in second_facts] == [
+        (fact["fact_type"], fact["normalized_value"]) for fact in first_facts
+    ]
+
+
+async def test_safe_resume_schemas_omit_storage_path_from_api_models(client) -> None:
+    resume_response = await client.post(
+        "/api/v1/resumes",
+        json={
+            "original_filename": "backend.txt",
+            "content_type": "text/plain",
+            "raw_text": "Senior Backend Engineer\nBuilt Python APIs with FastAPI.",
+        },
+    )
+    assert resume_response.status_code == 201
+    resume = resume_response.json()
+
+    summary = ResumeSummaryRead.model_validate(resume).model_dump()
+    detail = ResumeDetailRead.model_validate(resume).model_dump()
+
+    assert "storage_path" not in summary
+    assert "raw_text" not in summary
+    assert "storage_path" not in detail
+    assert detail["raw_text"] == resume["raw_text"]
+
+
 @pytest.mark.parametrize(
     ("filename", "content_type", "content", "document_parser"),
     [
@@ -120,6 +179,45 @@ async def test_binary_resume_upload_parse_and_profile_creation(
     )
     assert profile_response.status_code == 201
     assert profile_response.json()["active_resume_id"] == resume["id"]
+
+
+@pytest.mark.parametrize(
+    ("filename", "content_type", "content", "expected_detail"),
+    [
+        (
+            "broken.docx",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            b"not a valid docx package",
+            "DOCX could not be parsed",
+        ),
+        (
+            "broken.pdf",
+            "application/pdf",
+            b"%PDF-1.4\nnot a valid pdf",
+            "PDF could not be parsed",
+        ),
+    ],
+)
+async def test_malformed_binary_resume_upload_returns_400(
+    client,
+    tmp_path,
+    monkeypatch,
+    filename: str,
+    content_type: str,
+    content: bytes,
+    expected_detail: str,
+) -> None:
+    storage_path = tmp_path / "resume-storage"
+    monkeypatch.setattr(settings, "resume_storage_path", str(storage_path))
+
+    upload_response = await client.post(
+        "/api/v1/resumes/upload",
+        files={"file": (filename, content, content_type)},
+    )
+
+    assert upload_response.status_code == 400
+    assert expected_detail in upload_response.json()["detail"]
+    assert not storage_path.exists() or not list(storage_path.iterdir())
 
 
 async def test_resume_enhancement_blocks_unsupported_approval(client, db_session) -> None:
@@ -189,3 +287,71 @@ async def test_resume_enhancement_blocks_unsupported_approval(client, db_session
     )
 
     assert approve_response.status_code == 409
+
+
+async def test_resume_enhancement_rejects_unlinked_resume(client, db_session) -> None:
+    from jobfinder_api.models import SearchRunResultORM
+
+    linked_resume = (
+        await client.post(
+            "/api/v1/resumes",
+            json={
+                "original_filename": "linked.txt",
+                "content_type": "text/plain",
+                "raw_text": "Built Python APIs with FastAPI.",
+            },
+        )
+    ).json()
+    other_resume = (
+        await client.post(
+            "/api/v1/resumes",
+            json={
+                "original_filename": "other.txt",
+                "content_type": "text/plain",
+                "raw_text": "Worked on Kubernetes services.",
+            },
+        )
+    ).json()
+    await client.post(f"/api/v1/resumes/{linked_resume['id']}/parse")
+    profile = (
+        await client.post(
+            "/api/v1/search-profiles/from-resume",
+            json={"resume_id": linked_resume["id"], "name": "Enhancement Link Profile"},
+        )
+    ).json()
+    run = (
+        await client.post(
+            "/api/v1/search-runs",
+            json={"search_profile_id": profile["id"], "source_names": ["greenhouse"]},
+        )
+    ).json()
+    result = SearchRunResultORM(
+        search_run_id=run["id"],
+        source_name="greenhouse",
+        external_job_id="gh-unlinked-enhance",
+        canonical_url="https://example.com/jobs/gh-unlinked-enhance",
+        company_name="Example GmbH",
+        title="Backend Engineer",
+        location_raw="Berlin, Germany",
+        location_normalized="berlin, germany",
+        remote_type="hybrid",
+        description_text="Build Python services.",
+        required_skills=["python"],
+        rules_score=80.0,
+        final_score=80.0,
+        fit_band="high",
+        matching_skills=["python"],
+        missing_skills=[],
+        reasons=["Matches target role."],
+    )
+    db_session.add(result)
+    db_session.commit()
+    db_session.refresh(result)
+
+    response = await client.post(
+        f"/api/v1/jobs/{result.id}/resume-enhancement-runs",
+        json={"resume_id": other_resume["id"]},
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Resume is not linked to the result search profile."

@@ -7,6 +7,8 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from jobfinder_api.schemas.company import EvidenceClaimRead, WebEvidenceRead
 from jobfinder_api.schemas.resumes import ResumeMatchRead
+from jobfinder_core.models import FitBand
+from jobfinder_core.statuses import ReviewStatus, SearchRunStatus
 
 
 class SearchRunCreate(BaseModel):
@@ -55,7 +57,7 @@ class SearchRunResultRead(BaseModel):
     required_skills: list[str]
     rules_score: float
     final_score: float
-    fit_band: str
+    fit_band: FitBand
     matching_skills: list[str]
     missing_skills: list[str]
     reasons: list[str]
@@ -71,7 +73,7 @@ class SearchRunResultRead(BaseModel):
     company_domain: str | None
     company_headquarters: str | None
     company_relationship_summary: str | None
-    review_status: str
+    review_status: ReviewStatus
     review_notes: str | None
     evidence_items: list[WebEvidenceRead]
     evidence_claims: list[EvidenceClaimRead] = Field(default_factory=list)
@@ -96,7 +98,7 @@ class SearchRunRead(BaseModel):
     id: str
     search_profile_id: str
     resume_id: str | None
-    status: str
+    status: SearchRunStatus
     started_at: datetime
     completed_at: datetime | None
     error_message: str | None

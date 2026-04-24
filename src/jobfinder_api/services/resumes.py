@@ -70,12 +70,12 @@ def create_resume_from_bytes(
         msg = "Resume upload exceeds configured size limit."
         raise ValueError(msg)
 
-    storage_path, checksum = _write_resume_file(filename, content)
     extracted = extract_resume_text(
         content,
         content_type=content_type,
         filename=filename,
     )
+    storage_path, checksum = _write_resume_file(filename, content)
     resume = ResumeORM(
         original_filename=filename,
         content_type=content_type,
@@ -174,6 +174,23 @@ def parse_resume(session: Session, resume: ResumeORM) -> ResumeParseORM:
         filename=resume.original_filename,
     )
     raw_text = extracted.raw_text
+    existing_parse = session.scalar(
+        select(ResumeParseORM)
+        .where(
+            ResumeParseORM.resume_id == resume.id,
+            ResumeParseORM.parser_version == RESUME_PARSER_VERSION,
+            ResumeParseORM.raw_text == raw_text,
+        )
+        .order_by(ResumeParseORM.created_at.desc())
+    )
+    if existing_parse is not None:
+        if resume.raw_text != raw_text:
+            resume.raw_text = raw_text
+            resume.updated_at = utc_now()
+            session.add(resume)
+            session.commit()
+        return existing_parse
+
     parsed = ResumeParseORM(
         resume_id=resume.id,
         parser_version=RESUME_PARSER_VERSION,
@@ -188,17 +205,32 @@ def parse_resume(session: Session, resume: ResumeORM) -> ResumeParseORM:
     session.add(parsed)
     session.flush()
 
+    existing_fact_keys = {
+        (fact_type, normalized_value)
+        for fact_type, normalized_value in session.execute(
+            select(ResumeFactORM.fact_type, ResumeFactORM.normalized_value).where(
+                ResumeFactORM.resume_id == resume.id,
+            )
+        )
+    }
     for fact in _extract_facts(raw_text):
+        fact_type = str(fact["fact_type"])
+        fact_value = str(fact["fact_value"])
+        normalized_value = _normalize(fact_value)[:255]
+        fact_key = (fact_type, normalized_value)
+        if fact_key in existing_fact_keys:
+            continue
+        existing_fact_keys.add(fact_key)
         parsed.facts.append(
             ResumeFactORM(
                 resume_id=resume.id,
-                fact_type=fact["fact_type"],
-                fact_value=fact["fact_value"],
-                normalized_value=_normalize(fact["fact_value"])[:255],
-                source_text=fact["source_text"],
-                source_start=fact["source_start"],
-                source_end=fact["source_end"],
-                confidence=fact["confidence"],
+                fact_type=fact_type,
+                fact_value=fact_value,
+                normalized_value=normalized_value,
+                source_text=str(fact["source_text"]),
+                source_start=int(fact["source_start"]),
+                source_end=int(fact["source_end"]),
+                confidence=float(fact["confidence"]),
                 user_confirmed=True,
             )
         )

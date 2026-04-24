@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections import Counter
 from typing import Protocol
+from urllib.parse import urlsplit, urlunsplit
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -38,6 +39,7 @@ from jobfinder_core import (
 )
 from jobfinder_worker.company_research import (
     CompanyResearchResult,
+    EvidenceClaimRecord,
     RelationshipRecord,
     build_company_research,
 )
@@ -385,22 +387,168 @@ def _persist_company_locations(
     return locations_by_name
 
 
+def _normalize_source_url(value: str | None) -> str | None:
+    if value is None:
+        return None
+    stripped = value.strip()
+    if not stripped:
+        return None
+    parts = urlsplit(stripped)
+    if not parts.scheme or not parts.netloc:
+        return stripped.rstrip("/")
+    return urlunsplit(
+        (
+            parts.scheme.lower(),
+            parts.netloc.lower(),
+            parts.path.rstrip("/"),
+            parts.query,
+            "",
+        )
+    )
+
+
+def _normalize_location_text(value: str | None) -> str:
+    if value is None:
+        return ""
+    return " ".join(value.lower().replace(",", " ").strip().split())
+
+
+def _unique_locations(
+    locations_by_name: dict[str, CompanyLocationORM],
+) -> list[CompanyLocationORM]:
+    locations = []
+    seen: set[int | str] = set()
+    for location in locations_by_name.values():
+        marker: int | str = location.id or id(location)
+        if marker in seen:
+            continue
+        seen.add(marker)
+        locations.append(location)
+    return locations
+
+
+def _find_web_evidence_for_claim(
+    result: SearchRunResultORM,
+    source_url: str,
+) -> WebEvidenceORM | None:
+    for evidence in result.evidence_items:
+        if evidence.source_url == source_url:
+            return evidence
+
+    normalized_source_url = _normalize_source_url(source_url)
+    if normalized_source_url is None:
+        return None
+    for evidence in result.evidence_items:
+        if _normalize_source_url(evidence.source_url) == normalized_source_url:
+            return evidence
+    return None
+
+
+def _location_name_matches(
+    location: CompanyLocationORM,
+    location_name: str,
+) -> bool:
+    normalized_location_name = _normalize_location_text(location_name)
+    return bool(
+        normalized_location_name
+        and normalized_location_name == _normalize_location_text(location.location_name)
+    )
+
+
+def _claim_text_mentions_location(
+    location: CompanyLocationORM,
+    claim_text: str,
+) -> bool:
+    normalized_claim_text = _normalize_location_text(claim_text)
+    if not normalized_claim_text:
+        return False
+
+    candidates = [
+        location.location_name,
+        location.city,
+        location.region,
+        location.country,
+    ]
+    if location.city and location.country:
+        candidates.append(f"{location.city} {location.country}")
+    if location.city and location.region:
+        candidates.append(f"{location.city} {location.region}")
+
+    normalized_candidates = (_normalize_location_text(candidate) for candidate in candidates)
+    return any(
+        normalized_candidate and normalized_candidate in normalized_claim_text
+        for normalized_candidate in normalized_candidates
+    )
+
+
+def _find_company_location_for_claim(
+    locations_by_name: dict[str, CompanyLocationORM],
+    claim: EvidenceClaimRecord,
+) -> CompanyLocationORM | None:
+    if claim.location_scope is None:
+        return None
+
+    scoped_locations = [
+        location
+        for location in _unique_locations(locations_by_name)
+        if location.location_scope == claim.location_scope
+    ]
+    if not scoped_locations:
+        return None
+
+    if claim.location_name:
+        name_matches = [
+            location
+            for location in scoped_locations
+            if _location_name_matches(location, claim.location_name)
+        ]
+        if len(name_matches) == 1:
+            return name_matches[0]
+
+    normalized_source_url = _normalize_source_url(claim.source_url)
+    if normalized_source_url is not None:
+        source_matches = [
+            location
+            for location in scoped_locations
+            if _normalize_source_url(location.source_url) == normalized_source_url
+        ]
+        if len(source_matches) == 1:
+            return source_matches[0]
+
+    claim_text = " ".join(
+        value
+        for value in (
+            claim.claim_subject,
+            claim.claim_text,
+        )
+        if value
+    )
+    text_matches = [
+        location
+        for location in scoped_locations
+        if _claim_text_mentions_location(location, claim_text)
+    ]
+    if len(text_matches) == 1:
+        return text_matches[0]
+
+    if len(scoped_locations) == 1:
+        return scoped_locations[0]
+    return None
+
+
 def _attach_evidence_claims(
     result: SearchRunResultORM,
     company: CompanyORM,
     locations_by_name: dict[str, CompanyLocationORM],
     company_research: CompanyResearchResult,
 ) -> None:
-    first_evidence = result.evidence_items[0] if result.evidence_items else None
-    default_location = next(iter(locations_by_name.values()), None)
     for claim in company_research.evidence_claims:
+        matched_location = _find_company_location_for_claim(locations_by_name, claim)
         result.evidence_claims.append(
             EvidenceClaimORM(
                 company_id=company.id,
-                company_location_id=default_location.id
-                if claim.location_scope == "job_location" and default_location
-                else None,
-                web_evidence=first_evidence,
+                company_location=matched_location,
+                web_evidence=_find_web_evidence_for_claim(result, claim.source_url),
                 claim_type=claim.claim_type,
                 claim_subject=claim.claim_subject,
                 claim_text=claim.claim_text,
