@@ -7,7 +7,7 @@ This checklist covers high-value files and artifacts that are still missing from
 - `.github/workflows/test.yml`
 - `.github/workflows/lint.yml`
 - `docs/architecture.md`
-- real connector modules under `src/jobfinder_worker/` for live Greenhouse / Lever / company careers intake
+- live connector modules under `src/jobfinder_worker/` for real Greenhouse / Lever / company careers intake; the connector contract exists, but current implementations are fixture-backed
 - exported workflow JSON files in `infra/n8n/`
 
 ## Documentation Gaps

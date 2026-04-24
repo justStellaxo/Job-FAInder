@@ -59,7 +59,7 @@ The worker can:
 
 - execute a persisted search run
 - process the oldest pending run once or continuously through the worker CLI
-- fetch jobs for configured source names
+- fetch jobs for configured source names through the shared connector contract
 - deduplicate results
 - optionally enrich jobs through the Ollama gateway
 - score jobs against a stored search profile

@@ -1,5 +1,6 @@
 from pathlib import Path
 
+from jobfinder_worker.fetchers import FetchRequest, fetch_connector_result, get_connector
 from jobfinder_worker.mock_sites import (
     load_company_careers_jobs,
     load_greenhouse_jobs,
@@ -31,6 +32,20 @@ def test_load_greenhouse_jobs_from_fixture() -> None:
     assert job.location_normalized == "berlin, germany"
     assert job.remote_type == "hybrid"
     assert "python" in job.required_skills
+
+
+def test_fixture_connector_returns_metadata_postings_and_snapshots() -> None:
+    connector = get_connector("greenhouse")
+    result = fetch_connector_result(
+        "greenhouse",
+        FetchRequest(target_titles=("Backend Engineer",), locations=("Berlin",)),
+    )
+
+    assert connector.metadata.source_name == "greenhouse"
+    assert connector.metadata.connector_kind == "fixture"
+    assert len(result.postings) == 1
+    assert result.snapshots[0].source_name == "greenhouse"
+    assert result.snapshots[0].source_url == str(result.postings[0].canonical_url)
 
 
 def test_load_lever_jobs_from_fixture() -> None:

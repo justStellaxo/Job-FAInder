@@ -47,6 +47,7 @@ The worker layer contains:
 
 - search run execution
 - fixture-backed source fetchers
+- connector contracts for fetch requests, normalized postings, source snapshots, rate-limit hints, and source policy metadata
 - mock-site parsers
 - company research helpers
 - Ollama runtime bootstrap
@@ -57,6 +58,7 @@ Current worker execution can run:
 
 - a preview pipeline without persisted state
 - a persisted `search_run` by id
+- the oldest pending `search_run` once or in a continuous loop
 
 ### `apps/web`
 
