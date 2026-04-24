@@ -191,13 +191,15 @@ Returns one run or `404`.
 
 ### `POST /api/v1/search-runs/{run_id}/execute`
 
-Executes the persisted run synchronously through the worker.
+Queues the persisted run for background execution. Add `?sync=true` for local/test
+diagnostics that need the request to block until the worker finishes.
 
 Current behavior:
 
 - only executable from `pending` or `failed`
 - returns `409` for invalid run state
-- persists events, results, summaries, and status changes
+- default mode records a `queued` event and schedules worker execution after the response
+- `sync=true` persists events, results, summaries, and status changes before returning
 
 ### `GET /api/v1/search-runs/{run_id}/results`
 

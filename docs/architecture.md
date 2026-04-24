@@ -106,13 +106,15 @@ The test suite is split into:
 ## Search Run Execution Flow
 
 1. A client creates a `search_run` with one or more `source_names`.
-2. `POST /api/v1/search-runs/{id}/execute` calls the worker synchronously.
-3. The worker fetches source data for each configured source.
-4. Jobs are deduplicated and scored against the linked `search_profile`.
-5. Optional Ollama extraction is applied when runtime support is enabled.
-6. Company context, relationships, locations, evidence, and evidence claims are persisted.
-7. If a resume is linked, selected resume facts are matched against job requirements.
-8. `search_run_results`, `search_run_events`, resume matches, and run summaries are stored.
+2. `POST /api/v1/search-runs/{id}/execute` records a `queued` event and schedules worker execution outside the response path.
+3. The Docker worker also runs a pending-run loop and can process pending runs directly from the database.
+4. `?sync=true` keeps the old blocking execution path for tests and local diagnostics only.
+5. The worker fetches source data for each configured source.
+6. Jobs are deduplicated and scored against the linked `search_profile`.
+7. Optional Ollama extraction is applied when runtime support is enabled.
+8. Company context, relationships, locations, evidence, and evidence claims are persisted.
+9. If a resume is linked, selected resume facts are matched against job requirements.
+10. `search_run_results`, `search_run_events`, resume matches, and run summaries are stored.
 
 ## Current Data Shape
 
@@ -190,7 +192,7 @@ Notable current behavior:
 ## Current Architectural Constraints
 
 - source ingestion is fixture-backed rather than live external integration
-- search run execution is synchronous when triggered through the API
+- default API-triggered search run execution is backgrounded in-process; production-grade distributed locking/queues are still future work
 - review state is stored on `search_run_results` rather than dedicated review tables
 - job detail is currently a client-side detail pane, not a separate routed page
 - the active target architecture is described in [product-build-plan.md](/home/stella/PycharmProjects/JobFINDER/docs/product-build-plan.md)

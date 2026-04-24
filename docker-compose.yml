@@ -29,12 +29,15 @@ services:
       dockerfile: apps/worker/Dockerfile
     environment:
       JOBFINDER_ENV: docker
+      JOBFINDER_DATABASE_URL: postgresql+psycopg://jobfinder:jobfinder@postgres:5432/jobfinder
       JOBFINDER_OLLAMA_HOST: http://ollama:11434
       JOBFINDER_OLLAMA_RUNTIME_ENABLED: "true"
       JOBFINDER_OLLAMA_PULL_ENABLED: "true"
       JOBFINDER_OLLAMA_STARTUP_TIMEOUT_SECONDS: "600"
       JOBFINDER_OLLAMA_POLL_INTERVAL_SECONDS: "2"
     depends_on:
+      postgres:
+        condition: service_healthy
       redis:
         condition: service_healthy
       ollama:

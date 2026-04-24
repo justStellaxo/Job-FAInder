@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, File, HTTPException, UploadFile, status
+from fastapi import BackgroundTasks, Depends, FastAPI, File, HTTPException, UploadFile, status
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -78,6 +78,7 @@ from jobfinder_api.services.search_profiles import (
     update_search_profile,
 )
 from jobfinder_api.services.search_runs import (
+    append_search_run_event,
     create_search_run,
     get_search_run,
     list_search_run_events,
@@ -598,7 +599,9 @@ def create_app() -> FastAPI:
     @app.post("/api/v1/search-runs/{run_id}/execute", response_model=SearchRunRead)
     async def execute_search_run_endpoint(
         run_id: str,
+        background_tasks: BackgroundTasks,
         session: SessionDependency,
+        sync: bool = False,
     ) -> SearchRunRead:
         run = get_search_run(session, run_id)
         if run is None:
@@ -607,16 +610,32 @@ def create_app() -> FastAPI:
                 detail="Search run not found.",
             )
 
-        try:
-            from jobfinder_worker.main import run_search_run
-
-            run_search_run(run_id, session=session)
-        except ValueError as exc:
-            detail = str(exc)
+        if run.status not in {"pending", "failed"}:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail=detail,
-            ) from exc
+                detail=f"Search run {run_id} is not executable from status '{run.status}'.",
+            )
+
+        from jobfinder_worker.main import run_search_run
+
+        if sync:
+            try:
+                run_search_run(run_id, session=session)
+            except ValueError as exc:
+                detail = str(exc)
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=detail,
+                ) from exc
+        else:
+            append_search_run_event(
+                session,
+                run,
+                event_type="queued",
+                message="Search run execution queued for a background worker.",
+            )
+            session.commit()
+            background_tasks.add_task(run_search_run, run_id)
 
         executed = get_search_run(session, run_id)
         if executed is None:

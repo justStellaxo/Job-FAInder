@@ -45,6 +45,7 @@ Main entry points:
 - current web UI: `http://127.0.0.1:8000/app`
 - UI mockup gallery: `http://127.0.0.1:8000/app/mockups`
 - worker preview or persisted run execution: `python -m jobfinder_worker.main`
+- pending-run worker loop: `python -m jobfinder_worker.main --run-pending-loop`
 - Ollama bootstrap: `python -m jobfinder_worker.bootstrap_ollama`
 
 ## Run Worker For A Persisted Search Run
@@ -53,12 +54,18 @@ Main entry points:
 python -m jobfinder_worker.main --run-id <search-run-id>
 ```
 
+To process pending runs continuously from the configured database:
+
+```bash
+python -m jobfinder_worker.main --run-pending-loop
+```
+
 If local Ollama integration should be active:
 
 ```bash
 export JOBFINDER_OLLAMA_RUNTIME_ENABLED=true
 python -m jobfinder_worker.bootstrap_ollama
-python -m jobfinder_worker.main --run-id <search-run-id>
+python -m jobfinder_worker.main --run-pending-loop
 ```
 
 Current default local models:

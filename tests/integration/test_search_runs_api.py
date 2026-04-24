@@ -222,7 +222,7 @@ async def test_execute_search_run_completes_and_records_events(client) -> None:
         )
     ).json()
 
-    execute_response = await client.post(f"/api/v1/search-runs/{created['id']}/execute")
+    execute_response = await client.post(f"/api/v1/search-runs/{created['id']}/execute?sync=true")
 
     assert execute_response.status_code == 200
     executed = execute_response.json()

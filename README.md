@@ -82,14 +82,14 @@ docker compose up --build
 
 The API container now applies Alembic migrations on startup before serving traffic. The Docker stack is intentionally small and aligned with the tested Python foundation.
 
-The worker container enables `Ollama` runtime bootstrap automatically. On startup it waits for the local `ollama` service, ensures the configured structured and reasoning models are present, and pulls them if needed before the worker begins processing.
+The worker container enables `Ollama` runtime bootstrap automatically. On startup it waits for the local `ollama` service, ensures the configured structured and reasoning models are present, and then processes pending search runs in a database-backed loop.
 
 For local non-Docker runs, enable the runtime explicitly:
 
 ```bash
 export JOBFINDER_OLLAMA_RUNTIME_ENABLED=true
 python -m jobfinder_worker.bootstrap_ollama
-python -m jobfinder_worker.main --run-id <search-run-id>
+python -m jobfinder_worker.main --run-pending-loop
 ```
 
 An optional acceptance check against a real local `Ollama` runtime is available for the modern mock-platform corpus:

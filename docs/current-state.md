@@ -58,6 +58,7 @@ Review state is currently stored directly on `search_run_results` via:
 The worker can:
 
 - execute a persisted search run
+- process the oldest pending run once or continuously through the worker CLI
 - fetch jobs for configured source names
 - deduplicate results
 - optionally enrich jobs through the Ollama gateway
@@ -66,6 +67,9 @@ The worker can:
 - persist company summaries, relationships, locations, evidence, and evidence claims
 - link evidence claims to the matching web evidence URL and, when unambiguous, the matching company location
 - append run events and run summaries
+
+`POST /api/v1/search-runs/{id}/execute` now queues execution by default and keeps
+`?sync=true` as a blocking test/local diagnostic path.
 
 ### Frontend
 
