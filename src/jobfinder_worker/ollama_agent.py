@@ -11,11 +11,22 @@ from jobfinder_api.config import settings
 from jobfinder_core import JobPosting
 from jobfinder_worker.llm_contracts import (
     JOB_EXTRACTION_PROMPT_VERSION,
+    RESUME_ENHANCEMENT_PROMPT_VERSION,
+    RESUME_PARSE_PROMPT_VERSION,
     JobExtractionPayload,
     LlmContractError,
+    ResumeEnhancementPayload,
+    ResumeParsePayload,
     validate_job_extraction_payload,
+    validate_resume_enhancement_payload,
+    validate_resume_parse_payload,
 )
 from jobfinder_worker.ollama_runtime import OllamaRuntimeHttpClient
+
+
+def _normalize_fact_ref(value: Any) -> str:
+    return "_".join(str(value).strip().lower().split())
+
 
 _STRUCTURED_TASK_HINTS = ("extract", "extraction")
 _REASONING_TASK_HINTS = (
@@ -75,7 +86,53 @@ class JobExtractionResult:
     gateway_result: OllamaGatewayResult
 
 
+@dataclass(frozen=True)
+class ResumeParseResult:
+    payload: ResumeParsePayload
+    prompt_version: str
+    validation_status: str
+    gateway_result: OllamaGatewayResult
+
+
+@dataclass(frozen=True)
+class ResumeEnhancementResult:
+    payload: ResumeEnhancementPayload
+    prompt_version: str
+    validation_status: str
+    gateway_result: OllamaGatewayResult
+
+
 class JobExtractionError(RuntimeError):
+    def __init__(
+        self,
+        message: str,
+        *,
+        prompt_version: str,
+        validation_status: str,
+        gateway_result: OllamaGatewayResult | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.prompt_version = prompt_version
+        self.validation_status = validation_status
+        self.gateway_result = gateway_result
+
+
+class ResumeParseError(RuntimeError):
+    def __init__(
+        self,
+        message: str,
+        *,
+        prompt_version: str,
+        validation_status: str,
+        gateway_result: OllamaGatewayResult | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.prompt_version = prompt_version
+        self.validation_status = validation_status
+        self.gateway_result = gateway_result
+
+
+class ResumeEnhancementError(RuntimeError):
     def __init__(
         self,
         message: str,
@@ -280,6 +337,92 @@ class OllamaGateway:
             gateway_result=result,
         )
 
+    def parse_resume(self, raw_text: str) -> ResumeParseResult:
+        prompt = self._build_resume_parse_prompt(raw_text)
+        try:
+            result = self.generate(
+                "resume_extraction",
+                prompt,
+                system_prompt=(
+                    "You extract resume facts for downstream resume tailoring. "
+                    "Return only a JSON object with a facts array. Each fact must include "
+                    "fact_id, category, text, and source_span with start, end, and text copied "
+                    "exactly from the resume."
+                ),
+                options={"temperature": 0},
+                output_format="json",
+            )
+        except Exception as exc:
+            msg = f"Resume parse request failed: {exc}"
+            raise ResumeParseError(
+                msg,
+                prompt_version=RESUME_PARSE_PROMPT_VERSION,
+                validation_status="request_failed",
+            ) from exc
+
+        try:
+            payload = validate_resume_parse_payload(
+                self._parse_json_content(result.content),
+                source_text=raw_text,
+            )
+        except (LlmContractError, ValueError) as exc:
+            msg = f"Resume parse response failed validation: {exc}"
+            raise ResumeParseError(
+                msg,
+                prompt_version=RESUME_PARSE_PROMPT_VERSION,
+                validation_status="invalid_payload",
+                gateway_result=result,
+            ) from exc
+        return ResumeParseResult(
+            payload=payload,
+            prompt_version=RESUME_PARSE_PROMPT_VERSION,
+            validation_status="validated",
+            gateway_result=result,
+        )
+
+    def enhance_resume_for_job(self, context: Mapping[str, Any]) -> ResumeEnhancementResult:
+        prompt = self._build_resume_enhancement_prompt(context)
+        try:
+            result = self.generate(
+                "resume_enhancement",
+                prompt,
+                system_prompt=(
+                    "You suggest truthful resume improvements for a specific job. "
+                    "Return only a JSON object with a suggestions array. Mark unsupported "
+                    "claims as unsupported_do_not_claim. All other suggestions must cite "
+                    "supporting_resume_fact_refs from the supplied resume facts."
+                ),
+                options={"temperature": 0},
+                output_format="json",
+            )
+        except Exception as exc:
+            msg = f"Resume enhancement request failed: {exc}"
+            raise ResumeEnhancementError(
+                msg,
+                prompt_version=RESUME_ENHANCEMENT_PROMPT_VERSION,
+                validation_status="request_failed",
+            ) from exc
+
+        try:
+            payload = validate_resume_enhancement_payload(
+                self._parse_json_content(result.content),
+                resume_fact_ids=self._extract_resume_fact_ids(context),
+            )
+        except (LlmContractError, ValueError) as exc:
+            msg = f"Resume enhancement response failed validation: {exc}"
+            raise ResumeEnhancementError(
+                msg,
+                prompt_version=RESUME_ENHANCEMENT_PROMPT_VERSION,
+                validation_status="invalid_payload",
+                gateway_result=result,
+            ) from exc
+        return ResumeEnhancementResult(
+            payload=payload,
+            prompt_version=RESUME_ENHANCEMENT_PROMPT_VERSION,
+            validation_status="validated",
+            gateway_result=result,
+        )
+
     @staticmethod
     def _normalize_task_type(task_type: str) -> str:
         return task_type.strip().lower()
@@ -330,6 +473,52 @@ class OllamaGateway:
             f"required_skills: {required_skills}\n"
             f"description_text: {job.description_text}\n"
         )
+
+    @staticmethod
+    def _build_resume_parse_prompt(raw_text: str) -> str:
+        return (
+            "Extract atomic, truthful facts from this resume.\n"
+            "For each fact, include a stable fact_id, category, concise normalized text, "
+            "and a source_span whose start/end offsets point into resume_text and whose "
+            "text is copied exactly from that span.\n"
+            f"resume_text:\n{raw_text}\n"
+        )
+
+    @staticmethod
+    def _build_resume_enhancement_prompt(context: Mapping[str, Any]) -> str:
+        return (
+            "Suggest targeted resume enhancements for the supplied job context.\n"
+            "Do not invent credentials, employers, dates, tools, responsibilities, or results.\n"
+            "Every supported or needs_verification suggestion must cite one or more "
+            "supporting_resume_fact_refs. Put claims that should not be made under "
+            "truthfulness_status unsupported_do_not_claim.\n"
+            f"context:\n{json.dumps(context, ensure_ascii=False, default=str)}\n"
+        )
+
+    @staticmethod
+    def _extract_resume_fact_ids(context: Mapping[str, Any]) -> set[str] | None:
+        direct_fact_ids = context.get("resume_fact_ids")
+        if isinstance(direct_fact_ids, list | tuple | set):
+            return {_normalize_fact_ref(item) for item in direct_fact_ids}
+
+        facts = context.get("facts") or context.get("resume_facts")
+        if facts is None and isinstance(context.get("resume_parse_payload"), Mapping):
+            facts = context["resume_parse_payload"].get("facts")
+        elif facts is None and isinstance(context.get("resume_parse_payload"), ResumeParsePayload):
+            facts = context["resume_parse_payload"].facts
+
+        if not isinstance(facts, list | tuple):
+            return None
+
+        fact_ids: set[str] = set()
+        for fact in facts:
+            if isinstance(fact, Mapping):
+                fact_id = fact.get("fact_id")
+            else:
+                fact_id = getattr(fact, "fact_id", None)
+            if fact_id is not None:
+                fact_ids.add(_normalize_fact_ref(fact_id))
+        return fact_ids
 
     @staticmethod
     def _is_resource_limited_error(exc: Exception) -> bool:

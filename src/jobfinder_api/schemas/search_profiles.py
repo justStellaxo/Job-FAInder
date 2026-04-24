@@ -18,6 +18,7 @@ class SearchProfileBase(BaseModel):
     salary_max: int | None = Field(default=None, ge=0)
     blacklisted_companies: list[str] = Field(default_factory=list)
     whitelisted_companies: list[str] = Field(default_factory=list)
+    active_resume_id: str | None = None
 
     @model_validator(mode="after")
     def validate_salary_range(self) -> SearchProfileBase:
@@ -48,6 +49,7 @@ class SearchProfileUpdate(BaseModel):
     salary_max: int | None = Field(default=None, ge=0)
     blacklisted_companies: list[str] | None = None
     whitelisted_companies: list[str] | None = None
+    active_resume_id: str | None = None
 
     @model_validator(mode="after")
     def validate_salary_range(self) -> SearchProfileUpdate:

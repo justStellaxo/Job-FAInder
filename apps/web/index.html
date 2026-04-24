@@ -8,119 +8,73 @@
     <script defer src="/app/assets/app.js"></script>
   </head>
   <body>
-    <div class="background-grid"></div>
-    <main class="app-shell">
-      <section class="hero-panel panel">
-        <div>
-          <p class="eyebrow">JobFINDER</p>
-          <h1>Search, rank, and review roles with evidence-backed company context.</h1>
-          <p class="lede">
-            The first version stops at discovery and shortlisting. Searches stay manual,
-            traceable, and explainable.
-          </p>
-        </div>
-        <div class="hero-metrics" id="hero-metrics">
-          <article>
-            <span class="metric-label">Runs</span>
-            <strong id="metric-runs">0</strong>
-          </article>
-          <article>
-            <span class="metric-label">Results</span>
-            <strong id="metric-results">0</strong>
-          </article>
-          <article>
-            <span class="metric-label">Shortlisted</span>
-            <strong id="metric-shortlisted">0</strong>
-          </article>
-        </div>
-      </section>
-
-      <section class="workspace-grid">
-        <section class="panel workspace-panel">
-          <div class="section-heading">
-            <div>
-              <p class="eyebrow">Workspace</p>
-              <h2>Run Search</h2>
-            </div>
-            <button id="run-search-button" class="primary-button">Run Search</button>
+    <main class="workspace">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-mark">JF</span>
+          <div>
+            <p class="kicker">Resume-aware search</p>
+            <h1>JobFINDER Workspace</h1>
           </div>
+        </div>
+        <div class="topbar-actions">
+          <select id="profile-select" class="control"></select>
+          <select id="resume-select" class="control"></select>
+          <button id="run-search-button" class="primary-button">Run search</button>
+        </div>
+      </header>
 
-          <label class="field">
-            <span>Search profile</span>
-            <select id="profile-select"></select>
+      <section class="setup-strip">
+        <form id="profile-form" class="setup-form">
+          <label class="field field-title">
+            <span>Job title</span>
+            <input id="profile-titles-input" type="text" value="Python Backend Developer" />
           </label>
-
-          <div id="profile-summary" class="profile-summary"></div>
-
-          <form id="profile-form" class="profile-form">
-            <label class="field">
-              <span>New profile</span>
-              <input id="profile-name-input" type="text" value="Backend Germany" />
-            </label>
-            <label class="field">
-              <span>Target titles</span>
-              <input id="profile-titles-input" type="text" value="Python Backend Developer, Software Engineer" />
-            </label>
-            <label class="field">
-              <span>Required skills</span>
-              <input id="profile-skills-input" type="text" value="python, fastapi" />
-            </label>
-            <label class="field">
-              <span>Preferred locations</span>
-              <input id="profile-locations-input" type="text" value="berlin, germany" />
-            </label>
-            <button type="submit" class="secondary-button">Create Profile</button>
-          </form>
-
-          <div class="source-grid">
-            <label><input type="checkbox" value="greenhouse" checked /> Greenhouse</label>
-            <label><input type="checkbox" value="lever" checked /> Lever</label>
-            <label><input type="checkbox" value="modern-platform" checked /> Modern Platform</label>
-            <label><input type="checkbox" value="company-careers" checked /> Company Careers</label>
-          </div>
-
-          <div id="workspace-status" class="status-banner">Loading search profiles...</div>
-        </section>
-
-        <section class="panel history-panel">
-          <div class="section-heading">
-            <div>
-              <p class="eyebrow">Trace</p>
-              <h2>Run History</h2>
-            </div>
-          </div>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Profile</th>
-                  <th>Status</th>
-                  <th>Started</th>
-                  <th>Results</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody id="runs-table-body"></tbody>
-            </table>
-          </div>
-        </section>
+          <label class="field">
+            <span>Level</span>
+            <input id="profile-level-input" type="text" placeholder="optional" />
+          </label>
+          <label class="field">
+            <span>Region / State / City</span>
+            <input id="profile-locations-input" type="text" value="Berlin, Germany" />
+          </label>
+          <label class="field">
+            <span>Work mode</span>
+            <select id="profile-work-mode-input">
+              <option value="both">Homeoffice and local</option>
+              <option value="remote">Homeoffice only</option>
+              <option value="onsite">Local / hybrid only</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Resume</span>
+            <input id="resume-file-input" type="file" accept=".txt,.md,.text" />
+          </label>
+          <button type="submit" class="secondary-button">Create from setup</button>
+          <button id="attach-resume-button" type="button" class="ghost-button">Attach resume</button>
+        </form>
+        <div class="status-stack">
+          <div id="workspace-status" class="status-banner">Loading workspace...</div>
+          <div id="profile-summary" class="chip-row"></div>
+          <div id="resume-summary" class="chip-row"></div>
+        </div>
       </section>
 
-      <section class="explorer-grid">
-        <section class="panel results-panel">
-          <div class="section-heading">
-            <div>
-              <p class="eyebrow">Explorer</p>
-              <h2>Results</h2>
+      <section class="content-split">
+        <aside class="left-rail">
+          <section class="rail-panel">
+            <div class="panel-heading">
+              <p class="kicker">Filters</p>
+              <span id="result-count">0 results</span>
             </div>
-            <div class="filters">
-              <select id="fit-filter">
+            <div class="filter-grid">
+              <select id="fit-filter" class="control">
                 <option value="">All fits</option>
                 <option value="high">High fit</option>
                 <option value="medium">Medium fit</option>
                 <option value="low">Low fit</option>
               </select>
-              <select id="review-filter">
+              <select id="review-filter" class="control">
                 <option value="">All reviews</option>
                 <option value="unreviewed">Unreviewed</option>
                 <option value="saved">Saved</option>
@@ -128,44 +82,51 @@
                 <option value="ignored">Ignored</option>
               </select>
             </div>
-          </div>
-          <div id="results-list" class="result-list"></div>
+            <div class="source-grid">
+              <label><input type="checkbox" value="greenhouse" checked /> Greenhouse</label>
+              <label><input type="checkbox" value="lever" checked /> Lever</label>
+              <label><input type="checkbox" value="modern-platform" checked /> Modern Platform</label>
+              <label><input type="checkbox" value="company-careers" checked /> Company Careers</label>
+            </div>
+          </section>
+
+          <section class="rail-panel">
+            <div class="panel-heading">
+              <p class="kicker">Run history</p>
+            </div>
+            <div id="runs-list" class="runs-list"></div>
+          </section>
+        </aside>
+
+        <section class="results-pane">
+          <table class="results-table">
+            <thead>
+              <tr>
+                <th>Fit</th>
+                <th>Role</th>
+                <th>Location</th>
+                <th>Matched</th>
+                <th>Gaps</th>
+                <th>Review</th>
+                <th>Source</th>
+              </tr>
+            </thead>
+            <tbody id="results-table-body"></tbody>
+          </table>
         </section>
 
-        <section class="panel detail-panel" id="detail-panel">
-          <div class="section-heading">
+        <aside class="detail-pane">
+          <div class="detail-heading">
             <div>
-              <p class="eyebrow">Detail</p>
+              <p class="kicker">Job detail</p>
               <h2 id="detail-title">Select a result</h2>
             </div>
+            <span id="detail-score" class="score-chip muted">n/a</span>
           </div>
           <div id="detail-content" class="detail-content empty-state">
-            Pick a job from the explorer or run a new search.
+            Run a search or select a result from the table.
           </div>
-        </section>
-      </section>
-
-      <section class="panel board-panel">
-        <div class="section-heading">
-          <div>
-            <p class="eyebrow">Review Board</p>
-            <h2>Saved, Shortlisted, Ignored</h2>
-          </div>
-        </div>
-        <div class="board-grid">
-          <section>
-            <h3>Saved</h3>
-            <div id="saved-board" class="board-column"></div>
-          </section>
-          <section>
-            <h3>Shortlisted</h3>
-            <div id="shortlisted-board" class="board-column"></div>
-          </section>
-          <section>
-            <h3>Ignored</h3>
-            <div id="ignored-board" class="board-column"></div>
-          </section>
-        </div>
+        </aside>
       </section>
     </main>
   </body>

@@ -21,6 +21,15 @@ class JobPosting(BaseModel):
     required_skills: list[str] = Field(default_factory=list)
 
 
+class ResumeFact(BaseModel):
+    id: str
+    fact_type: str
+    fact_value: str
+    normalized_value: str
+    source_text: str | None = None
+    confidence: float = 1.0
+
+
 class CandidateProfile(BaseModel):
     full_name: str
     target_titles: list[str] = Field(default_factory=list)
@@ -34,6 +43,16 @@ class CandidateProfile(BaseModel):
     salary_max: int | None = None
     blacklisted_companies: list[str] = Field(default_factory=list)
     whitelisted_companies: list[str] = Field(default_factory=list)
+    resume_facts: list[ResumeFact] = Field(default_factory=list)
+
+
+class RequirementMatch(BaseModel):
+    requirement_type: str
+    requirement_text: str
+    match_status: str
+    resume_fact_id: str | None = None
+    evidence_text: str | None = None
+    confidence: float = 0.0
 
 
 class JobScore(BaseModel):
@@ -43,6 +62,8 @@ class JobScore(BaseModel):
     matching_skills: list[str]
     missing_skills: list[str]
     reasons: list[str]
+    resume_match_score: float = 0.0
+    requirement_matches: list[RequirementMatch] = Field(default_factory=list)
 
 
 class DuplicateGroup(BaseModel):

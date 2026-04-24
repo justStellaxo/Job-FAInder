@@ -7,6 +7,9 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, selectinload
 
 from jobfinder_api.models import (
+    ProfileResumeORM,
+    ResumeORM,
+    SearchProfileORM,
     SearchRunEventORM,
     SearchRunORM,
     SearchRunResultORM,
@@ -25,6 +28,14 @@ def list_search_runs(
         select(SearchRunORM)
         .options(
             selectinload(SearchRunORM.search_profile),
+            selectinload(SearchRunORM.search_profile)
+            .selectinload(SearchProfileORM.profile_resumes)
+            .selectinload(ProfileResumeORM.resume)
+            .selectinload(ResumeORM.facts),
+            selectinload(SearchRunORM.search_profile)
+            .selectinload(SearchProfileORM.active_resume)
+            .selectinload(ResumeORM.facts),
+            selectinload(SearchRunORM.resume),
             selectinload(SearchRunORM.sources),
             selectinload(SearchRunORM.results).selectinload(SearchRunResultORM.company),
             selectinload(SearchRunORM.results).selectinload(SearchRunResultORM.evidence_items),
@@ -42,6 +53,14 @@ def get_search_run(session: Session, run_id: str) -> SearchRunORM | None:
         select(SearchRunORM)
         .options(
             selectinload(SearchRunORM.search_profile),
+            selectinload(SearchRunORM.search_profile)
+            .selectinload(SearchProfileORM.profile_resumes)
+            .selectinload(ProfileResumeORM.resume)
+            .selectinload(ResumeORM.facts),
+            selectinload(SearchRunORM.search_profile)
+            .selectinload(SearchProfileORM.active_resume)
+            .selectinload(ResumeORM.facts),
+            selectinload(SearchRunORM.resume),
             selectinload(SearchRunORM.sources),
             selectinload(SearchRunORM.results).selectinload(SearchRunResultORM.company),
             selectinload(SearchRunORM.results).selectinload(SearchRunResultORM.evidence_items),
@@ -58,6 +77,8 @@ def list_search_run_results(session: Session, run_id: str) -> Sequence[SearchRun
         .options(
             selectinload(SearchRunResultORM.company),
             selectinload(SearchRunResultORM.evidence_items),
+            selectinload(SearchRunResultORM.resume_match),
+            selectinload(SearchRunResultORM.evidence_claims),
         )
         .where(SearchRunResultORM.search_run_id == run_id)
         .order_by(
@@ -102,6 +123,7 @@ def append_search_run_event(
 def create_search_run(session: Session, payload: SearchRunCreate) -> SearchRunORM:
     search_run = SearchRunORM(
         search_profile_id=payload.search_profile_id,
+        resume_id=payload.resume_id,
         sources=[
             SearchRunSourceORM(source_name=source_name) for source_name in payload.source_names
         ],

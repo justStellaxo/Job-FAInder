@@ -6,16 +6,14 @@ The frontend is intentionally zero-build for now so it can be exercised in tests
 
 Implemented screens:
 
-- search workspace
+- landing/setup strip for title, optional level, location/home-office, and resume upload
 - run history
-- results explorer
-- job detail with company context and evidence
-- saved / ignored / shortlisted board
+- dense split-table result review based on mockup `7. Split`
+- selected-job detail pane with company context, location-specific claims, evidence, resume match, review actions, and resume enhancement
 - static UI mockup gallery served at `/app/mockups`
 
-Next UI direction:
+Current UI constraints:
 
-- use mockup `7. Split` as the basis for the redesign
-- turn `/app` into a landing/setup page for target role, optional level, location/home-office, and resume upload
-- replace result cards with a dense split table and selected-job preview
-- add full detailed job pages with resume match, company/corp context, location-specific evidence, and resume enhancement suggestions
+- resume upload currently expects readable text files through the zero-build browser path
+- job detail is client-side state in `/app`, not a separate browser route
+- the mockup gallery remains available as reference material only

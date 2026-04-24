@@ -11,6 +11,8 @@ def get_company(session: Session, company_id: str) -> CompanyORM | None:
         select(CompanyORM)
         .options(
             selectinload(CompanyORM.evidence_items),
+            selectinload(CompanyORM.locations),
+            selectinload(CompanyORM.evidence_claims),
             selectinload(CompanyORM.outgoing_relationships).selectinload(
                 CompanyRelationshipORM.to_company,
             ),

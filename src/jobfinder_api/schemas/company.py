@@ -18,6 +18,39 @@ class WebEvidenceRead(BaseModel):
     created_at: datetime
 
 
+class EvidenceClaimRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    company_id: str | None
+    company_location_id: str | None
+    search_run_result_id: str | None
+    web_evidence_id: str | None
+    claim_type: str
+    claim_subject: str
+    claim_text: str
+    location_scope: str | None
+    confidence: float
+    verification_status: str
+    created_at: datetime
+
+
+class CompanyLocationRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    company_id: str
+    location_name: str
+    location_scope: str
+    city: str | None
+    region: str | None
+    country: str | None
+    confidence: float
+    evidence_text: str | None
+    source_url: str | None
+    created_at: datetime
+
+
 class CompanySummaryRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -51,5 +84,7 @@ class CompanyRelationshipRead(BaseModel):
 
 class CompanyDetailRead(CompanySummaryRead):
     evidence_items: list[WebEvidenceRead]
+    locations: list[CompanyLocationRead]
+    evidence_claims: list[EvidenceClaimRead]
     outgoing_relationships: list[CompanyRelationshipRead]
     incoming_relationships: list[CompanyRelationshipRead]

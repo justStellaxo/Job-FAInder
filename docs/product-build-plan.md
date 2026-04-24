@@ -6,7 +6,7 @@ This is the active product plan. It replaces the older generic search-workspace 
 2. resume upload and profile extraction
 3. AI-assisted crawling and enrichment
 4. dense job list based on mockup `7. Split`
-5. detailed job page
+5. detailed job view
 6. honest resume enhancement for the selected role
 
 The product remains human-in-the-loop. It must not auto-apply, invent experience, or hide uncertainty.
@@ -21,7 +21,7 @@ Why:
 - the right-side detail panel keeps context without losing the list
 - it supports fast triage for large data sets
 - it scales better than card-heavy layouts
-- it can expand into a full detail page when the user clicks a posting
+- it can expand into a routed full detail page later if the side pane becomes too constrained
 
 The landing/setup page should use the same visual language: restrained, data-first, clear controls, compact spacing, strong table/list typography, and no decorative dashboard noise.
 
@@ -124,7 +124,7 @@ Core columns:
 
 ### Step 4: Detailed Job View
 
-Clicking a job opens a full detail page. The split preview remains useful for quick scanning, but the full page is where serious decisions happen.
+Clicking a job opens the detailed view in the split workspace. A separate routed page can be added later if the view needs more space.
 
 Sections:
 
@@ -265,7 +265,7 @@ Key fields:
 Truthfulness statuses:
 
 - `supported`
-- `needs_user_confirmation`
+- `needs_verification`
 - `unsupported_do_not_claim`
 
 ## 5. API Plan
@@ -287,15 +287,14 @@ Keep existing endpoints and add these.
 - `POST /api/v1/search-runs`
 - `POST /api/v1/search-runs/{run_id}/execute`
 - `GET /api/v1/search-runs/{run_id}/events`
-- `GET /api/v1/search-runs/{run_id}/quality`
 
 ### Jobs
 
 - `GET /api/v1/jobs`
 - `GET /api/v1/jobs/{result_id}`
-- `GET /api/v1/jobs/{result_id}/evidence`
-- `GET /api/v1/jobs/{result_id}/company-context`
 - `GET /api/v1/jobs/{result_id}/resume-match`
+
+Detailed job context is currently returned through `GET /api/v1/jobs/{result_id}` and `GET /api/v1/companies/{company_id}` rather than separate evidence/context endpoints.
 
 ### Resume Enhancement
 
@@ -414,7 +413,7 @@ Layout:
 States:
 
 - no resume yet
-- resume uploaded but not parsed
+- resume uploaded and parsed
 - parsed resume needs confirmation
 - profile ready
 - search running
@@ -484,7 +483,7 @@ Tasks:
 - add resume tables and migrations
 - add upload endpoint
 - add resume parse placeholder
-- redesign `/app` landing/setup UI in split style
+- maintain `/app` landing/setup UI in split style
 - support profile creation from manual fields and parsed resume suggestions
 
 Exit criteria:
@@ -492,6 +491,10 @@ Exit criteria:
 - user can upload multiple resumes for one profile
 - user can select active resume
 - tests cover upload metadata and profile linkage
+
+Status:
+
+- implemented for text resume payloads; binary PDF/DOCX parser support remains future work
 
 ### Phase 2: Job List Redesign
 
@@ -512,7 +515,11 @@ Exit criteria:
 - selected row preview works
 - current review tests still pass
 
-### Phase 3: Full Job Detail Page
+Status:
+
+- implemented in `/app` as a dense split table with filters and selected-job detail pane
+
+### Phase 3: Detailed Job View
 
 Goal:
 
@@ -528,6 +535,10 @@ Exit criteria:
 
 - detail page separates posting facts, company facts, location facts, and AI interpretation
 - all important claims show evidence or uncertainty
+
+Status:
+
+- implemented as a client-side detail pane; separately routed pages remain optional future work
 
 ### Phase 4: Research and Evidence Hardening
 
@@ -548,6 +559,10 @@ Exit criteria:
 - big-company multi-location examples render correctly
 - low-confidence claims do not appear as facts
 
+Status:
+
+- first persistence slice is implemented with company locations and evidence claims
+
 ### Phase 5: Resume Enhancement
 
 Goal:
@@ -566,6 +581,10 @@ Exit criteria:
 - each suggestion references resume facts and job requirements
 - unsupported suggestions are blocked or require manual user input
 - no generated draft includes invented experience
+
+Status:
+
+- implemented with deterministic suggestions, decision updates, approval blocking, and draft creation
 
 ### Phase 6: Live Connectors and Daily Use
 
@@ -627,7 +646,7 @@ Recommended construction order:
 2. resume persistence
 3. landing/setup redesign
 4. split job list redesign
-5. full job detail page
+5. detailed job view
 6. evidence claims and location-specific company context
 7. resume enhancement workflow
 8. live connectors

@@ -17,24 +17,24 @@ Implemented:
 - health and planning API endpoints
 - search profile CRUD
 - persisted search runs, run events, and result review states
-- integrated zero-build dashboard served at `/app`
+- integrated zero-build resume-aware split dashboard served at `/app`
 - deterministic job scoring
+- selected-resume matching against job requirements
 - duplicate detection
 - fixture-backed worker execution for supported source names
-- company intelligence, relationship mapping, and web evidence persistence
+- company intelligence, relationship mapping, location records, evidence claims, and web evidence persistence
+- resume text storage, deterministic resume parsing, profile-from-resume creation, and active resume selection
+- resume enhancement suggestions and approved draft generation with truthfulness gates
 - deterministic mock-site fixtures and an Ollama dual-model gateway for evaluation work
 - worker-side Ollama bootstrap that verifies and pulls required models before runtime
 - Docker Compose baseline for `api`, `worker`, `postgres`, `redis`, `n8n`, and `ollama`
 - static UI mockup gallery at `/app/mockups`
 
-Planned next:
+Still planned:
 
-- redesign `/app` around the mockup `7. Split` interaction model
-- landing/setup page for job title, optional level, location/home-office, and resume upload
-- multiple resumes per profile with one active resume per search run
-- detailed job pages with job facts, company/corp context, location-specific evidence, and resume match
-- truthful resume enhancement suggestions based only on resume facts and job requirements
 - real multi-source job connectors after the UI and data model direction is stable
+- first-class raw posting, snapshot, and enrichment tables
+- binary PDF/DOCX resume parsing; the current upload path stores text content
 
 ## Product Direction
 
@@ -45,7 +45,7 @@ The active direction is a resume-aware job research workstation:
 1. create a search setup from target title, optional level, location/home-office preference, and resume
 2. fetch and enrich job postings
 3. review jobs in a dense split table
-4. open detailed job pages with evidence-backed company and location context
+4. review detailed job views with evidence-backed company and location context
 5. generate honest resume improvement suggestions for a selected job
 6. keep applications manual and outside automation scope
 

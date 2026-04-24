@@ -1,33 +1,35 @@
 const state = {
   profiles: [],
+  resumes: [],
   runs: [],
   activeRunId: null,
   activeResultId: null,
   results: [],
+  activeEnhancementRun: null,
 };
 
 const elements = {
   profileSelect: document.getElementById("profile-select"),
+  resumeSelect: document.getElementById("resume-select"),
   profileSummary: document.getElementById("profile-summary"),
+  resumeSummary: document.getElementById("resume-summary"),
   workspaceStatus: document.getElementById("workspace-status"),
   runSearchButton: document.getElementById("run-search-button"),
   profileForm: document.getElementById("profile-form"),
-  profileNameInput: document.getElementById("profile-name-input"),
   profileTitlesInput: document.getElementById("profile-titles-input"),
-  profileSkillsInput: document.getElementById("profile-skills-input"),
+  profileLevelInput: document.getElementById("profile-level-input"),
   profileLocationsInput: document.getElementById("profile-locations-input"),
-  runsTableBody: document.getElementById("runs-table-body"),
-  resultsList: document.getElementById("results-list"),
+  profileWorkModeInput: document.getElementById("profile-work-mode-input"),
+  resumeFileInput: document.getElementById("resume-file-input"),
+  attachResumeButton: document.getElementById("attach-resume-button"),
+  runsList: document.getElementById("runs-list"),
+  resultsTableBody: document.getElementById("results-table-body"),
+  resultCount: document.getElementById("result-count"),
   detailTitle: document.getElementById("detail-title"),
+  detailScore: document.getElementById("detail-score"),
   detailContent: document.getElementById("detail-content"),
   fitFilter: document.getElementById("fit-filter"),
   reviewFilter: document.getElementById("review-filter"),
-  metricRuns: document.getElementById("metric-runs"),
-  metricResults: document.getElementById("metric-results"),
-  metricShortlisted: document.getElementById("metric-shortlisted"),
-  savedBoard: document.getElementById("saved-board"),
-  shortlistedBoard: document.getElementById("shortlisted-board"),
-  ignoredBoard: document.getElementById("ignored-board"),
 };
 
 const sourceCheckboxes = Array.from(document.querySelectorAll(".source-grid input[type='checkbox']"));
@@ -44,6 +46,14 @@ async function fetchJson(url, options = {}) {
   return response.json();
 }
 
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
 function formatDate(value) {
   if (!value) return "n/a";
   return new Intl.DateTimeFormat(undefined, {
@@ -52,20 +62,11 @@ function formatDate(value) {
   }).format(new Date(value));
 }
 
-function escapeHtml(value) {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
-}
-
-function reviewClass(value) {
-  return `review-pill review-${value || "unreviewed"}`;
-}
-
-function fitClass(value) {
-  return `fit-pill fit-${value || "low"}`;
+function parseList(value) {
+  return String(value || "")
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
 }
 
 function selectedSources() {
@@ -76,62 +77,109 @@ function selectedProfile() {
   return state.profiles.find((profile) => profile.id === elements.profileSelect.value) || null;
 }
 
-function parseList(value) {
-  return value
-    .split(",")
-    .map((item) => item.trim())
-    .filter(Boolean);
+function selectedResume() {
+  const profile = selectedProfile();
+  if (!profile?.active_resume_id) return null;
+  return state.resumes.find((resume) => resume.id === profile.active_resume_id) || null;
+}
+
+function fitClass(value) {
+  return `score-chip ${value || "low"}`;
+}
+
+function reviewClass(value) {
+  return `status-chip ${value || "unreviewed"}`;
+}
+
+function updateStatus(message) {
+  elements.workspaceStatus.textContent = message;
+}
+
+function inferredSkills(title, level) {
+  const text = `${title} ${level}`.toLowerCase();
+  const skills = [];
+  for (const skill of ["python", "fastapi", "postgresql", "sql", "docker", "kubernetes", "redis"]) {
+    if (text.includes(skill)) skills.push(skill);
+  }
+  return skills.length ? skills : ["python"];
+}
+
+function remotePreferences(mode) {
+  if (mode === "remote") return ["remote"];
+  if (mode === "onsite") return ["onsite", "hybrid"];
+  return ["remote", "hybrid", "onsite"];
 }
 
 function renderProfileSummary() {
   const profile = selectedProfile();
   if (!profile) {
-    elements.profileSummary.innerHTML = "";
+    elements.profileSummary.innerHTML = "<span class='chip'>No profile selected</span>";
+    elements.resumeSummary.innerHTML = "<span class='chip'>No active resume</span>";
     return;
   }
+
   const chips = [
     ...profile.target_titles.map((value) => `Title: ${value}`),
-    ...profile.required_skills.map((value) => `Must-have: ${value}`),
     ...profile.preferred_locations.map((value) => `Location: ${value}`),
+    ...profile.remote_preferences.map((value) => `Mode: ${value}`),
+    ...profile.required_skills.map((value) => `Skill: ${value}`),
   ];
   elements.profileSummary.innerHTML = chips
-    .slice(0, 8)
+    .slice(0, 10)
     .map((value) => `<span class="chip">${escapeHtml(value)}</span>`)
     .join("");
+
+  const resume = selectedResume();
+  elements.resumeSummary.innerHTML = resume
+    ? `<span class="chip">Active resume: ${escapeHtml(resume.original_filename)}</span>`
+    : "<span class='chip'>No active resume</span>";
+  renderResumeOptions();
 }
 
-function updateMetrics() {
-  elements.metricRuns.textContent = String(state.runs.length);
-  elements.metricResults.textContent = String(state.results.length);
-  elements.metricShortlisted.textContent = String(
-    state.results.filter((result) => result.review_status === "shortlisted").length,
-  );
+function renderResumeOptions() {
+  if (!state.resumes.length) {
+    elements.resumeSelect.innerHTML = "<option value=''>No stored resumes</option>";
+    elements.resumeSelect.disabled = true;
+    return;
+  }
+  const activeId = selectedProfile()?.active_resume_id || "";
+  elements.resumeSelect.innerHTML = [
+    "<option value=''>No active resume</option>",
+    ...state.resumes.map(
+      (resume) => `<option value="${escapeHtml(resume.id)}">${escapeHtml(resume.original_filename)}</option>`,
+    ),
+  ].join("");
+  elements.resumeSelect.value = activeId;
+  elements.resumeSelect.disabled = !selectedProfile();
 }
 
 function renderRuns() {
   if (!state.runs.length) {
-    elements.runsTableBody.innerHTML =
-      "<tr><td colspan='5'>No runs yet. Trigger the first search from the workspace.</td></tr>";
+    elements.runsList.className = "runs-list empty-state";
+    elements.runsList.innerHTML = "No search runs yet.";
     return;
   }
 
-  elements.runsTableBody.innerHTML = state.runs
+  elements.runsList.className = "runs-list";
+  elements.runsList.innerHTML = state.runs
     .map((run) => {
-      const resultCount = run.summary_json?.persisted_results ?? 0;
       const profile = state.profiles.find((item) => item.id === run.search_profile_id);
+      const count = run.summary_json?.persisted_results ?? 0;
+      const active = run.id === state.activeRunId ? "active" : "";
       return `
-        <tr>
-          <td>${escapeHtml(profile?.name || run.search_profile_id)}</td>
-          <td><span class="${reviewClass(run.status)}">${escapeHtml(run.status)}</span></td>
-          <td>${escapeHtml(formatDate(run.started_at))}</td>
-          <td>${escapeHtml(String(resultCount))}</td>
-          <td><button class="ghost-button" data-run-open="${run.id}">Open</button></td>
-        </tr>
+        <button class="run-row ${active}" data-run-open="${escapeHtml(run.id)}">
+          <span>
+            <strong>${escapeHtml(profile?.name || run.search_profile_id)}</strong>
+            <small>${escapeHtml(formatDate(run.started_at))}</small>
+          </span>
+          <span class="status-chip ${escapeHtml(run.status)}">${escapeHtml(run.status)}</span>
+          <span>${escapeHtml(count)} jobs</span>
+        </button>
       `;
     })
     .join("");
 
-  for (const button of elements.runsTableBody.querySelectorAll("[data-run-open]")) {
+  for (const button of elements.runsList.querySelectorAll("[data-run-open]")) {
     button.addEventListener("click", async () => {
       await loadResults(button.dataset.runOpen);
     });
@@ -140,105 +188,65 @@ function renderRuns() {
 
 function filteredResults() {
   return state.results.filter((result) => {
-    if (elements.fitFilter.value && result.fit_band !== elements.fitFilter.value) {
-      return false;
-    }
-    if (elements.reviewFilter.value && result.review_status !== elements.reviewFilter.value) {
-      return false;
-    }
+    if (elements.fitFilter.value && result.fit_band !== elements.fitFilter.value) return false;
+    if (elements.reviewFilter.value && result.review_status !== elements.reviewFilter.value) return false;
     return true;
   });
 }
 
 function renderResults() {
   const results = filteredResults();
+  elements.resultCount.textContent = `${results.length} results`;
+
   if (!results.length) {
-    elements.resultsList.className = "result-list empty-state";
-    elements.resultsList.innerHTML = "No results match the current filters.";
+    elements.resultsTableBody.innerHTML = `
+      <tr>
+        <td colspan="7" class="empty-row">No jobs match the current filters.</td>
+      </tr>
+    `;
     return;
   }
 
-  elements.resultsList.className = "result-list";
-  elements.resultsList.innerHTML = results
+  elements.resultsTableBody.innerHTML = results
     .map((result) => {
-      const activeClass = result.id === state.activeResultId ? "active" : "";
+      const active = result.id === state.activeResultId ? "active" : "";
       return `
-        <article class="result-card ${activeClass}" data-result-id="${result.id}">
-          <div class="result-topline">
-            <div>
-              <h3>${escapeHtml(result.title)}</h3>
-              <div class="result-meta">${escapeHtml(result.company_name)} · ${escapeHtml(result.location_raw)}</div>
-            </div>
-            <div>
-              <span class="${fitClass(result.fit_band)}">${escapeHtml(result.fit_band)} · ${escapeHtml(String(result.final_score))}</span>
-            </div>
-          </div>
-          <p>${escapeHtml(result.fit_explanation_summary || "No explanation available.")}</p>
-          <div class="result-meta">
-            ${escapeHtml(result.source_name)} · ${escapeHtml(result.company_domain || "company context pending")}
-          </div>
-        </article>
+        <tr class="${active}" data-result-id="${escapeHtml(result.id)}">
+          <td><span class="${fitClass(result.fit_band)}">${escapeHtml(Math.round(result.final_score))}</span></td>
+          <td>
+            <span class="job-cell">
+              <strong>${escapeHtml(result.title)}</strong>
+              <small>${escapeHtml(result.company_name)}</small>
+            </span>
+          </td>
+          <td>${escapeHtml(result.location_raw)}</td>
+          <td>${escapeHtml((result.matching_skills || []).slice(0, 3).join(", ") || "none")}</td>
+          <td>${escapeHtml((result.missing_skills || []).slice(0, 3).join(", ") || "none")}</td>
+          <td><span class="${reviewClass(result.review_status)}">${escapeHtml(result.review_status)}</span></td>
+          <td><span class="source-chip">${escapeHtml(result.source_name)}</span></td>
+        </tr>
       `;
     })
     .join("");
 
-  for (const card of elements.resultsList.querySelectorAll("[data-result-id]")) {
-    card.addEventListener("click", async () => {
-      await loadResultDetail(card.dataset.resultId);
+  for (const row of elements.resultsTableBody.querySelectorAll("[data-result-id]")) {
+    row.addEventListener("click", async () => {
+      await loadResultDetail(row.dataset.resultId);
     });
   }
-}
-
-function renderBoardColumn(target, results, emptyMessage) {
-  if (!results.length) {
-    target.className = "board-column empty-state";
-    target.innerHTML = emptyMessage;
-    return;
-  }
-  target.className = "board-column";
-  target.innerHTML = results
-    .map(
-      (result) => `
-        <article class="board-card">
-          <header>
-            <div>
-              <h4>${escapeHtml(result.title)}</h4>
-              <div class="result-meta">${escapeHtml(result.company_name)}</div>
-            </div>
-            <span class="${fitClass(result.fit_band)}">${escapeHtml(result.fit_band)}</span>
-          </header>
-          <p>${escapeHtml(result.location_raw)}</p>
-          <button class="ghost-button" data-board-open="${result.id}">Open</button>
-        </article>
-      `,
-    )
-    .join("");
-
-  for (const button of target.querySelectorAll("[data-board-open]")) {
-    button.addEventListener("click", async () => {
-      await loadResultDetail(button.dataset.boardOpen);
-    });
-  }
-}
-
-async function renderBoard() {
-  const [saved, shortlisted, ignored] = await Promise.all([
-    fetchJson("/api/v1/jobs?review_status=saved"),
-    fetchJson("/api/v1/jobs?review_status=shortlisted"),
-    fetchJson("/api/v1/jobs?review_status=ignored"),
-  ]);
-
-  renderBoardColumn(elements.savedBoard, saved, "No saved jobs yet.");
-  renderBoardColumn(elements.shortlistedBoard, shortlisted, "No shortlisted jobs yet.");
-  renderBoardColumn(elements.ignoredBoard, ignored, "No ignored jobs yet.");
 }
 
 async function loadProfiles() {
   state.profiles = await fetchJson("/api/v1/search-profiles");
   elements.profileSelect.innerHTML = state.profiles
-    .map((profile) => `<option value="${profile.id}">${escapeHtml(profile.name)}</option>`)
+    .map((profile) => `<option value="${escapeHtml(profile.id)}">${escapeHtml(profile.name)}</option>`)
     .join("");
   elements.profileSelect.disabled = state.profiles.length === 0;
+  renderProfileSummary();
+}
+
+async function loadResumes() {
+  state.resumes = await fetchJson("/api/v1/resumes");
   renderProfileSummary();
 }
 
@@ -251,107 +259,370 @@ async function loadResults(runId) {
   state.activeRunId = runId;
   state.results = await fetchJson(`/api/v1/search-runs/${runId}/results`);
   state.activeResultId = state.results[0]?.id || null;
+  renderRuns();
   renderResults();
-  updateMetrics();
   if (state.activeResultId) {
     await loadResultDetail(state.activeResultId);
   } else {
     elements.detailTitle.textContent = "Select a result";
+    elements.detailScore.textContent = "n/a";
+    elements.detailScore.className = "score-chip muted";
     elements.detailContent.className = "detail-content empty-state";
     elements.detailContent.textContent = "This run has no persisted results.";
   }
 }
 
+async function readResumeFile() {
+  const file = elements.resumeFileInput.files?.[0];
+  if (!file) return null;
+  const rawText = await file.text();
+  if (!rawText.trim()) {
+    throw new Error("Resume file is empty.");
+  }
+  const resume = await fetchJson("/api/v1/resumes", {
+    method: "POST",
+    body: JSON.stringify({
+      original_filename: file.name,
+      content_type: file.type || "text/plain",
+      raw_text: rawText,
+    }),
+  });
+  await fetchJson(`/api/v1/resumes/${resume.id}/parse`, { method: "POST" });
+  await loadResumes();
+  return resume;
+}
+
+async function createProfile(event) {
+  event.preventDefault();
+  const title = elements.profileTitlesInput.value.trim();
+  const level = elements.profileLevelInput.value.trim();
+  const locations = parseList(elements.profileLocationsInput.value);
+  const mode = elements.profileWorkModeInput.value;
+  if (!title) {
+    updateStatus("Job title is required.");
+    return;
+  }
+
+  updateStatus("Creating profile and saving resume...");
+  try {
+    const resume = await readResumeFile();
+    const targetTitles = [level, title].filter(Boolean).join(" ");
+    const name = `${targetTitles} ${locations[0] || "search"} ${new Date().toISOString()}`;
+    let profile;
+
+    if (resume) {
+      profile = await fetchJson("/api/v1/search-profiles/from-resume", {
+        method: "POST",
+        body: JSON.stringify({
+          resume_id: resume.id,
+          name,
+          target_titles: [targetTitles],
+          preferred_locations: locations,
+          remote_preferences: remotePreferences(mode),
+        }),
+      });
+    } else {
+      profile = await fetchJson("/api/v1/search-profiles", {
+        method: "POST",
+        body: JSON.stringify({
+          name,
+          target_titles: [targetTitles],
+          required_skills: inferredSkills(title, level),
+          preferred_locations: locations,
+          remote_preferences: remotePreferences(mode),
+          preferred_languages: ["english"],
+        }),
+      });
+    }
+
+    await loadProfiles();
+    await loadResumes();
+    elements.profileSelect.value = profile.id;
+    renderProfileSummary();
+    updateStatus(resume ? "Profile created from resume." : "Profile created from setup.");
+  } catch (error) {
+    updateStatus(`Profile creation failed: ${error.message}`);
+  }
+}
+
+async function attachResumeToProfile() {
+  const profile = selectedProfile();
+  if (!profile) {
+    updateStatus("Select a profile before attaching a resume.");
+    return;
+  }
+  if (!elements.resumeFileInput.files?.length) {
+    updateStatus("Choose a resume file first.");
+    return;
+  }
+
+  elements.attachResumeButton.disabled = true;
+  updateStatus("Attaching resume to selected profile...");
+  try {
+    const resume = await readResumeFile();
+    await fetchJson(`/api/v1/search-profiles/${profile.id}/resumes/${resume.id}`, {
+      method: "POST",
+    });
+    const updated = await fetchJson(`/api/v1/search-profiles/${profile.id}/active-resume`, {
+      method: "PATCH",
+      body: JSON.stringify({ resume_id: resume.id }),
+    });
+    await loadProfiles();
+    elements.profileSelect.value = updated.id;
+    await loadResumes();
+    renderProfileSummary();
+    updateStatus("Resume attached and set active.");
+  } catch (error) {
+    updateStatus(`Resume attach failed: ${error.message}`);
+  } finally {
+    elements.attachResumeButton.disabled = false;
+  }
+}
+
+async function changeActiveResume() {
+  const profile = selectedProfile();
+  if (!profile) return;
+  try {
+    const updated = await fetchJson(`/api/v1/search-profiles/${profile.id}/active-resume`, {
+      method: "PATCH",
+      body: JSON.stringify({ resume_id: elements.resumeSelect.value || null }),
+    });
+    await loadProfiles();
+    elements.profileSelect.value = updated.id;
+    renderProfileSummary();
+    updateStatus("Active resume updated.");
+  } catch (error) {
+    updateStatus(`Active resume update failed: ${error.message}`);
+  }
+}
+
+async function runSearch() {
+  const profile = selectedProfile();
+  if (!profile) {
+    updateStatus("Create or select a profile before running a search.");
+    return;
+  }
+  const sources = selectedSources();
+  if (!sources.length) {
+    updateStatus("Select at least one source.");
+    return;
+  }
+
+  elements.runSearchButton.disabled = true;
+  updateStatus("Creating and executing search run...");
+  try {
+    const run = await fetchJson("/api/v1/search-runs", {
+      method: "POST",
+      body: JSON.stringify({
+        search_profile_id: profile.id,
+        resume_id: profile.active_resume_id || undefined,
+        source_names: sources,
+      }),
+    });
+    const executed = await fetchJson(`/api/v1/search-runs/${run.id}/execute`, { method: "POST" });
+    updateStatus(`Run ${executed.status}. Persisted ${executed.summary_json?.persisted_results ?? 0} jobs.`);
+    await loadRuns();
+    await loadResults(run.id);
+  } catch (error) {
+    updateStatus(`Search failed: ${error.message}`);
+  } finally {
+    elements.runSearchButton.disabled = false;
+  }
+}
+
 async function updateReviewStatus(resultId, statusValue) {
   const noteField = document.getElementById("review-note");
-  const payload = JSON.stringify({ note: noteField?.value?.trim() || null });
   await fetchJson(`/api/v1/results/${resultId}/${statusValue}`, {
     method: "POST",
-    body: payload,
+    body: JSON.stringify({ note: noteField?.value?.trim() || null }),
   });
   if (state.activeRunId) {
     await loadResults(state.activeRunId);
   }
-  await renderBoard();
 }
 
-async function loadResultDetail(resultId) {
-  const result = await fetchJson(`/api/v1/jobs/${resultId}`);
-  state.activeResultId = resultId;
-  renderResults();
-
-  const company = result.company_id ? await fetchJson(`/api/v1/companies/${result.company_id}`) : null;
-  const evidenceMarkup = (result.evidence_items || [])
+function renderMatch(match) {
+  if (!match) return "<p class='empty-note'>No resume match is linked to this result.</p>";
+  const rows = (match.requirement_matches || [])
     .map(
       (item) => `
-        <article class="evidence-card">
+        <tr>
+          <td>${escapeHtml(item.requirement_type)}</td>
+          <td>${escapeHtml(item.requirement_text)}</td>
+          <td><span class="status-chip ${escapeHtml(item.match_status)}">${escapeHtml(item.match_status)}</span></td>
+          <td>${escapeHtml(item.evidence_text || "none")}</td>
+        </tr>
+      `,
+    )
+    .join("");
+  return `
+    <p>${escapeHtml(match.summary || "Resume match calculated from parsed facts.")}</p>
+    <table class="mini-table">
+      <thead><tr><th>Type</th><th>Requirement</th><th>Status</th><th>Evidence</th></tr></thead>
+      <tbody>${rows || "<tr><td colspan='4'>No requirement rows.</td></tr>"}</tbody>
+    </table>
+  `;
+}
+
+function renderCompanyContext(result, company) {
+  const locations = (company?.locations || [])
+    .map(
+      (location) => `
+        <article class="evidence-row">
+          <strong>${escapeHtml(location.location_name)}</strong>
+          <span>${escapeHtml(location.evidence_text || location.location_scope)}</span>
+        </article>
+      `,
+    )
+    .join("");
+  const claims = [...(company?.evidence_claims || []), ...(result.evidence_claims || [])]
+    .slice(0, 6)
+    .map(
+      (claim) => `
+        <article class="evidence-row">
+          <strong>${escapeHtml(claim.claim_type)}: ${escapeHtml(claim.claim_subject)}</strong>
+          <span>${escapeHtml(claim.claim_text)}</span>
+        </article>
+      `,
+    )
+    .join("");
+  return `
+    <div class="detail-card">
+      <h3>Company and location context</h3>
+      <p>${escapeHtml(result.company_summary || company?.summary || "No company summary available.")}</p>
+      <div class="key-value">
+        <span>Domain</span><strong>${escapeHtml(result.company_domain || company?.product_domain || "n/a")}</strong>
+        <span>HQ</span><strong>${escapeHtml(result.company_headquarters || company?.headquarters || "n/a")}</strong>
+        <span>Role location</span><strong>${escapeHtml(result.location_raw || "n/a")}</strong>
+      </div>
+      <div class="evidence-list">${locations || "<p class='empty-note'>No location-specific record yet.</p>"}</div>
+      <div class="evidence-list">${claims || "<p class='empty-note'>No scoped company claims yet.</p>"}</div>
+    </div>
+  `;
+}
+
+function renderEvidence(result) {
+  const items = (result.evidence_items || [])
+    .map(
+      (item) => `
+        <article class="evidence-row">
           <strong>${escapeHtml(item.title || item.evidence_kind)}</strong>
-          <p>${escapeHtml(item.snippet)}</p>
+          <span>${escapeHtml(item.snippet)}</span>
           <a href="${escapeHtml(item.source_url)}" target="_blank" rel="noreferrer">Open source</a>
         </article>
       `,
     )
     .join("");
+  return `
+    <div class="detail-card">
+      <h3>Source evidence</h3>
+      <div class="evidence-list">${items || "<p class='empty-note'>No evidence captured.</p>"}</div>
+    </div>
+  `;
+}
 
-  const relationshipMarkup = company
-    ? [...company.outgoing_relationships, ...company.incoming_relationships]
-        .map(
-          (relationship) => `
-            <li>
-              ${escapeHtml(relationship.from_company_name)} → ${escapeHtml(relationship.to_company_name)}
-              (${escapeHtml(relationship.relationship_type)}, ${Math.round(relationship.confidence * 100)}%)
-            </li>
-          `,
-        )
-        .join("") || "<li>No confirmed relationships.</li>"
-    : "<li>No company record linked yet.</li>";
+function renderEnhancement(run) {
+  if (!run) {
+    return `
+      <div class="detail-card">
+        <h3>Resume enhancement</h3>
+        <p class="empty-note">Create an enhancement run to extract truthful resume edits for this job.</p>
+        <button class="secondary-button" data-enhancement-create="true">Create enhancement run</button>
+      </div>
+    `;
+  }
+
+  const suggestions = (run.suggestions || [])
+    .map(
+      (suggestion) => `
+        <article class="suggestion-card">
+          <div>
+            <strong>${escapeHtml(suggestion.requirement_text)}</strong>
+            <span class="status-chip ${escapeHtml(suggestion.truthfulness_status)}">
+              ${escapeHtml(suggestion.truthfulness_status)}
+            </span>
+          </div>
+          <p>${escapeHtml(suggestion.suggested_text)}</p>
+          <small>${escapeHtml(suggestion.reason)}</small>
+          <div class="action-row">
+            <button class="secondary-button" data-suggestion-id="${escapeHtml(suggestion.id)}" data-decision="approved">
+              Approve
+            </button>
+            <button class="ghost-button" data-suggestion-id="${escapeHtml(suggestion.id)}" data-decision="rejected">
+              Reject
+            </button>
+          </div>
+        </article>
+      `,
+    )
+    .join("");
+  const drafts = (run.drafts || [])
+    .flatMap((draft) => draft.sections || [])
+    .map(
+      (section) => `
+        <article class="draft-card">
+          <strong>${escapeHtml(section.section_name)}</strong>
+          <pre>${escapeHtml(section.section_text)}</pre>
+        </article>
+      `,
+    )
+    .join("");
+  return `
+    <div class="detail-card">
+      <div class="card-head">
+        <h3>Resume enhancement</h3>
+        <button class="secondary-button" data-draft-create="${escapeHtml(run.id)}">Create draft</button>
+      </div>
+      <p>${escapeHtml(run.summary || "Suggestions are constrained to parsed resume facts.")}</p>
+      <div class="suggestion-list">${suggestions || "<p class='empty-note'>No suggestions generated.</p>"}</div>
+      <div class="draft-list">${drafts}</div>
+    </div>
+  `;
+}
+
+async function refreshEnhancementRun(runId) {
+  state.activeEnhancementRun = await fetchJson(`/api/v1/resume-enhancement-runs/${runId}`);
+  await loadResultDetail(state.activeResultId, state.activeEnhancementRun);
+}
+
+async function loadResultDetail(resultId, existingRun = null) {
+  const result = await fetchJson(`/api/v1/jobs/${resultId}`);
+  const company = result.company_id ? await fetchJson(`/api/v1/companies/${result.company_id}`) : null;
+  state.activeResultId = resultId;
+  state.activeEnhancementRun = existingRun;
+  renderResults();
 
   elements.detailTitle.textContent = result.title;
+  elements.detailScore.textContent = `${Math.round(result.final_score)} ${result.fit_band}`;
+  elements.detailScore.className = fitClass(result.fit_band);
   elements.detailContent.className = "detail-content";
   elements.detailContent.innerHTML = `
-    <div class="detail-actions">
-      <div>
-        <div class="detail-subtle">${escapeHtml(result.company_name)} · ${escapeHtml(result.location_raw)}</div>
-        <div class="detail-subtle">${escapeHtml(result.source_name)} · ${escapeHtml(result.remote_type)}</div>
+    <section class="detail-card">
+      <div class="detail-actions">
+        <div>
+          <h3>${escapeHtml(result.company_name)}</h3>
+          <p>${escapeHtml(result.location_raw)} - ${escapeHtml(result.remote_type)}</p>
+        </div>
+        <div class="action-row">
+          <button class="secondary-button" data-review-action="save">Save</button>
+          <button class="primary-button" data-review-action="shortlist">Shortlist</button>
+          <button class="ghost-button" data-review-action="ignore">Ignore</button>
+        </div>
       </div>
-      <div class="detail-metadata">
-        <span class="${fitClass(result.fit_band)}">${escapeHtml(result.fit_band)} · ${escapeHtml(String(result.final_score))}</span>
-        <span class="${reviewClass(result.review_status)}">${escapeHtml(result.review_status)}</span>
-      </div>
-    </div>
-
-    <section class="detail-grid">
-      <section>
-        <h3>Fit explanation</h3>
-        <p>${escapeHtml(result.fit_explanation_summary || "No explanation available.")}</p>
-        <p><strong>Strengths:</strong> ${escapeHtml((result.matching_skills || []).join(", ") || "none")}</p>
-        <p><strong>Gaps:</strong> ${escapeHtml((result.missing_skills || []).join(", ") || "none")}</p>
-        <p><strong>Reasons:</strong> ${escapeHtml((result.reasons || []).join(" "))}</p>
-      </section>
-      <section>
-        <h3>Company context</h3>
-        <p>${escapeHtml(result.company_summary || company?.summary || "No company summary available.")}</p>
-        <p><strong>Domain:</strong> ${escapeHtml(result.company_domain || company?.product_domain || "n/a")}</p>
-        <p><strong>HQ:</strong> ${escapeHtml(result.company_headquarters || company?.headquarters || "n/a")}</p>
-        <p><strong>Relationship:</strong> ${escapeHtml(result.company_relationship_summary || "No confirmed relationship.")}</p>
-        <ul>${relationshipMarkup}</ul>
-      </section>
+      <p>${escapeHtml(result.fit_explanation_summary || "No fit explanation available.")}</p>
+      <textarea id="review-note" class="notes-field" placeholder="Manual review notes">${escapeHtml(
+        result.review_notes || "",
+      )}</textarea>
     </section>
 
-    <section>
-      <h3>Evidence</h3>
-      <div class="evidence-list">${evidenceMarkup || "<p>No evidence captured.</p>"}</div>
+    <section class="detail-card">
+      <h3>Resume match</h3>
+      ${renderMatch(result.resume_match)}
     </section>
 
-    <section>
-      <h3>Review</h3>
-      <textarea id="review-note" class="notes-field" placeholder="Add manual review notes...">${escapeHtml(result.review_notes || "")}</textarea>
-      <div class="action-row">
-        <button class="secondary-button" data-review-action="save">Save</button>
-        <button class="primary-button" data-review-action="shortlist">Shortlist</button>
-        <button class="ghost-button" data-review-action="ignore">Ignore</button>
-      </div>
-    </section>
+    ${renderEnhancement(state.activeEnhancementRun)}
+    ${renderCompanyContext(result, company)}
+    ${renderEvidence(result)}
   `;
 
   for (const button of elements.detailContent.querySelectorAll("[data-review-action]")) {
@@ -359,98 +630,63 @@ async function loadResultDetail(resultId) {
       await updateReviewStatus(resultId, button.dataset.reviewAction);
     });
   }
-}
 
-async function runSearch() {
-  const profile = selectedProfile();
-  if (!profile) {
-    elements.workspaceStatus.textContent = "Create a search profile before running a search.";
-    return;
-  }
-  const sources = selectedSources();
-  if (!sources.length) {
-    elements.workspaceStatus.textContent = "Select at least one source.";
-    return;
-  }
-
-  elements.workspaceStatus.textContent = "Creating and executing search run...";
-  elements.runSearchButton.disabled = true;
-  try {
-    const run = await fetchJson("/api/v1/search-runs", {
-      method: "POST",
-      body: JSON.stringify({
-        search_profile_id: profile.id,
-        source_names: sources,
-      }),
+  const createButton = elements.detailContent.querySelector("[data-enhancement-create]");
+  if (createButton) {
+    createButton.addEventListener("click", async () => {
+      updateStatus("Creating resume enhancement run...");
+      const run = await fetchJson(`/api/v1/jobs/${resultId}/resume-enhancement-runs`, {
+        method: "POST",
+        body: JSON.stringify({ resume_id: result.resume_match?.resume_id || null }),
+      });
+      updateStatus("Resume enhancement run created.");
+      await refreshEnhancementRun(run.id);
     });
-    const executed = await fetchJson(`/api/v1/search-runs/${run.id}/execute`, {
-      method: "POST",
-    });
-    elements.workspaceStatus.textContent = `Run ${executed.status}. Results persisted: ${
-      executed.summary_json?.persisted_results ?? 0
-    }.`;
-    await loadRuns();
-    await loadResults(run.id);
-    await renderBoard();
-  } catch (error) {
-    elements.workspaceStatus.textContent = `Search failed: ${error.message}`;
-  } finally {
-    elements.runSearchButton.disabled = false;
-  }
-}
-
-async function createProfile(event) {
-  event.preventDefault();
-  const name = elements.profileNameInput.value.trim();
-  const requiredSkills = parseList(elements.profileSkillsInput.value);
-  if (!name || !requiredSkills.length) {
-    elements.workspaceStatus.textContent = "Profile name and required skills are required.";
-    return;
   }
 
-  elements.workspaceStatus.textContent = "Creating search profile...";
-  try {
-    const profile = await fetchJson("/api/v1/search-profiles", {
-      method: "POST",
-      body: JSON.stringify({
-        name,
-        target_titles: parseList(elements.profileTitlesInput.value),
-        required_skills: requiredSkills,
-        preferred_locations: parseList(elements.profileLocationsInput.value),
-        remote_preferences: ["remote", "hybrid"],
-        preferred_languages: ["english"],
-      }),
+  for (const button of elements.detailContent.querySelectorAll("[data-suggestion-id]")) {
+    button.addEventListener("click", async () => {
+      await fetchJson(`/api/v1/resume-enhancement-suggestions/${button.dataset.suggestionId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ user_decision: button.dataset.decision }),
+      });
+      await refreshEnhancementRun(state.activeEnhancementRun.id);
     });
-    await loadProfiles();
-    elements.profileSelect.value = profile.id;
-    renderProfileSummary();
-    elements.workspaceStatus.textContent = "Profile created.";
-  } catch (error) {
-    elements.workspaceStatus.textContent = `Profile creation failed: ${error.message}`;
+  }
+
+  const draftButton = elements.detailContent.querySelector("[data-draft-create]");
+  if (draftButton) {
+    draftButton.addEventListener("click", async () => {
+      await fetchJson(`/api/v1/resume-enhancement-runs/${draftButton.dataset.draftCreate}/draft`, {
+        method: "POST",
+        body: JSON.stringify({ approved_only: true }),
+      });
+      await refreshEnhancementRun(draftButton.dataset.draftCreate);
+    });
   }
 }
 
 async function bootstrap() {
   try {
+    await loadResumes();
     await loadProfiles();
     await loadRuns();
     const firstRun = state.runs[0];
     if (firstRun) {
       await loadResults(firstRun.id);
     } else {
-      state.results = [];
       renderResults();
-      updateMetrics();
     }
-    await renderBoard();
-    elements.workspaceStatus.textContent = "Workspace ready.";
+    updateStatus("Workspace ready.");
   } catch (error) {
-    elements.workspaceStatus.textContent = `Failed to load workspace: ${error.message}`;
+    updateStatus(`Failed to load workspace: ${error.message}`);
   }
 }
 
 elements.profileSelect.addEventListener("change", renderProfileSummary);
+elements.resumeSelect.addEventListener("change", changeActiveResume);
 elements.profileForm.addEventListener("submit", createProfile);
+elements.attachResumeButton.addEventListener("click", attachResumeToProfile);
 elements.fitFilter.addEventListener("change", renderResults);
 elements.reviewFilter.addEventListener("change", renderResults);
 elements.runSearchButton.addEventListener("click", runSearch);

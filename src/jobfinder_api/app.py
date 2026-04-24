@@ -13,9 +13,26 @@ from jobfinder_api.config import settings
 from jobfinder_api.db import get_session
 from jobfinder_api.schemas.company import (
     CompanyDetailRead,
+    CompanyLocationRead,
     CompanyRelationshipRead,
     CompanySummaryRead,
+    EvidenceClaimRead,
     WebEvidenceRead,
+)
+from jobfinder_api.schemas.resumes import (
+    ActiveResumeUpdate,
+    ProfileResumeRead,
+    ResumeCreate,
+    ResumeDraftCreate,
+    ResumeDraftRead,
+    ResumeEnhancementRunCreate,
+    ResumeEnhancementRunRead,
+    ResumeEnhancementSuggestionRead,
+    ResumeEnhancementSuggestionUpdate,
+    ResumeFactRead,
+    ResumeParseRead,
+    ResumeRead,
+    SearchProfileFromResumeCreate,
 )
 from jobfinder_api.schemas.review import ReviewDecisionCreate
 from jobfinder_api.schemas.search_profiles import (
@@ -31,6 +48,22 @@ from jobfinder_api.schemas.search_runs import (
 )
 from jobfinder_api.services.companies import get_company, list_company_relationships
 from jobfinder_api.services.jobs import get_job, list_jobs
+from jobfinder_api.services.resume_enhancement import (
+    create_draft,
+    create_enhancement_run,
+    get_enhancement_run,
+    update_suggestion_decision,
+)
+from jobfinder_api.services.resumes import (
+    build_profile_values_from_resume,
+    create_resume_from_text,
+    get_resume,
+    link_resume_to_profile,
+    list_resume_facts,
+    list_resumes,
+    parse_resume,
+    set_active_resume,
+)
 from jobfinder_api.services.review import (
     get_search_run_result,
     set_search_run_result_review_status,
@@ -168,6 +201,48 @@ def create_app() -> FastAPI:
         profile = create_search_profile(session, payload)
         return SearchProfileRead.model_validate(profile)
 
+    @app.post(
+        "/api/v1/search-profiles/from-resume",
+        response_model=SearchProfileRead,
+        status_code=status.HTTP_201_CREATED,
+    )
+    async def create_search_profile_from_resume_endpoint(
+        payload: SearchProfileFromResumeCreate,
+        session: SessionDependency,
+    ) -> SearchProfileRead:
+        resume = get_resume(session, payload.resume_id)
+        if resume is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Resume not found.",
+            )
+        values = build_profile_values_from_resume(resume)
+        name = payload.name or f"{resume.original_filename} profile"
+        if get_search_profile_by_name(session, name) is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Search profile name already exists.",
+            )
+        values.update(
+            {
+                key: value
+                for key, value in {
+                    "target_titles": payload.target_titles,
+                    "preferred_locations": payload.preferred_locations,
+                    "remote_preferences": payload.remote_preferences,
+                    "required_skills": payload.required_skills,
+                }.items()
+                if value is not None
+            }
+        )
+        profile = create_search_profile(
+            session,
+            SearchProfileCreate(name=name, active_resume_id=resume.id, **values),
+        )
+        link_resume_to_profile(session, profile, resume)
+        profile = set_active_resume(session, profile, resume)
+        return SearchProfileRead.model_validate(profile)
+
     @app.get("/api/v1/search-profiles/{profile_id}", response_model=SearchProfileRead)
     async def get_search_profile_endpoint(
         profile_id: str,
@@ -205,6 +280,86 @@ def create_app() -> FastAPI:
         updated = update_search_profile(session, profile, payload)
         return SearchProfileRead.model_validate(updated)
 
+    @app.post(
+        "/api/v1/search-profiles/{profile_id}/resumes/{resume_id}",
+        response_model=ProfileResumeRead,
+    )
+    async def link_profile_resume_endpoint(
+        profile_id: str,
+        resume_id: str,
+        session: SessionDependency,
+    ) -> ProfileResumeRead:
+        profile = get_search_profile(session, profile_id)
+        if profile is None:
+            raise HTTPException(status_code=404, detail="Search profile not found.")
+        resume = get_resume(session, resume_id)
+        if resume is None:
+            raise HTTPException(status_code=404, detail="Resume not found.")
+        return ProfileResumeRead.model_validate(link_resume_to_profile(session, profile, resume))
+
+    @app.patch(
+        "/api/v1/search-profiles/{profile_id}/active-resume",
+        response_model=SearchProfileRead,
+    )
+    async def set_active_resume_endpoint(
+        profile_id: str,
+        payload: ActiveResumeUpdate,
+        session: SessionDependency,
+    ) -> SearchProfileRead:
+        profile = get_search_profile(session, profile_id)
+        if profile is None:
+            raise HTTPException(status_code=404, detail="Search profile not found.")
+        resume = None
+        if payload.resume_id is not None:
+            resume = get_resume(session, payload.resume_id)
+            if resume is None:
+                raise HTTPException(status_code=404, detail="Resume not found.")
+        return SearchProfileRead.model_validate(set_active_resume(session, profile, resume))
+
+    @app.post("/api/v1/resumes", response_model=ResumeRead, status_code=status.HTTP_201_CREATED)
+    async def create_resume_endpoint(
+        payload: ResumeCreate,
+        session: SessionDependency,
+    ) -> ResumeRead:
+        try:
+            resume = create_resume_from_text(session, payload)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return ResumeRead.model_validate(resume)
+
+    @app.get("/api/v1/resumes", response_model=list[ResumeRead])
+    async def list_resumes_endpoint(session: SessionDependency) -> list[ResumeRead]:
+        return [ResumeRead.model_validate(resume) for resume in list_resumes(session)]
+
+    @app.get("/api/v1/resumes/{resume_id}", response_model=ResumeRead)
+    async def get_resume_endpoint(resume_id: str, session: SessionDependency) -> ResumeRead:
+        resume = get_resume(session, resume_id)
+        if resume is None:
+            raise HTTPException(status_code=404, detail="Resume not found.")
+        return ResumeRead.model_validate(resume)
+
+    @app.post("/api/v1/resumes/{resume_id}/parse", response_model=ResumeParseRead)
+    async def parse_resume_endpoint(
+        resume_id: str,
+        session: SessionDependency,
+    ) -> ResumeParseRead:
+        resume = get_resume(session, resume_id)
+        if resume is None:
+            raise HTTPException(status_code=404, detail="Resume not found.")
+        return ResumeParseRead.model_validate(parse_resume(session, resume))
+
+    @app.get("/api/v1/resumes/{resume_id}/facts", response_model=list[ResumeFactRead])
+    async def list_resume_facts_endpoint(
+        resume_id: str,
+        session: SessionDependency,
+    ) -> list[ResumeFactRead]:
+        if get_resume(session, resume_id) is None:
+            raise HTTPException(status_code=404, detail="Resume not found.")
+        return [
+            ResumeFactRead.model_validate(fact)
+            for fact in list_resume_facts(session, resume_id)
+        ]
+
     @app.get("/api/v1/search-runs", response_model=list[SearchRunRead])
     async def list_search_runs_endpoint(
         session: SessionDependency,
@@ -227,6 +382,13 @@ def create_app() -> FastAPI:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Search profile not found.",
+            )
+        if payload.resume_id is None and profile.active_resume_id is not None:
+            payload = payload.model_copy(update={"resume_id": profile.active_resume_id})
+        if payload.resume_id is not None and get_resume(session, payload.resume_id) is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Resume not found.",
             )
 
         run = create_search_run(session, payload)
@@ -290,6 +452,82 @@ def create_app() -> FastAPI:
             )
         return SearchRunResultRead.model_validate(result)
 
+    @app.get("/api/v1/jobs/{result_id}/resume-match")
+    async def get_job_resume_match_endpoint(
+        result_id: str,
+        session: SessionDependency,
+    ) -> object:
+        result = get_job(session, result_id)
+        if result is None:
+            raise HTTPException(status_code=404, detail="Search run result not found.")
+        return result.resume_match
+
+    @app.post(
+        "/api/v1/jobs/{result_id}/resume-enhancement-runs",
+        response_model=ResumeEnhancementRunRead,
+    )
+    async def create_resume_enhancement_run_endpoint(
+        result_id: str,
+        payload: ResumeEnhancementRunCreate,
+        session: SessionDependency,
+    ) -> ResumeEnhancementRunRead:
+        result = get_job(session, result_id)
+        if result is None:
+            raise HTTPException(status_code=404, detail="Search run result not found.")
+        resume_id = payload.resume_id
+        if resume_id is None and result.resume_match is not None:
+            resume_id = result.resume_match.resume_id
+        run = create_enhancement_run(session, result, resume_id=resume_id)
+        return ResumeEnhancementRunRead.model_validate(run)
+
+    @app.get(
+        "/api/v1/resume-enhancement-runs/{run_id}",
+        response_model=ResumeEnhancementRunRead,
+    )
+    async def get_resume_enhancement_run_endpoint(
+        run_id: str,
+        session: SessionDependency,
+    ) -> ResumeEnhancementRunRead:
+        run = get_enhancement_run(session, run_id)
+        if run is None:
+            raise HTTPException(status_code=404, detail="Resume enhancement run not found.")
+        return ResumeEnhancementRunRead.model_validate(run)
+
+    @app.patch(
+        "/api/v1/resume-enhancement-suggestions/{suggestion_id}",
+        response_model=ResumeEnhancementSuggestionRead,
+    )
+    async def update_resume_enhancement_suggestion_endpoint(
+        suggestion_id: str,
+        payload: ResumeEnhancementSuggestionUpdate,
+        session: SessionDependency,
+    ) -> ResumeEnhancementSuggestionRead:
+        try:
+            suggestion = update_suggestion_decision(
+                session,
+                suggestion_id,
+                user_decision=payload.user_decision,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        if suggestion is None:
+            raise HTTPException(status_code=404, detail="Resume enhancement suggestion not found.")
+        return ResumeEnhancementSuggestionRead.model_validate(suggestion)
+
+    @app.post(
+        "/api/v1/resume-enhancement-runs/{run_id}/draft",
+        response_model=ResumeDraftRead,
+    )
+    async def create_resume_draft_endpoint(
+        run_id: str,
+        _payload: ResumeDraftCreate,
+        session: SessionDependency,
+    ) -> ResumeDraftRead:
+        run = get_enhancement_run(session, run_id)
+        if run is None:
+            raise HTTPException(status_code=404, detail="Resume enhancement run not found.")
+        return ResumeDraftRead.model_validate(create_draft(session, run))
+
     @app.get("/api/v1/search-runs/{run_id}/events", response_model=list[SearchRunEventRead])
     async def list_search_run_events_endpoint(
         run_id: str,
@@ -351,6 +589,12 @@ def create_app() -> FastAPI:
             **CompanySummaryRead.model_validate(company).model_dump(),
             evidence_items=[
                 WebEvidenceRead.model_validate(evidence) for evidence in company.evidence_items
+            ],
+            locations=[
+                CompanyLocationRead.model_validate(location) for location in company.locations
+            ],
+            evidence_claims=[
+                EvidenceClaimRead.model_validate(claim) for claim in company.evidence_claims
             ],
             outgoing_relationships=[
                 _serialize_company_relationship(relationship)

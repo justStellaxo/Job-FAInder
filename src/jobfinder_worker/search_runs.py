@@ -8,8 +8,12 @@ from sqlalchemy.orm import Session
 
 from jobfinder_api.config import settings
 from jobfinder_api.models import (
+    CompanyLocationORM,
     CompanyORM,
     CompanyRelationshipORM,
+    EvidenceClaimORM,
+    ResumeMatchORM,
+    ResumeRequirementMatchORM,
     SearchProfileORM,
     SearchRunORM,
     SearchRunResultORM,
@@ -28,6 +32,7 @@ from jobfinder_core import (
     CandidateProfile,
     JobPosting,
     JobScore,
+    ResumeFact,
     deduplicate_postings,
     score_job,
 )
@@ -53,7 +58,33 @@ def _normalize_company_name(value: str) -> str:
     return " ".join(value.lower().strip().split())
 
 
-def _build_candidate_profile(search_profile: SearchProfileORM) -> CandidateProfile:
+def _build_candidate_profile(
+    search_profile: SearchProfileORM,
+    resume_id: str | None,
+) -> CandidateProfile:
+    resume_facts = []
+    active_resume = search_profile.active_resume
+    if resume_id is not None:
+        active_resume = next(
+            (
+                link.resume
+                for link in search_profile.profile_resumes
+                if link.resume_id == resume_id
+            ),
+            active_resume,
+        )
+    if active_resume is not None:
+        resume_facts = [
+            ResumeFact(
+                id=fact.id,
+                fact_type=fact.fact_type,
+                fact_value=fact.fact_value,
+                normalized_value=fact.normalized_value,
+                source_text=fact.source_text,
+                confidence=fact.confidence,
+            )
+            for fact in active_resume.facts
+        ]
     return CandidateProfile(
         full_name=search_profile.name,
         target_titles=search_profile.target_titles,
@@ -67,6 +98,7 @@ def _build_candidate_profile(search_profile: SearchProfileORM) -> CandidateProfi
         salary_max=search_profile.salary_max,
         blacklisted_companies=search_profile.blacklisted_companies,
         whitelisted_companies=search_profile.whitelisted_companies,
+        resume_facts=resume_facts,
     )
 
 
@@ -292,6 +324,93 @@ def _attach_company_evidence(
         )
 
 
+def _attach_resume_match(
+    result: SearchRunResultORM,
+    score: JobScore,
+    *,
+    resume_id: str | None,
+) -> None:
+    if resume_id is None and not score.requirement_matches:
+        return
+    match = ResumeMatchORM(
+        resume_id=resume_id,
+        resume_match_score=score.resume_match_score,
+        summary=(
+            f"Resume match score {score.resume_match_score:.0f}. "
+            f"{len(score.requirement_matches)} requirements checked."
+        ),
+    )
+    for requirement in score.requirement_matches:
+        match.requirement_matches.append(
+            ResumeRequirementMatchORM(
+                resume_fact_id=requirement.resume_fact_id,
+                requirement_type=requirement.requirement_type,
+                requirement_text=requirement.requirement_text,
+                match_status=requirement.match_status,
+                evidence_text=requirement.evidence_text,
+                confidence=requirement.confidence,
+            )
+        )
+    result.resume_match = match
+
+
+def _persist_company_locations(
+    session: Session,
+    company: CompanyORM,
+    company_research: CompanyResearchResult,
+) -> dict[str, CompanyLocationORM]:
+    locations_by_name: dict[str, CompanyLocationORM] = {}
+    for location in company_research.locations:
+        statement = select(CompanyLocationORM).where(
+            CompanyLocationORM.company_id == company.id,
+            CompanyLocationORM.location_name == location.location_name,
+            CompanyLocationORM.location_scope == location.location_scope,
+        )
+        existing = session.scalar(statement)
+        if existing is None:
+            existing = CompanyLocationORM(
+                company_id=company.id,
+                location_name=location.location_name,
+                location_scope=location.location_scope,
+            )
+            session.add(existing)
+        existing.city = location.city
+        existing.region = location.region
+        existing.country = location.country
+        existing.confidence = location.confidence
+        existing.evidence_text = location.evidence_text
+        existing.source_url = location.source_url
+        locations_by_name[location.location_name] = existing
+    session.flush()
+    return locations_by_name
+
+
+def _attach_evidence_claims(
+    result: SearchRunResultORM,
+    company: CompanyORM,
+    locations_by_name: dict[str, CompanyLocationORM],
+    company_research: CompanyResearchResult,
+) -> None:
+    first_evidence = result.evidence_items[0] if result.evidence_items else None
+    default_location = next(iter(locations_by_name.values()), None)
+    for claim in company_research.evidence_claims:
+        result.evidence_claims.append(
+            EvidenceClaimORM(
+                company_id=company.id,
+                company_location_id=default_location.id
+                if claim.location_scope == "job_location" and default_location
+                else None,
+                web_evidence=first_evidence,
+                claim_type=claim.claim_type,
+                claim_subject=claim.claim_subject,
+                claim_text=claim.claim_text,
+                location_scope=claim.location_scope,
+                confidence=claim.confidence,
+                verification_status=claim.verification_status,
+            )
+        )
+
+
 def _persist_company_context(
     session: Session,
     company_research: CompanyResearchResult,
@@ -368,7 +487,7 @@ def process_search_run(
             msg = f"Search run '{run_id}' does not have an associated search profile."
             raise ValueError(msg)
 
-        profile = _build_candidate_profile(search_run.search_profile)
+        profile = _build_candidate_profile(search_run.search_profile, search_run.resume_id)
         dedupe_result = deduplicate_postings(jobs)
         scored_jobs: list[dict[str, object]] = []
         scored_result_rows = []
@@ -410,6 +529,9 @@ def process_search_run(
                 llm_error=llm_error,
             )
             _attach_company_evidence(result_row, company, company_research)
+            _attach_resume_match(result_row, score, resume_id=search_run.resume_id)
+            locations_by_name = _persist_company_locations(session, company, company_research)
+            _attach_evidence_claims(result_row, company, locations_by_name, company_research)
             scored_result_rows.append(result_row)
 
         replace_search_run_results(session, search_run, scored_result_rows)

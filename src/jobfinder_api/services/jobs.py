@@ -5,7 +5,7 @@ from collections.abc import Sequence
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from jobfinder_api.models import SearchRunResultORM
+from jobfinder_api.models import ResumeEnhancementRunORM, ResumeMatchORM, SearchRunResultORM
 
 
 def _result_statement():
@@ -14,6 +14,13 @@ def _result_statement():
         .options(
             selectinload(SearchRunResultORM.company),
             selectinload(SearchRunResultORM.evidence_items),
+            selectinload(SearchRunResultORM.resume_match).selectinload(
+                ResumeMatchORM.requirement_matches,
+            ),
+            selectinload(SearchRunResultORM.evidence_claims),
+            selectinload(SearchRunResultORM.enhancement_runs).selectinload(
+                ResumeEnhancementRunORM.suggestions,
+            ),
         )
         .order_by(
             SearchRunResultORM.final_score.desc(),

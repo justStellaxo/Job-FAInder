@@ -16,6 +16,12 @@ def test_alembic_upgrade_creates_expected_tables(db_session) -> None:
     assert "companies" in tables
     assert "company_relationships" in tables
     assert "web_evidence" in tables
+    assert "resumes" in tables
+    assert "resume_facts" in tables
+    assert "company_locations" in tables
+    assert "evidence_claims" in tables
+    assert "resume_matches" in tables
+    assert "resume_enhancement_runs" in tables
 
 
 def test_search_profiles_table_has_expected_columns(db_session) -> None:
@@ -37,6 +43,7 @@ def test_search_profiles_table_has_expected_columns(db_session) -> None:
         "salary_max",
         "blacklisted_companies",
         "whitelisted_companies",
+        "active_resume_id",
         "created_at",
         "updated_at",
     }.issubset(columns)
@@ -93,6 +100,7 @@ def test_search_runs_table_has_expected_columns(db_session) -> None:
     assert {
         "id",
         "search_profile_id",
+        "resume_id",
         "status",
         "started_at",
         "completed_at",
@@ -170,3 +178,74 @@ def test_web_evidence_table_has_expected_columns(db_session) -> None:
         "snippet",
         "created_at",
     }.issubset(columns)
+
+
+def test_resume_workflow_tables_have_expected_columns(db_session) -> None:
+    inspector = inspect(db_session.bind)
+
+    resume_columns = {column["name"] for column in inspector.get_columns("resumes")}
+    fact_columns = {column["name"] for column in inspector.get_columns("resume_facts")}
+    match_columns = {column["name"] for column in inspector.get_columns("resume_matches")}
+    suggestion_columns = {
+        column["name"] for column in inspector.get_columns("resume_enhancement_suggestions")
+    }
+
+    assert {
+        "id",
+        "original_filename",
+        "content_type",
+        "storage_path",
+        "checksum_sha256",
+        "size_bytes",
+        "raw_text",
+    }.issubset(resume_columns)
+    assert {
+        "id",
+        "resume_id",
+        "resume_parse_id",
+        "fact_type",
+        "fact_value",
+        "normalized_value",
+        "source_start",
+        "source_end",
+        "user_confirmed",
+    }.issubset(fact_columns)
+    assert {"id", "search_run_result_id", "resume_id", "resume_match_score"}.issubset(
+        match_columns,
+    )
+    assert {
+        "id",
+        "enhancement_run_id",
+        "resume_fact_id",
+        "truthfulness_status",
+        "user_decision",
+    }.issubset(suggestion_columns)
+
+
+def test_company_location_and_claim_tables_have_expected_columns(db_session) -> None:
+    inspector = inspect(db_session.bind)
+
+    location_columns = {column["name"] for column in inspector.get_columns("company_locations")}
+    claim_columns = {column["name"] for column in inspector.get_columns("evidence_claims")}
+
+    assert {
+        "id",
+        "company_id",
+        "location_name",
+        "location_scope",
+        "confidence",
+        "evidence_text",
+        "source_url",
+    }.issubset(location_columns)
+    assert {
+        "id",
+        "company_id",
+        "company_location_id",
+        "search_run_result_id",
+        "web_evidence_id",
+        "claim_type",
+        "claim_subject",
+        "claim_text",
+        "confidence",
+        "verification_status",
+    }.issubset(claim_columns)

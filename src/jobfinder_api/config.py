@@ -16,6 +16,8 @@ class Settings(BaseSettings):
     ollama_pull_enabled: bool = True
     ollama_startup_timeout_seconds: float = 600.0
     ollama_poll_interval_seconds: float = 2.0
+    resume_storage_path: str = "/tmp/jobfinder-resumes"
+    resume_max_upload_bytes: int = 2_500_000
 
     model_config = SettingsConfigDict(env_prefix="JOBFINDER_", extra="ignore")
 

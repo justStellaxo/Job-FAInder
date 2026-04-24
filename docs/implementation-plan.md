@@ -4,28 +4,34 @@ The active implementation plan is now [product-build-plan.md](/home/stella/Pycha
 
 ## Product Direction
 
-Build JobFINDER around this flow:
+JobFINDER is now built around this flow:
 
 1. landing/setup page in the same style as mockup `7. Split`
 2. search profile creation from manual fields or an uploaded resume
 3. multiple resumes per profile, with one active resume for a search run
 4. AI-assisted job crawling, normalization, dedupe, scoring, and company research
 5. dense split job list for high-volume review
-6. detailed job page with posting facts, company context, location-specific evidence, and resume-match analysis
+6. detailed job view with posting facts, company context, location-specific evidence, and resume-match analysis
 7. honest resume enhancement suggestions that never invent experience
 
 The first construction target is not auto-apply. It is a precise job research and resume-preparation workstation.
 
-## Build Order
+## Implemented Baseline
 
-1. update docs and keep the existing app stable
-2. add resume persistence and upload APIs
-3. redesign `/app` as the landing/setup page
-4. replace the card-heavy result explorer with the split table layout
-5. build full job detail pages
-6. add evidence claims and company-location precision
-7. add resume enhancement suggestions and approved draft generation
-8. move fixture-backed source intake toward live connectors
+1. resume persistence, parsing, profile linkage, and active resume selection
+2. `/app` landing/setup controls for target title, level, location/home-office, and resume upload
+3. dense split-table result list based on mockup `7. Split`
+4. client-side detailed job view with posting facts, company context, evidence claims, and resume-match analysis
+5. company location and evidence-claim persistence
+6. resume enhancement suggestions and approved draft generation
+
+## Next Build Order
+
+1. add binary PDF/DOCX resume parsing
+2. add first-class raw posting, snapshot, and enrichment tables
+3. add separately routed full job pages if the detail pane becomes too constrained
+4. move fixture-backed source intake toward live connectors
+5. export n8n workflows only after the execution path is stable enough to automate
 
 ## Engineering Rules
 

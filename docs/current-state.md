@@ -14,6 +14,10 @@ This document describes the repository as it exists now. It is intentionally nar
 - search run create, list, detail, execute, results, and events
 - job listing and job detail for persisted `search_run_results`
 - company detail and relationship endpoints
+- resume storage, parsing, profile linkage, and active-resume selection
+- profile creation from uploaded resume text
+- persisted resume match rows for search results
+- resume enhancement runs, suggestion decisions, and approved draft generation
 - review actions for `saved`, `shortlisted`, and `ignored`
 
 See [api.md](/home/stella/PycharmProjects/JobFINDER/docs/api.md) for the actual surface.
@@ -30,6 +34,19 @@ The current SQLAlchemy model includes:
 - `companies`
 - `company_relationships`
 - `web_evidence`
+- `resumes`
+- `profile_resumes`
+- `resume_versions`
+- `resume_parses`
+- `resume_facts`
+- `company_locations`
+- `evidence_claims`
+- `resume_matches`
+- `resume_requirement_matches`
+- `resume_enhancement_runs`
+- `resume_enhancement_suggestions`
+- `resume_drafts`
+- `resume_draft_sections`
 
 Review state is currently stored directly on `search_run_results` via:
 
@@ -45,7 +62,8 @@ The worker can:
 - deduplicate results
 - optionally enrich jobs through the Ollama gateway
 - score jobs against a stored search profile
-- persist company summaries, relationships, and evidence
+- score jobs against selected resume facts when a run has a resume
+- persist company summaries, relationships, locations, evidence, and evidence claims
 - append run events and run summaries
 
 ### Frontend
@@ -54,18 +72,11 @@ The worker can:
 
 Current screens:
 
-- search workspace
+- landing/setup strip for target title, optional level, location/home-office, and resume upload
 - run history
-- results explorer
-- job detail
-- saved / ignored / shortlisted board
+- dense split-table job list based on mockup `7. Split`
+- selected-job detail pane with resume match, company/location context, evidence, review actions, and resume enhancement
 - static mockup gallery at `/app/mockups`
-
-Important UI note:
-
-- mockup `7. Split` is now the selected basis for the next redesign
-- the current `/app` implementation is still the old integrated dashboard
-- resume upload, resume parsing, and resume enhancement are not implemented yet
 
 ### Infrastructure
 
@@ -95,16 +106,11 @@ The roadmap and alpha-plan documents describe a larger target architecture. They
 
 Examples of target-state items that are not first-class in the codebase yet:
 
-- resume upload and storage
-- multiple resumes per profile
-- profile generation from uploaded resume
-- full job detail pages for the new split-list flow
-- resume enhancement suggestions and draft generation
-- `company_location` and `evidence_claim` records for precise location-specific company research
 - dedicated `job_source`, `job_posting`, `job_snapshot`, and `job_enrichment` tables
 - exported `n8n` workflows
-- CI workflows
 - real external source connectors
+- binary PDF/DOCX resume parsing; current upload path expects text content
+- separate browser route per job detail; `/app` currently uses a client-side detail pane
 
 ## Verified Local State
 

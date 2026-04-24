@@ -5,11 +5,13 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from jobfinder_api.schemas.company import WebEvidenceRead
+from jobfinder_api.schemas.company import EvidenceClaimRead, WebEvidenceRead
+from jobfinder_api.schemas.resumes import ResumeMatchRead
 
 
 class SearchRunCreate(BaseModel):
     search_profile_id: str = Field(min_length=1, max_length=36)
+    resume_id: str | None = Field(default=None, max_length=36)
     source_names: list[str] = Field(min_length=1)
 
     @field_validator("source_names")
@@ -72,6 +74,8 @@ class SearchRunResultRead(BaseModel):
     review_status: str
     review_notes: str | None
     evidence_items: list[WebEvidenceRead]
+    evidence_claims: list[EvidenceClaimRead] = Field(default_factory=list)
+    resume_match: ResumeMatchRead | None = None
     created_at: datetime
 
 
@@ -91,6 +95,7 @@ class SearchRunRead(BaseModel):
 
     id: str
     search_profile_id: str
+    resume_id: str | None
     status: str
     started_at: datetime
     completed_at: datetime | None

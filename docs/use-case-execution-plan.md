@@ -13,23 +13,29 @@ The active execution plan is now [product-build-plan.md](/home/stella/PycharmPro
 7. System normalizes, deduplicates, scores, and enriches jobs.
 8. Company research separates global company facts from location-specific job facts.
 9. User reviews jobs in the dense split table.
-10. User opens a detailed job page.
+10. User opens the detailed job view.
 11. User reviews evidence, company context, resume match, and gaps.
 12. User generates truthful resume enhancement suggestions.
 13. User approves or rejects suggestions.
 14. User saves, ignores, or shortlists the job manually.
 
-## Immediate Construction Order
+## Implemented Construction Baseline
 
 1. Add resume persistence and upload metadata.
-2. Add resume parsing placeholder and extracted fact model.
+2. Add resume parsing and extracted fact model.
 3. Link search profiles to multiple resumes and one active resume.
 4. Redesign `/app` as the landing/setup page.
 5. Replace the result cards with the split table list.
-6. Build full job detail pages.
+6. Build detailed job views.
 7. Add company-location and evidence-claim models.
 8. Add resume enhancement runs, suggestions, and draft generation.
-9. Move fixture-backed sources toward live connectors.
+
+## Next Construction Order
+
+1. Add binary PDF/DOCX resume parsing.
+2. Add raw posting and snapshot persistence.
+3. Add routed full job pages if the split detail pane becomes too constrained.
+4. Move fixture-backed sources toward live connectors.
 
 ## Non-Goals
 

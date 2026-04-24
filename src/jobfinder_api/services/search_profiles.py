@@ -3,9 +3,9 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
-from jobfinder_api.models import SearchProfileORM
+from jobfinder_api.models import ProfileResumeORM, SearchProfileORM
 from jobfinder_api.schemas.search_profiles import (
     SearchProfileBase,
     SearchProfileCreate,
@@ -14,12 +14,21 @@ from jobfinder_api.schemas.search_profiles import (
 
 
 def list_search_profiles(session: Session) -> Sequence[SearchProfileORM]:
-    statement = select(SearchProfileORM).order_by(SearchProfileORM.created_at.desc())
+    statement = (
+        select(SearchProfileORM)
+        .options(selectinload(SearchProfileORM.profile_resumes).selectinload(ProfileResumeORM.resume))
+        .order_by(SearchProfileORM.created_at.desc())
+    )
     return session.scalars(statement).all()
 
 
 def get_search_profile(session: Session, profile_id: str) -> SearchProfileORM | None:
-    return session.get(SearchProfileORM, profile_id)
+    statement = (
+        select(SearchProfileORM)
+        .options(selectinload(SearchProfileORM.profile_resumes).selectinload(ProfileResumeORM.resume))
+        .where(SearchProfileORM.id == profile_id)
+    )
+    return session.scalar(statement)
 
 
 def get_search_profile_by_name(session: Session, name: str) -> SearchProfileORM | None:
@@ -57,6 +66,7 @@ def update_search_profile(
         "salary_max": profile.salary_max,
         "blacklisted_companies": profile.blacklisted_companies,
         "whitelisted_companies": profile.whitelisted_companies,
+        "active_resume_id": profile.active_resume_id,
     }
     merged_values.update(updates)
     SearchProfileBase.model_validate(merged_values)

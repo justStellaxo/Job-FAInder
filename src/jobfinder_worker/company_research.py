@@ -15,6 +15,29 @@ class EvidenceRecord:
 
 
 @dataclass(frozen=True, slots=True)
+class CompanyLocationRecord:
+    location_name: str
+    location_scope: str
+    city: str | None
+    region: str | None
+    country: str | None
+    confidence: float
+    source_url: str
+    evidence_text: str
+
+
+@dataclass(frozen=True, slots=True)
+class EvidenceClaimRecord:
+    claim_type: str
+    claim_subject: str
+    claim_text: str
+    location_scope: str | None
+    confidence: float
+    verification_status: str
+    source_url: str
+
+
+@dataclass(frozen=True, slots=True)
 class RelationshipRecord:
     related_company_name: str
     relationship_type: str
@@ -41,6 +64,8 @@ class CompanyResearchResult:
     hiring_relevance_notes: str | None
     evidence_items: tuple[EvidenceRecord, ...]
     relationships: tuple[RelationshipRecord, ...]
+    locations: tuple[CompanyLocationRecord, ...] = ()
+    evidence_claims: tuple[EvidenceClaimRecord, ...] = ()
 
 
 def _normalize_company_name(value: str) -> str:
@@ -81,6 +106,32 @@ COMPANY_CATALOG: dict[str, CompanyResearchResult] = {
                 ),
             ),
         ),
+        locations=(
+            CompanyLocationRecord(
+                location_name="Berlin, Germany",
+                location_scope="company_headquarters",
+                city="Berlin",
+                region="Berlin",
+                country="Germany",
+                confidence=0.85,
+                source_url="https://signalstack.example.com/about",
+                evidence_text="Company profile lists Berlin, Germany as headquarters.",
+            ),
+        ),
+        evidence_claims=(
+            EvidenceClaimRecord(
+                claim_type="company_domain",
+                claim_subject="Signal Stack",
+                claim_text=(
+                    "Signal Stack focuses on platform observability and backend "
+                    "infrastructure."
+                ),
+                location_scope=None,
+                confidence=0.86,
+                verification_status="verified",
+                source_url="https://signalstack.example.com/about",
+            ),
+        ),
         relationships=(),
     ),
     "nextrole labs": CompanyResearchResult(
@@ -107,6 +158,29 @@ COMPANY_CATALOG: dict[str, CompanyResearchResult] = {
                     "Public positioning centers on AI platform services, evaluation tooling, "
                     "retrieval pipelines, and internal enablement systems."
                 ),
+            ),
+        ),
+        locations=(
+            CompanyLocationRecord(
+                location_name="Munich, Germany",
+                location_scope="job_location",
+                city="Munich",
+                region="Bavaria",
+                country="Germany",
+                confidence=0.82,
+                source_url="https://nextrolelabs.example.com/platform",
+                evidence_text="The platform role is associated with Munich, Germany.",
+            ),
+        ),
+        evidence_claims=(
+            EvidenceClaimRecord(
+                claim_type="company_domain",
+                claim_subject="NextRole Labs",
+                claim_text="NextRole Labs works on AI platform tooling and evaluation workflows.",
+                location_scope=None,
+                confidence=0.86,
+                verification_status="verified",
+                source_url="https://nextrolelabs.example.com/platform",
             ),
         ),
         relationships=(
@@ -155,6 +229,8 @@ def build_company_research(job: JobPosting) -> CompanyResearchResult:
                     snippet=job.description_text,
                 ),
             ),
+            locations=profile.locations,
+            evidence_claims=profile.evidence_claims,
             relationships=profile.relationships,
         )
 
@@ -169,7 +245,7 @@ def build_company_research(job: JobPosting) -> CompanyResearchResult:
         website_url=f"https://{inferred_domain}" if inferred_domain else None,
         industry="Unknown",
         product_domain="Undetermined from source corpus",
-        headquarters=job.location_raw,
+        headquarters=None,
         size_hint=None,
         summary=inferred_summary,
         hiring_relevance_notes=(
@@ -181,6 +257,32 @@ def build_company_research(job: JobPosting) -> CompanyResearchResult:
                 source_url=str(job.canonical_url),
                 title=f"{job.company_name} job posting",
                 snippet=job.description_text,
+            ),
+        ),
+        locations=(
+            CompanyLocationRecord(
+                location_name=job.location_raw,
+                location_scope="job_location",
+                city=None,
+                region=None,
+                country=None,
+                confidence=0.55,
+                source_url=str(job.canonical_url),
+                evidence_text=(
+                    "Location is inferred from the job posting only and is not a "
+                    "headquarters claim."
+                ),
+            ),
+        ),
+        evidence_claims=(
+            EvidenceClaimRecord(
+                claim_type="job_location",
+                claim_subject=job.company_name,
+                claim_text=f"The posting is associated with {job.location_raw}.",
+                location_scope="job_location",
+                confidence=0.55,
+                verification_status="inferred",
+                source_url=str(job.canonical_url),
             ),
         ),
         relationships=(),

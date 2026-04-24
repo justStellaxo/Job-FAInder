@@ -59,6 +59,7 @@ Fields:
 - `salary_max`
 - `blacklisted_companies`
 - `whitelisted_companies`
+- `active_resume_id`
 
 Validation:
 
@@ -74,6 +75,71 @@ Returns one profile or `404`.
 
 Partial update for the same fields as create.
 
+### `POST /api/v1/search-profiles/from-resume`
+
+Creates a search profile from an uploaded resume and optional search setup fields.
+
+Request body:
+
+- `resume_id`
+- `name`
+- `target_titles`
+- `preferred_locations`
+- `remote_preferences`
+- `required_skills`
+
+Behavior:
+
+- parses available resume facts into profile defaults
+- links the resume to the new profile
+- sets the resume as the active resume
+
+### `POST /api/v1/search-profiles/{profile_id}/resumes/{resume_id}`
+
+Links an existing resume to an existing profile.
+
+### `PATCH /api/v1/search-profiles/{profile_id}/active-resume`
+
+Request body:
+
+- `resume_id`
+
+Sets or clears the active resume for a profile.
+
+## Resumes
+
+### `POST /api/v1/resumes`
+
+Creates a stored resume from JSON text payload.
+
+Request body:
+
+- `original_filename`
+- `content_type`
+- `raw_text`
+
+Current behavior:
+
+- stores the raw text under `JOBFINDER_RESUME_STORAGE_PATH`
+- rejects empty payloads and oversized payloads
+- returns metadata, checksum, storage path, and raw text
+
+### `GET /api/v1/resumes`
+
+Returns all stored resumes.
+
+### `GET /api/v1/resumes/{resume_id}`
+
+Returns one stored resume or `404`.
+
+### `POST /api/v1/resumes/{resume_id}/parse`
+
+Runs the deterministic resume parser and persists extracted resume facts.
+
+### `GET /api/v1/resumes/{resume_id}/facts`
+
+Returns extracted facts for one resume.
+
 ## Search Runs
 
 ### `GET /api/v1/search-runs`
@@ -87,6 +153,7 @@ Optional query parameter:
 Request body:
 
 - `search_profile_id`
+- `resume_id`
 - `source_names`
 
 Validation:
@@ -94,6 +161,7 @@ Validation:
 - `source_names` must be unique
 - blank source names are rejected
 - unknown `search_profile_id` returns `404`
+- missing `resume_id` defaults to the profile active resume when one is set
 
 ### `GET /api/v1/search-runs/{run_id}`
 
@@ -134,6 +202,19 @@ Returns persisted `search_run_results`.
 
 Returns one persisted result or `404`.
 
+The response includes:
+
+- posting fields
+- scoring fields
+- company summary fields
+- `evidence_items`
+- `evidence_claims`
+- `resume_match`
+
+### `GET /api/v1/jobs/{result_id}/resume-match`
+
+Returns the persisted resume match for a result or `null`.
+
 ## Companies
 
 ### `GET /api/v1/companies/{company_id}`
@@ -142,8 +223,38 @@ Returns:
 
 - company summary fields
 - `evidence_items`
+- `locations`
+- `evidence_claims`
 - `outgoing_relationships`
 - `incoming_relationships`
+
+## Resume Enhancement
+
+### `POST /api/v1/jobs/{result_id}/resume-enhancement-runs`
+
+Creates a resume enhancement run for one result.
+
+Request body:
+
+- `resume_id`
+
+If omitted, the result resume match resume is used when available.
+
+### `GET /api/v1/resume-enhancement-runs/{run_id}`
+
+Returns one enhancement run with suggestions and generated drafts.
+
+### `PATCH /api/v1/resume-enhancement-suggestions/{suggestion_id}`
+
+Request body:
+
+- `user_decision`: `pending`, `approved`, or `rejected`
+
+Unsupported suggestions with `unsupported_do_not_claim` cannot be approved.
+
+### `POST /api/v1/resume-enhancement-runs/{run_id}/draft`
+
+Creates a draft from approved supported suggestions.
 
 ### `GET /api/v1/companies/{company_id}/relationships`
 
@@ -168,32 +279,6 @@ Behavior:
 - updates `review_status`
 - stores `review_notes`
 - appends a run event for the action
-
-## Planned API Additions
-
-These endpoints are planned by [product-build-plan.md](/home/stella/PycharmProjects/JobFINDER/docs/product-build-plan.md) but are not implemented yet.
-
-### Resumes
-
-- `POST /api/v1/resumes`
-- `GET /api/v1/resumes`
-- `GET /api/v1/resumes/{resume_id}`
-- `POST /api/v1/resumes/{resume_id}/parse`
-- `GET /api/v1/resumes/{resume_id}/facts`
-- `PATCH /api/v1/search-profiles/{profile_id}/active-resume`
-
-### Detailed Job Context
-
-- `GET /api/v1/jobs/{result_id}/evidence`
-- `GET /api/v1/jobs/{result_id}/company-context`
-- `GET /api/v1/jobs/{result_id}/resume-match`
-
-### Resume Enhancement
-
-- `POST /api/v1/jobs/{result_id}/resume-enhancement-runs`
-- `GET /api/v1/resume-enhancement-runs/{run_id}`
-- `PATCH /api/v1/resume-enhancement-suggestions/{suggestion_id}`
-- `POST /api/v1/resume-enhancement-runs/{run_id}/draft`
 
 ## Source Names Currently Supported
 

@@ -5,7 +5,13 @@ from dataclasses import dataclass, field
 import pytest
 
 from jobfinder_core import JobPosting
-from jobfinder_worker.ollama_agent import JobExtractionError, OllamaGateway, RoutingDecision
+from jobfinder_worker.ollama_agent import (
+    JobExtractionError,
+    OllamaGateway,
+    ResumeEnhancementError,
+    ResumeParseError,
+    RoutingDecision,
+)
 
 
 @dataclass
@@ -300,4 +306,131 @@ def test_extract_job_wraps_invalid_payloads_with_metadata() -> None:
 
     assert exc_info.value.validation_status == "invalid_payload"
     assert exc_info.value.prompt_version == "job_extraction_v1"
+    assert exc_info.value.gateway_result is not None
+
+
+def test_parse_resume_validates_fact_payload_with_source_spans() -> None:
+    client = FakeJsonHttpClient(
+        response={
+            "model": "phi3:mini",
+            "response": (
+                '{"facts":[{"fact_id":" Skill 1 ","category":"Skill",'
+                '"text":"Python APIs with FastAPI",'
+                '"source_span":{"start":6,"end":30,"text":"Python APIs with FastAPI"}}]}'
+            ),
+            "done": True,
+        }
+    )
+    clock_values = iter([20.0, 20.08])
+    gateway = OllamaGateway(
+        base_url="http://ollama.local",
+        structured_model="phi3:mini",
+        reasoning_model="llama3.1:8b",
+        client=client,
+        clock=lambda: next(clock_values),
+    )
+
+    result = gateway.parse_resume("Built Python APIs with FastAPI.")
+
+    assert result.payload.facts[0].fact_id == "skill_1"
+    assert result.prompt_version == "resume_parse_v1"
+    assert result.validation_status == "validated"
+    assert result.gateway_result.routing.route_name == "structured"
+    assert client.calls[0][1]["format"] == "json"
+
+
+def test_parse_resume_wraps_invalid_source_spans_with_metadata() -> None:
+    client = FakeJsonHttpClient(
+        response={
+            "model": "phi3:mini",
+            "response": (
+                '{"facts":[{"fact_id":"skill_1","category":"Skill","text":"Python",'
+                '"source_span":{"start":0,"end":5,"text":"Java"}}]}'
+            ),
+            "done": True,
+        }
+    )
+    gateway = OllamaGateway(
+        base_url="http://ollama.local",
+        structured_model="phi3:mini",
+        reasoning_model="llama3.1:8b",
+        client=client,
+    )
+
+    with pytest.raises(ResumeParseError, match="failed validation") as exc_info:
+        gateway.parse_resume("Python developer")
+
+    assert exc_info.value.validation_status == "invalid_payload"
+    assert exc_info.value.prompt_version == "resume_parse_v1"
+    assert exc_info.value.gateway_result is not None
+
+
+def test_enhance_resume_for_job_validates_truthfulness_refs() -> None:
+    client = FakeJsonHttpClient(
+        response={
+            "model": "llama3.1:8b",
+            "response": (
+                '{"suggestions":[{"suggestion_id":"Summary 1",'
+                '"target_section":"Summary",'
+                '"suggested_text":"Emphasize Python API delivery.",'
+                '"truthfulness_status":"supported",'
+                '"supporting_resume_fact_refs":["skill_1"]}]}'
+            ),
+            "done": True,
+        }
+    )
+    clock_values = iter([30.0, 30.12])
+    gateway = OllamaGateway(
+        base_url="http://ollama.local",
+        structured_model="phi3:mini",
+        reasoning_model="llama3.1:8b",
+        client=client,
+        clock=lambda: next(clock_values),
+    )
+
+    result = gateway.enhance_resume_for_job(
+        {
+            "job": {"title": "Backend Engineer"},
+            "resume_facts": [{"fact_id": "skill_1", "text": "Python APIs with FastAPI"}],
+        }
+    )
+
+    assert result.payload.suggestions[0].suggestion_id == "summary_1"
+    assert result.prompt_version == "resume_enhancement_v1"
+    assert result.validation_status == "validated"
+    assert result.gateway_result.routing.route_name == "reasoning"
+    assert client.calls[0][1]["format"] == "json"
+
+
+def test_enhance_resume_for_job_wraps_unsupported_truthfulness_payloads() -> None:
+    client = FakeJsonHttpClient(
+        response={
+            "model": "llama3.1:8b",
+            "response": (
+                '{"suggestions":[{"suggestion_id":"summary_1",'
+                '"target_section":"Summary",'
+                '"suggested_text":"Claim Kubernetes ownership.",'
+                '"truthfulness_status":"supported",'
+                '"supporting_resume_fact_refs":[]}]}'
+            ),
+            "done": True,
+        }
+    )
+    gateway = OllamaGateway(
+        base_url="http://ollama.local",
+        structured_model="phi3:mini",
+        reasoning_model="llama3.1:8b",
+        client=client,
+    )
+
+    with pytest.raises(ResumeEnhancementError, match="failed validation") as exc_info:
+        gateway.enhance_resume_for_job(
+            {
+                "job": {"title": "Backend Engineer"},
+                "resume_fact_ids": ["skill_1"],
+            }
+        )
+
+    assert exc_info.value.validation_status == "invalid_payload"
+    assert exc_info.value.prompt_version == "resume_enhancement_v1"
     assert exc_info.value.gateway_result is not None

@@ -7,7 +7,7 @@ This document describes the current repository architecture, not the full target
 JobFINDER is currently a Python-first monorepo with:
 
 - a FastAPI application
-- shared domain logic for scoring and deduplication
+- shared domain logic for scoring, resume matching, and deduplication
 - a worker process for persisted search runs
 - a zero-build browser UI served by the API
 - PostgreSQL migrations via Alembic
@@ -35,6 +35,7 @@ The shared domain layer contains:
 
 - job and profile models
 - deterministic scoring
+- resume fact and requirement-match models
 - deduplication logic
 - sample fixture data used by demo and tests
 
@@ -50,6 +51,7 @@ The worker layer contains:
 - company research helpers
 - Ollama runtime bootstrap
 - Ollama gateway and contract code
+- resume parse and resume-enhancement LLM contract helpers
 
 Current worker execution can run:
 
@@ -79,6 +81,9 @@ Database migrations live here and define the current relational schema for:
 - review fields
 - company intelligence
 - evidence
+- resume workflow entities
+- company locations and evidence claims
+- resume enhancement entities
 
 ### `tests`
 
@@ -105,8 +110,9 @@ The test suite is split into:
 3. The worker fetches source data for each configured source.
 4. Jobs are deduplicated and scored against the linked `search_profile`.
 5. Optional Ollama extraction is applied when runtime support is enabled.
-6. Company context, relationships, and evidence are persisted.
-7. `search_run_results`, `search_run_events`, and run summaries are stored.
+6. Company context, relationships, locations, evidence, and evidence claims are persisted.
+7. If a resume is linked, selected resume facts are matched against job requirements.
+8. `search_run_results`, `search_run_events`, resume matches, and run summaries are stored.
 
 ## Current Data Shape
 
@@ -122,12 +128,25 @@ Supporting entities:
 - `search_run_events`
 - `companies`
 - `company_relationships`
+- `company_locations`
 - `web_evidence`
+- `evidence_claims`
+- `resumes`
+- `profile_resumes`
+- `resume_versions`
+- `resume_parses`
+- `resume_facts`
+- `resume_matches`
+- `resume_requirement_matches`
+- `resume_enhancement_runs`
+- `resume_enhancement_suggestions`
+- `resume_drafts`
+- `resume_draft_sections`
 
 Important limitation:
 
 - there are not yet separate first-class tables for `job_source`, `job_posting`, `job_snapshot`, or `job_enrichment`
-- there are not yet resume, resume version, resume fact, company location, evidence claim, or resume enhancement tables
+- binary resume parsing is not implemented; the current API stores uploaded text content
 
 ## Infrastructure
 
@@ -156,6 +175,8 @@ The browser app talks directly to the API over REST endpoints.
 Notable current behavior:
 
 - the UI loads profiles, runs, results, and review boards through API calls
+- the UI creates search profiles from setup fields or uploaded resume text
+- the UI renders resume match, evidence claims, and resume enhancement suggestions in the job detail pane
 - review actions call result-based endpoints under `/api/v1/results/...`
 - there is no separate frontend build, bundler, or API gateway layer
 
@@ -164,6 +185,7 @@ Notable current behavior:
 - source ingestion is fixture-backed rather than live external integration
 - search run execution is synchronous when triggered through the API
 - review state is stored on `search_run_results` rather than dedicated review tables
+- job detail is currently a client-side detail pane, not a separate routed page
 - the active target architecture is described in [product-build-plan.md](/home/stella/PycharmProjects/JobFINDER/docs/product-build-plan.md)
 
 ## Near-Term Architectural Gaps
@@ -171,12 +193,9 @@ Notable current behavior:
 The next meaningful structural additions would be:
 
 - real connector modules for live Greenhouse / Lever / company careers intake
-- resume upload and profile linkage
-- split-list UI redesign based on mockup `7. Split`
-- full job detail pages
-- resume enhancement workflow with truthfulness gates
-- company-location and evidence-claim persistence
 - CI automation
 - dedicated data model objects for raw postings, snapshots, and enrichments
+- binary resume parser support for PDF/DOCX inputs
+- separately routed full job pages if the detail pane becomes too constrained
 - exported `n8n` workflows
 - stronger operational docs for local and Docker runs
