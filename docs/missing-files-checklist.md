@@ -19,7 +19,6 @@ This checklist covers high-value files and artifacts that are still missing from
 
 ## Developer Experience
 
-- `Makefile` or `justfile`
 - pre-commit configuration
 - optional `.editorconfig`
 

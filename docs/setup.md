@@ -47,6 +47,7 @@ Main entry points:
 - worker preview or persisted run execution: `python -m jobfinder_worker.main`
 - pending-run worker loop: `python -m jobfinder_worker.main --run-pending-loop`
 - Ollama bootstrap: `python -m jobfinder_worker.bootstrap_ollama`
+- full local check: `make check`
 
 ## Run Worker For A Persisted Search Run
 
