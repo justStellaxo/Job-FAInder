@@ -21,7 +21,7 @@ Implemented:
 - deterministic job scoring
 - selected-resume matching against job requirements
 - duplicate detection
-- fixture-backed worker execution for supported source names
+- fixture-backed and configurable live worker execution for supported source names
 - company intelligence, relationship mapping, location records, evidence claims, and web evidence persistence
 - TXT, Markdown, DOCX, and text-based PDF resume storage, deterministic resume parsing,
   profile-from-resume creation, and active resume selection
@@ -33,7 +33,7 @@ Implemented:
 
 Still planned:
 
-- real multi-source job connectors after the UI and data model direction is stable
+- broader live source coverage beyond configured Greenhouse, Lever, and company career pages
 - first-class raw posting, snapshot, and enrichment tables
 - OCR for scanned/image-only PDF resumes
 
@@ -81,6 +81,7 @@ See:
 | Approved draft generation | Done |
 | Scoring and deduplication core logic | Done |
 | Fixture-backed worker execution (greenhouse, lever, modern-platform, company-careers) | Done |
+| Configurable live Greenhouse, Lever, and company-careers connectors | Done |
 | Ollama dual-model gateway for evaluation | Done |
 | Ollama model bootstrap and pull on worker startup | Done |
 | Docker Compose stack (api, worker, postgres, redis, n8n, ollama) | Done |
@@ -100,9 +101,7 @@ See:
 
 | Area | Priority |
 |------|----------|
-| Live Greenhouse connector | High |
-| Live Lever connector | High |
-| Company career page scraping | High |
+| Broader live connector coverage beyond configured ATS/company pages | High |
 | OCR for scanned/image PDF resumes | Medium |
 | First-class `job_source`, `job_posting`, `job_snapshot`, `job_enrichment` tables | Medium |
 | CI/CD pipeline (GitHub Actions) | Done |
@@ -111,7 +110,7 @@ See:
 
 ### 📋 Known Gaps
 
-- No real external source connectors (fixture-backed only)
+- Live connectors require configured company boards/sites; no global job-board search yet
 - No OCR for image-based PDFs
 - No exported n8n workflows (only `infra/n8n/README.md` documentation)
 

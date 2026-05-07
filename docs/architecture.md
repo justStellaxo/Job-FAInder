@@ -199,7 +199,8 @@ Notable current behavior:
 
 ## Current Architectural Constraints
 
-- source ingestion is fixture-backed rather than live external integration
+- source ingestion is fixture-backed by default, with configurable live Greenhouse, Lever,
+  and explicit company-careers URL support
 - default API-triggered search run execution is backgrounded in-process; production-grade distributed locking/queues are still future work
 - review state is stored on `search_run_results` rather than dedicated review tables
 - job detail is currently a client-side detail pane, not a separate routed page
@@ -209,7 +210,7 @@ Notable current behavior:
 
 The next meaningful structural additions would be:
 
-- real connector modules for live Greenhouse / Lever / company careers intake
+- broader connector coverage beyond configured Greenhouse, Lever, and explicit company-careers URLs
 - CI automation
 - dedicated data model objects for raw postings, snapshots, and enrichments
 - OCR support for scanned/image-only PDF resumes

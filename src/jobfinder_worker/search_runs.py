@@ -4,7 +4,7 @@ from collections import Counter
 from typing import Protocol
 from urllib.parse import urlsplit, urlunsplit
 
-from sqlalchemy import select
+from sqlalchemy import inspect, select
 from sqlalchemy.orm import Session
 
 from jobfinder_api.config import settings
@@ -43,7 +43,7 @@ from jobfinder_worker.company_research import (
     RelationshipRecord,
     build_company_research,
 )
-from jobfinder_worker.fetchers import fetch_jobs_for_source
+from jobfinder_worker.fetchers import FetchRequest, fetch_jobs_for_source
 from jobfinder_worker.ollama_agent import (
     JobExtractionError,
     JobExtractionResult,
@@ -61,7 +61,8 @@ class SearchRunCancelledError(RuntimeError):
 
 
 def _raise_if_cancelled(session: Session, search_run: SearchRunORM) -> None:
-    session.refresh(search_run)
+    with session.no_autoflush:
+        session.refresh(search_run)
     if search_run.status == "cancelled":
         msg = f"Search run '{search_run.id}' was cancelled."
         raise SearchRunCancelledError(msg)
@@ -112,6 +113,14 @@ def _build_candidate_profile(
         blacklisted_companies=search_profile.blacklisted_companies,
         whitelisted_companies=search_profile.whitelisted_companies,
         resume_facts=resume_facts,
+    )
+
+
+def _build_fetch_request(search_profile: SearchProfileORM) -> FetchRequest:
+    return FetchRequest(
+        target_titles=tuple(search_profile.target_titles),
+        locations=tuple(search_profile.preferred_locations),
+        remote_preferences=tuple(search_profile.remote_preferences),
     )
 
 
@@ -241,7 +250,8 @@ def _build_relationship_summary(company_research: CompanyResearchResult | None) 
 
 def _get_company_by_normalized_name(session: Session, normalized_name: str) -> CompanyORM | None:
     statement = select(CompanyORM).where(CompanyORM.normalized_name == normalized_name)
-    return session.scalar(statement)
+    with session.no_autoflush:
+        return session.scalar(statement)
 
 
 def _upsert_company(
@@ -555,19 +565,23 @@ def _attach_evidence_claims(
 ) -> None:
     for claim in company_research.evidence_claims:
         matched_location = _find_company_location_for_claim(locations_by_name, claim)
-        result.evidence_claims.append(
-            EvidenceClaimORM(
-                company_id=company.id,
-                company_location=matched_location,
-                web_evidence=_find_web_evidence_for_claim(result, claim.source_url),
-                claim_type=claim.claim_type,
-                claim_subject=claim.claim_subject,
-                claim_text=claim.claim_text,
-                location_scope=claim.location_scope,
-                confidence=claim.confidence,
-                verification_status=claim.verification_status,
-            )
+        matched_evidence = _find_web_evidence_for_claim(result, claim.source_url)
+        evidence_claim = EvidenceClaimORM(
+            company_id=company.id,
+            company_location_id=matched_location.id if matched_location is not None else None,
+            web_evidence_id=matched_evidence.id if matched_evidence is not None else None,
+            claim_type=claim.claim_type,
+            claim_subject=claim.claim_subject,
+            claim_text=claim.claim_text,
+            location_scope=claim.location_scope,
+            confidence=claim.confidence,
+            verification_status=claim.verification_status,
         )
+        if matched_location is not None and inspect(matched_location).session is None:
+            evidence_claim.company_location = matched_location
+        if matched_evidence is not None and inspect(matched_evidence).session is None:
+            evidence_claim.web_evidence = matched_evidence
+        result.evidence_claims.append(evidence_claim)
 
 
 def _persist_company_context(
@@ -626,11 +640,16 @@ def process_search_run(
     effective_llm_gateway = _resolve_llm_gateway(llm_gateway)
 
     try:
+        if search_run.search_profile is None:
+            msg = f"Search run '{run_id}' does not have an associated search profile."
+            raise ValueError(msg)
+
         jobs: list[JobPosting] = []
         fetched_counts: dict[str, int] = {}
+        fetch_request = _build_fetch_request(search_run.search_profile)
         for source in search_run.sources:
             _raise_if_cancelled(session, search_run)
-            source_jobs = fetch_jobs_for_source(source.source_name)
+            source_jobs = fetch_jobs_for_source(source.source_name, request=fetch_request)
             jobs.extend(source_jobs)
             fetched_counts[source.source_name] = len(source_jobs)
             append_search_run_event(
@@ -642,10 +661,6 @@ def process_search_run(
                     "fetched_count": len(source_jobs),
                 },
             )
-
-        if search_run.search_profile is None:
-            msg = f"Search run '{run_id}' does not have an associated search profile."
-            raise ValueError(msg)
 
         profile = _build_candidate_profile(search_run.search_profile, search_run.resume_id)
         dedupe_result = deduplicate_postings(jobs)

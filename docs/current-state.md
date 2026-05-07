@@ -108,7 +108,9 @@ The configured source names are:
 - `modern-platform`
 - `company-careers`
 
-These are currently backed by local fixtures and parsers, not real live connectors.
+These are backed by local fixtures by default. When
+`JOBFINDER_LIVE_CONNECTORS_ENABLED=true`, `greenhouse`, `lever`, and
+`company-careers` can fetch configured live company boards/sites.
 
 ### Planning Docs vs Reality
 
@@ -118,7 +120,7 @@ Examples of target-state items that are not first-class in the codebase yet:
 
 - dedicated `job_source`, `job_posting`, `job_snapshot`, and `job_enrichment` tables
 - exported `n8n` workflows
-- real external source connectors
+- global external job-board search beyond configured Greenhouse, Lever, and career pages
 - OCR for scanned/image-only PDF resumes
 - raw resume text is only returned by create/upload/detail resume responses; list responses omit raw text and storage paths
 - separate browser route per job detail; `/app` currently uses a client-side detail pane

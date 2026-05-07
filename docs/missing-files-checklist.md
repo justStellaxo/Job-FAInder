@@ -7,7 +7,7 @@ This checklist covers high-value files and artifacts that are still missing from
 - `.github/workflows/test.yml`
 - `.github/workflows/lint.yml`
 - `docs/architecture.md`
-- live connector modules under `src/jobfinder_worker/` for real Greenhouse / Lever / company careers intake; the connector contract exists, but current implementations are fixture-backed
+- broader live connector modules beyond configured Greenhouse / Lever / company careers intake
 - exported workflow JSON files in `infra/n8n/`
 
 ## Documentation Gaps
@@ -40,6 +40,7 @@ These are not just files. They imply schema and service work that does not exist
 ## Current Placeholder Areas
 
 - `infra/n8n/` has documentation only and no exported workflows
-- source intake is fixture-backed rather than live external integration
+- source intake defaults to fixtures; configured Greenhouse, Lever, and company-careers live
+  intake exists, but broader job-board coverage is not implemented
 - `/app` is now the resume-aware split workspace; detailed jobs are still client-side detail pane state, not routed pages
 - resume upload supports text, DOCX, and text-based PDF content; OCR for scanned PDFs is still missing

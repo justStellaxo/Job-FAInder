@@ -57,7 +57,19 @@ Use `POST /api/v1/search-runs/{id}/cancel` to cancel a pending, queued, running,
 ## Sources
 
 `GET /api/v1/sources` returns configured connector metadata. Current connectors are deterministic
-fixtures, not live external integrations.
+fixtures unless live connectors are enabled.
+
+For live job intake, set the same connector environment variables for API and worker:
+
+```bash
+JOBFINDER_LIVE_CONNECTORS_ENABLED=true
+JOBFINDER_GREENHOUSE_BOARD_TOKENS=companyone,companytwo
+JOBFINDER_LEVER_SITE_NAMES=companyone,companytwo
+JOBFINDER_COMPANY_CAREERS_URLS=https://example.com/careers,https://example.org/jobs
+```
+
+Greenhouse uses the public board API, Lever uses the public postings API, and company-careers
+only fetches pages explicitly configured through `JOBFINDER_COMPANY_CAREERS_URLS`.
 
 ## Ollama
 
@@ -71,8 +83,8 @@ python -m jobfinder_worker.main --run-pending-loop
 
 ## Known Operational Gaps
 
-- Live Greenhouse, Lever, and company-careers connectors are not implemented yet.
+- Live source coverage is limited to configured Greenhouse boards, Lever sites, and explicit
+  company-careers URLs.
 - Redis is provisioned but not yet the authoritative queue backend.
 - n8n is provisioned but exported workflows are not stored in this repository.
 - OCR for scanned/image-only PDFs is not implemented.
-

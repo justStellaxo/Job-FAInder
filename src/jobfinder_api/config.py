@@ -18,6 +18,12 @@ class Settings(BaseSettings):
     ollama_poll_interval_seconds: float = 2.0
     resume_storage_path: str = "/tmp/jobfinder-resumes"
     resume_max_upload_bytes: int = 2_500_000
+    live_connectors_enabled: bool = False
+    greenhouse_board_tokens: str = ""
+    lever_site_names: str = ""
+    company_careers_urls: str = ""
+    connector_http_timeout_seconds: float = 20.0
+    connector_user_agent: str = "JobFINDER local research bot"
 
     model_config = SettingsConfigDict(env_prefix="JOBFINDER_", extra="ignore")
 

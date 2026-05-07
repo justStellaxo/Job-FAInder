@@ -1,15 +1,23 @@
 from __future__ import annotations
 
+import hashlib
+import json
+import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from html import unescape
 from typing import Protocol
+from urllib.parse import urljoin, urlparse
+from urllib.request import Request, urlopen
 
+from jobfinder_api.config import settings
 from jobfinder_core.models import JobPosting
 from jobfinder_worker.mock_sites import (
     load_company_careers_jobs,
     load_greenhouse_jobs,
     load_lever_jobs,
     load_modern_platform_jobs,
+    parse_company_careers_jobs,
 )
 
 
@@ -55,6 +63,36 @@ class JobConnector(Protocol):
 
 
 Fetcher = Callable[[], list[JobPosting]]
+HttpGet = Callable[[str], str]
+
+
+SKILL_TERMS = (
+    "python",
+    "fastapi",
+    "django",
+    "flask",
+    "sql",
+    "postgresql",
+    "mysql",
+    "redis",
+    "docker",
+    "kubernetes",
+    "aws",
+    "gcp",
+    "azure",
+    "typescript",
+    "javascript",
+    "react",
+    "node",
+    "java",
+    "spring",
+    "go",
+    "rust",
+    "llm",
+    "llmops",
+    "machine learning",
+    "data engineering",
+)
 
 
 class FixtureConnector:
@@ -71,6 +109,118 @@ class FixtureConnector:
             )
             for posting in postings
         ]
+        return FetchResult(metadata=self.metadata, postings=postings, snapshots=snapshots)
+
+
+class GreenhouseLiveConnector:
+    def __init__(
+        self,
+        board_tokens: Sequence[str],
+        *,
+        http_get: HttpGet | None = None,
+    ) -> None:
+        self.board_tokens = tuple(board_tokens)
+        self._http_get = http_get or _http_get
+        self.metadata = ConnectorMetadata(
+            source_name="greenhouse",
+            connector_kind="live",
+            rate_limit_per_minute=60,
+            robots_policy="official_board_api",
+            terms_policy="configured_company_boards_only",
+            live=True,
+            status="available" if self.board_tokens else "unconfigured",
+            description="Live Greenhouse board API connector.",
+        )
+
+    def fetch(self, request: FetchRequest | None = None) -> FetchResult:
+        postings: list[JobPosting] = []
+        snapshots: list[SourceSnapshot] = []
+        for token in self.board_tokens:
+            board_token = token.strip().strip("/")
+            if not board_token:
+                continue
+            url = f"https://boards-api.greenhouse.io/v1/boards/{board_token}/jobs?content=true"
+            raw = self._http_get(url)
+            snapshots.append(_snapshot("greenhouse", url, raw))
+            payload = json.loads(raw)
+            for job in payload.get("jobs", []):
+                posting = _greenhouse_posting(board_token, job)
+                if posting is not None:
+                    postings.append(posting)
+        return FetchResult(metadata=self.metadata, postings=postings, snapshots=snapshots)
+
+
+class LeverLiveConnector:
+    def __init__(
+        self,
+        site_names: Sequence[str],
+        *,
+        http_get: HttpGet | None = None,
+    ) -> None:
+        self.site_names = tuple(site_names)
+        self._http_get = http_get or _http_get
+        self.metadata = ConnectorMetadata(
+            source_name="lever",
+            connector_kind="live",
+            rate_limit_per_minute=60,
+            robots_policy="official_postings_api",
+            terms_policy="configured_company_sites_only",
+            live=True,
+            status="available" if self.site_names else "unconfigured",
+            description="Live Lever postings API connector.",
+        )
+
+    def fetch(self, request: FetchRequest | None = None) -> FetchResult:
+        postings: list[JobPosting] = []
+        snapshots: list[SourceSnapshot] = []
+        for site in self.site_names:
+            site_name = site.strip().strip("/")
+            if not site_name:
+                continue
+            url = f"https://api.lever.co/v0/postings/{site_name}?mode=json"
+            raw = self._http_get(url)
+            snapshots.append(_snapshot("lever", url, raw))
+            payload = json.loads(raw)
+            if not isinstance(payload, list):
+                continue
+            for job in payload:
+                posting = _lever_posting(site_name, job)
+                if posting is not None:
+                    postings.append(posting)
+        return FetchResult(metadata=self.metadata, postings=postings, snapshots=snapshots)
+
+
+class CompanyCareersLiveConnector:
+    def __init__(
+        self,
+        urls: Sequence[str],
+        *,
+        http_get: HttpGet | None = None,
+    ) -> None:
+        self.urls = tuple(urls)
+        self._http_get = http_get or _http_get
+        self.metadata = ConnectorMetadata(
+            source_name="company-careers",
+            connector_kind="live",
+            rate_limit_per_minute=20,
+            robots_policy="configured_pages_only",
+            terms_policy="configured_company_pages_only",
+            live=True,
+            status="available" if self.urls else "unconfigured",
+            description="Live configured company careers page connector.",
+        )
+
+    def fetch(self, request: FetchRequest | None = None) -> FetchResult:
+        postings: list[JobPosting] = []
+        snapshots: list[SourceSnapshot] = []
+        for url in self.urls:
+            raw = self._http_get(url)
+            snapshots.append(_snapshot("company-careers", url, raw))
+            parsed = parse_company_careers_jobs(raw)
+            if parsed:
+                postings.extend(parsed)
+                continue
+            postings.extend(_generic_company_careers_postings(url, raw, request))
         return FetchResult(metadata=self.metadata, postings=postings, snapshots=snapshots)
 
 
@@ -97,13 +247,199 @@ FETCHERS: dict[str, Fetcher] = {
     "company-careers": fetch_company_careers_jobs,
 }
 
-CONNECTORS: dict[str, JobConnector] = {
-    source_name: FixtureConnector(
+
+def _csv(value: str) -> list[str]:
+    return [item.strip() for item in value.split(",") if item.strip()]
+
+
+def _http_get(url: str) -> str:
+    request = Request(
+        url,
+        headers={
+            "Accept": "application/json,text/html;q=0.9,*/*;q=0.8",
+            "User-Agent": settings.connector_user_agent,
+        },
+    )
+    with urlopen(request, timeout=settings.connector_http_timeout_seconds) as response:
+        content_type = response.headers.get_content_charset() or "utf-8"
+        return response.read().decode(content_type, errors="replace")
+
+
+def _snapshot(source_name: str, url: str, content: str) -> SourceSnapshot:
+    return SourceSnapshot(
+        source_name=source_name,
+        source_url=url,
+        content_hash=hashlib.sha256(content.encode("utf-8")).hexdigest(),
+    )
+
+
+def _strip_html(value: object) -> str:
+    if value is None:
+        return ""
+    text = unescape(str(value))
+    text = re.sub(r"(?is)<script.*?</script>|<style.*?</style>", " ", text)
+    text = re.sub(r"(?s)<[^>]+>", " ", text)
+    return " ".join(unescape(text).split())
+
+
+def _infer_remote_type(*values: object) -> str:
+    text = " ".join(str(value or "") for value in values).lower()
+    if "hybrid" in text:
+        return "hybrid"
+    if "remote" in text or "work from home" in text:
+        return "remote"
+    if "onsite" in text or "on-site" in text or "office" in text:
+        return "onsite"
+    return "unknown"
+
+
+def _extract_skills(text: str) -> list[str]:
+    normalized = text.lower()
+    return [term for term in SKILL_TERMS if term in normalized]
+
+
+def _normalize_location(value: object) -> str:
+    return " ".join(str(value or "").lower().split())
+
+
+def _greenhouse_posting(board_token: str, job: object) -> JobPosting | None:
+    if not isinstance(job, dict):
+        return None
+    job_id = str(job.get("id") or job.get("internal_job_id") or "").strip()
+    title = str(job.get("title") or "").strip()
+    canonical_url = str(job.get("absolute_url") or "").strip()
+    if not job_id or not title or not canonical_url:
+        return None
+    location = job.get("location") if isinstance(job.get("location"), dict) else {}
+    location_raw = str(location.get("name") or "Unknown").strip()
+    description = _strip_html(job.get("content"))
+    return JobPosting(
+        source_name="greenhouse",
+        external_job_id=f"{board_token}-{job_id}",
+        canonical_url=canonical_url,
+        company_name=board_token,
+        title=title,
+        location_raw=location_raw,
+        location_normalized=_normalize_location(location_raw),
+        remote_type=_infer_remote_type(title, location_raw, description),
+        description_text=description or title,
+        required_skills=_extract_skills(description),
+    )
+
+
+def _lever_posting(site_name: str, job: object) -> JobPosting | None:
+    if not isinstance(job, dict):
+        return None
+    job_id = str(job.get("id") or "").strip()
+    title = str(job.get("text") or "").strip()
+    canonical_url = str(job.get("hostedUrl") or job.get("applyUrl") or "").strip()
+    if not job_id or not title or not canonical_url:
+        return None
+    categories = job.get("categories") if isinstance(job.get("categories"), dict) else {}
+    location_raw = str(categories.get("location") or "Unknown").strip()
+    description_parts = [
+        job.get("openingPlain"),
+        job.get("descriptionPlain"),
+        job.get("description"),
+        job.get("additionalPlain"),
+    ]
+    if isinstance(job.get("lists"), list):
+        description_parts.extend(
+            item.get("content", "") for item in job.get("lists", []) if isinstance(item, dict)
+        )
+    description = _strip_html(
+        "\n".join(
+            str(value or "") for value in description_parts
+        )
+    )
+    return JobPosting(
+        source_name="lever",
+        external_job_id=f"{site_name}-{job_id}",
+        canonical_url=canonical_url,
+        company_name=site_name,
+        title=title,
+        location_raw=location_raw,
+        location_normalized=_normalize_location(location_raw),
+        remote_type=_infer_remote_type(
+            title,
+            location_raw,
+            categories.get("commitment"),
+            job.get("workplaceType"),
+            description,
+        ),
+        description_text=description or title,
+        required_skills=_extract_skills(description),
+    )
+
+
+def _generic_company_careers_postings(
+    page_url: str,
+    html: str,
+    request: FetchRequest | None,
+) -> list[JobPosting]:
+    links = re.findall(r'(?is)<a[^>]+href=["\']([^"\']+)["\'][^>]*>(.*?)</a>', html)
+    target_terms = [term.lower() for term in request.target_titles] if request else []
+    postings: list[JobPosting] = []
+    company_name = urlparse(page_url).netloc.replace("www.", "") or "company-careers"
+    for href, label_html in links:
+        title = _strip_html(label_html)
+        if not title or len(title) > 120:
+            continue
+        href_lower = href.lower()
+        title_lower = title.lower()
+        looks_like_job = any(
+            token in href_lower for token in ("job", "career", "opening", "position")
+        )
+        matches_target = not target_terms or any(term in title_lower for term in target_terms)
+        if not looks_like_job and not matches_target:
+            continue
+        canonical_url = urljoin(page_url, href)
+        external_id = hashlib.sha1(canonical_url.encode("utf-8")).hexdigest()[:16]
+        postings.append(
+            JobPosting(
+                source_name="company-careers",
+                external_job_id=f"{company_name}-{external_id}",
+                canonical_url=canonical_url,
+                company_name=company_name,
+                title=title,
+                location_raw="Unknown",
+                location_normalized=None,
+                remote_type=_infer_remote_type(title),
+                description_text=title,
+                required_skills=_extract_skills(title),
+            )
+        )
+    return postings
+
+
+def _fixture_connector(source_name: str, fetcher: Fetcher) -> FixtureConnector:
+    return FixtureConnector(
         ConnectorMetadata(source_name=source_name, connector_kind="fixture"),
         fetcher,
     )
-    for source_name, fetcher in FETCHERS.items()
-}
+
+
+def build_connectors() -> dict[str, JobConnector]:
+    connectors: dict[str, JobConnector] = {
+        source_name: _fixture_connector(source_name, fetcher)
+        for source_name, fetcher in FETCHERS.items()
+    }
+    if not settings.live_connectors_enabled:
+        return connectors
+
+    greenhouse_tokens = _csv(settings.greenhouse_board_tokens)
+    lever_sites = _csv(settings.lever_site_names)
+    career_urls = _csv(settings.company_careers_urls)
+    if greenhouse_tokens:
+        connectors["greenhouse"] = GreenhouseLiveConnector(greenhouse_tokens)
+    if lever_sites:
+        connectors["lever"] = LeverLiveConnector(lever_sites)
+    if career_urls:
+        connectors["company-careers"] = CompanyCareersLiveConnector(career_urls)
+    return connectors
+
+
+CONNECTORS: dict[str, JobConnector] = build_connectors()
 
 
 def list_connector_metadata() -> list[ConnectorMetadata]:
@@ -133,5 +469,8 @@ def fetch_connector_result(
     return get_connector(source_name).fetch(request)
 
 
-def fetch_jobs_for_source(source_name: str) -> list[JobPosting]:
-    return fetch_connector_result(source_name).postings
+def fetch_jobs_for_source(
+    source_name: str,
+    request: FetchRequest | None = None,
+) -> list[JobPosting]:
+    return fetch_connector_result(source_name, request=request).postings

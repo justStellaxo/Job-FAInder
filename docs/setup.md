@@ -108,13 +108,31 @@ Current settings read by the app:
 - `JOBFINDER_OLLAMA_PULL_ENABLED`
 - `JOBFINDER_OLLAMA_STARTUP_TIMEOUT_SECONDS`
 - `JOBFINDER_OLLAMA_POLL_INTERVAL_SECONDS`
+- `JOBFINDER_LIVE_CONNECTORS_ENABLED`
+- `JOBFINDER_GREENHOUSE_BOARD_TOKENS`
+- `JOBFINDER_LEVER_SITE_NAMES`
+- `JOBFINDER_COMPANY_CAREERS_URLS`
+- `JOBFINDER_CONNECTOR_HTTP_TIMEOUT_SECONDS`
+- `JOBFINDER_CONNECTOR_USER_AGENT`
+
+## Live Job Sources
+
+Fixture sources are the default so the app works offline and tests stay deterministic.
+Enable live connectors by setting:
+
+```bash
+export JOBFINDER_LIVE_CONNECTORS_ENABLED=true
+export JOBFINDER_GREENHOUSE_BOARD_TOKENS=companyone,companytwo
+export JOBFINDER_LEVER_SITE_NAMES=companyone,companytwo
+export JOBFINDER_COMPANY_CAREERS_URLS=https://example.com/careers,https://example.org/jobs
+```
+
+The configured `greenhouse`, `lever`, and `company-careers` sources then feed real postings
+into the same search-run, scoring, resume-match, and review workflow.
 
 ## What Setup Still Lacks
 
-- CI workflow for tests and linting (no `.github/workflows/` yet)
 - exported `n8n` workflows and instructions for them (`infra/n8n/` contains documentation only)
-- real job source connectors: the worker currently uses fixture-backed mock sites; real multi-source connectors (LinkedIn, Indeed, company career pages) are planned
+- broader job source coverage beyond configured Greenhouse, Lever, and company career pages
 - dedicated first-class data model objects for `job_source`, `job_posting`, `job_snapshot`, `job_enrichment`, `company_alias`, `saved_job`, `ignored_job`, `shortlist_entry`, `workflow_run`, and `model_run` — these would require new Alembic migrations and service code
 - OCR for scanned/image-only PDF resumes: text-based PDFs, DOCX, TXT, and Markdown resumes are supported, but image-based PDFs are not yet processed
-- pre-commit hooks or `.editorconfig` for developer experience
-- operational docs for local and Docker runs (no `docs/operations.md` yet)

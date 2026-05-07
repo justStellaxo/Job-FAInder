@@ -345,4 +345,6 @@ The worker currently accepts these source names:
 - `modern-platform`
 - `company-careers`
 
-These are fixture-backed at the moment, not live external connectors.
+These are fixture-backed by default. When live connectors are enabled and configured,
+`greenhouse`, `lever`, and `company-careers` fetch real postings from configured
+company boards/sites.

@@ -165,16 +165,17 @@ def replace_search_run_results(
     search_run: SearchRunORM,
     results: Sequence[SearchRunResultORM],
 ) -> Sequence[SearchRunResultORM]:
-    existing_results = session.scalars(
-        select(SearchRunResultORM)
-        .options(
-            selectinload(SearchRunResultORM.evidence_items),
-            selectinload(SearchRunResultORM.resume_match),
-            selectinload(SearchRunResultORM.evidence_claims),
-            selectinload(SearchRunResultORM.enhancement_runs),
-        )
-        .where(SearchRunResultORM.search_run_id == search_run.id)
-    ).all()
+    with session.no_autoflush:
+        existing_results = session.scalars(
+            select(SearchRunResultORM)
+            .options(
+                selectinload(SearchRunResultORM.evidence_items),
+                selectinload(SearchRunResultORM.resume_match),
+                selectinload(SearchRunResultORM.evidence_claims),
+                selectinload(SearchRunResultORM.enhancement_runs),
+            )
+            .where(SearchRunResultORM.search_run_id == search_run.id)
+        ).all()
     existing_by_identity = {
         _result_identity(existing): existing for existing in existing_results
     }
