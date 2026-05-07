@@ -11,9 +11,17 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from alembic import command
 from jobfinder_api.app import create_app
+from jobfinder_api.config import settings
 from jobfinder_api.db import get_session
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture(autouse=True)
+def disable_live_ai_and_search_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "ollama_runtime_enabled", False)
+    monkeypatch.setattr(settings, "web_search_enabled", False)
+    monkeypatch.setattr(settings, "company_research_web_enabled", False)
 
 
 @pytest.fixture

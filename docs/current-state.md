@@ -16,10 +16,10 @@ This document describes the repository as it exists now. It is intentionally nar
 - search run create, list, detail, execute, cancel, status, results, and events
 - job listing and job detail for persisted `search_run_results`
 - company detail and relationship endpoints
-- TXT, Markdown, DOCX, and text-based PDF resume storage, idempotent parsing, optional Ollama resume fact extraction, profile linkage, and active-resume selection
+- TXT, Markdown, DOCX, and text-based PDF resume storage, idempotent parsing, Ollama-first resume fact extraction with deterministic fallback, profile linkage, and active-resume selection
 - profile creation from uploaded resume text
 - persisted resume match rows for search results
-- resume enhancement runs, optional Ollama-backed suggestions, suggestion decisions, and approved draft generation
+- resume enhancement runs, Ollama-first suggestions with deterministic fallback, suggestion decisions, and approved draft generation
 - review actions for `saved`, `shortlisted`, and `ignored`
 
 See [api.md](api.md) for the actual surface.
@@ -64,9 +64,13 @@ The worker can:
 - fetch jobs for configured source names through the shared connector contract
 - deduplicate results
 - optionally enrich jobs through the Ollama gateway
+- use the Ollama gateway as the AI backbone for job extraction and company research when
+  a runtime/gateway is available
 - score jobs against a stored search profile
 - score jobs against selected resume facts when a run has a resume
 - persist company summaries, relationships, locations, evidence, and evidence claims
+- attach configured Brave/Google CSE/SerpApi search result evidence to company research
+  before the Ollama company-summary agent summarizes unknown companies
 - link evidence claims to the matching web evidence URL and, when unambiguous, the matching company location
 - upsert rerun results by source and external job id while preserving review notes/status
 - append run events and run summaries
@@ -113,6 +117,7 @@ These are backed by local fixtures by default. When
 `JOBFINDER_LIVE_CONNECTORS_ENABLED=true`, `greenhouse`, `lever`, and
   `company-careers` can fetch configured live company boards/sites.
 - `web-search` can fetch broader URL/snippet leads through configured Search APIs.
+- company research can use configured Search APIs for broader company-background evidence.
 
 ### Planning Docs vs Reality
 

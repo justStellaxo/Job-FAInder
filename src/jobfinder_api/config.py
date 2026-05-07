@@ -12,7 +12,7 @@ class Settings(BaseSettings):
     ollama_timeout_seconds: float = 180.0
     ollama_keep_alive: str = "30m"
     ollama_request_retries: int = 1
-    ollama_runtime_enabled: bool = False
+    ollama_runtime_enabled: bool = True
     ollama_pull_enabled: bool = True
     ollama_startup_timeout_seconds: float = 600.0
     ollama_poll_interval_seconds: float = 2.0
@@ -31,6 +31,8 @@ class Settings(BaseSettings):
     google_custom_search_engine_id: str = ""
     serpapi_api_key: str = ""
     web_search_max_results: int = 10
+    company_research_web_enabled: bool = False
+    company_research_web_max_results: int = 5
 
     model_config = SettingsConfigDict(env_prefix="JOBFINDER_", extra="ignore")
 

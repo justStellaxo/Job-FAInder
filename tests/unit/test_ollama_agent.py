@@ -6,6 +6,7 @@ import pytest
 
 from jobfinder_core import JobPosting
 from jobfinder_worker.ollama_agent import (
+    CompanyResearchError,
     JobExtractionError,
     OllamaGateway,
     ResumeEnhancementError,
@@ -27,6 +28,21 @@ class FakeJsonHttpClient:
     ) -> dict[str, object]:
         self.calls.append((url, payload, timeout_s))
         return self.response
+
+
+@dataclass
+class SequentialJsonHttpClient:
+    responses: list[dict[str, object]]
+    calls: list[tuple[str, dict[str, object], float | None]] = field(default_factory=list)
+
+    def post_json(
+        self,
+        url: str,
+        payload: dict[str, object],
+        timeout_s: float | None = None,
+    ) -> dict[str, object]:
+        self.calls.append((url, payload, timeout_s))
+        return self.responses.pop(0)
 
 
 def test_route_selects_models_deterministically() -> None:
@@ -228,6 +244,96 @@ def test_generate_uses_chat_like_message_content_when_present() -> None:
 
     assert result.content == "Reasoned answer."
     assert result.routing.route_name == "reasoning"
+
+
+def test_summarize_company_research_uses_reasoning_model_and_validates_payload() -> None:
+    client = FakeJsonHttpClient(
+        response={
+            "response": (
+                '{"summary":"Acme builds AI tooling.",'
+                '"industry":"Applied AI",'
+                '"product_domain":"Evaluation tooling",'
+                '"headquarters":null,'
+                '"size_hint":null,'
+                '"hiring_relevance_notes":"Relevant for platform roles.",'
+                '"claims":[{"claim_type":"company_domain",'
+                '"claim_text":"Acme works on evaluation tooling.",'
+                '"source_url":"https://acme.example.com/about",'
+                '"confidence":0.8}]}'
+            ),
+            "done": True,
+        }
+    )
+    gateway = OllamaGateway(
+        base_url="http://ollama.local",
+        structured_model="phi3:mini",
+        reasoning_model="llama3.1:8b",
+        client=client,
+    )
+
+    result = gateway.summarize_company_research(
+        {
+            "company_name": "Acme",
+            "web_search_results": [
+                {
+                    "title": "About Acme",
+                    "url": "https://acme.example.com/about",
+                    "snippet": "Acme builds AI tooling.",
+                }
+            ],
+        }
+    )
+
+    assert result.validation_status == "validated"
+    assert result.payload["summary"] == "Acme builds AI tooling."
+    assert result.payload["claims"][0]["confidence"] == pytest.approx(0.8)
+    assert result.gateway_result.routing.route_name == "reasoning"
+    assert result.gateway_result.routing.model_name == "llama3.1:8b"
+    assert client.calls[0][1]["format"] == "json"
+
+
+def test_summarize_company_research_rejects_empty_summary() -> None:
+    client = FakeJsonHttpClient(response={"response": '{"summary": ""}', "done": True})
+    gateway = OllamaGateway(
+        base_url="http://ollama.local",
+        structured_model="phi3:mini",
+        reasoning_model="llama3.1:8b",
+        client=client,
+    )
+
+    with pytest.raises(CompanyResearchError) as exc_info:
+        gateway.summarize_company_research({"company_name": "Acme"})
+
+    assert exc_info.value.validation_status == "invalid_payload"
+
+
+def test_summarize_company_research_retries_without_json_format() -> None:
+    client = SequentialJsonHttpClient(
+        responses=[
+            {"response": "", "done": True},
+            {
+                "response": (
+                    'Notes: {"summary":"Acme builds AI tooling.",'
+                    '"industry":null,"product_domain":null,"headquarters":null,'
+                    '"size_hint":null,"hiring_relevance_notes":null,"claims":[]}'
+                ),
+                "done": True,
+            },
+        ]
+    )
+    gateway = OllamaGateway(
+        base_url="http://ollama.local",
+        structured_model="phi3:mini",
+        reasoning_model="llama3.1:8b",
+        client=client,
+    )
+
+    result = gateway.summarize_company_research({"company_name": "Acme"})
+
+    assert result.payload["summary"] == "Acme builds AI tooling."
+    assert len(client.calls) == 2
+    assert client.calls[0][1]["format"] == "json"
+    assert "format" not in client.calls[1][1]
 
 
 def test_extract_job_validates_structured_payload() -> None:

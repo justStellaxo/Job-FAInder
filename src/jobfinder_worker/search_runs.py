@@ -52,8 +52,7 @@ from jobfinder_worker.ollama_agent import (
 
 
 class JobExtractionGateway(Protocol):
-    def extract_job(self, job: JobPosting) -> JobExtractionResult:
-        ...
+    def extract_job(self, job: JobPosting) -> JobExtractionResult: ...
 
 
 class SearchRunCancelledError(RuntimeError):
@@ -80,11 +79,7 @@ def _build_candidate_profile(
     active_resume = search_profile.active_resume
     if resume_id is not None:
         active_resume = next(
-            (
-                link.resume
-                for link in search_profile.profile_resumes
-                if link.resume_id == resume_id
-            ),
+            (link.resume for link in search_profile.profile_resumes if link.resume_id == resume_id),
             active_resume,
         )
     if active_resume is not None:
@@ -686,7 +681,10 @@ def process_search_run(
                     llm_failed_jobs += 1
 
             score = score_job(scored_job, profile)
-            company_research = build_company_research(scored_job)
+            company_research = build_company_research(
+                scored_job,
+                research_gateway=effective_llm_gateway,
+            )
             company = _persist_company_context(session, company_research)
             scored_jobs.append(
                 {

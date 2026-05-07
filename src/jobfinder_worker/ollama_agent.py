@@ -48,8 +48,7 @@ class JsonHttpClient(Protocol):
         url: str,
         payload: Mapping[str, Any],
         timeout_s: float | None = None,
-    ) -> Mapping[str, Any]:
-        ...
+    ) -> Mapping[str, Any]: ...
 
 
 @dataclass(frozen=True)
@@ -102,6 +101,13 @@ class ResumeEnhancementResult:
     gateway_result: OllamaGatewayResult
 
 
+@dataclass(frozen=True)
+class CompanyResearchSummaryResult:
+    payload: Mapping[str, Any]
+    validation_status: str
+    gateway_result: OllamaGatewayResult
+
+
 class JobExtractionError(RuntimeError):
     def __init__(
         self,
@@ -143,6 +149,19 @@ class ResumeEnhancementError(RuntimeError):
     ) -> None:
         super().__init__(message)
         self.prompt_version = prompt_version
+        self.validation_status = validation_status
+        self.gateway_result = gateway_result
+
+
+class CompanyResearchError(RuntimeError):
+    def __init__(
+        self,
+        message: str,
+        *,
+        validation_status: str,
+        gateway_result: OllamaGatewayResult | None = None,
+    ) -> None:
+        super().__init__(message)
         self.validation_status = validation_status
         self.gateway_result = gateway_result
 
@@ -423,6 +442,54 @@ class OllamaGateway:
             gateway_result=result,
         )
 
+    def summarize_company_research(
+        self,
+        context: Mapping[str, Any],
+    ) -> CompanyResearchSummaryResult:
+        prompt = self._build_company_research_prompt(context)
+        system_prompt = (
+            "You are a conservative company research agent for job-search workflows. "
+            "Use only supplied search snippets and job-posting evidence. Return only "
+            "JSON with summary, industry, product_domain, headquarters, size_hint, "
+            "hiring_relevance_notes, and claims. Use null when evidence is insufficient."
+        )
+        last_validation_error: ValueError | None = None
+        last_gateway_result: OllamaGatewayResult | None = None
+        try:
+            for output_format in ("json", None):
+                result = self.generate(
+                    "company_summary",
+                    prompt,
+                    system_prompt=system_prompt,
+                    options={"temperature": 0},
+                    output_format=output_format,
+                )
+                last_gateway_result = result
+                try:
+                    payload = self._validate_company_research_payload(
+                        self._parse_company_research_json_content(result.content)
+                    )
+                    return CompanyResearchSummaryResult(
+                        payload=payload,
+                        validation_status="validated",
+                        gateway_result=result,
+                    )
+                except ValueError as exc:
+                    last_validation_error = exc
+        except Exception as exc:
+            msg = f"Company research request failed: {exc}"
+            raise CompanyResearchError(
+                msg,
+                validation_status="request_failed",
+            ) from exc
+
+        msg = f"Company research response failed validation: {last_validation_error}"
+        raise CompanyResearchError(
+            msg,
+            validation_status="invalid_payload",
+            gateway_result=last_gateway_result,
+        )
+
     @staticmethod
     def _normalize_task_type(task_type: str) -> str:
         return task_type.strip().lower()
@@ -460,6 +527,17 @@ class OllamaGateway:
         return parsed
 
     @staticmethod
+    def _parse_company_research_json_content(content: str) -> Mapping[str, Any]:
+        try:
+            return OllamaGateway._parse_json_content(content)
+        except ValueError as exc:
+            start = content.find("{")
+            end = content.rfind("}")
+            if start == -1 or end <= start:
+                raise exc
+            return OllamaGateway._parse_json_content(content[start : end + 1])
+
+    @staticmethod
     def _build_job_extraction_prompt(job: JobPosting) -> str:
         required_skills = ", ".join(job.required_skills) if job.required_skills else "none"
         return (
@@ -494,6 +572,79 @@ class OllamaGateway:
             "truthfulness_status unsupported_do_not_claim.\n"
             f"context:\n{json.dumps(context, ensure_ascii=False, default=str)}\n"
         )
+
+    @staticmethod
+    def _build_company_research_prompt(context: Mapping[str, Any]) -> str:
+        return (
+            "Summarize the company for a candidate evaluating a job posting.\n"
+            "Do not infer facts that are not supported by the evidence. Prefer concise "
+            "phrasing over marketing copy. Each claim should cite source_url when possible.\n"
+            "Return JSON with this shape:\n"
+            "{"
+            '"summary": string, '
+            '"industry": string|null, '
+            '"product_domain": string|null, '
+            '"headquarters": string|null, '
+            '"size_hint": string|null, '
+            '"hiring_relevance_notes": string|null, '
+            '"claims": [{"claim_type": string, "claim_text": string, '
+            '"source_url": string|null, "confidence": number}]'
+            "}\n"
+            f"context:\n{json.dumps(context, ensure_ascii=False, default=str)}\n"
+        )
+
+    @staticmethod
+    def _validate_company_research_payload(payload: Mapping[str, Any]) -> Mapping[str, Any]:
+        summary = payload.get("summary")
+        if not isinstance(summary, str) or not summary.strip():
+            msg = "company research payload requires non-empty summary."
+            raise ValueError(msg)
+
+        normalized: dict[str, Any] = {"summary": summary.strip()}
+        for key in (
+            "industry",
+            "product_domain",
+            "headquarters",
+            "size_hint",
+            "hiring_relevance_notes",
+        ):
+            value = payload.get(key)
+            normalized[key] = value.strip() if isinstance(value, str) and value.strip() else None
+
+        claims = payload.get("claims", [])
+        if claims is None:
+            claims = []
+        if not isinstance(claims, list):
+            msg = "company research claims must be a list."
+            raise ValueError(msg)
+        normalized_claims: list[dict[str, Any]] = []
+        for item in claims:
+            if not isinstance(item, Mapping):
+                continue
+            claim_text = item.get("claim_text")
+            if not isinstance(claim_text, str) or not claim_text.strip():
+                continue
+            claim_type = item.get("claim_type")
+            source_url = item.get("source_url")
+            confidence = item.get("confidence", 0.65)
+            try:
+                confidence_float = float(confidence)
+            except (TypeError, ValueError):
+                confidence_float = 0.65
+            normalized_claims.append(
+                {
+                    "claim_type": claim_type.strip()
+                    if isinstance(claim_type, str) and claim_type.strip()
+                    else "company_background",
+                    "claim_text": claim_text.strip(),
+                    "source_url": source_url.strip()
+                    if isinstance(source_url, str) and source_url.strip()
+                    else None,
+                    "confidence": min(max(confidence_float, 0.0), 1.0),
+                }
+            )
+        normalized["claims"] = normalized_claims[:8]
+        return normalized
 
     @staticmethod
     def _extract_resume_fact_ids(context: Mapping[str, Any]) -> set[str] | None:

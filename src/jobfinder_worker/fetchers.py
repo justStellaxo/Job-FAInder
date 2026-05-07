@@ -55,6 +55,16 @@ class FetchResult:
     snapshots: list[SourceSnapshot]
 
 
+@dataclass(frozen=True, slots=True)
+class WebSearchResult:
+    title: str
+    url: str
+    snippet: str
+    source_name: str
+    company_name: str | None = None
+    location: str | None = None
+
+
 class JobConnector(Protocol):
     metadata: ConnectorMetadata
 
@@ -251,18 +261,18 @@ class WebSearchConnector:
 
     def fetch(self, request: FetchRequest | None = None) -> FetchResult:
         query = _build_web_search_query(request)
-        raw = self._http_get(
-            _web_search_url(
-                self.provider,
-                query,
-                self.max_results,
-                require_config=not self._uses_custom_http,
-            )
+        raw, search_results = fetch_web_search_results(
+            self.provider,
+            query,
+            self.max_results,
+            http_get=self._http_get,
+            require_config=not self._uses_custom_http,
+            include_raw=True,
         )
         snapshots = [_snapshot("web-search", f"search:{self.provider}:{query}", raw)]
         postings = [
             posting
-            for posting in _web_search_postings(self.provider, raw)
+            for posting in _web_search_postings_from_results(self.provider, search_results)
             if posting is not None
         ]
         return FetchResult(
@@ -382,12 +392,40 @@ def _web_search_configured(provider: str) -> bool:
         return bool(settings.brave_search_api_key)
     if provider == "google_custom_search":
         return bool(
-            settings.google_custom_search_api_key
-            and settings.google_custom_search_engine_id
+            settings.google_custom_search_api_key and settings.google_custom_search_engine_id
         )
     if provider == "serpapi_google_jobs":
         return bool(settings.serpapi_api_key)
     return False
+
+
+def is_web_search_configured(provider: str) -> bool:
+    return _web_search_configured(provider)
+
+
+def fetch_web_search_results(
+    provider: str,
+    query: str,
+    max_results: int,
+    *,
+    http_get: HttpGet | None = None,
+    require_config: bool = True,
+    include_raw: bool = False,
+) -> list[WebSearchResult] | tuple[str, list[WebSearchResult]]:
+    bounded_max_results = max(1, min(max_results, 20))
+    effective_http_get = http_get or _web_search_http_get(provider)
+    raw = effective_http_get(
+        _web_search_url(
+            provider,
+            query,
+            bounded_max_results,
+            require_config=require_config,
+        )
+    )
+    results = _web_search_results(provider, raw)[:bounded_max_results]
+    if include_raw:
+        return raw, results
+    return results
 
 
 def _web_search_url(
@@ -405,8 +443,7 @@ def _web_search_url(
         return f"brave://search?{params}"
     if provider == "google_custom_search":
         if require_config and (
-            not settings.google_custom_search_api_key
-            or not settings.google_custom_search_engine_id
+            not settings.google_custom_search_api_key or not settings.google_custom_search_engine_id
         ):
             msg = "Google Custom Search API key and engine id are not configured."
             raise ValueError(msg)
@@ -453,34 +490,47 @@ def _web_search_http_get(provider: str) -> HttpGet:
 
 
 def _web_search_postings(provider: str, raw: str) -> list[JobPosting | None]:
+    return _web_search_postings_from_results(provider, _web_search_results(provider, raw))
+
+
+def _web_search_results(provider: str, raw: str) -> list[WebSearchResult]:
     payload = json.loads(raw)
     if provider == "brave":
         results = payload.get("web", {}).get("results", [])
-        return [
-            _web_result_posting(
-                provider,
+        normalized: list[WebSearchResult] = []
+        for item in results:
+            if not isinstance(item, dict):
+                continue
+            result = _web_search_result(
+                source_name=provider,
                 title=item.get("title"),
                 url=item.get("url"),
                 snippet=item.get("description"),
             )
-            for item in results
-            if isinstance(item, dict)
-        ]
+            if result is not None:
+                normalized.append(result)
+        return normalized
     if provider == "google_custom_search":
-        return [
-            _web_result_posting(
-                provider,
+        normalized = []
+        for item in payload.get("items", []):
+            if not isinstance(item, dict):
+                continue
+            result = _web_search_result(
+                source_name=provider,
                 title=item.get("title"),
                 url=item.get("link"),
                 snippet=item.get("snippet"),
             )
-            for item in payload.get("items", [])
-            if isinstance(item, dict)
-        ]
+            if result is not None:
+                normalized.append(result)
+        return normalized
     if provider == "serpapi_google_jobs":
-        return [
-            _web_result_posting(
-                provider,
+        normalized = []
+        for item in payload.get("jobs_results", []):
+            if not isinstance(item, dict):
+                continue
+            result = _web_search_result(
+                source_name=provider,
                 title=item.get("title"),
                 url=item.get("related_links", [{}])[0].get("link")
                 if isinstance(item.get("related_links"), list)
@@ -489,10 +539,50 @@ def _web_search_postings(provider: str, raw: str) -> list[JobPosting | None]:
                 company=item.get("company_name"),
                 location=item.get("location"),
             )
-            for item in payload.get("jobs_results", [])
-            if isinstance(item, dict)
-        ]
+            if result is not None:
+                normalized.append(result)
+        return normalized
     return []
+
+
+def _web_search_postings_from_results(
+    provider: str,
+    results: list[WebSearchResult],
+) -> list[JobPosting | None]:
+    return [
+        _web_result_posting(
+            provider,
+            title=result.title,
+            url=result.url,
+            snippet=result.snippet,
+            company=result.company_name,
+            location=result.location,
+        )
+        for result in results
+    ]
+
+
+def _web_search_result(
+    *,
+    source_name: str,
+    title: object,
+    url: object,
+    snippet: object,
+    company: object | None = None,
+    location: object | None = None,
+) -> WebSearchResult | None:
+    title_text = _strip_html(title)
+    result_url = str(url or "").strip()
+    if not title_text or not result_url:
+        return None
+    return WebSearchResult(
+        title=title_text,
+        url=result_url,
+        snippet=_strip_html(snippet) or title_text,
+        source_name=source_name,
+        company_name=_strip_html(company) or None,
+        location=_strip_html(location) or None,
+    )
 
 
 def _web_result_posting(
@@ -513,9 +603,7 @@ def _web_result_posting(
     company_name = _strip_html(company) or _company_from_host(host)
     location_raw = _strip_html(location) or "Unknown"
     external_id = hashlib.sha1(canonical_url.encode("utf-8")).hexdigest()[:16]
-    location_normalized = (
-        _normalize_location(location_raw) if location_raw != "Unknown" else None
-    )
+    location_normalized = _normalize_location(location_raw) if location_raw != "Unknown" else None
     return JobPosting(
         source_name="web-search",
         external_job_id=f"{provider}-{external_id}",
@@ -587,11 +675,7 @@ def _lever_posting(site_name: str, job: object) -> JobPosting | None:
         description_parts.extend(
             item.get("content", "") for item in job.get("lists", []) if isinstance(item, dict)
         )
-    description = _strip_html(
-        "\n".join(
-            str(value or "") for value in description_parts
-        )
-    )
+    description = _strip_html("\n".join(str(value or "") for value in description_parts))
     return JobPosting(
         source_name="lever",
         external_job_id=f"{site_name}-{job_id}",

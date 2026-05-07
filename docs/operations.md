@@ -82,9 +82,24 @@ JOBFINDER_BRAVE_SEARCH_API_KEY=<key>
 It stores search result URLs and snippets as leads. Full posting ingestion still depends on
 official APIs, configured career pages, or manual review.
 
+Company background research can reuse the same Search API configuration and feed the
+result titles, URLs, and snippets into the Ollama company-summary agent:
+
+```bash
+JOBFINDER_COMPANY_RESEARCH_WEB_ENABLED=true
+JOBFINDER_COMPANY_RESEARCH_WEB_MAX_RESULTS=5
+JOBFINDER_WEB_SEARCH_PROVIDER=brave
+JOBFINDER_BRAVE_SEARCH_API_KEY=<key>
+```
+
+Supported provider names are the same as `web-search`: `brave`, `google_custom_search`,
+and `serpapi_google_jobs`.
+
 ## Ollama
 
-Docker worker startup enables Ollama runtime bootstrap. Local non-Docker runs need:
+Ollama is enabled by default and is used where an AI gateway exists: resume parsing,
+resume enhancement, job extraction, and company research summaries. Docker worker startup
+enables Ollama runtime bootstrap. Local non-Docker runs need:
 
 ```bash
 export JOBFINDER_OLLAMA_RUNTIME_ENABLED=true
