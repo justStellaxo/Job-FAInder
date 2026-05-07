@@ -17,6 +17,7 @@ Implemented:
 - health and planning API endpoints
 - search profile CRUD
 - persisted search runs, source metadata, run status polling, run events, and result review states
+- external search links for LinkedIn, Indeed, StepStone, and XING
 - integrated zero-build resume-aware split dashboard served at `/app`
 - deterministic job scoring
 - selected-resume matching against job requirements

@@ -12,6 +12,7 @@ This document describes the repository as it exists now. It is intentionally nar
 - `POST /api/v1/jobs/dedupe`
 - search profile CRUD
 - source metadata listing
+- external search link generation for LinkedIn, Indeed, StepStone, and XING
 - search run create, list, detail, execute, cancel, status, results, and events
 - job listing and job detail for persisted `search_run_results`
 - company detail and relationship endpoints

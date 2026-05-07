@@ -86,6 +86,20 @@ Validation:
 
 Returns one profile or `404`.
 
+### `GET /api/v1/search-profiles/{profile_id}/external-search-links`
+
+Returns linkout search URLs for external platforms using the profile title, location,
+and remote preferences.
+
+Current providers:
+
+- LinkedIn
+- Indeed
+- StepStone
+- XING
+
+These are linkout integrations, not scraped result ingestion.
+
 ### `PATCH /api/v1/search-profiles/{profile_id}`
 
 Partial update for the same fields as create.

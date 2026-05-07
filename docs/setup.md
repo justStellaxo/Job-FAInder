@@ -130,6 +130,10 @@ export JOBFINDER_COMPANY_CAREERS_URLS=https://example.com/careers,https://exampl
 The configured `greenhouse`, `lever`, and `company-careers` sources then feed real postings
 into the same search-run, scoring, resume-match, and review workflow.
 
+LinkedIn, Indeed, StepStone, and XING are available as external platform linkouts from a
+selected search profile. They open the provider's own search UI with the profile's query and
+location. They are not scraped into local results.
+
 ## What Setup Still Lacks
 
 - exported `n8n` workflows and instructions for them (`infra/n8n/` contains documentation only)

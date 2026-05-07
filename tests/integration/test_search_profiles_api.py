@@ -49,6 +49,35 @@ async def test_get_search_profile_by_id(client) -> None:
     assert response.json()["name"] == "Backend Germany"
 
 
+async def test_get_external_search_links_for_profile(client) -> None:
+    created = (
+        await client.post(
+            "/api/v1/search-profiles",
+            json=build_payload(
+                name="External Links Profile",
+                target_titles=["Python Backend Developer"],
+                preferred_locations=["Berlin, Germany"],
+                remote_preferences=["remote", "hybrid"],
+            ),
+        )
+    ).json()
+
+    response = await client.get(
+        f"/api/v1/search-profiles/{created['id']}/external-search-links"
+    )
+
+    assert response.status_code == 200
+    links = response.json()
+    assert {link["provider_id"] for link in links} == {
+        "linkedin",
+        "indeed",
+        "stepstone",
+        "xing",
+    }
+    assert all(link["integration_type"] == "linkout" for link in links)
+    assert "Python+Backend+Developer" in links[0]["url"]
+
+
 async def test_patch_search_profile(client) -> None:
     created = (await client.post("/api/v1/search-profiles", json=build_payload())).json()
 

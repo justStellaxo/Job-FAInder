@@ -19,6 +19,7 @@ from jobfinder_api.schemas.company import (
     EvidenceClaimRead,
     WebEvidenceRead,
 )
+from jobfinder_api.schemas.external_search import ExternalSearchProviderRead
 from jobfinder_api.schemas.resumes import (
     ActiveResumeUpdate,
     ProfileResumeRead,
@@ -90,6 +91,7 @@ from jobfinder_api.services.search_runs import (
     mark_search_run_queued,
 )
 from jobfinder_core import CandidateProfile, JobPosting, deduplicate_postings, score_job
+from jobfinder_core.external_search import build_external_search_links
 from jobfinder_core.models import DedupeResult, JobScore
 from jobfinder_core.sample_data import build_sample_jobs, build_sample_profile
 from jobfinder_worker.fetchers import list_connector_metadata
@@ -289,6 +291,35 @@ def create_app() -> FastAPI:
                 detail="Search profile not found.",
             )
         return SearchProfileRead.model_validate(profile)
+
+    @app.get(
+        "/api/v1/search-profiles/{profile_id}/external-search-links",
+        response_model=list[ExternalSearchProviderRead],
+    )
+    async def list_profile_external_search_links_endpoint(
+        profile_id: str,
+        session: SessionDependency,
+    ) -> list[ExternalSearchProviderRead]:
+        profile = get_search_profile(session, profile_id)
+        if profile is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Search profile not found.",
+            )
+        return [
+            ExternalSearchProviderRead(
+                provider_id=provider.provider_id,
+                name=provider.name,
+                url=provider.url,
+                integration_type=provider.integration_type,
+                note=provider.note,
+            )
+            for provider in build_external_search_links(
+                target_titles=profile.target_titles,
+                preferred_locations=profile.preferred_locations,
+                remote_preferences=profile.remote_preferences,
+            )
+        ]
 
     @app.patch("/api/v1/search-profiles/{profile_id}", response_model=SearchProfileRead)
     async def update_search_profile_endpoint(

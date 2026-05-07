@@ -295,7 +295,8 @@ h3 {
   gap: 8px;
 }
 
-.run-row {
+.run-row,
+.external-link-row {
   display: grid;
   grid-template-columns: 1fr auto;
   gap: 5px 8px;
@@ -307,12 +308,28 @@ h3 {
   text-align: left;
 }
 
+.external-links-list {
+  display: grid;
+  gap: 8px;
+}
+
+.external-link-row {
+  align-items: center;
+  color: inherit;
+}
+
+.external-link-row span:first-child {
+  display: grid;
+  gap: 3px;
+}
+
 .run-row.active {
   border-color: rgba(21, 95, 184, 0.4);
   box-shadow: inset 3px 0 0 var(--blue);
 }
 
 .run-row small,
+.external-link-row small,
 .job-cell small,
 .empty-note,
 .detail-card p,

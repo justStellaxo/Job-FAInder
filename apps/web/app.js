@@ -3,6 +3,7 @@ const state = {
   resumes: [],
   runs: [],
   sources: [],
+  externalLinks: [],
   activeRunId: null,
   activeResultId: null,
   results: [],
@@ -34,6 +35,7 @@ const elements = {
   fitFilter: document.getElementById("fit-filter"),
   reviewFilter: document.getElementById("review-filter"),
   sourceGrid: document.getElementById("source-grid"),
+  externalLinksList: document.getElementById("external-links-list"),
 };
 
 let sourceCheckboxes = Array.from(document.querySelectorAll(".source-grid input[type='checkbox']"));
@@ -259,6 +261,7 @@ function renderProfileSummary() {
       "<span class='chip'>No active resume for this profile</span><span class='chip'>Search uses profile criteria only</span>";
   }
   renderResumeOptions();
+  loadExternalLinksForSelectedProfile();
 }
 
 function renderResumeOptions() {
@@ -338,6 +341,30 @@ function renderSources() {
   sourceCheckboxes = Array.from(elements.sourceGrid.querySelectorAll("input[type='checkbox']"));
 }
 
+function renderExternalLinks() {
+  if (!state.externalLinks.length) {
+    elements.externalLinksList.className = "external-links-list empty-state";
+    elements.externalLinksList.textContent = selectedProfile()
+      ? "No external platform links available."
+      : "Select a profile.";
+    return;
+  }
+  elements.externalLinksList.className = "external-links-list";
+  elements.externalLinksList.innerHTML = state.externalLinks
+    .map(
+      (provider) => `
+        <a class="external-link-row" href="${escapeHtml(provider.url)}" target="_blank" rel="noreferrer">
+          <span>
+            <strong>${escapeHtml(provider.name)}</strong>
+            <small>${escapeHtml(provider.note)}</small>
+          </span>
+          <span class="source-chip">${escapeHtml(provider.integration_type)}</span>
+        </a>
+      `,
+    )
+    .join("");
+}
+
 function filteredResults() {
   return state.results.filter((result) => {
     if (elements.fitFilter.value && result.fit_band !== elements.fitFilter.value) return false;
@@ -413,6 +440,25 @@ async function loadSources() {
     renderSources();
   } catch (error) {
     updateStatus(`Source metadata failed to load: ${error.message}`);
+  }
+}
+
+async function loadExternalLinksForSelectedProfile() {
+  const profile = selectedProfile();
+  if (!profile) {
+    state.externalLinks = [];
+    renderExternalLinks();
+    return;
+  }
+  try {
+    state.externalLinks = await fetchJson(
+      `/api/v1/search-profiles/${profile.id}/external-search-links`,
+    );
+    renderExternalLinks();
+  } catch (error) {
+    state.externalLinks = [];
+    renderExternalLinks();
+    updateStatus(`External platform links failed to load: ${error.message}`);
   }
 }
 

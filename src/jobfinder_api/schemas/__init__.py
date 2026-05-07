@@ -4,6 +4,7 @@ from jobfinder_api.schemas.company import (
     CompanySummaryRead,
     WebEvidenceRead,
 )
+from jobfinder_api.schemas.external_search import ExternalSearchProviderRead
 from jobfinder_api.schemas.review import ReviewDecisionCreate
 from jobfinder_api.schemas.search_profiles import (
     SearchProfileCreate,
@@ -24,6 +25,7 @@ __all__ = [
     "CompanyDetailRead",
     "CompanyRelationshipRead",
     "CompanySummaryRead",
+    "ExternalSearchProviderRead",
     "ReviewDecisionCreate",
     "SearchProfileCreate",
     "SearchProfileRead",
