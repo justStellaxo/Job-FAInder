@@ -233,7 +233,7 @@ class WebSearchConnector:
         max_results: int = 10,
     ) -> None:
         self.provider = provider
-        self._http_get = http_get or _http_get
+        self._http_get = http_get or _web_search_http_get(provider)
         self._uses_custom_http = http_get is not None
         self.max_results = max(1, min(max_results, 20))
         self.metadata = ConnectorMetadata(
