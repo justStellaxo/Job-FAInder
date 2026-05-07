@@ -164,12 +164,14 @@ Supported formats:
 - Markdown
 - DOCX
 - text-based PDF
+- scanned/image-only PDF when `JOBFINDER_RESUME_OCR_ENABLED=true` and local OCR tools exist
 
 Current behavior:
 
 - stores the original uploaded bytes under `JOBFINDER_RESUME_STORAGE_PATH`
 - extracts readable text with `python-docx` for DOCX and `pypdf` for PDF
-- rejects encrypted PDFs, scanned/image-only PDFs, malformed PDF/DOCX files, unsupported formats, empty payloads, and oversized payloads
+- can OCR scanned PDFs through `pdftoppm` and `tesseract` when enabled
+- rejects encrypted PDFs, scanned/image-only PDFs without configured OCR tooling, malformed PDF/DOCX files, unsupported formats, empty payloads, and oversized payloads
 
 ### `GET /api/v1/resumes`
 
@@ -188,6 +190,14 @@ Privacy note: `ResumeDetailRead` includes extracted `raw_text` for detail views 
 Runs resume parsing and persists extracted resume facts. When `JOBFINDER_OLLAMA_RUNTIME_ENABLED=true`, parsing uses the configured Ollama gateway and records model metadata in `structured_json`; otherwise it uses the deterministic parser. Repeated calls for the same resume, parser version, and extracted text return the existing parse and do not duplicate facts.
 
 ### `GET /api/v1/resumes/{resume_id}/facts`
+
+### `PATCH /api/v1/resume-draft-sections/{section_id}`
+
+Updates one editable resume draft section.
+
+### `GET /api/v1/resume-drafts/{draft_id}/export`
+
+Exports a generated resume draft as `format=markdown` or `format=text`.
 
 Returns extracted facts for one resume.
 

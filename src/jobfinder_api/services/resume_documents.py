@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import io
+import shutil
+import subprocess
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -8,6 +11,8 @@ from docx import Document
 from docx.table import Table
 from docx.text.paragraph import Paragraph
 from pypdf import PdfReader
+
+from jobfinder_api.config import settings
 
 TEXT_CONTENT_TYPES = {"text/plain", "text/markdown", "text/x-markdown"}
 PDF_CONTENT_TYPES = {"application/pdf"}
@@ -96,13 +101,80 @@ def extract_text_from_pdf(content: bytes) -> ExtractedResumeText:
         raise ValueError(msg) from exc
 
     if not pages:
-        msg = "PDF contains no extractable text. OCR is not supported yet."
+        if settings.resume_ocr_enabled:
+            return extract_text_from_pdf_ocr(content, page_count=len(reader.pages))
+        msg = (
+            "PDF contains no extractable text. Enable JOBFINDER_RESUME_OCR_ENABLED=true "
+            "and install pdftoppm plus tesseract to parse scanned PDFs."
+        )
         raise ValueError(msg)
 
     return _validated_text(
         "\n\n".join(pages),
         parser_name="pypdf",
         page_count=len(reader.pages),
+    )
+
+
+def extract_text_from_pdf_ocr(content: bytes, *, page_count: int) -> ExtractedResumeText:
+    if shutil.which("pdftoppm") is None or shutil.which("tesseract") is None:
+        msg = "PDF OCR requires pdftoppm and tesseract on PATH."
+        raise ValueError(msg)
+
+    max_pages = max(1, settings.resume_ocr_max_pages)
+    with tempfile.TemporaryDirectory(prefix="jobfinder-ocr-") as tmp:
+        tmp_path = Path(tmp)
+        pdf_path = tmp_path / "resume.pdf"
+        image_prefix = tmp_path / "page"
+        pdf_path.write_bytes(content)
+        try:
+            subprocess.run(
+                [
+                    "pdftoppm",
+                    "-png",
+                    "-r",
+                    "200",
+                    "-f",
+                    "1",
+                    "-l",
+                    str(min(page_count, max_pages)),
+                    str(pdf_path),
+                    str(image_prefix),
+                ],
+                check=True,
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
+        except (subprocess.SubprocessError, OSError) as exc:
+            msg = "PDF OCR image conversion failed."
+            raise ValueError(msg) from exc
+
+        ocr_pages: list[str] = []
+        for index, image_path in enumerate(sorted(tmp_path.glob("page-*.png")), start=1):
+            try:
+                completed = subprocess.run(
+                    ["tesseract", str(image_path), "stdout", "--psm", "6"],
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                    timeout=60,
+                )
+            except (subprocess.SubprocessError, OSError) as exc:
+                msg = "PDF OCR text extraction failed."
+                raise ValueError(msg) from exc
+            text = completed.stdout.strip()
+            if text:
+                ocr_pages.append(f"Page {index}\n{text}")
+
+    if not ocr_pages:
+        msg = "PDF OCR extracted no readable text."
+        raise ValueError(msg)
+
+    return _validated_text(
+        "\n\n".join(ocr_pages),
+        parser_name="ocr:tesseract",
+        page_count=page_count,
     )
 
 

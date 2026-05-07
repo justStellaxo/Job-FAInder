@@ -818,12 +818,27 @@ function renderEnhancement(run) {
     )
     .join("");
   const drafts = (run.drafts || [])
-    .flatMap((draft) => draft.sections || [])
     .map(
-      (section) => `
+      (draft) => `
         <article class="draft-card">
-          <strong>${escapeHtml(section.section_name)}</strong>
-          <pre>${escapeHtml(section.section_text)}</pre>
+          <div class="draft-head">
+            <strong>Draft ${escapeHtml(draft.id.slice(0, 8))}</strong>
+            <div class="action-row">
+              <a class="ghost-button" href="/api/v1/resume-drafts/${escapeHtml(draft.id)}/export?format=markdown">Markdown</a>
+              <a class="ghost-button" href="/api/v1/resume-drafts/${escapeHtml(draft.id)}/export?format=text">Text</a>
+            </div>
+          </div>
+          ${(draft.sections || [])
+            .map(
+              (section) => `
+                <label class="draft-section">
+                  <span>${escapeHtml(section.section_name)}</span>
+                  <textarea data-draft-section-id="${escapeHtml(section.id)}">${escapeHtml(section.section_text)}</textarea>
+                  <button class="secondary-button" data-draft-section-save="${escapeHtml(section.id)}">Save section</button>
+                </label>
+              `,
+            )
+            .join("")}
         </article>
       `,
     )
@@ -964,6 +979,29 @@ async function loadResultDetail(resultId, existingRun = null) {
         setDetailActionError(message);
         updateStatus(message);
         setButtonBusy(draftButton, false);
+      }
+    });
+  }
+
+  for (const button of elements.detailContent.querySelectorAll("[data-draft-section-save]")) {
+    button.addEventListener("click", async () => {
+      const sectionId = button.dataset.draftSectionSave;
+      const textarea = elements.detailContent.querySelector(`[data-draft-section-id="${sectionId}"]`);
+      setButtonBusy(button, true, "Saving...");
+      setDetailActionError("");
+      updateStatus("Saving resume draft section...");
+      try {
+        await fetchJson(`/api/v1/resume-draft-sections/${sectionId}`, {
+          method: "PATCH",
+          body: JSON.stringify({ section_text: textarea.value }),
+        });
+        updateStatus("Resume draft section saved.");
+        await refreshEnhancementRun(state.activeEnhancementRun.id);
+      } catch (error) {
+        const message = `Draft section save failed: ${error.message}`;
+        setDetailActionError(message);
+        updateStatus(message);
+        setButtonBusy(button, false);
       }
     });
   }

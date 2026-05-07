@@ -107,10 +107,28 @@ python -m jobfinder_worker.bootstrap_ollama
 python -m jobfinder_worker.main --run-pending-loop
 ```
 
+## Resume OCR and Exports
+
+Text PDFs, DOCX, TXT, and Markdown are parsed without extra system tools. Scanned PDFs can
+be OCR-parsed when enabled and the host provides `pdftoppm` and `tesseract`:
+
+```bash
+JOBFINDER_RESUME_OCR_ENABLED=true
+JOBFINDER_RESUME_OCR_MAX_PAGES=3
+```
+
+Approved resume suggestions can be turned into a job-specific draft. Draft sections are
+editable through the API/UI and downloadable as Markdown or plain text:
+
+```text
+GET /api/v1/resume-drafts/{draft_id}/export?format=markdown
+GET /api/v1/resume-drafts/{draft_id}/export?format=text
+```
+
 ## Known Operational Gaps
 
 - Live source coverage is limited to configured Greenhouse boards, Lever sites, and explicit
   company-careers URLs.
 - Redis is provisioned but not yet the authoritative queue backend.
 - n8n is provisioned but exported workflows are not stored in this repository.
-- OCR for scanned/image-only PDFs is not implemented.
+- OCR for scanned/image-only PDFs requires local OCR tools and is disabled unless configured.

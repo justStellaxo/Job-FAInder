@@ -342,11 +342,14 @@ def _extract_resume_facts(raw_text: str) -> tuple[list[dict[str, object]], dict[
         }
         for fact in result.payload.facts
     ]
+    routing = getattr(result.gateway_result, "routing", None)
     return facts, {
         "parser_mode": "ollama",
-        "llm_model": result.gateway_result.model,
+        "llm_model": getattr(routing, "model_name", None)
+        or getattr(result.gateway_result, "model", None),
         "llm_prompt_version": result.prompt_version,
-        "llm_route_name": result.gateway_result.route_name,
+        "llm_route_name": getattr(routing, "route_name", None)
+        or getattr(result.gateway_result, "route_name", None),
         "llm_latency_ms": result.gateway_result.timing.latency_ms,
         "llm_validation_status": result.validation_status,
     }

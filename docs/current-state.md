@@ -16,10 +16,10 @@ This document describes the repository as it exists now. It is intentionally nar
 - search run create, list, detail, execute, cancel, status, results, and events
 - job listing and job detail for persisted `search_run_results`
 - company detail and relationship endpoints
-- TXT, Markdown, DOCX, and text-based PDF resume storage, idempotent parsing, Ollama-first resume fact extraction with deterministic fallback, profile linkage, and active-resume selection
+- TXT, Markdown, DOCX, text-based PDF resume storage, and optional scanned-PDF OCR through local `pdftoppm` plus `tesseract`; idempotent parsing, Ollama-first resume fact extraction with deterministic fallback, profile linkage, and active-resume selection
 - profile creation from uploaded resume text
 - persisted resume match rows for search results
-- resume enhancement runs, Ollama-first suggestions with deterministic fallback, suggestion decisions, and approved draft generation
+- resume enhancement runs, Ollama-first suggestions with deterministic fallback, suggestion decisions, job-specific draft generation, editable draft sections, and Markdown/text export
 - review actions for `saved`, `shortlisted`, and `ignored`
 
 See [api.md](api.md) for the actual surface.
@@ -128,7 +128,7 @@ Examples of target-state items that are not first-class in the codebase yet:
 - dedicated `job_source`, `job_posting`, `job_snapshot`, and `job_enrichment` tables
 - exported `n8n` workflows
 - global external job-board search beyond configured Greenhouse, Lever, and career pages
-- OCR for scanned/image-only PDF resumes
+- OCR requires `JOBFINDER_RESUME_OCR_ENABLED=true` plus local `pdftoppm` and `tesseract`.
 - raw resume text is only returned by create/upload/detail resume responses; list responses omit raw text and storage paths
 - separate browser route per job detail; `/app` currently uses a client-side detail pane
 

@@ -334,6 +334,49 @@ async def test_resume_enhancement_blocks_unsupported_approval(client, db_session
 
     assert approve_response.status_code == 409
 
+    supported = next(
+        suggestion
+        for suggestion in enhancement["suggestions"]
+        if suggestion["truthfulness_status"] == "supported"
+    )
+    approve_supported_response = await client.patch(
+        f"/api/v1/resume-enhancement-suggestions/{supported['id']}",
+        json={"user_decision": "approved"},
+    )
+    assert approve_supported_response.status_code == 200
+
+    draft_response = await client.post(
+        f"/api/v1/resume-enhancement-runs/{enhancement['id']}/draft",
+        json={"approved_only": True},
+    )
+    assert draft_response.status_code == 200
+    draft = draft_response.json()
+    section_names = {section["section_name"] for section in draft["sections"]}
+    assert {
+        "Target Role",
+        "Company Context",
+        "Targeted Experience",
+        "Skills Alignment",
+        "Truthfulness Review",
+        "Original Resume Snapshot",
+    } <= section_names
+
+    experience = next(
+        section for section in draft["sections"] if section["section_name"] == "Targeted Experience"
+    )
+    assert "Surface Python" in experience["section_text"]
+    update_section_response = await client.patch(
+        f"/api/v1/resume-draft-sections/{experience['id']}",
+        json={"section_text": "- Edited supported Python bullet."},
+    )
+    assert update_section_response.status_code == 200
+    assert update_section_response.json()["section_text"] == "- Edited supported Python bullet."
+
+    export_response = await client.get(f"/api/v1/resume-drafts/{draft['id']}/export")
+    assert export_response.status_code == 200
+    assert "## Targeted Experience" in export_response.text
+    assert "- Edited supported Python bullet." in export_response.text
+
 
 async def test_resume_enhancement_rejects_unlinked_resume(client, db_session) -> None:
     from jobfinder_api.models import SearchRunResultORM
@@ -413,6 +456,7 @@ async def test_resume_enhancement_uses_ollama_when_enabled(
 
     class FakeGateway:
         def enhance_resume_for_job(self, context):
+            assert context["company_context"]["summary"] == "Example builds backend tools."
             fact_id = context["resume_fact_ids"][0]
             return SimpleNamespace(
                 payload=SimpleNamespace(
@@ -469,6 +513,9 @@ async def test_resume_enhancement_uses_ollama_when_enabled(
         matching_skills=["python"],
         missing_skills=[],
         reasons=["Matches target role."],
+        company_summary="Example builds backend tools.",
+        company_domain="Backend tooling",
+        company_headquarters="Berlin, Germany",
     )
     db_session.add(result)
     db_session.commit()

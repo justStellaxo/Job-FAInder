@@ -184,7 +184,7 @@ def test_ollama_model_eval_client_adapts_gateway_results() -> None:
                 content='{"fit_band":"high","strengths":["python"],"gaps":["docker"]}',
                 routing=RoutingDecision(
                     task_type="fit_explanation",
-                    model_name="qwen3.6:27b",
+                    model_name="batiai/qwen3.6-35b:iq4",
                     route_name="reasoning",
                     reason="task type maps to the reasoning model",
                 ),

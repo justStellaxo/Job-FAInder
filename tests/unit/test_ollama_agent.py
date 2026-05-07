@@ -9,7 +9,6 @@ from jobfinder_worker.ollama_agent import (
     CompanyResearchError,
     JobExtractionError,
     OllamaGateway,
-    ResumeEnhancementError,
     ResumeParseError,
     RoutingDecision,
 )
@@ -450,7 +449,7 @@ def test_parse_resume_wraps_invalid_source_spans_with_metadata() -> None:
         response={
             "model": "phi3:mini",
             "response": (
-                '{"facts":[{"fact_id":"skill_1","category":"Skill","text":"Python",'
+                '{"facts":[{"fact_id":"skill_1","category":"Skill","text":"Ruby",'
                 '"source_span":{"start":0,"end":5,"text":"Java"}}]}'
             ),
             "done": True,
@@ -469,6 +468,30 @@ def test_parse_resume_wraps_invalid_source_spans_with_metadata() -> None:
     assert exc_info.value.validation_status == "invalid_payload"
     assert exc_info.value.prompt_version == "resume_parse_v1"
     assert exc_info.value.gateway_result is not None
+
+
+def test_parse_resume_repairs_model_source_span_offsets() -> None:
+    client = FakeJsonHttpClient(
+        response={
+            "response": (
+                '{"facts":[{"fact_id":"skill_1","category":"skill","text":"Python",'
+                '"source_span":{"start":99,"end":105,"text":"Python"}}]}'
+            ),
+            "done": True,
+        }
+    )
+    gateway = OllamaGateway(
+        base_url="http://ollama.local",
+        structured_model="phi3:mini",
+        reasoning_model="llama3.1:8b",
+        client=client,
+    )
+
+    result = gateway.parse_resume("Built Python APIs.")
+
+    assert result.validation_status == "validated"
+    assert result.payload.facts[0].source_span.start == 6
+    assert result.payload.facts[0].source_span.end == 12
 
 
 def test_enhance_resume_for_job_validates_truthfulness_refs() -> None:
@@ -508,7 +531,76 @@ def test_enhance_resume_for_job_validates_truthfulness_refs() -> None:
     assert client.calls[0][1]["format"] == "json"
 
 
-def test_enhance_resume_for_job_wraps_unsupported_truthfulness_payloads() -> None:
+def test_enhance_resume_for_job_retries_without_json_format() -> None:
+    client = SequentialJsonHttpClient(
+        responses=[
+            {"response": "", "done": True},
+            {
+                "response": (
+                    'JSON: {"suggestions":[{"suggestion_id":"summary_1",'
+                    '"target_section":"Summary",'
+                    '"suggested_text":"Emphasize Python API work.",'
+                    '"truthfulness_status":"supported",'
+                    '"supporting_resume_fact_refs":["skill_1"]}]}'
+                ),
+                "done": True,
+            },
+        ]
+    )
+    gateway = OllamaGateway(
+        base_url="http://ollama.local",
+        structured_model="phi3:mini",
+        reasoning_model="llama3.1:8b",
+        client=client,
+    )
+
+    result = gateway.enhance_resume_for_job(
+        {
+            "resume_fact_ids": ["skill_1"],
+            "resume_facts": [{"fact_id": "skill_1", "text": "Python APIs"}],
+        }
+    )
+
+    assert result.validation_status == "validated"
+    assert result.payload.suggestions[0].suggested_text == "Emphasize Python API work."
+    assert len(client.calls) == 2
+    assert client.calls[0][1]["format"] == "json"
+    assert "format" not in client.calls[1][1]
+
+
+def test_enhance_resume_for_job_normalizes_common_model_field_aliases() -> None:
+    client = FakeJsonHttpClient(
+        response={
+            "response": (
+                '{"suggestions":[{"id":"summary one","section":"Summary",'
+                '"suggestion":"Mention Python APIs in the profile summary.",'
+                '"support_status":"supported","fact_refs":["skill_1"]}]}'
+            ),
+            "done": True,
+        }
+    )
+    gateway = OllamaGateway(
+        base_url="http://ollama.local",
+        structured_model="phi3:mini",
+        reasoning_model="llama3.1:8b",
+        client=client,
+    )
+
+    result = gateway.enhance_resume_for_job(
+        {
+            "resume_fact_ids": ["skill_1"],
+            "resume_facts": [{"fact_id": "skill_1", "text": "Python APIs"}],
+        }
+    )
+
+    suggestion = result.payload.suggestions[0]
+    assert suggestion.suggestion_id == "summary_one"
+    assert suggestion.target_section == "Summary"
+    assert suggestion.suggested_text == "Mention Python APIs in the profile summary."
+    assert suggestion.supporting_resume_fact_refs == ["skill_1"]
+
+
+def test_enhance_resume_for_job_downgrades_supported_claims_without_fact_refs() -> None:
     client = FakeJsonHttpClient(
         response={
             "model": "llama3.1:8b",
@@ -529,14 +621,13 @@ def test_enhance_resume_for_job_wraps_unsupported_truthfulness_payloads() -> Non
         client=client,
     )
 
-    with pytest.raises(ResumeEnhancementError, match="failed validation") as exc_info:
-        gateway.enhance_resume_for_job(
-            {
-                "job": {"title": "Backend Engineer"},
-                "resume_fact_ids": ["skill_1"],
-            }
-        )
+    result = gateway.enhance_resume_for_job(
+        {
+            "job": {"title": "Backend Engineer"},
+            "resume_fact_ids": ["skill_1"],
+        }
+    )
 
-    assert exc_info.value.validation_status == "invalid_payload"
-    assert exc_info.value.prompt_version == "resume_enhancement_v1"
-    assert exc_info.value.gateway_result is not None
+    assert result.validation_status == "validated"
+    assert result.payload.suggestions[0].truthfulness_status == "unsupported_do_not_claim"
+    assert result.payload.suggestions[0].supporting_resume_fact_refs == []

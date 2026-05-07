@@ -72,7 +72,7 @@ python -m jobfinder_worker.main --run-pending-loop
 Current default local models:
 
 - structured model: `batiai/qwen3.6-35b:iq4`
-- reasoning model: `qwen3.6:27b`
+- reasoning model: `batiai/qwen3.6-35b:iq4`
 
 ## Docker
 

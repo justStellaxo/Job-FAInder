@@ -139,6 +139,10 @@ class ResumeDraftSectionRead(BaseModel):
     created_at: datetime
 
 
+class ResumeDraftSectionUpdate(BaseModel):
+    section_text: str = Field(min_length=1)
+
+
 class ResumeDraftRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

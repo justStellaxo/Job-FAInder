@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from time import perf_counter
@@ -26,6 +27,20 @@ from jobfinder_worker.ollama_runtime import OllamaRuntimeHttpClient
 
 def _normalize_fact_ref(value: Any) -> str:
     return "_".join(str(value).strip().lower().split())
+
+
+def _first_text(payload: Mapping[str, Any], *keys: str) -> str | None:
+    for key in keys:
+        value = payload.get(key)
+        if isinstance(value, str) and value.strip():
+            return " ".join(value.strip().split())
+    return None
+
+
+def _string_list(value: Any) -> list[str]:
+    if not isinstance(value, list | tuple | set):
+        return []
+    return [_normalize_fact_ref(item) for item in value if str(item).strip()]
 
 
 _STRUCTURED_TASK_HINTS = ("extract", "extraction")
@@ -385,13 +400,22 @@ class OllamaGateway:
                 source_text=raw_text,
             )
         except (LlmContractError, ValueError) as exc:
-            msg = f"Resume parse response failed validation: {exc}"
-            raise ResumeParseError(
-                msg,
-                prompt_version=RESUME_PARSE_PROMPT_VERSION,
-                validation_status="invalid_payload",
-                gateway_result=result,
-            ) from exc
+            try:
+                payload = validate_resume_parse_payload(
+                    self._repair_resume_parse_source_spans(
+                        self._parse_json_content(result.content),
+                        source_text=raw_text,
+                    ),
+                    source_text=raw_text,
+                )
+            except (LlmContractError, ValueError) as repair_exc:
+                msg = f"Resume parse response failed validation: {repair_exc}"
+                raise ResumeParseError(
+                    msg,
+                    prompt_version=RESUME_PARSE_PROMPT_VERSION,
+                    validation_status="invalid_payload",
+                    gateway_result=result,
+                ) from exc
         return ResumeParseResult(
             payload=payload,
             prompt_version=RESUME_PARSE_PROMPT_VERSION,
@@ -401,19 +425,41 @@ class OllamaGateway:
 
     def enhance_resume_for_job(self, context: Mapping[str, Any]) -> ResumeEnhancementResult:
         prompt = self._build_resume_enhancement_prompt(context)
+        system_prompt = (
+            "You suggest truthful resume improvements for a specific job. "
+            "Return only a JSON object with a suggestions array. Mark unsupported "
+            "claims as unsupported_do_not_claim. All other suggestions must cite "
+            "supporting_resume_fact_refs from the supplied resume facts."
+        )
+        last_validation_error: Exception | None = None
+        last_gateway_result: OllamaGatewayResult | None = None
         try:
-            result = self.generate(
-                "resume_enhancement",
-                prompt,
-                system_prompt=(
-                    "You suggest truthful resume improvements for a specific job. "
-                    "Return only a JSON object with a suggestions array. Mark unsupported "
-                    "claims as unsupported_do_not_claim. All other suggestions must cite "
-                    "supporting_resume_fact_refs from the supplied resume facts."
-                ),
-                options={"temperature": 0},
-                output_format="json",
-            )
+            for output_format in ("json", None):
+                result = self.generate(
+                    "resume_enhancement",
+                    prompt,
+                    system_prompt=system_prompt,
+                    options={"temperature": 0},
+                    output_format=output_format,
+                )
+                last_gateway_result = result
+                try:
+                    parsed_payload = self._normalize_resume_enhancement_payload(
+                        self._parse_embedded_json_content(result.content),
+                        context,
+                    )
+                    payload = validate_resume_enhancement_payload(
+                        parsed_payload,
+                        resume_fact_ids=self._extract_resume_fact_ids(context),
+                    )
+                    return ResumeEnhancementResult(
+                        payload=payload,
+                        prompt_version=RESUME_ENHANCEMENT_PROMPT_VERSION,
+                        validation_status="validated",
+                        gateway_result=result,
+                    )
+                except (LlmContractError, ValueError) as exc:
+                    last_validation_error = exc
         except Exception as exc:
             msg = f"Resume enhancement request failed: {exc}"
             raise ResumeEnhancementError(
@@ -422,24 +468,12 @@ class OllamaGateway:
                 validation_status="request_failed",
             ) from exc
 
-        try:
-            payload = validate_resume_enhancement_payload(
-                self._parse_json_content(result.content),
-                resume_fact_ids=self._extract_resume_fact_ids(context),
-            )
-        except (LlmContractError, ValueError) as exc:
-            msg = f"Resume enhancement response failed validation: {exc}"
-            raise ResumeEnhancementError(
-                msg,
-                prompt_version=RESUME_ENHANCEMENT_PROMPT_VERSION,
-                validation_status="invalid_payload",
-                gateway_result=result,
-            ) from exc
-        return ResumeEnhancementResult(
-            payload=payload,
+        msg = f"Resume enhancement response failed validation: {last_validation_error}"
+        raise ResumeEnhancementError(
+            msg,
             prompt_version=RESUME_ENHANCEMENT_PROMPT_VERSION,
-            validation_status="validated",
-            gateway_result=result,
+            validation_status="invalid_payload",
+            gateway_result=last_gateway_result,
         )
 
     def summarize_company_research(
@@ -528,6 +562,10 @@ class OllamaGateway:
 
     @staticmethod
     def _parse_company_research_json_content(content: str) -> Mapping[str, Any]:
+        return OllamaGateway._parse_embedded_json_content(content)
+
+    @staticmethod
+    def _parse_embedded_json_content(content: str) -> Mapping[str, Any]:
         try:
             return OllamaGateway._parse_json_content(content)
         except ValueError as exc:
@@ -536,6 +574,163 @@ class OllamaGateway:
             if start == -1 or end <= start:
                 raise exc
             return OllamaGateway._parse_json_content(content[start : end + 1])
+
+    @staticmethod
+    def _repair_resume_parse_source_spans(
+        payload: Mapping[str, Any],
+        *,
+        source_text: str,
+    ) -> Mapping[str, Any]:
+        facts = payload.get("facts")
+        if not isinstance(facts, list):
+            return payload
+        repaired_facts: list[dict[str, Any]] = []
+        for item in facts:
+            if not isinstance(item, Mapping):
+                continue
+            source_span = item.get("source_span")
+            candidates = []
+            if isinstance(source_span, Mapping):
+                span_text = source_span.get("text")
+                if isinstance(span_text, str):
+                    candidates.append(span_text)
+            fact_text = item.get("text")
+            if isinstance(fact_text, str):
+                candidates.append(fact_text)
+
+            repaired_span = None
+            for candidate in candidates:
+                repaired_span = OllamaGateway._find_source_span(source_text, candidate)
+                if repaired_span is not None:
+                    break
+            if repaired_span is None:
+                continue
+            repaired = dict(item)
+            repaired["source_span"] = repaired_span
+            repaired_facts.append(repaired)
+        if not repaired_facts:
+            return payload
+        return {**dict(payload), "facts": repaired_facts}
+
+    @staticmethod
+    def _find_source_span(source_text: str, candidate: str) -> dict[str, Any] | None:
+        normalized_candidate = " ".join(candidate.split())
+        if not normalized_candidate:
+            return None
+        exact_index = source_text.find(candidate)
+        if exact_index != -1:
+            return {
+                "start": exact_index,
+                "end": exact_index + len(candidate),
+                "text": " ".join(source_text[exact_index : exact_index + len(candidate)].split()),
+            }
+
+        parts = [re.escape(part) for part in normalized_candidate.split()]
+        pattern = r"\s+".join(parts)
+        match = re.search(pattern, source_text)
+        if match is None:
+            return None
+        return {
+            "start": match.start(),
+            "end": match.end(),
+            "text": " ".join(source_text[match.start() : match.end()].split()),
+        }
+
+    @staticmethod
+    def _normalize_resume_enhancement_payload(
+        payload: Mapping[str, Any],
+        context: Mapping[str, Any],
+    ) -> Mapping[str, Any]:
+        suggestions = payload.get("suggestions")
+        if not isinstance(suggestions, list):
+            return payload
+
+        fact_ids = sorted(OllamaGateway._extract_resume_fact_ids(context) or set())
+        fact_text_by_id = OllamaGateway._resume_fact_text_by_id(context)
+        normalized_suggestions: list[dict[str, Any]] = []
+        for index, item in enumerate(suggestions, start=1):
+            if not isinstance(item, Mapping):
+                continue
+            suggested_text = _first_text(
+                item,
+                "suggested_text",
+                "suggestion",
+                "recommendation",
+                "text",
+                "bullet",
+            )
+            if suggested_text is None:
+                continue
+            target_section = (
+                _first_text(
+                    item,
+                    "target_section",
+                    "section",
+                    "resume_section",
+                    "target",
+                )
+                or "Experience"
+            )
+            suggestion_id = _first_text(item, "suggestion_id", "id") or f"suggestion_{index}"
+            truthfulness_status = (
+                _first_text(
+                    item,
+                    "truthfulness_status",
+                    "truthfulness",
+                    "support_status",
+                    "status",
+                )
+                or "needs_verification"
+            )
+            if truthfulness_status not in {
+                "supported",
+                "needs_verification",
+                "unsupported_do_not_claim",
+            }:
+                truthfulness_status = "needs_verification"
+            refs = _string_list(
+                item.get("supporting_resume_fact_refs")
+                or item.get("supporting_fact_refs")
+                or item.get("resume_fact_refs")
+                or item.get("fact_refs")
+            )
+            if not refs:
+                refs = [
+                    fact_id
+                    for fact_id, fact_text in fact_text_by_id.items()
+                    if fact_text and fact_text.lower() in suggested_text.lower()
+                ]
+            if truthfulness_status != "unsupported_do_not_claim" and not refs:
+                truthfulness_status = "unsupported_do_not_claim"
+
+            normalized_suggestions.append(
+                {
+                    "suggestion_id": suggestion_id,
+                    "target_section": target_section,
+                    "suggested_text": suggested_text,
+                    "rationale": _first_text(item, "rationale", "reason", "why"),
+                    "truthfulness_status": truthfulness_status,
+                    "supporting_resume_fact_refs": [
+                        ref for ref in refs if not fact_ids or ref in fact_ids
+                    ],
+                }
+            )
+        return {**dict(payload), "suggestions": normalized_suggestions}
+
+    @staticmethod
+    def _resume_fact_text_by_id(context: Mapping[str, Any]) -> dict[str, str]:
+        facts = context.get("resume_facts")
+        if not isinstance(facts, list | tuple):
+            return {}
+        text_by_id: dict[str, str] = {}
+        for fact in facts:
+            if not isinstance(fact, Mapping):
+                continue
+            fact_id = fact.get("fact_id")
+            text = fact.get("text") or fact.get("source_text")
+            if isinstance(fact_id, str) and isinstance(text, str):
+                text_by_id[_normalize_fact_ref(fact_id)] = text
+        return text_by_id
 
     @staticmethod
     def _build_job_extraction_prompt(job: JobPosting) -> str:

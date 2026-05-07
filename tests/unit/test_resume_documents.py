@@ -5,6 +5,7 @@ from io import BytesIO
 import pytest
 from docx import Document
 
+from jobfinder_api.config import settings
 from jobfinder_api.services.resume_documents import extract_resume_text
 
 
@@ -92,6 +93,18 @@ def test_malformed_pdf_returns_clear_error() -> None:
 
 def test_empty_pdf_returns_clear_error() -> None:
     with pytest.raises(ValueError, match="no extractable text"):
+        extract_resume_text(
+            _pdf_bytes(""),
+            content_type="application/pdf",
+            filename="empty.pdf",
+        )
+
+
+def test_empty_pdf_can_attempt_configured_ocr(monkeypatch) -> None:
+    monkeypatch.setattr(settings, "resume_ocr_enabled", True)
+    monkeypatch.setattr("jobfinder_api.services.resume_documents.shutil.which", lambda _name: None)
+
+    with pytest.raises(ValueError, match="OCR requires"):
         extract_resume_text(
             _pdf_bytes(""),
             content_type="application/pdf",

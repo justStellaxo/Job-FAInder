@@ -164,6 +164,9 @@ h3 {
 .primary-button,
 .secondary-button,
 .ghost-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-height: 36px;
   border: 1px solid transparent;
   border-radius: 8px;
@@ -532,6 +535,34 @@ h3 {
 .draft-card {
   border-left-color: var(--blue);
   background: #eef4fb;
+}
+
+.draft-head,
+.draft-section {
+  display: grid;
+  gap: 8px;
+}
+
+.draft-head {
+  grid-template-columns: 1fr auto;
+  align-items: center;
+}
+
+.draft-section span {
+  font-weight: 800;
+}
+
+.draft-section textarea {
+  width: 100%;
+  min-height: 150px;
+  resize: vertical;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  padding: 9px 10px;
+  color: var(--ink);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.82rem;
 }
 
 .notes-field {

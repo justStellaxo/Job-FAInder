@@ -10,6 +10,7 @@ from jobfinder_api.models import (
     ResumeEnhancementRunORM,
     ResumeEnhancementSuggestionORM,
     ResumeFactORM,
+    ResumeORM,
     SearchRunResultORM,
 )
 from jobfinder_core.statuses import USER_DECISIONS
@@ -23,6 +24,18 @@ def get_enhancement_run(session: Session, run_id: str) -> ResumeEnhancementRunOR
             selectinload(ResumeEnhancementRunORM.drafts).selectinload(ResumeDraftORM.sections),
         )
         .where(ResumeEnhancementRunORM.id == run_id)
+    )
+    return session.scalar(statement)
+
+
+def get_draft(session: Session, draft_id: str) -> ResumeDraftORM | None:
+    statement = (
+        select(ResumeDraftORM)
+        .options(
+            selectinload(ResumeDraftORM.sections),
+            selectinload(ResumeDraftORM.enhancement_run),
+        )
+        .where(ResumeDraftORM.id == draft_id)
     )
     return session.scalar(statement)
 
@@ -81,8 +94,7 @@ def create_enhancement_run(
                 requirement_text=skill,
                 original_resume_text=fact.source_text or fact.fact_value,
                 suggested_text=(
-                    f"Surface {fact.fact_value} in a relevant experience bullet for "
-                    f"{result.title}."
+                    f"Surface {fact.fact_value} in a relevant experience bullet for {result.title}."
                 ),
                 reason="The resume contains a matching confirmed fact for this requirement.",
                 confidence=0.9,
@@ -111,10 +123,7 @@ def update_suggestion_decision(
     if user_decision not in USER_DECISIONS:
         msg = "Invalid suggestion decision."
         raise ValueError(msg)
-    if (
-        user_decision == "approved"
-        and suggestion.truthfulness_status == "unsupported_do_not_claim"
-    ):
+    if user_decision == "approved" and suggestion.truthfulness_status == "unsupported_do_not_claim":
         msg = "Unsupported suggestions cannot be approved."
         raise ValueError(msg)
     suggestion.user_decision = user_decision
@@ -124,25 +133,74 @@ def update_suggestion_decision(
     return suggestion
 
 
-def create_draft(session: Session, run: ResumeEnhancementRunORM) -> ResumeDraftORM:
+def create_draft(
+    session: Session,
+    run: ResumeEnhancementRunORM,
+    *,
+    approved_only: bool = True,
+) -> ResumeDraftORM:
     approved = [
         suggestion
         for suggestion in run.suggestions
-        if suggestion.user_decision == "approved"
+        if (not approved_only or suggestion.user_decision == "approved")
         and suggestion.truthfulness_status in {"supported", "needs_verification"}
     ]
     draft = ResumeDraftORM(enhancement_run_id=run.id)
-    draft.sections.append(
-        ResumeDraftSectionORM(
-            section_name="Targeted Experience",
-            section_text="\n".join(f"- {suggestion.suggested_text}" for suggestion in approved)
-            or "No approved suggestions yet.",
+    result = run.search_run_result
+    resume = None
+    if approved and approved[0].resume_fact_id:
+        fact = session.get(ResumeFactORM, approved[0].resume_fact_id)
+        resume = fact.resume if fact is not None else None
+    if resume is None and run.resume_id is not None:
+        resume = session.get(ResumeORM, run.resume_id)
+
+    for section_name, section_text in _draft_sections(
+        result,
+        resume_raw_text=resume.raw_text if resume is not None else None,
+        suggestions=approved,
+        approved_only=approved_only,
+    ):
+        draft.sections.append(
+            ResumeDraftSectionORM(
+                section_name=section_name,
+                section_text=section_text,
+            )
         )
-    )
     session.add(draft)
     session.commit()
     session.refresh(draft)
     return draft
+
+
+def update_draft_section(
+    session: Session,
+    section_id: str,
+    *,
+    section_text: str,
+) -> ResumeDraftSectionORM | None:
+    section = session.get(ResumeDraftSectionORM, section_id)
+    if section is None:
+        return None
+    section.section_text = section_text
+    session.add(section)
+    session.commit()
+    session.refresh(section)
+    return section
+
+
+def render_draft_export(draft: ResumeDraftORM, *, export_format: str) -> str:
+    sections = sorted(draft.sections, key=lambda section: section.created_at)
+    if export_format == "text":
+        return "\n\n".join(
+            f"{section.section_name.upper()}\n{section.section_text}".strip()
+            for section in sections
+        ).strip()
+    if export_format != "markdown":
+        msg = "Unsupported resume draft export format."
+        raise ValueError(msg)
+    return "\n\n".join(
+        f"## {section.section_name}\n\n{section.section_text}".strip() for section in sections
+    ).strip()
 
 
 def _facts_for_resume(session: Session, resume_id: str | None) -> list[ResumeFactORM]:
@@ -168,6 +226,30 @@ def _build_ai_suggestions(
             "description_text": result.description_text,
             "required_skills": result.required_skills,
             "missing_skills": result.missing_skills,
+        },
+        "company_context": {
+            "summary": result.company_summary,
+            "product_domain": result.company_domain,
+            "headquarters": result.company_headquarters,
+            "relationship_summary": result.company_relationship_summary,
+            "evidence_claims": [
+                {
+                    "claim_type": claim.claim_type,
+                    "claim_text": claim.claim_text,
+                    "verification_status": claim.verification_status,
+                    "confidence": claim.confidence,
+                }
+                for claim in result.evidence_claims[:8]
+            ],
+            "evidence_items": [
+                {
+                    "kind": evidence.evidence_kind,
+                    "title": evidence.title,
+                    "snippet": evidence.snippet,
+                    "source_url": evidence.source_url,
+                }
+                for evidence in result.evidence_items[:8]
+            ],
         },
         "resume_fact_ids": list(fact_by_id),
         "resume_facts": [
@@ -213,3 +295,72 @@ def _build_ai_suggestions(
             )
         )
     return suggestions
+
+
+def _draft_sections(
+    result: SearchRunResultORM,
+    *,
+    resume_raw_text: str | None,
+    suggestions: list[ResumeEnhancementSuggestionORM],
+    approved_only: bool,
+) -> list[tuple[str, str]]:
+    targeted_bullets = [f"- {suggestion.suggested_text}" for suggestion in suggestions]
+    if not targeted_bullets:
+        targeted_bullets = [
+            "- No approved supported suggestions yet."
+            if approved_only
+            else "- No supported suggestions were generated."
+        ]
+
+    skills = sorted(
+        {suggestion.requirement_text for suggestion in suggestions if suggestion.requirement_text}
+    )
+    missing = sorted(set(result.missing_skills or []))
+    company_lines = [
+        result.company_summary,
+        f"Product/domain: {result.company_domain}" if result.company_domain else None,
+        f"Headquarters: {result.company_headquarters}" if result.company_headquarters else None,
+        result.company_relationship_summary,
+    ]
+    company_text = "\n".join(line for line in company_lines if line) or (
+        "No company context captured for this result."
+    )
+    truthfulness_lines = [
+        "- Use only approved supported or needs-verification suggestions.",
+        "- Do not add missing skills unless the user can back them with real experience.",
+    ]
+    if missing:
+        truthfulness_lines.append(f"- Missing or unsupported job skills: {', '.join(missing)}.")
+
+    original_snapshot = (resume_raw_text or "No original resume text is attached.").strip()
+    if len(original_snapshot) > 4000:
+        original_snapshot = f"{original_snapshot[:4000].rstrip()}\n..."
+
+    return [
+        (
+            "Target Role",
+            "\n".join(
+                [
+                    f"{result.title} at {result.company_name}",
+                    f"Location: {result.location_raw}",
+                    f"Work mode: {result.remote_type}",
+                    f"Fit: {result.fit_band} ({result.final_score:.0f})",
+                ]
+            ),
+        ),
+        ("Company Context", company_text),
+        ("Targeted Experience", "\n".join(targeted_bullets)),
+        (
+            "Skills Alignment",
+            "\n".join(
+                [
+                    "Supported target skills: "
+                    f"{', '.join(skills) if skills else 'none approved yet'}",
+                    "Job skills still needing proof: "
+                    f"{', '.join(missing) if missing else 'none flagged'}",
+                ]
+            ),
+        ),
+        ("Truthfulness Review", "\n".join(truthfulness_lines)),
+        ("Original Resume Snapshot", original_snapshot),
+    ]

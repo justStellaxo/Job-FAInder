@@ -159,6 +159,10 @@ export JOBFINDER_WEB_SEARCH_PROVIDER=brave
 export JOBFINDER_BRAVE_SEARCH_API_KEY=<key>
 ```
 
+Resume drafts created from approved suggestions are editable and can be exported as Markdown
+or plain text. Scanned PDF OCR is available when `JOBFINDER_RESUME_OCR_ENABLED=true` and
+the host has `pdftoppm` plus `tesseract` installed.
+
 An optional acceptance check against a real local `Ollama` runtime is available for the modern mock-platform corpus:
 
 ```bash

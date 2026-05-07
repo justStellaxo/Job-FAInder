@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import BackgroundTasks, Depends, FastAPI, File, HTTPException, UploadFile, status
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -27,6 +27,8 @@ from jobfinder_api.schemas.resumes import (
     ResumeDetailRead,
     ResumeDraftCreate,
     ResumeDraftRead,
+    ResumeDraftSectionRead,
+    ResumeDraftSectionUpdate,
     ResumeEnhancementRunCreate,
     ResumeEnhancementRunRead,
     ResumeEnhancementSuggestionRead,
@@ -55,7 +57,10 @@ from jobfinder_api.services.jobs import get_job, list_jobs
 from jobfinder_api.services.resume_enhancement import (
     create_draft,
     create_enhancement_run,
+    get_draft,
     get_enhancement_run,
+    render_draft_export,
+    update_draft_section,
     update_suggestion_decision,
 )
 from jobfinder_api.services.resumes import (
@@ -448,8 +453,7 @@ def create_app() -> FastAPI:
         if get_resume(session, resume_id) is None:
             raise HTTPException(status_code=404, detail="Resume not found.")
         return [
-            ResumeFactRead.model_validate(fact)
-            for fact in list_resume_facts(session, resume_id)
+            ResumeFactRead.model_validate(fact) for fact in list_resume_facts(session, resume_id)
         ]
 
     @app.get("/api/v1/search-runs", response_model=list[SearchRunRead])
@@ -652,13 +656,56 @@ def create_app() -> FastAPI:
     )
     async def create_resume_draft_endpoint(
         run_id: str,
-        _payload: ResumeDraftCreate,
+        payload: ResumeDraftCreate,
         session: SessionDependency,
     ) -> ResumeDraftRead:
         run = get_enhancement_run(session, run_id)
         if run is None:
             raise HTTPException(status_code=404, detail="Resume enhancement run not found.")
-        return ResumeDraftRead.model_validate(create_draft(session, run))
+        return ResumeDraftRead.model_validate(
+            create_draft(session, run, approved_only=payload.approved_only)
+        )
+
+    @app.patch(
+        "/api/v1/resume-draft-sections/{section_id}",
+        response_model=ResumeDraftSectionRead,
+    )
+    async def update_resume_draft_section_endpoint(
+        section_id: str,
+        payload: ResumeDraftSectionUpdate,
+        session: SessionDependency,
+    ) -> ResumeDraftSectionRead:
+        section = update_draft_section(
+            session,
+            section_id,
+            section_text=payload.section_text,
+        )
+        if section is None:
+            raise HTTPException(status_code=404, detail="Resume draft section not found.")
+        return ResumeDraftSectionRead.model_validate(section)
+
+    @app.get("/api/v1/resume-drafts/{draft_id}/export")
+    async def export_resume_draft_endpoint(
+        draft_id: str,
+        session: SessionDependency,
+        format: str = "markdown",
+    ) -> PlainTextResponse:
+        draft = get_draft(session, draft_id)
+        if draft is None:
+            raise HTTPException(status_code=404, detail="Resume draft not found.")
+        try:
+            body = render_draft_export(draft, export_format=format)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        media_type = "text/markdown; charset=utf-8" if format == "markdown" else "text/plain"
+        extension = "md" if format == "markdown" else "txt"
+        return PlainTextResponse(
+            body,
+            media_type=media_type,
+            headers={
+                "Content-Disposition": f'attachment; filename="resume-draft-{draft.id}.{extension}"'
+            },
+        )
 
     @app.get("/api/v1/search-runs/{run_id}/events", response_model=list[SearchRunEventRead])
     async def list_search_run_events_endpoint(

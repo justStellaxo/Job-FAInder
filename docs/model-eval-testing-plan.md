@@ -5,7 +5,7 @@
 This document defines the implementation and test plan for the dual-model routing stack:
 
 - `batiai/qwen3.6-35b:iq4` as the high-capacity structured model
-- `qwen3.6:27b` as the reasoning model
+- `batiai/qwen3.6-35b:iq4` as the reasoning model
 
 The goal is to make model choice a controlled runtime decision instead of an implicit prompt detail. The system should route work to the model that best fits the task, cost envelope, latency budget, and confidence requirements.
 
@@ -41,7 +41,7 @@ The evaluation pipeline must be repeatable without depending on unstable externa
 
 ### 3.1 Primary routing principle
 
-Use `qwen3.6:27b` for tasks that benefit from deeper reasoning, broader context use, or stronger synthesis.
+Use `batiai/qwen3.6-35b:iq4` for tasks that benefit from deeper reasoning, broader context use, or stronger synthesis.
 
 Use `batiai/qwen3.6-35b:iq4` for tasks that are:
 
@@ -53,7 +53,7 @@ Use `batiai/qwen3.6-35b:iq4` for tasks that are:
 
 ### 3.2 Suggested task split
 
-Route to `qwen3.6:27b`:
+Route to `batiai/qwen3.6-35b:iq4`:
 
 - company relationship inference
 - multi-source evidence synthesis
@@ -171,7 +171,7 @@ Validation must happen after every model response.
 Create a harness that can run the same test corpus against:
 
 - `batiai/qwen3.6-35b:iq4`
-- `qwen3.6:27b`
+- `batiai/qwen3.6-35b:iq4`
 - router-selected mode
 - forced fallback mode
 
