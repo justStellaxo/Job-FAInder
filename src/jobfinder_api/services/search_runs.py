@@ -102,6 +102,22 @@ def list_search_run_events(session: Session, run_id: str) -> Sequence[SearchRunE
     return session.scalars(statement).all()
 
 
+def get_latest_search_run_event(
+    session: Session,
+    run_id: str,
+) -> SearchRunEventORM | None:
+    statement = (
+        select(SearchRunEventORM)
+        .where(SearchRunEventORM.search_run_id == run_id)
+        .order_by(
+            SearchRunEventORM.created_at.desc(),
+            SearchRunEventORM.id.desc(),
+        )
+        .limit(1)
+    )
+    return session.scalar(statement)
+
+
 def append_search_run_event(
     session: Session,
     search_run: SearchRunORM,
@@ -267,6 +283,26 @@ def mark_search_run_running(session: Session, search_run: SearchRunORM) -> Searc
     return updated
 
 
+def mark_search_run_queued(session: Session, search_run: SearchRunORM) -> SearchRunORM:
+    search_run.status = "queued"
+    search_run.completed_at = None
+    search_run.error_message = None
+    session.add(search_run)
+    append_search_run_event(
+        session,
+        search_run,
+        event_type="queued",
+        message="Search run execution queued for a worker.",
+    )
+    session.commit()
+
+    updated = get_search_run(session, search_run.id)
+    if updated is None:
+        msg = "Queued search run could not be reloaded."
+        raise RuntimeError(msg)
+    return updated
+
+
 def mark_search_run_completed(
     session: Session,
     search_run: SearchRunORM,
@@ -295,6 +331,36 @@ def mark_search_run_completed(
     updated = get_search_run(session, search_run.id)
     if updated is None:
         msg = "Completed search run could not be reloaded."
+        raise RuntimeError(msg)
+    return updated
+
+
+def mark_search_run_cancelled(
+    session: Session,
+    search_run: SearchRunORM,
+    *,
+    message: str = "Search run cancelled.",
+) -> SearchRunORM:
+    search_run.status = "cancelled"
+    search_run.completed_at = utc_now()
+    search_run.error_message = None
+    for source in search_run.sources:
+        if source.status in {"pending", "running"}:
+            source.status = "cancelled"
+            source.error_message = message
+
+    session.add(search_run)
+    append_search_run_event(
+        session,
+        search_run,
+        event_type="cancelled",
+        message=message,
+    )
+    session.commit()
+
+    updated = get_search_run(session, search_run.id)
+    if updated is None:
+        msg = "Cancelled search run could not be reloaded."
         raise RuntimeError(msg)
     return updated
 

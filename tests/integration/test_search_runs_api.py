@@ -99,6 +99,41 @@ async def test_get_search_run_events(client) -> None:
     assert events[0]["payload_json"] == {"source_names": ["greenhouse", "lever"]}
 
 
+async def test_get_search_run_status_for_polling(client) -> None:
+    profile = (await client.post("/api/v1/search-profiles", json=build_profile_payload())).json()
+    created = (
+        await client.post("/api/v1/search-runs", json=build_run_payload(profile["id"]))
+    ).json()
+
+    response = await client.get(f"/api/v1/search-runs/{created['id']}/status")
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["id"] == created["id"]
+    assert payload["status"] == "pending"
+    assert payload["result_count"] == 0
+    assert payload["latest_event"]["event_type"] == "created"
+    assert [source["source_name"] for source in payload["sources"]] == ["greenhouse", "lever"]
+
+
+async def test_cancel_pending_search_run(client) -> None:
+    profile = (await client.post("/api/v1/search-profiles", json=build_profile_payload())).json()
+    created = (
+        await client.post("/api/v1/search-runs", json=build_run_payload(profile["id"]))
+    ).json()
+
+    response = await client.post(f"/api/v1/search-runs/{created['id']}/cancel")
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["status"] == "cancelled"
+    assert {source["status"] for source in payload["sources"]} == {"cancelled"}
+
+    status_response = await client.get(f"/api/v1/search-runs/{created['id']}/status")
+    assert status_response.status_code == 200
+    assert status_response.json()["latest_event"]["event_type"] == "cancelled"
+
+
 async def test_get_search_run_results(client, db_session) -> None:
     company = CompanyORM(
         name="NextRole Labs",
@@ -306,6 +341,49 @@ async def test_review_result_endpoints_update_status_and_notes(client, db_sessio
         "result_shortlisted",
         "result_ignored",
     ]
+
+
+async def test_unified_review_endpoint_updates_status_and_notes(client, db_session) -> None:
+    profile = (await client.post("/api/v1/search-profiles", json=build_profile_payload())).json()
+    created = (
+        await client.post("/api/v1/search-runs", json=build_run_payload(profile["id"]))
+    ).json()
+
+    result = SearchRunResultORM(
+        search_run_id=created["id"],
+        source_name="lever",
+        external_job_id="lv-777",
+        canonical_url="https://example.com/jobs/lv-777",
+        company_name="Example GmbH",
+        title="Backend Engineer",
+        location_raw="Berlin, Germany",
+        location_normalized="Berlin",
+        remote_type="hybrid",
+        description_text="Build and operate backend systems.",
+        required_skills=["python", "fastapi"],
+        rules_score=82.0,
+        final_score=82.0,
+        fit_band="high",
+        matching_skills=["python", "fastapi"],
+        missing_skills=[],
+        reasons=["Matches core stack"],
+    )
+    db_session.add(result)
+    db_session.commit()
+
+    response = await client.patch(
+        f"/api/v1/results/{result.id}/review",
+        json={"review_status": "shortlisted", "note": "Strong fit."},
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["review_status"] == "shortlisted"
+    assert payload["review_notes"] == "Strong fit."
+
+    events_response = await client.get(f"/api/v1/search-runs/{created['id']}/events")
+    event_types = [event["event_type"] for event in events_response.json()]
+    assert event_types == ["created", "result_shortlisted"]
 
 
 async def test_replace_search_run_results_preserves_review_state(client, db_session) -> None:

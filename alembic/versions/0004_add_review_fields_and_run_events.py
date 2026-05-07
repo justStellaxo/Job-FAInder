@@ -25,7 +25,12 @@ def upgrade() -> None:
     )
     op.add_column(
         "search_run_results",
-        sa.Column("review_status", sa.String(length=32), nullable=False, server_default="unreviewed"),
+        sa.Column(
+            "review_status",
+            sa.String(length=32),
+            nullable=False,
+            server_default="unreviewed",
+        ),
     )
     op.add_column(
         "search_run_results",

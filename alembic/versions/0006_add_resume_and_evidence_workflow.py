@@ -72,7 +72,11 @@ def upgrade() -> None:
             name="uq_profile_resumes_profile_resume",
         ),
     )
-    op.create_index("ix_profile_resumes_search_profile_id", "profile_resumes", ["search_profile_id"])
+    op.create_index(
+        "ix_profile_resumes_search_profile_id",
+        "profile_resumes",
+        ["search_profile_id"],
+    )
     op.create_index("ix_profile_resumes_resume_id", "profile_resumes", ["resume_id"])
 
     op.create_table(
@@ -241,7 +245,12 @@ def upgrade() -> None:
             ondelete="SET NULL",
         ),
     )
-    op.create_index("ix_resume_matches_search_run_result_id", "resume_matches", ["search_run_result_id"], unique=True)
+    op.create_index(
+        "ix_resume_matches_search_run_result_id",
+        "resume_matches",
+        ["search_run_result_id"],
+        unique=True,
+    )
     op.create_index("ix_resume_matches_resume_id", "resume_matches", ["resume_id"])
 
     op.create_table(
@@ -304,7 +313,11 @@ def upgrade() -> None:
         "resume_enhancement_runs",
         ["search_run_result_id"],
     )
-    op.create_index("ix_resume_enhancement_runs_resume_id", "resume_enhancement_runs", ["resume_id"])
+    op.create_index(
+        "ix_resume_enhancement_runs_resume_id",
+        "resume_enhancement_runs",
+        ["resume_id"],
+    )
 
     op.create_table(
         "resume_enhancement_suggestions",

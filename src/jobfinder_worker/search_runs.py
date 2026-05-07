@@ -56,6 +56,17 @@ class JobExtractionGateway(Protocol):
         ...
 
 
+class SearchRunCancelledError(RuntimeError):
+    pass
+
+
+def _raise_if_cancelled(session: Session, search_run: SearchRunORM) -> None:
+    session.refresh(search_run)
+    if search_run.status == "cancelled":
+        msg = f"Search run '{search_run.id}' was cancelled."
+        raise SearchRunCancelledError(msg)
+
+
 def _normalize_company_name(value: str) -> str:
     return " ".join(value.lower().strip().split())
 
@@ -607,7 +618,7 @@ def process_search_run(
     if search_run is None:
         msg = f"Search run '{run_id}' not found."
         raise ValueError(msg)
-    if search_run.status not in {"pending", "failed"}:
+    if search_run.status not in {"pending", "queued", "failed", "cancelled"}:
         msg = f"Search run '{run_id}' is not executable from status '{search_run.status}'."
         raise ValueError(msg)
 
@@ -618,6 +629,7 @@ def process_search_run(
         jobs: list[JobPosting] = []
         fetched_counts: dict[str, int] = {}
         for source in search_run.sources:
+            _raise_if_cancelled(session, search_run)
             source_jobs = fetch_jobs_for_source(source.source_name)
             jobs.extend(source_jobs)
             fetched_counts[source.source_name] = len(source_jobs)
@@ -642,6 +654,7 @@ def process_search_run(
         llm_enriched_jobs = 0
         llm_failed_jobs = 0
         for job in dedupe_result.unique_postings:
+            _raise_if_cancelled(session, search_run)
             scored_job = job
             llm_extraction = None
             llm_error = None
@@ -709,6 +722,15 @@ def process_search_run(
         )
         summary["status"] = search_run.status
         return summary
+    except SearchRunCancelledError:
+        return {
+            "run_id": search_run.id,
+            "status": "cancelled",
+            "input_jobs": 0,
+            "unique_jobs": 0,
+            "duplicate_groups": 0,
+            "persisted_results": 0,
+        }
     except Exception as exc:
         mark_search_run_failed(session, search_run, error_message=str(exc))
         raise

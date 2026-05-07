@@ -20,6 +20,9 @@ class ConnectorMetadata:
     rate_limit_per_minute: int | None = None
     robots_policy: str = "not_applicable"
     terms_policy: str = "fixture_or_internal_source"
+    live: bool = False
+    status: str = "available"
+    description: str = "Local deterministic fixture source."
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,6 +104,10 @@ CONNECTORS: dict[str, JobConnector] = {
     )
     for source_name, fetcher in FETCHERS.items()
 }
+
+
+def list_connector_metadata() -> list[ConnectorMetadata]:
+    return [connector.metadata for connector in CONNECTORS.values()]
 
 
 def get_fetcher(source_name: str) -> Fetcher:

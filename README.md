@@ -16,7 +16,7 @@ Implemented:
 
 - health and planning API endpoints
 - search profile CRUD
-- persisted search runs, run events, and result review states
+- persisted search runs, source metadata, run status polling, run events, and result review states
 - integrated zero-build resume-aware split dashboard served at `/app`
 - deterministic job scoring
 - selected-resume matching against job requirements
@@ -70,7 +70,7 @@ See:
 |------|--------|
 | FastAPI backend with health, plan, score, and dedupe endpoints | Done |
 | Search profile CRUD | Done |
-| Search run lifecycle (create → execute → results → events) | Done |
+| Search run lifecycle (create → execute → status → cancel → results → events) | Done |
 | Job listing and detail for persisted search run results | Done |
 | Review actions (`saved`, `shortlisted`, `ignored`) | Done |
 | Company intelligence, relationships, locations, evidence, evidence claims | Done |
@@ -105,7 +105,7 @@ See:
 | Company career page scraping | High |
 | OCR for scanned/image PDF resumes | Medium |
 | First-class `job_source`, `job_posting`, `job_snapshot`, `job_enrichment` tables | Medium |
-| CI/CD pipeline (GitHub Actions) | Medium |
+| CI/CD pipeline (GitHub Actions) | Done |
 | Exported n8n workflows | Low |
 | Pre-commit hooks | Low |
 
@@ -113,9 +113,6 @@ See:
 
 - No real external source connectors (fixture-backed only)
 - No OCR for image-based PDFs
-- No CI/CD workflows (`.github/workflows/` does not exist)
-- No `docs/operations.md` for runbook-style operational guidance
-- No pre-commit hooks or `.editorconfig`
 - No exported n8n workflows (only `infra/n8n/README.md` documentation)
 
 ## Run Locally

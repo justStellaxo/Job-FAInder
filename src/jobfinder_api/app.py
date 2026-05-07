@@ -35,7 +35,7 @@ from jobfinder_api.schemas.resumes import (
     ResumeSummaryRead,
     SearchProfileFromResumeCreate,
 )
-from jobfinder_api.schemas.review import ReviewDecisionCreate
+from jobfinder_api.schemas.review import ReviewDecisionCreate, ReviewDecisionUpdate
 from jobfinder_api.schemas.search_profiles import (
     SearchProfileCreate,
     SearchProfileRead,
@@ -46,7 +46,9 @@ from jobfinder_api.schemas.search_runs import (
     SearchRunEventRead,
     SearchRunRead,
     SearchRunResultRead,
+    SearchRunStatusRead,
 )
+from jobfinder_api.schemas.sources import SourceRead
 from jobfinder_api.services.companies import get_company, list_company_relationships
 from jobfinder_api.services.jobs import get_job, list_jobs
 from jobfinder_api.services.resume_enhancement import (
@@ -78,16 +80,19 @@ from jobfinder_api.services.search_profiles import (
     update_search_profile,
 )
 from jobfinder_api.services.search_runs import (
-    append_search_run_event,
     create_search_run,
+    get_latest_search_run_event,
     get_search_run,
     list_search_run_events,
     list_search_run_results,
     list_search_runs,
+    mark_search_run_cancelled,
+    mark_search_run_queued,
 )
 from jobfinder_core import CandidateProfile, JobPosting, deduplicate_postings, score_job
 from jobfinder_core.models import DedupeResult, JobScore
 from jobfinder_core.sample_data import build_sample_jobs, build_sample_profile
+from jobfinder_worker.fetchers import list_connector_metadata
 
 SessionDependency = Annotated[Session, Depends(get_session)]
 WEB_DIR = Path(__file__).resolve().parents[2] / "apps" / "web"
@@ -161,6 +166,22 @@ def create_app() -> FastAPI:
             "deduplicated_job_count": len(dedupe.unique_postings),
             "top_job_score": score,
         }
+
+    @app.get("/api/v1/sources", response_model=list[SourceRead])
+    async def list_sources_endpoint() -> list[SourceRead]:
+        return [
+            SourceRead(
+                source_name=metadata.source_name,
+                connector_kind=metadata.connector_kind,
+                live=metadata.live,
+                rate_limit_per_minute=metadata.rate_limit_per_minute,
+                robots_policy=metadata.robots_policy,
+                terms_policy=metadata.terms_policy,
+                status=metadata.status,
+                description=metadata.description,
+            )
+            for metadata in list_connector_metadata()
+        ]
 
     @app.post("/api/v1/jobs/score", response_model=JobScore)
     async def score_job_endpoint(request: ScoreJobRequest) -> JobScore:
@@ -467,6 +488,33 @@ def create_app() -> FastAPI:
         results = list_search_run_results(session, run_id)
         return [SearchRunResultRead.model_validate(result) for result in results]
 
+    @app.get("/api/v1/search-runs/{run_id}/status", response_model=SearchRunStatusRead)
+    async def get_search_run_status_endpoint(
+        run_id: str,
+        session: SessionDependency,
+    ) -> SearchRunStatusRead:
+        run = get_search_run(session, run_id)
+        if run is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Search run not found.",
+            )
+        latest_event = get_latest_search_run_event(session, run_id)
+        return SearchRunStatusRead(
+            id=run.id,
+            status=run.status,
+            completed_at=run.completed_at,
+            error_message=run.error_message,
+            summary_json=run.summary_json,
+            sources=run.sources,
+            result_count=len(run.results),
+            latest_event=(
+                SearchRunEventRead.model_validate(latest_event)
+                if latest_event is not None
+                else None
+            ),
+        )
+
     @app.get("/api/v1/jobs", response_model=list[SearchRunResultRead])
     async def list_jobs_endpoint(
         session: SessionDependency,
@@ -610,7 +658,7 @@ def create_app() -> FastAPI:
                 detail="Search run not found.",
             )
 
-        if run.status not in {"pending", "failed"}:
+        if run.status not in {"pending", "failed", "cancelled"}:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail=f"Search run {run_id} is not executable from status '{run.status}'.",
@@ -628,13 +676,7 @@ def create_app() -> FastAPI:
                     detail=detail,
                 ) from exc
         else:
-            append_search_run_event(
-                session,
-                run,
-                event_type="queued",
-                message="Search run execution queued for a background worker.",
-            )
-            session.commit()
+            mark_search_run_queued(session, run)
             background_tasks.add_task(run_search_run, run_id)
 
         executed = get_search_run(session, run_id)
@@ -644,6 +686,24 @@ def create_app() -> FastAPI:
                 detail="Search run not found.",
             )
         return SearchRunRead.model_validate(executed)
+
+    @app.post("/api/v1/search-runs/{run_id}/cancel", response_model=SearchRunRead)
+    async def cancel_search_run_endpoint(
+        run_id: str,
+        session: SessionDependency,
+    ) -> SearchRunRead:
+        run = get_search_run(session, run_id)
+        if run is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Search run not found.",
+            )
+        if run.status not in {"pending", "queued", "running", "failed"}:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Search run {run_id} cannot be cancelled from status '{run.status}'.",
+            )
+        return SearchRunRead.model_validate(mark_search_run_cancelled(session, run))
 
     @app.get("/api/v1/companies/{company_id}", response_model=CompanyDetailRead)
     async def get_company_endpoint(
@@ -712,6 +772,26 @@ def create_app() -> FastAPI:
             session,
             result,
             review_status="saved",
+            review_note=payload.note,
+        )
+        return SearchRunResultRead.model_validate(updated)
+
+    @app.patch("/api/v1/results/{result_id}/review", response_model=SearchRunResultRead)
+    async def update_result_review_endpoint(
+        result_id: str,
+        payload: ReviewDecisionUpdate,
+        session: SessionDependency,
+    ) -> SearchRunResultRead:
+        result = get_search_run_result(session, result_id)
+        if result is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Search run result not found.",
+            )
+        updated = set_search_run_result_review_status(
+            session,
+            result,
+            review_status=payload.review_status,
             review_note=payload.note,
         )
         return SearchRunResultRead.model_validate(updated)

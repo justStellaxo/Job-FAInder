@@ -16,6 +16,21 @@ Returns:
 
 Returns a deterministic sample payload built from fixture jobs and the sample profile.
 
+### `GET /api/v1/sources`
+
+Returns configured source connector metadata.
+
+Fields:
+
+- `source_name`
+- `connector_kind`
+- `live`
+- `rate_limit_per_minute`
+- `robots_policy`
+- `terms_policy`
+- `status`
+- `description`
+
 ## Scoring Utilities
 
 ### `POST /api/v1/jobs/score`
@@ -196,10 +211,26 @@ diagnostics that need the request to block until the worker finishes.
 
 Current behavior:
 
-- only executable from `pending` or `failed`
+- executable from `pending`, `failed`, or `cancelled`
 - returns `409` for invalid run state
 - default mode records a `queued` event and schedules worker execution after the response
 - `sync=true` persists events, results, summaries, and status changes before returning
+
+### `POST /api/v1/search-runs/{run_id}/cancel`
+
+Cancels a run in `pending`, `queued`, `running`, or `failed` status.
+
+### `GET /api/v1/search-runs/{run_id}/status`
+
+Returns compact polling state:
+
+- `status`
+- `completed_at`
+- `error_message`
+- `summary_json`
+- `sources`
+- `result_count`
+- `latest_event`
 
 ### `GET /api/v1/search-runs/{run_id}/results`
 

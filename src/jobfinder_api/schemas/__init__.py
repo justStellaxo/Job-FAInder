@@ -16,7 +16,9 @@ from jobfinder_api.schemas.search_runs import (
     SearchRunRead,
     SearchRunResultRead,
     SearchRunSourceRead,
+    SearchRunStatusRead,
 )
+from jobfinder_api.schemas.sources import SourceRead
 
 __all__ = [
     "CompanyDetailRead",
@@ -31,5 +33,7 @@ __all__ = [
     "SearchRunRead",
     "SearchRunResultRead",
     "SearchRunSourceRead",
+    "SearchRunStatusRead",
+    "SourceRead",
     "WebEvidenceRead",
 ]

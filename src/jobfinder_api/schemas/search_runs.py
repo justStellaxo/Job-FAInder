@@ -104,3 +104,14 @@ class SearchRunRead(BaseModel):
     error_message: str | None
     summary_json: dict[str, Any] | None
     sources: list[SearchRunSourceRead]
+
+
+class SearchRunStatusRead(BaseModel):
+    id: str
+    status: SearchRunStatus
+    completed_at: datetime | None
+    error_message: str | None
+    summary_json: dict[str, Any] | None
+    sources: list[SearchRunSourceRead]
+    result_count: int
+    latest_event: SearchRunEventRead | None = None

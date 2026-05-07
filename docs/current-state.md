@@ -11,7 +11,8 @@ This document describes the repository as it exists now. It is intentionally nar
 - `POST /api/v1/jobs/score`
 - `POST /api/v1/jobs/dedupe`
 - search profile CRUD
-- search run create, list, detail, execute, results, and events
+- source metadata listing
+- search run create, list, detail, execute, cancel, status, results, and events
 - job listing and job detail for persisted `search_run_results`
 - company detail and relationship endpoints
 - TXT, Markdown, DOCX, and text-based PDF resume storage, idempotent parsing, optional Ollama resume fact extraction, profile linkage, and active-resume selection
@@ -71,6 +72,9 @@ The worker can:
 
 `POST /api/v1/search-runs/{id}/execute` now queues execution by default and keeps
 `?sync=true` as a blocking test/local diagnostic path.
+`GET /api/v1/search-runs/{id}/status` supports frontend polling.
+`POST /api/v1/search-runs/{id}/cancel` records cancellation for pending, queued,
+running, or failed runs.
 
 ### Frontend
 

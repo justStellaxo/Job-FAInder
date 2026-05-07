@@ -110,7 +110,11 @@ def upgrade() -> None:
         ),
     )
     op.create_index("ix_web_evidence_company_id", "web_evidence", ["company_id"])
-    op.create_index("ix_web_evidence_search_run_result_id", "web_evidence", ["search_run_result_id"])
+    op.create_index(
+        "ix_web_evidence_search_run_result_id",
+        "web_evidence",
+        ["search_run_result_id"],
+    )
 
 
 def downgrade() -> None:

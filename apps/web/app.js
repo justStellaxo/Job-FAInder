@@ -2,11 +2,13 @@ const state = {
   profiles: [],
   resumes: [],
   runs: [],
+  sources: [],
   activeRunId: null,
   activeResultId: null,
   results: [],
   activeEnhancementRun: null,
   detailActionError: "",
+  runPollTimer: null,
 };
 
 const elements = {
@@ -31,9 +33,10 @@ const elements = {
   detailContent: document.getElementById("detail-content"),
   fitFilter: document.getElementById("fit-filter"),
   reviewFilter: document.getElementById("review-filter"),
+  sourceGrid: document.getElementById("source-grid"),
 };
 
-const sourceCheckboxes = Array.from(document.querySelectorAll(".source-grid input[type='checkbox']"));
+let sourceCheckboxes = Array.from(document.querySelectorAll(".source-grid input[type='checkbox']"));
 
 async function fetchJson(url, options = {}) {
   const response = await fetch(url, {
@@ -103,6 +106,10 @@ function parseList(value) {
 
 function selectedSources() {
   return sourceCheckboxes.filter((checkbox) => checkbox.checked).map((checkbox) => checkbox.value);
+}
+
+function terminalRunStatus(status) {
+  return ["completed", "partial", "failed", "cancelled"].includes(status);
 }
 
 function selectedProfile() {
@@ -312,6 +319,25 @@ function renderRuns() {
   }
 }
 
+function renderSources() {
+  if (!state.sources.length) return;
+  const selected = new Set(selectedSources());
+  elements.sourceGrid.innerHTML = state.sources
+    .map((source) => {
+      const checked = selected.has(source.source_name) || (!selected.size && source.status === "available");
+      const status = source.live ? "live" : source.connector_kind;
+      return `
+        <label title="${escapeHtml(source.description)}">
+          <input type="checkbox" value="${escapeHtml(source.source_name)}" ${checked ? "checked" : ""} />
+          ${escapeHtml(source.source_name)}
+          <small>${escapeHtml(status)}</small>
+        </label>
+      `;
+    })
+    .join("");
+  sourceCheckboxes = Array.from(elements.sourceGrid.querySelectorAll("input[type='checkbox']"));
+}
+
 function filteredResults() {
   return state.results.filter((result) => {
     if (elements.fitFilter.value && result.fit_band !== elements.fitFilter.value) return false;
@@ -381,6 +407,15 @@ async function loadRuns() {
   renderRuns();
 }
 
+async function loadSources() {
+  try {
+    state.sources = await fetchJson("/api/v1/sources");
+    renderSources();
+  } catch (error) {
+    updateStatus(`Source metadata failed to load: ${error.message}`);
+  }
+}
+
 async function loadResults(runId) {
   state.activeRunId = runId;
   state.results = await fetchJson(`/api/v1/search-runs/${runId}/results`);
@@ -395,6 +430,33 @@ async function loadResults(runId) {
     elements.detailScore.className = "score-chip muted";
     elements.detailContent.className = "detail-content empty-state";
     elements.detailContent.textContent = "This run has no persisted results.";
+  }
+}
+
+function stopRunPolling() {
+  if (state.runPollTimer) {
+    clearTimeout(state.runPollTimer);
+    state.runPollTimer = null;
+  }
+}
+
+async function pollRun(runId) {
+  stopRunPolling();
+  try {
+    const status = await fetchJson(`/api/v1/search-runs/${runId}/status`);
+    const persisted = status.summary_json?.persisted_results ?? status.result_count ?? 0;
+    updateStatus(`Run ${status.status}. Persisted ${persisted} jobs.`);
+    await loadRuns();
+    if (persisted > 0 || terminalRunStatus(status.status)) {
+      await loadResults(runId);
+    }
+    if (!terminalRunStatus(status.status)) {
+      state.runPollTimer = setTimeout(() => {
+        pollRun(runId);
+      }, 1500);
+    }
+  } catch (error) {
+    updateStatus(`Run status refresh failed: ${error.message}`);
   }
 }
 
@@ -563,9 +625,9 @@ async function runSearch() {
       }),
     });
     const executed = await fetchJson(`/api/v1/search-runs/${run.id}/execute`, { method: "POST" });
-    updateStatus(`Run ${executed.status}. Persisted ${executed.summary_json?.persisted_results ?? 0} jobs.`);
+    updateStatus(`Run ${executed.status}. Waiting for results...`);
     await loadRuns();
-    await loadResults(run.id);
+    await pollRun(run.id);
   } catch (error) {
     updateStatus(`Search failed: ${error.message}`);
   } finally {
@@ -863,6 +925,7 @@ async function loadResultDetail(resultId, existingRun = null) {
 
 async function bootstrap() {
   try {
+    await loadSources();
     await loadResumes();
     await loadProfiles();
     await loadRuns();

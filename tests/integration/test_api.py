@@ -42,3 +42,18 @@ async def test_demo_plan_endpoint(client) -> None:
     payload = response.json()
     assert payload["sample_job_count"] == 2
     assert payload["deduplicated_job_count"] == 1
+
+
+async def test_sources_endpoint_lists_configured_connectors(client) -> None:
+    response = await client.get("/api/v1/sources")
+
+    assert response.status_code == 200
+    sources = response.json()
+    assert {source["source_name"] for source in sources} >= {
+        "greenhouse",
+        "lever",
+        "modern-platform",
+        "company-careers",
+    }
+    assert all(source["connector_kind"] == "fixture" for source in sources)
+    assert all(source["live"] is False for source in sources)

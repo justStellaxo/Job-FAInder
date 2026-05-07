@@ -59,7 +59,7 @@ def run_next_pending_search_run(
     def _run(managed_session: Session) -> dict[str, object] | None:
         statement = (
             select(SearchRunORM)
-            .where(SearchRunORM.status == "pending")
+            .where(SearchRunORM.status.in_(("pending", "queued")))
             .order_by(SearchRunORM.started_at.asc(), SearchRunORM.id.asc())
             .limit(1)
         )
