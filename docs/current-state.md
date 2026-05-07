@@ -111,7 +111,8 @@ The configured source names are:
 
 These are backed by local fixtures by default. When
 `JOBFINDER_LIVE_CONNECTORS_ENABLED=true`, `greenhouse`, `lever`, and
-`company-careers` can fetch configured live company boards/sites.
+  `company-careers` can fetch configured live company boards/sites.
+- `web-search` can fetch broader URL/snippet leads through configured Search APIs.
 
 ### Planning Docs vs Reality
 

@@ -71,6 +71,17 @@ JOBFINDER_COMPANY_CAREERS_URLS=https://example.com/careers,https://example.org/j
 Greenhouse uses the public board API, Lever uses the public postings API, and company-careers
 only fetches pages explicitly configured through `JOBFINDER_COMPANY_CAREERS_URLS`.
 
+`web-search` can be enabled as a broader lead source:
+
+```bash
+JOBFINDER_WEB_SEARCH_ENABLED=true
+JOBFINDER_WEB_SEARCH_PROVIDER=brave
+JOBFINDER_BRAVE_SEARCH_API_KEY=<key>
+```
+
+It stores search result URLs and snippets as leads. Full posting ingestion still depends on
+official APIs, configured career pages, or manual review.
+
 ## Ollama
 
 Docker worker startup enables Ollama runtime bootstrap. Local non-Docker runs need:

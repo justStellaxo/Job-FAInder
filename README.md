@@ -83,6 +83,7 @@ See:
 | Scoring and deduplication core logic | Done |
 | Fixture-backed worker execution (greenhouse, lever, modern-platform, company-careers) | Done |
 | Configurable live Greenhouse, Lever, and company-careers connectors | Done |
+| Configurable web-search lead connector via Search APIs | Done |
 | Ollama dual-model gateway for evaluation | Done |
 | Ollama model bootstrap and pull on worker startup | Done |
 | Docker Compose stack (api, worker, postgres, redis, n8n, ollama) | Done |

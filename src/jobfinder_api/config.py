@@ -24,6 +24,13 @@ class Settings(BaseSettings):
     company_careers_urls: str = ""
     connector_http_timeout_seconds: float = 20.0
     connector_user_agent: str = "JobFINDER local research bot"
+    web_search_enabled: bool = False
+    web_search_provider: str = "brave"
+    brave_search_api_key: str = ""
+    google_custom_search_api_key: str = ""
+    google_custom_search_engine_id: str = ""
+    serpapi_api_key: str = ""
+    web_search_max_results: int = 10
 
     model_config = SettingsConfigDict(env_prefix="JOBFINDER_", extra="ignore")
 

@@ -358,7 +358,10 @@ The worker currently accepts these source names:
 - `lever`
 - `modern-platform`
 - `company-careers`
+- `web-search`
 
 These are fixture-backed by default. When live connectors are enabled and configured,
 `greenhouse`, `lever`, and `company-careers` fetch real postings from configured
 company boards/sites.
+When web search is enabled and configured, `web-search` imports Search API result URLs
+and snippets as job leads.

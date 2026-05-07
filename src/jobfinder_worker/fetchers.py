@@ -7,7 +7,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from html import unescape
 from typing import Protocol
-from urllib.parse import urljoin, urlparse
+from urllib.parse import urlencode, urljoin, urlparse
 from urllib.request import Request, urlopen
 
 from jobfinder_api.config import settings
@@ -224,6 +224,54 @@ class CompanyCareersLiveConnector:
         return FetchResult(metadata=self.metadata, postings=postings, snapshots=snapshots)
 
 
+class WebSearchConnector:
+    def __init__(
+        self,
+        provider: str,
+        *,
+        http_get: HttpGet | None = None,
+        max_results: int = 10,
+    ) -> None:
+        self.provider = provider
+        self._http_get = http_get or _http_get
+        self._uses_custom_http = http_get is not None
+        self.max_results = max(1, min(max_results, 20))
+        self.metadata = ConnectorMetadata(
+            source_name="web-search",
+            connector_kind=f"search_api:{provider}",
+            rate_limit_per_minute=30,
+            robots_policy="search_api_result_metadata_only",
+            terms_policy="configured_search_api_only",
+            live=True,
+            status="available" if _web_search_configured(provider) else "unconfigured",
+            description=(
+                "Web search API connector that imports result URLs and snippets as leads."
+            ),
+        )
+
+    def fetch(self, request: FetchRequest | None = None) -> FetchResult:
+        query = _build_web_search_query(request)
+        raw = self._http_get(
+            _web_search_url(
+                self.provider,
+                query,
+                self.max_results,
+                require_config=not self._uses_custom_http,
+            )
+        )
+        snapshots = [_snapshot("web-search", f"search:{self.provider}:{query}", raw)]
+        postings = [
+            posting
+            for posting in _web_search_postings(self.provider, raw)
+            if posting is not None
+        ]
+        return FetchResult(
+            metadata=self.metadata,
+            postings=postings[: self.max_results],
+            snapshots=snapshots,
+        )
+
+
 def fetch_greenhouse_jobs() -> list[JobPosting]:
     return load_greenhouse_jobs()
 
@@ -258,6 +306,20 @@ def _http_get(url: str) -> str:
         headers={
             "Accept": "application/json,text/html;q=0.9,*/*;q=0.8",
             "User-Agent": settings.connector_user_agent,
+        },
+    )
+    with urlopen(request, timeout=settings.connector_http_timeout_seconds) as response:
+        content_type = response.headers.get_content_charset() or "utf-8"
+        return response.read().decode(content_type, errors="replace")
+
+
+def _http_get_json_api(url: str, headers: dict[str, str] | None = None) -> str:
+    request = Request(
+        url,
+        headers={
+            "Accept": "application/json",
+            "User-Agent": settings.connector_user_agent,
+            **(headers or {}),
         },
     )
     with urlopen(request, timeout=settings.connector_http_timeout_seconds) as response:
@@ -300,6 +362,184 @@ def _extract_skills(text: str) -> list[str]:
 
 def _normalize_location(value: object) -> str:
     return " ".join(str(value or "").lower().split())
+
+
+def _build_web_search_query(request: FetchRequest | None) -> str:
+    title = " ".join(request.target_titles if request else ()).strip() or "software engineer"
+    location = " ".join(request.locations if request else ()).strip()
+    remote_preferences = {item.lower() for item in request.remote_preferences} if request else set()
+    remote = "remote" if "remote" in remote_preferences else ""
+    platform_sites = (
+        "site:linkedin.com/jobs OR site:xing.com/jobs OR site:stepstone.de/jobs "
+        "OR site:indeed.com/jobs"
+    )
+    parts = [title, location, remote, platform_sites]
+    return " ".join(part for part in parts if part)
+
+
+def _web_search_configured(provider: str) -> bool:
+    if provider == "brave":
+        return bool(settings.brave_search_api_key)
+    if provider == "google_custom_search":
+        return bool(
+            settings.google_custom_search_api_key
+            and settings.google_custom_search_engine_id
+        )
+    if provider == "serpapi_google_jobs":
+        return bool(settings.serpapi_api_key)
+    return False
+
+
+def _web_search_url(
+    provider: str,
+    query: str,
+    max_results: int,
+    *,
+    require_config: bool = True,
+) -> str:
+    if provider == "brave":
+        if require_config and not settings.brave_search_api_key:
+            msg = "Brave Search API key is not configured."
+            raise ValueError(msg)
+        params = urlencode({"q": query, "count": max_results})
+        return f"brave://search?{params}"
+    if provider == "google_custom_search":
+        if require_config and (
+            not settings.google_custom_search_api_key
+            or not settings.google_custom_search_engine_id
+        ):
+            msg = "Google Custom Search API key and engine id are not configured."
+            raise ValueError(msg)
+        params = urlencode(
+            {
+                "key": settings.google_custom_search_api_key,
+                "cx": settings.google_custom_search_engine_id,
+                "q": query,
+                "num": min(max_results, 10),
+            }
+        )
+        return f"https://www.googleapis.com/customsearch/v1?{params}"
+    if provider == "serpapi_google_jobs":
+        if require_config and not settings.serpapi_api_key:
+            msg = "SerpApi API key is not configured."
+            raise ValueError(msg)
+        params = urlencode(
+            {
+                "engine": "google_jobs",
+                "api_key": settings.serpapi_api_key,
+                "q": query,
+            }
+        )
+        return f"https://serpapi.com/search.json?{params}"
+    msg = f"Unsupported web search provider '{provider}'."
+    raise ValueError(msg)
+
+
+def _web_search_http_get(provider: str) -> HttpGet:
+    if provider != "brave":
+        return _http_get
+
+    def _get(url: str) -> str:
+        parsed = urlparse(url)
+        if parsed.scheme != "brave":
+            return _http_get(url)
+        api_url = f"https://api.search.brave.com/res/v1/web/search?{parsed.query}"
+        return _http_get_json_api(
+            api_url,
+            headers={"X-Subscription-Token": settings.brave_search_api_key},
+        )
+
+    return _get
+
+
+def _web_search_postings(provider: str, raw: str) -> list[JobPosting | None]:
+    payload = json.loads(raw)
+    if provider == "brave":
+        results = payload.get("web", {}).get("results", [])
+        return [
+            _web_result_posting(
+                provider,
+                title=item.get("title"),
+                url=item.get("url"),
+                snippet=item.get("description"),
+            )
+            for item in results
+            if isinstance(item, dict)
+        ]
+    if provider == "google_custom_search":
+        return [
+            _web_result_posting(
+                provider,
+                title=item.get("title"),
+                url=item.get("link"),
+                snippet=item.get("snippet"),
+            )
+            for item in payload.get("items", [])
+            if isinstance(item, dict)
+        ]
+    if provider == "serpapi_google_jobs":
+        return [
+            _web_result_posting(
+                provider,
+                title=item.get("title"),
+                url=item.get("related_links", [{}])[0].get("link")
+                if isinstance(item.get("related_links"), list)
+                else item.get("share_link"),
+                snippet=item.get("description"),
+                company=item.get("company_name"),
+                location=item.get("location"),
+            )
+            for item in payload.get("jobs_results", [])
+            if isinstance(item, dict)
+        ]
+    return []
+
+
+def _web_result_posting(
+    provider: str,
+    *,
+    title: object,
+    url: object,
+    snippet: object,
+    company: object | None = None,
+    location: object | None = None,
+) -> JobPosting | None:
+    title_text = _strip_html(title)
+    canonical_url = str(url or "").strip()
+    if not title_text or not canonical_url:
+        return None
+    snippet_text = _strip_html(snippet) or title_text
+    host = urlparse(canonical_url).netloc.replace("www.", "")
+    company_name = _strip_html(company) or _company_from_host(host)
+    location_raw = _strip_html(location) or "Unknown"
+    external_id = hashlib.sha1(canonical_url.encode("utf-8")).hexdigest()[:16]
+    location_normalized = (
+        _normalize_location(location_raw) if location_raw != "Unknown" else None
+    )
+    return JobPosting(
+        source_name="web-search",
+        external_job_id=f"{provider}-{external_id}",
+        canonical_url=canonical_url,
+        company_name=company_name,
+        title=title_text,
+        location_raw=location_raw,
+        location_normalized=location_normalized,
+        remote_type=_infer_remote_type(title_text, snippet_text, location_raw),
+        description_text=snippet_text,
+        required_skills=_extract_skills(f"{title_text} {snippet_text}"),
+    )
+
+
+def _company_from_host(host: str) -> str:
+    if "linkedin." in host:
+        return "LinkedIn result"
+    if "xing." in host:
+        return "XING result"
+    if "stepstone." in host:
+        return "StepStone result"
+    if "indeed." in host:
+        return "Indeed result"
+    return host or "Web search result"
 
 
 def _greenhouse_posting(board_token: str, job: object) -> JobPosting | None:
@@ -424,6 +664,14 @@ def build_connectors() -> dict[str, JobConnector]:
         source_name: _fixture_connector(source_name, fetcher)
         for source_name, fetcher in FETCHERS.items()
     }
+    if settings.web_search_enabled:
+        provider = settings.web_search_provider
+        connectors["web-search"] = WebSearchConnector(
+            provider,
+            http_get=_web_search_http_get(provider),
+            max_results=settings.web_search_max_results,
+        )
+
     if not settings.live_connectors_enabled:
         return connectors
 

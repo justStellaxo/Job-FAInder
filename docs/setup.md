@@ -114,6 +114,13 @@ Current settings read by the app:
 - `JOBFINDER_COMPANY_CAREERS_URLS`
 - `JOBFINDER_CONNECTOR_HTTP_TIMEOUT_SECONDS`
 - `JOBFINDER_CONNECTOR_USER_AGENT`
+- `JOBFINDER_WEB_SEARCH_ENABLED`
+- `JOBFINDER_WEB_SEARCH_PROVIDER`
+- `JOBFINDER_BRAVE_SEARCH_API_KEY`
+- `JOBFINDER_GOOGLE_CUSTOM_SEARCH_API_KEY`
+- `JOBFINDER_GOOGLE_CUSTOM_SEARCH_ENGINE_ID`
+- `JOBFINDER_SERPAPI_API_KEY`
+- `JOBFINDER_WEB_SEARCH_MAX_RESULTS`
 
 ## Live Job Sources
 
@@ -133,6 +140,25 @@ into the same search-run, scoring, resume-match, and review workflow.
 LinkedIn, Indeed, StepStone, and XING are available as external platform linkouts from a
 selected search profile. They open the provider's own search UI with the profile's query and
 location. They are not scraped into local results.
+
+## Web Search Leads
+
+Enable `web-search` to import search-result URLs and snippets as JobFINDER leads:
+
+```bash
+export JOBFINDER_WEB_SEARCH_ENABLED=true
+export JOBFINDER_WEB_SEARCH_PROVIDER=brave
+export JOBFINDER_BRAVE_SEARCH_API_KEY=<key>
+```
+
+Supported providers:
+
+- `brave`
+- `google_custom_search`
+- `serpapi_google_jobs`
+
+This uses official Search APIs. It does not scrape Google, LinkedIn, Indeed, StepStone, or XING.
+Search results usually provide URL, title, and snippet rather than the full posting body.
 
 ## What Setup Still Lacks
 
