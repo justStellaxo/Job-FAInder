@@ -9,11 +9,11 @@ the Ollama API.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 from jobfinder_api.config import settings
-from jobfinder_worker.ollama_runtime import OllamaRuntimeHttpClient, OllamaRuntimeError
+from jobfinder_worker.ollama_runtime import OllamaRuntimeError, OllamaRuntimeHttpClient
 
 
 @dataclass(frozen=True)
@@ -254,7 +254,6 @@ class CookbookManager:
         timeout_s: float | None = None,
     ) -> ModelTestResult:
         import json
-        from urllib import error as urllib_error
         from urllib import request as urllib_request
 
         full_name = self._prefixed_name(name)

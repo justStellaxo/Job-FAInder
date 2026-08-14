@@ -107,7 +107,9 @@ class OllamaRuntimeHttpClient:
             timeout_s=timeout_s,
         )
 
-    def show_model(self, model_name: str, *, timeout_s: float | None = None) -> Mapping[str, object]:
+    def show_model(
+        self, model_name: str, *, timeout_s: float | None = None
+    ) -> Mapping[str, object]:
         """Get model details via POST /api/show."""
         payload = self._request_json(
             "/api/show",

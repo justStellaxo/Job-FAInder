@@ -13,7 +13,10 @@ from pathlib import Path
 
 # Set desktop mode defaults before importing app modules
 os.environ.setdefault("JOBFINDER_DESKTOP_MODE", "true")
-os.environ.setdefault("JOBFINDER_DATABASE_URL", f"sqlite:///{Path.home() / '.jobfinder' / 'jobfinder.db'}")
+os.environ.setdefault(
+    "JOBFINDER_DATABASE_URL",
+    f"sqlite:///{Path.home() / '.jobfinder' / 'jobfinder.db'}",
+)
 os.environ.setdefault("JOBFINDER_OLLAMA_RUNTIME_ENABLED", "true")
 
 
@@ -24,8 +27,9 @@ def _ensure_data_dir() -> None:
 
 def _run_migrations() -> None:
     """Apply Alembic migrations to the local SQLite database."""
-    from alembic import command
     from alembic.config import Config
+
+    from alembic import command
 
     config = Config("alembic.ini")
     config.set_main_option("sqlalchemy.url", os.environ["JOBFINDER_DATABASE_URL"])
@@ -59,7 +63,6 @@ def main() -> None:
     _start_api_server(port=api_port)
 
     # Import PySide6 after server is starting
-    from PySide6.QtCore import Qt
     from PySide6.QtGui import QAction, QKeySequence
     from PySide6.QtWidgets import (
         QApplication,
@@ -71,6 +74,23 @@ def main() -> None:
     from jobfinder_desktop.api_client import ApiClient
     from jobfinder_desktop.settings_dialog import SettingsDialog
     from jobfinder_desktop.workspace import WorkspaceWidget
+
+    def _open_settings(parent, api_client) -> None:
+        dialog = SettingsDialog(parent=parent, api_client=api_client)
+        dialog.exec()
+
+    def _show_about(parent) -> None:
+        QMessageBox.about(
+            parent,
+            "About JobFINDER",
+            (
+                "<h3>JobFINDER</h3>"
+                "<p>Local-first, AI-assisted job search operations platform.</p>"
+                "<p>Powered by Ollama + FastAPI + PySide6.</p>"
+                "<p>Not an auto-apply system. Resume-aware job research "
+                "workstation.</p>"
+            ),
+        )
 
     app = QApplication(sys.argv)
     app.setApplicationName("JobFINDER")
@@ -136,24 +156,6 @@ def main() -> None:
     window.show()
 
     sys.exit(app.exec())
-
-
-def _open_settings(parent: QMainWindow, api_client) -> None:
-    dialog = SettingsDialog(parent=parent, api_client=api_client)
-    dialog.exec()
-
-
-def _show_about(parent: QMainWindow) -> None:
-    QMessageBox.about(
-        parent,
-        "About JobFINDER",
-        (
-            "<h3>JobFINDER</h3>"
-            "<p>Local-first, AI-assisted job search operations platform.</p>"
-            "<p>Powered by Ollama + FastAPI + PySide6.</p>"
-            "<p>Not an auto-apply system. Resume-aware job research workstation.</p>"
-        ),
-    )
 
 
 if __name__ == "__main__":

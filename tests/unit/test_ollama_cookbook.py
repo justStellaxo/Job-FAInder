@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -12,12 +10,10 @@ from jobfinder_worker.ollama_cookbook import (
     RECIPES,
     CookbookError,
     CookbookManager,
-    CustomModelInfo,
     ModelRecipe,
     ModelTestResult,
 )
-from jobfinder_worker.ollama_runtime import OllamaRuntimeHttpClient, OllamaRuntimeError
-
+from jobfinder_worker.ollama_runtime import OllamaRuntimeError, OllamaRuntimeHttpClient
 
 # ---------------------------------------------------------------------------
 # Recipe tests

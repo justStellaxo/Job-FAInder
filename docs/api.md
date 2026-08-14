@@ -375,3 +375,99 @@ These are fixture-backed by default. When live connectors are enabled and config
 company boards/sites.
 When web search is enabled and configured, `web-search` imports Search API result URLs
 and snippets as job leads.
+
+## Ollama Model Cookbook
+
+### `GET /api/v1/ollama/recipes`
+
+Returns all predefined model recipes.
+
+Fields:
+
+- `recipe_id`
+- `name`
+- `description`
+- `base_model`
+- `temperature`
+- `num_ctx`
+- `system_prompt`
+- `default_model_name`
+
+### `GET /api/v1/ollama/recipes/{recipe_id}`
+
+Returns one recipe with the full Modelfile content.
+
+Additional fields:
+
+- `modelfile`
+
+### `GET /api/v1/ollama/models`
+
+Returns all available Ollama models and filters custom (JobFINDER-created) models.
+
+Fields:
+
+- `available_models` — all models known to Ollama
+- `custom_models` — models matching the `jf-` prefix
+- `custom_model_prefix`
+
+### `POST /api/v1/ollama/models/from-recipe/{recipe_id}`
+
+Creates a custom Ollama model from a predefined recipe.
+
+Returns:
+
+- `name`
+- `recipe_id`
+- `base_model`
+- `system_prompt`
+- `modelfile`
+
+### `POST /api/v1/ollama/models/custom`
+
+Creates a custom Ollama model from user-provided parameters.
+
+Request body:
+
+- `name` — model name (the `jf-` prefix is added automatically)
+- `base_model` — base Ollama model to build from
+- `system_prompt` — system prompt for the model
+- `temperature` (optional, default 0.2)
+- `num_ctx` (optional, default 8192)
+- `top_p` (optional, default 0.9)
+
+### `DELETE /api/v1/ollama/models/{model_name}`
+
+Deletes a custom model from the Ollama runtime.
+
+### `POST /api/v1/ollama/models/{model_name}/test`
+
+Sends a test prompt to a model and returns the response.
+
+Request body:
+
+- `prompt`
+
+Returns:
+
+- `model_name`
+- `prompt`
+- `response`
+- `success`
+- `error` (null on success)
+
+### `GET /api/v1/ollama/status`
+
+Returns the current Ollama runtime status.
+
+Fields:
+
+- `online`
+- `host`
+- `available_models`
+- `running_models`
+- `structured_model`
+- `reasoning_model`
+- `custom_model_prefix`
+- `custom_models`
+- `error` (present when offline)

@@ -12,8 +12,8 @@ from typing import Any
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QComboBox,
     QDialog,
+    QDoubleSpinBox,
     QFormLayout,
     QGroupBox,
     QHBoxLayout,
@@ -25,7 +25,6 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QSpinBox,
-    QDoubleSpinBox,
     QTabWidget,
     QTextEdit,
     QVBoxLayout,
@@ -279,7 +278,10 @@ class SettingsDialog(QDialog):
         base = base_input.text().strip()
         system = system_input.toPlainText().strip()
         if not name or not base or not system:
-            QMessageBox.warning(self, "Missing Fields", "Name, base model, and system prompt are required.")
+            QMessageBox.warning(
+                self, "Missing Fields",
+                "Name, base model, and system prompt are required.",
+            )
             return
 
         try:

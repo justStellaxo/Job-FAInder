@@ -13,7 +13,8 @@ Usage:
     python -m jobfinder_desktop.main
 
 Or with environment override:
-    JOBFINDER_DESKTOP_MODE=true JOBFINDER_DATABASE_URL=sqlite:///jobfinder.db python -m jobfinder_desktop.main
+    JOBFINDER_DESKTOP_MODE=true JOBFINDER_DATABASE_URL=sqlite:///jobfinder.db \
+    python -m jobfinder_desktop.main
 """
 
 from __future__ import annotations

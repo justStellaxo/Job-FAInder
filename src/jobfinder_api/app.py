@@ -11,24 +11,6 @@ from sqlalchemy.orm import Session
 
 from jobfinder_api.config import settings
 from jobfinder_api.db import get_session
-
-
-# ---------------------------------------------------------------------------
-# Inline request models (used by cookbook endpoints)
-# ---------------------------------------------------------------------------
-
-
-class CustomModelCreate(BaseModel):
-    name: str
-    base_model: str
-    system_prompt: str
-    temperature: float = 0.2
-    num_ctx: int = 8192
-    top_p: float = 0.9
-
-
-class ModelTestRequest(BaseModel):
-    prompt: str
 from jobfinder_api.schemas.company import (
     CompanyDetailRead,
     CompanyLocationRead,
@@ -118,6 +100,23 @@ from jobfinder_core.external_search import build_external_search_links
 from jobfinder_core.models import DedupeResult, JobScore
 from jobfinder_core.sample_data import build_sample_jobs, build_sample_profile
 from jobfinder_worker.fetchers import list_connector_metadata
+
+# ---------------------------------------------------------------------------
+# Inline request models (used by cookbook endpoints)
+# ---------------------------------------------------------------------------
+
+
+class CustomModelCreate(BaseModel):
+    name: str
+    base_model: str
+    system_prompt: str
+    temperature: float = 0.2
+    num_ctx: int = 8192
+    top_p: float = 0.9
+
+
+class ModelTestRequest(BaseModel):
+    prompt: str
 
 SessionDependency = Annotated[Session, Depends(get_session)]
 WEB_DIR = Path(__file__).resolve().parents[2] / "apps" / "web"

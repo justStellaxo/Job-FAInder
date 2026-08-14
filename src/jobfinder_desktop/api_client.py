@@ -20,13 +20,17 @@ class ApiClient:
     def get(self, path: str, *, timeout: float = 30.0) -> Any:
         return self._request("GET", path, timeout=timeout)
 
-    def post(self, path: str, body: Mapping[str, Any] | None = None, *, timeout: float = 30.0) -> Any:
+    def post(
+        self, path: str, body: Mapping[str, Any] | None = None, *, timeout: float = 30.0
+    ) -> Any:
         return self._request("POST", path, body=body, timeout=timeout)
 
     def delete(self, path: str, *, timeout: float = 30.0) -> Any:
         return self._request("DELETE", path, timeout=timeout)
 
-    def patch(self, path: str, body: Mapping[str, Any] | None = None, *, timeout: float = 30.0) -> Any:
+    def patch(
+        self, path: str, body: Mapping[str, Any] | None = None, *, timeout: float = 30.0
+    ) -> Any:
         return self._request("PATCH", path, body=body, timeout=timeout)
 
     def _request(

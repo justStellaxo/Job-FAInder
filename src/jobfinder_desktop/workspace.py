@@ -14,14 +14,10 @@ from typing import Any
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QComboBox,
-    QFormLayout,
     QHBoxLayout,
     QHeaderView,
     QLabel,
     QLineEdit,
-    QListWidget,
-    QListWidgetItem,
-    QMainWindow,
     QPushButton,
     QSplitter,
     QTableWidget,
@@ -167,9 +163,10 @@ class WorkspaceWidget(QWidget):
             self._runs = []
         if self._runs:
             latest = self._runs[0]
+            results = latest.get("results", [])
+            count = len(results) if isinstance(results, list) else "?"
             self._runs_label.setText(
-                f"Latest run: {latest.get('status', '?')} — "
-                f"{len(latest.get('results', [])) if isinstance(latest.get('results'), list) else '?'} results"
+                f"Latest run: {latest.get('status', '?')} — {count} results"
             )
             self._load_results(latest["id"])
         else:
@@ -208,7 +205,9 @@ class WorkspaceWidget(QWidget):
         result = self._results[row]
         self._detail_title.setText(result.get("title", "Untitled"))
         score = result.get("final_score", 0)
-        self._detail_score.setText(f"Score: {score:.1f} | Company: {result.get('company_name', '?')}")
+        self._detail_score.setText(
+            f"Score: {score:.1f} | Company: {result.get('company_name', '?')}"
+        )
         html = self._build_detail_html(result)
         self._detail_content.setHtml(html)
 
@@ -232,7 +231,9 @@ class WorkspaceWidget(QWidget):
         if not profile_id:
             return
         titles = [t.strip() for t in self._title_input.text().split(",") if t.strip()]
-        locations = [l.strip() for l in self._location_input.text().split(",") if l.strip()]
+        locations = [
+            loc.strip() for loc in self._location_input.text().split(",") if loc.strip()
+        ]
         work_mode = self._work_mode_combo.currentText()
 
         # Update profile
@@ -242,7 +243,10 @@ class WorkspaceWidget(QWidget):
                 {
                     "target_titles": titles,
                     "preferred_locations": locations,
-                    "remote_preferences": [work_mode] if work_mode != "both" else ["remote", "onsite"],
+                    "remote_preferences": (
+                        [work_mode] if work_mode != "both"
+                        else ["remote", "onsite"]
+                    ),
                 },
             )
         except Exception:
