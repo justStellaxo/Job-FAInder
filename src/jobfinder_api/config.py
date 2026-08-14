@@ -4,6 +4,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     app_name: str = "JobFINDER API"
     env: str = "development"
+    desktop_mode: bool = False
     database_url: str = "postgresql+psycopg://jobfinder:jobfinder@localhost:5432/jobfinder"
     redis_url: str = "redis://localhost:6379/0"
     ollama_host: str = "http://localhost:11434"
