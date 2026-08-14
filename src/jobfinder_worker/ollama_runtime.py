@@ -81,6 +81,44 @@ class OllamaRuntimeHttpClient:
             msg = f"Failed to unload Ollama model '{model_name}': {payload['error']}"
             raise OllamaRuntimeError(msg)
 
+    def create_model(
+        self,
+        model_name: str,
+        modelfile: str,
+        *,
+        timeout_s: float | None = None,
+    ) -> Mapping[str, object]:
+        """Create a custom model from a Modelfile via POST /api/create."""
+        payload = self._request_json(
+            "/api/create",
+            payload={"name": model_name, "modelfile": modelfile, "stream": False},
+            timeout_s=timeout_s,
+        )
+        if isinstance(payload.get("error"), str) and payload["error"].strip():
+            msg = f"Failed to create Ollama model '{model_name}': {payload['error']}"
+            raise OllamaRuntimeError(msg)
+        return payload
+
+    def delete_model(self, model_name: str, *, timeout_s: float | None = None) -> None:
+        """Delete a model via DELETE /api/delete."""
+        self._request_json(
+            "/api/delete",
+            payload={"name": model_name},
+            timeout_s=timeout_s,
+        )
+
+    def show_model(self, model_name: str, *, timeout_s: float | None = None) -> Mapping[str, object]:
+        """Get model details via POST /api/show."""
+        payload = self._request_json(
+            "/api/show",
+            payload={"name": model_name},
+            timeout_s=timeout_s,
+        )
+        if isinstance(payload.get("error"), str) and payload["error"].strip():
+            msg = f"Failed to show Ollama model '{model_name}': {payload['error']}"
+            raise OllamaRuntimeError(msg)
+        return payload
+
     def _request_json(
         self,
         path: str,

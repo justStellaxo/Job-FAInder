@@ -35,6 +35,8 @@ class Settings(BaseSettings):
     web_search_max_results: int = 10
     company_research_web_enabled: bool = False
     company_research_web_max_results: int = 5
+    ollama_cookbook_enabled: bool = True
+    ollama_custom_model_prefix: str = "jf-"
 
     model_config = SettingsConfigDict(env_prefix="JOBFINDER_", extra="ignore")
 
