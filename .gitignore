@@ -13,3 +13,4 @@ build/
 htmlcov/
 node_modules/
 *.egg-info/
+jobfinder.db
