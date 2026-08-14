@@ -2,7 +2,7 @@
 
 `JobFINDER` is a local-first, AI-assisted job search operations platform for software and IT roles.
 
-This repository now contains a tested foundation for:
+This repository contains a tested foundation for:
 
 - a FastAPI backend
 - shared domain logic for scoring and deduplication
@@ -37,6 +37,7 @@ Still planned:
 - broader live source coverage beyond configured Greenhouse, Lever, and company career pages
 - first-class raw posting, snapshot, and enrichment tables
 - OCR for scanned/image-only PDF resumes
+- cross-platform native desktop application (PySide6)
 
 ## Product Direction
 
@@ -98,23 +99,91 @@ See:
 |------|--------|
 | Resume matching and enhancement UI | Active |
 | Company/corp overview and location-specific context | Active |
+| Ollama model cookbook API and management | Active |
 
 ### 🔮 Planned
 
 | Area | Priority |
 |------|----------|
+| PySide6 native desktop application (Linux, Windows, macOS) | High |
+| Embedded FastAPI + SQLite local-first runtime for desktop | High |
+| Ollama custom model cookbook (create, edit, test, manage) | High |
 | Broader live connector coverage beyond configured ATS/company pages | High |
-| OCR for scanned/image PDF resumes | Medium |
 | First-class `job_source`, `job_posting`, `job_snapshot`, `job_enrichment` tables | Medium |
-| CI/CD pipeline (GitHub Actions) | Done |
+| OCR for scanned/image PDF resumes | Medium |
+| CI/CD pipeline (GitHub Actions) | Medium |
+| Dedicated `saved_job`, `shortlist_entry`, `workflow_run`, `model_run` tables | Medium |
+| Redis-backed job queue (replace DB polling) | Low |
 | Exported n8n workflows | Low |
 | Pre-commit hooks | Low |
 
 ### 📋 Known Gaps
 
-- Live connectors require configured company boards/sites; no global job-board search yet
-- No OCR for image-based PDFs
-- No exported n8n workflows (only `infra/n8n/README.md` documentation)
+The following gaps have been identified through honest analysis of the current codebase:
+
+**Infrastructure and DevOps:**
+
+- No CI/CD pipeline — no automated test or lint gates on push or PR
+- No structured logging — `bootstrap_ollama.py` uses `print()` instead of the `logging` module
+- No rate limiting or auth on the API — single-user only, no multi-tenant support
+- Redis is configured but unused for caching or job queuing — the worker polls the database every 2 seconds instead of consuming a Redis queue
+- No dead-letter queue for permanently failed search runs
+- No retry mechanism for failed source fetches (only Ollama requests have retries)
+
+**Data Model:**
+
+- Review state (`saved`, `shortlisted`, `ignored`) is stored as columns on `search_run_results` rather than as first-class tables — this prevents multi-run aggregation and dedicated review workflows
+- Missing first-class tables: `job_source`, `job_posting`, `job_snapshot`, `job_enrichment`, `company_alias`, `saved_job`, `ignored_job`, `shortlist_entry`, `workflow_run`, `model_run`
+- `n8n` workflow directory contains only documentation, no exported workflow JSON files
+
+**Worker Pipeline:**
+
+- Worker polls the database every 2 seconds — not event-driven, wastes CPU cycles
+- No partial-failure isolation: one broken source can fail an entire search run
+- No backoff strategy for rate-limited live connector responses
+- No snapshot caching: every run re-fetches from the source, no diff detection for changed postings
+
+**UI / UX:**
+
+- Current UI is static HTML/JS — not a real desktop application
+- Detail view is client-side state, not routed — no deep-linking, no browser-back
+- No keyboard shortcuts for triage actions (save, ignore, shortlist)
+- No bulk actions (select-all, multi-select)
+- No sorting on the results table (only filtering)
+- No pagination or virtual scrolling for large result sets
+- No loading states for background worker tasks beyond polling
+- No error-recovery UI (failed run has no retry button)
+- No settings page in the UI (Ollama models, API keys, source configuration)
+- No toast or notification system for asynchronous events
+- No dark mode
+- No export function for results (CSV or JSON)
+- Resume draft editor missing from the frontend (backend exists)
+- No model status indicator (Ollama connection state, loaded models)
+
+**Live Source Coverage:**
+
+- Only Greenhouse, Lever, and manually configured company career pages are supported as live sources
+- No generic job-board parsers (Indeed, StepStone, XING are linkouts only, not scraped)
+- No RSS or Atom feed support
+- No robots.txt respect for career-page crawlers
+
+**Resume Workflow:**
+
+- OCR is optional and limited to 3 pages maximum
+- No resume comparison view (side-by-side for multiple resumes)
+- No resume versioning visible in the UI (database supports it)
+- No PDF export for drafts (only Markdown and plain text)
+- No template support for resume drafts
+
+**Ollama Integration:**
+
+- `structured_model` and `reasoning_model` are both set to the same model (`batiai/qwen3.6-35b:iq4`) — no actual model differentiation in routing
+- No model selection UI
+- No custom model management (Modelfile creation, editing, testing)
+- No model warmup or pre-loading
+- No token count or cost tracking per request
+- No fallback chain (structured model down → reasoning model → deterministic fallback)
+- No streaming — all requests use `stream=False`, causing long waits without UI feedback
 
 ## Run Locally
 
