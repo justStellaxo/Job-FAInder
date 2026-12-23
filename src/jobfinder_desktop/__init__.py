@@ -6,7 +6,7 @@ storage. The UI is built with PySide6 (Qt6) and provides:
 
 - A split-table job list with sortable columns
 - A detail panel for the selected job
-- A settings dialog with Ollama model cookbook management
+- A settings dialog with OpenAI configuration
 - System tray integration with worker status
 
 Usage:

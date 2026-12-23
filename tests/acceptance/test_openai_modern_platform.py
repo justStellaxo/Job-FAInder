@@ -7,23 +7,23 @@ import pytest
 from jobfinder_worker.mock_sites import load_modern_platform_jobs
 from jobfinder_worker.model_eval import (
     FitExplanationCase,
-    OllamaModelEvalClient,
+    OpenAIModelEvalClient,
     StructuredExtractionCase,
     evaluate_model_client,
     write_benchmark_report,
 )
-from jobfinder_worker.ollama_agent import build_default_ollama_gateway
+from jobfinder_worker.openai_agent import build_default_openai_gateway
 
-pytestmark = pytest.mark.ollama
+pytestmark = pytest.mark.openai
 
 
-def test_real_ollama_acceptance_on_modern_platform_fixture(tmp_path) -> None:
-    if os.getenv("JOBFINDER_RUN_OLLAMA_ACCEPTANCE") != "true":
-        pytest.skip("Set JOBFINDER_RUN_OLLAMA_ACCEPTANCE=true to run real Ollama acceptance.")
+def test_real_openai_acceptance_on_modern_platform_fixture(tmp_path) -> None:
+    if os.getenv("JOBFINDER_RUN_OPENAI_ACCEPTANCE") != "true":
+        pytest.skip("Set JOBFINDER_RUN_OPENAI_ACCEPTANCE=true to run real OpenAI acceptance.")
 
     jobs = load_modern_platform_jobs()
-    gateway = build_default_ollama_gateway()
-    client = OllamaModelEvalClient(gateway)
+    gateway = build_default_openai_gateway()
+    client = OpenAIModelEvalClient(gateway)
     report = evaluate_model_client(
         client,
         [
@@ -82,7 +82,7 @@ def test_real_ollama_acceptance_on_modern_platform_fixture(tmp_path) -> None:
             ),
         ],
     )
-    write_benchmark_report(report, tmp_path / "ollama-modern-platform-report.json")
+    write_benchmark_report(report, tmp_path / "openai-modern-platform-report.json")
 
     assert report.latency_ms.count == 3
     assert report.quality_by_case["mp-001-extraction"] >= 50.0

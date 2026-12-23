@@ -18,11 +18,37 @@
           </div>
         </div>
         <div class="topbar-actions">
+          <button id="ai-settings-button" class="ghost-button">AI settings</button>
           <select id="profile-select" class="control"></select>
           <select id="resume-select" class="control"></select>
           <button id="run-search-button" class="primary-button">Run search</button>
         </div>
       </header>
+      <dialog id="ai-dialog" aria-labelledby="ai-heading">
+        <form id="ai-form">
+          <h2 id="ai-heading">OpenAI settings</h2>
+          <p id="ai-endpoint"></p>
+          <label><input id="ai-enabled" type="checkbox" /> Enable AI</label>
+          <label class="field"><span>Model ID</span>
+            <input id="ai-model" required maxlength="128" autocomplete="off" />
+          </label>
+          <label class="field"><span>API key for this server session</span>
+            <input id="ai-key" type="password" autocomplete="off" spellcheck="false" />
+          </label>
+          <label class="field"><span>Jobs to analyse per search (0–100)</span>
+            <input id="ai-limit" type="number" min="0" max="100" required />
+          </label>
+          <p>AI sends job data and company evidence to this endpoint. Resume analysis sends
+            resume text or facts. API charges may apply. With AI off, local rules still work.</p>
+          <p>Changes apply until the server restarts. Set permanent defaults and the endpoint in .env.</p>
+          <output id="ai-feedback" aria-live="polite"></output>
+          <div class="action-row">
+            <button type="button" id="ai-close" class="ghost-button">Close</button>
+            <button type="submit" class="secondary-button">Apply</button>
+            <button type="submit" id="ai-test" class="primary-button">Apply &amp; test</button>
+          </div>
+        </form>
+      </dialog>
 
       <section class="setup-strip">
         <form id="profile-form" class="setup-form">
@@ -82,13 +108,8 @@
                 <option value="ignored">Ignored</option>
               </select>
             </div>
-            <div id="source-grid" class="source-grid">
-              <label><input type="checkbox" value="greenhouse" checked /> Greenhouse</label>
-              <label><input type="checkbox" value="lever" checked /> Lever</label>
-              <label><input type="checkbox" value="modern-platform" checked /> Modern Platform</label>
-              <label><input type="checkbox" value="company-careers" checked /> Company Careers</label>
-              <label><input type="checkbox" value="web-search" /> Web Search</label>
-            </div>
+            <p id="source-mode" class="source-mode"></p>
+            <div id="source-grid" class="source-grid"></div>
           </section>
 
           <section class="rail-panel">

@@ -28,6 +28,9 @@ class ApiClient:
     def delete(self, path: str, *, timeout: float = 30.0) -> Any:
         return self._request("DELETE", path, timeout=timeout)
 
+    def put(self, path: str, body: Mapping[str, Any]) -> Any:
+        return self._request("PUT", path, body=body, timeout=30.0)
+
     def patch(
         self, path: str, body: Mapping[str, Any] | None = None, *, timeout: float = 30.0
     ) -> Any:

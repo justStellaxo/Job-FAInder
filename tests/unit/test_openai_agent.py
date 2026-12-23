@@ -1,248 +1,96 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+import json
 
+import httpx
 import pytest
+from pydantic import SecretStr
 
 from jobfinder_core import JobPosting
-from jobfinder_worker.ollama_agent import (
+from jobfinder_worker.openai_agent import (
     CompanyResearchError,
     JobExtractionError,
-    OllamaGateway,
+    OpenAIGateway,
+    ProviderError,
     ResumeParseError,
-    RoutingDecision,
 )
 
 
-@dataclass
-class FakeJsonHttpClient:
-    response: dict[str, object]
-    calls: list[tuple[str, dict[str, object], float | None]] = field(default_factory=list)
-
-    def post_json(
-        self,
-        url: str,
-        payload: dict[str, object],
-        timeout_s: float | None = None,
-    ) -> dict[str, object]:
-        self.calls.append((url, payload, timeout_s))
-        return self.response
-
-
-@dataclass
 class SequentialJsonHttpClient:
-    responses: list[dict[str, object]]
-    calls: list[tuple[str, dict[str, object], float | None]] = field(default_factory=list)
+    def __init__(self, responses):
+        self.responses = responses
+        self.calls = []
 
-    def post_json(
-        self,
-        url: str,
-        payload: dict[str, object],
-        timeout_s: float | None = None,
-    ) -> dict[str, object]:
-        self.calls.append((url, payload, timeout_s))
-        return self.responses.pop(0)
-
-
-def test_route_selects_models_deterministically() -> None:
-    gateway = OllamaGateway(
-        base_url="http://ollama.local",
-        structured_model="phi3:mini",
-        reasoning_model="llama3.1:8b",
-    )
-
-    assert gateway.route("extraction") == RoutingDecision(
-        task_type="extraction",
-        model_name="phi3:mini",
-        route_name="structured",
-        reason="task type maps to the structured extraction model",
-    )
-    assert gateway.route("fit_explanation") == RoutingDecision(
-        task_type="fit_explanation",
-        model_name="llama3.1:8b",
-        route_name="reasoning",
-        reason="task type maps to the reasoning model",
-    )
-    assert gateway.route("company_summary") == RoutingDecision(
-        task_type="company_summary",
-        model_name="llama3.1:8b",
-        route_name="reasoning",
-        reason="task type maps to the reasoning model",
-    )
-    assert gateway.route("relationship_inference") == RoutingDecision(
-        task_type="relationship_inference",
-        model_name="llama3.1:8b",
-        route_name="reasoning",
-        reason="task type maps to the reasoning model",
-    )
-
-
-def test_generate_records_timing_and_metadata() -> None:
-    client = FakeJsonHttpClient(
-        response={
-            "model": "phi3:mini",
-            "created_at": "2026-04-21T10:00:00Z",
-            "response": '{"company_name":"Acme"}',
-            "done": True,
-            "total_duration": 123456789,
-        }
-    )
-    clock_values = iter([100.0, 100.25])
-
-    gateway = OllamaGateway(
-        base_url="http://ollama.local/",
-        structured_model="phi3:mini",
-        reasoning_model="llama3.1:8b",
-        client=client,
-        timeout_s=12.5,
-        clock=lambda: next(clock_values),
-    )
-
-    result = gateway.generate(
-        "extraction",
-        "Extract the company name.",
-        system_prompt="Return only JSON.",
-        options={"temperature": 0.0, "num_ctx": 1024},
-    )
-
-    assert result.task_type == "extraction"
-    assert result.content == '{"company_name":"Acme"}'
-    assert result.routing.model_name == "phi3:mini"
-    assert result.routing.route_name == "structured"
-    assert result.timing.started_at_s == 100.0
-    assert result.timing.finished_at_s == 100.25
-    assert result.timing.latency_ms == pytest.approx(250.0)
-    assert result.request_metadata == {
-        "base_url": "http://ollama.local",
-        "endpoint": "/api/generate",
-        "model": "phi3:mini",
-        "task_type": "extraction",
-        "route_name": "structured",
-        "prompt_length": 25,
-        "has_system_prompt": True,
-        "keep_alive": None,
-        "option_keys": ["num_ctx", "temperature"],
-        "request_retries": 0,
-    }
-    assert result.response_metadata["model"] == "phi3:mini"
-    assert result.response_metadata["created_at"] == "2026-04-21T10:00:00Z"
-    assert result.response_metadata["total_duration"] == 123456789
-    assert result.response_metadata["raw_response"] == client.response
-
-    assert client.calls == [
-        (
-            "http://ollama.local/api/generate",
-            {
-                "model": "phi3:mini",
-                "prompt": "Extract the company name.",
-                "stream": False,
-                "system": "Return only JSON.",
-                "options": {"temperature": 0.0, "num_ctx": 1024},
+    def __call__(self, request):
+        self.calls.append((str(request.url), json.loads(request.content)))
+        if "text" in self.calls[-1][1]:
+            assert "JSON" in self.calls[-1][1]["input"]
+        data = self.responses.pop(0) if len(self.responses) > 1 else self.responses[0]
+        part = {"type": "output_text", "text": data["response"]}
+        return httpx.Response(
+            200,
+            json={
+                "status": "completed",
+                "output": [{"type": "reasoning"}, {"type": "message", "content": [part]}],
             },
-            12.5,
         )
-    ]
 
 
-def test_generate_retries_transient_failures() -> None:
-    class FlakyJsonHttpClient:
-        def __init__(self) -> None:
-            self.calls = 0
+class FakeJsonHttpClient(SequentialJsonHttpClient):
+    def __init__(self, response):
+        super().__init__([response])
 
-        def post_json(
-            self,
-            url: str,
-            payload: dict[str, object],
-            timeout_s: float | None = None,
-        ) -> dict[str, object]:
-            self.calls += 1
-            if self.calls == 1:
-                raise RuntimeError("temporary failure")
-            return {"response": '{"company_name":"Acme"}', "done": True}
 
-    client = FlakyJsonHttpClient()
-    clock_values = iter([10.0, 10.4])
-    gateway = OllamaGateway(
-        base_url="http://ollama.local",
-        structured_model="phi3:mini",
-        reasoning_model="llama3.1:8b",
-        client=client,
-        request_retries=1,
-        keep_alive="15m",
-        clock=lambda: next(clock_values),
+def test_responses_request_and_safe_metadata():
+    def respond(request):
+        assert request.url == "https://api.openai.com/v1/responses"
+        assert request.headers["Authorization"] == "Bearer dummy"
+        body = json.loads(request.content)
+        assert body["store"] is False
+        assert body["input"] == "sample"
+        assert body["model"] == "gpt-6.2-sol"
+        return FakeJsonHttpClient({"response": "done"})(request)
+
+    gateway = OpenAIGateway(
+        model="gpt-6.2-sol", api_key=SecretStr("dummy"), transport=httpx.MockTransport(respond)
     )
-
-    result = gateway.generate("extraction", "Extract the company name.")
-
-    assert result.content == '{"company_name":"Acme"}'
-    assert result.request_metadata["request_retries"] == 1
-    assert result.request_metadata["keep_alive"] == "15m"
-    assert client.calls == 2
+    result = gateway.generate("probe", "sample")
+    assert result.content == "done"
+    assert "dummy" not in repr(result)
+    assert "raw_response" not in result.response_metadata
 
 
-def test_generate_unloads_running_models_after_resource_limit_error(monkeypatch) -> None:
-    class ResourceLimitedJsonHttpClient:
-        def __init__(self) -> None:
-            self.calls = 0
+@pytest.mark.parametrize("status", [302, 401, 429, 500])
+def test_error_redaction(status):
+    def respond(request):
+        return httpx.Response(status, text="sensitive", headers={"location": "https://example.org"})
 
-        def post_json(
-            self,
-            url: str,
-            payload: dict[str, object],
-            timeout_s: float | None = None,
-        ) -> dict[str, object]:
-            self.calls += 1
-            if self.calls == 1:
-                raise RuntimeError("model failed to load due to resource limitations")
-            return {"response": '{"company_name":"Acme"}', "done": True}
-
-    unloaded = {"called": False}
-    client = ResourceLimitedJsonHttpClient()
-    clock_values = iter([5.0, 5.3])
-    gateway = OllamaGateway(
-        base_url="http://ollama.local",
-        structured_model="phi3:mini",
-        reasoning_model="llama3.1:8b",
-        client=client,
-        request_retries=1,
-        clock=lambda: next(clock_values),
+    gateway = OpenAIGateway(
+        model="test", api_key=SecretStr("dummy"), transport=httpx.MockTransport(respond)
     )
+    with pytest.raises(ProviderError, match=str(status)) as exc:
+        gateway.generate("probe", "sample")
+    assert "sensitive" not in str(exc.value)
 
-    monkeypatch.setattr(
-        gateway,
-        "_unload_running_models",
-        lambda: unloaded.__setitem__("called", True),
+
+@pytest.mark.parametrize("mode", ["timeout", "incomplete", "refusal", "missing"])
+def test_reject_unusable_responses(mode):
+    def respond(request):
+        if mode == "timeout":
+            raise httpx.ReadTimeout("timeout")
+        return httpx.Response(
+            200,
+            json={
+                "status": "incomplete" if mode == "incomplete" else "completed",
+                "output": [{"type": "message", "content": [{"type": mode}]}],
+            },
+        )
+
+    gateway = OpenAIGateway(
+        model="test", api_key=SecretStr("dummy"), transport=httpx.MockTransport(respond)
     )
-
-    result = gateway.generate("company_summary", "Summarize the company.")
-
-    assert result.content == '{"company_name":"Acme"}'
-    assert client.calls == 2
-    assert unloaded["called"] is True
-
-
-def test_generate_uses_chat_like_message_content_when_present() -> None:
-    client = FakeJsonHttpClient(
-        response={
-            "model": "llama3.1:8b",
-            "message": {"role": "assistant", "content": "Reasoned answer."},
-            "done": True,
-        }
-    )
-    clock_values = iter([1.0, 1.1])
-
-    gateway = OllamaGateway(
-        base_url="http://ollama.local",
-        structured_model="phi3:mini",
-        reasoning_model="llama3.1:8b",
-        client=client,
-        clock=lambda: next(clock_values),
-    )
-
-    result = gateway.generate("company_summary", "Summarize the company.")
-
-    assert result.content == "Reasoned answer."
-    assert result.routing.route_name == "reasoning"
+    with pytest.raises(ProviderError):
+        gateway.generate("probe", "sample")
 
 
 def test_summarize_company_research_uses_reasoning_model_and_validates_payload() -> None:
@@ -263,11 +111,10 @@ def test_summarize_company_research_uses_reasoning_model_and_validates_payload()
             "done": True,
         }
     )
-    gateway = OllamaGateway(
-        base_url="http://ollama.local",
-        structured_model="phi3:mini",
-        reasoning_model="llama3.1:8b",
-        client=client,
+    gateway = OpenAIGateway(
+        model="test-model",
+        api_key=SecretStr("test"),
+        transport=httpx.MockTransport(client),
     )
 
     result = gateway.summarize_company_research(
@@ -287,17 +134,16 @@ def test_summarize_company_research_uses_reasoning_model_and_validates_payload()
     assert result.payload["summary"] == "Acme builds AI tooling."
     assert result.payload["claims"][0]["confidence"] == pytest.approx(0.8)
     assert result.gateway_result.routing.route_name == "reasoning"
-    assert result.gateway_result.routing.model_name == "llama3.1:8b"
-    assert client.calls[0][1]["format"] == "json"
+    assert result.gateway_result.routing.model_name == "test-model"
+    assert client.calls[0][1]["text"]["format"]["type"] == "json_object"
 
 
 def test_summarize_company_research_rejects_empty_summary() -> None:
     client = FakeJsonHttpClient(response={"response": '{"summary": ""}', "done": True})
-    gateway = OllamaGateway(
-        base_url="http://ollama.local",
-        structured_model="phi3:mini",
-        reasoning_model="llama3.1:8b",
-        client=client,
+    gateway = OpenAIGateway(
+        model="test-model",
+        api_key=SecretStr("test"),
+        transport=httpx.MockTransport(client),
     )
 
     with pytest.raises(CompanyResearchError) as exc_info:
@@ -309,7 +155,7 @@ def test_summarize_company_research_rejects_empty_summary() -> None:
 def test_summarize_company_research_retries_without_json_format() -> None:
     client = SequentialJsonHttpClient(
         responses=[
-            {"response": "", "done": True},
+            {"response": "{}", "done": True},
             {
                 "response": (
                     'Notes: {"summary":"Acme builds AI tooling.",'
@@ -320,25 +166,24 @@ def test_summarize_company_research_retries_without_json_format() -> None:
             },
         ]
     )
-    gateway = OllamaGateway(
-        base_url="http://ollama.local",
-        structured_model="phi3:mini",
-        reasoning_model="llama3.1:8b",
-        client=client,
+    gateway = OpenAIGateway(
+        model="test-model",
+        api_key=SecretStr("test"),
+        transport=httpx.MockTransport(client),
     )
 
     result = gateway.summarize_company_research({"company_name": "Acme"})
 
     assert result.payload["summary"] == "Acme builds AI tooling."
     assert len(client.calls) == 2
-    assert client.calls[0][1]["format"] == "json"
-    assert "format" not in client.calls[1][1]
+    assert client.calls[0][1]["text"]["format"]["type"] == "json_object"
+    assert "text" not in client.calls[1][1]
 
 
 def test_extract_job_validates_structured_payload() -> None:
     client = FakeJsonHttpClient(
         response={
-            "model": "phi3:mini",
+            "model": "test-model",
             "response": (
                 '{"company_name":" Signal Stack ","title":"Python Backend Developer",'
                 '"location_raw":"Berlin, Germany","remote_type":"hybrid",'
@@ -349,11 +194,10 @@ def test_extract_job_validates_structured_payload() -> None:
         }
     )
     clock_values = iter([10.0, 10.05])
-    gateway = OllamaGateway(
-        base_url="http://ollama.local",
-        structured_model="phi3:mini",
-        reasoning_model="llama3.1:8b",
-        client=client,
+    gateway = OpenAIGateway(
+        model="test-model",
+        api_key=SecretStr("test"),
+        transport=httpx.MockTransport(client),
         clock=lambda: next(clock_values),
     )
 
@@ -376,22 +220,21 @@ def test_extract_job_validates_structured_payload() -> None:
     assert result.prompt_version == "job_extraction_v1"
     assert result.validation_status == "validated"
     assert result.gateway_result.routing.route_name == "structured"
-    assert client.calls[0][1]["format"] == "json"
+    assert client.calls[0][1]["text"]["format"]["type"] == "json_object"
 
 
 def test_extract_job_wraps_invalid_payloads_with_metadata() -> None:
     client = FakeJsonHttpClient(
         response={
-            "model": "phi3:mini",
+            "model": "test-model",
             "response": '{"company_name":"Signal Stack"}',
             "done": True,
         }
     )
-    gateway = OllamaGateway(
-        base_url="http://ollama.local",
-        structured_model="phi3:mini",
-        reasoning_model="llama3.1:8b",
-        client=client,
+    gateway = OpenAIGateway(
+        model="test-model",
+        api_key=SecretStr("test"),
+        transport=httpx.MockTransport(client),
     )
 
     with pytest.raises(JobExtractionError, match="failed validation") as exc_info:
@@ -417,7 +260,7 @@ def test_extract_job_wraps_invalid_payloads_with_metadata() -> None:
 def test_parse_resume_validates_fact_payload_with_source_spans() -> None:
     client = FakeJsonHttpClient(
         response={
-            "model": "phi3:mini",
+            "model": "test-model",
             "response": (
                 '{"facts":[{"fact_id":" Skill 1 ","category":"Skill",'
                 '"text":"Python APIs with FastAPI",'
@@ -427,11 +270,10 @@ def test_parse_resume_validates_fact_payload_with_source_spans() -> None:
         }
     )
     clock_values = iter([20.0, 20.08])
-    gateway = OllamaGateway(
-        base_url="http://ollama.local",
-        structured_model="phi3:mini",
-        reasoning_model="llama3.1:8b",
-        client=client,
+    gateway = OpenAIGateway(
+        model="test-model",
+        api_key=SecretStr("test"),
+        transport=httpx.MockTransport(client),
         clock=lambda: next(clock_values),
     )
 
@@ -441,13 +283,13 @@ def test_parse_resume_validates_fact_payload_with_source_spans() -> None:
     assert result.prompt_version == "resume_parse_v1"
     assert result.validation_status == "validated"
     assert result.gateway_result.routing.route_name == "structured"
-    assert client.calls[0][1]["format"] == "json"
+    assert client.calls[0][1]["text"]["format"]["type"] == "json_object"
 
 
 def test_parse_resume_wraps_invalid_source_spans_with_metadata() -> None:
     client = FakeJsonHttpClient(
         response={
-            "model": "phi3:mini",
+            "model": "test-model",
             "response": (
                 '{"facts":[{"fact_id":"skill_1","category":"Skill","text":"Ruby",'
                 '"source_span":{"start":0,"end":5,"text":"Java"}}]}'
@@ -455,11 +297,10 @@ def test_parse_resume_wraps_invalid_source_spans_with_metadata() -> None:
             "done": True,
         }
     )
-    gateway = OllamaGateway(
-        base_url="http://ollama.local",
-        structured_model="phi3:mini",
-        reasoning_model="llama3.1:8b",
-        client=client,
+    gateway = OpenAIGateway(
+        model="test-model",
+        api_key=SecretStr("test"),
+        transport=httpx.MockTransport(client),
     )
 
     with pytest.raises(ResumeParseError, match="failed validation") as exc_info:
@@ -480,11 +321,10 @@ def test_parse_resume_repairs_model_source_span_offsets() -> None:
             "done": True,
         }
     )
-    gateway = OllamaGateway(
-        base_url="http://ollama.local",
-        structured_model="phi3:mini",
-        reasoning_model="llama3.1:8b",
-        client=client,
+    gateway = OpenAIGateway(
+        model="test-model",
+        api_key=SecretStr("test"),
+        transport=httpx.MockTransport(client),
     )
 
     result = gateway.parse_resume("Built Python APIs.")
@@ -497,7 +337,7 @@ def test_parse_resume_repairs_model_source_span_offsets() -> None:
 def test_enhance_resume_for_job_validates_truthfulness_refs() -> None:
     client = FakeJsonHttpClient(
         response={
-            "model": "llama3.1:8b",
+            "model": "test-model",
             "response": (
                 '{"suggestions":[{"suggestion_id":"Summary 1",'
                 '"target_section":"Summary",'
@@ -509,11 +349,10 @@ def test_enhance_resume_for_job_validates_truthfulness_refs() -> None:
         }
     )
     clock_values = iter([30.0, 30.12])
-    gateway = OllamaGateway(
-        base_url="http://ollama.local",
-        structured_model="phi3:mini",
-        reasoning_model="llama3.1:8b",
-        client=client,
+    gateway = OpenAIGateway(
+        model="test-model",
+        api_key=SecretStr("test"),
+        transport=httpx.MockTransport(client),
         clock=lambda: next(clock_values),
     )
 
@@ -528,13 +367,13 @@ def test_enhance_resume_for_job_validates_truthfulness_refs() -> None:
     assert result.prompt_version == "resume_enhancement_v1"
     assert result.validation_status == "validated"
     assert result.gateway_result.routing.route_name == "reasoning"
-    assert client.calls[0][1]["format"] == "json"
+    assert client.calls[0][1]["text"]["format"]["type"] == "json_object"
 
 
 def test_enhance_resume_for_job_retries_without_json_format() -> None:
     client = SequentialJsonHttpClient(
         responses=[
-            {"response": "", "done": True},
+            {"response": "{}", "done": True},
             {
                 "response": (
                     'JSON: {"suggestions":[{"suggestion_id":"summary_1",'
@@ -547,11 +386,10 @@ def test_enhance_resume_for_job_retries_without_json_format() -> None:
             },
         ]
     )
-    gateway = OllamaGateway(
-        base_url="http://ollama.local",
-        structured_model="phi3:mini",
-        reasoning_model="llama3.1:8b",
-        client=client,
+    gateway = OpenAIGateway(
+        model="test-model",
+        api_key=SecretStr("test"),
+        transport=httpx.MockTransport(client),
     )
 
     result = gateway.enhance_resume_for_job(
@@ -564,8 +402,8 @@ def test_enhance_resume_for_job_retries_without_json_format() -> None:
     assert result.validation_status == "validated"
     assert result.payload.suggestions[0].suggested_text == "Emphasize Python API work."
     assert len(client.calls) == 2
-    assert client.calls[0][1]["format"] == "json"
-    assert "format" not in client.calls[1][1]
+    assert client.calls[0][1]["text"]["format"]["type"] == "json_object"
+    assert "text" not in client.calls[1][1]
 
 
 def test_enhance_resume_for_job_normalizes_common_model_field_aliases() -> None:
@@ -579,11 +417,10 @@ def test_enhance_resume_for_job_normalizes_common_model_field_aliases() -> None:
             "done": True,
         }
     )
-    gateway = OllamaGateway(
-        base_url="http://ollama.local",
-        structured_model="phi3:mini",
-        reasoning_model="llama3.1:8b",
-        client=client,
+    gateway = OpenAIGateway(
+        model="test-model",
+        api_key=SecretStr("test"),
+        transport=httpx.MockTransport(client),
     )
 
     result = gateway.enhance_resume_for_job(
@@ -603,7 +440,7 @@ def test_enhance_resume_for_job_normalizes_common_model_field_aliases() -> None:
 def test_enhance_resume_for_job_downgrades_supported_claims_without_fact_refs() -> None:
     client = FakeJsonHttpClient(
         response={
-            "model": "llama3.1:8b",
+            "model": "test-model",
             "response": (
                 '{"suggestions":[{"suggestion_id":"summary_1",'
                 '"target_section":"Summary",'
@@ -614,11 +451,10 @@ def test_enhance_resume_for_job_downgrades_supported_claims_without_fact_refs() 
             "done": True,
         }
     )
-    gateway = OllamaGateway(
-        base_url="http://ollama.local",
-        structured_model="phi3:mini",
-        reasoning_model="llama3.1:8b",
-        client=client,
+    gateway = OpenAIGateway(
+        model="test-model",
+        api_key=SecretStr("test"),
+        transport=httpx.MockTransport(client),
     )
 
     result = gateway.enhance_resume_for_job(

@@ -50,7 +50,7 @@ def create_enhancement_run(
         search_run_result_id=result.id,
         resume_id=resume_id,
         status="completed",
-        summary="Review suggestions against the selected job before creating a draft.",
+        summary="Local rule-based suggestions. Review them before creating a draft.",
     )
     facts = _facts_for_resume(session, resume_id)
     ai_suggestions = _build_ai_suggestions(result, facts)
@@ -214,7 +214,7 @@ def _build_ai_suggestions(
     result: SearchRunResultORM,
     facts: list[ResumeFactORM],
 ) -> list[ResumeEnhancementSuggestionORM] | None:
-    if not settings.ollama_runtime_enabled or not facts:
+    if not settings.ai_available or not facts:
         return None
 
     fact_by_id = {fact.id: fact for fact in facts}
@@ -263,9 +263,9 @@ def _build_ai_suggestions(
         ],
     }
     try:
-        from jobfinder_worker.ollama_agent import build_default_ollama_gateway
+        from jobfinder_worker.openai_agent import build_default_openai_gateway
 
-        enhancement = build_default_ollama_gateway().enhance_resume_for_job(context)
+        enhancement = build_default_openai_gateway().enhance_resume_for_job(context)
     except Exception:
         return None
 

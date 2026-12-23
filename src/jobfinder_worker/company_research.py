@@ -97,14 +97,6 @@ def _result_payload(result: object) -> Mapping[str, Any]:
     return payload if isinstance(payload, Mapping) else {}
 
 
-def _default_company_research_gateway() -> CompanyResearchGateway | None:
-    if not settings.ollama_runtime_enabled:
-        return None
-    from jobfinder_worker.ollama_agent import build_default_ollama_gateway
-
-    return build_default_ollama_gateway()
-
-
 def _company_search_query(job: JobPosting) -> str:
     domain = _domain_from_url(str(job.canonical_url)) or ""
     parts = [
@@ -373,9 +365,6 @@ def build_company_research(
     research_gateway: CompanyResearchGateway | None = None,
     web_search_results: Sequence[WebSearchResult] | None = None,
 ) -> CompanyResearchResult:
-    effective_gateway = (
-        research_gateway if research_gateway is not None else _default_company_research_gateway()
-    )
     effective_web_results = (
         tuple(web_search_results)
         if web_search_results is not None
@@ -407,7 +396,7 @@ def build_company_research(
         website_url=website_url,
         web_results=effective_web_results,
     )
-    payload = _agent_payload(effective_gateway, context)
+    payload = _agent_payload(research_gateway, context)
     fallback_url = effective_web_results[0].url if effective_web_results else str(job.canonical_url)
     skills_summary = ", ".join(job.required_skills[:4]) or "general engineering work"
     inferred_summary = (

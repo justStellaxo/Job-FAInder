@@ -8,9 +8,9 @@ JobFINDER is currently a Python-first monorepo with:
 
 - a FastAPI application
 - shared domain logic for scoring, resume matching, and deduplication
-- a worker process for persisted search runs
+- in-process background execution for persisted search runs
 - a zero-build browser UI served by the API
-- PostgreSQL migrations via Alembic
+- SQLite or PostgreSQL migrations via Alembic
 - local infrastructure through Docker Compose
 
 ## Repository Layout
@@ -50,8 +50,7 @@ The worker layer contains:
 - connector contracts for fetch requests, normalized postings, source snapshots, rate-limit hints, and source policy metadata
 - mock-site parsers
 - company research helpers
-- Ollama runtime bootstrap
-- Ollama gateway and contract code
+- OpenAI Responses API adapter and contract validation
 - resume parse and resume-enhancement LLM contract helpers
 
 Current worker execution can run:
@@ -109,11 +108,11 @@ The test suite is split into:
 
 1. A client creates a `search_run` with one or more `source_names`.
 2. `POST /api/v1/search-runs/{id}/execute` records a `queued` event and schedules worker execution outside the response path.
-3. The Docker worker also runs a pending-run loop and can process pending runs directly from the database.
+3. The API owns the background task in both local and Compose deployments.
 4. `?sync=true` keeps the old blocking execution path for tests and local diagnostics only.
 5. The worker fetches source data for each configured source.
 6. Jobs are deduplicated and scored against the linked `search_profile`.
-7. Optional Ollama extraction is applied when runtime support is enabled.
+7. Optional OpenAI extraction and company summaries run within a configurable job limit.
 8. Company context, relationships, locations, evidence, and evidence claims are persisted.
 9. If a resume is linked, selected resume facts are matched against job requirements.
 10. `search_run_results`, `search_run_events`, resume matches, and run summaries are stored.
@@ -163,27 +162,14 @@ Rerun durability:
 Important limitation:
 
 - there are not yet separate first-class tables for `job_source`, `job_posting`, `job_snapshot`, or `job_enrichment`
-- scanned/image-only PDF resume parsing is not implemented; current PDF support requires extractable text
+- scanned PDFs require optional external OCR tools
 
 ## Infrastructure
 
-`docker-compose.yml` currently defines:
-
-- `api`
-- `worker`
-- `postgres`
-- `redis`
-- `n8n`
-- `ollama`
-
-Current practical roles:
-
-- `api` serves HTTP traffic and runs Alembic on startup
-- `worker` executes search-run processing
-- `postgres` stores persisted state
-- `redis` is provisioned but not yet central to the execution path
-- `n8n` is provisioned but has no exported workflows in-repo yet
-- `ollama` provides local model runtime support
+`python -m jobfinder_api` migrates the configured database and starts Uvicorn on
+loopback. Compose runs the API and PostgreSQL with separate data and resume volumes.
+The worker CLI is for standalone use; running its polling loop alongside the API
+can duplicate work. See [operations](operations.md).
 
 ## Frontend / Backend Boundary
 

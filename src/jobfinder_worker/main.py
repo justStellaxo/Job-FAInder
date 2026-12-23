@@ -6,12 +6,11 @@ import time
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from jobfinder_api.config import settings
 from jobfinder_api.db import SessionLocal
 from jobfinder_api.models import SearchRunORM
 from jobfinder_core import deduplicate_postings, score_job
 from jobfinder_core.sample_data import build_sample_jobs, build_sample_profile
-from jobfinder_worker.ollama_agent import OllamaGateway, build_default_ollama_gateway
+from jobfinder_worker.openai_agent import OpenAIGateway
 from jobfinder_worker.search_runs import process_search_run
 
 
@@ -38,23 +37,19 @@ def run_search_run(
     run_id: str,
     session: Session | None = None,
     *,
-    llm_gateway: OllamaGateway | None = None,
+    llm_gateway: OpenAIGateway | None = None,
 ) -> dict[str, object]:
-    effective_llm_gateway = llm_gateway
-    if effective_llm_gateway is None and settings.ollama_runtime_enabled:
-        effective_llm_gateway = build_default_ollama_gateway()
-
     if session is not None:
-        return process_search_run(session, run_id, llm_gateway=effective_llm_gateway)
+        return process_search_run(session, run_id, llm_gateway=llm_gateway)
 
     with SessionLocal() as managed_session:
-        return process_search_run(managed_session, run_id, llm_gateway=effective_llm_gateway)
+        return process_search_run(managed_session, run_id, llm_gateway=llm_gateway)
 
 
 def run_next_pending_search_run(
     session: Session | None = None,
     *,
-    llm_gateway: OllamaGateway | None = None,
+    llm_gateway: OpenAIGateway | None = None,
 ) -> dict[str, object] | None:
     def _run(managed_session: Session) -> dict[str, object] | None:
         statement = (

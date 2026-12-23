@@ -1,4 +1,5 @@
 const state = {
+  ai: null,
   profiles: [],
   resumes: [],
   runs: [],
@@ -324,14 +325,18 @@ function renderRuns() {
 
 function renderSources() {
   if (!state.sources.length) return;
-  const selected = new Set(selectedSources());
+  const live = state.sources.some((source) => source.live && source.status === "available");
+  document.getElementById("source-mode").textContent = live
+    ? "Live sources selected. Demo sources use sample jobs."
+    : "Demo jobs only. For real vacancies, use the external links below or configure company boards in .env.";
   elements.sourceGrid.innerHTML = state.sources
     .map((source) => {
-      const checked = selected.has(source.source_name) || (!selected.size && source.status === "available");
-      const status = source.live ? "live" : source.connector_kind;
+      const available = source.status === "available";
+      const checked = available && source.live === live;
+      const status = !available ? source.status : source.live ? "live" : "demo";
       return `
         <label title="${escapeHtml(source.description)}">
-          <input type="checkbox" value="${escapeHtml(source.source_name)}" ${checked ? "checked" : ""} />
+          <input type="checkbox" value="${escapeHtml(source.source_name)}" ${checked ? "checked" : ""} ${available ? "" : "disabled"} />
           ${escapeHtml(source.source_name)}
           <small>${escapeHtml(status)}</small>
         </label>
@@ -491,9 +496,11 @@ async function pollRun(runId) {
   try {
     const status = await fetchJson(`/api/v1/search-runs/${runId}/status`);
     const persisted = status.summary_json?.persisted_results ?? status.result_count ?? 0;
-    updateStatus(`Run ${status.status}. Persisted ${persisted} jobs.`);
+    const failures = status.summary_json?.llm_failed_jobs || 0;
+    const fallback = failures ? ` Local scoring used after ${failures} AI errors.` : "";
+    updateStatus(`Run ${status.status}. ${persisted} jobs.${fallback}`);
     await loadRuns();
-    if (persisted > 0 || terminalRunStatus(status.status)) {
+    if (terminalRunStatus(status.status)) {
       await loadResults(runId);
     }
     if (!terminalRunStatus(status.status)) {
@@ -509,6 +516,7 @@ async function pollRun(runId) {
 async function readResumeFile() {
   const file = elements.resumeFileInput.files?.[0];
   if (!file) return null;
+  if (!(await confirmResumeAI("resume text"))) throw new Error("Resume upload cancelled.");
   const extension = file.name.toLowerCase().split(".").pop();
   const isTextResume = ["txt", "md", "text"].includes(extension);
   let resume;
@@ -806,9 +814,10 @@ function renderEnhancement(run) {
           <p>${escapeHtml(suggestion.suggested_text)}</p>
           <small>${escapeHtml(suggestion.reason)}</small>
           <div class="action-row">
-            <button class="secondary-button" data-suggestion-id="${escapeHtml(suggestion.id)}" data-decision="approved">
+            <button class="secondary-button" data-suggestion-id="${escapeHtml(suggestion.id)}" data-decision="approved" ${suggestion.truthfulness_status === "unsupported_do_not_claim" ? "disabled" : ""}>
               Approve
             </button>
+            <span>${escapeHtml(suggestion.user_decision)}</span>
             <button class="ghost-button" data-suggestion-id="${escapeHtml(suggestion.id)}" data-decision="rejected">
               Reject
             </button>
@@ -890,6 +899,8 @@ async function loadResultDetail(resultId, existingRun = null) {
         </div>
       </div>
       <p>${escapeHtml(result.fit_explanation_summary || "No fit explanation available.")}</p>
+      <a href="${escapeHtml(result.canonical_url)}" target="_blank" rel="noreferrer">Open job posting</a>
+      <p>${escapeHtml(result.llm_validation_status === "validated" ? `Extracted with ${result.llm_model}` : "Local scoring")}</p>
       <textarea id="review-note" class="notes-field" placeholder="Manual review notes">${escapeHtml(
         result.review_notes || "",
       )}</textarea>
@@ -924,6 +935,9 @@ async function loadResultDetail(resultId, existingRun = null) {
       setDetailActionError("");
       updateStatus("Creating resume enhancement run...");
       try {
+        if (!(await confirmResumeAI("resume facts and job details"))) {
+          throw new Error("Resume enhancement cancelled.");
+        }
         const run = await fetchJson(`/api/v1/jobs/${resultId}/resume-enhancement-runs`, {
           method: "POST",
           body: JSON.stringify({ resume_id: result.resume_match?.resume_id || null }),
@@ -1007,14 +1021,82 @@ async function loadResultDetail(resultId, existingRun = null) {
   }
 }
 
+const aiButton = document.getElementById("ai-settings-button");
+const aiDialog = document.getElementById("ai-dialog");
+const aiForm = document.getElementById("ai-form");
+const aiKey = document.getElementById("ai-key");
+const aiFeedback = document.getElementById("ai-feedback");
+
+function showAI(config) {
+  state.ai = config;
+  aiButton.textContent = !config.enabled ? "AI off" :
+    config.key_configured ? `AI: ${config.model}` : "Set up AI";
+  document.getElementById("ai-endpoint").textContent = config.base_url;
+  document.getElementById("ai-model").value = config.model;
+  document.getElementById("ai-enabled").checked = config.enabled;
+  document.getElementById("ai-limit").value = config.job_limit;
+  aiKey.placeholder = config.key_configured ? "Configured · leave blank to keep" : "Enter API key";
+}
+
+async function confirmResumeAI(data) {
+  showAI(await fetchJson("/api/v1/ai/settings"));
+  return !state.ai.enabled || !state.ai.key_configured ||
+    window.confirm(`Send ${data} to ${state.ai.base_url} for ${state.ai.model}? To process locally, cancel and turn AI off.`);
+}
+
+aiButton.addEventListener("click", async () => {
+  try {
+    showAI(await fetchJson("/api/v1/ai/settings"));
+    aiFeedback.textContent = "";
+    aiDialog.showModal();
+  } catch (error) {
+    updateStatus(error.message);
+  }
+});
+document.getElementById("ai-close").addEventListener("click", () => aiDialog.close());
+aiDialog.addEventListener("close", () => { aiKey.value = ""; });
+aiForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const test = event.submitter?.id === "ai-test";
+  const headers = { "Content-Type": "application/json" };
+  if (aiKey.value.trim()) headers["X-Jobfinder-Api-Key"] = aiKey.value.trim();
+  aiKey.value = "";
+  const buttons = aiForm.querySelectorAll("button[type=submit]");
+  setButtonsDisabled(buttons, true);
+  aiFeedback.textContent = "Applying settings…";
+  try {
+    showAI(await fetchJson("/api/v1/ai/settings", {
+      method: "PUT", headers,
+      body: JSON.stringify({
+        model: document.getElementById("ai-model").value.trim(),
+        enabled: document.getElementById("ai-enabled").checked,
+        job_limit: document.getElementById("ai-limit").valueAsNumber,
+      }),
+    }));
+    if (test) {
+      aiFeedback.textContent = "Testing connection…";
+      await fetchJson("/api/v1/ai/test", { method: "POST" });
+    }
+    aiFeedback.textContent = test ? "Model responded successfully." : "Settings applied.";
+  } catch (error) {
+    aiFeedback.textContent = error.message;
+  } finally {
+    setButtonsDisabled(buttons, false);
+  }
+});
+
 async function bootstrap() {
   try {
+    showAI(await fetchJson("/api/v1/ai/settings"));
     await loadSources();
     await loadResumes();
     await loadProfiles();
     await loadRuns();
     const firstRun = state.runs[0];
-    if (firstRun) {
+    if (firstRun && ["queued", "running"].includes(firstRun.status)) {
+      await pollRun(firstRun.id);
+      return;
+    } else if (firstRun) {
       await loadResults(firstRun.id);
     } else {
       renderResults();

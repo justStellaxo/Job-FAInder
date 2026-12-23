@@ -44,10 +44,10 @@ from jobfinder_worker.company_research import (
     build_company_research,
 )
 from jobfinder_worker.fetchers import FetchRequest, fetch_jobs_for_source
-from jobfinder_worker.ollama_agent import (
+from jobfinder_worker.openai_agent import (
     JobExtractionError,
     JobExtractionResult,
-    build_default_ollama_gateway,
+    build_default_openai_gateway,
 )
 
 
@@ -200,8 +200,8 @@ def _build_search_run_result(
 def _resolve_llm_gateway(llm_gateway: JobExtractionGateway | None) -> JobExtractionGateway | None:
     if llm_gateway is not None:
         return llm_gateway
-    if settings.ollama_runtime_enabled:
-        return build_default_ollama_gateway()
+    if settings.ai_available:
+        return build_default_openai_gateway()
     return None
 
 
@@ -639,6 +639,7 @@ def process_search_run(
             msg = f"Search run '{run_id}' does not have an associated search profile."
             raise ValueError(msg)
 
+        job_limit = settings.ai_job_limit
         jobs: list[JobPosting] = []
         fetched_counts: dict[str, int] = {}
         fetch_request = _build_fetch_request(search_run.search_profile)
@@ -656,6 +657,7 @@ def process_search_run(
                     "fetched_count": len(source_jobs),
                 },
             )
+            session.commit()
 
         profile = _build_candidate_profile(search_run.search_profile, search_run.resume_id)
         dedupe_result = deduplicate_postings(jobs)
@@ -663,14 +665,22 @@ def process_search_run(
         scored_result_rows = []
         llm_enriched_jobs = 0
         llm_failed_jobs = 0
-        for job in dedupe_result.unique_postings:
+        jobs_to_score = dedupe_result.unique_postings
+        if effective_llm_gateway is not None and len(jobs_to_score) > job_limit:
+            jobs_to_score = sorted(
+                jobs_to_score, key=lambda item: score_job(item, profile).final_score, reverse=True
+            )
+        # Complete external requests before opening a long SQLite write transaction.
+        prepared = []
+        for index, job in enumerate(jobs_to_score):
             _raise_if_cancelled(session, search_run)
             scored_job = job
             llm_extraction = None
             llm_error = None
-            if effective_llm_gateway is not None:
+            gateway = effective_llm_gateway if index < job_limit else None
+            if gateway is not None:
                 try:
-                    llm_extraction = effective_llm_gateway.extract_job(job)
+                    llm_extraction = gateway.extract_job(job)
                     scored_job, enriched = _apply_job_extraction(job, llm_extraction)
                     if enriched:
                         llm_enriched_jobs += 1
@@ -683,8 +693,12 @@ def process_search_run(
             score = score_job(scored_job, profile)
             company_research = build_company_research(
                 scored_job,
-                research_gateway=effective_llm_gateway,
+                research_gateway=gateway,
             )
+            prepared.append((scored_job, score, company_research, llm_extraction, llm_error))
+
+        _raise_if_cancelled(session, search_run)
+        for scored_job, score, company_research, llm_extraction, llm_error in prepared:
             company = _persist_company_context(session, company_research)
             scored_jobs.append(
                 {
@@ -745,5 +759,6 @@ def process_search_run(
             "persisted_results": 0,
         }
     except Exception as exc:
+        session.rollback()
         mark_search_run_failed(session, search_run, error_message=str(exc))
         raise

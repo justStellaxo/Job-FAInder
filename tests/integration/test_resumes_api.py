@@ -116,11 +116,14 @@ async def test_resume_parse_is_idempotent(client) -> None:
     ]
 
 
-async def test_resume_parse_uses_ollama_when_enabled(client, monkeypatch) -> None:
-    from jobfinder_worker import ollama_agent
+async def test_resume_parse_uses_openai_when_enabled(client, monkeypatch) -> None:
+    from jobfinder_worker import openai_agent
+
+    calls = []
 
     class FakeGateway:
         def parse_resume(self, raw_text):
+            calls.append(raw_text)
             return SimpleNamespace(
                 payload=SimpleNamespace(
                     facts=[
@@ -140,8 +143,8 @@ async def test_resume_parse_uses_ollama_when_enabled(client, monkeypatch) -> Non
                 ),
             )
 
-    monkeypatch.setattr(settings, "ollama_runtime_enabled", True)
-    monkeypatch.setattr(ollama_agent, "build_default_ollama_gateway", lambda: FakeGateway())
+    monkeypatch.setattr(settings, "ai_enabled", True)
+    monkeypatch.setattr(openai_agent, "build_default_openai_gateway", lambda: FakeGateway())
     resume = (
         await client.post(
             "/api/v1/resumes",
@@ -157,8 +160,11 @@ async def test_resume_parse_uses_ollama_when_enabled(client, monkeypatch) -> Non
 
     assert parse_response.status_code == 200
     payload = parse_response.json()
-    assert payload["structured_json"]["parser_mode"] == "ollama"
+    assert payload["structured_json"]["parser_mode"] == "openai"
     assert payload["structured_json"]["llm_model"] == "fake-model"
+    repeated = await client.post(f"/api/v1/resumes/{resume['id']}/parse")
+    assert repeated.json()["id"] == payload["id"]
+    assert calls == ["Python APIs"]
 
 
 async def test_safe_resume_schemas_omit_storage_path_from_api_models(client) -> None:
@@ -193,6 +199,7 @@ async def test_safe_resume_schemas_omit_storage_path_from_api_models(client) -> 
         ),
         ("backend.pdf", "application/pdf", _pdf_bytes(), "pypdf"),
     ],
+    ids=["docx", "pdf"],
 )
 async def test_binary_resume_upload_parse_and_profile_creation(
     client,
@@ -446,13 +453,13 @@ async def test_resume_enhancement_rejects_unlinked_resume(client, db_session) ->
     assert response.json()["detail"] == "Resume is not linked to the result search profile."
 
 
-async def test_resume_enhancement_uses_ollama_when_enabled(
+async def test_resume_enhancement_uses_openai_when_enabled(
     client,
     db_session,
     monkeypatch,
 ) -> None:
     from jobfinder_api.models import SearchRunResultORM
-    from jobfinder_worker import ollama_agent
+    from jobfinder_worker import openai_agent
 
     class FakeGateway:
         def enhance_resume_for_job(self, context):
@@ -521,8 +528,8 @@ async def test_resume_enhancement_uses_ollama_when_enabled(
     db_session.commit()
     db_session.refresh(result)
 
-    monkeypatch.setattr(settings, "ollama_runtime_enabled", True)
-    monkeypatch.setattr(ollama_agent, "build_default_ollama_gateway", lambda: FakeGateway())
+    monkeypatch.setattr(settings, "ai_enabled", True)
+    monkeypatch.setattr(openai_agent, "build_default_openai_gateway", lambda: FakeGateway())
 
     response = await client.post(
         f"/api/v1/jobs/{result.id}/resume-enhancement-runs",

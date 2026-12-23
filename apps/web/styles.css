@@ -38,6 +38,48 @@ button {
   cursor: pointer;
 }
 
+#ai-dialog {
+  width: min(460px, 94vw);
+  padding: 24px;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+}
+
+#ai-dialog::backdrop {
+  background: rgb(23 33 43 / 40%);
+}
+
+#ai-form {
+  display: grid;
+  gap: 14px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+#ai-form p, .source-mode {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.source-mode {
+  margin: 12px 0;
+}
+
+#ai-feedback {
+  color: var(--cyan);
+  font-weight: 600;
+}
+
+.topbar-actions, #ai-form .action-row {
+  flex-wrap: wrap;
+}
+
+.topbar-actions .control {
+  max-width: min(255px, 100%);
+}
+
 .workspace {
   width: min(1680px, calc(100% - 28px));
   min-height: calc(100vh - 28px);
@@ -123,7 +165,7 @@ h3 {
 
 .setup-form {
   display: grid;
-  grid-template-columns: minmax(180px, 1.2fr) minmax(110px, 0.55fr) minmax(180px, 1fr) 170px 190px auto auto;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
   gap: 10px;
   align-items: end;
 }

@@ -4,18 +4,16 @@ import os
 
 import pytest
 
-from jobfinder_worker.ollama_agent import build_default_ollama_gateway
-from jobfinder_worker.ollama_runtime import ensure_ollama_runtime
+from jobfinder_worker.openai_agent import build_default_openai_gateway
 
-pytestmark = pytest.mark.ollama
+pytestmark = pytest.mark.openai
 
 
-def test_real_ollama_resume_parse_and_enhancement() -> None:
-    if os.getenv("JOBFINDER_RUN_OLLAMA_ACCEPTANCE") != "true":
-        pytest.skip("Set JOBFINDER_RUN_OLLAMA_ACCEPTANCE=true to run real Ollama acceptance.")
+def test_real_openai_resume_parse_and_enhancement() -> None:
+    if os.getenv("JOBFINDER_RUN_OPENAI_ACCEPTANCE") != "true":
+        pytest.skip("Set JOBFINDER_RUN_OPENAI_ACCEPTANCE=true to run real OpenAI acceptance.")
 
-    ensure_ollama_runtime()
-    gateway = build_default_ollama_gateway()
+    gateway = build_default_openai_gateway()
     resume_text = (
         "Senior Backend Engineer\n"
         "Built Python APIs with FastAPI and PostgreSQL for internal platform teams.\n"

@@ -1,0 +1,11 @@
+**
+!README.md
+!pyproject.toml
+!alembic.ini
+!alembic/**
+!src/**
+!apps/**
+!tests/fixtures/mock_sites/**
+**/__pycache__
+**/*.egg-info
+**/.env*

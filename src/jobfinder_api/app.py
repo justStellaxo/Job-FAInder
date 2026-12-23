@@ -3,12 +3,23 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import BackgroundTasks, Depends, FastAPI, File, HTTPException, UploadFile, status
-from fastapi.responses import HTMLResponse, PlainTextResponse
+from fastapi import (
+    BackgroundTasks,
+    Depends,
+    FastAPI,
+    File,
+    HTTPException,
+    Request,
+    UploadFile,
+    status,
+)
+from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from jobfinder_api.ai import router as ai_router
 from jobfinder_api.config import settings
 from jobfinder_api.db import get_session
 from jobfinder_api.schemas.company import (
@@ -101,23 +112,6 @@ from jobfinder_core.models import DedupeResult, JobScore
 from jobfinder_core.sample_data import build_sample_jobs, build_sample_profile
 from jobfinder_worker.fetchers import list_connector_metadata
 
-# ---------------------------------------------------------------------------
-# Inline request models (used by cookbook endpoints)
-# ---------------------------------------------------------------------------
-
-
-class CustomModelCreate(BaseModel):
-    name: str
-    base_model: str
-    system_prompt: str
-    temperature: float = 0.2
-    num_ctx: int = 8192
-    top_p: float = 0.9
-
-
-class ModelTestRequest(BaseModel):
-    prompt: str
-
 SessionDependency = Annotated[Session, Depends(get_session)]
 WEB_DIR = Path(__file__).resolve().parents[2] / "apps" / "web"
 WEB_INDEX = WEB_DIR / "index.html"
@@ -127,7 +121,6 @@ WEB_MOCKUPS = WEB_DIR / "mockups.html"
 class HealthResponse(BaseModel):
     status: str
     environment: str
-    ollama_host: str
 
 
 class ScoreJobRequest(BaseModel):
@@ -167,6 +160,23 @@ def _result_profile_has_resume(result, resume_id: str) -> bool:
 
 def create_app() -> FastAPI:
     app = FastAPI(title=settings.app_name)
+    app.add_middleware(
+        TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"]
+    )
+    app.include_router(ai_router)
+
+    @app.middleware("http")
+    async def local_requests(request: Request, call_next):
+        origin = request.headers.get("origin")
+        if origin and origin != f"{request.url.scheme}://{request.url.netloc}":
+            return PlainTextResponse("Cross-origin requests are disabled.", status_code=403)
+        response = await call_next(request)
+        response.headers["X-Frame-Options"] = "DENY"
+        return response
+
+    @app.get("/", include_in_schema=False)
+    async def index() -> RedirectResponse:
+        return RedirectResponse("/app")
 
     if WEB_DIR.exists():
         app.mount("/app/assets", StaticFiles(directory=str(WEB_DIR)), name="web-assets")
@@ -176,7 +186,6 @@ def create_app() -> FastAPI:
         return HealthResponse(
             status="ok",
             environment=settings.env,
-            ollama_host=settings.ollama_host,
         )
 
     @app.get("/api/v1/demo/plan")
@@ -453,7 +462,7 @@ def create_app() -> FastAPI:
         return ResumeDetailRead.model_validate(resume)
 
     @app.post("/api/v1/resumes/{resume_id}/parse", response_model=ResumeParseRead)
-    async def parse_resume_endpoint(
+    def parse_resume_endpoint(
         resume_id: str,
         session: SessionDependency,
     ) -> ResumeParseRead:
@@ -611,7 +620,7 @@ def create_app() -> FastAPI:
         "/api/v1/jobs/{result_id}/resume-enhancement-runs",
         response_model=ResumeEnhancementRunRead,
     )
-    async def create_resume_enhancement_run_endpoint(
+    def create_resume_enhancement_run_endpoint(
         result_id: str,
         payload: ResumeEnhancementRunCreate,
         session: SessionDependency,
@@ -740,7 +749,7 @@ def create_app() -> FastAPI:
         return [SearchRunEventRead.model_validate(event) for event in events]
 
     @app.post("/api/v1/search-runs/{run_id}/execute", response_model=SearchRunRead)
-    async def execute_search_run_endpoint(
+    def execute_search_run_endpoint(
         run_id: str,
         background_tasks: BackgroundTasks,
         session: SessionDependency,
@@ -930,200 +939,5 @@ def create_app() -> FastAPI:
             review_note=payload.note,
         )
         return SearchRunResultRead.model_validate(updated)
-
-    # ------------------------------------------------------------------
-    # Ollama model cookbook endpoints
-    # ------------------------------------------------------------------
-
-    @app.get("/api/v1/ollama/recipes")
-    async def list_ollama_recipes() -> list[dict[str, object]]:
-        from jobfinder_worker.ollama_cookbook import RECIPES
-
-        return [
-            {
-                "recipe_id": r.recipe_id,
-                "name": r.name,
-                "description": r.description,
-                "base_model": r.base_model,
-                "temperature": r.temperature,
-                "num_ctx": r.num_ctx,
-                "system_prompt": r.system_prompt,
-                "default_model_name": r.model_name(),
-            }
-            for r in RECIPES
-        ]
-
-    @app.get("/api/v1/ollama/recipes/{recipe_id}")
-    async def get_ollama_recipe(recipe_id: str) -> dict[str, object]:
-        from jobfinder_worker.ollama_cookbook import RECIPES_BY_ID
-
-        recipe = RECIPES_BY_ID.get(recipe_id)
-        if recipe is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Recipe '{recipe_id}' not found.",
-            )
-        return {
-            "recipe_id": recipe.recipe_id,
-            "name": recipe.name,
-            "description": recipe.description,
-            "base_model": recipe.base_model,
-            "temperature": recipe.temperature,
-            "num_ctx": recipe.num_ctx,
-            "system_prompt": recipe.system_prompt,
-            "default_model_name": recipe.model_name(),
-            "modelfile": recipe.build_modelfile(),
-        }
-
-    @app.get("/api/v1/ollama/models")
-    async def list_ollama_models() -> dict[str, object]:
-        from jobfinder_worker.ollama_runtime import OllamaRuntimeHttpClient
-
-        client = OllamaRuntimeHttpClient(base_url=settings.ollama_host)
-        try:
-            available = client.list_models(timeout_s=settings.ollama_timeout_seconds)
-        except Exception as exc:
-            raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail=f"Ollama runtime unavailable: {exc}",
-            ) from exc
-        prefix = settings.ollama_custom_model_prefix
-        custom = [m for m in available if m.startswith(prefix)]
-        return {
-            "available_models": list(available),
-            "custom_models": custom,
-            "custom_model_prefix": prefix,
-        }
-
-    @app.post("/api/v1/ollama/models/from-recipe/{recipe_id}")
-    async def create_model_from_recipe(recipe_id: str) -> dict[str, object]:
-        if not settings.ollama_cookbook_enabled:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Ollama cookbook is disabled.",
-            )
-        from jobfinder_worker.ollama_cookbook import CookbookError, CookbookManager
-
-        manager = CookbookManager()
-        try:
-            info = manager.create_from_recipe(
-                recipe_id,
-                timeout_s=settings.ollama_timeout_seconds,
-            )
-        except CookbookError as exc:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=str(exc),
-            ) from exc
-        except Exception as exc:
-            raise HTTPException(
-                status_code=status.HTTP_502_BAD_GATEWAY,
-                detail=f"Ollama model creation failed: {exc}",
-            ) from exc
-        return {
-            "name": info.name,
-            "recipe_id": info.recipe_id,
-            "base_model": info.base_model,
-            "system_prompt": info.system_prompt,
-            "modelfile": info.modelfile,
-        }
-
-    @app.post("/api/v1/ollama/models/custom")
-    async def create_custom_model(payload: CustomModelCreate) -> dict[str, object]:
-        if not settings.ollama_cookbook_enabled:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Ollama cookbook is disabled.",
-            )
-        from jobfinder_worker.ollama_cookbook import CookbookManager
-
-        manager = CookbookManager()
-        try:
-            info = manager.create_custom(
-                name=payload.name,
-                base_model=payload.base_model,
-                system_prompt=payload.system_prompt,
-                temperature=payload.temperature,
-                num_ctx=payload.num_ctx,
-                top_p=payload.top_p,
-                timeout_s=settings.ollama_timeout_seconds,
-            )
-        except Exception as exc:
-            raise HTTPException(
-                status_code=status.HTTP_502_BAD_GATEWAY,
-                detail=f"Ollama model creation failed: {exc}",
-            ) from exc
-        return {
-            "name": info.name,
-            "base_model": info.base_model,
-            "system_prompt": info.system_prompt,
-            "modelfile": info.modelfile,
-        }
-
-    @app.delete("/api/v1/ollama/models/{model_name}")
-    async def delete_ollama_model(model_name: str) -> dict[str, object]:
-        if not settings.ollama_cookbook_enabled:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Ollama cookbook is disabled.",
-            )
-        from jobfinder_worker.ollama_cookbook import CookbookManager
-
-        manager = CookbookManager()
-        try:
-            manager.delete_model(model_name, timeout_s=settings.ollama_timeout_seconds)
-        except Exception as exc:
-            raise HTTPException(
-                status_code=status.HTTP_502_BAD_GATEWAY,
-                detail=f"Ollama model deletion failed: {exc}",
-            ) from exc
-        return {"deleted": model_name}
-
-    @app.post("/api/v1/ollama/models/{model_name}/test")
-    async def test_ollama_model(
-        model_name: str,
-        payload: ModelTestRequest,
-    ) -> dict[str, object]:
-        from jobfinder_worker.ollama_cookbook import CookbookManager
-
-        manager = CookbookManager()
-        result = manager.test_model(
-            model_name,
-            payload.prompt,
-            timeout_s=settings.ollama_timeout_seconds,
-        )
-        return {
-            "model_name": result.model_name,
-            "prompt": result.prompt,
-            "response": result.response,
-            "success": result.success,
-            "error": result.error,
-        }
-
-    @app.get("/api/v1/ollama/status")
-    async def ollama_status() -> dict[str, object]:
-        from jobfinder_worker.ollama_runtime import OllamaRuntimeHttpClient
-
-        client = OllamaRuntimeHttpClient(base_url=settings.ollama_host)
-        try:
-            available = client.list_models(timeout_s=settings.ollama_timeout_seconds)
-            running = client.list_running_models(timeout_s=settings.ollama_timeout_seconds)
-        except Exception as exc:
-            return {
-                "online": False,
-                "error": str(exc),
-                "host": settings.ollama_host,
-            }
-        prefix = settings.ollama_custom_model_prefix
-        return {
-            "online": True,
-            "host": settings.ollama_host,
-            "available_models": list(available),
-            "running_models": list(running),
-            "structured_model": settings.ollama_structured_model,
-            "reasoning_model": settings.ollama_reasoning_model,
-            "custom_model_prefix": prefix,
-            "custom_models": [m for m in available if m.startswith(prefix)],
-        }
 
     return app

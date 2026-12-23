@@ -1,168 +1,71 @@
-# JobFINDER Setup
+# JobFINDER setup
 
-This document describes the current local setup path for the repository.
+Use the [checkout instructions](../README.md) with Python 3.12. Run commands from
+the repository root. Local defaults work without extra services. Environment
+variables override matching entries in an optional `.env`. Copy `.env.example`
+only if `.env` does not exist yet. Restart the server after changing the file.
 
-## Python Baseline
+## OpenAI Responses API
 
-The intended baseline is Python `3.12`.
+| Variable | Default / effect |
+| --- | --- |
+| `JOBFINDER_AI_ENABLED` | `true`; set `false` to start with local rules |
+| `JOBFINDER_OPENAI_MODEL` | `gpt-6.2-sol` |
+| `JOBFINDER_OPENAI_BASE_URL` | `https://api.openai.com/v1`; the adapter appends `/responses` |
+| `JOBFINDER_OPENAI_TIMEOUT_SECONDS` | `60` per HTTP operation |
+| `JOBFINDER_AI_JOB_LIMIT` | `5` ranked jobs per run, 0–100; other jobs still receive local scores |
+| `JOBFINDER_OPENAI_API_KEY` | Dedicated OpenAI key, followed by `OPENAI_API_KEY` if unset |
+| `JOBFINDER_WINDOWS_VAULT` | `false`; opt in to the Windows credential below when no environment key is set |
+| `JOBFINDER_CUSTOM_API_KEY` | Separate key required when changing the HTTPS base URL |
 
-Repository signals for that baseline:
+The AI job limit counts postings. Each selected posting can trigger extraction and
+a company summary. Company summaries and resume suggestions may retry once after
+invalid JSON. Resume parsing and tailoring are separate actions. The web dashboard
+asks before transmitting resume content. Direct API clients must obtain consent
+before requesting these actions. `store: false` is sent to the provider; consult
+its data-handling policy before uploading personal information.
 
-- `pyproject.toml` requires `>=3.12,<3.15`
-- `.python-version` is `3.12`
-- the README and Docker images assume `3.12`
+To save a key outside the checkout on Windows, use the activated environment:
 
-If your local `.venv` was created with another interpreter version, recreate it before relying on local behavior.
-
-## Local Install
-
-```bash
-python3.12 -m venv .venv
-.venv/bin/pip install -e ".[dev]"
+```powershell
+python -m keyring set "JobFINDER / api.openai.com" openai
 ```
 
-## Run Tests
+Enter the key at the hidden prompt and set `JOBFINDER_WINDOWS_VAULT=true` locally.
+Re-run the command to rotate the copy. Remove it with `python -m keyring delete
+"JobFINDER / api.openai.com" openai`. The app never opens OpenCode's data store.
+For a temporary override, enter the key in the dashboard. It is held in the API
+process until restart. Never put keys in URLs, screenshots or committed files.
 
-```bash
-.venv/bin/pytest -q
+## Live sources
+
+Take the company slug from the public board URL, e.g. the segment after
+`job-boards.greenhouse.io/` or `jobs.lever.co/`. Set one or more entries in `.env`:
+
+```dotenv
+JOBFINDER_LIVE_CONNECTORS_ENABLED=true
+JOBFINDER_GREENHOUSE_BOARD_TOKENS=companyone,companytwo
+JOBFINDER_LEVER_SITE_NAMES=companythree
+JOBFINDER_COMPANY_CAREERS_URLS=https://example.org/careers
 ```
 
-Optional acceptance profile for a real local Ollama runtime:
+Replace the examples with real IDs or URLs you are allowed to query. Configured
+boards return their complete listings. The dashboard marks live and demo sources
+and preselects live sources when available. `modern-platform` is always a demo.
+External search links open the sites' own search results.
 
-```bash
-JOBFINDER_RUN_OLLAMA_ACCEPTANCE=true .venv/bin/pytest -q -m ollama
-```
+Optional lead search: set `JOBFINDER_WEB_SEARCH_ENABLED=true`, choose
+`JOBFINDER_WEB_SEARCH_PROVIDER` (`brave`, `google_custom_search`, `serpapi_google_jobs`)
+and set the corresponding credentials from `.env.example`. These APIs return
+links and snippets. `JOBFINDER_COMPANY_RESEARCH_WEB_ENABLED=true` also retrieves
+company evidence from a configured search provider.
 
-## Run API
+## OCR and Docker
 
-```bash
-.venv/bin/uvicorn jobfinder_api.main:app --reload
-```
+Scanned PDF support requires `pdftoppm`, `tesseract` and `JOBFINDER_RESUME_OCR_ENABLED=true`.
+The default page limit is three.
 
-Main entry points:
-
-- API: `jobfinder_api.main:app`
-- current web UI: `http://127.0.0.1:8000/app`
-- UI mockup gallery: `http://127.0.0.1:8000/app/mockups`
-- worker preview or persisted run execution: `python -m jobfinder_worker.main`
-- pending-run worker loop: `python -m jobfinder_worker.main --run-pending-loop`
-- Ollama bootstrap: `python -m jobfinder_worker.bootstrap_ollama`
-- full local check: `make check`
-
-## Run Worker For A Persisted Search Run
-
-```bash
-python -m jobfinder_worker.main --run-id <search-run-id>
-```
-
-To process pending runs continuously from the configured database:
-
-```bash
-python -m jobfinder_worker.main --run-pending-loop
-```
-
-If local Ollama integration should be active:
-
-```bash
-export JOBFINDER_OLLAMA_RUNTIME_ENABLED=true
-python -m jobfinder_worker.bootstrap_ollama
-python -m jobfinder_worker.main --run-pending-loop
-```
-
-Current default local models:
-
-- structured model: `batiai/qwen3.6-35b:iq4`
-- reasoning model: `batiai/qwen3.6-35b:iq4`
-
-## Docker
-
-```bash
-docker compose up --build
-```
-
-Compose services:
-
-- `api`
-- `worker`
-- `postgres`
-- `redis`
-- `n8n`
-- `ollama`
-
-## Environment Variables
-
-See [.env.example](../.env.example).
-
-Current settings read by the app:
-
-- `JOBFINDER_ENV`
-- `JOBFINDER_DATABASE_URL`
-- `JOBFINDER_REDIS_URL`
-- `JOBFINDER_OLLAMA_HOST`
-- `JOBFINDER_OLLAMA_STRUCTURED_MODEL`
-- `JOBFINDER_OLLAMA_REASONING_MODEL`
-- `JOBFINDER_OLLAMA_TIMEOUT_SECONDS`
-- `JOBFINDER_OLLAMA_KEEP_ALIVE`
-- `JOBFINDER_OLLAMA_REQUEST_RETRIES`
-- `JOBFINDER_OLLAMA_RUNTIME_ENABLED`
-- `JOBFINDER_OLLAMA_PULL_ENABLED`
-- `JOBFINDER_OLLAMA_STARTUP_TIMEOUT_SECONDS`
-- `JOBFINDER_OLLAMA_POLL_INTERVAL_SECONDS`
-- `JOBFINDER_LIVE_CONNECTORS_ENABLED`
-- `JOBFINDER_GREENHOUSE_BOARD_TOKENS`
-- `JOBFINDER_LEVER_SITE_NAMES`
-- `JOBFINDER_COMPANY_CAREERS_URLS`
-- `JOBFINDER_CONNECTOR_HTTP_TIMEOUT_SECONDS`
-- `JOBFINDER_CONNECTOR_USER_AGENT`
-- `JOBFINDER_WEB_SEARCH_ENABLED`
-- `JOBFINDER_WEB_SEARCH_PROVIDER`
-- `JOBFINDER_BRAVE_SEARCH_API_KEY`
-- `JOBFINDER_GOOGLE_CUSTOM_SEARCH_API_KEY`
-- `JOBFINDER_GOOGLE_CUSTOM_SEARCH_ENGINE_ID`
-- `JOBFINDER_SERPAPI_API_KEY`
-- `JOBFINDER_WEB_SEARCH_MAX_RESULTS`
-
-## Live Job Sources
-
-Fixture sources are the default so the app works offline and tests stay deterministic.
-Enable live connectors by setting:
-
-```bash
-export JOBFINDER_LIVE_CONNECTORS_ENABLED=true
-export JOBFINDER_GREENHOUSE_BOARD_TOKENS=companyone,companytwo
-export JOBFINDER_LEVER_SITE_NAMES=companyone,companytwo
-export JOBFINDER_COMPANY_CAREERS_URLS=https://example.com/careers,https://example.org/jobs
-```
-
-The configured `greenhouse`, `lever`, and `company-careers` sources then feed real postings
-into the same search-run, scoring, resume-match, and review workflow.
-
-LinkedIn, Indeed, StepStone, and XING are available as external platform linkouts from a
-selected search profile. They open the provider's own search UI with the profile's query and
-location. They are not scraped into local results.
-
-## Web Search Leads
-
-Enable `web-search` to import search-result URLs and snippets as JobFINDER leads:
-
-```bash
-export JOBFINDER_WEB_SEARCH_ENABLED=true
-export JOBFINDER_WEB_SEARCH_PROVIDER=brave
-export JOBFINDER_BRAVE_SEARCH_API_KEY=<key>
-```
-
-Supported providers:
-
-- `brave`
-- `google_custom_search`
-- `serpapi_google_jobs`
-
-This uses official Search APIs. It does not scrape Google, LinkedIn, Indeed, StepStone, or XING.
-Search results usually provide URL, title, and snippet rather than the full posting body.
-
-## What Setup Still Lacks
-
-- exported `n8n` workflows and instructions for them (`infra/n8n/` contains documentation only)
-- broader job source coverage beyond configured Greenhouse, Lever, and company career pages
-- dedicated first-class data model objects for `job_source`, `job_posting`, `job_snapshot`, `job_enrichment`, `company_alias`, `saved_job`, `ignored_job`, `shortlist_entry`, `workflow_run`, and `model_run` — these would require new Alembic migrations and service code
-- OCR for scanned/image-only PDF resumes: text-based PDFs, DOCX, TXT, and Markdown resumes are supported, but image-based PDFs are not yet processed
+For Docker Compose 2.24+ run `docker compose up --build`. The container uses
+PostgreSQL and its own resume volume. The Windows credential store stays on the
+host. Supply a session key in the dashboard or configure the container environment.
+Treat `.env` as private and avoid sharing rendered Compose configuration.

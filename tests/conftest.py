@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from alembic.config import Config
 from httpx import ASGITransport, AsyncClient
+from pydantic import SecretStr
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -18,8 +19,17 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 @pytest.fixture(autouse=True)
-def disable_live_ai_and_search_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(settings, "ollama_runtime_enabled", False)
+def disable_live_ai_and_search_by_default(
+    monkeypatch: pytest.MonkeyPatch, request, tmp_path
+) -> None:
+    monkeypatch.setattr(settings, "resume_storage_path", str(tmp_path / "resumes"))
+    if request.node.get_closest_marker("openai") is None:
+        monkeypatch.setattr(settings, "windows_vault", False)
+        monkeypatch.setattr(settings, "openai_api_key", SecretStr("test"))
+        monkeypatch.setattr(settings, "standard_key", SecretStr(""))
+        monkeypatch.setattr(settings, "openai_base_url", "https://api.openai.com/v1")
+        monkeypatch.setattr(settings, "ai_job_limit", 5)
+    monkeypatch.setattr(settings, "ai_enabled", False)
     monkeypatch.setattr(settings, "web_search_enabled", False)
     monkeypatch.setattr(settings, "company_research_web_enabled", False)
 

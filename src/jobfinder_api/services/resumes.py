@@ -174,7 +174,6 @@ def parse_resume(session: Session, resume: ResumeORM) -> ResumeParseORM:
         filename=resume.original_filename,
     )
     raw_text = extracted.raw_text
-    facts, parser_metadata = _extract_resume_facts(raw_text)
     existing_parse = session.scalar(
         select(ResumeParseORM)
         .where(
@@ -192,6 +191,7 @@ def parse_resume(session: Session, resume: ResumeORM) -> ResumeParseORM:
             session.commit()
         return existing_parse
 
+    facts, parser_metadata = _extract_resume_facts(raw_text)
     parsed = ResumeParseORM(
         resume_id=resume.id,
         parser_version=RESUME_PARSER_VERSION,
@@ -318,17 +318,17 @@ def _extract_facts(raw_text: str) -> list[dict[str, object]]:
 
 
 def _extract_resume_facts(raw_text: str) -> tuple[list[dict[str, object]], dict[str, object]]:
-    if not settings.ollama_runtime_enabled:
+    if not settings.ai_available:
         return _extract_facts(raw_text), {"parser_mode": "deterministic"}
 
     try:
-        from jobfinder_worker.ollama_agent import build_default_ollama_gateway
+        from jobfinder_worker.openai_agent import build_default_openai_gateway
 
-        result = build_default_ollama_gateway().parse_resume(raw_text)
+        result = build_default_openai_gateway().parse_resume(raw_text)
     except Exception as exc:
         return _extract_facts(raw_text), {
             "parser_mode": "deterministic_fallback",
-            "llm_error": str(exc),
+            "llm_error": getattr(exc, "validation_status", "request_failed"),
         }
 
     facts = [
@@ -344,7 +344,7 @@ def _extract_resume_facts(raw_text: str) -> tuple[list[dict[str, object]], dict[
     ]
     routing = getattr(result.gateway_result, "routing", None)
     return facts, {
-        "parser_mode": "ollama",
+        "parser_mode": "openai",
         "llm_model": getattr(routing, "model_name", None)
         or getattr(result.gateway_result, "model", None),
         "llm_prompt_version": result.prompt_version,

@@ -3,73 +3,34 @@ services:
     build:
       context: .
       dockerfile: apps/api/Dockerfile
+    env_file:
+      - path: .env
+        required: false
     environment:
       JOBFINDER_ENV: docker
       JOBFINDER_DATABASE_URL: postgresql+psycopg://jobfinder:jobfinder@postgres:5432/jobfinder
-      JOBFINDER_REDIS_URL: redis://redis:6379/0
-      JOBFINDER_OLLAMA_HOST: http://ollama:11434
-      JOBFINDER_OLLAMA_RUNTIME_ENABLED: "true"
+      JOBFINDER_RESUME_STORAGE_PATH: /data/resumes
+      JOBFINDER_OPENAI_API_KEY: ${JOBFINDER_OPENAI_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      JOBFINDER_OPENAI_MODEL: ${JOBFINDER_OPENAI_MODEL:-gpt-6.2-sol}
+      JOBFINDER_OPENAI_BASE_URL: ${JOBFINDER_OPENAI_BASE_URL:-https://api.openai.com/v1}
+      JOBFINDER_AI_ENABLED: ${JOBFINDER_AI_ENABLED:-true}
       JOBFINDER_LIVE_CONNECTORS_ENABLED: ${JOBFINDER_LIVE_CONNECTORS_ENABLED:-false}
       JOBFINDER_GREENHOUSE_BOARD_TOKENS: ${JOBFINDER_GREENHOUSE_BOARD_TOKENS:-}
       JOBFINDER_LEVER_SITE_NAMES: ${JOBFINDER_LEVER_SITE_NAMES:-}
       JOBFINDER_COMPANY_CAREERS_URLS: ${JOBFINDER_COMPANY_CAREERS_URLS:-}
-      JOBFINDER_WEB_SEARCH_ENABLED: ${JOBFINDER_WEB_SEARCH_ENABLED:-false}
-      JOBFINDER_WEB_SEARCH_PROVIDER: ${JOBFINDER_WEB_SEARCH_PROVIDER:-brave}
-      JOBFINDER_BRAVE_SEARCH_API_KEY: ${JOBFINDER_BRAVE_SEARCH_API_KEY:-}
-      JOBFINDER_GOOGLE_CUSTOM_SEARCH_API_KEY: ${JOBFINDER_GOOGLE_CUSTOM_SEARCH_API_KEY:-}
-      JOBFINDER_GOOGLE_CUSTOM_SEARCH_ENGINE_ID: ${JOBFINDER_GOOGLE_CUSTOM_SEARCH_ENGINE_ID:-}
-      JOBFINDER_SERPAPI_API_KEY: ${JOBFINDER_SERPAPI_API_KEY:-}
-      JOBFINDER_WEB_SEARCH_MAX_RESULTS: ${JOBFINDER_WEB_SEARCH_MAX_RESULTS:-10}
-      JOBFINDER_COMPANY_RESEARCH_WEB_ENABLED: ${JOBFINDER_COMPANY_RESEARCH_WEB_ENABLED:-false}
-      JOBFINDER_COMPANY_RESEARCH_WEB_MAX_RESULTS: ${JOBFINDER_COMPANY_RESEARCH_WEB_MAX_RESULTS:-5}
+    volumes:
+      - resume-data:/data/resumes
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     depends_on:
       postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      ollama:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)"]
       interval: 10s
       timeout: 5s
       retries: 5
-      start_period: 10s
-
-  worker:
-    build:
-      context: .
-      dockerfile: apps/worker/Dockerfile
-    environment:
-      JOBFINDER_ENV: docker
-      JOBFINDER_DATABASE_URL: postgresql+psycopg://jobfinder:jobfinder@postgres:5432/jobfinder
-      JOBFINDER_OLLAMA_HOST: http://ollama:11434
-      JOBFINDER_OLLAMA_RUNTIME_ENABLED: "true"
-      JOBFINDER_OLLAMA_PULL_ENABLED: "true"
-      JOBFINDER_OLLAMA_STARTUP_TIMEOUT_SECONDS: "600"
-      JOBFINDER_OLLAMA_POLL_INTERVAL_SECONDS: "2"
-      JOBFINDER_LIVE_CONNECTORS_ENABLED: ${JOBFINDER_LIVE_CONNECTORS_ENABLED:-false}
-      JOBFINDER_GREENHOUSE_BOARD_TOKENS: ${JOBFINDER_GREENHOUSE_BOARD_TOKENS:-}
-      JOBFINDER_LEVER_SITE_NAMES: ${JOBFINDER_LEVER_SITE_NAMES:-}
-      JOBFINDER_COMPANY_CAREERS_URLS: ${JOBFINDER_COMPANY_CAREERS_URLS:-}
-      JOBFINDER_WEB_SEARCH_ENABLED: ${JOBFINDER_WEB_SEARCH_ENABLED:-false}
-      JOBFINDER_WEB_SEARCH_PROVIDER: ${JOBFINDER_WEB_SEARCH_PROVIDER:-brave}
-      JOBFINDER_BRAVE_SEARCH_API_KEY: ${JOBFINDER_BRAVE_SEARCH_API_KEY:-}
-      JOBFINDER_GOOGLE_CUSTOM_SEARCH_API_KEY: ${JOBFINDER_GOOGLE_CUSTOM_SEARCH_API_KEY:-}
-      JOBFINDER_GOOGLE_CUSTOM_SEARCH_ENGINE_ID: ${JOBFINDER_GOOGLE_CUSTOM_SEARCH_ENGINE_ID:-}
-      JOBFINDER_SERPAPI_API_KEY: ${JOBFINDER_SERPAPI_API_KEY:-}
-      JOBFINDER_WEB_SEARCH_MAX_RESULTS: ${JOBFINDER_WEB_SEARCH_MAX_RESULTS:-10}
-      JOBFINDER_COMPANY_RESEARCH_WEB_ENABLED: ${JOBFINDER_COMPANY_RESEARCH_WEB_ENABLED:-false}
-      JOBFINDER_COMPANY_RESEARCH_WEB_MAX_RESULTS: ${JOBFINDER_COMPANY_RESEARCH_WEB_MAX_RESULTS:-5}
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      ollama:
-        condition: service_healthy
 
   postgres:
     image: postgres:16-alpine
@@ -77,8 +38,6 @@ services:
       POSTGRES_DB: jobfinder
       POSTGRES_USER: jobfinder
       POSTGRES_PASSWORD: jobfinder
-    ports:
-      - "5432:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
@@ -86,44 +45,7 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
-      start_period: 10s
-
-  redis:
-    image: redis:7-alpine
-    ports:
-      - "6379:6379"
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 5s
-
-  n8n:
-    image: docker.n8n.io/n8nio/n8n:latest
-    ports:
-      - "5678:5678"
-    environment:
-      N8N_HOST: localhost
-      N8N_PORT: 5678
-      N8N_PROTOCOL: http
-    volumes:
-      - n8n-data:/home/node/.n8n
-
-  ollama:
-    image: ollama/ollama:latest
-    ports:
-      - "11434:11434"
-    volumes:
-      - ollama-data:/root/.ollama
-    healthcheck:
-      test: ["CMD", "ollama", "list"]
-      interval: 15s
-      timeout: 10s
-      retries: 10
-      start_period: 20s
 
 volumes:
   postgres-data:
-  n8n-data:
-  ollama-data:
+  resume-data:

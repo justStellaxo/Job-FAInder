@@ -49,7 +49,7 @@ class TestApiClient:
     def test_delete_sends_delete_method(self, mock_urlopen: MagicMock) -> None:
         mock_urlopen.return_value = _mock_response(b'{"deleted": "model"}')
         client = ApiClient(base_url="http://test:8001")
-        result = client.delete("/api/v1/ollama/models/test")
+        result = client.delete("/api/v1/example/test")
         assert result == {"deleted": "model"}
         call_args = mock_urlopen.call_args
         req = call_args[0][0]

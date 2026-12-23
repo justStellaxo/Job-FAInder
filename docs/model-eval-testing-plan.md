@@ -1,5 +1,8 @@
 # Model Evaluation and Testing Plan
 
+> Historical proposal for the retired local model setup. For the current
+> OpenAI checks see [operations](operations.md) and [the restructuring plan](restrukturierungsplan.md).
+
 ## 1. Purpose
 
 This document defines the implementation and test plan for the dual-model routing stack:

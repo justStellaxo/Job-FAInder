@@ -10,13 +10,13 @@ from jobfinder_worker.model_eval import (
     BenchmarkReport,
     FitExplanationCase,
     ModelEvalResponse,
-    OllamaModelEvalClient,
+    OpenAIModelEvalClient,
     StructuredExtractionCase,
     benchmark_report_to_dict,
     evaluate_model_client,
     write_benchmark_report,
 )
-from jobfinder_worker.ollama_agent import OllamaGatewayResult, OllamaTiming, RoutingDecision
+from jobfinder_worker.openai_agent import OpenAIGatewayResult, OpenAITiming, RoutingDecision
 
 
 @dataclass
@@ -38,8 +38,8 @@ class FakeModelEvalClient:
 
 
 @dataclass
-class FakeOllamaGateway:
-    responses: dict[str, OllamaGatewayResult]
+class FakeOpenAIGateway:
+    responses: dict[str, OpenAIGatewayResult]
     calls: list[
         tuple[str, str, str | None, dict[str, object] | None, str | dict[str, object] | None]
     ] = field(default_factory=list)
@@ -52,7 +52,7 @@ class FakeOllamaGateway:
         system_prompt: str | None = None,
         options: dict[str, object] | None = None,
         output_format: str | dict[str, object] | None = None,
-    ) -> OllamaGatewayResult:
+    ) -> OpenAIGatewayResult:
         self.calls.append((task_type, prompt, system_prompt, options, output_format))
         return self.responses[task_type]
 
@@ -161,40 +161,40 @@ def test_evaluate_model_client_returns_zero_metrics_for_empty_cases() -> None:
     assert report.quality_by_case == {}
 
 
-def test_ollama_model_eval_client_adapts_gateway_results() -> None:
-    gateway = FakeOllamaGateway(
+def test_openai_model_eval_client_adapts_gateway_results() -> None:
+    gateway = FakeOpenAIGateway(
         responses={
-            "extraction": OllamaGatewayResult(
+            "extraction": OpenAIGatewayResult(
                 task_type="extraction",
                 prompt="Extract the job fields.",
                 content='{"title":"Python Backend Developer","skills":["python","fastapi"]}',
                 routing=RoutingDecision(
                     task_type="extraction",
-                    model_name="batiai/qwen3.6-35b:iq4",
+                    model_name="gpt-6.2-sol",
                     route_name="structured",
                     reason="task type maps to the structured extraction model",
                 ),
-                timing=OllamaTiming(started_at_s=1.0, finished_at_s=1.2, latency_ms=200.0),
+                timing=OpenAITiming(started_at_s=1.0, finished_at_s=1.2, latency_ms=200.0),
                 request_metadata={},
                 response_metadata={},
             ),
-            "fit_explanation": OllamaGatewayResult(
+            "fit_explanation": OpenAIGatewayResult(
                 task_type="fit_explanation",
                 prompt="Explain the fit.",
                 content='{"fit_band":"high","strengths":["python"],"gaps":["docker"]}',
                 routing=RoutingDecision(
                     task_type="fit_explanation",
-                    model_name="batiai/qwen3.6-35b:iq4",
+                    model_name="gpt-6.2-sol",
                     route_name="reasoning",
                     reason="task type maps to the reasoning model",
                 ),
-                timing=OllamaTiming(started_at_s=2.0, finished_at_s=2.5, latency_ms=500.0),
+                timing=OpenAITiming(started_at_s=2.0, finished_at_s=2.5, latency_ms=500.0),
                 request_metadata={},
                 response_metadata={},
             ),
         },
     )
-    client = OllamaModelEvalClient(gateway)  # type: ignore[arg-type]
+    client = OpenAIModelEvalClient(gateway)  # type: ignore[arg-type]
 
     extraction = client.extract_structured(
         StructuredExtractionCase(
@@ -227,14 +227,14 @@ def test_ollama_model_eval_client_adapts_gateway_results() -> None:
             "extraction",
             "Extract job fields as JSON.",
             "Return only a JSON object that matches the requested schema.",
-            {"temperature": 0},
+            None,
             "json",
         ),
         (
             "fit_explanation",
             "Explain fit.",
             "Explain job fit succinctly. Prefer JSON with fit_band, strengths, gaps, and summary.",
-            {"temperature": 0},
+            None,
             None,
         ),
     ]

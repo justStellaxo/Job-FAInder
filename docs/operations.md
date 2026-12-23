@@ -1,134 +1,43 @@
-# JobFINDER Operations
+# JobFINDER operations
 
-This runbook describes the current local and Docker operating model.
+## Existing installations
 
-## Local Baseline
+Stop the old API and polling worker and back up both the database and uploaded
+files. With Compose, preserve the PostgreSQL volume and copy existing uploads
+out of the old API container before replacing it. The previous default upload
+folder was `/tmp/jobfinder-resumes`. Records keep the stored path; mount restored
+files at that path when reusing historical records.
 
-Use Python 3.12 for parity with CI and Docker:
+For an existing SQLite file or PostgreSQL database set `JOBFINDER_DATABASE_URL`
+explicitly. For example, `sqlite:///./jobfinder.db` reuses a file in the checkout.
+Set `JOBFINDER_RESUME_STORAGE_PATH` for new uploads. Starting with the new defaults
+uses `~/.jobfinder/jobfinder.db` and `~/.jobfinder/resumes`. Data is never copied
+automatically. Both launchers migrate the database before serving requests.
 
-```bash
-python3.12 -m venv .venv
-.venv/bin/pip install -e ".[dev]"
+## Diagnostics
+
+- `GET /health` checks HTTP availability. `GET /api/v1/search-profiles` exercises
+  database access. `GET /api/v1/sources` distinguishes sample data from live feeds.
+- Check `GET /api/v1/ai/settings` for configuration, then use **Apply & test**
+  for a paid probe. A 401 suggests invalid credentials; check model access on a
+  403 or 404, and quota or rate limits on a 429. Disable AI for local rules.
+- Inspect `/api/v1/search-runs/{id}/status` and `/events` for progress. Background
+  searches run in the API process. After an interrupted run, cancel it via the API
+  and execute it again. Keep a single API process; do not also start the worker loop.
+- Older local-model management routes have been removed. Historical results
+  retain their original model metadata.
+
+## Checks
+
+`python -m pytest -q` exercises offline functionality. The optional acceptance
+suite uses synthetic data and incurs model costs. In PowerShell:
+
+```powershell
+$env:JOBFINDER_RUN_OPENAI_ACCEPTANCE = "true"
+python -m pytest -q -m openai
+Remove-Item Env:JOBFINDER_RUN_OPENAI_ACCEPTANCE
 ```
 
-Run checks:
-
-```bash
-make check
-```
-
-## API
-
-Start the API locally:
-
-```bash
-.venv/bin/uvicorn jobfinder_api.main:app --reload
-```
-
-Useful URLs:
-
-- `http://127.0.0.1:8000/health`
-- `http://127.0.0.1:8000/app`
-- `http://127.0.0.1:8000/app/mockups`
-
-## Docker
-
-Start the full stack:
-
-```bash
-docker compose up --build
-```
-
-The API container applies Alembic migrations on startup. The worker processes queued and
-pending search runs. `postgres`, `redis`, `n8n`, and `ollama` are provisioned by Compose.
-
-## Search Runs
-
-The UI creates a run, calls `POST /api/v1/search-runs/{id}/execute`, then polls
-`GET /api/v1/search-runs/{id}/status` until the run reaches a terminal state:
-
-- `completed`
-- `partial`
-- `failed`
-- `cancelled`
-
-Use `POST /api/v1/search-runs/{id}/cancel` to cancel a pending, queued, running, or failed run.
-
-## Sources
-
-`GET /api/v1/sources` returns configured connector metadata. Current connectors are deterministic
-fixtures unless live connectors are enabled.
-
-For live job intake, set the same connector environment variables for API and worker:
-
-```bash
-JOBFINDER_LIVE_CONNECTORS_ENABLED=true
-JOBFINDER_GREENHOUSE_BOARD_TOKENS=companyone,companytwo
-JOBFINDER_LEVER_SITE_NAMES=companyone,companytwo
-JOBFINDER_COMPANY_CAREERS_URLS=https://example.com/careers,https://example.org/jobs
-```
-
-Greenhouse uses the public board API, Lever uses the public postings API, and company-careers
-only fetches pages explicitly configured through `JOBFINDER_COMPANY_CAREERS_URLS`.
-
-`web-search` can be enabled as a broader lead source:
-
-```bash
-JOBFINDER_WEB_SEARCH_ENABLED=true
-JOBFINDER_WEB_SEARCH_PROVIDER=brave
-JOBFINDER_BRAVE_SEARCH_API_KEY=<key>
-```
-
-It stores search result URLs and snippets as leads. Full posting ingestion still depends on
-official APIs, configured career pages, or manual review.
-
-Company background research can reuse the same Search API configuration and feed the
-result titles, URLs, and snippets into the Ollama company-summary agent:
-
-```bash
-JOBFINDER_COMPANY_RESEARCH_WEB_ENABLED=true
-JOBFINDER_COMPANY_RESEARCH_WEB_MAX_RESULTS=5
-JOBFINDER_WEB_SEARCH_PROVIDER=brave
-JOBFINDER_BRAVE_SEARCH_API_KEY=<key>
-```
-
-Supported provider names are the same as `web-search`: `brave`, `google_custom_search`,
-and `serpapi_google_jobs`.
-
-## Ollama
-
-Ollama is enabled by default and is used where an AI gateway exists: resume parsing,
-resume enhancement, job extraction, and company research summaries. Docker worker startup
-enables Ollama runtime bootstrap. Local non-Docker runs need:
-
-```bash
-export JOBFINDER_OLLAMA_RUNTIME_ENABLED=true
-python -m jobfinder_worker.bootstrap_ollama
-python -m jobfinder_worker.main --run-pending-loop
-```
-
-## Resume OCR and Exports
-
-Text PDFs, DOCX, TXT, and Markdown are parsed without extra system tools. Scanned PDFs can
-be OCR-parsed when enabled and the host provides `pdftoppm` and `tesseract`:
-
-```bash
-JOBFINDER_RESUME_OCR_ENABLED=true
-JOBFINDER_RESUME_OCR_MAX_PAGES=3
-```
-
-Approved resume suggestions can be turned into a job-specific draft. Draft sections are
-editable through the API/UI and downloadable as Markdown or plain text:
-
-```text
-GET /api/v1/resume-drafts/{draft_id}/export?format=markdown
-GET /api/v1/resume-drafts/{draft_id}/export?format=text
-```
-
-## Known Operational Gaps
-
-- Live source coverage is limited to configured Greenhouse boards, Lever sites, and explicit
-  company-careers URLs.
-- Redis is provisioned but not yet the authoritative queue backend.
-- n8n is provisioned but exported workflows are not stored in this repository.
-- OCR for scanned/image-only PDFs requires local OCR tools and is disabled unless configured.
+For the optional offline browser check, install Chrome and `pip install playwright`,
+then run `python tests/smoke/browser_check.py`.
+It uses a temporary database and resume folder.

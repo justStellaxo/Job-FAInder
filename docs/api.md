@@ -10,7 +10,6 @@ Returns:
 
 - `status`
 - `environment`
-- `ollama_host`
 
 ### `GET /api/v1/demo/plan`
 
@@ -187,7 +186,7 @@ Privacy note: `ResumeDetailRead` includes extracted `raw_text` for detail views 
 
 ### `POST /api/v1/resumes/{resume_id}/parse`
 
-Runs resume parsing and persists extracted resume facts. When `JOBFINDER_OLLAMA_RUNTIME_ENABLED=true`, parsing uses the configured Ollama gateway and records model metadata in `structured_json`; otherwise it uses the deterministic parser. Repeated calls for the same resume, parser version, and extracted text return the existing parse and do not duplicate facts.
+With AI enabled and a key configured, parsing sends extracted text to the Responses API and records model metadata in `structured_json`. Repeated calls for the same resume, parser version and text reuse the existing parse before any model call.
 
 ### `GET /api/v1/resumes/{resume_id}/facts`
 
@@ -318,7 +317,7 @@ Request body:
 - `resume_id`
 
 If omitted, the result resume match resume is used when available.
-When `JOBFINDER_OLLAMA_RUNTIME_ENABLED=true`, suggestions are generated through the configured Ollama gateway and constrained to parsed resume facts. Otherwise the deterministic skill/fact fallback is used.
+With AI enabled and a key configured, suggestions use the Responses API and are constrained to parsed resume facts. Local rules handle missing keys and provider failures.
 
 ### `GET /api/v1/resume-enhancement-runs/{run_id}`
 
@@ -376,98 +375,15 @@ company boards/sites.
 When web search is enabled and configured, `web-search` imports Search API result URLs
 and snippets as job leads.
 
-## Ollama Model Cookbook
+## Local AI settings
 
-### `GET /api/v1/ollama/recipes`
+`GET /api/v1/ai/settings` returns `enabled`, `key_configured`, `model`, `job_limit`
+and `base_url`. A configured key does not imply a successful provider request.
 
-Returns all predefined model recipes.
+`PUT /api/v1/ai/settings` accepts `{"enabled":true,"model":"gpt-6.2-sol","job_limit":5}`.
+The optional `X-Jobfinder-Api-Key` request header replaces the key in memory.
+Omit it to retain the current key. The endpoint is controlled by server configuration.
+Changes affect the single server process until restart.
 
-Fields:
-
-- `recipe_id`
-- `name`
-- `description`
-- `base_model`
-- `temperature`
-- `num_ctx`
-- `system_prompt`
-- `default_model_name`
-
-### `GET /api/v1/ollama/recipes/{recipe_id}`
-
-Returns one recipe with the full Modelfile content.
-
-Additional fields:
-
-- `modelfile`
-
-### `GET /api/v1/ollama/models`
-
-Returns all available Ollama models and filters custom (JobFINDER-created) models.
-
-Fields:
-
-- `available_models` — all models known to Ollama
-- `custom_models` — models matching the `jf-` prefix
-- `custom_model_prefix`
-
-### `POST /api/v1/ollama/models/from-recipe/{recipe_id}`
-
-Creates a custom Ollama model from a predefined recipe.
-
-Returns:
-
-- `name`
-- `recipe_id`
-- `base_model`
-- `system_prompt`
-- `modelfile`
-
-### `POST /api/v1/ollama/models/custom`
-
-Creates a custom Ollama model from user-provided parameters.
-
-Request body:
-
-- `name` — model name (the `jf-` prefix is added automatically)
-- `base_model` — base Ollama model to build from
-- `system_prompt` — system prompt for the model
-- `temperature` (optional, default 0.2)
-- `num_ctx` (optional, default 8192)
-- `top_p` (optional, default 0.9)
-
-### `DELETE /api/v1/ollama/models/{model_name}`
-
-Deletes a custom model from the Ollama runtime.
-
-### `POST /api/v1/ollama/models/{model_name}/test`
-
-Sends a test prompt to a model and returns the response.
-
-Request body:
-
-- `prompt`
-
-Returns:
-
-- `model_name`
-- `prompt`
-- `response`
-- `success`
-- `error` (null on success)
-
-### `GET /api/v1/ollama/status`
-
-Returns the current Ollama runtime status.
-
-Fields:
-
-- `online`
-- `host`
-- `available_models`
-- `running_models`
-- `structured_model`
-- `reasoning_model`
-- `custom_model_prefix`
-- `custom_models`
-- `error` (present when offline)
+`POST /api/v1/ai/test` sends a small paid probe to the configured model. Returns
+`{"status":"ok"}`, 409 if disabled or unconfigured, or 502 for a provider failure.

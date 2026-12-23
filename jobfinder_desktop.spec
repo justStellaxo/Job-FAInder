@@ -23,7 +23,7 @@ from pathlib import Path
 block_cipher = None
 
 # Project root
-project_root = Path(SPECPATH).parent if SPECPATH else Path.cwd()
+project_root = Path(SPECPATH) if SPECPATH else Path.cwd()
 src_dir = project_root / "src"
 
 a = Analysis(
@@ -38,6 +38,7 @@ a = Analysis(
         (str(project_root / "alembic.ini"), "."),
         # Include web assets as fallback
         (str(project_root / "apps" / "web"), "apps/web"),
+        (str(project_root / "tests/fixtures/mock_sites"), "tests/fixtures/mock_sites"),
     ],
     hiddenimports=[
         "jobfinder_api",
@@ -71,15 +72,12 @@ a = Analysis(
         "jobfinder_core.statuses",
         "jobfinder_worker",
         "jobfinder_worker.main",
-        "jobfinder_worker.ollama_agent",
-        "jobfinder_worker.ollama_runtime",
-        "jobfinder_worker.ollama_cookbook",
+        "jobfinder_worker.openai_agent",
         "jobfinder_worker.llm_contracts",
         "jobfinder_worker.company_research",
         "jobfinder_worker.fetchers",
         "jobfinder_worker.search_runs",
         "jobfinder_worker.mock_sites",
-        "jobfinder_worker.bootstrap_ollama",
         "jobfinder_worker.model_eval",
         "jobfinder_desktop",
         "jobfinder_desktop.main",

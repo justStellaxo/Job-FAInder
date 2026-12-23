@@ -1,23 +1,30 @@
+import sys
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+DATA_DIR = Path.home() / ".jobfinder"
+OPENAI_URL = "https://api.openai.com/v1"
 
 
 class Settings(BaseSettings):
     app_name: str = "JobFINDER API"
     env: str = "development"
+    port: int = Field(default=8000, ge=1, le=65535)
     desktop_mode: bool = False
-    database_url: str = "postgresql+psycopg://jobfinder:jobfinder@localhost:5432/jobfinder"
-    redis_url: str = "redis://localhost:6379/0"
-    ollama_host: str = "http://localhost:11434"
-    ollama_structured_model: str = "batiai/qwen3.6-35b:iq4"
-    ollama_reasoning_model: str = "batiai/qwen3.6-35b:iq4"
-    ollama_timeout_seconds: float = 180.0
-    ollama_keep_alive: str = "30m"
-    ollama_request_retries: int = 1
-    ollama_runtime_enabled: bool = True
-    ollama_pull_enabled: bool = True
-    ollama_startup_timeout_seconds: float = 600.0
-    ollama_poll_interval_seconds: float = 2.0
-    resume_storage_path: str = "/tmp/jobfinder-resumes"
+    database_url: str = f"sqlite:///{(DATA_DIR / 'jobfinder.db').as_posix()}"
+    ai_enabled: bool = True
+    ai_job_limit: int = Field(default=5, ge=0, le=100)
+    openai_model: str = Field(default="gpt-6.2-sol", pattern=r"^[\w./:-]{1,128}$")
+    openai_base_url: str = OPENAI_URL
+    openai_timeout_seconds: float = Field(default=60, gt=0, le=300)
+    openai_api_key: SecretStr = SecretStr("")
+    standard_key: SecretStr = Field(default=SecretStr(""), validation_alias="OPENAI_API_KEY")
+    custom_api_key: SecretStr = SecretStr("")
+    windows_vault: bool = False
+    resume_storage_path: str = str(DATA_DIR / "resumes")
     resume_max_upload_bytes: int = 2_500_000
     resume_ocr_enabled: bool = False
     resume_ocr_max_pages: int = 3
@@ -36,10 +43,48 @@ class Settings(BaseSettings):
     web_search_max_results: int = 10
     company_research_web_enabled: bool = False
     company_research_web_max_results: int = 5
-    ollama_cookbook_enabled: bool = True
-    ollama_custom_model_prefix: str = "jf-"
+    model_config = SettingsConfigDict(
+        env_prefix="JOBFINDER_",
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        hide_input_in_errors=True,
+    )
 
-    model_config = SettingsConfigDict(env_prefix="JOBFINDER_", extra="ignore")
+    @field_validator("openai_base_url")
+    @classmethod
+    def validate_endpoint(cls, value: str) -> str:
+        url = urlsplit(value)
+        if (
+            url.scheme != "https"
+            or not url.hostname
+            or url.username is not None
+            or url.query
+            or url.fragment
+            or "\\" in value
+        ):
+            raise ValueError("Use an HTTPS base URL without credentials, query or fragment.")
+        return value.rstrip("/")
+
+    def api_key(self) -> SecretStr:
+        if self.openai_base_url != OPENAI_URL:
+            return self.custom_api_key
+        key = self.openai_api_key or self.standard_key
+        if not key and self.windows_vault and sys.platform == "win32":
+            from keyring.backends.Windows import WinVaultKeyring
+            from keyring.errors import KeyringError
+
+            try:
+                key = SecretStr(
+                    WinVaultKeyring().get_password("JobFINDER / api.openai.com", "openai") or ""
+                )
+            except (KeyringError, OSError):
+                return SecretStr("")
+        return key
+
+    @property
+    def ai_available(self) -> bool:
+        return self.ai_enabled and bool(self.api_key())
 
 
 settings = Settings()

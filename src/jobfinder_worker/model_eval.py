@@ -10,7 +10,7 @@ from time import perf_counter
 from typing import Any, Protocol, TypeVar, runtime_checkable
 
 from jobfinder_core.models import FitBand
-from jobfinder_worker.ollama_agent import OllamaGateway
+from jobfinder_worker.openai_agent import OpenAIGateway
 
 T = TypeVar("T")
 
@@ -88,8 +88,8 @@ class BenchmarkReport:
     quality_by_case: dict[str, float]
 
 
-class OllamaModelEvalClient:
-    def __init__(self, gateway: OllamaGateway) -> None:
+class OpenAIModelEvalClient:
+    def __init__(self, gateway: OpenAIGateway) -> None:
         self._gateway = gateway
 
     def extract_structured(
@@ -100,7 +100,6 @@ class OllamaModelEvalClient:
             "extraction",
             case.input_text,
             system_prompt="Return only a JSON object that matches the requested schema.",
-            options={"temperature": 0},
             output_format="json",
         )
         payload = _parse_json_payload(result.content)
@@ -117,7 +116,6 @@ class OllamaModelEvalClient:
                 "Explain job fit succinctly. "
                 "Prefer JSON with fit_band, strengths, gaps, and summary."
             ),
-            options={"temperature": 0},
         )
         payload = _parse_json_payload(result.content, fallback_text=True)
         return ModelEvalResponse(payload=payload, latency_ms=result.timing.latency_ms)

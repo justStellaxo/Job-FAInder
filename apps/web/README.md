@@ -21,6 +21,6 @@ Resume/profile behavior:
 Current UI constraints:
 
 - resume upload supports TXT, Markdown, DOCX, and text-based PDF files
-- scanned/image-only PDFs are rejected until OCR support is added
+- scanned PDFs need optional OCR tools; see [setup](../../docs/setup.md)
 - job detail is client-side state in `/app`, not a separate browser route
 - the mockup gallery remains available as reference material only

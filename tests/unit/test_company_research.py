@@ -46,7 +46,7 @@ class FakeCompanyResearchGateway:
         }
 
 
-def test_company_research_uses_web_evidence_and_ollama_agent_payload() -> None:
+def test_company_research_uses_web_evidence_and_openai_agent_payload() -> None:
     gateway = FakeCompanyResearchGateway()
     web_results = (
         WebSearchResult(

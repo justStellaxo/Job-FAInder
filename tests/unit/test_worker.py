@@ -23,18 +23,18 @@ from jobfinder_worker.company_research import CompanyResearchResult, EvidenceCla
 from jobfinder_worker.fetchers import fetch_jobs_for_source
 from jobfinder_worker.llm_contracts import JobExtractionPayload
 from jobfinder_worker.main import run_pipeline_preview, run_search_run
-from jobfinder_worker.ollama_agent import (
+from jobfinder_worker.openai_agent import (
     JobExtractionError,
     JobExtractionResult,
-    OllamaGatewayResult,
-    OllamaTiming,
+    OpenAIGatewayResult,
+    OpenAITiming,
     RoutingDecision,
 )
 from jobfinder_worker.search_runs import _attach_evidence_claims
 
 
 @dataclass
-class FakeOllamaGateway:
+class FakeOpenAIGateway:
     payload: JobExtractionPayload
     calls: int = 0
 
@@ -44,17 +44,17 @@ class FakeOllamaGateway:
             payload=self.payload,
             prompt_version="job_extraction_v1",
             validation_status="validated",
-            gateway_result=OllamaGatewayResult(
+            gateway_result=OpenAIGatewayResult(
                 task_type="job_extraction",
                 prompt=f"extract {job.external_job_id}",
                 content="{}",
                 routing=RoutingDecision(
                     task_type="job_extraction",
-                    model_name="batiai/qwen3.6-35b:iq4",
+                    model_name="gpt-6.2-sol",
                     route_name="structured",
                     reason="task type maps to the structured extraction model",
                 ),
-                timing=OllamaTiming(started_at_s=1.0, finished_at_s=1.1, latency_ms=100.0),
+                timing=OpenAITiming(started_at_s=1.0, finished_at_s=1.1, latency_ms=100.0),
                 request_metadata={},
                 response_metadata={},
             ),
@@ -62,22 +62,22 @@ class FakeOllamaGateway:
 
 
 @dataclass
-class FailingOllamaGateway:
+class FailingOpenAIGateway:
     calls: int = 0
 
     def extract_job(self, job) -> JobExtractionResult:
         self.calls += 1
-        gateway_result = OllamaGatewayResult(
+        gateway_result = OpenAIGatewayResult(
             task_type="job_extraction",
             prompt=f"extract {job.external_job_id}",
             content="not-json",
             routing=RoutingDecision(
                 task_type="job_extraction",
-                model_name="batiai/qwen3.6-35b:iq4",
+                model_name="gpt-6.2-sol",
                 route_name="structured",
                 reason="task type maps to the structured extraction model",
             ),
-            timing=OllamaTiming(started_at_s=2.0, finished_at_s=2.2, latency_ms=200.0),
+            timing=OpenAITiming(started_at_s=2.0, finished_at_s=2.2, latency_ms=200.0),
             request_metadata={},
             response_metadata={"raw_response": {"response": "not-json"}},
         )
@@ -90,7 +90,7 @@ class FailingOllamaGateway:
 
 
 @dataclass
-class MappingOllamaGateway:
+class MappingOpenAIGateway:
     payloads: dict[str, JobExtractionPayload]
     latencies_ms: dict[str, float] = field(default_factory=dict)
     calls: list[str] = field(default_factory=list)
@@ -103,17 +103,17 @@ class MappingOllamaGateway:
             payload=payload,
             prompt_version="job_extraction_v1",
             validation_status="validated",
-            gateway_result=OllamaGatewayResult(
+            gateway_result=OpenAIGatewayResult(
                 task_type="job_extraction",
                 prompt=f"extract {job.external_job_id}",
                 content=payload.model_dump_json(),
                 routing=RoutingDecision(
                     task_type="job_extraction",
-                    model_name="batiai/qwen3.6-35b:iq4",
+                    model_name="gpt-6.2-sol",
                     route_name="structured",
                     reason="task type maps to the structured extraction model",
                 ),
-                timing=OllamaTiming(
+                timing=OpenAITiming(
                     started_at_s=1.0,
                     finished_at_s=1.0 + (latency_ms / 1000.0),
                     latency_ms=latency_ms,
@@ -322,6 +322,23 @@ def test_run_search_run_updates_persisted_statuses(db_session) -> None:
     ]
 
 
+@pytest.mark.parametrize("limit", [0, 1])
+def test_job_limit_preserves_all_results(db_session, monkeypatch, limit):
+    from jobfinder_api.config import settings
+
+    monkeypatch.setattr(settings, "ai_job_limit", limit)
+    profile = create_search_profile(db_session, SearchProfileCreate(name="Budget test"))
+    run = create_search_run(
+        db_session,
+        SearchRunCreate(search_profile_id=profile.id, source_names=["modern-platform"]),
+    )
+    gateway = FailingOpenAIGateway()
+    summary = run_search_run(run.id, session=db_session, llm_gateway=gateway)
+    assert gateway.calls == limit
+    assert summary["llm_failed_jobs"] == limit
+    assert summary["persisted_results"] == 2
+
+
 def test_run_search_run_persists_scoring_from_search_profile(db_session) -> None:
     profile = create_search_profile(
         db_session,
@@ -353,7 +370,7 @@ def test_run_search_run_persists_scoring_from_search_profile(db_session) -> None
     assert results[0].missing_skills == ["python"]
 
 
-def test_run_search_run_enriches_jobs_with_ollama_extraction(db_session) -> None:
+def test_run_search_run_enriches_jobs_with_openai_extraction(db_session) -> None:
     profile = create_search_profile(
         db_session,
         SearchProfileCreate(
@@ -369,7 +386,7 @@ def test_run_search_run_enriches_jobs_with_ollama_extraction(db_session) -> None
             source_names=["greenhouse"],
         ),
     )
-    gateway = FakeOllamaGateway(
+    gateway = FakeOpenAIGateway(
         payload=JobExtractionPayload(
             company_name="Signal Stack",
             title="Principal Platform Engineer",
@@ -393,7 +410,7 @@ def test_run_search_run_enriches_jobs_with_ollama_extraction(db_session) -> None
     assert results[0].title == "Principal Platform Engineer"
     assert results[0].remote_type == "remote"
     assert results[0].required_skills == ["rust", "distributed systems"]
-    assert results[0].llm_model == "batiai/qwen3.6-35b:iq4"
+    assert results[0].llm_model == "gpt-6.2-sol"
     assert results[0].llm_task_type == "job_extraction"
     assert results[0].llm_route_name == "structured"
     assert results[0].llm_prompt_version == "job_extraction_v1"
@@ -418,7 +435,7 @@ def test_run_search_run_persists_llm_failure_metadata_and_falls_back(db_session)
             source_names=["greenhouse"],
         ),
     )
-    gateway = FailingOllamaGateway()
+    gateway = FailingOpenAIGateway()
 
     result = run_search_run(search_run.id, session=db_session, llm_gateway=gateway)
 
@@ -430,7 +447,7 @@ def test_run_search_run_persists_llm_failure_metadata_and_falls_back(db_session)
 
     results = list_search_run_results(db_session, search_run.id)
     assert len(results) == 1
-    assert results[0].llm_model == "batiai/qwen3.6-35b:iq4"
+    assert results[0].llm_model == "gpt-6.2-sol"
     assert results[0].llm_prompt_version == "job_extraction_v1"
     assert results[0].llm_validation_status == "invalid_payload"
     assert results[0].llm_raw_response == {"response": "not-json"}
@@ -458,7 +475,7 @@ def test_run_search_run_processes_modern_fixture_pipeline_with_llm_metadata(db_s
             source_names=["greenhouse", "lever", "modern-platform"],
         ),
     )
-    gateway = MappingOllamaGateway(
+    gateway = MappingOpenAIGateway(
         payloads={
             "gh-001": JobExtractionPayload(
                 company_name="Signal Stack",
@@ -508,7 +525,7 @@ def test_run_search_run_processes_modern_fixture_pipeline_with_llm_metadata(db_s
     assert results[2].final_score == pytest.approx(64.17)
     assert results[0].matching_skills == ["fastapi", "llmops", "python"]
     assert results[0].missing_skills == []
-    assert results[0].llm_model == "batiai/qwen3.6-35b:iq4"
+    assert results[0].llm_model == "gpt-6.2-sol"
     assert results[0].llm_task_type == "job_extraction"
     assert results[0].llm_route_name == "structured"
     assert results[0].llm_prompt_version == "job_extraction_v1"

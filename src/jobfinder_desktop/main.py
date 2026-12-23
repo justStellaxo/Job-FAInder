@@ -9,31 +9,6 @@ from __future__ import annotations
 import os
 import sys
 import threading
-from pathlib import Path
-
-# Set desktop mode defaults before importing app modules
-os.environ.setdefault("JOBFINDER_DESKTOP_MODE", "true")
-os.environ.setdefault(
-    "JOBFINDER_DATABASE_URL",
-    f"sqlite:///{Path.home() / '.jobfinder' / 'jobfinder.db'}",
-)
-os.environ.setdefault("JOBFINDER_OLLAMA_RUNTIME_ENABLED", "true")
-
-
-def _ensure_data_dir() -> None:
-    db_path = Path(os.environ["JOBFINDER_DATABASE_URL"].replace("sqlite:///", ""))
-    db_path.parent.mkdir(parents=True, exist_ok=True)
-
-
-def _run_migrations() -> None:
-    """Apply Alembic migrations to the local SQLite database."""
-    from alembic.config import Config
-
-    from alembic import command
-
-    config = Config("alembic.ini")
-    config.set_main_option("sqlalchemy.url", os.environ["JOBFINDER_DATABASE_URL"])
-    command.upgrade(config, "head")
 
 
 def _start_api_server(port: int = 8001) -> threading.Thread:
@@ -55,8 +30,9 @@ def _start_api_server(port: int = 8001) -> threading.Thread:
 
 def main() -> None:
     """Entry point for the desktop application."""
-    _ensure_data_dir()
-    _run_migrations()
+    from jobfinder_api.__main__ import migrate
+
+    migrate()
 
     # Start embedded API server
     api_port = int(os.environ.get("JOBFINDER_DESKTOP_API_PORT", "8001"))
@@ -86,7 +62,7 @@ def main() -> None:
             (
                 "<h3>JobFINDER</h3>"
                 "<p>Local-first, AI-assisted job search operations platform.</p>"
-                "<p>Powered by Ollama + FastAPI + PySide6.</p>"
+                "<p>Powered by OpenAI + FastAPI + PySide6.</p>"
                 "<p>Not an auto-apply system. Resume-aware job research "
                 "workstation.</p>"
             ),
@@ -145,7 +121,7 @@ def main() -> None:
             else:
                 status_bar.showMessage("API not responding")
         except Exception:
-            status_bar.showMessage("API connection failed — is Ollama running?")
+            status_bar.showMessage("API connection failed — check the local server.")
 
     # Delayed health check to give the server time to start
     from PySide6.QtCore import QTimer
