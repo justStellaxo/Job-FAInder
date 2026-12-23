@@ -1,138 +1,89 @@
-"""JobFINDER Desktop Application — main entry point.
+"""Local Qt window for the same search and resume workflow as /app."""
 
-Launches an embedded FastAPI server in a background thread and opens
-a PySide6 main window with the split-table job workspace.
-"""
-
-from __future__ import annotations
-
-import os
+import socket
 import sys
 import threading
+from pathlib import Path
+
+import uvicorn
+from filelock import Timeout
+from PySide6.QtCore import QTimer, QUrl
+from PySide6.QtGui import QDesktopServices
+from PySide6.QtWebEngineWidgets import QWebEngineView
+from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
+
+from jobfinder_api.__main__ import migrate, workspace_lock
+from jobfinder_api.config import settings
 
 
-def _start_api_server(port: int = 8001) -> threading.Thread:
-    """Start the FastAPI server in a background daemon thread."""
-    import uvicorn
-
-    thread = threading.Thread(
-        target=lambda: uvicorn.run(
-            "jobfinder_api.main:app",
-            host="127.0.0.1",
-            port=port,
-            log_level="warning",
-        ),
-        daemon=True,
+def save_download(download):
+    filename, _ = QFileDialog.getSaveFileName(
+        None, "Save resume", Path(download.suggestedFileName()).name
     )
-    thread.start()
-    return thread
+    if not filename:
+        download.cancel()
+        return
+    download.setDownloadDirectory(str(Path(filename).parent))
+    download.setDownloadFileName(Path(filename).name)
+    download.accept()
 
 
-def main() -> None:
-    """Entry point for the desktop application."""
-    from jobfinder_api.__main__ import migrate
+def open_link(request):
+    url = request.requestedUrl()
+    if request.isUserInitiated() and url.scheme() in {"https", "http"}:
+        QDesktopServices.openUrl(url)
 
-    migrate()
 
-    # Start embedded API server
-    api_port = int(os.environ.get("JOBFINDER_DESKTOP_API_PORT", "8001"))
-    _start_api_server(port=api_port)
-
-    # Import PySide6 after server is starting
-    from PySide6.QtGui import QAction, QKeySequence
-    from PySide6.QtWidgets import (
-        QApplication,
-        QMainWindow,
-        QMessageBox,
-        QStatusBar,
-    )
-
-    from jobfinder_desktop.api_client import ApiClient
-    from jobfinder_desktop.settings_dialog import SettingsDialog
-    from jobfinder_desktop.workspace import WorkspaceWidget
-
-    def _open_settings(parent, api_client) -> None:
-        dialog = SettingsDialog(parent=parent, api_client=api_client)
-        dialog.exec()
-
-    def _show_about(parent) -> None:
-        QMessageBox.about(
-            parent,
-            "About JobFINDER",
-            (
-                "<h3>JobFINDER</h3>"
-                "<p>Local-first, AI-assisted job search operations platform.</p>"
-                "<p>Powered by OpenAI + FastAPI + PySide6.</p>"
-                "<p>Not an auto-apply system. Resume-aware job research "
-                "workstation.</p>"
-            ),
-        )
-
+def main():
     app = QApplication(sys.argv)
     app.setApplicationName("JobFINDER")
-    app.setOrganizationName("JobFINDER")
+    try:
+        with workspace_lock():
+            return run_window(app)
+    except Timeout:
+        QMessageBox.information(
+            None, "JobFINDER", "Workspace in use. Close the running API or other window first."
+        )
+        return 1
 
-    # Main window
-    window = QMainWindow()
-    window.setWindowTitle("JobFINDER — Resume-aware Job Search")
-    window.resize(1400, 900)
 
-    # Central workspace widget
-    api_client = ApiClient(base_url=f"http://127.0.0.1:{api_port}")
-    workspace = WorkspaceWidget(api_client=api_client)
-
-    # Menu bar
-    menubar = window.menuBar()
-    file_menu = menubar.addMenu("&File")
-
-    settings_action = QAction("&Settings...", window)
-    settings_action.setShortcut(QKeySequence("Ctrl+,"))
-    settings_action.triggered.connect(lambda: _open_settings(window, api_client))
-    file_menu.addAction(settings_action)
-
-    quit_action = QAction("&Quit", window)
-    quit_action.setShortcut(QKeySequence("Ctrl+Q"))
-    quit_action.triggered.connect(window.close)
-    file_menu.addAction(quit_action)
-
-    view_menu = menubar.addMenu("&View")
-    refresh_action = QAction("&Refresh", window)
-    refresh_action.setShortcut(QKeySequence("F5"))
-    refresh_action.triggered.connect(workspace.refresh)
-    view_menu.addAction(refresh_action)
-
-    help_menu = menubar.addMenu("&Help")
-    about_action = QAction("&About", window)
-    about_action.triggered.connect(lambda: _show_about(window))
-    help_menu.addAction(about_action)
-
-    # Status bar
-    status_bar = QStatusBar()
-    window.setStatusBar(status_bar)
-    status_bar.showMessage("Connecting to local API...")
-
-    # Check API health
-    def _check_health() -> None:
+def run_window(app):
+    host, port = "127.0.0.1", settings.desktop_api_port
+    with socket.socket() as listener:
         try:
-            health = api_client.get("/health")
-            if health:
-                status_bar.showMessage(f"API ready — {health.get('status', 'unknown')}")
-                workspace.refresh()
-            else:
-                status_bar.showMessage("API not responding")
+            listener.bind((host, port))
+            migrate()
         except Exception:
-            status_bar.showMessage("API connection failed — check the local server.")
+            QMessageBox.critical(None, "Startup failed", "Check API port and database access.")
+            return 1
+        config = uvicorn.Config(
+            "jobfinder_api.main:app", host=host, port=port, log_config=None, access_log=False
+        )
+        server = uvicorn.Server(config)
+        thread = threading.Thread(target=server.run, kwargs={"sockets": [listener]}, daemon=True)
+        thread.start()
+        view = QWebEngineView()
+        view.resize(1450, 960)
+        view.setWindowTitle("JobFINDER")
+        view.page().newWindowRequested.connect(open_link)
+        view.page().profile().downloadRequested.connect(save_download)
+        view.show()
 
-    # Delayed health check to give the server time to start
-    from PySide6.QtCore import QTimer
+        def ready():
+            if server.started:
+                view.load(QUrl(f"http://{host}:{port}/app"))
+            elif thread.is_alive():
+                QTimer.singleShot(100, ready)
+            else:
+                QMessageBox.critical(view, "JobFINDER", "The local API could not start.")
+                app.exit(1)
 
-    QTimer.singleShot(2000, _check_health)
-
-    window.setCentralWidget(workspace)
-    window.show()
-
-    sys.exit(app.exec())
+        QTimer.singleShot(0, ready)
+        code = app.exec()
+        server.should_exit = True
+        thread.join(timeout=5)
+        return code
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

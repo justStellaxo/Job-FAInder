@@ -9,6 +9,29 @@ Die Bewerbung bleibt manuell. Die Weboberfläche unter `/app` ist der erste
 unterstützte Einstieg. Das bestehende Datenmodell und die sechs Migrationen bleiben
 erhalten. Dieser Plan ersetzt die alten Prioritäten in den Alpha- und Modellplänen.
 
+## Umsetzungsstand
+
+Der Einzelplatzbetrieb verwendet die Weboberfläche oder dasselbe Dashboard in
+Qt WebEngine. Die optionale Desktop-App startet eine eigene API. Eine Sperre
+verhindert, dass beide lokalen Starter gleichzeitig dieselbe SQLite-Datei öffnen.
+Migration 0007 ergänzt gespeicherte Boards und einen Index für wiederkehrende
+Stellen. Die Zuordnung erfolgt pro Profil über Quelle und externe Stellen-ID.
+Ereignisse enthalten die Entscheidungen, Ergebnisse die jeweiligen Stellenstände.
+Ein weiterer Dienst und die automatische Bewerbung sind nicht vorgesehen.
+
+Unter **Live boards** lassen sich Greenhouse und Lever prüfen und speichern.
+Eine Teilwiederholung erzeugt einen eigenen Lauf für die fehlenden Quellen.
+Suchmaschinenbelege einer Firma werden je Suchanfrage innerhalb eines Laufs
+wiederverwendet. Die KI prüft die jeweilige Ausschreibung separat. Eine dauerhafte
+Kopie kompletter Webseiten wird nicht angelegt.
+
+**Resumes** zeigt Originaltext und Fundstellen. Die erneute Analyse ergänzt
+Fakten; Korrekturen bleiben erhalten. Der Word-Export baut den Text neu auf.
+Die Arbeitsblätter in Markdown und Text enthalten zusätzliche Prüfhinweise.
+**Applications** fasst gespeicherte Stellen und Bewerbungsstände pro Profil zusammen.
+Die Freigabe eines extern erreichbaren Mehrbenutzerdiensts bleibt außerhalb dieses
+lokalen Betriebs. Siehe [Einrichtung](setup.md) und [Betrieb](operations.md).
+
 ## Befund vor dem Umbau
 
 | Bereich | Beobachtung im Bestand | Auswirkung |

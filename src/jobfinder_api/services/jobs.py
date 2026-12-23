@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session, selectinload
 from jobfinder_api.models import ResumeEnhancementRunORM, ResumeMatchORM, SearchRunResultORM
 
 
-def _result_statement():
+def result_statement():
     return (
         select(SearchRunResultORM)
         .options(
@@ -38,7 +38,7 @@ def list_jobs(
     fit_band: str | None = None,
     source_name: str | None = None,
 ) -> Sequence[SearchRunResultORM]:
-    statement = _result_statement()
+    statement = result_statement()
     if search_run_id is not None:
         statement = statement.where(SearchRunResultORM.search_run_id == search_run_id)
     if review_status is not None:
@@ -51,5 +51,5 @@ def list_jobs(
 
 
 def get_job(session: Session, result_id: str) -> SearchRunResultORM | None:
-    statement = _result_statement().where(SearchRunResultORM.id == result_id)
+    statement = result_statement().where(SearchRunResultORM.id == result_id)
     return session.scalar(statement)

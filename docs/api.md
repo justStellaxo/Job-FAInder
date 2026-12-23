@@ -186,7 +186,7 @@ Privacy note: `ResumeDetailRead` includes extracted `raw_text` for detail views 
 
 ### `POST /api/v1/resumes/{resume_id}/parse`
 
-With AI enabled and a key configured, parsing sends extracted text to the Responses API and records model metadata in `structured_json`. Repeated calls for the same resume, parser version and text reuse the existing parse before any model call.
+With AI enabled and a key configured, parsing sends extracted text to the Responses API and records model metadata in `structured_json`. The cache key includes the resume ID, text, parser version, endpoint, model and prompt version. Reanalysis adds newly discovered facts while retaining manual corrections.
 
 ### `GET /api/v1/resumes/{resume_id}/facts`
 
@@ -196,7 +196,10 @@ Updates one editable resume draft section.
 
 ### `GET /api/v1/resume-drafts/{draft_id}/export`
 
-Exports a generated resume draft as `format=markdown` or `format=text`.
+`format=markdown` and `format=text` include the private review worksheet.
+`format=docx` exports the resume and targeted experience in an editable Word
+document. The original file's layout is not preserved. Creating a draft requires
+`approved_only=true` (default); only supported suggestions with evidence qualify.
 
 Returns extracted facts for one resume.
 
@@ -329,7 +332,8 @@ Request body:
 
 - `user_decision`: `pending`, `approved`, or `rejected`
 
-Unsupported suggestions with `unsupported_do_not_claim` cannot be approved.
+Approval requires `supported` and a confirmed source fact on this resume. The
+server rechecks the evidence when generating a draft.
 
 ### `POST /api/v1/resume-enhancement-runs/{run_id}/draft`
 
@@ -358,6 +362,24 @@ Behavior:
 - updates `review_status`
 - stores `review_notes`
 - appends a run event for the action
+
+## Workspace operations
+
+- `GET /api/v1/boards` lists saved public board IDs, counts and last successful check.
+- `POST /api/v1/boards/preview` accepts `{"provider":"greenhouse","slug":"hellofresh"}`.
+  Use `?save=true` to persist it. Send the returned `name` in `source_names`.
+  `DELETE /api/v1/boards/{name}` removes it. A run with some failing sources
+  has status `partial`; consult individual source statuses.
+- `GET /api/v1/tracker/{profile_id}` returns the latest reviewed posting per
+  identity, excluding ignored or unreviewed jobs. `PATCH /api/v1/results/{id}/review`
+  accepts `review_status` and `note`. Statuses: `unreviewed`, `saved`, `shortlisted`,
+  `applied`, `interview`, `offer`, `rejected`, `ignored`.
+- `GET /api/v1/resumes/{id}/analysis` returns metadata. `POST /api/v1/resumes/{id}/parse?refresh=true`
+  bypasses the cache. `PATCH /api/v1/resumes/{id}/facts/{fact_id}` takes
+  `{"value":"Python","confirmed":true}`. A skill edit must match source text.
+- `GET /api/v1/jobs/{id}/enhancements` returns previous suggestions and drafts.
+- `DELETE /api/v1/resumes/{id}` and `DELETE /api/v1/search-profiles/{id}` remove
+  stored personal data as described in [operations](operations.md).
 
 ## Source Names Currently Supported
 

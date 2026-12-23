@@ -25,10 +25,26 @@ Existing users: [check the database and file paths before upgrading](docs/operat
    to the configured provider. Requests may incur charges.
 2. Enter a title and region, optionally select a TXT, Markdown, DOCX or text PDF
    resume and choose **Create from setup**.
-3. **Run search** uses sample postings until you [configure live sources](docs/setup.md).
-   Profile links also open real searches on LinkedIn, Indeed, StepStone and XING.
-4. Open a result, save or shortlist it, check the evidence and review resume
-   suggestions. Approved edits can be exported as Markdown or text.
+3. Choose **Live boards** → **HelloFresh** → **Check & save** for a first
+   Greenhouse board, or enter another public company ID. **Run search** fetches
+   selected boards and ranks openings. Without a live source, only demo jobs
+   are selected. Search portals open separately via external links.
+4. Filter by city, role, company, skill or work mode. Open a posting and track
+   progress under **Applications**. Status and notes carry over to repeat searches.
+5. In **Resumes**, review evidence and confirm facts. Generate suggestions on a
+   job, approve supported edits and save draft sections. Download **Word CV** for
+   an editable document. Markdown and text downloads also include planning notes.
+
+## Desktop on Windows
+
+```powershell
+.\.venv\Scripts\python -m pip install -e ".[desktop]"
+.\.venv\Scripts\python -m jobfinder_desktop.main
+```
+
+Close the web server first. Both entry points use the same SQLite workspace.
+The desktop window embeds the web dashboard and starts its own loopback API
+on port 8001. [Setup and optional packaging](docs/setup.md).
 
 ## OpenAI
 

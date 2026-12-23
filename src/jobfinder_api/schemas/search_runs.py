@@ -14,13 +14,13 @@ from jobfinder_core.statuses import ReviewStatus, SearchRunStatus
 class SearchRunCreate(BaseModel):
     search_profile_id: str = Field(min_length=1, max_length=36)
     resume_id: str | None = Field(default=None, max_length=36)
-    source_names: list[str] = Field(min_length=1)
+    source_names: list[str] = Field(min_length=1, max_length=40)
 
     @field_validator("source_names")
     @classmethod
     def validate_source_names(cls, value: list[str]) -> list[str]:
         normalized = [source_name.strip() for source_name in value]
-        if any(not source_name for source_name in normalized):
+        if any(not source_name or len(source_name) > 64 for source_name in normalized):
             msg = "source_names must not contain blank values"
             raise ValueError(msg)
         if len(set(normalized)) != len(normalized):

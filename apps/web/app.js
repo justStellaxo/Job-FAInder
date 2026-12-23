@@ -1,4 +1,7 @@
 const state = {
+  boards: [],
+  tracking: false,
+  polling: null,
   ai: null,
   profiles: [],
   resumes: [],
@@ -92,12 +95,21 @@ function escapeHtml(value) {
     .replaceAll('"', "&quot;");
 }
 
+function safeLink(value) {
+  try {
+    const url = new URL(value);
+    if (["https:", "http:"].includes(url.protocol)) return escapeHtml(url.href);
+  } catch { /* Missing provider URL. */ }
+  return "#";
+}
+
 function formatDate(value) {
   if (!value) return "n/a";
+  const utc = /(?:Z|[+-]\d\d:\d\d)$/.test(value) ? value : `${value}Z`;
   return new Intl.DateTimeFormat(undefined, {
     dateStyle: "medium",
     timeStyle: "short",
-  }).format(new Date(value));
+  }).format(new Date(utc));
 }
 
 function parseList(value) {
@@ -217,7 +229,7 @@ function inferredSkills(title, level) {
   for (const skill of ["python", "fastapi", "postgresql", "sql", "docker", "kubernetes", "redis"]) {
     if (text.includes(skill)) skills.push(skill);
   }
-  return skills.length ? skills : ["python"];
+  return skills;
 }
 
 function remotePreferences(mode) {
@@ -318,7 +330,7 @@ function renderRuns() {
 
   for (const button of elements.runsList.querySelectorAll("[data-run-open]")) {
     button.addEventListener("click", async () => {
-      await loadResults(button.dataset.runOpen);
+      await openRun(state.runs.find(r => r.id === button.dataset.runOpen));
     });
   }
 }
@@ -328,7 +340,7 @@ function renderSources() {
   const live = state.sources.some((source) => source.live && source.status === "available");
   document.getElementById("source-mode").textContent = live
     ? "Live sources selected. Demo sources use sample jobs."
-    : "Demo jobs only. For real vacancies, use the external links below or configure company boards in .env.";
+    : "Demo jobs only. Choose Live boards to add real vacancies, or open an external platform.";
   elements.sourceGrid.innerHTML = state.sources
     .map((source) => {
       const available = source.status === "available";
@@ -344,6 +356,16 @@ function renderSources() {
     })
     .join("");
   sourceCheckboxes = Array.from(elements.sourceGrid.querySelectorAll("input[type='checkbox']"));
+  for (const checkbox of sourceCheckboxes) {
+    checkbox.onchange = () => {
+      const isLive = state.sources.find((s) => s.source_name === checkbox.value).live;
+      if (checkbox.checked) sourceCheckboxes.forEach((other, i) => {
+        if (state.sources[i].live !== isLive) other.checked = false;
+      });
+      document.getElementById("source-mode").textContent = !selectedSources().length
+        ? "Select a source." : isLive ? "Live jobs only." : "Demo jobs only.";
+    };
+  }
 }
 
 function renderExternalLinks() {
@@ -371,21 +393,30 @@ function renderExternalLinks() {
 }
 
 function filteredResults() {
-  return state.results.filter((result) => {
+  const text = byId("text-filter").value.toLowerCase().trim();
+  const location = byId("location-filter").value.toLowerCase().trim();
+  const mode = byId("mode-filter").value;
+  const order = byId("order").value;
+  const rows = state.results.filter((result) => {
+    if (mode && result.remote_type !== mode) return false;
+    if (!result.location_raw.toLowerCase().includes(location)) return false;
+    const fields = [result.title, result.company_name, ...result.required_skills].join(" ").toLowerCase();
+    if (!text.split(/\s+/).every(word => fields.includes(word))) return false;
     if (elements.fitFilter.value && result.fit_band !== elements.fitFilter.value) return false;
     if (elements.reviewFilter.value && result.review_status !== elements.reviewFilter.value) return false;
     return true;
   });
+  return rows.sort((a, b) => order === "score" ? b.final_score - a.final_score : a[order].localeCompare(b[order]));
 }
 
 function renderResults() {
   const results = filteredResults();
-  elements.resultCount.textContent = `${results.length} results`;
+  elements.resultCount.textContent = `${results.length} ${state.tracking ? "tracked" : "results"}`;
 
   if (!results.length) {
     elements.resultsTableBody.innerHTML = `
       <tr>
-        <td colspan="7" class="empty-row">No jobs match the current filters.</td>
+          <td colspan="7" class="empty-row">${state.results.length ? "No jobs match the current filters. Try Reset." : state.tracking ? "Save or shortlist a job to track it here." : !selectedProfile() ? "Enter your target role and choose Create from setup to get started." : "Choose sources and run a search. Check the source status if no jobs were returned."}</td>
       </tr>
     `;
     return;
@@ -395,7 +426,7 @@ function renderResults() {
     .map((result) => {
       const active = result.id === state.activeResultId ? "active" : "";
       return `
-        <tr class="${active}" data-result-id="${escapeHtml(result.id)}">
+        <tr class="${active}" tabindex="0" data-result-id="${escapeHtml(result.id)}">
           <td><span class="${fitClass(result.fit_band)}">${escapeHtml(Math.round(result.final_score))}</span></td>
           <td>
             <span class="job-cell">
@@ -403,7 +434,7 @@ function renderResults() {
               <small>${escapeHtml(result.company_name)}</small>
             </span>
           </td>
-          <td>${escapeHtml(result.location_raw)}</td>
+          <td>${escapeHtml(result.location_raw)}<br><small>${escapeHtml(result.remote_type)}</small></td>
           <td>${escapeHtml((result.matching_skills || []).slice(0, 3).join(", ") || "none")}</td>
           <td>${escapeHtml((result.missing_skills || []).slice(0, 3).join(", ") || "none")}</td>
           <td><span class="${reviewClass(result.review_status)}">${escapeHtml(result.review_status)}</span></td>
@@ -414,18 +445,22 @@ function renderResults() {
     .join("");
 
   for (const row of elements.resultsTableBody.querySelectorAll("[data-result-id]")) {
+    row.onkeydown = (event) => { if (event.key === "Enter") row.click(); };
     row.addEventListener("click", async () => {
       await loadResultDetail(row.dataset.resultId);
+      if (matchMedia("(max-width: 1280px)").matches) document.querySelector(".detail-pane").scrollIntoView();
     });
   }
 }
 
 async function loadProfiles() {
+  const previous = elements.profileSelect.value;
   state.profiles = await fetchJson("/api/v1/search-profiles");
   elements.profileSelect.innerHTML = state.profiles
     .map((profile) => `<option value="${escapeHtml(profile.id)}">${escapeHtml(profile.name)}</option>`)
     .join("");
   elements.profileSelect.disabled = state.profiles.length === 0;
+  if (state.profiles.some(p => p.id === previous)) elements.profileSelect.value = previous;
   renderProfileSummary();
 }
 
@@ -441,7 +476,11 @@ async function loadRuns() {
 
 async function loadSources() {
   try {
-    state.sources = await fetchJson("/api/v1/sources");
+    const [sources, boards] = await Promise.all([fetchJson("/api/v1/sources"), fetchJson("/api/v1/boards")]);
+    state.boards = boards;
+    state.sources = [...boards.map(b => ({
+      source_name: b.name, status: "available", live: true, description: `Last check: ${b.count} jobs`,
+    })), ...sources];
     renderSources();
   } catch (error) {
     updateStatus(`Source metadata failed to load: ${error.message}`);
@@ -467,10 +506,13 @@ async function loadExternalLinksForSelectedProfile() {
   }
 }
 
-async function loadResults(runId) {
+async function loadResults(runId, preferred = null) {
+  state.tracking = !runId;
+  byId("tracker").textContent = state.tracking ? "Back to results" : "Applications";
   state.activeRunId = runId;
-  state.results = await fetchJson(`/api/v1/search-runs/${runId}/results`);
-  state.activeResultId = state.results[0]?.id || null;
+  state.results = await fetchJson(runId ? `/api/v1/search-runs/${runId}/results` : `/api/v1/tracker/${selectedProfile().id}`);
+  const visible = filteredResults();
+  state.activeResultId = visible.find(r => r.id === preferred)?.id || visible[0]?.id || null;
   renderRuns();
   renderResults();
   if (state.activeResultId) {
@@ -493,14 +535,15 @@ function stopRunPolling() {
 
 async function pollRun(runId) {
   stopRunPolling();
+  state.polling = runId;
   try {
     const status = await fetchJson(`/api/v1/search-runs/${runId}/status`);
-    const persisted = status.summary_json?.persisted_results ?? status.result_count ?? 0;
-    const failures = status.summary_json?.llm_failed_jobs || 0;
-    const fallback = failures ? ` Local scoring used after ${failures} AI errors.` : "";
-    updateStatus(`Run ${status.status}. ${persisted} jobs.${fallback}`);
+    if (state.polling !== runId) return;
+    showRunStatus(status);
     await loadRuns();
+    if (state.polling !== runId) return;
     if (terminalRunStatus(status.status)) {
+      state.polling = null;
       await loadResults(runId);
     }
     if (!terminalRunStatus(status.status)) {
@@ -509,6 +552,8 @@ async function pollRun(runId) {
       }, 1500);
     }
   } catch (error) {
+    state.polling = null;
+    elements.runSearchButton.disabled = false;
     updateStatus(`Run status refresh failed: ${error.message}`);
   }
 }
@@ -539,6 +584,7 @@ async function readResumeFile() {
     resume = await fetchFormJson("/api/v1/resumes/upload", formData);
   }
   await fetchJson(`/api/v1/resumes/${resume.id}/parse`, { method: "POST" });
+  elements.resumeFileInput.value = "";
   await loadResumes();
   return resume;
 }
@@ -558,7 +604,9 @@ async function createProfile(event) {
   try {
     const resume = await readResumeFile();
     const targetTitles = [level, title].filter(Boolean).join(" ");
-    const name = `${targetTitles} ${locations[0] || "search"} ${new Date().toISOString()}`;
+    const label = `${targetTitles} · ${locations[0] || "Anywhere"}`.slice(0, 108);
+    let name = label;
+    for (let i = 2; state.profiles.some(p => p.name === name); i++) name = `${label} (${i})`;
     let profile;
 
     if (resume) {
@@ -589,7 +637,7 @@ async function createProfile(event) {
     await loadProfiles();
     await loadResumes();
     elements.profileSelect.value = profile.id;
-    renderProfileSummary();
+    await selectProfile();
     updateStatus(resume ? "Profile created from resume." : "Profile created from setup.");
   } catch (error) {
     updateStatus(`Profile creation failed: ${error.message}`);
@@ -668,6 +716,7 @@ async function runSearch() {
   }
 
   elements.runSearchButton.disabled = true;
+  resetFilters();
   updateStatus("Creating and executing search run...");
   try {
     const run = await fetchJson("/api/v1/search-runs", {
@@ -685,7 +734,7 @@ async function runSearch() {
   } catch (error) {
     updateStatus(`Search failed: ${error.message}`);
   } finally {
-    elements.runSearchButton.disabled = false;
+    elements.runSearchButton.disabled = Boolean(state.polling);
   }
 }
 
@@ -693,13 +742,12 @@ async function updateReviewStatus(resultId, statusValue) {
   const noteField = document.getElementById("review-note");
   try {
     setDetailActionError("");
-    await fetchJson(`/api/v1/results/${resultId}/${statusValue}`, {
-      method: "POST",
-      body: JSON.stringify({ note: noteField?.value?.trim() || null }),
+    const review = {save: "saved", shortlist: "shortlisted", ignore: "ignored"}[statusValue] || statusValue;
+    await fetchJson(`/api/v1/results/${resultId}/review`, {
+      method: "PATCH",
+      body: JSON.stringify({ review_status: review, note: noteField?.value?.trim() || null }),
     });
-    if (state.activeRunId) {
-      await loadResults(state.activeRunId);
-    }
+    await loadResults(state.activeRunId, resultId);
     updateStatus(`Review marked ${statusValue}.`);
   } catch (error) {
     const message = `Review update failed: ${error.message}`;
@@ -776,7 +824,7 @@ function renderEvidence(result) {
         <article class="evidence-row">
           <strong>${escapeHtml(item.title || item.evidence_kind)}</strong>
           <span>${escapeHtml(item.snippet)}</span>
-          <a href="${escapeHtml(item.source_url)}" target="_blank" rel="noreferrer">Open source</a>
+          <a href="${safeLink(item.source_url)}" target="_blank" rel="noreferrer">Open source</a>
         </article>
       `,
     )
@@ -812,9 +860,10 @@ function renderEnhancement(run) {
             </span>
           </div>
           <p>${escapeHtml(suggestion.suggested_text)}</p>
+          <p>Evidence: ${escapeHtml(suggestion.original_resume_text || "No confirmed fact")}</p>
           <small>${escapeHtml(suggestion.reason)}</small>
           <div class="action-row">
-            <button class="secondary-button" data-suggestion-id="${escapeHtml(suggestion.id)}" data-decision="approved" ${suggestion.truthfulness_status === "unsupported_do_not_claim" ? "disabled" : ""}>
+            <button class="secondary-button" data-suggestion-id="${escapeHtml(suggestion.id)}" data-decision="approved" ${suggestion.truthfulness_status !== "supported" || !suggestion.resume_fact_id ? "disabled" : ""}>
               Approve
             </button>
             <span>${escapeHtml(suggestion.user_decision)}</span>
@@ -835,8 +884,10 @@ function renderEnhancement(run) {
             <div class="action-row">
               <a class="ghost-button" href="/api/v1/resume-drafts/${escapeHtml(draft.id)}/export?format=markdown">Markdown</a>
               <a class="ghost-button" href="/api/v1/resume-drafts/${escapeHtml(draft.id)}/export?format=text">Text</a>
+              ${run.resume_id ? `<a class="primary-button" href="/api/v1/resume-drafts/${escapeHtml(draft.id)}/export?format=docx">Word CV</a>` : ""}
             </div>
           </div>
+          <p>Save edits before downloading. Word includes the resume text and targeted experience. Markdown and text also include private review notes.</p>
           ${(draft.sections || [])
             .map(
               (section) => `
@@ -860,6 +911,7 @@ function renderEnhancement(run) {
       </div>
       ${renderDetailActionError()}
       <p>${escapeHtml(run.summary || "Suggestions are constrained to parsed resume facts.")}</p>
+      <button class="ghost-button" data-enhancement-create="true">Generate new suggestions</button>
       <div class="suggestion-list">${suggestions || "<p class='empty-note'>No suggestions generated.</p>"}</div>
       <div class="draft-list">${drafts}</div>
     </div>
@@ -875,10 +927,14 @@ async function loadResultDetail(resultId, existingRun = null) {
   if (state.activeResultId !== resultId) {
     state.detailActionError = "";
   }
-  const result = await fetchJson(`/api/v1/jobs/${resultId}`);
+  const request = state.detailRequest = Symbol();
+  const [result, history] = await Promise.all([
+    fetchJson(`/api/v1/jobs/${resultId}`), fetchJson(`/api/v1/jobs/${resultId}/enhancements`),
+  ]);
   const company = result.company_id ? await fetchJson(`/api/v1/companies/${result.company_id}`) : null;
+  if (request !== state.detailRequest) return;
   state.activeResultId = resultId;
-  state.activeEnhancementRun = existingRun;
+  state.activeEnhancementRun = existingRun || history[0] || null;
   renderResults();
 
   elements.detailTitle.textContent = result.title;
@@ -899,11 +955,17 @@ async function loadResultDetail(resultId, existingRun = null) {
         </div>
       </div>
       <p>${escapeHtml(result.fit_explanation_summary || "No fit explanation available.")}</p>
-      <a href="${escapeHtml(result.canonical_url)}" target="_blank" rel="noreferrer">Open job posting</a>
+      <p>Matched: ${escapeHtml(result.matching_skills.join(", ") || "none")} · Gaps: ${escapeHtml(result.missing_skills.join(", ") || "none")}</p>
+      <a href="${safeLink(result.canonical_url)}" target="_blank" rel="noreferrer">Open job posting</a>
+      <details><summary>Full job description</summary><p>${escapeHtml(result.description_text)}</p></details>
       <p>${escapeHtml(result.llm_validation_status === "validated" ? `Extracted with ${result.llm_model}` : "Local scoring")}</p>
       <textarea id="review-note" class="notes-field" placeholder="Manual review notes">${escapeHtml(
         result.review_notes || "",
       )}</textarea>
+      <div class="action-row">
+        <select class="control" id="stage" aria-label="Application status">${Array.from(elements.reviewFilter.options).slice(1).map(o => `<option value="${o.value}" ${o.value === result.review_status ? "selected" : ""}>${o.text}</option>`).join("")}</select>
+        <button id="save-stage" class="secondary-button">Save status &amp; note</button>
+      </div>
     </section>
 
     <section class="detail-card">
@@ -911,11 +973,14 @@ async function loadResultDetail(resultId, existingRun = null) {
       ${renderMatch(result.resume_match)}
     </section>
 
+    ${history.length > 1 ? `<label class="field">Suggestion history<select id="history">${history.map(h => `<option value="${h.id}" ${h.id === state.activeEnhancementRun.id ? "selected" : ""}>${formatDate(h.created_at)} · ${h.drafts.length} drafts</option>`).join("")}</select></label>` : ""}
     ${renderEnhancement(state.activeEnhancementRun)}
     ${renderCompanyContext(result, company)}
     ${renderEvidence(result)}
   `;
 
+  byId("history")?.addEventListener("change", e => loadResultDetail(resultId, history.find(h => h.id === e.target.value)));
+  byId("save-stage").onclick = () => updateReviewStatus(resultId, byId("stage").value).catch(() => {});
   for (const button of elements.detailContent.querySelectorAll("[data-review-action]")) {
     button.addEventListener("click", async () => {
       const reviewButtons = elements.detailContent.querySelectorAll("[data-review-action]");
@@ -940,7 +1005,7 @@ async function loadResultDetail(resultId, existingRun = null) {
         }
         const run = await fetchJson(`/api/v1/jobs/${resultId}/resume-enhancement-runs`, {
           method: "POST",
-          body: JSON.stringify({ resume_id: result.resume_match?.resume_id || null }),
+          body: JSON.stringify({ resume_id: selectedProfile()?.active_resume_id || result.resume_match?.resume_id || null }),
         });
         updateStatus("Resume enhancement run created.");
         await refreshEnhancementRun(run.id);
@@ -1093,11 +1158,9 @@ async function bootstrap() {
     await loadProfiles();
     await loadRuns();
     const firstRun = state.runs[0];
-    if (firstRun && ["queued", "running"].includes(firstRun.status)) {
-      await pollRun(firstRun.id);
+    if (firstRun) {
+      await openRun(firstRun);
       return;
-    } else if (firstRun) {
-      await loadResults(firstRun.id);
     } else {
       renderResults();
     }
@@ -1107,12 +1170,7 @@ async function bootstrap() {
   }
 }
 
-elements.profileSelect.addEventListener("change", renderProfileSummary);
 elements.resumeSelect.addEventListener("change", changeActiveResume);
 elements.profileForm.addEventListener("submit", createProfile);
 elements.attachResumeButton.addEventListener("click", attachResumeToProfile);
-elements.fitFilter.addEventListener("change", renderResults);
-elements.reviewFilter.addEventListener("change", renderResults);
 elements.runSearchButton.addEventListener("click", runSearch);
-
-bootstrap();

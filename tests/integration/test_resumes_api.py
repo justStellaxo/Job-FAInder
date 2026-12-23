@@ -165,6 +165,13 @@ async def test_resume_parse_uses_openai_when_enabled(client, monkeypatch) -> Non
     repeated = await client.post(f"/api/v1/resumes/{resume['id']}/parse")
     assert repeated.json()["id"] == payload["id"]
     assert calls == ["Python APIs"]
+    monkeypatch.setattr(settings, "openai_model", "other-model")
+    changed = await client.post(f"/api/v1/resumes/{resume['id']}/parse")
+    assert changed.json()["id"] != payload["id"]
+    assert calls == ["Python APIs"] * 2
+    refreshed = await client.post(f"/api/v1/resumes/{resume['id']}/parse?refresh=true")
+    assert refreshed.json()["id"] != changed.json()["id"]
+    assert calls == ["Python APIs"] * 3
 
 
 async def test_safe_resume_schemas_omit_storage_path_from_api_models(client) -> None:
@@ -371,7 +378,7 @@ async def test_resume_enhancement_blocks_unsupported_approval(client, db_session
     experience = next(
         section for section in draft["sections"] if section["section_name"] == "Targeted Experience"
     )
-    assert "Surface Python" in experience["section_text"]
+    assert experience["section_text"] == "- Python"
     update_section_response = await client.patch(
         f"/api/v1/resume-draft-sections/{experience['id']}",
         json={"section_text": "- Edited supported Python bullet."},
@@ -383,6 +390,21 @@ async def test_resume_enhancement_blocks_unsupported_approval(client, db_session
     assert export_response.status_code == 200
     assert "## Targeted Experience" in export_response.text
     assert "- Edited supported Python bullet." in export_response.text
+    from io import BytesIO
+
+    from docx import Document
+
+    word = await client.get(f"/api/v1/resume-drafts/{draft['id']}/export?format=docx")
+    text = "\n".join(p.text for p in Document(BytesIO(word.content)).paragraphs)
+    assert "Built Python APIs with FastAPI." in text
+    assert "Edited supported Python bullet." in text
+    assert "Company Context" not in text
+    assert unsupported["suggested_text"] not in text
+    unapproved = await client.post(
+        f"/api/v1/resume-enhancement-runs/{enhancement['id']}/draft",
+        json={"approved_only": False},
+    )
+    assert unapproved.status_code == 422
 
 
 async def test_resume_enhancement_rejects_unlinked_resume(client, db_session) -> None:

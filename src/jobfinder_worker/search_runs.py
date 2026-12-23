@@ -13,6 +13,7 @@ from jobfinder_api.models import (
     CompanyORM,
     CompanyRelationshipORM,
     EvidenceClaimORM,
+    JobBoardORM,
     ResumeMatchORM,
     ResumeRequirementMatchORM,
     SearchProfileORM,
@@ -43,7 +44,7 @@ from jobfinder_worker.company_research import (
     RelationshipRecord,
     build_company_research,
 )
-from jobfinder_worker.fetchers import FetchRequest, fetch_jobs_for_source
+from jobfinder_worker.fetchers import FetchRequest, fetch_board, fetch_jobs_for_source
 from jobfinder_worker.openai_agent import (
     JobExtractionError,
     JobExtractionResult,
@@ -60,9 +61,15 @@ class SearchRunCancelledError(RuntimeError):
 
 
 def _raise_if_cancelled(session: Session, search_run: SearchRunORM) -> None:
-    with session.no_autoflush:
-        session.refresh(search_run)
-    if search_run.status == "cancelled":
+    active = session.scalar(
+        select(SearchRunORM.id).where(
+            SearchRunORM.id == search_run.id,
+            SearchRunORM.status == "running",
+            SearchRunORM.started_at == search_run.started_at,
+        )
+    )
+    if not active:
+        session.rollback()
         msg = f"Search run '{search_run.id}' was cancelled."
         raise SearchRunCancelledError(msg)
 
@@ -93,6 +100,7 @@ def _build_candidate_profile(
                 confidence=fact.confidence,
             )
             for fact in active_resume.facts
+            if fact.user_confirmed
         ]
     return CandidateProfile(
         full_name=search_profile.name,
@@ -645,7 +653,35 @@ def process_search_run(
         fetch_request = _build_fetch_request(search_run.search_profile)
         for source in search_run.sources:
             _raise_if_cancelled(session, search_run)
-            source_jobs = fetch_jobs_for_source(source.source_name, request=fetch_request)
+            name = source.source_name
+            try:
+                if ":" in name:
+                    board = session.get(JobBoardORM, name)
+                    if board is None:
+                        raise ValueError("Board removed.")
+                    source_jobs = fetch_board(name)
+                    board.count = len(source_jobs)
+                    board.last_success = utc_now()
+                else:
+                    source_jobs = fetch_jobs_for_source(name, request=fetch_request)
+            except Exception as exc:
+                if len(search_run.sources) == 1 and str(exc) == f"Unsupported source '{name}'.":
+                    raise
+                _raise_if_cancelled(session, search_run)
+                source.status = "failed"
+                source.error_message = "Source unavailable. Check board configuration and retry."
+                append_search_run_event(
+                    session,
+                    search_run,
+                    event_type="source_failed",
+                    message=source.error_message,
+                    payload_json={"source_name": name},
+                )
+                session.commit()
+                continue
+            _raise_if_cancelled(session, search_run)
+            source.status = "completed"
+            source.fetched_count = len(source_jobs)
             jobs.extend(source_jobs)
             fetched_counts[source.source_name] = len(source_jobs)
             append_search_run_event(
@@ -659,6 +695,9 @@ def process_search_run(
             )
             session.commit()
 
+        if not fetched_counts:
+            mark_search_run_failed(session, search_run, error_message="All sources failed.")
+            return {"run_id": run_id, "status": "failed", "persisted_results": 0}
         profile = _build_candidate_profile(search_run.search_profile, search_run.resume_id)
         dedupe_result = deduplicate_postings(jobs)
         scored_jobs: list[dict[str, object]] = []
@@ -672,6 +711,7 @@ def process_search_run(
             )
         # Complete external requests before opening a long SQLite write transaction.
         prepared = []
+        web_cache = {}
         for index, job in enumerate(jobs_to_score):
             _raise_if_cancelled(session, search_run)
             scored_job = job
@@ -691,9 +731,11 @@ def process_search_run(
                     llm_failed_jobs += 1
 
             score = score_job(scored_job, profile)
+            _raise_if_cancelled(session, search_run)
             company_research = build_company_research(
                 scored_job,
                 research_gateway=gateway,
+                web_cache=web_cache,
             )
             prepared.append((scored_job, score, company_research, llm_extraction, llm_error))
 
@@ -760,5 +802,9 @@ def process_search_run(
         }
     except Exception as exc:
         session.rollback()
-        mark_search_run_failed(session, search_run, error_message=str(exc))
+        message = "Search failed. Check sources and retry."
+        if isinstance(exc, ValueError) and str(exc).startswith("Unsupported source '"):
+            message = str(exc)
+        if search_run.status == "running":
+            mark_search_run_failed(session, search_run, error_message=message)
         raise

@@ -18,4 +18,6 @@ build/
 htmlcov/
 node_modules/
 *.egg-info/
-jobfinder.db
+*.db
+*.db.lock
+*.sqlite

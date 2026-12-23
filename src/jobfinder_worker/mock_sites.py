@@ -6,12 +6,12 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from html import unescape
 from html.parser import HTMLParser
-from pathlib import Path
 from typing import Any
 
+from jobfinder_api.config import RESOURCE_ROOT
 from jobfinder_core.models import JobPosting, RemoteType
 
-FIXTURE_DIR = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "mock_sites"
+FIXTURE_DIR = RESOURCE_ROOT / "tests" / "fixtures" / "mock_sites"
 
 
 @dataclass(slots=True)

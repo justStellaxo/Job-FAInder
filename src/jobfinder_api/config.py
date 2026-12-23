@@ -6,6 +6,7 @@ from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DATA_DIR = Path.home() / ".jobfinder"
+RESOURCE_ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[2]))
 OPENAI_URL = "https://api.openai.com/v1"
 
 
@@ -14,6 +15,7 @@ class Settings(BaseSettings):
     env: str = "development"
     port: int = Field(default=8000, ge=1, le=65535)
     desktop_mode: bool = False
+    desktop_api_port: int = Field(default=8001, ge=1, le=65535)
     database_url: str = f"sqlite:///{(DATA_DIR / 'jobfinder.db').as_posix()}"
     ai_enabled: bool = True
     ai_job_limit: int = Field(default=5, ge=0, le=100)

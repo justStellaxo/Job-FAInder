@@ -6,6 +6,7 @@
     <title>JobFINDER Workspace</title>
     <link rel="stylesheet" href="/app/assets/styles.css" />
     <script defer src="/app/assets/app.js"></script>
+    <script defer src="/app/assets/workspace.js"></script>
   </head>
   <body>
     <main class="workspace">
@@ -19,8 +20,9 @@
         </div>
         <div class="topbar-actions">
           <button id="ai-settings-button" class="ghost-button">AI settings</button>
-          <select id="profile-select" class="control"></select>
-          <select id="resume-select" class="control"></select>
+          <select aria-label="Active profile" id="profile-select" class="control"></select>
+          <select aria-label="Active resume" id="resume-select" class="control"></select>
+          <button id="library-button" class="ghost-button">Resumes</button>
           <button id="run-search-button" class="primary-button">Run search</button>
         </div>
       </header>
@@ -50,6 +52,51 @@
         </form>
       </dialog>
 
+      <dialog id="boards-dialog" aria-labelledby="boards-title">
+        <form id="boards-form" class="stack">
+          <div class="panel-heading"><h2 id="boards-title">Live job boards</h2><button class="ghost-button" type="button" data-close>Close</button></div>
+          <p>Enter the company ID from job-boards.greenhouse.io/<b>company</b> or jobs.lever.co/<b>company</b>. These public feeds need no API key.</p>
+          <div class="action-row">
+            <button type="button" class="ghost-button" data-example="greenhouse:hellofresh">HelloFresh</button>
+            <button type="button" class="ghost-button" data-example="greenhouse:stripe">Stripe</button>
+            <button type="button" class="ghost-button" data-example="lever:palantir">Palantir</button>
+          </div>
+          <label class="field">Provider<select id="board-provider"><option value="greenhouse">Greenhouse</option><option value="lever">Lever</option></select></label>
+          <label class="field">Company ID<input id="board-id" placeholder="hellofresh" maxlength="50" required pattern="[a-zA-Z0-9][a-zA-Z0-9_\-]*" /></label>
+          <div class="action-row"><button class="secondary-button">Preview</button><button class="primary-button" id="board-save">Check &amp; save</button></div>
+          <output id="board-preview" aria-live="polite"></output>
+          <h3>Saved boards</h3><div id="board-list" class="stack"></div>
+        </form>
+      </dialog>
+      <dialog id="library-dialog" aria-labelledby="library-title">
+        <div class="stack">
+          <div class="panel-heading"><h2 id="library-title">Resume library</h2><button class="ghost-button" data-close>Close</button></div>
+          <select class="control" id="library-select" aria-label="Stored resume"></select>
+          <p id="analysis-mode"></p>
+          <details><summary>Original text</summary><pre id="resume-text"></pre></details>
+          <p>Check extracted facts against the original. Only checked facts are used for new matches and suggestions. Profile criteria are independent.</p>
+          <div id="fact-list" class="stack"></div>
+          <output id="library-message" aria-live="polite"></output>
+          <div class="action-row">
+            <button id="analyse-again" class="secondary-button">Analyse again</button>
+            <button id="delete-resume" class="ghost-button danger">Delete resume</button>
+          </div>
+        </div>
+      </dialog>
+      <dialog id="profile-dialog" aria-labelledby="edit-title">
+        <form id="edit-form" class="stack">
+          <div class="panel-heading"><h2 id="edit-title">Edit profile</h2><button class="ghost-button" type="button" data-close>Close</button></div>
+          <label class="field">Name<input required maxlength="120" name="name" /></label>
+          <p>Separate multiple values with commas.</p>
+          <label class="field">Titles<input required name="target_titles" /></label>
+          <label class="field">Locations<input name="preferred_locations" /></label>
+          <label class="field">Skills<input name="required_skills" /></label>
+          <label class="field">Work mode<select name="mode"><option value="both">Any</option><option value="remote">Remote</option><option value="onsite">Local / hybrid</option></select></label>
+          <label class="field">Excluded employers<input name="blacklisted_companies" /></label>
+          <output aria-live="polite"></output>
+          <div class="action-row"><button class="primary-button">Save profile</button><button id="delete-profile" type="button" class="ghost-button danger">Delete profile</button></div>
+        </form>
+      </dialog>
       <section class="setup-strip">
         <form id="profile-form" class="setup-form">
           <label class="field field-title">
@@ -78,9 +125,14 @@
           </label>
           <button type="submit" class="secondary-button">Create from setup</button>
           <button id="attach-resume-button" type="button" class="ghost-button">Attach resume</button>
+          <button id="edit-profile" type="button" class="ghost-button">Edit profile</button>
         </form>
         <div class="status-stack">
-          <div id="workspace-status" class="status-banner" aria-live="polite">Loading workspace...</div>
+            <div id="workspace-status" class="status-banner" aria-live="polite">Loading workspace...</div>
+            <div class="action-row">
+              <button id="cancel-run" class="ghost-button danger" hidden>Cancel search</button>
+              <button id="retry-run" class="secondary-button" hidden>Retry</button>
+            </div>
           <div id="profile-summary" class="chip-row"></div>
           <div id="resume-summary" class="chip-row"></div>
         </div>
@@ -93,6 +145,8 @@
               <p class="kicker">Filters</p>
               <span id="result-count">0 results</span>
             </div>
+            <input id="text-filter" class="control" type="search" placeholder="Role, company or skill" aria-label="Filter jobs" />
+            <input id="location-filter" class="control" type="search" placeholder="City or region" aria-label="Filter locations" />
             <div class="filter-grid">
               <select id="fit-filter" class="control">
                 <option value="">All fits</option>
@@ -106,8 +160,21 @@
                 <option value="saved">Saved</option>
                 <option value="shortlisted">Shortlisted</option>
                 <option value="ignored">Ignored</option>
+                <option value="applied">Applied</option>
+                <option value="interview">Interview</option>
+                <option value="offer">Offer</option>
+                <option value="rejected">Rejected</option>
               </select>
             </div>
+            <div class="filter-grid">
+              <select id="mode-filter" class="control" aria-label="Work mode filter"><option value="">All modes</option><option value="remote">Remote</option><option value="hybrid">Hybrid</option><option value="onsite">On-site</option><option value="unknown">Unknown</option></select>
+              <select id="order" class="control" aria-label="Order by"><option value="score">Best fit</option><option value="title">Role A–Z</option><option value="company_name">Company A–Z</option></select>
+            </div>
+            <div class="action-row">
+              <button id="tracker" class="secondary-button">Applications</button>
+              <button id="reset-filters" class="ghost-button">Reset</button>
+            </div>
+            <div class="panel-heading"><p class="kicker">Sources</p><button class="primary-button" id="boards-button">Live boards</button></div>
             <p id="source-mode" class="source-mode"></p>
             <div id="source-grid" class="source-grid"></div>
           </section>

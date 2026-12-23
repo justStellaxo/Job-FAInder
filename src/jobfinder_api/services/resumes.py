@@ -5,17 +5,20 @@ import re
 from collections.abc import Sequence
 from pathlib import Path
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session, selectinload
 
 from jobfinder_api.config import settings
 from jobfinder_api.models import (
     ProfileResumeORM,
+    ResumeEnhancementRunORM,
     ResumeFactORM,
+    ResumeMatchORM,
     ResumeORM,
     ResumeParseORM,
     ResumeVersionORM,
     SearchProfileORM,
+    SearchRunORM,
     utc_now,
 )
 from jobfinder_api.schemas.resumes import ResumeCreate
@@ -40,7 +43,7 @@ def _storage_root() -> Path:
 
 def _write_resume_file(filename: str, content: bytes) -> tuple[str, str]:
     checksum = _checksum(content)
-    safe_name = re.sub(r"[^A-Za-z0-9_.-]+", "_", filename).strip("_") or "resume.txt"
+    safe_name = re.sub(r"[^A-Za-z0-9_.-]+", "_", filename).strip("_")[-120:] or "resume.txt"
     path = _storage_root() / f"{checksum[:16]}_{safe_name}"
     path.write_bytes(content)
     return str(path), checksum
@@ -166,7 +169,52 @@ def set_active_resume(
     return refreshed
 
 
-def parse_resume(session: Session, resume: ResumeORM) -> ResumeParseORM:
+def delete_resume(session: Session, resume: ResumeORM) -> None:
+    if session.scalar(
+        select(SearchRunORM.id).where(
+            SearchRunORM.resume_id == resume.id, SearchRunORM.status.in_(["queued", "running"])
+        )
+    ):
+        raise ValueError("Stop the active search before removing this resume.")
+    paths = {resume.storage_path, *(v.storage_path for v in resume.versions)}
+    root = _storage_root().resolve()
+    removable = []
+    for name in paths:
+        path = Path(name)
+        if path.resolve().parent != root or path.is_symlink():
+            raise ValueError("Check resume storage path before removing the original file.")
+        if not session.scalar(
+            select(ResumeVersionORM.id).where(
+                ResumeVersionORM.storage_path == name, ResumeVersionORM.resume_id != resume.id
+            )
+        ):
+            removable.append(path)
+    for model in (ResumeEnhancementRunORM, ResumeMatchORM):
+        for item in session.scalars(select(model).where(model.resume_id == resume.id)):
+            session.delete(item)
+    session.flush()
+    session.execute(
+        update(SearchProfileORM)
+        .where(SearchProfileORM.active_resume_id == resume.id)
+        .values(active_resume_id=None)
+    )
+    session.execute(
+        update(SearchRunORM).where(SearchRunORM.resume_id == resume.id).values(resume_id=None)
+    )
+    session.delete(resume)
+    session.flush()
+    for path in removable:
+        path.unlink(missing_ok=True)
+    session.commit()
+
+
+def parse_resume(session: Session, resume: ResumeORM, *, refresh: bool = False) -> ResumeParseORM:
+    from jobfinder_worker.llm_contracts import RESUME_PARSE_PROMPT_VERSION
+
+    version = RESUME_PARSER_VERSION
+    if settings.ai_available:
+        model = f"{settings.openai_base_url}|{settings.openai_model}|{RESUME_PARSE_PROMPT_VERSION}"
+        version += ":" + _checksum(model.encode())[:24]
     content = Path(resume.storage_path).read_bytes()
     extracted = extract_resume_text(
         content,
@@ -178,12 +226,12 @@ def parse_resume(session: Session, resume: ResumeORM) -> ResumeParseORM:
         select(ResumeParseORM)
         .where(
             ResumeParseORM.resume_id == resume.id,
-            ResumeParseORM.parser_version == RESUME_PARSER_VERSION,
+            ResumeParseORM.parser_version == version,
             ResumeParseORM.raw_text == raw_text,
         )
         .order_by(ResumeParseORM.created_at.desc())
     )
-    if existing_parse is not None:
+    if existing_parse is not None and not refresh:
         if resume.raw_text != raw_text:
             resume.raw_text = raw_text
             resume.updated_at = utc_now()
@@ -194,7 +242,7 @@ def parse_resume(session: Session, resume: ResumeORM) -> ResumeParseORM:
     facts, parser_metadata = _extract_resume_facts(raw_text)
     parsed = ResumeParseORM(
         resume_id=resume.id,
-        parser_version=RESUME_PARSER_VERSION,
+        parser_version=version,
         raw_text=raw_text,
         structured_json={
             "parser": RESUME_PARSER_VERSION,
@@ -356,7 +404,7 @@ def _extract_resume_facts(raw_text: str) -> tuple[list[dict[str, object]], dict[
 
 
 def build_profile_values_from_resume(resume: ResumeORM) -> dict[str, object]:
-    facts = list(resume.facts)
+    facts = [fact for fact in resume.facts if fact.user_confirmed]
     skills = sorted({fact.normalized_value for fact in facts if fact.fact_type == "skill"})
     titles = [fact.fact_value for fact in facts if fact.fact_type == "title"]
     locations = [fact.fact_value for fact in facts if fact.fact_type == "location"]

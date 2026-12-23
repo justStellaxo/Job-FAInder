@@ -82,8 +82,7 @@ a = Analysis(
         "jobfinder_desktop",
         "jobfinder_desktop.main",
         "jobfinder_desktop.api_client",
-        "jobfinder_desktop.workspace",
-        "jobfinder_desktop.settings_dialog",
+        "keyring.backends.Windows",
         "uvicorn",
         "uvicorn.logging",
         "uvicorn.loops",
@@ -107,8 +106,6 @@ a = Analysis(
     excludes=[
         "tkinter",
         "pytest",
-        "httpx",
-        "anyio",
     ],
     noarchive=False,
     cipher=block_cipher,

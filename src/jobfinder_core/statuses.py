@@ -12,7 +12,9 @@ SearchRunStatus = Literal[
     "cancelled",
 ]
 SearchRunSourceStatus = Literal["pending", "running", "completed", "failed", "cancelled"]
-ReviewStatus = Literal["unreviewed", "saved", "shortlisted", "ignored"]
+ReviewStatus = Literal[
+    "unreviewed", "saved", "shortlisted", "ignored", "applied", "interview", "offer", "rejected"
+]
 TruthfulnessStatus = Literal["supported", "needs_verification", "unsupported_do_not_claim"]
 UserDecision = Literal["pending", "approved", "rejected"]
 ResumeEnhancementStatus = Literal["completed", "failed"]
@@ -34,7 +36,16 @@ SEARCH_RUN_SOURCE_STATUSES: set[str] = {
     "failed",
     "cancelled",
 }
-REVIEW_STATUSES: set[str] = {"unreviewed", "saved", "shortlisted", "ignored"}
+REVIEW_STATUSES: set[str] = {
+    "unreviewed",
+    "saved",
+    "shortlisted",
+    "ignored",
+    "applied",
+    "interview",
+    "offer",
+    "rejected",
+}
 TRUTHFULNESS_STATUSES: set[str] = {
     "supported",
     "needs_verification",

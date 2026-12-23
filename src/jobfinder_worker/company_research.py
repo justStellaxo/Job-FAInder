@@ -364,7 +364,16 @@ def build_company_research(
     *,
     research_gateway: CompanyResearchGateway | None = None,
     web_search_results: Sequence[WebSearchResult] | None = None,
+    web_cache: dict[str, tuple[WebSearchResult, ...]] | None = None,
 ) -> CompanyResearchResult:
+    if web_cache is not None and web_search_results is None:
+        query = _company_search_query(job)
+        if query not in web_cache:
+            try:
+                web_cache[query] = _fetch_company_web_results(job)
+            except (ValueError, OSError, TypeError):
+                web_cache[query] = ()
+        web_search_results = web_cache[query]
     effective_web_results = (
         tuple(web_search_results)
         if web_search_results is not None

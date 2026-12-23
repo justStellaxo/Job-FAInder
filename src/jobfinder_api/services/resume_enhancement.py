@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import io
+
+from docx import Document
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
@@ -93,9 +96,7 @@ def create_enhancement_run(
                 resume_fact_id=fact.id,
                 requirement_text=skill,
                 original_resume_text=fact.source_text or fact.fact_value,
-                suggested_text=(
-                    f"Surface {fact.fact_value} in a relevant experience bullet for {result.title}."
-                ),
+                suggested_text=fact.fact_value,
                 reason="The resume contains a matching confirmed fact for this requirement.",
                 confidence=0.9,
                 truthfulness_status="supported",
@@ -123,14 +124,26 @@ def update_suggestion_decision(
     if user_decision not in USER_DECISIONS:
         msg = "Invalid suggestion decision."
         raise ValueError(msg)
-    if user_decision == "approved" and suggestion.truthfulness_status == "unsupported_do_not_claim":
-        msg = "Unsupported suggestions cannot be approved."
-        raise ValueError(msg)
+    if user_decision == "approved":
+        if not _supported(session, suggestion):
+            raise ValueError("Approval requires evidence from a confirmed resume fact.")
     suggestion.user_decision = user_decision
     session.add(suggestion)
     session.commit()
     session.refresh(suggestion)
     return suggestion
+
+
+def _supported(session: Session, suggestion: ResumeEnhancementSuggestionORM) -> bool:
+    if suggestion.truthfulness_status != "supported" or not suggestion.resume_fact_id:
+        return False
+    fact = session.get(ResumeFactORM, suggestion.resume_fact_id)
+    return bool(
+        fact
+        and fact.user_confirmed
+        and fact.resume_id == suggestion.enhancement_run.resume_id
+        and (fact.source_text or fact.fact_value) == suggestion.original_resume_text
+    )
 
 
 def create_draft(
@@ -142,8 +155,7 @@ def create_draft(
     approved = [
         suggestion
         for suggestion in run.suggestions
-        if (not approved_only or suggestion.user_decision == "approved")
-        and suggestion.truthfulness_status in {"supported", "needs_verification"}
+        if suggestion.user_decision == "approved" and _supported(session, suggestion)
     ]
     draft = ResumeDraftORM(enhancement_run_id=run.id)
     result = run.search_run_result
@@ -188,6 +200,28 @@ def update_draft_section(
     return section
 
 
+def render_docx(draft: ResumeDraftORM) -> bytes:
+    """Keep private planning notes and company research out of the application."""
+    sections = {s.section_name: s.section_text.strip() for s in draft.sections}
+    original = sections.get("Original Resume Snapshot", "")
+    if not original or original == "No original resume text is attached.":
+        raise ValueError("Attach a resume before exporting a Word document.")
+    document = Document()
+    document.core_properties.author = ""
+    document.core_properties.comments = ""
+    for line in original.splitlines():
+        document.add_paragraph(line)
+    highlights = sections.get("Targeted Experience", "")
+    if highlights and not highlights.startswith(("- No approved", "- No supported")):
+        document.add_heading("Relevant experience and skills", level=1)
+        for line in highlights.splitlines():
+            if line.strip():
+                document.add_paragraph(line.removeprefix("- "), style="List Bullet")
+    buffer = io.BytesIO()
+    document.save(buffer)
+    return buffer.getvalue()
+
+
 def render_draft_export(draft: ResumeDraftORM, *, export_format: str) -> str:
     sections = sorted(draft.sections, key=lambda section: section.created_at)
     if export_format == "text":
@@ -206,7 +240,9 @@ def render_draft_export(draft: ResumeDraftORM, *, export_format: str) -> str:
 def _facts_for_resume(session: Session, resume_id: str | None) -> list[ResumeFactORM]:
     if resume_id is None:
         return []
-    statement = select(ResumeFactORM).where(ResumeFactORM.resume_id == resume_id)
+    statement = select(ResumeFactORM).where(
+        ResumeFactORM.resume_id == resume_id, ResumeFactORM.user_confirmed.is_(True)
+    )
     return list(session.scalars(statement).all())
 
 
@@ -326,15 +362,13 @@ def _draft_sections(
         "No company context captured for this result."
     )
     truthfulness_lines = [
-        "- Use only approved supported or needs-verification suggestions.",
+        "- Use only approved suggestions supported by confirmed facts.",
         "- Do not add missing skills unless the user can back them with real experience.",
     ]
     if missing:
         truthfulness_lines.append(f"- Missing or unsupported job skills: {', '.join(missing)}.")
 
     original_snapshot = (resume_raw_text or "No original resume text is attached.").strip()
-    if len(original_snapshot) > 4000:
-        original_snapshot = f"{original_snapshot[:4000].rstrip()}\n..."
 
     return [
         (

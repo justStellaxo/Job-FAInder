@@ -31,6 +31,10 @@ def disable_live_ai_and_search_by_default(
         monkeypatch.setattr(settings, "ai_job_limit", 5)
     monkeypatch.setattr(settings, "ai_enabled", False)
     monkeypatch.setattr(settings, "web_search_enabled", False)
+    monkeypatch.setattr(settings, "live_connectors_enabled", False)
+    from jobfinder_worker import fetchers
+
+    monkeypatch.setattr(fetchers, "CONNECTORS", fetchers.build_connectors())
     monkeypatch.setattr(settings, "company_research_web_enabled", False)
 
 

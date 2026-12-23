@@ -65,6 +65,14 @@ class SearchProfileORM(Base):
     )
 
 
+class JobBoardORM(Base):
+    __tablename__ = "job_boards"
+
+    name: Mapped[str] = mapped_column(String(64), primary_key=True)
+    last_success: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    count: Mapped[int] = mapped_column(Integer)
+
+
 class SearchRunORM(Base):
     __tablename__ = "search_runs"
 

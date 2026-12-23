@@ -32,13 +32,17 @@ def _title_match_score(job: JobPosting, profile: CandidateProfile) -> tuple[floa
 
 def _location_score(job: JobPosting, profile: CandidateProfile) -> tuple[float, list[str]]:
     reasons: list[str] = []
-    if job.remote_type in profile.remote_preferences:
-        reasons.append(f"Remote mode '{job.remote_type}' fits preferences.")
-        return 20.0, reasons
-
     location = _normalize(job.location_normalized or job.location_raw)
     preferred_locations = _normalized_set(profile.preferred_locations)
-    if preferred_locations and location in preferred_locations:
+    near = any(place in location for place in preferred_locations)
+    if job.remote_type in profile.remote_preferences:
+        reasons.append(f"Remote mode '{job.remote_type}' fits preferences.")
+        if preferred_locations and not near and job.remote_type != "remote":
+            reasons.append("Outside the preferred area.")
+            return 5.0, reasons
+        return 20.0, reasons
+
+    if near:
         reasons.append("Location matches preferred region.")
         return 15.0, reasons
 

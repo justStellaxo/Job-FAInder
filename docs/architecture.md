@@ -190,16 +190,14 @@ Notable current behavior:
 - default API-triggered search run execution is backgrounded in-process; production-grade distributed locking/queues are still future work
 - review state is stored on `search_run_results` rather than dedicated review tables
 - job detail is currently a client-side detail pane, not a separate routed page
-- the active target architecture is described in [product-build-plan.md](product-build-plan.md)
+- [the restructuring plan](restrukturierungsplan.md) describes current priorities
 
-## Near-Term Architectural Gaps
+## Workspace state
 
-The next meaningful structural additions would be:
-
-- broader connector coverage beyond configured Greenhouse, Lever, and explicit company-careers URLs
-- CI automation
-- dedicated data model objects for raw postings, snapshots, and enrichments
-- OCR support for scanned/image-only PDF resumes
-- separately routed full job pages if the detail pane becomes too constrained
-- exported `n8n` workflows
-- stronger operational docs for local and Docker runs
+`app.py` mounts separate routers for profiles, runs, jobs, companies, resumes,
+the resume library, employer boards and AI settings. The desktop uses the same
+assets through Qt WebEngine. Migration 0007 adds `job_boards` and an index on
+source and external job ID. The tracker groups repeated results by that identity
+within each profile. Existing run events preserve the review history. The worker
+reuses company web results for the same query during a search while keeping
+posting-specific evidence and location claims separate.

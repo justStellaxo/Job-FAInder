@@ -22,8 +22,10 @@ automatically. Both launchers migrate the database before serving requests.
   for a paid probe. A 401 suggests invalid credentials; check model access on a
   403 or 404, and quota or rate limits on a 429. Disable AI for local rules.
 - Inspect `/api/v1/search-runs/{id}/status` and `/events` for progress. Background
-  searches run in the API process. After an interrupted run, cancel it via the API
-  and execute it again. Keep a single API process; do not also start the worker loop.
+  searches run in the API process. Startup marks interrupted runs as failed so
+  they can be retried manually. A file lock prevents simultaneous local launchers
+  for the same SQLite database. Keep a single API process per database and do
+  not also start the worker loop.
 - Older local-model management routes have been removed. Historical results
   retain their original model metadata.
 
@@ -41,3 +43,21 @@ Remove-Item Env:JOBFINDER_RUN_OPENAI_ACCEPTANCE
 For the optional offline browser check, install Chrome and `pip install playwright`,
 then run `python tests/smoke/browser_check.py`.
 It uses a temporary database and resume folder.
+Use `--desktop` to exercise the actual Qt page or `--bundle` for the built
+Windows application. For these tests only, Qt debugging uses a temporary
+loopback port. CI also exercises an isolated Compose database on Linux.
+
+## Removal and recovery
+
+**Resumes → Delete resume** removes the stored file, facts, matches, suggestions
+and drafts. Identical uploads with the same name share the file until the last
+copy is removed. Original files must still be under the configured upload root.
+Profile criteria, notes and search history are separate. Use **Edit profile →
+Delete profile** to remove those and related searches. Downloaded copies,
+database backups and data already submitted to external providers are independent.
+Deletion is logical database deletion, without guaranteed secure erasure.
+
+Before upgrading, close the app and copy the entire SQLite workspace, including
+the resume folder. To restore, close the app and restore both to the original paths.
+For PostgreSQL, use `pg_dump` and restore to a separate database before switching
+the configured URL. Keep database dumps outside the checkout.

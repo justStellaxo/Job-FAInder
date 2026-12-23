@@ -8,5 +8,6 @@ test:
 
 web-check:
 	node --check apps/web/app.js
+	node --check apps/web/workspace.js
 
 check: lint test web-check

@@ -196,4 +196,6 @@ class ResumeDraftCreate(BaseModel):
 
     @model_validator(mode="after")
     def validate_mode(self) -> ResumeDraftCreate:
+        if not self.approved_only:
+            raise ValueError("Only approved and supported suggestions can be exported.")
         return self

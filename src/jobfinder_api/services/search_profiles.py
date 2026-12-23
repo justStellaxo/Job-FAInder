@@ -13,6 +13,10 @@ from jobfinder_api.schemas.search_profiles import (
 )
 
 
+def profile_has_resume(profile: SearchProfileORM, resume_id: str) -> bool:
+    return any(link.resume_id == resume_id for link in profile.profile_resumes)
+
+
 def list_search_profiles(session: Session) -> Sequence[SearchProfileORM]:
     statement = (
         select(SearchProfileORM)

@@ -55,6 +55,15 @@ def run_migrations_online() -> None:
         )
 
         with context.begin_transaction():
+            # Existing revision IDs exceed Alembic's default varchar(32).
+            if connection.dialect.name == "postgresql":
+                connection.exec_driver_sql(
+                    "CREATE TABLE IF NOT EXISTS alembic_version "
+                    "(version_num VARCHAR(128) PRIMARY KEY)"
+                )
+                connection.exec_driver_sql(
+                    "ALTER TABLE alembic_version ALTER COLUMN version_num TYPE VARCHAR(128)"
+                )
             context.run_migrations()
 
 

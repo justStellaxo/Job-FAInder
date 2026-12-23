@@ -153,6 +153,8 @@ class GreenhouseLiveConnector:
             raw = self._http_get(url)
             snapshots.append(_snapshot("greenhouse", url, raw))
             payload = json.loads(raw)
+            if not isinstance(payload, dict) or not isinstance(payload.get("jobs"), list):
+                raise ValueError("Invalid Greenhouse response.")
             for job in payload.get("jobs", []):
                 posting = _greenhouse_posting(board_token, job)
                 if posting is not None:
@@ -192,7 +194,7 @@ class LeverLiveConnector:
             snapshots.append(_snapshot("lever", url, raw))
             payload = json.loads(raw)
             if not isinstance(payload, list):
-                continue
+                raise ValueError("Invalid Lever response.")
             for job in payload:
                 posting = _lever_posting(site_name, job)
                 if posting is not None:
@@ -280,6 +282,14 @@ class WebSearchConnector:
             postings=postings[: self.max_results],
             snapshots=snapshots,
         )
+
+
+def fetch_board(name: str) -> list[JobPosting]:
+    if not re.fullmatch(r"(greenhouse|lever):[a-zA-Z0-9][a-zA-Z0-9_-]{0,49}", name):
+        raise ValueError("Invalid board ID.")
+    provider, slug = name.split(":")
+    connector = GreenhouseLiveConnector if provider == "greenhouse" else LeverLiveConnector
+    return connector([slug]).fetch().postings
 
 
 def fetch_greenhouse_jobs() -> list[JobPosting]:

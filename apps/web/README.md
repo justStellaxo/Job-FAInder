@@ -8,6 +8,9 @@ Implemented screens:
 
 - landing/setup strip for title, optional level, location/home-office, and resume upload
 - run history
+- public board preview and saved board management, live/demo selection and partial run retry
+- profile editor, resume library, evidence confirmation, suggestion history and Word export
+- application tracker with notes and status shared across repeat searches per profile
 - dense split-table result review based on mockup `7. Split`
 - selected-job detail pane with company context, location-specific claims, evidence, resume match, review actions, and resume enhancement
 - static UI mockup gallery served at `/app/mockups`

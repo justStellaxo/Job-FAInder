@@ -39,6 +39,21 @@ process until restart. Never put keys in URLs, screenshots or committed files.
 
 ## Live sources
 
+Choose **Live boards** in the left panel, pick Greenhouse or Lever, enter the
+public employer ID and select **Preview**. The check sends only the public ID
+to the board API. **Check & save** verifies it again and saves the ID, count and
+last successful check in your database. No restart or search subscription is
+needed. Removing a board keeps its historical results. The app selects live
+sources automatically when available. Choosing a demo source clears live
+selections and vice versa.
+
+Select **Run search** to fetch the selected boards. A partial run keeps the
+successful results. **Retry** on a partial run creates a separate search for
+the failed sources. **Cancel search** stops work between requests; requests
+already sent may finish and incur charges.
+
+### Server-managed sources
+
 Take the company slug from the public board URL, e.g. the segment after
 `job-boards.greenhouse.io/` or `jobs.lever.co/`. Set one or more entries in `.env`:
 
@@ -69,3 +84,12 @@ For Docker Compose 2.24+ run `docker compose up --build`. The container uses
 PostgreSQL and its own resume volume. The Windows credential store stays on the
 host. Supply a session key in the dashboard or configure the container environment.
 Treat `.env` as private and avoid sharing rendered Compose configuration.
+
+## Desktop bundle
+
+From a Windows checkout, install `pip install -e ".[desktop]" pyinstaller`
+and run `pyinstaller jobfinder_desktop.spec`. Keep `dist/JobFINDER/` together
+and launch `JobFINDER.exe`. The build includes dashboard assets, example data
+and migrations. It excludes personal settings and the SQLite workspace. The
+program reads `.env` from the working directory at startup. Run only from a
+trusted working directory. Set `JOBFINDER_DESKTOP_API_PORT` to change port 8001.

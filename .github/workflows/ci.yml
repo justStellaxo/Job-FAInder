@@ -29,7 +29,26 @@ jobs:
         run: ruff check .
 
       - name: Web syntax
-        run: node --check apps/web/app.js
+        run: |
+          node --check apps/web/app.js
+          node --check apps/web/workspace.js
 
       - name: Pytest
         run: pytest -q
+
+      - name: Browser workflow
+        run: |
+          pip install playwright
+          python tests/smoke/browser_check.py
+
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start API and PostgreSQL
+        run: docker compose up -d --build --wait --wait-timeout 120
+      - name: Check migrated database and search
+        run: python tests/smoke/compose_check.py
+      - name: Stop and remove test data
+        if: always()
+        run: docker compose down -v

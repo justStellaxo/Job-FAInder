@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session, selectinload
 
 from jobfinder_api.models import (
@@ -26,21 +26,7 @@ def list_search_runs(
 ) -> Sequence[SearchRunORM]:
     statement = (
         select(SearchRunORM)
-        .options(
-            selectinload(SearchRunORM.search_profile),
-            selectinload(SearchRunORM.search_profile)
-            .selectinload(SearchProfileORM.profile_resumes)
-            .selectinload(ProfileResumeORM.resume)
-            .selectinload(ResumeORM.facts),
-            selectinload(SearchRunORM.search_profile)
-            .selectinload(SearchProfileORM.active_resume)
-            .selectinload(ResumeORM.facts),
-            selectinload(SearchRunORM.resume),
-            selectinload(SearchRunORM.sources),
-            selectinload(SearchRunORM.results).selectinload(SearchRunResultORM.company),
-            selectinload(SearchRunORM.results).selectinload(SearchRunResultORM.evidence_items),
-            selectinload(SearchRunORM.events),
-        )
+        .options(selectinload(SearchRunORM.sources))
         .order_by(SearchRunORM.started_at.desc())
     )
     if search_profile_id is not None:
@@ -176,14 +162,25 @@ def replace_search_run_results(
             )
             .where(SearchRunResultORM.search_run_id == search_run.id)
         ).all()
-    existing_by_identity = {
-        _result_identity(existing): existing for existing in existing_results
-    }
+    existing_by_identity = {_result_identity(existing): existing for existing in existing_results}
+    row = SearchRunResultORM
+    previous = session.execute(
+        select(row.source_name, row.external_job_id, row.review_status, row.review_notes)
+        .join(SearchRunORM)
+        .where(
+            SearchRunORM.search_profile_id == search_run.search_profile_id,
+            row.review_status != "unreviewed",
+        )
+        .order_by(row.created_at)
+    )
+    reviews = {(source, key): (status, note) for source, key, status, note in previous}
     persisted_results: list[SearchRunResultORM] = []
     for result in results:
         result.search_run_id = search_run.id
         existing = existing_by_identity.get(_result_identity(result))
         if existing is None:
+            if review := reviews.get(_result_identity(result)):
+                result.review_status, result.review_notes = review
             session.add(result)
             persisted_results.append(result)
             continue
@@ -197,9 +194,7 @@ def replace_search_run_results(
         event_type="results_upserted",
         payload_json={
             "input_results": len(results),
-            "updated_results": sum(
-                1 for result in persisted_results if result in existing_results
-            ),
+            "updated_results": sum(1 for result in persisted_results if result in existing_results),
             "preserved_results": len(existing_results),
         },
     )
@@ -262,8 +257,25 @@ def _update_existing_result(
     existing.evidence_claims = incoming.evidence_claims
 
 
+def _transition(session: Session, run: SearchRunORM, target: str) -> None:
+    changed = session.execute(
+        update(SearchRunORM)
+        .where(
+            SearchRunORM.id == run.id,
+            SearchRunORM.status == run.status,
+            SearchRunORM.started_at == run.started_at,
+        )
+        .values(status=target)
+        .execution_options(synchronize_session=False)
+    )
+    if changed.rowcount != 1:
+        session.rollback()
+        raise ValueError("Run changed in another request. Refresh its status.")
+    run.status = target
+
+
 def mark_search_run_running(session: Session, search_run: SearchRunORM) -> SearchRunORM:
-    search_run.status = "running"
+    _transition(session, search_run, "running")
     search_run.started_at = utc_now()
     search_run.completed_at = None
     search_run.error_message = None
@@ -285,7 +297,7 @@ def mark_search_run_running(session: Session, search_run: SearchRunORM) -> Searc
 
 
 def mark_search_run_queued(session: Session, search_run: SearchRunORM) -> SearchRunORM:
-    search_run.status = "queued"
+    _transition(session, search_run, "queued")
     search_run.completed_at = None
     search_run.error_message = None
     session.add(search_run)
@@ -311,11 +323,16 @@ def mark_search_run_completed(
     fetched_counts: dict[str, int],
     summary_json: dict[str, Any] | None = None,
 ) -> SearchRunORM:
-    search_run.status = "completed"
+    failures = [s for s in search_run.sources if s.status == "failed"]
+    search_run.status = "partial" if failures else "completed"
+    if summary_json is not None:
+        summary_json["status"] = search_run.status
     search_run.completed_at = utc_now()
     search_run.error_message = None
     search_run.summary_json = summary_json
     for source in search_run.sources:
+        if source.status == "failed":
+            continue
         source.status = "completed"
         source.error_message = None
         source.fetched_count = fetched_counts.get(source.source_name, 0)
@@ -324,7 +341,7 @@ def mark_search_run_completed(
     append_search_run_event(
         session,
         search_run,
-        event_type="completed",
+        event_type=search_run.status,
         payload_json=summary_json,
     )
     session.commit()
@@ -342,7 +359,7 @@ def mark_search_run_cancelled(
     *,
     message: str = "Search run cancelled.",
 ) -> SearchRunORM:
-    search_run.status = "cancelled"
+    _transition(session, search_run, "cancelled")
     search_run.completed_at = utc_now()
     search_run.error_message = None
     for source in search_run.sources:
@@ -372,11 +389,11 @@ def mark_search_run_failed(
     *,
     error_message: str,
 ) -> SearchRunORM:
-    search_run.status = "failed"
+    _transition(session, search_run, "failed")
     search_run.completed_at = utc_now()
     search_run.error_message = error_message
     for source in search_run.sources:
-        if source.status == "completed":
+        if source.status in {"completed", "failed"}:
             continue
         source.status = "failed"
         source.error_message = error_message
