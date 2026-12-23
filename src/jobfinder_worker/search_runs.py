@@ -704,7 +704,12 @@ def process_search_run(
         scored_result_rows = []
         llm_enriched_jobs = 0
         llm_failed_jobs = 0
-        jobs_to_score = dedupe_result.unique_postings
+        excluded = {_normalize_company_name(name) for name in profile.blacklisted_companies}
+        jobs_to_score = [
+            job
+            for job in dedupe_result.unique_postings
+            if _normalize_company_name(job.company_name) not in excluded
+        ]
         if effective_llm_gateway is not None and len(jobs_to_score) > job_limit:
             jobs_to_score = sorted(
                 jobs_to_score, key=lambda item: score_job(item, profile).final_score, reverse=True
@@ -722,6 +727,10 @@ def process_search_run(
                 try:
                     llm_extraction = gateway.extract_job(job)
                     scored_job, enriched = _apply_job_extraction(job, llm_extraction)
+                    # Employer and title identify the target for assisted applications.
+                    if any(":" in name for name in fetched_counts):
+                        scored_job.company_name = job.company_name
+                        scored_job.title = job.title
                     if enriched:
                         llm_enriched_jobs += 1
                 except JobExtractionError as exc:
@@ -765,6 +774,7 @@ def process_search_run(
             scored_result_rows.append(result_row)
 
         replace_search_run_results(session, search_run, scored_result_rows)
+        _raise_if_cancelled(session, search_run)
 
         fit_band_counts = Counter(row.fit_band for row in scored_result_rows)
         review_status_counts = Counter(row.review_status for row in scored_result_rows)
@@ -774,6 +784,7 @@ def process_search_run(
             "status": "completed",
             "input_jobs": len(jobs),
             "unique_jobs": len(dedupe_result.unique_postings),
+            "excluded_jobs": len(dedupe_result.unique_postings) - len(jobs_to_score),
             "duplicate_groups": len(dedupe_result.duplicate_groups),
             "persisted_results": len(scored_result_rows),
             "scored_jobs": scored_jobs,

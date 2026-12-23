@@ -55,6 +55,10 @@ def analysis(resume_id: str, session: DB):
 
 @router.delete("/resumes/{resume_id}")
 def remove_resume(resume_id: str, session: DB):
+    from jobfinder_api.applications import busy
+
+    if busy():
+        raise HTTPException(409, "Finish the open application first.")
     resume = get_resume(session, resume_id)
     if not resume:
         raise HTTPException(404, "Resume not found.")

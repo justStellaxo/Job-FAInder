@@ -377,7 +377,9 @@ function renderExternalLinks() {
     return;
   }
   elements.externalLinksList.className = "external-links-list";
+  const filter = byId("portal-filter").value.toLowerCase().trim();
   elements.externalLinksList.innerHTML = state.externalLinks
+    .filter(p => `${p.name} ${p.note}`.toLowerCase().includes(filter))
     .map(
       (provider) => `
         <a class="external-link-row" href="${escapeHtml(provider.url)}" target="_blank" rel="noreferrer">
@@ -438,7 +440,7 @@ function renderResults() {
           <td>${escapeHtml((result.matching_skills || []).slice(0, 3).join(", ") || "none")}</td>
           <td>${escapeHtml((result.missing_skills || []).slice(0, 3).join(", ") || "none")}</td>
           <td><span class="${reviewClass(result.review_status)}">${escapeHtml(result.review_status)}</span></td>
-          <td><span class="source-chip">${escapeHtml(result.source_name)}</span></td>
+          <td><a class="source-chip" target="_blank" rel="noreferrer" href="${safeLink(result.canonical_url)}">${escapeHtml(providerName(result.source_name))}</a></td>
         </tr>
       `;
     })
@@ -476,7 +478,22 @@ async function loadRuns() {
 
 async function loadSources() {
   try {
-    const [sources, boards] = await Promise.all([fetchJson("/api/v1/sources"), fetchJson("/api/v1/boards")]);
+    const [sources, boards, providers] = await Promise.all([fetchJson("/api/v1/sources"), fetchJson("/api/v1/boards"), fetchJson("/api/v1/boards/providers")]);
+    if (!state.providers) {
+      state.providers = providers;
+      for (const spec of providers) {
+        byId("board-provider").add(new Option(spec.label, spec.id));
+        if (spec.feed) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "secondary-button";
+          button.textContent = spec.label;
+          button.onclick = () => chooseBoard(spec.id);
+          byId("public-feeds").append(button);
+        }
+      }
+      chooseBoard("greenhouse");
+    }
     state.boards = boards;
     state.sources = [...boards.map(b => ({
       source_name: b.name, status: "available", live: true, description: `Last check: ${b.count} jobs`,
@@ -485,6 +502,10 @@ async function loadSources() {
   } catch (error) {
     updateStatus(`Source metadata failed to load: ${error.message}`);
   }
+}
+
+function providerName(source) {
+  return state.providers?.find(p => p.id === source)?.label || source;
 }
 
 async function loadExternalLinksForSelectedProfile() {
@@ -956,7 +977,7 @@ async function loadResultDetail(resultId, existingRun = null) {
       </div>
       <p>${escapeHtml(result.fit_explanation_summary || "No fit explanation available.")}</p>
       <p>Matched: ${escapeHtml(result.matching_skills.join(", ") || "none")} · Gaps: ${escapeHtml(result.missing_skills.join(", ") || "none")}</p>
-      <a href="${safeLink(result.canonical_url)}" target="_blank" rel="noreferrer">Open job posting</a>
+      <a href="${safeLink(result.canonical_url)}" target="_blank" rel="noreferrer">Open job posting · ${escapeHtml(providerName(result.source_name))}</a>
       <details><summary>Full job description</summary><p>${escapeHtml(result.description_text)}</p></details>
       <p>${escapeHtml(result.llm_validation_status === "validated" ? `Extracted with ${result.llm_model}` : "Local scoring")}</p>
       <textarea id="review-note" class="notes-field" placeholder="Manual review notes">${escapeHtml(
@@ -1007,8 +1028,8 @@ async function loadResultDetail(resultId, existingRun = null) {
           method: "POST",
           body: JSON.stringify({ resume_id: selectedProfile()?.active_resume_id || result.resume_match?.resume_id || null }),
         });
-        updateStatus("Resume enhancement run created.");
         await refreshEnhancementRun(run.id);
+        updateStatus("Resume enhancement run created.");
       } catch (error) {
         const message = `Enhancement run failed: ${error.message}`;
         setDetailActionError(message);
@@ -1029,8 +1050,8 @@ async function loadResultDetail(resultId, existingRun = null) {
           method: "PATCH",
           body: JSON.stringify({ user_decision: button.dataset.decision }),
         });
-        updateStatus(`Suggestion ${button.dataset.decision}.`);
         await refreshEnhancementRun(state.activeEnhancementRun.id);
+        updateStatus(`Suggestion ${button.dataset.decision}.`);
       } catch (error) {
         const message = `Suggestion update failed: ${error.message}`;
         setDetailActionError(message);
@@ -1051,8 +1072,8 @@ async function loadResultDetail(resultId, existingRun = null) {
           method: "POST",
           body: JSON.stringify({ approved_only: true }),
         });
-        updateStatus("Resume draft created.");
         await refreshEnhancementRun(draftButton.dataset.draftCreate);
+        updateStatus("Resume draft created.");
       } catch (error) {
         const message = `Draft generation failed: ${error.message}`;
         setDetailActionError(message);

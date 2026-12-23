@@ -12,9 +12,11 @@ Earlier product, evaluation and alpha plans are historical design material.
 | Editing | Fact review, supported suggestions, editable drafts, Word CV and Markdown/text planning export |
 | AI | Configurable Responses API, optional local rules, process-wide session settings and live connection test |
 | Storage | SQLite locally, PostgreSQL in Compose; resume originals on disk |
+| Sources | 8 employer platforms, 6 public feeds, 28 external portals |
+| Applications | Match cards, review, manual export and assisted submission on compatible hosted Greenhouse, Lever and Ashby forms |
 
 The optional Qt desktop window runs the same dashboard. There is no
-multi-user authorization, automatic application submission, distributed queue
+multi-user authorization, unattended mass submission, distributed queue
 or automatic discovery of every employer. Configure employers via **Live boards**.
 Changing a model does not reanalyse existing resumes until requested. **Analyse again**
 adds newly extracted facts and keeps existing edits. Review your exported Word

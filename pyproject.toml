@@ -21,6 +21,8 @@ dependencies = [
   "python-multipart==0.0.26",
   "httpx==0.28.1",
   "filelock>=3.20,<4",
+  "defusedxml>=0.7.1,<1",
+  "playwright>=1.56,<2",
   "keyring>=25,<27; sys_platform == 'win32'",
 ]
 

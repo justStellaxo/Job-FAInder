@@ -7,6 +7,7 @@
     <link rel="stylesheet" href="/app/assets/styles.css" />
     <script defer src="/app/assets/app.js"></script>
     <script defer src="/app/assets/workspace.js"></script>
+    <script defer src="/app/assets/applications.js"></script>
   </head>
   <body>
     <main class="workspace">
@@ -52,20 +53,86 @@
         </form>
       </dialog>
 
+      <dialog id="deck" aria-labelledby="deck-title">
+        <div class="stack">
+          <div class="panel-heading"><h2 id="deck-title">Your matches</h2><button class="ghost-button" id="deck-close">Close</button></div>
+          <form id="deck-setup" class="stack">
+            <p id="deck-summary"></p>
+            <label class="field">Maximum cards<input id="deck-size" type="number" value="5" min="1" max="10" required></label>
+            <label><input type="checkbox" id="rank-ai"> Rank and tailor with AI</label>
+            <small id="rank-privacy"></small>
+            <button class="primary-button">Build my matches</button>
+          </form>
+          <div id="deck-card" class="stack" hidden>
+            <div id="swipe-area" tabindex="0">
+              <p class="kicker" id="deck-index"></p>
+              <h2 id="deck-role"></h2>
+              <p id="deck-employer"></p>
+              <p id="deck-reason"></p>
+              <small id="swipe-hint"></small>
+            </div>
+            <details><summary>Job description</summary><pre id="deck-description"></pre></details>
+            <a id="deck-source" target="_blank" rel="noreferrer">Open original</a>
+            <div id="deck-suggestions" class="stack"></div>
+            <button class="secondary-button" id="deck-prepare">Approve checked highlights &amp; prepare CV</button>
+            <div id="deck-ready" class="stack" hidden>
+              <details open><summary>Word CV preview</summary><pre id="deck-text"></pre></details>
+              <a id="deck-download">Download Word CV</a>
+              <p id="deck-target"></p>
+              <form id="contact" class="stack" autocomplete="off" hidden>
+                <div class="contact-fields">
+                  <label class="field">First name<input name="first" required maxlength="90" /></label>
+                  <label class="field">Last name<input name="last" required maxlength="90" /></label>
+                  <label class="field">Email<input name="email" type="email" required maxlength="254" /></label>
+                  <label class="field">Phone<input name="phone" type="tel" maxlength="50" /></label>
+                  <label class="field">LinkedIn<input name="linkedin" type="url" maxlength="255" /></label>
+                  <label class="field">Portfolio<input name="portfolio" type="url" maxlength="255" /></label>
+                </div>
+                <small>Opening Chrome can immediately share these details and the Word CV with the employer. Sign in and answer questions yourself. Only use automation where permitted. Closing this panel clears contact details.</small>
+                <label><input id="send-consent" type="checkbox"> I checked this CV and recipient. Enable right swipe / Yes to send this one application automatically, including after login or CAPTCHA.</label>
+                <button class="secondary-button" id="fill-only" type="button">Fill only · finish in Chrome</button>
+              </form>
+            </div>
+            <div class="action-row" id="deck-actions">
+              <button class="ghost-button danger" id="deck-no">← Ignore</button>
+              <button class="secondary-button" id="deck-skip">Skip</button>
+              <button class="primary-button" id="deck-yes">Shortlist →</button>
+            </div>
+          </div>
+          <output id="deck-message" aria-live="polite"></output>
+          <div id="browser-buttons" class="action-row" hidden>
+            <button id="browser-stop" class="ghost-button danger">Stop &amp; close Chrome</button>
+            <button id="browser-continue" class="primary-button" hidden>Answers ready · continue</button>
+            <button id="deck-next" class="primary-button" hidden>Next card</button>
+          </div>
+        </div>
+      </dialog>
       <dialog id="boards-dialog" aria-labelledby="boards-title">
         <form id="boards-form" class="stack">
           <div class="panel-heading"><h2 id="boards-title">Live job boards</h2><button class="ghost-button" type="button" data-close>Close</button></div>
-          <p>Enter the company ID from job-boards.greenhouse.io/<b>company</b> or jobs.lever.co/<b>company</b>. These public feeds need no API key.</p>
+          <p>Choose a public feed for recent jobs across employers, or an employer platform and a public company ID. No API key needed. Feeds are cached for 1–6 hours.</p>
+          <div id="public-feeds" class="action-row"></div>
           <div class="action-row">
             <button type="button" class="ghost-button" data-example="greenhouse:hellofresh">HelloFresh</button>
             <button type="button" class="ghost-button" data-example="greenhouse:stripe">Stripe</button>
             <button type="button" class="ghost-button" data-example="lever:palantir">Palantir</button>
+            <button type="button" class="ghost-button" data-example="greenhouse:contentful">Contentful</button>
+            <button type="button" class="ghost-button" data-example="ashby:Linear">Linear</button>
+            <button type="button" class="ghost-button" data-example="smartrecruiters:BoschGroup">Bosch</button>
           </div>
-          <label class="field">Provider<select id="board-provider"><option value="greenhouse">Greenhouse</option><option value="lever">Lever</option></select></label>
+          <label class="field">Provider<select id="board-provider"></select></label>
+          <small id="board-hint"></small>
           <label class="field">Company ID<input id="board-id" placeholder="hellofresh" maxlength="50" required pattern="[a-zA-Z0-9][a-zA-Z0-9_\-]*" /></label>
           <div class="action-row"><button class="secondary-button">Preview</button><button class="primary-button" id="board-save">Check &amp; save</button></div>
           <output id="board-preview" aria-live="polite"></output>
           <h3>Saved boards</h3><div id="board-list" class="stack"></div>
+        </form>
+      </dialog>
+      <dialog id="confirm-remove">
+        <form method="dialog" class="stack">
+          <h2>Delete this resume?</h2>
+          <p>The original, facts, matches, suggestions and drafts will be removed. Profile criteria, jobs and notes remain. Other copies retain their original.</p>
+          <div class="action-row"><button class="ghost-button" value="cancel">Cancel</button><button class="secondary-button danger" value="delete">Confirm deletion</button></div>
         </form>
       </dialog>
       <dialog id="library-dialog" aria-labelledby="library-title">
@@ -91,6 +158,9 @@
           <label class="field">Titles<input required name="target_titles" /></label>
           <label class="field">Locations<input name="preferred_locations" /></label>
           <label class="field">Skills<input name="required_skills" /></label>
+          <label class="field">Preferred languages<input name="preferred_languages" /></label>
+          <label class="field">Minimum annual salary, EUR (optional)<input name="salary_min" type="number" min="0" max="2147483647" /></label>
+          <small>AI considers salary and language when the posting provides enough information. Check these requirements yourself.</small>
           <label class="field">Work mode<select name="mode"><option value="both">Any</option><option value="remote">Remote</option><option value="onsite">Local / hybrid</option></select></label>
           <label class="field">Excluded employers<input name="blacklisted_companies" /></label>
           <output aria-live="polite"></output>
@@ -160,6 +230,7 @@
                 <option value="saved">Saved</option>
                 <option value="shortlisted">Shortlisted</option>
                 <option value="ignored">Ignored</option>
+                <option value="check_submission">Check submission</option>
                 <option value="applied">Applied</option>
                 <option value="interview">Interview</option>
                 <option value="offer">Offer</option>
@@ -174,6 +245,7 @@
               <button id="tracker" class="secondary-button">Applications</button>
               <button id="reset-filters" class="ghost-button">Reset</button>
             </div>
+            <button id="open-deck" class="primary-button">Find matches &amp; swipe</button>
             <div class="panel-heading"><p class="kicker">Sources</p><button class="primary-button" id="boards-button">Live boards</button></div>
             <p id="source-mode" class="source-mode"></p>
             <div id="source-grid" class="source-grid"></div>
@@ -190,6 +262,8 @@
             <div class="panel-heading">
               <p class="kicker">External platforms</p>
             </div>
+            <p class="source-mode">Opens another site. Search filters vary by portal. Results stay there.</p>
+            <input id="portal-filter" class="control" type="search" placeholder="Find a portal or country" aria-label="Filter external platforms" />
             <div id="external-links-list" class="external-links-list empty-state">
               Select a profile.
             </div>

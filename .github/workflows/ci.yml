@@ -32,6 +32,7 @@ jobs:
         run: |
           node --check apps/web/app.js
           node --check apps/web/workspace.js
+          node --check apps/web/applications.js
 
       - name: Pytest
         run: pytest -q
@@ -40,6 +41,7 @@ jobs:
         run: |
           pip install playwright
           python tests/smoke/browser_check.py
+          python tests/smoke/application_check.py
 
   compose:
     runs-on: ubuntu-latest

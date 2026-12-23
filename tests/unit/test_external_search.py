@@ -11,7 +11,18 @@ def test_build_external_search_links_uses_profile_query_and_location() -> None:
     )
 
     by_provider = {link.provider_id: link for link in links}
-    assert set(by_provider) == {"linkedin", "indeed", "stepstone", "xing"}
+    assert {
+        "linkedin",
+        "indeed",
+        "stepstone",
+        "xing",
+        "ba",
+        "eures",
+        "jobsch",
+    } <= by_provider.keys()
+    assert len(links) == len(by_provider) >= 28
+    assert all(link.url.startswith("https://") for link in links)
+    assert "was=Python+Backend+Developer&wo=Berlin" in by_provider["ba"].url
     assert "keywords=Python+Backend+Developer" in by_provider["linkedin"].url
     assert "location=Berlin%2C+Germany" in by_provider["linkedin"].url
     assert "f_WT=2" in by_provider["linkedin"].url
@@ -30,4 +41,3 @@ def test_build_external_search_links_falls_back_to_remote_location() -> None:
     by_provider = {link.provider_id: link for link in links}
     assert "keywords=software+engineer" in by_provider["linkedin"].url
     assert "l=Remote" in by_provider["indeed"].url
-

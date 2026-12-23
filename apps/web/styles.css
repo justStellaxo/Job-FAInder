@@ -68,6 +68,17 @@ dialog::backdrop {
 }
 
 dialog:not(#ai-dialog) { width: min(590px, 96vw); }
+dialog#deck { width: min(680px, 96vw); max-height: 94dvh; }
+#deck p, #deck h2 { margin: 0; }
+#swipe-area { touch-action: pan-y; border: 1px solid #b9d8df; background: #effafa;
+  padding: 18px; border-radius: 14px; display: grid; gap: 8px; cursor: grab; user-select: none; }
+#swipe-area small, #deck small { color: #536272; }
+.contact-fields { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit,minmax(170px,1fr)); }
+#deck-suggestions label { display: grid; grid-template-columns: auto 1fr; gap: 8px; }
+#deck-suggestions small { grid-column: 2; }
+#deck-actions { justify-content: space-between; position: sticky; bottom: 0; background: white; padding: 9px 0; }
+#deck-yes.send { background: #12643d; color: white; }
+#external-links-list { max-height: 38vh; overflow-y: auto; }
 dialog output { color: var(--cyan); }
 .stack p { line-height: 1.55; }
 summary, a { cursor: pointer; color: var(--blue); }

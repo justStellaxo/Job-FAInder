@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from urllib.parse import quote_plus, urlencode
+from urllib.parse import quote, quote_plus, urlencode
 
 
 @dataclass(frozen=True, slots=True)
@@ -23,7 +23,7 @@ def build_external_search_links(
     location = _location(preferred_locations, remote_preferences)
     remote = any(value.lower() == "remote" for value in remote_preferences)
 
-    return [
+    links = [
         ExternalSearchProvider(
             provider_id="linkedin",
             name="LinkedIn",
@@ -53,6 +53,97 @@ def build_external_search_links(
             note="Opens XING Jobs search. API access requires XING developer approval.",
         ),
     ]
+    city = location.split(",")[0].strip()
+    slug = quote("-".join(query.lower().split()), safe="") or "jobs"
+    place = quote("-".join(city.lower().split()), safe="")
+    region = f"/{place}" if place and place not in {".", ".."} else ""
+    # Only open these searches when clicked. No personal details or resume data.
+    portals = [
+        (
+            "ba",
+            "Bundesagentur für Arbeit",
+            "Germany",
+            "www.arbeitsagentur.de/jobsuche/suche",
+            {"was": query, "wo": city},
+        ),
+        ("jobware", "Jobware", "Germany", f"www.jobware.de/jobs/{slug}{region}", {}),
+        ("englishjobs", "English Jobs", "Germany", f"www.englishjobs.de/jobs/{slug}", {}),
+        ("randstad", "Randstad", "Germany", f"www.randstad.de/jobs/q-{slug}/", {}),
+        ("jobijoba", "Jobijoba", "Germany", f"www.jobijoba.de/Stellenangebote/{slug}-Jobs", {}),
+        ("academics", "academics", "Research", "www.academics.de/jobs", {"q": query}),
+        (
+            "interamt",
+            "INTERAMT",
+            "German public service · enter criteria on site",
+            "interamt.de/koop/app/stellensuche",
+            {},
+        ),
+        ("karriere", "karriere.at", "Austria", f"www.karriere.at/jobs/{slug}", {}),
+        ("jobsch", "jobs.ch", "Switzerland", "www.jobs.ch/de/stellenangebote/", {"term": query}),
+        ("jobup", "jobup.ch", "Switzerland", "www.jobup.ch/fr/emplois/", {"term": query}),
+        ("jobscout", "JobScout24", "Switzerland", f"www.jobscout24.ch/de/jobs/{slug}/", {}),
+        (
+            "eures",
+            "EURES",
+            "European public employment services",
+            "europa.eu/eures/portal/jv-se/search",
+            {"lang": "de", "keywordsEverywhere": query},
+        ),
+        (
+            "google",
+            "Google Jobs",
+            "Job search",
+            "www.google.com/search",
+            {"q": f"{query} {location} jobs", "udm": "8"},
+        ),
+        (
+            "wttj",
+            "Welcome to the Jungle",
+            "Europe",
+            "www.welcometothejungle.com/en/jobs",
+            {"query": query},
+        ),
+        (
+            "jobteaser",
+            "JobTeaser",
+            "Early careers",
+            "www.jobteaser.com/de/job-offers",
+            {"query": query},
+        ),
+        (
+            "glassdoor",
+            "Glassdoor",
+            "International",
+            "www.glassdoor.de/Job/jobs.htm",
+            {"sc.keyword": query},
+        ),
+        ("dice", "Dice", "Tech", "www.dice.com/jobs", {"q": query, "location": location}),
+        ("yc", "Y Combinator", "Startups · enter criteria on site", "www.ycombinator.com/jobs", {}),
+        ("jobsac", "jobs.ac.uk", "Research", "www.jobs.ac.uk/search/", {"keywords": query}),
+        (
+            "nhs",
+            "NHS Jobs",
+            "UK healthcare",
+            "www.jobs.nhs.uk/candidate/search/results",
+            {"keyword": query},
+        ),
+        ("reed", "Reed", "UK", f"www.reed.co.uk/jobs/{slug}-jobs", {}),
+        ("usajobs", "USAJOBS", "US federal", "www.usajobs.gov/Search/Results", {"k": query}),
+        (
+            "govjobs",
+            "GovernmentJobs",
+            "US public service",
+            "www.governmentjobs.com/jobs",
+            {"keyword": query},
+        ),
+        ("seek", "SEEK", "Australia", f"www.seek.com.au/{slug}-jobs", {}),
+    ]
+    for key, name, area, address, params in portals:
+        suffix = "?" + urlencode(params) if params else ""
+        links.append(
+            ExternalSearchProvider(key, name, f"https://{address}{suffix}", "linkout", area)
+        )
+    return links
 
 
 def _query(target_titles: list[str]) -> str:

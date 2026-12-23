@@ -365,6 +365,19 @@ Behavior:
 
 ## Workspace operations
 
+- `GET /api/v1/boards/providers` returns the provider catalogue with example IDs,
+  company ID hints and the public feed flag. Feeds use `slug: "latest"`.
+- `POST /api/v1/applications/bundle` takes `run_id`, `resume_id`, `result_ids`
+  (up to 20), `limit` (1–10) and `use_ai` (default false). It creates suggestion
+  history for eligible jobs; it never opens an application form.
+- `POST /api/v1/applications/browser` requires an approved snapshot, exact
+  result, draft and recipient, contact values and either `fill_only` or
+  `approve_and_send`. Both actions can transmit personal data. Get explicit
+  user permission for each request. A duplicate attempt returns 409.
+- `GET /api/v1/applications/browser` returns the session state.
+  `POST /api/v1/applications/browser/{id}/continue` resumes after manual answers;
+  `POST /api/v1/applications/browser/{id}/stop` requests closure.
+
 - `GET /api/v1/boards` lists saved public board IDs, counts and last successful check.
 - `POST /api/v1/boards/preview` accepts `{"provider":"greenhouse","slug":"hellofresh"}`.
   Use `?save=true` to persist it. Send the returned `name` in `source_names`.
@@ -373,7 +386,7 @@ Behavior:
 - `GET /api/v1/tracker/{profile_id}` returns the latest reviewed posting per
   identity, excluding ignored or unreviewed jobs. `PATCH /api/v1/results/{id}/review`
   accepts `review_status` and `note`. Statuses: `unreviewed`, `saved`, `shortlisted`,
-  `applied`, `interview`, `offer`, `rejected`, `ignored`.
+  `check_submission`, `applied`, `interview`, `offer`, `rejected`, `ignored`.
 - `GET /api/v1/resumes/{id}/analysis` returns metadata. `POST /api/v1/resumes/{id}/parse?refresh=true`
   bypasses the cache. `PATCH /api/v1/resumes/{id}/facts/{fact_id}` takes
   `{"value":"Python","confirmed":true}`. A skill edit must match source text.

@@ -119,6 +119,18 @@ byId("retry-run").onclick = handle(async () => {
 });
 
 const boardPreview = byId("board-preview");
+function chooseBoard(id, value) {
+  const spec = state.providers.find(p => p.id === id);
+  byId("board-provider").value = id;
+  const field = byId("board-id");
+  field.closest("label").hidden = field.disabled = spec.feed;
+  field.value = value || spec.example;
+  field.maxLength = Math.min(50, 63 - id.length);
+  byId("board-hint").textContent = spec.hint;
+  boardPreview.textContent = "";
+}
+byId("board-provider").onchange = event => chooseBoard(event.target.value);
+byId("portal-filter").oninput = renderExternalLinks;
 function renderBoards() {
   byId("board-list").innerHTML = state.boards.map(board => `
     <div class="panel-heading">
@@ -143,7 +155,7 @@ byId("boards-button").onclick = handle(async () => {
 });
 document.querySelectorAll("[data-example]").forEach(button => {
   button.onclick = () => {
-    [byId("board-provider").value, byId("board-id").value] = button.dataset.example.split(":");
+    chooseBoard(...button.dataset.example.split(":"));
     boardPreview.textContent = "Preview this feed or save it for future searches.";
   };
 });
@@ -162,11 +174,12 @@ byId("boards-form").onsubmit = handle(async event => {
 }, boardPreview);
 
 const editor = byId("edit-form");
-const profileFields = ["target_titles", "preferred_locations", "required_skills", "blacklisted_companies"];
+const profileFields = ["target_titles", "preferred_locations", "required_skills", "preferred_languages", "blacklisted_companies"];
 byId("edit-profile").onclick = handle(() => {
   const p = selectedProfile();
   if (!p) throw new Error("Create a profile first.");
   editor.elements.name.value = p.name;
+  editor.elements.salary_min.value = p.salary_min ?? "";
   for (const field of profileFields) editor.elements[field].value = p[field].join(", ");
   editor.elements.mode.value = p.remote_preferences.length === 1 && p.remote_preferences.includes("remote")
     ? "remote" : p.remote_preferences.length && !p.remote_preferences.includes("remote") ? "onsite" : "both";
@@ -175,6 +188,10 @@ byId("edit-profile").onclick = handle(() => {
 });
 editor.onsubmit = handle(async () => {
   const payload = {name: editor.elements.name.value.trim(), remote_preferences: remotePreferences(editor.elements.mode.value)};
+  payload.salary_min = editor.elements.salary_min.value ? editor.elements.salary_min.valueAsNumber : null;
+  if (selectedProfile().salary_max != null && payload.salary_min > selectedProfile().salary_max) {
+    throw new Error("Minimum salary exceeds the profile maximum.");
+  }
   for (const field of profileFields) payload[field] = parseList(editor.elements[field].value);
   await fetchJson(`/api/v1/search-profiles/${selectedProfile().id}`, {method: "PATCH", body: JSON.stringify(payload)});
   await loadProfiles();
@@ -229,7 +246,11 @@ byId("analyse-again").onclick = handle(async () => {
   await showFacts();
 }, libraryMessage);
 byId("delete-resume").onclick = handle(async () => {
-  if (!confirm("Remove this resume, original, facts, matches and drafts? Separately saved profile criteria, jobs and notes remain. Other copies retain their original.")) return;
+  const prompt = byId("confirm-remove");
+  prompt.returnValue = "";
+  prompt.showModal();
+  await new Promise(resolve => prompt.addEventListener("close", resolve, {once: true}));
+  if (prompt.returnValue !== "delete") return;
   await fetchJson(`/api/v1/resumes/${librarySelect.value}`, {method: "DELETE"});
   location.reload();
 }, libraryMessage);

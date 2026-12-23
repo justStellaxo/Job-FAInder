@@ -13,6 +13,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from jobfinder_api import companies, jobs, profiles, resumes, runs
 from jobfinder_api.ai import router as ai_router
+from jobfinder_api.applications import router as applications_router
 from jobfinder_api.boards import router as boards_router
 from jobfinder_api.config import RESOURCE_ROOT, settings
 from jobfinder_api.library import router as library_router
@@ -47,6 +48,7 @@ def create_app() -> FastAPI:
         TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"]
     )
     app.include_router(ai_router)
+    app.include_router(applications_router)
     app.include_router(profiles.router)
     app.include_router(runs.router)
     app.include_router(jobs.router)

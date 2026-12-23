@@ -324,7 +324,7 @@ def mark_search_run_completed(
     summary_json: dict[str, Any] | None = None,
 ) -> SearchRunORM:
     failures = [s for s in search_run.sources if s.status == "failed"]
-    search_run.status = "partial" if failures else "completed"
+    _transition(session, search_run, "partial" if failures else "completed")
     if summary_json is not None:
         summary_json["status"] = search_run.status
     search_run.completed_at = utc_now()

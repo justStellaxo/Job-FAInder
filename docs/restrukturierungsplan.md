@@ -5,7 +5,7 @@
 Eine Person soll auf einem frischen Windows-Rechner die App starten, ein Profil mit
 oder ohne Lebenslauf anlegen, echte Stellen von Beispielen unterscheiden, Treffer
 prüfen, speichern und einen belegbaren Lebenslaufentwurf exportieren können.
-Die Bewerbung bleibt manuell. Die Weboberfläche unter `/app` ist der erste
+Jede Bewerbung wird einzeln freigegeben. Die Weboberfläche unter `/app` ist der erste
 unterstützte Einstieg. Das bestehende Datenmodell und die sechs Migrationen bleiben
 erhalten. Dieser Plan ersetzt die alten Prioritäten in den Alpha- und Modellplänen.
 
@@ -17,9 +17,13 @@ verhindert, dass beide lokalen Starter gleichzeitig dieselbe SQLite-Datei öffne
 Migration 0007 ergänzt gespeicherte Boards und einen Index für wiederkehrende
 Stellen. Die Zuordnung erfolgt pro Profil über Quelle und externe Stellen-ID.
 Ereignisse enthalten die Entscheidungen, Ergebnisse die jeweiligen Stellenstände.
-Ein weiterer Dienst und die automatische Bewerbung sind nicht vorgesehen.
+Migration 0008 reserviert den Formularlink vor dem Öffnen. Nach Freigabe pro
+Karte kann ein sichtbares Chrome-Fenster kompatible Formulare ausfüllen und
+einmal absenden. Login, CAPTCHA und individuelle Fragen übernimmt der Nutzer.
+Bei unklarer Bestätigung bleibt der Status „Check submission“.
 
-Unter **Live boards** lassen sich Greenhouse und Lever prüfen und speichern.
+Unter **Live boards** lassen sich acht Arbeitgeberplattformen und sechs
+öffentliche Stellenfeeds prüfen und speichern. 28 Portale öffnen extern.
 Eine Teilwiederholung erzeugt einen eigenen Lauf für die fehlenden Quellen.
 Suchmaschinenbelege einer Firma werden je Suchanfrage innerhalb eines Laufs
 wiederverwendet. Die KI prüft die jeweilige Ausschreibung separat. Eine dauerhafte

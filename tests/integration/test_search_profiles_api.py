@@ -68,7 +68,10 @@ async def test_get_external_search_links_for_profile(client) -> None:
 
     assert response.status_code == 200
     links = response.json()
-    assert {link["provider_id"] for link in links} == {
+    assert {link["provider_id"] for link in links} >= {
+        "ba",
+        "karriere",
+        "jobsch",
         "linkedin",
         "indeed",
         "stepstone",

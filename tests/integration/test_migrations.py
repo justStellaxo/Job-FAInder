@@ -9,6 +9,8 @@ def test_alembic_upgrade_creates_expected_tables(db_session) -> None:
     tables = set(inspector.get_table_names())
 
     assert "search_profiles" in tables
+    assert "job_boards" in tables
+    assert "application_attempts" in tables
     assert "search_runs" in tables
     assert "search_run_sources" in tables
     assert "search_run_results" in tables

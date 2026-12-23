@@ -1,7 +1,8 @@
 # JobFINDER
 
 JobFINDER is a single-user workspace for finding jobs, comparing them with a resume
-and reviewing suggested edits before exporting a draft. Applications stay manual.
+and reviewing tailored drafts. You can approve one application at a time on
+supported employer forms using a separate, visible Chrome window.
 
 ## Start on Windows
 
@@ -25,8 +26,8 @@ Existing users: [check the database and file paths before upgrading](docs/operat
    to the configured provider. Requests may incur charges.
 2. Enter a title and region, optionally select a TXT, Markdown, DOCX or text PDF
    resume and choose **Create from setup**.
-3. Choose **Live boards** → **HelloFresh** → **Check & save** for a first
-   Greenhouse board, or enter another public company ID. **Run search** fetches
+3. Choose **Live boards** → **Contentful** → **Check & save** for a first
+   Greenhouse board, or select **Arbeitnow** for a public feed. **Run search** fetches
    selected boards and ranks openings. Without a live source, only demo jobs
    are selected. Search portals open separately via external links.
 4. Filter by city, role, company, skill or work mode. Open a posting and track
@@ -34,6 +35,11 @@ Existing users: [check the database and file paths before upgrading](docs/operat
 5. In **Resumes**, review evidence and confirm facts. Generate suggestions on a
    job, approve supported edits and save draft sections. Download **Word CV** for
    an editable document. Markdown and text downloads also include planning notes.
+6. **Find matches & swipe** prepares cards from the filtered results. Left ignores,
+   right shortlists. For a supported form, prepare and review the Word CV,
+   complete the contact fields and enable sending on that card. Only then does
+   **Yes, send** or a right swipe authorize one application. **Fill only** leaves
+   submission to you. See [browser handoff and limitations](docs/setup.md#application-browser).
 
 ## Desktop on Windows
 

@@ -46,6 +46,15 @@ It uses a temporary database and resume folder.
 Use `--desktop` to exercise the actual Qt page or `--bundle` for the built
 Windows application. For these tests only, Qt debugging uses a temporary
 loopback port. CI also exercises an isolated Compose database on Linux.
+`python tests/smoke/application_check.py` runs synthetic Chrome application
+forms with network requests intercepted. Never test submission on a live vacancy.
+
+If the application window is open after reloading the dashboard, select
+**Find matches & swipe** to reconnect. During login or a security challenge
+use the employer window directly. Keep only one local server running. After a
+restart, verify any **Check submission** item manually. Migration 0008 records
+the target URL, profile ID and time to prevent repeat attempts across searches.
+Deleting the associated profile also removes that protection.
 
 ## Removal and recovery
 

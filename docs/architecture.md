@@ -185,8 +185,7 @@ Notable current behavior:
 
 ## Current Architectural Constraints
 
-- source ingestion is fixture-backed by default, with configurable live Greenhouse, Lever,
-  and explicit company-careers URL support
+- source ingestion uses fixtures until a public feed, employer board or server source is selected
 - default API-triggered search run execution is backgrounded in-process; production-grade distributed locking/queues are still future work
 - review state is stored on `search_run_results` rather than dedicated review tables
 - job detail is currently a client-side detail pane, not a separate routed page
@@ -201,3 +200,9 @@ source and external job ID. The tracker groups repeated results by that identity
 within each profile. Existing run events preserve the review history. The worker
 reuses company web results for the same query during a search while keeping
 posting-specific evidence and location claims separate.
+
+The applications router creates a bounded set of match cards and stores proposals
+in the existing enhancement history. Browser submission has a separate approval
+request. Migration 0008 reserves a hosted application URL before starting a
+single local Chrome session. The worker records a recognized receipt, keeps
+credentials out of the API and leaves ambiguous outcomes for manual review.

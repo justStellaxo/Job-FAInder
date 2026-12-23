@@ -94,6 +94,12 @@ def main():
             page.click("#ai-form .secondary-button")
             expect(page.locator("#ai-feedback")).to_have_text("Settings applied.")
             page.click("#ai-close")
+            page.click("#boards-button")
+            page.select_option("#board-provider", "arbeitnow")
+            expect(page.locator("#board-id")).to_be_hidden()
+            page.select_option("#board-provider", "ashby")
+            expect(page.locator("#board-id")).to_have_value("Linear")
+            page.click("#boards-dialog [data-close]")
             page.set_input_files(
                 "#resume-file-input",
                 {
@@ -113,13 +119,26 @@ def main():
             page.click("#library-dialog [data-close]")
             page.click("#run-search-button")
             expect(status).to_contain_text("Run completed")
+            page.click("#open-deck")
+            page.fill("#deck-size", "2")
+            page.click("#deck-setup button")
+            expect(page.locator("#deck-role")).to_be_visible()
+            page.click("#deck-prepare")
+            expect(page.locator("#deck-text")).to_contain_text("Python")
+            expect(page.locator("#contact")).to_be_hidden()
+            expect(page.locator("#deck-yes")).to_have_text("Shortlist →")
+            page.click("#deck-skip")
+            expect(page.locator("#deck-index")).to_contain_text("2 / 2")
+            page.click("#deck-close")
             page.click("[data-review-action=save]")
             expect(status).to_contain_text("Review marked")
             page.click("[data-enhancement-create]")
+            expect(status).to_contain_text("Resume enhancement run created")
             expect(page.locator(".suggestion-list")).to_be_visible()
             page.locator("[data-decision=approved]:enabled").first.click()
             expect(status).to_contain_text("approved")
             page.click("[data-draft-create]")
+            expect(status).to_contain_text("Resume draft created")
             page.wait_for_selector(".draft-card")
             href = page.locator(".draft-card a").first.get_attribute("href")
             assert httpx.get(url + href).status_code == 200
@@ -148,9 +167,9 @@ def main():
             page.click("#reset-filters")
             assert page.evaluate("document.body.scrollWidth <= window.innerWidth")
             page.click("#library-button")
-            page.once("dialog", lambda dialog: dialog.accept())
+            page.click("#delete-resume")
             with page.expect_response(lambda r: r.request.method == "DELETE") as deleted:
-                page.click("#delete-resume")
+                page.click("#confirm-remove [value=delete]")
             assert deleted.value.status == 200
             assert httpx.get(url + href).status_code == 404
             assert not list(Path(directory).glob("*demo.txt"))

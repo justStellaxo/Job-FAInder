@@ -8,9 +8,11 @@ from fastapi import (
     HTTPException,
     status,
 )
+from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
 from jobfinder_api.db import get_session
+from jobfinder_api.models import ApplicationAttemptORM
 from jobfinder_api.schemas.external_search import ExternalSearchProviderRead
 from jobfinder_api.schemas.resumes import (
     ActiveResumeUpdate,
@@ -48,6 +50,13 @@ def delete_profile(profile_id: str, session: SessionDependency):
         raise HTTPException(404, "Profile not found.")
     if any(run.status in {"running", "queued"} for run in profile.search_runs):
         raise HTTPException(409, "Cancel running searches first.")
+    from jobfinder_api.applications import busy
+
+    if busy():
+        raise HTTPException(409, "Finish the open application first.")
+    session.execute(
+        delete(ApplicationAttemptORM).where(ApplicationAttemptORM.profile_id == profile_id)
+    )
     session.delete(profile)
     session.commit()
     return {"removed": profile_id}

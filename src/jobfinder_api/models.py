@@ -65,6 +65,14 @@ class SearchProfileORM(Base):
     )
 
 
+class ApplicationAttemptORM(Base):
+    __tablename__ = "application_attempts"
+
+    target: Mapped[str] = mapped_column(String(320), primary_key=True)
+    profile_id: Mapped[str] = mapped_column(String(36))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+
+
 class JobBoardORM(Base):
     __tablename__ = "job_boards"
 

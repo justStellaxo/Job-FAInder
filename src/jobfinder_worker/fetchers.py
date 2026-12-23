@@ -285,9 +285,12 @@ class WebSearchConnector:
 
 
 def fetch_board(name: str) -> list[JobPosting]:
-    if not re.fullmatch(r"(greenhouse|lever):[a-zA-Z0-9][a-zA-Z0-9_-]{0,49}", name):
-        raise ValueError("Invalid board ID.")
-    provider, slug = name.split(":")
+    from jobfinder_worker.public_boards import board_url, fetch_public_board
+
+    provider, _, slug = name.partition(":")
+    board_url(provider, slug)
+    if provider not in {"greenhouse", "lever"}:
+        return fetch_public_board(provider, slug)
     connector = GreenhouseLiveConnector if provider == "greenhouse" else LeverLiveConnector
     return connector([slug]).fetch().postings
 
@@ -377,7 +380,7 @@ def _infer_remote_type(*values: object) -> str:
 
 def _extract_skills(text: str) -> list[str]:
     normalized = text.lower()
-    return [term for term in SKILL_TERMS if term in normalized]
+    return [term for term in SKILL_TERMS if re.search(rf"\b{re.escape(term)}\b", normalized)]
 
 
 def _normalize_location(value: object) -> str:

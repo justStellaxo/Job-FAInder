@@ -339,7 +339,7 @@ def test_job_limit_preserves_all_results(db_session, monkeypatch, limit):
     assert summary["persisted_results"] == 2
 
 
-def test_run_search_run_persists_scoring_from_search_profile(db_session) -> None:
+def test_run_excludes_blacklisted_employers_before_ai(db_session) -> None:
     profile = create_search_profile(
         db_session,
         SearchProfileCreate(
@@ -357,17 +357,13 @@ def test_run_search_run_persists_scoring_from_search_profile(db_session) -> None
         ),
     )
 
-    result = run_search_run(search_run.id, session=db_session)
-
+    gateway = FailingOpenAIGateway()
+    result = run_search_run(search_run.id, session=db_session, llm_gateway=gateway)
     assert result["status"] == "completed"
-    assert result["persisted_results"] == 1
-
-    results = list_search_run_results(db_session, search_run.id)
-    assert len(results) == 1
-    assert results[0].final_score == 0.0
-    assert results[0].rules_score == 0.0
-    assert results[0].reasons == ["Company is blacklisted."]
-    assert results[0].missing_skills == ["python"]
+    assert result["excluded_jobs"] == 1
+    assert result["persisted_results"] == 0
+    assert gateway.calls == 0
+    assert not list_search_run_results(db_session, search_run.id)
 
 
 def test_run_search_run_enriches_jobs_with_openai_extraction(db_session) -> None:
