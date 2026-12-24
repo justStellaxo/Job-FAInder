@@ -1,4 +1,5 @@
 .pytest_cache/
+/target/
 .ruff_cache/
 .codex
 .idea/

@@ -1,0 +1,1533 @@
+//! Local CV import, skill evidence and export. Nothing in here uses the network.
+
+use anyhow::{Context, Result, anyhow, bail};
+use quick_xml::{
+    Reader,
+    escape::{escape, resolve_predefined_entity},
+    events::{BytesStart, Event},
+};
+use regex::Regex;
+use std::{
+    collections::{HashMap, HashSet},
+    fs::{self, File, OpenOptions},
+    io::{Cursor, Read, Write},
+    path::Path,
+    sync::{LazyLock, mpsc},
+    thread,
+    time::Duration,
+};
+use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
+
+const MAX_FILE: u64 = 20 * 1024 * 1024;
+const MAX_XML: u64 = 20 * 1024 * 1024;
+const PDF_TIMEOUT: Duration = Duration::from_secs(30);
+
+// ---------------------------------------------------------------- Import
+
+/// Reads a CV as plain text. Supports TXT, Markdown, DOCX and text-based PDF.
+pub fn read(path: &Path) -> Result<String> {
+    let kind = extension(path);
+    if !matches!(
+        kind.as_str(),
+        "txt" | "text" | "md" | "markdown" | "docx" | "pdf"
+    ) {
+        bail!("Nicht unterstütztes Format. Möglich sind TXT, MD, DOCX und PDF.");
+    }
+    let meta = fs::metadata(path).context("Die Datei konnte nicht geöffnet werden.")?;
+    if !meta.is_file() {
+        bail!("Der Pfad ist keine Datei.");
+    }
+    let mut bytes = Vec::new();
+    File::open(path)
+        .context("Die Datei konnte nicht geöffnet werden.")?
+        .take(MAX_FILE + 1)
+        .read_to_end(&mut bytes)
+        .context("Die Datei konnte nicht gelesen werden.")?;
+    if bytes.len() as u64 > MAX_FILE {
+        bail!("Die Datei ist größer als 20 MB.");
+    }
+    let text = match kind.as_str() {
+        "docx" => normalize(&read_docx(&bytes)?),
+        "pdf" => normalize(&read_pdf(bytes)?),
+        _ => normalize(&decode_text(&bytes)?),
+    };
+    if !text.chars().any(char::is_alphanumeric) {
+        bail!(if kind == "pdf" {
+            "Das PDF enthält keinen lesbaren Text. Gescannte PDFs (OCR) werden nicht unterstützt."
+        } else {
+            "Die Datei enthält keinen lesbaren Text."
+        });
+    }
+    Ok(text)
+}
+
+fn extension(path: &Path) -> String {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or_default()
+        .to_lowercase()
+}
+
+fn decode_text(bytes: &[u8]) -> Result<String> {
+    let utf16 = |unit: fn([u8; 2]) -> u16| {
+        let units: Vec<u16> = bytes[2..]
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|pair| unit(*pair))
+            .collect();
+        String::from_utf16(&units).context("Die UTF-16-Datei ist beschädigt.")
+    };
+    if bytes.starts_with(&[0xFF, 0xFE]) {
+        return utf16(u16::from_le_bytes);
+    }
+    if bytes.starts_with(&[0xFE, 0xFF]) {
+        return utf16(u16::from_be_bytes);
+    }
+    if bytes.contains(&0) {
+        bail!("Die Datei ist keine Textdatei.");
+    }
+    Ok(match std::str::from_utf8(bytes) {
+        Ok(text) => text.to_owned(),
+        Err(_) => bytes.iter().map(|b| windows_1252(*b)).collect(),
+    })
+}
+
+fn windows_1252(byte: u8) -> char {
+    const HIGH: [char; 32] = [
+        '€', '\u{81}', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '\u{8d}', 'Ž',
+        '\u{8f}', '\u{90}', '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', '\u{9d}',
+        'ž', 'Ÿ',
+    ];
+    match byte {
+        0x80..=0x9F => HIGH[usize::from(byte) - 0x80],
+        _ => char::from(byte),
+    }
+}
+
+/// Unifies line breaks, blanks and typical PDF glyphs but never changes wording.
+fn normalize(text: &str) -> String {
+    const COMPOSED: [(&str, &str); 12] = [
+        ("a\u{308}", "ä"),
+        ("o\u{308}", "ö"),
+        ("u\u{308}", "ü"),
+        ("A\u{308}", "Ä"),
+        ("O\u{308}", "Ö"),
+        ("U\u{308}", "Ü"),
+        ("e\u{301}", "é"),
+        ("ﬃ", "ffi"),
+        ("ﬄ", "ffl"),
+        ("ﬀ", "ff"),
+        ("ﬁ", "fi"),
+        ("ﬂ", "fl"),
+    ];
+    let mut clean = String::with_capacity(text.len());
+    for c in text.replace("\r\n", "\n").chars() {
+        match c {
+            '\r' | '\u{b}' | '\u{c}' | '\u{2028}' | '\u{2029}' => clean.push('\n'),
+            '\u{a0}' | '\u{202f}' | '\u{2007}' => clean.push(' '),
+            '\u{f0b7}' | '\u{f0a7}' => clean.push('•'),
+            '\u{feff}' | '\u{ad}' | '\u{200b}' => {}
+            '\n' | '\t' => clean.push(c),
+            c if c.is_control() => {}
+            c => clean.push(c),
+        }
+    }
+    for (from, to) in COMPOSED {
+        if clean.contains(from) {
+            clean = clean.replace(from, to);
+        }
+    }
+    let mut out = String::with_capacity(clean.len());
+    let mut blank = false;
+    for line in clean.lines().map(str::trim_end) {
+        if line.is_empty() {
+            blank = !out.is_empty();
+            continue;
+        }
+        if !out.is_empty() {
+            out.push_str(if blank { "\n\n" } else { "\n" });
+        }
+        out.push_str(line);
+        blank = false;
+    }
+    out
+}
+
+fn read_pdf(bytes: Vec<u8>) -> Result<String> {
+    if !bytes.windows(5).take(1024).any(|w| w == b"%PDF-") {
+        bail!("Die Datei ist kein gültiges PDF.");
+    }
+    // The parser can panic or hang on broken files, so it runs in its own thread.
+    let (tx, rx) = mpsc::channel();
+    thread::Builder::new()
+        .name("pdf-import".into())
+        .stack_size(32 * 1024 * 1024)
+        .spawn(move || {
+            let _ = tx.send(pdf_extract::extract_text_from_mem_by_pages(&bytes));
+        })?;
+    let pages =
+        match rx.recv_timeout(PDF_TIMEOUT) {
+            Ok(Ok(pages)) => pages,
+            Ok(Err(error)) => return Err(anyhow!(error).context(
+                "Das PDF konnte nicht gelesen werden. Es ist beschädigt oder passwortgeschützt.",
+            )),
+            Err(mpsc::RecvTimeoutError::Timeout) => bail!("Das Lesen des PDFs dauerte zu lange."),
+            Err(mpsc::RecvTimeoutError::Disconnected) => {
+                bail!("Das PDF konnte nicht verarbeitet werden. Bitte DOCX oder TXT verwenden.")
+            }
+        };
+    let mut out = String::new();
+    for page in pages {
+        let mut marker = false;
+        for line in page.lines() {
+            let line = line.split_whitespace().collect::<Vec<_>>().join(" ");
+            if marker && line.is_empty() {
+                continue;
+            }
+            out.push_str(&line);
+            // Bullets are often extracted as a line of their own.
+            marker = matches!(line.as_str(), "•" | "▪" | "●" | "■" | "◦" | "\u{f0b7}");
+            out.push(if marker { ' ' } else { '\n' });
+        }
+        out.push_str("\n\n");
+    }
+    Ok(out)
+}
+
+fn read_docx(bytes: &[u8]) -> Result<String> {
+    if bytes.starts_with(&[0xD0, 0xCF, 0x11, 0xE0]) {
+        bail!(
+            "Die Word-Datei ist passwortgeschützt oder im alten DOC-Format. Bitte als DOCX ohne Passwort speichern."
+        );
+    }
+    let mut zip =
+        ZipArchive::new(Cursor::new(bytes)).context("Die Datei ist kein gültiges DOCX.")?;
+    let types = zip_text(&mut zip, "[Content_Types].xml")?;
+    let mut main = None;
+    let mut headers = Vec::new();
+    let mut reader = Reader::from_str(&types);
+    loop {
+        match reader.read_event().context("Das DOCX ist beschädigt.")? {
+            Event::Start(e) | Event::Empty(e) if e.local_name().as_ref() == b"Override" => {
+                let kind = attribute(&e, b"ContentType").unwrap_or_default();
+                let Some(part) = attribute(&e, b"PartName") else {
+                    continue;
+                };
+                let part = part.trim_start_matches('/').to_owned();
+                if kind.ends_with("wordprocessingml.document.main+xml") {
+                    main = Some(part);
+                } else if kind.ends_with("wordprocessingml.header+xml") {
+                    headers.push(part);
+                }
+            }
+            Event::Eof => break,
+            _ => {}
+        }
+    }
+    let main = main.context("Die Datei ist kein Word-Dokument (DOCX).")?;
+    headers.sort();
+    let mut blocks: Vec<String> = Vec::new();
+    // Contact details are often kept in the page header; variants repeat them.
+    for part in headers {
+        let text = docx_text(&zip_text(&mut zip, &part)?)?.trim().to_owned();
+        if !text.is_empty() && !blocks.contains(&text) {
+            blocks.push(text);
+        }
+    }
+    blocks.push(docx_text(&zip_text(&mut zip, &main)?)?);
+    Ok(blocks.join("\n\n"))
+}
+
+fn zip_text(zip: &mut ZipArchive<Cursor<&[u8]>>, name: &str) -> Result<String> {
+    let mut bytes = Vec::new();
+    zip.by_name(name)
+        .with_context(|| format!("Im DOCX fehlt {name}."))?
+        .take(MAX_XML + 1)
+        .read_to_end(&mut bytes)
+        .context("Das DOCX ist beschädigt.")?;
+    if bytes.len() as u64 > MAX_XML {
+        bail!("Der Inhalt des DOCX ist zu groß.");
+    }
+    String::from_utf8(bytes).context("Das DOCX verwendet eine nicht unterstützte Kodierung.")
+}
+
+fn attribute(e: &BytesStart, name: &[u8]) -> Option<String> {
+    e.attributes()
+        .flatten()
+        .find(|a| a.key.local_name().as_ref() == name)
+        .and_then(|a| a.unescape_value().ok())
+        .map(|v| v.into_owned())
+}
+
+#[derive(Default)]
+struct Paragraph {
+    text: String,
+    bullet: bool,
+}
+
+fn docx_text(xml: &str) -> Result<String> {
+    let mut reader = Reader::from_str(xml);
+    reader.config_mut().expand_empty_elements = true;
+    let mut names: Vec<Vec<u8>> = Vec::new();
+    let mut skip = 0usize;
+    let mut hidden = false;
+    // Text boxes nest paragraphs in paragraphs, tables nest rows in cells.
+    let mut paragraphs: Vec<Paragraph> = Vec::new();
+    let mut lines: Vec<Vec<String>> = vec![Vec::new()];
+    let mut rows: Vec<Vec<Vec<String>>> = Vec::new();
+    loop {
+        match reader
+            .read_event()
+            .context("Das Word-Dokument ist beschädigt.")?
+        {
+            Event::Start(e) => {
+                let name = e.local_name().as_ref().to_vec();
+                let parent = names.last().map_or(&b""[..], Vec::as_slice);
+                let in_run = parent == b"r";
+                if skip > 0
+                    || matches!(name.as_slice(), b"del" | b"moveFrom")
+                    || name == b"Fallback"
+                {
+                    skip += 1;
+                } else {
+                    match name.as_slice() {
+                        b"p" => paragraphs.push(Paragraph::default()),
+                        b"tr" => rows.push(Vec::new()),
+                        b"tc" => lines.push(Vec::new()),
+                        b"r" => hidden = false,
+                        b"vanish" if parent == b"rPr" => {
+                            hidden = !matches!(
+                                attribute(&e, b"val").as_deref(),
+                                Some("0" | "false" | "off")
+                            );
+                        }
+                        b"numId" if parent == b"numPr" => {
+                            if let Some(p) = paragraphs.last_mut() {
+                                p.bullet = attribute(&e, b"val").as_deref() != Some("0");
+                            }
+                        }
+                        b"pStyle" => {
+                            let style = attribute(&e, b"val").unwrap_or_default();
+                            if let Some(p) = paragraphs.last_mut() {
+                                p.bullet |= ["ListBullet", "ListNumber", "Aufzhlungszeichen"]
+                                    .iter()
+                                    .any(|s| style.starts_with(s));
+                            }
+                        }
+                        b"tab" | b"br" | b"cr" | b"noBreakHyphen" if in_run && !hidden => {
+                            if let Some(p) = paragraphs.last_mut() {
+                                p.text.push(match name.as_slice() {
+                                    b"tab" => '\t',
+                                    b"noBreakHyphen" => '-',
+                                    _ => '\n',
+                                });
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                names.push(name);
+            }
+            Event::End(_) => {
+                let name = names.pop().unwrap_or_default();
+                if skip > 0 {
+                    skip -= 1;
+                    continue;
+                }
+                match name.as_slice() {
+                    b"p" => {
+                        let p = paragraphs.pop().unwrap_or_default();
+                        let text = p.text.trim();
+                        let line = if p.bullet && !text.is_empty() && bullet(text).is_none() {
+                            format!("- {text}")
+                        } else {
+                            text.to_owned()
+                        };
+                        if let Some(target) = lines.last_mut() {
+                            target.push(line);
+                        }
+                    }
+                    b"tc" if lines.len() > 1 => {
+                        let mut cell = lines.pop().unwrap_or_default();
+                        cell.retain(|l| !l.is_empty());
+                        if let Some(row) = rows.last_mut() {
+                            row.push(cell);
+                        }
+                    }
+                    b"tr" => {
+                        let mut row = rows.pop().unwrap_or_default();
+                        row.retain(|cell| !cell.is_empty());
+                        if let Some(target) = lines.last_mut() {
+                            // Layout tables keep their lines, data rows become one line.
+                            if row.iter().all(|c| c.len() == 1 && !c[0].contains('\n')) {
+                                target.push(row.concat().join(" | "));
+                            } else {
+                                target.extend(row.into_iter().flatten());
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            Event::Text(e) => push_text(&names, skip, hidden, &mut paragraphs, &e.decode()?),
+            Event::CData(e) => push_text(&names, skip, hidden, &mut paragraphs, &e.decode()?),
+            Event::GeneralRef(e) => {
+                let text = match e.resolve_char_ref()? {
+                    Some(c) => c.to_string(),
+                    None => resolve_predefined_entity(&e.decode()?)
+                        .context("Das Word-Dokument enthält unzulässige XML-Entitäten.")?
+                        .to_owned(),
+                };
+                push_text(&names, skip, hidden, &mut paragraphs, &text);
+            }
+            Event::DocType(_) => bail!("Das Word-Dokument enthält unzulässige XML-Deklarationen."),
+            Event::Eof => break,
+            _ => {}
+        }
+    }
+    if !names.is_empty() {
+        bail!("Das Word-Dokument ist unvollständig.");
+    }
+    Ok(lines.concat().join("\n"))
+}
+
+fn push_text(
+    names: &[Vec<u8>],
+    skip: usize,
+    hidden: bool,
+    paragraphs: &mut [Paragraph],
+    text: &str,
+) {
+    if skip == 0
+        && !hidden
+        && names.last().is_some_and(|n| n == b"t")
+        && let Some(p) = paragraphs.last_mut()
+    {
+        p.text.push_str(text);
+    }
+}
+
+// ---------------------------------------------------------------- Skills
+
+/// Display name and its spellings, separated by `|`. A space also matches `-`.
+/// `=` marks ordinary words (Excel, Spring) that need their usual capitalisation
+/// or a list context. `!` marks very short names that always need context.
+const SKILLS: &[(&str, &str)] = &[
+    // Programming languages
+    ("Rust", "=Rust|rustlang"),
+    ("Python", "python"),
+    ("Java", "java"),
+    ("JavaScript", "javascript|ecmascript|!JS"),
+    ("TypeScript", "typescript|!TS"),
+    ("C", "!C"),
+    ("C++", "c++|cpp"),
+    ("C#", "c#|csharp"),
+    ("Go", "golang|!Go"),
+    ("Kotlin", "kotlin"),
+    ("Swift", "=Swift|swiftui"),
+    ("PHP", "php"),
+    ("Ruby", "=Ruby"),
+    ("Ruby on Rails", "ruby on rails|=Rails"),
+    ("Scala", "scala"),
+    ("R", "!R|rstudio"),
+    ("MATLAB", "matlab"),
+    ("Perl", "=Perl"),
+    ("Dart", "=Dart"),
+    ("Haskell", "haskell"),
+    ("Elixir", "=Elixir"),
+    ("VBA", "vba"),
+    ("ABAP", "abap"),
+    ("COBOL", "cobol"),
+    ("Bash", "=Bash|shell scripting|shell skripting"),
+    ("PowerShell", "powershell"),
+    ("SQL", "sql"),
+    ("HTML", "html"),
+    ("CSS", "css"),
+    // Frameworks
+    ("React", "=React|react.js|reactjs"),
+    ("React Native", "react native"),
+    ("Angular", "=Angular|angularjs"),
+    ("Vue.js", "vue.js|vuejs|=Vue"),
+    ("Svelte", "=Svelte|sveltekit"),
+    ("Next.js", "next.js|nextjs"),
+    ("Node.js", "node.js|nodejs|node js|=Node"),
+    ("Express", "express.js|expressjs"),
+    ("NestJS", "nestjs|nest.js"),
+    ("Django", "django"),
+    ("FastAPI", "fastapi"),
+    ("Flask", "=Flask"),
+    ("Spring", "=Spring|spring framework"),
+    ("Spring Boot", "spring boot|springboot"),
+    ("Hibernate", "=Hibernate"),
+    (".NET", ".net|dotnet|.net core|.net framework"),
+    ("ASP.NET", "asp.net|asp.net core"),
+    ("Laravel", "laravel"),
+    ("Symfony", "symfony"),
+    ("jQuery", "jquery"),
+    ("Tailwind CSS", "tailwind css|tailwindcss|tailwind"),
+    ("Flutter", "=Flutter"),
+    ("Qt", "=Qt"),
+    ("Tauri", "tauri"),
+    ("Tokio", "tokio"),
+    ("Unity", "=Unity|unity3d"),
+    ("Unreal Engine", "unreal engine"),
+    // Data
+    ("PostgreSQL", "postgresql|postgres"),
+    ("MySQL", "mysql"),
+    ("MariaDB", "mariadb"),
+    ("SQLite", "sqlite"),
+    ("SQL Server", "sql server|mssql|ms sql|t sql"),
+    (
+        "Oracle Database",
+        "oracle database|oracle db|oracle datenbank|pl/sql",
+    ),
+    ("MongoDB", "mongodb"),
+    ("Redis", "redis"),
+    ("Elasticsearch", "elasticsearch|elastic search|opensearch"),
+    ("NoSQL", "nosql"),
+    ("Kafka", "kafka"),
+    ("RabbitMQ", "rabbitmq"),
+    ("Spark", "apache spark|pyspark|=Spark"),
+    ("Airflow", "airflow"),
+    ("dbt", "!dbt"),
+    ("Snowflake", "=Snowflake"),
+    ("Databricks", "databricks"),
+    ("BigQuery", "bigquery"),
+    ("Pandas", "=Pandas|pandas library"),
+    ("NumPy", "numpy"),
+    ("scikit-learn", "scikit learn|sklearn"),
+    ("PyTorch", "pytorch"),
+    ("TensorFlow", "tensorflow"),
+    ("Power BI", "power bi|powerbi"),
+    ("Tableau", "=Tableau"),
+    ("ETL", "etl"),
+    ("Data Engineering", "data engineering"),
+    ("Data Science", "data science"),
+    (
+        "Datenanalyse",
+        "datenanalyse|datenanalysen|data analysis|data analytics",
+    ),
+    (
+        "Machine Learning",
+        "machine learning|maschinelles lernen|maschinellem lernen",
+    ),
+    ("Deep Learning", "deep learning"),
+    ("LLM", "llm|llms|large language models|large language model"),
+    ("LLMOps", "llmops"),
+    ("MLOps", "mlops"),
+    ("NLP", "nlp|natural language processing"),
+    ("Computer Vision", "computer vision"),
+    ("Statistik", "statistik|statistics"),
+    // Platform and operations
+    ("Docker", "docker"),
+    ("Kubernetes", "kubernetes|k8s"),
+    ("Helm", "=Helm"),
+    ("Terraform", "terraform"),
+    ("Ansible", "ansible"),
+    ("AWS", "aws|amazon web services"),
+    ("Azure", "azure"),
+    ("Google Cloud", "google cloud|google cloud platform|gcp"),
+    ("Linux", "linux"),
+    ("Windows Server", "windows server"),
+    ("Active Directory", "active directory"),
+    ("VMware", "vmware"),
+    ("Git", "=Git"),
+    ("GitHub Actions", "github actions"),
+    ("GitLab", "gitlab"),
+    ("Jenkins", "jenkins"),
+    (
+        "CI/CD",
+        "ci/cd|ci cd|continuous integration|continuous delivery|continuous deployment",
+    ),
+    ("DevOps", "devops"),
+    ("Prometheus", "prometheus"),
+    ("Grafana", "grafana"),
+    ("Observability", "observability"),
+    ("Nginx", "nginx"),
+    (
+        "Netzwerktechnik",
+        "netzwerktechnik|netzwerkadministration|network administration|tcp/ip",
+    ),
+    (
+        "IT-Sicherheit",
+        "it sicherheit|informationssicherheit|it security|cybersecurity|cyber security|information security",
+    ),
+    (
+        "IT-Support",
+        "it support|helpdesk|help desk|1st level support|first level support|2nd level support|second level support",
+    ),
+    // Software engineering
+    ("REST", "=REST|rest api|rest apis|restful"),
+    ("GraphQL", "graphql"),
+    ("gRPC", "grpc"),
+    (
+        "Microservices",
+        "microservices|microservice|microservice architektur",
+    ),
+    (
+        "Verteilte Systeme",
+        "verteilte systeme|verteilter systeme|verteilten systemen|distributed systems",
+    ),
+    (
+        "Softwarearchitektur",
+        "softwarearchitektur|software architektur|software architecture",
+    ),
+    (
+        "Testautomatisierung",
+        "testautomatisierung|test automation|automated testing|automatisierte tests",
+    ),
+    ("Selenium", "selenium"),
+    ("Playwright", "=Playwright"),
+    ("Cypress", "=Cypress"),
+    ("TDD", "tdd|test driven development"),
+    (
+        "Embedded Systems",
+        "embedded systems|embedded software|eingebettete systeme|embedded",
+    ),
+    ("SPS", "=SPS|sps programmierung|tia portal"),
+    (
+        "Agile Methoden",
+        "agile methoden|agile methodologies|agile entwicklung|agile development|agiles arbeiten",
+    ),
+    ("Scrum", "scrum"),
+    ("Kanban", "kanban"),
+    ("Jira", "jira"),
+    ("Confluence", "=Confluence"),
+    // Design and media
+    ("Figma", "figma"),
+    ("Photoshop", "photoshop"),
+    ("InDesign", "indesign"),
+    ("Illustrator", "adobe illustrator|=Illustrator"),
+    ("UX Design", "ux design|ux/ui|ui/ux|user experience"),
+    (
+        "Videobearbeitung",
+        "videobearbeitung|videoschnitt|video editing|premiere pro",
+    ),
+    // Engineering and trades
+    ("AutoCAD", "autocad"),
+    ("SolidWorks", "solidworks"),
+    ("CATIA", "catia"),
+    ("CAD", "cad"),
+    ("CNC", "cnc"),
+    ("Schweißen", "schweißen|schweissen|welding"),
+    ("Elektrotechnik", "elektrotechnik|electrical engineering"),
+    (
+        "Qualitätsmanagement",
+        "qualitätsmanagement|quality management|iso 9001",
+    ),
+    ("Lean Management", "lean management|six sigma"),
+    // Business
+    ("Excel", "=Excel|ms excel|microsoft excel"),
+    ("Word", "ms word|microsoft word"),
+    ("PowerPoint", "powerpoint"),
+    (
+        "MS Office",
+        "ms office|microsoft office|office 365|microsoft 365|m365",
+    ),
+    ("SharePoint", "sharepoint"),
+    ("SAP", "=SAP|sap erp|sap r/3"),
+    ("SAP S/4HANA", "sap s/4hana|s/4hana|s4hana"),
+    ("DATEV", "datev"),
+    ("Salesforce", "salesforce"),
+    ("HubSpot", "hubspot"),
+    ("CRM", "crm"),
+    ("ERP", "erp"),
+    (
+        "Buchhaltung",
+        "buchhaltung|finanzbuchhaltung|buchführung|accounting|bookkeeping",
+    ),
+    (
+        "Lohnabrechnung",
+        "lohnabrechnung|gehaltsabrechnung|entgeltabrechnung|payroll",
+    ),
+    ("Controlling", "=Controlling|financial controlling"),
+    (
+        "Projektmanagement",
+        "projektmanagement|projektleitung|project management",
+    ),
+    ("Produktmanagement", "produktmanagement|product management"),
+    (
+        "Prozessoptimierung",
+        "prozessoptimierung|process optimization|process improvement",
+    ),
+    (
+        "Personalführung",
+        "personalführung|mitarbeiterführung|personalverantwortung|people management|team leadership",
+    ),
+    (
+        "Recruiting",
+        "recruiting|personalbeschaffung|talent acquisition",
+    ),
+    (
+        "Vertrieb",
+        "=Vertrieb|vertriebserfahrung|b2b sales|sales experience",
+    ),
+    (
+        "Kundenbetreuung",
+        "kundenbetreuung|kundenservice|kundenberatung|customer service|customer support|customer success",
+    ),
+    (
+        "Online-Marketing",
+        "online marketing|digital marketing|digitales marketing|performance marketing",
+    ),
+    (
+        "SEO",
+        "seo|suchmaschinenoptimierung|search engine optimization",
+    ),
+    ("SEA", "=SEA|google ads"),
+    ("Google Analytics", "google analytics"),
+    ("Social Media", "social media"),
+    ("Content-Marketing", "content marketing"),
+    ("E-Commerce", "e commerce|ecommerce|onlinehandel"),
+    (
+        "Einkauf",
+        "strategischer einkauf|strategischen einkauf|procurement",
+    ),
+    ("Logistik", "=Logistik|logistics"),
+    ("Lagerverwaltung", "lagerverwaltung|warehouse management"),
+    (
+        "Supply Chain Management",
+        "supply chain management|supply chain",
+    ),
+    ("Arbeitsrecht", "arbeitsrecht|labor law|employment law"),
+    ("Datenschutz", "datenschutz|dsgvo|gdpr|data protection"),
+    // Care and education
+    (
+        "Pflege",
+        "krankenpflege|altenpflege|patientenpflege|nursing",
+    ),
+    ("Erste Hilfe", "erste hilfe|ersthelfer|first aid"),
+    ("Pädagogik", "pädagogik|pedagogy"),
+    // Languages
+    (
+        "Deutsch",
+        "=Deutsch|deutschkenntnisse|!German|fluent german|german language|german skills|fluent in german",
+    ),
+    (
+        "Englisch",
+        "=Englisch|englischkenntnisse|!English|fluent english|english language|english skills|fluent in english",
+    ),
+    ("Französisch", "=Französisch|!French|fluent french"),
+    ("Spanisch", "=Spanisch|!Spanish|fluent spanish"),
+    ("Italienisch", "=Italienisch|!Italian|fluent italian"),
+    ("Niederländisch", "=Niederländisch|!Dutch"),
+    ("Polnisch", "=Polnisch|!Polish"),
+    ("Türkisch", "=Türkisch|!Turkish"),
+    ("Russisch", "=Russisch|!Russian"),
+    ("Arabisch", "=Arabisch|!Arabic"),
+];
+
+#[derive(Clone, Copy, PartialEq)]
+enum Rule {
+    Plain,
+    Cased,
+    Strict,
+}
+
+struct Alias {
+    skill: &'static str,
+    spelling: &'static str,
+    rule: Rule,
+}
+
+struct Lexicon {
+    pattern: Regex,
+    aliases: HashMap<String, Alias>,
+}
+
+static LEXICON: LazyLock<Lexicon> = LazyLock::new(|| {
+    let mut aliases = HashMap::new();
+    for (skill, spellings) in SKILLS {
+        for spelling in spellings.split('|') {
+            let (rule, spelling) = match spelling.as_bytes()[0] {
+                b'=' => (Rule::Cased, &spelling[1..]),
+                b'!' => (Rule::Strict, &spelling[1..]),
+                _ => (Rule::Plain, spelling),
+            };
+            aliases.insert(
+                spelling.to_lowercase(),
+                Alias {
+                    skill,
+                    spelling,
+                    rule,
+                },
+            );
+        }
+    }
+    let mut keys: Vec<&String> = aliases.keys().collect();
+    keys.sort_by(|a, b| b.len().cmp(&a.len()).then(a.cmp(b)));
+    let any = keys
+        .iter()
+        .map(|k| regex::escape(k).replace(' ', r"(?:\s+|-)"))
+        .collect::<Vec<_>>()
+        .join("|");
+    let pattern = Regex::new(&format!(
+        r"(?i)(?:^|[^\p{{Alphabetic}}\d])({any})(?:\d{{0,2}}|-?(?:er)?(?:kenntnisse\p{{Alphabetic}}*|erfahrung(?:en)?|entwickler(?:in)?|entwicklung|programmierung))(?:$|[^\p{{Alphabetic}}\d+#])"
+    ))
+    .expect("skill pattern");
+    Lexicon { pattern, aliases }
+});
+
+static LINKS: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?i)(?:https?://|www\.)[^\s)]+|[^\s@]+@[^\s@]+\.[a-z]+|\b(?:[\w-]+\.)+(?:com|de|org|ch|at)\b(?:/[^\s)]*)?|\b(?:[\w-]+\.)+(?:io|dev|net|eu|me)/[^\s)]*",
+    )
+    .expect("link pattern")
+});
+
+static NEGATED_BEFORE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?i)(?:^|[^\p{Alphabetic}])(?:kein(?:e[nrms]?)?|no|without|ohne|not|nicht|lack|lacking|lacks|fehlende[nr]?)\s+(?:(?:praktische[nr]?|berufliche[nr]?|tiefe[nr]?|tieferen?|fundierte[nr]?|vorherige[nr]?|relevante[nr]?|experience|experienced|knowledge|hands-on|professional|commercial|practical|prior|previous|erfahrung(?:en)?|kenntnisse[n]?|expertise|skills|vertraut|familiar|with|in|of|mit|von|im|bereich|any|yet|noch)\s+)*$",
+    )
+    .expect("negation pattern")
+});
+
+static NEGATED_AFTER: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?i)^(?:[\s-]*(?:kenntnisse|erfahrung|experience|skills|knowledge))?\s*(?:(?:is|are|ist|sind)\s+|[:(–-]\s*)?(?:(?:noch\s+)?(?:keine?|nicht|not|no)\s+(?:erforderlich|notwendig|nötig|required|needed|necessary|vorhanden|erfahrung|experience|kenntnisse)|(?:keine?|none)\s*(?:$|[\n,;)]))",
+    )
+    .expect("negation pattern")
+});
+
+static LIST_GAP: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)^(?:\s*[,/]\s*|\s+)(?:(?:und|oder|and|or|nor|noch)\s+)?$")
+        .expect("list pattern")
+});
+
+/// Recognised skills by display name, in order of first mention.
+/// Explicitly negated mentions ("keine Erfahrung mit Docker") do not count.
+pub fn skills(text: &str) -> Vec<String> {
+    let mut seen = HashSet::new();
+    mentions(text)
+        .into_iter()
+        .filter(|skill| seen.insert(*skill))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Skills the job mentions but the CV does not.
+pub fn gaps(cv: &str, job: &str) -> Vec<String> {
+    let present: HashSet<_> = mentions(cv).into_iter().collect();
+    skills(job)
+        .into_iter()
+        .filter(|skill| !present.contains(skill.as_str()))
+        .collect()
+}
+
+/// Unchanged CV passages that mention a skill from the job, in CV order.
+pub fn evidence(cv: &str, job: &str) -> Vec<String> {
+    let wanted: HashSet<_> = mentions(job).into_iter().collect();
+    let mut seen = HashSet::new();
+    passages(cv)
+        .into_iter()
+        .filter(|p| mentions(p).iter().any(|skill| wanted.contains(skill)))
+        .filter(|p| seen.insert(*p))
+        .map(str::to_owned)
+        .collect()
+}
+
+fn mentions(text: &str) -> Vec<&'static str> {
+    let links: Vec<_> = LINKS.find_iter(text).map(|m| m.range()).collect();
+    let mut found = Vec::new();
+    let mut negated_end = None;
+    let mut at = 0;
+    while let Some(hit) = LEXICON
+        .pattern
+        .captures_at(text, at)
+        .and_then(|captures| captures.get(1))
+    {
+        at = hit.end();
+        if links
+            .iter()
+            .any(|l| l.start < hit.end() && hit.start() < l.end)
+        {
+            continue;
+        }
+        let key = hit
+            .as_str()
+            .to_lowercase()
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        let lexicon = &*LEXICON;
+        let Some(alias) = lexicon
+            .aliases
+            .get(&key)
+            .or_else(|| lexicon.aliases.get(&key.replace('-', " ")))
+        else {
+            continue;
+        };
+        if !accepted(text, hit.start(), hit.end(), alias) {
+            continue;
+        }
+        let before = &text[..hit.start()];
+        let negated = NEGATED_BEFORE.is_match(tail(before, 120))
+            || NEGATED_AFTER.is_match(&text[hit.end()..])
+            || negated_end.is_some_and(|end: usize| LIST_GAP.is_match(&text[end..hit.start()]));
+        if negated {
+            negated_end = Some(hit.end());
+        } else {
+            found.push(alias.skill);
+        }
+    }
+    found
+}
+
+fn tail(text: &str, max: usize) -> &str {
+    let mut start = text.len().saturating_sub(max);
+    while !text.is_char_boundary(start) {
+        start += 1;
+    }
+    &text[start..]
+}
+
+fn accepted(text: &str, start: usize, end: usize, alias: &Alias) -> bool {
+    let hit = &text[start..end];
+    let usual = hit == alias.spelling || (hit.len() > 3 && hit == alias.spelling.to_uppercase());
+    match alias.rule {
+        Rule::Plain => true,
+        Rule::Cased => usual || listed(text, start, end, false),
+        Rule::Strict => (usual || hit.len() > 1) && listed(text, start, end, usual),
+    }
+}
+
+/// Whether a word stands in an enumeration or, with `words`, next to a connecting word.
+fn listed(text: &str, start: usize, end: usize, words: bool) -> bool {
+    const DELIMITERS: &[char] = &[',', ';', '/', '|', '•', '·', '(', ')', ':', '\n'];
+    let line_start = text[..start].rfind('\n').map_or(0, |i| i + 1);
+    let line = text[line_start..].lines().next().unwrap_or_default();
+    let lower = line.to_lowercase();
+    if [
+        "führerschein",
+        "fahrerlaubnis",
+        "driving licen",
+        "driver's licen",
+    ]
+    .iter()
+    .any(|w| lower.contains(w))
+    {
+        return false;
+    }
+    let before = text[line_start..start].trim_end();
+    let after = text[end..].split('\n').next().unwrap_or_default().trim();
+    let bare = bullet(&format!("{} x", before.trim())).is_some_and(|rest| rest == "x");
+    let word_before = before
+        .rsplit(|c: char| !c.is_alphanumeric())
+        .next()
+        .unwrap_or_default()
+        .to_lowercase();
+    let word_after = after
+        .split(|c: char| !c.is_alphanumeric())
+        .next()
+        .unwrap_or_default()
+        .to_lowercase();
+    let linked_before = words
+        && matches!(
+            word_before.as_str(),
+            "in" | "mit" | "with" | "und" | "and" | "or" | "oder" | "von" | "of" | "using"
+        );
+    let linked_after = words
+        && matches!(
+            word_after.as_str(),
+            "und" | "and" | "or" | "oder" | "developer" | "engineer" | "entwickler"
+        );
+    let starts = before.is_empty() || bare || before.ends_with(DELIMITERS) || linked_before;
+    let ends = after.is_empty()
+        || after.starts_with(DELIMITERS)
+        || linked_after
+        || (linked_before && after.starts_with('.') && (end - start > 1 || after == "."))
+        // "in Go mit ..." is clear for Go, C and R, "in German companies" is not.
+        || (linked_before
+            && end - start <= 2
+            && after.starts_with(char::is_alphabetic)
+            && !matches!(word_after.as_str(), "to" | "live" | "nach" | "bis"))
+        || (words && after.starts_with('-') && linked_after_hyphen(after));
+    starts && ends
+}
+
+fn linked_after_hyphen(after: &str) -> bool {
+    let rest = after[1..].to_lowercase();
+    ["entwickl", "kenntnis", "erfahrung", "programm"]
+        .iter()
+        .any(|w| rest.starts_with(w))
+}
+
+// ---------------------------------------------------------------- Structure
+
+fn bullet(line: &str) -> Option<&str> {
+    let line = line.trim_start();
+    let first = line.chars().next()?;
+    let rest = &line[first.len_utf8()..];
+    match first {
+        '•' | '▪' | '●' | '■' | '◦' | '‣' | '○' | '➤' | '✓' => {
+            Some(rest.trim_start())
+        }
+        '-' | '*' | '+' | '–' | '·' if rest.starts_with([' ', '\t']) => Some(rest.trim_start()),
+        _ => None,
+    }
+}
+
+fn heading(line: &str) -> Option<(usize, &str)> {
+    let line = line.trim();
+    let level = line.bytes().take_while(|b| *b == b'#').count();
+    if (1..=6).contains(&level) && line[level..].starts_with([' ', '\t']) {
+        return Some((level.min(3), line[level..].trim()));
+    }
+    let title = line.trim_end_matches(':').trim_end().to_lowercase();
+    let known = matches!(
+        title.as_str(),
+        "profil"
+            | "kurzprofil"
+            | "über mich"
+            | "persönliche daten"
+            | "kontakt"
+            | "berufserfahrung"
+            | "beruflicher werdegang"
+            | "praktische erfahrung"
+            | "praktika"
+            | "projekte"
+            | "ausbildung"
+            | "bildungsweg"
+            | "studium"
+            | "schulbildung"
+            | "weiterbildung"
+            | "weiterbildungen"
+            | "zertifikate"
+            | "kenntnisse"
+            | "fähigkeiten"
+            | "kompetenzen"
+            | "it-kenntnisse"
+            | "sprachen"
+            | "sprachkenntnisse"
+            | "ehrenamt"
+            | "interessen"
+            | "hobbys"
+            | "relevante erfahrung"
+            | "profile"
+            | "summary"
+            | "about me"
+            | "contact"
+            | "experience"
+            | "work experience"
+            | "professional experience"
+            | "projects"
+            | "education"
+            | "certifications"
+            | "certificates"
+            | "skills"
+            | "technical skills"
+            | "languages"
+            | "volunteering"
+            | "interests"
+    );
+    known.then_some((1, line.trim_end_matches(':')))
+}
+
+/// Whether `next` is the wrapped rest of `previous` instead of a new entry.
+fn wraps(previous: &str, next: &str, in_bullet: bool) -> bool {
+    if next.trim().is_empty()
+        || bullet(next).is_some()
+        || heading(next).is_some()
+        || heading(previous).is_some()
+        || previous.contains(" | ")
+        || next.contains(" | ")
+    {
+        return false;
+    }
+    if in_bullet && next.starts_with([' ', '\t']) {
+        return true;
+    }
+    let previous = previous.trim();
+    let length = previous.chars().count();
+    if previous.ends_with(['.', ';', ':', '!', '?']) {
+        return false;
+    }
+    previous.ends_with([',', '-', '&', '/'])
+        || length >= 60
+        || (length >= 30 && next.trim_start().starts_with(char::is_lowercase))
+}
+
+/// Splits text into entries. Every entry is an unchanged slice of the input.
+fn passages(text: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut current: Option<(usize, usize, &str)> = None;
+    let mut offset = 0;
+    for raw in text.split_inclusive('\n') {
+        let line = raw.trim_end();
+        let start = offset + (line.len() - line.trim_start().len());
+        let end = offset + line.len();
+        offset += raw.len();
+        if let Some((from, to, previous)) = current {
+            if wraps(previous, line, bullet(&text[from..]).is_some()) {
+                current = Some((from, end, line));
+                continue;
+            }
+            out.push(&text[from..to]);
+        }
+        current = (!line.is_empty()).then_some((start, end, line));
+    }
+    if let Some((from, to, _)) = current {
+        out.push(&text[from..to]);
+    }
+    out
+}
+
+// ---------------------------------------------------------------- Export
+
+/// Writes the CV as DOCX, Markdown or plain text, depending on the extension.
+/// An existing file is replaced only after the new one was written completely.
+pub fn export(path: &Path, text: &str) -> Result<()> {
+    if text.trim().is_empty() {
+        bail!("Der Lebenslauf ist leer.");
+    }
+    let bytes = match extension(path).as_str() {
+        "docx" => docx_bytes(text)?,
+        "md" | "markdown" | "txt" | "text" => format!("{}\n", text.trim_end()).into_bytes(),
+        _ => bail!("Nicht unterstütztes Exportformat. Möglich sind DOCX, MD und TXT."),
+    };
+    let mut name = path
+        .file_name()
+        .context("Der Dateiname fehlt.")?
+        .to_os_string();
+    name.push(format!(".{}.tmp", std::process::id()));
+    let temporary = path.with_file_name(name);
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&temporary)
+        .context("Im Zielordner kann nicht geschrieben werden.")?;
+    let written = file.write_all(&bytes).and_then(|()| file.sync_all());
+    drop(file);
+    if let Err(error) = written.and_then(|()| fs::rename(&temporary, path)) {
+        let _ = fs::remove_file(&temporary);
+        return Err(error)
+            .context("Die Datei konnte nicht gespeichert werden. Ist sie noch in Word geöffnet?");
+    }
+    Ok(())
+}
+
+const CONTENT_TYPES: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/></Types>"#;
+
+const PACKAGE_RELS: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>"#;
+
+const DOCUMENT_RELS: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/></Relationships>"#;
+
+const STYLES: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:eastAsia="Calibri" w:cs="Calibri"/><w:sz w:val="22"/><w:szCs w:val="22"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="40" w:line="259" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style><w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="280" w:after="80"/><w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/><w:color w:val="1F3864"/><w:sz w:val="28"/><w:szCs w:val="28"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="200" w:after="60"/><w:outlineLvl w:val="1"/></w:pPr><w:rPr><w:b/><w:sz w:val="25"/><w:szCs w:val="25"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading3"><w:name w:val="heading 3"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="140" w:after="40"/><w:outlineLvl w:val="2"/></w:pPr><w:rPr><w:b/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="ListBullet"><w:name w:val="List Bullet"/><w:basedOn w:val="Normal"/><w:qFormat/><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr></w:pPr></w:style></w:styles>"#;
+
+const NUMBERING: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:abstractNum w:abstractNumId="0"><w:multiLevelType w:val="hybridMultilevel"/><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:pStyle w:val="ListBullet"/><w:lvlText w:val="•"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="360" w:hanging="260"/></w:pPr></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>"#;
+
+fn docx_bytes(text: &str) -> Result<Vec<u8>> {
+    let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+    let document = document_xml(text);
+    for (name, content) in [
+        ("[Content_Types].xml", CONTENT_TYPES),
+        ("_rels/.rels", PACKAGE_RELS),
+        ("word/document.xml", document.as_str()),
+        ("word/_rels/document.xml.rels", DOCUMENT_RELS),
+        ("word/styles.xml", STYLES),
+        ("word/numbering.xml", NUMBERING),
+    ] {
+        zip.start_file(name, SimpleFileOptions::default())?;
+        zip.write_all(content.as_bytes())?;
+    }
+    Ok(zip.finish()?.into_inner())
+}
+
+fn document_xml(text: &str) -> String {
+    let mut xml = String::from(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>"#,
+    );
+    let mut gap = false;
+    let lines: Vec<&str> = text.lines().map(str::trim_end).collect();
+    let mut index = 0;
+    while index < lines.len() {
+        let line = lines[index];
+        index += 1;
+        let content = line.trim();
+        if content.is_empty() || is_rule(content) {
+            gap = xml.contains("<w:p>");
+            continue;
+        }
+        let mut joined = String::new();
+        let (style, content) = if let Some((level, title)) = heading(content) {
+            (format!("Heading{level}"), title)
+        } else if let Some(item) = bullet(content) {
+            joined.push_str(item);
+            let mut previous = line;
+            while index < lines.len() && wraps(previous, lines[index], true) {
+                previous = lines[index];
+                joined.push(' ');
+                joined.push_str(previous.trim());
+                index += 1;
+            }
+            ("ListBullet".to_owned(), joined.as_str())
+        } else {
+            (String::new(), content)
+        };
+        xml.push_str("<w:p><w:pPr>");
+        if !style.is_empty() {
+            xml.push_str(&format!(r#"<w:pStyle w:val="{style}"/>"#));
+        }
+        if gap && !style.starts_with("Heading") {
+            xml.push_str(r#"<w:spacing w:before="160"/>"#);
+        }
+        xml.push_str("</w:pPr>");
+        push_runs(&mut xml, content);
+        xml.push_str("</w:p>");
+        gap = false;
+    }
+    xml.push_str(r#"<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="709" w:footer="709" w:gutter="0"/></w:sectPr></w:body></w:document>"#);
+    xml
+}
+
+/// Decorative separators such as `---` or `=====`.
+fn is_rule(line: &str) -> bool {
+    line.len() >= 3
+        && ["-", "=", "_", "*"].iter().any(|c| {
+            line.trim_matches(c.chars().next().unwrap_or('-'))
+                .is_empty()
+        })
+}
+
+fn push_runs(xml: &mut String, text: &str) {
+    static BOLD: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"\*\*([^\s*](?:[^*]*[^\s*])?)\*\*").expect("bold pattern"));
+    let mut at = 0;
+    for captures in BOLD.captures_iter(text) {
+        let (Some(all), Some(inner)) = (captures.get(0), captures.get(1)) else {
+            continue;
+        };
+        push_run(xml, &text[at..all.start()], false);
+        push_run(xml, inner.as_str(), true);
+        at = all.end();
+    }
+    push_run(xml, &text[at..], false);
+}
+
+fn push_run(xml: &mut String, text: &str, bold: bool) {
+    if text.is_empty() {
+        return;
+    }
+    let clean: String = text
+        .chars()
+        .filter(|c| *c == '\t' || !(c.is_control() || matches!(c, '\u{fffe}' | '\u{ffff}')))
+        .collect();
+    xml.push_str("<w:r>");
+    if bold {
+        xml.push_str("<w:rPr><w:b/></w:rPr>");
+    }
+    for (index, part) in clean.split('\t').enumerate() {
+        if index > 0 {
+            xml.push_str("<w:tab/>");
+        }
+        if !part.is_empty() {
+            xml.push_str(&format!(
+                r#"<w:t xml:space="preserve">{}</w:t>"#,
+                escape(part)
+            ));
+        }
+    }
+    xml.push_str("</w:r>");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{
+        path::PathBuf,
+        sync::atomic::{AtomicU32, Ordering},
+    };
+
+    struct Dir(PathBuf);
+
+    impl Dir {
+        fn new() -> Self {
+            static NEXT: AtomicU32 = AtomicU32::new(0);
+            let id = NEXT.fetch_add(1, Ordering::Relaxed);
+            let dir = std::env::temp_dir().join(format!("cv-test-{}-{id}", std::process::id()));
+            fs::create_dir_all(&dir).unwrap();
+            Self(dir)
+        }
+
+        fn file(&self, name: &str, bytes: &[u8]) -> PathBuf {
+            let path = self.0.join(name);
+            fs::write(&path, bytes).unwrap();
+            path
+        }
+    }
+
+    impl Drop for Dir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn docx(parts: &[(&str, &str)]) -> Vec<u8> {
+        let mut types = String::from("<Types>");
+        for (name, _) in parts {
+            let kind = if name.contains("header") {
+                "header"
+            } else {
+                "document.main"
+            };
+            types.push_str(&format!(
+                r#"<Override PartName="/{name}" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.{kind}+xml"/>"#
+            ));
+        }
+        types.push_str("</Types>");
+        let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+        for (name, content) in [("[Content_Types].xml", types.as_str())]
+            .iter()
+            .chain(parts)
+        {
+            zip.start_file(*name, SimpleFileOptions::default()).unwrap();
+            zip.write_all(content.as_bytes()).unwrap();
+        }
+        zip.finish().unwrap().into_inner()
+    }
+
+    fn body(content: &str) -> String {
+        format!(r#"<w:document xmlns:w="w" xmlns:mc="mc"><w:body>{content}</w:body></w:document>"#)
+    }
+
+    fn pdf(stream: &str) -> Vec<u8> {
+        let objects = [
+            "<</Type/Catalog/Pages 2 0 R>>".to_owned(),
+            "<</Type/Pages/Kids[3 0 R]/Count 1>>".to_owned(),
+            "<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>".to_owned(),
+            format!("<</Length {}>>stream\n{stream}\nendstream", stream.len()),
+            "<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>".to_owned(),
+        ];
+        let mut out = String::from("%PDF-1.4\n");
+        let mut offsets = Vec::new();
+        for (i, object) in objects.iter().enumerate() {
+            offsets.push(out.len());
+            out.push_str(&format!("{} 0 obj\n{object}\nendobj\n", i + 1));
+        }
+        let xref = out.len();
+        out.push_str("xref\n0 6\n0000000000 65535 f \n");
+        for offset in offsets {
+            out.push_str(&format!("{offset:010} 00000 n \n"));
+        }
+        out.push_str(&format!(
+            "trailer<</Size 6/Root 1 0 R>>\nstartxref\n{xref}\n%%EOF"
+        ));
+        out.into_bytes()
+    }
+
+    #[test]
+    fn reads_text_encodings() {
+        let dir = Dir::new();
+        let utf8 = dir.file(
+            "a.TXT",
+            "\u{feff}Jörg\r\n\r\n\r\nRust\u{a0}1  \r\n".as_bytes(),
+        );
+        assert_eq!(read(&utf8).unwrap(), "Jörg\n\nRust 1");
+        let ansi = dir.file("b.md", b"J\xF6rg \x80 \x96");
+        assert_eq!(read(&ansi).unwrap(), "Jörg € –");
+        let mut bytes = vec![0xFF, 0xFE];
+        bytes.extend("Jörg".encode_utf16().flat_map(u16::to_le_bytes));
+        assert_eq!(read(&dir.file("c.txt", &bytes)).unwrap(), "Jörg");
+    }
+
+    #[test]
+    fn rejects_unusable_files() {
+        let dir = Dir::new();
+        for (name, bytes) in [
+            ("a.exe", &b"Text"[..]),
+            ("a.txt", b"a\0b"),
+            ("b.txt", b" \n "),
+            ("a.docx", b"no zip"),
+            ("b.docx", b"\xD0\xCF\x11\xE0rest"),
+            ("a.pdf", b"no pdf"),
+            ("b.pdf", b"%PDF-1.4 broken"),
+        ] {
+            assert!(read(&dir.file(name, bytes)).is_err(), "{name}");
+        }
+        assert!(read(&dir.0).is_err());
+        assert!(read(&dir.0.join("missing.txt")).is_err());
+        let big = dir.0.join("big.txt");
+        File::create(&big).unwrap().set_len(MAX_FILE + 1).unwrap();
+        assert!(read(&big).unwrap_err().to_string().contains("20 MB"));
+    }
+
+    #[test]
+    fn reads_docx_structure() {
+        let xml = body(
+            r#"<w:p><w:pPr><w:tabs><w:tab w:val="left"/></w:tabs></w:pPr><w:r><w:t>R&amp;D &#8211; </w:t></w:r><w:r><w:tab/><w:t>Rust</w:t></w:r></w:p>
+            <w:p><w:pPr><w:numPr><w:numId w:val="3"/></w:numPr></w:pPr><w:r><w:t>Punkt</w:t></w:r></w:p>
+            <w:p><w:del><w:r><w:t>alt</w:t></w:r></w:del><w:ins><w:r><w:t>neu</w:t></w:r></w:ins><w:r><w:rPr><w:vanish/></w:rPr><w:t>geheim</w:t></w:r></w:p>
+            <w:p><w:r><mc:AlternateContent><mc:Choice><w:txbxContent><w:p><w:r><w:t>Box</w:t></w:r></w:p></w:txbxContent></mc:Choice><mc:Fallback><w:p><w:r><w:t>Box</w:t></w:r></w:p></mc:Fallback></mc:AlternateContent></w:r></w:p>
+            <w:tbl><w:tr><w:tc><w:p><w:r><w:t>2020</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>Foo</w:t></w:r></w:p></w:tc></w:tr>
+            <w:tr><w:tc><w:p><w:r><w:t>2021</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>Bar</w:t></w:r></w:p><w:p><w:r><w:t>Baz</w:t></w:r></w:p></w:tc></w:tr></w:tbl>"#,
+        );
+        let header = r#"<w:hdr xmlns:w="w"><w:p><w:r><w:t>Jo</w:t></w:r></w:p></w:hdr>"#;
+        let bytes = docx(&[
+            ("word/document2.xml", &xml),
+            ("word/header1.xml", header),
+            ("word/header2.xml", header),
+        ]);
+        let dir = Dir::new();
+        assert_eq!(
+            read(&dir.file("a.docx", &bytes)).unwrap(),
+            "Jo\n\nR&D – \tRust\n- Punkt\nneu\nBox\n\n2020 | Foo\n2021\nBar\nBaz"
+        );
+    }
+
+    #[test]
+    fn rejects_hostile_docx() {
+        let entity = format!(
+            r#"<!DOCTYPE x [<!ENTITY a "b">]>{}"#,
+            body("<w:p><w:r><w:t>&a;</w:t></w:r></w:p>")
+        );
+        assert!(read_docx(&docx(&[("word/document.xml", &entity)])).is_err());
+        let bomb = " ".repeat(MAX_XML as usize + 1);
+        let bytes = docx(&[("word/document.xml", &bomb)]);
+        assert!(bytes.len() < 1024 * 1024);
+        assert!(read_docx(&bytes).unwrap_err().to_string().contains("groß"));
+        assert!(read_docx(&docx(&[("word/document.xml", "<w:document><w:p>")])).is_err());
+    }
+
+    #[test]
+    fn reads_pdf_text() {
+        let dir = Dir::new();
+        let path = dir.file(
+            "a.pdf",
+            &pdf("BT /F1 12 Tf 50 700 Td (Max Muster) Tj 0 -20 Td (Rust und Docker) Tj ET"),
+        );
+        let text = read(&path).unwrap();
+        assert!(text.contains("Max Muster"), "{text}");
+        assert!(skills(&text).contains(&"Rust".to_owned()), "{text}");
+        let scan = read(&dir.file("scan.pdf", &pdf(""))).unwrap_err();
+        assert!(scan.to_string().contains("OCR"), "{scan:#}");
+    }
+
+    #[test]
+    fn lexicon_is_consistent() {
+        let count: usize = SKILLS.iter().map(|(_, s)| s.split('|').count()).sum();
+        assert_eq!(count, LEXICON.aliases.len(), "duplicate spelling");
+        for (skill, spellings) in SKILLS {
+            for spelling in spellings.split('|') {
+                let spelling = spelling.trim_start_matches(['=', '!']);
+                assert_eq!(skills(spelling), [*skill], "{spelling}");
+            }
+        }
+    }
+
+    #[test]
+    fn recognises_skills() {
+        for (text, expected) in [
+            (
+                "Postgres, k8s und Node.js.",
+                &["PostgreSQL", "Kubernetes", "Node.js"][..],
+            ),
+            ("JavaScript", &["JavaScript"]),
+            ("C/C++, C#, Go, R", &["C", "C++", "C#", "Go", "R"]),
+            ("Python3, C++17, HTML5", &["Python", "C++", "HTML"]),
+            ("Pythonkenntnisse, Docker-Container", &["Python", "Docker"]),
+            (
+                "Machine-Learning mit spring boot",
+                &["Machine Learning", "Spring Boot"],
+            ),
+            ("python, react, go", &["Python", "React", "Go"]),
+            (
+                "Backend in Go. ASP.NET und .NET",
+                &["Go", "ASP.NET", ".NET"],
+            ),
+            ("Python und Python", &["Python"]),
+            (
+                "Services in Rust und Go mit Redis",
+                &["Rust", "Go", "Redis"],
+            ),
+        ] {
+            assert_eq!(skills(text), expected, "{text}");
+        }
+    }
+
+    #[test]
+    fn ignores_lookalikes() {
+        for text in [
+            "Go to market, let's go",
+            "We react to the rest and excel at work in spring",
+            "Führerschein: B, C",
+            "C. Müller, R&D, Niveau C1",
+            "Projekt mit C. Müller und German companies",
+            "Umzug von C nach D",
+            "https://example.org/python max@rust.com github.com/max/docker",
+            "Deutsche Bank",
+        ] {
+            assert!(skills(text).is_empty(), "{text}: {:?}", skills(text));
+        }
+    }
+
+    #[test]
+    fn negated_skills_are_no_evidence() {
+        for (text, expected) in [
+            (
+                "Keine Erfahrung mit Docker, Kubernetes oder Terraform",
+                &[][..],
+            ),
+            ("No experience with Docker. Python expert", &["Python"]),
+            ("Docker nicht erforderlich", &[]),
+            ("Kubernetes: keine", &[]),
+            ("Nicht nur Python, sondern auch Java", &["Python", "Java"]),
+            ("Deployment ohne Ausfall mit Docker", &["Docker"]),
+        ] {
+            assert_eq!(skills(text), expected, "{text}");
+        }
+        assert!(evidence("Keine Erfahrung mit Docker", "Docker").is_empty());
+        assert_eq!(gaps("Keine Erfahrung mit Docker", "Docker"), ["Docker"]);
+    }
+
+    const CV: &str = "# Max Muster\n\nmax@python.org\n\n## Berufserfahrung\nEntwickler, Foo GmbH\n- Aufbau einer Plattform mit Rust und\n  PostgreSQL für 200 Kunden.\n- Betreuung der Website\n\nKenntnisse\nPython, Docker\nPython, Docker";
+
+    #[test]
+    fn evidence_is_verbatim_and_complete() {
+        let found = evidence(CV, "Wir suchen Rust, Postgres, Docker und Kafka.");
+        assert_eq!(
+            found,
+            [
+                "- Aufbau einer Plattform mit Rust und\n  PostgreSQL für 200 Kunden.",
+                "Python, Docker"
+            ]
+        );
+        assert!(found.iter().all(|p| CV.contains(p.as_str())));
+        assert!(evidence(CV, "Koch gesucht").is_empty());
+        assert_eq!(gaps(CV, "Rust, Kafka, Kubernetes"), ["Kafka", "Kubernetes"]);
+    }
+
+    #[test]
+    fn exports_docx_that_can_be_read_again() {
+        let dir = Dir::new();
+        let path = dir.0.join("Lebenslauf.docx");
+        export(&path, &format!("{CV}\n---\n**A & B** <x>\ty\u{1}")).unwrap();
+        assert_eq!(
+            read(&path).unwrap(),
+            "Max Muster\nmax@python.org\nBerufserfahrung\nEntwickler, Foo GmbH\n- Aufbau einer Plattform mit Rust und PostgreSQL für 200 Kunden.\n- Betreuung der Website\nKenntnisse\nPython, Docker\nPython, Docker\nA & B <x>\ty"
+        );
+        let xml = document_xml(CV);
+        assert!(xml.contains(r#"<w:pStyle w:val="Heading2"/>"#));
+        assert!(xml.contains(r#"<w:pStyle w:val="ListBullet"/>"#));
+    }
+
+    #[test]
+    fn exports_text_and_replaces_files() {
+        let dir = Dir::new();
+        for name in ["a.md", "a.txt"] {
+            let path = dir.file(name, b"old and much longer content".repeat(50).as_slice());
+            export(&path, CV).unwrap();
+            assert_eq!(fs::read_to_string(&path).unwrap(), format!("{CV}\n"));
+        }
+        assert!(export(&dir.0.join("a.pdf"), CV).is_err());
+        assert!(export(&dir.0.join("b.txt"), " \n").is_err());
+        assert!(export(&dir.0.join("missing").join("b.txt"), CV).is_err());
+        assert_eq!(fs::read_dir(&dir.0).unwrap().count(), 2);
+    }
+}

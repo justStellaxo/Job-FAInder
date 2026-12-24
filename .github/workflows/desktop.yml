@@ -1,0 +1,53 @@
+name: Native desktop
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-24.04, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+      - name: Linux windowing libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-dev libwayland-dev libgl1-mesa-dev libx11-dev libxrandr-dev xvfb xauth
+      - name: Rust stable
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy,rustfmt
+          rustup default stable
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      - name: Synthetic application forms
+        if: runner.os == 'Windows'
+        run: cargo test --locked browser::tests::offline_chrome -- --ignored
+      - run: cargo build --locked --release
+      - name: Open a native window on Linux
+        if: runner.os == 'Linux'
+        run: xvfb-run -a target/release/jobfinder --smoke-test
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build local search service
+        run: python packaging/searxng/build.py
+      - name: Isolated local search and process shutdown
+        run: python packaging/searxng/smoke.py
+      - name: Check SearXNG and assemble portable archive
+        run: python packaging/bundle.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: JobFINDER-${{ runner.os }}-${{ runner.arch }}
+          path: dist/JobFINDER-*
+          if-no-files-found: error

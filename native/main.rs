@@ -1,0 +1,62 @@
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
+mod ai;
+mod browser;
+mod cv;
+mod model;
+mod search;
+mod sources;
+mod store;
+mod ui;
+
+use anyhow::{Context, Result};
+use directories::ProjectDirs;
+use eframe::egui;
+use model::Job;
+
+fn run() -> Result<()> {
+    if std::env::args().any(|s| s == "--check-searxng") {
+        return search::smoke();
+    }
+    let smoke = std::env::args().any(|s| s == "--smoke-test");
+    let temp = smoke.then(tempfile::tempdir).transpose()?;
+    let dir = if let Some(tmp) = &temp {
+        tmp.path().to_owned()
+    } else {
+        ProjectDirs::from("dev", "JobFAInder", "JobFAInder")
+            .context("Kein lokales Datenverzeichnis")?
+            .data_local_dir()
+            .to_owned()
+    };
+    let app = ui::App::new(store::Store::open(&dir)?, smoke)?;
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_inner_size([1180., 800.])
+            .with_min_inner_size([850., 590.]),
+        ..Default::default()
+    };
+    eframe::run_native(
+        "JobFINDER",
+        options,
+        Box::new(move |cc| {
+            ui::style(&cc.egui_ctx);
+            Ok(Box::new(app))
+        }),
+    )
+    .map_err(|e| anyhow::anyhow!("{e}"))
+}
+
+fn main() -> std::process::ExitCode {
+    if let Err(err) = run() {
+        eprintln!("{err:#}");
+        if !std::env::args().any(|s| s.starts_with("--")) {
+            rfd::MessageDialog::new()
+                .set_title("JobFINDER")
+                .set_level(rfd::MessageLevel::Error)
+                .set_description(format!("{err:#}"))
+                .show();
+        }
+        return std::process::ExitCode::FAILURE;
+    }
+    std::process::ExitCode::SUCCESS
+}

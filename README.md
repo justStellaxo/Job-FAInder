@@ -1,5 +1,56 @@
 # JobFINDER
 
+## Native Rust-App (Vorabversion)
+
+Die neue Desktop-App in [`native/`](native/) nutzt egui und SQLite. Die
+Kernfunktionen laufen ohne Webserver, Python-Installation, Docker oder API-Key.
+Für die Websuche ist SearXNG ein separater, mitverpackter Dienst mit eigener
+Python-Laufzeit. Er startet nur bei Bedarf auf `127.0.0.1`.
+
+```sh
+cargo run --locked
+cargo test --locked
+cargo build --locked --release
+```
+
+**RustRover:** Das Projektverzeichnis mit `Cargo.toml` öffnen und
+**JobFINDER (Debug)** auswählen. Die geteilte [Run-Konfiguration](.run/JobFINDER.run.xml)
+startet `cargo run --locked --bin jobfinder` im Projektverzeichnis. Mit
+**Debug** lassen sich Haltepunkte im Anwendungscode verwenden.
+
+Der Cargo-Build allein enthält die App. Für die Websuche im Entwicklungsbetrieb
+eine lokale SearXNG-Basis-URL mit JSON-Unterstützung in den Einstellungen
+angeben oder [SearXNG bauen](packaging/searxng/README.md). Im Debug-Profil
+findet die App den Dienst dann automatisch unter `dist/searxng/`.
+
+Vollständiges Paket auf dem jeweiligen Zielsystem mit CPython 3.12 bauen
+(`python` unter Windows ggf. durch `py -3.12` ersetzen):
+
+```sh
+cargo build --locked --release
+python packaging/searxng/build.py
+python packaging/searxng/smoke.py
+python packaging/bundle.py
+```
+
+Archive und Prüfsummen liegen unter `dist/`. Das Entpacken und Starten
+erfordert keine separate Python-Installation.
+Der erste Offline-Test: Profil anlegen → Demo starten → Stelle merken →
+App neu starten → Bewerbungen.
+
+- [Start, Bedienung, Datenübernahme und Rückweg](docs/rust-desktop.md)
+- [Bewerbungsassistenz und Grenzen](docs/rust-browser.md)
+- [Anforderungsabgleich und Sollstand](docs/anforderungsabgleich.md)
+- [Prüfung der bisherigen UI](docs/audit-ui.md) · [Standalone und Backend](docs/audit-standalone.md)
+- [Funktionsvergleich und Abnahme des Rust-Umbaus](docs/rust-abnahme.md)
+
+Die Rust-App hat eine eigene Datenbank. Vor dem Wechsel die bisherige
+Datenbank und Lebenslaufdateien sichern. Der Import übernimmt einen Teil der
+Daten. Die bisherige Version ist für den Zugriff auf die übrigen Daten und
+für den Rückweg weiter enthalten.
+
+## Previous Python / Qt version
+
 JobFINDER is a single-user workspace for finding jobs, comparing them with a resume
 and reviewing tailored drafts. You can approve one application at a time on
 supported employer forms using a separate, visible Chrome window.

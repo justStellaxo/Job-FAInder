@@ -1,0 +1,82 @@
+# Formularassistenz der nativen App
+
+Die Assistenz ist optional. Verwende sie nur, wenn der Anbieter dies erlaubt.
+Prüfe vor jedem Start Stelle, Arbeitgeber, Kontaktangaben und die konkrete
+Datei. **Auch „Nur ausfüllen“ kann bereits Daten und den gesamten Lebenslauf
+an den Anbieter übertragen.** Die Seite kann Eingaben speichern und Dateien
+sofort hochladen. Das Schließen des Fensters ruft diese Daten nicht zurück.
+
+## Ablauf und Grenzen
+
+* Die App startet einen installierten Chrome oder Chromium in einem eigenen
+  sichtbaren Fenster mit temporärem Profil. Die Assistenz verwendet weder
+  vorhandene Browserprofile noch Python, Node oder einen separaten WebDriver.
+  Während der Prüfung bitte nicht gleichzeitig selbst absenden.
+* Unterstützt werden direkte HTTPS-Stellenlinks auf `boards.greenhouse.io`,
+  `job-boards.greenhouse.io`, `job-boards.eu.greenhouse.io`, `jobs.lever.co`,
+  `jobs.eu.lever.co` und `jobs.ashbyhq.com`. Die Assistenz entfernt Parameter
+  und Fragmente und ergänzt für Lever `/apply`, für Ashby `/application`.
+  Eigene Karriereseiten und eingebettete Formulare bleiben manuell.
+* Sie sucht eindeutige Felder für Vor- und Nachname oder vollständigen Namen,
+  E-Mail, gegebenenfalls Telefon und genau einen Lebenslauf. Sie ersetzt keine
+  abweichenden Eingaben oder vorhandenen Anhänge. Das Modul akzeptiert PDF und
+  DOCX bis 10 MiB. Es prüft nur Dateiendung und Anfangsbytes und übergibt den
+  Inhalt als `resume.pdf` bzw. `resume.docx`. Metadaten im Dokument bleiben
+  erhalten.
+* **Nur ausfüllen** löst keinen Absende-Klick aus. Bei einzeln genehmigtem
+  Versand ist höchstens ein Klick möglich. Voraussetzungen sind u. a. dieselbe
+  Formularadresse und dasselbe Dokument, eine unveränderte eindeutige
+  Hauptüberschrift, ein eindeutiger sichtbarer Absende-Button und unveränderte
+  Kontaktdaten samt Anhang. Native HTML-Formulare müssen POST verwenden.
+  Bei Zusatzfragen, Auswahlelementen, Einwilligungen, erkannten Login- oder
+  CAPTCHA-Schritten, manuellen Eingriffen oder Zweifeln endet die Automatik.
+  Bitte im Browser selbst prüfen und bei Bedarf dort abschließen. Es gibt
+  keine automatische Fortsetzung nach einer Sicherheitsabfrage.
+* Eine Bestätigung setzt voraus, dass nach dem Klick das Formular verschwindet
+  und im selben Dokument eine eindeutige, sichtbare deutsche oder englische
+  Eingangsbestätigung erscheint. Sie belegt nur die Anzeige auf der Seite.
+  Andere Texte, Seitenwechsel, ein Verbindungsabbruch nach dem Klick oder eine
+  ausbleibende Bestätigung führen zu **Versand unklar**. Vor jedem weiteren
+  Schritt den Eingang beim Arbeitgeber oder im Postfach prüfen. Kein
+  automatischer Wiederholungsversuch.
+
+## Betrieb und Integration
+
+`supported` prüft die URL-Struktur. Vor `assist` muss der Aufrufer Quelle,
+Mandant und Stellen-ID mit dem gespeicherten Angebot abgleichen, die Freigabe
+für genau diese Stelle einholen und das Ziel dauerhaft gegen Wiederholung
+sperren. Die Hauptüberschrift der Seite muss vor dem Ausfüllen mit dem
+übergebenen Stellentitel übereinstimmen. Die Prüfung ist absichtlich streng.
+`assist` blockiert und gehört in einen Hintergrundthread. Gleichzeitig ist
+nur ein Aufruf im Prozess zugelassen. Statusmeldungen enthalten keine
+Formularwerte, Dateipfade, Protokollantworten oder Seiteninhalte.
+
+Rust steuert einen einzelnen Tab über das Chrome DevTools Protocol (CDP).
+Die DOM-Prüfungen laufen als JavaScript in einem isolierten Browserkontext.
+Die Website selbst kontrolliert ihre Skripte und Datenübertragungen; das Modul
+kann deren Verhalten oder die Vollständigkeit der Sicherheitsabfragen nicht
+garantieren. Ändern Anbieter ihre Formulare, kann eine manuelle Bewerbung
+erforderlich sein.
+
+CDP nutzt einen zufälligen lokalen Port auf `127.0.0.1`. Andere lokale
+Prozesse könnten bis zum Schließen des Browsers darauf zugreifen. Nur auf
+vertrauenswürdigen Geräten verwenden und das separate Fenster nach Gebrauch
+schließen. Die App beendet ihre Verbindung nach der Assistenz und versucht,
+das Profil nach Browserende zu löschen. Bei vorzeitigem App-Ende oder
+gesperrten Dateien können lokale Profildaten zurückbleiben.
+
+## Tests ohne Bewerbungen
+
+```sh
+cargo test --offline browser::tests
+cargo test --offline browser::tests::offline_chrome -- --ignored
+```
+
+Der zweite Test erfordert einen installierten Browser und läuft nur im
+Test-Build ohne sichtbares Fenster. Die Testnavigation akzeptiert ausschließlich
+lokale `data:text/html`-Seiten. Die Fixtures verwenden erfundene Kontakte und
+synthetische Bytes. Eine Content Security Policy blockiert externe Ressourcen
+und Formularübertragungen. Geprüft werden u. a. Ausfüllen ohne Klick,
+Sicherheitsabfragen, geänderte Felder oder Ziele, manuelle Eingriffe,
+einmaliges Klicken sowie eindeutige und fehlende Bestätigungen. Diese Tests
+belegen keine Kompatibilität mit aktuellen Live-Formularen.
