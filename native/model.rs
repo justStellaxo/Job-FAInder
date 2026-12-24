@@ -1,5 +1,12 @@
+mod duplicates;
+mod matching;
+mod mode;
+mod rank;
+pub mod salary;
+
+pub use mode::Mode;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 #[derive(Default, Clone, Debug, Serialize, Deserialize)]
 pub struct Job {
@@ -28,10 +35,19 @@ pub struct Metadata {
 }
 
 impl Metadata {
+    pub fn expired(&self) -> bool {
+        parse_date(&self.expires).is_some_and(|d| d < chrono::Local::now().date_naive())
+    }
+
     pub fn summary(&self) -> String {
+        let deadline = if self.expired() {
+            "Abgelaufen seit"
+        } else {
+            "Frist"
+        };
         [
             ("Veröffentlicht", &self.published),
-            ("Frist", &self.expires),
+            (deadline, &self.expires),
             ("Vertrag", &self.contract),
             ("Sprache", &self.language),
             ("Vergütung laut Quelle", &self.salary),
@@ -42,6 +58,14 @@ impl Metadata {
         .collect::<Vec<_>>()
         .join("  ·  ")
     }
+}
+
+/// ISO dates as delivered by the sources and German dates as typed by people.
+pub fn parse_date(s: &str) -> Option<chrono::NaiveDate> {
+    ["%Y-%m-%d", "%d.%m.%Y"]
+        .iter()
+        .find_map(|f| chrono::NaiveDate::parse_from_str(s.trim(), f).ok())
+        .filter(|d| (1900..=2200).contains(&chrono::Datelike::year(d)))
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -76,6 +100,25 @@ pub struct Profile {
     pub sources: Vec<Source>,
     pub cv: String,
     pub confirmed: Vec<String>,
+    pub criteria: Criteria,
+}
+
+/// Result filters that are kept with the profile.
+#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Criteria {
+    pub remote: bool,
+    pub source: String,
+    pub days: u32,
+    pub since: String,
+    pub hours: String,
+    pub contract: String,
+    pub language: String,
+    pub min_salary: String,
+    pub currency: String,
+    pub with_salary: bool,
+    pub hide_missing: bool,
+    pub newest: bool,
 }
 
 #[derive(Default, Debug, Clone, Serialize, Deserialize)]
@@ -92,6 +135,24 @@ pub struct Entry {
     pub research: Vec<Reference>,
     pub first_seen: String,
     pub last_seen: String,
+    pub applied_on: String,
+    pub channel: String,
+    pub activity: Vec<Activity>,
+    /// Unchanged copies of the drafts that left the app.
+    pub versions: Vec<Version>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Activity {
+    pub time: String,
+    pub text: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Version {
+    pub time: String,
+    pub label: String,
+    pub text: String,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -110,6 +171,8 @@ pub const STAGES: &[&str] = &[
     "Gespräch",
     "Angebot",
     "Absage",
+    "Zurückgezogen",
+    "Keine Antwort",
     "Ignoriert",
 ];
 
@@ -119,6 +182,8 @@ pub struct Run {
     pub query: String,
     pub logs: Vec<String>,
     pub failed: Vec<Source>,
+    #[serde(default)]
+    pub ok: Vec<Source>,
     pub keys: Vec<String>,
 }
 
@@ -127,6 +192,14 @@ pub struct Workspace {
     pub profile: Profile,
     pub entries: BTreeMap<String, Entry>,
     pub runs: Vec<Run>,
+    pub ids: Ids,
+}
+
+/// Finds entries by source and external id. Rebuilt when entries were added elsewhere.
+#[derive(Default)]
+pub struct Ids {
+    keys: HashMap<(String, String), String>,
+    entries: usize,
 }
 
 pub fn web_url(s: &str) -> Option<url::Url> {
@@ -151,81 +224,13 @@ pub fn target(s: &str) -> String {
     format!("{host}{path}").to_lowercase()
 }
 
-fn terms(s: &str) -> impl Iterator<Item = String> + '_ {
-    s.split([',', ';'])
-        .map(|s| s.trim().to_lowercase())
-        .filter(|s| !s.is_empty())
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
-pub enum Mode {
-    Remote,
-    Hybrid,
-    Onsite,
-    Unknown,
-}
-
-impl Mode {
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Remote => "Remote möglich",
-            Self::Hybrid => "Hybrid",
-            Self::Onsite => "Vor Ort",
-            Self::Unknown => "Arbeitsort offen",
-        }
-    }
-
-    pub fn detect(text: &str) -> Self {
-        use regex::Regex;
-        use std::sync::LazyLock;
-        static NEG: LazyLock<Regex> = LazyLock::new(|| {
-            Regex::new(
-            r"\b(?:kein[e]?|no|not|nicht|ohne) (?:fully )?(?:remote|home ?office|mobiles arbeiten)\b|\b(?:home ?office|remote[ -]?(?:work)?) (?:is |ist )?(?:not (?:possible|available|allowed)|nicht möglich|ausgeschlossen)\b").unwrap()
-        });
-        static MIX: LazyLock<Regex> = LazyLock::new(|| {
-            Regex::new(
-            r"\b(?:hybrid\w*|teilweise remote|partly remote|teilweise im home ?office|[1-4] (?:tage?|days?) (?:im )?(?:home ?office|remote)|(?:home ?office|remote) [1-4] (?:tage?|days?))\b").unwrap()
-        });
-        static HOME: LazyLock<Regex> = LazyLock::new(|| {
-            Regex::new(
-            r"\b(?:home ?office|remote|mobiles arbeiten|work from home|telecommute|telework|ortsunabhängig)\b").unwrap()
-        });
-        static OFFICE: LazyLock<Regex> = LazyLock::new(|| {
-            Regex::new(r"\b(?:vor ort|präsenz\w*|on ?site|in office|büropflicht)\b").unwrap()
-        });
-        let text = text.to_lowercase().replace(['-', '–', '‑'], " ");
-        if NEG.is_match(&text) {
-            return Self::Onsite;
-        }
-        if MIX.is_match(&text) {
-            return Self::Hybrid;
-        }
-        match (HOME.is_match(&text), OFFICE.is_match(&text)) {
-            (true, true) => Self::Hybrid,
-            (true, false) => Self::Remote,
-            (false, true) => Self::Onsite,
-            (false, false) => Self::Unknown,
-        }
-    }
-}
-
-fn folded(text: &str) -> String {
-    text.to_lowercase()
-        .replace('ä', "ae")
-        .replace('ö', "oe")
-        .replace('ü', "ue")
-        .replace('ß', "ss")
-}
-
 impl Job {
     pub fn mode(&self) -> Mode {
         if let Some(mode) = self.work_mode {
             return mode;
         }
-        let value = Mode::detect(&format!(
-            "{} {} {}",
-            self.title, self.location, self.description
-        ));
+        let head = format!("{} {}", self.title, self.location);
+        let value = Mode::from_parts(&head, &format!("{head}\n{}", self.description));
         if self.remote && value != Mode::Hybrid {
             Mode::Remote
         } else {
@@ -256,86 +261,43 @@ impl Job {
     }
 }
 
-impl Profile {
-    pub fn rank(&self, job: &Job) -> Option<(u32, Vec<String>)> {
-        let company = job.company.to_lowercase();
-        if (self.remote && !job.remote) || terms(&self.exclude).any(|s| company.contains(&s)) {
-            return None;
-        }
-        let title = folded(&job.title);
-        let text = folded(&job.text());
-        let mut score = 0;
-        let mut reasons = Vec::new();
-        let words: Vec<_> = self.query.split_whitespace().map(folded).collect();
-        let hits = words.iter().filter(|w| title.contains(*w)).count();
-        if self.require_title && hits != words.len() {
-            return None;
-        }
-        if hits > 0 {
-            score += (50 * hits / words.len()) as u32;
-            reasons.push(format!("Titel: {hits}/{} Begriffe", words.len()));
-        } else if words.iter().any(|w| text.contains(w)) {
-            score += 10;
-            reasons.push("Suchbegriff im Text".into());
-        }
-        if terms(&self.region).any(|r| folded(&job.location).contains(&folded(&r))) {
-            score += 20;
-            reasons.push("Zielregion".into());
-        } else if self.require_region && !self.region.trim().is_empty() {
-            return None;
-        } else if job.remote && !self.region.trim().is_empty() {
-            score += 10;
-            reasons.push("Remote".into());
-        }
-        let mut skills: Vec<_> = terms(&self.skills)
-            .chain(self.confirmed.iter().map(|s| s.to_lowercase()))
-            .collect();
-        skills.sort();
-        skills.dedup();
-        let found: Vec<_> = skills
-            .iter()
-            .filter(|s| text.contains(&folded(s)))
-            .cloned()
-            .collect();
-        if !found.is_empty() {
-            score += (30 * found.len() / skills.len()) as u32;
-            reasons.push(format!("Begriffe: {}", found.join(", ")));
-        }
-        let maximum = 50
-            + if self.region.trim().is_empty() { 0 } else { 20 }
-            + if skills.is_empty() { 0 } else { 30 };
-        Some((score * 100 / maximum, reasons))
-    }
-}
-
 impl Workspace {
     pub fn add(&mut self, mut job: Job, source: Option<Source>) -> Option<String> {
+        // Sources without structured data may not have looked at the description.
+        job.work_mode = job.work_mode.filter(|m| *m != Mode::Unknown);
         let mode = job.mode();
         job.work_mode = Some(mode);
         job.remote = matches!(mode, Mode::Hybrid | Mode::Remote);
         let (score, reasons) = self.profile.rank(&job)?;
-        let key = job.key();
-        let key = if self.entries.contains_key(&key) {
-            key
-        } else {
-            self.entries
+        let mut key = job.key();
+        let id = (job.source.clone(), job.id.clone());
+        if self.ids.entries != self.entries.len() {
+            self.ids.keys = self
+                .entries
                 .iter()
-                .find(|(_, e)| {
-                    e.job.source == job.source && !job.id.is_empty() && e.job.id == job.id
-                })
-                .map(|(k, _)| k.clone())
-                .unwrap_or(key)
-        };
+                .map(|(k, e)| ((e.job.source.clone(), e.job.id.clone()), k.clone()))
+                .collect();
+        }
+        if !self.entries.contains_key(&key)
+            && !job.id.is_empty()
+            && let Some(known) = self.ids.keys.get(&id)
+            && self.entries.contains_key(known)
+        {
+            key = known.clone();
+        }
+        // A web snippet must never replace a board's posting or a manual entry.
+        if job.source == "SearXNG"
+            && self
+                .entries
+                .get(&key)
+                .is_some_and(|e| e.job.source != "SearXNG")
+        {
+            return Some(key);
+        }
         let entry = self.entries.entry(key.clone()).or_insert_with(|| Entry {
             status: "Neu".into(),
             ..Default::default()
         });
-        // A web snippet must never replace a board's verified posting.
-        if source.as_ref().is_some_and(|s| s.name == "SearXNG")
-            && entry.board.as_ref().is_some_and(|s| s.name != "SearXNG")
-        {
-            return Some(key);
-        }
         entry.job = job;
         entry.last_seen = chrono::Local::now().date_naive().to_string();
         if entry.first_seen.is_empty() {
@@ -344,6 +306,8 @@ impl Workspace {
         entry.board = source;
         entry.score = score;
         entry.reasons = reasons;
+        self.ids.keys.insert(id, key.clone());
+        self.ids.entries = self.entries.len();
         Some(key)
     }
 }
@@ -434,65 +398,6 @@ mod tests {
         }
     }
     #[test]
-    fn bilingual_work_modes() {
-        use Mode::*;
-        for (expected, examples) in [
-            (
-                Remote,
-                vec![
-                    "Homeoffice möglich",
-                    "Home Office",
-                    "Home-Office",
-                    "mobiles Arbeiten",
-                    "Remote",
-                    "100% remote",
-                    "work from home",
-                    "telecommute",
-                    "telework",
-                    "ortsunabhängig",
-                ],
-            ),
-            (
-                Hybrid,
-                vec![
-                    "2 Tage Homeoffice",
-                    "3 Tage im Home-Office",
-                    "Hybrid",
-                    "Hybrides Modell",
-                    "teilweise remote",
-                    "partly remote",
-                    "1 day remote",
-                    "remote 2 days",
-                    "vor Ort und Homeoffice",
-                ],
-            ),
-            (
-                Onsite,
-                vec![
-                    "kein Homeoffice",
-                    "Homeoffice nicht möglich",
-                    "no remote",
-                    "not remote",
-                    "vor Ort",
-                    "Präsenz",
-                    "Präsenzpflicht",
-                    "On-site",
-                    "onsite",
-                    "in-office",
-                    "Büropflicht",
-                ],
-            ),
-            (
-                Unknown,
-                vec!["Office Manager", "MS Office", "Berlin", "Vollzeit", ""],
-            ),
-        ] {
-            for s in examples {
-                assert_eq!(Mode::detect(s), expected, "{s}");
-            }
-        }
-    }
-    #[test]
     fn rank_filter_and_repeat() {
         let mut w = Workspace::default();
         w.profile.query = "Rust".into();
@@ -508,6 +413,87 @@ mod tests {
         assert_eq!(w.entries[&k].notes, "Test");
         assert_eq!(w.entries.len(), 1);
     }
+    #[test]
+    fn repeated_postings_keep_the_application() {
+        let source = |name| Some(Source::new(name, "x"));
+        let mut w = Workspace::default();
+        let mut job = demo().remove(0);
+        job.source = "Lever".into();
+        job.url = "https://jobs.lever.co/x/1".into();
+        let k = w.add(job.clone(), source("Lever")).unwrap();
+        let e = w.entries.get_mut(&k).unwrap();
+        e.status = "Beworben".into();
+        e.notes = "Notiz".into();
+        e.draft = "Entwurf".into();
+        // Same id under a new address, also when entries were added in between.
+        w.entries.insert("manuell".into(), Entry::default());
+        job.url = "https://jobs.lever.co/y/1".into();
+        job.title = "Neuer Titel".into();
+        assert_eq!(w.add(job.clone(), source("Lever")).as_ref(), Some(&k));
+        // A web snippet with the same address changes nothing.
+        job.id = "web".into();
+        job.source = "SearXNG".into();
+        job.url = "https://jobs.lever.co/x/1?utm_source=a".into();
+        job.title = "Ausschnitt".into();
+        assert_eq!(w.add(job.clone(), source("SearXNG")).as_ref(), Some(&k));
+        let e = &w.entries[&k];
+        assert_eq!((w.entries.len(), e.job.title.as_str()), (2, "Neuer Titel"));
+        assert_eq!(
+            (e.status.as_str(), e.notes.as_str(), e.draft.as_str()),
+            ("Beworben", "Notiz", "Entwurf")
+        );
+        // Manual entries have no board and are protected as well.
+        job.url = "https://example.org/1".into();
+        w.entries.insert(
+            job.key(),
+            Entry {
+                job: Job {
+                    source: "Manuell".into(),
+                    description: "Eigener Text".into(),
+                    ..job.clone()
+                },
+                ..Default::default()
+            },
+        );
+        let k = w.add(job, source("SearXNG")).unwrap();
+        assert_eq!(w.entries[&k].job.description, "Eigener Text");
+    }
+
+    #[test]
+    fn unknown_source_modes_are_read_from_the_text() {
+        let mut w = Workspace::default();
+        for (given, text, expected) in [
+            (Mode::Unknown, "Homeoffice möglich", Mode::Remote),
+            (Mode::Unknown, "Vollzeit", Mode::Unknown),
+            (Mode::Onsite, "Homeoffice möglich", Mode::Onsite),
+        ] {
+            let job = Job {
+                id: format!("{given:?}{text}"),
+                description: text.into(),
+                work_mode: Some(given),
+                ..Default::default()
+            };
+            let k = w.add(job, None).unwrap();
+            assert_eq!(w.entries[&k].job.work_mode, Some(expected), "{text}");
+        }
+    }
+
+    #[test]
+    fn deadlines_and_old_profiles() {
+        let mut d = Metadata {
+            expires: chrono::Local::now().date_naive().to_string(),
+            ..Default::default()
+        };
+        assert!(!d.expired() && d.summary().starts_with("Frist"));
+        d.expires = "2020-01-01".into();
+        assert!(d.expired() && d.summary().starts_with("Abgelaufen seit"));
+        d.expires = "bald".into();
+        assert!(!d.expired());
+        let p: Profile = serde_json::from_str(r#"{"name":"A","criteria":{"days":7}}"#).unwrap();
+        assert_eq!((p.criteria.days, p.criteria.remote), (7, false));
+        assert!(serde_json::from_str::<Profile>(r#"{"name":"A"}"#).is_ok());
+    }
+
     #[test]
     fn links() {
         assert!(web_url("file:///secret").is_none());

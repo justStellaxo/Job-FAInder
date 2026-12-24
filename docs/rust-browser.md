@@ -28,7 +28,8 @@ sofort hochladen. Das Schließen des Fensters ruft diese Daten nicht zurück.
   Formularadresse und dasselbe Dokument, eine unveränderte eindeutige
   Hauptüberschrift, ein eindeutiger sichtbarer Absende-Button und unveränderte
   Kontaktdaten samt Anhang. Native HTML-Formulare müssen POST verwenden.
-  Bei Zusatzfragen, Auswahlelementen, Einwilligungen, erkannten Login- oder
+  Bei Zusatzfragen, Auswahlelementen, freien Textbereichen, unbekannten
+  Elementen, Einwilligungen, erkannten Login- oder
   CAPTCHA-Schritten, manuellen Eingriffen oder Zweifeln endet die Automatik.
   Bitte im Browser selbst prüfen und bei Bedarf dort abschließen. Es gibt
   keine automatische Fortsetzung nach einer Sicherheitsabfrage.
@@ -62,14 +63,17 @@ CDP nutzt einen zufälligen lokalen Port auf `127.0.0.1`. Andere lokale
 Prozesse könnten bis zum Schließen des Browsers darauf zugreifen. Nur auf
 vertrauenswürdigen Geräten verwenden und das separate Fenster nach Gebrauch
 schließen. Die App beendet ihre Verbindung nach der Assistenz und versucht,
-das Profil nach Browserende zu löschen. Bei vorzeitigem App-Ende oder
-gesperrten Dateien können lokale Profildaten zurückbleiben.
+das Profil nach Browserende zu löschen. Bleiben Profil oder Lebenslaufkopie
+nach einem vorzeitigen App-Ende zurück, löscht sie der nächste App-Start,
+sofern kein Browser das Profil mehr benutzt. Nach einem Browserabsturz unter
+Linux oder macOS können Profildaten liegen bleiben. Unter macOS beendet erst
+Cmd+Q den Browser, das Schließen des Fensters genügt nicht.
 
 ## Tests ohne Bewerbungen
 
 ```sh
 cargo test --offline browser::tests
-cargo test --offline browser::tests::offline_chrome -- --ignored
+cargo test --offline browser:: -- --ignored
 ```
 
 Der zweite Test erfordert einen installierten Browser und läuft nur im

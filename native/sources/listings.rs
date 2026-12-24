@@ -1,14 +1,23 @@
-use super::xml;
+use super::{Batch, xml};
 use crate::Job;
 use crate::model::{Metadata, Mode};
 use anyhow::{Result, anyhow};
 use chrono::{DateTime, NaiveDate, Utc};
 use scraper::Html;
 use serde_json::Value;
-use std::collections::HashSet;
 use url::Url;
 
-pub(super) fn parse(source: &str, board: &str, body: &str) -> Result<Vec<Job>> {
+pub(super) struct Page {
+    /// Value of the provider's paging parameter for the next page.
+    pub next: Option<String>,
+    /// Number of matching jobs according to the provider.
+    pub total: Option<i64>,
+    /// The page only repeated known jobs.
+    pub repeated: bool,
+}
+
+/// Adds one response to the batch. A malformed response leaves it unchanged.
+pub(super) fn read(source: &str, board: &str, body: &str, batch: &mut Batch) -> Result<Page> {
     let body = body.trim_start_matches('\u{feff}');
     let data: Value = match source {
         "Personio" | "Teamtailor" | "We Work Remotely" => xml::read(source, body)?,
@@ -26,14 +35,63 @@ pub(super) fn parse(source: &str, board: &str, body: &str) -> Result<Vec<Job>> {
         .as_array()
         .ok_or_else(|| anyhow!("Stellenliste fehlt in der Antwort."))?;
     let employer = text(&data, &["name"]);
-    let now = Utc::now().timestamp();
-    let mut seen = HashSet::new();
-    Ok(rows
-        .iter()
-        .filter(|row| row.is_object() && active(row, now))
-        .filter_map(|row| posting(source, board, employer, row))
-        .filter(|job| seen.insert(job.id.clone()))
-        .collect())
+    let today = Utc::now().date_naive().to_string();
+    let before = batch.repeated;
+    let mut count = 0;
+    // Remote OK sends its terms as the first entry.
+    for row in rows.iter().filter(|row| row.get("legal").is_none()) {
+        count += 1;
+        let Some(job) = posting(source, board, employer, row) else {
+            batch.rejected += 1;
+            continue;
+        };
+        if !batch.seen.insert(job.id.clone()) {
+            batch.repeated += 1;
+        } else if !active(row, &job.details.expires, &today) {
+            batch.inactive += 1;
+        } else {
+            batch.jobs.push(job);
+        }
+    }
+    batch.loaded += count;
+    if let Some(engines) = data["unresponsive_engines"].as_array() {
+        for engine in engines {
+            let part = |i: usize| -> String {
+                let raw = engine[i].as_str().unwrap_or("ohne Angabe");
+                raw.chars().take(60).collect()
+            };
+            batch.engines.insert(part(0), part(1));
+        }
+    }
+    let total = [
+        &data["totalFound"],
+        &data["totalCount"],
+        &data["total-job-count"],
+        &data["meta"]["total"],
+    ]
+    .into_iter()
+    .find_map(number);
+    let cursor = |value: &Value| {
+        value
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned)
+    };
+    let next = match source {
+        "SmartRecruiters" => (count > 0 && total.is_some_and(|n| n > batch.loaded as i64))
+            .then(|| batch.loaded.to_string()),
+        // The full feed page holds 100 entries and does not state a total.
+        "Teamtailor" => (count >= 100).then(|| batch.loaded.to_string()),
+        "Arbeitnow" => cursor(&data["links"]["next"]).map(|_| (batch.pages + 2).to_string()),
+        "Jobicy" | "Himalayas" => cursor(&data["nextCursor"]),
+        "SearXNG" => (count > 0).then(|| (batch.pages + 2).to_string()),
+        _ => None,
+    };
+    Ok(Page {
+        next,
+        total,
+        repeated: count > 0 && batch.repeated - before == count,
+    })
 }
 
 fn text<'a>(row: &'a Value, keys: &[&str]) -> &'a str {
@@ -44,43 +102,20 @@ fn text<'a>(row: &'a Value, keys: &[&str]) -> &'a str {
         .unwrap_or_default()
 }
 
-fn active(row: &Value, now: i64) -> bool {
-    if row.get("legal").is_some()
-        || row["isListed"] == false
-        || matches!(
+fn active(row: &Value, expires: &str, today: &str) -> bool {
+    row["isListed"] != false
+        && !matches!(
             text(row, &["status"]).to_ascii_lowercase().as_str(),
             "draft" | "archived" | "closed"
         )
-    {
-        return false;
-    }
-    let expiry = &row["expiryDate"];
-    if expiry.is_null() || expiry == "" {
-        return true;
-    }
-    let raw = expiry.as_str().unwrap_or_default();
-    expiry
+        // The deadline day itself still counts; unknown dates stay open.
+        && (expires.is_empty() || expires >= today)
+}
+
+fn number(value: &Value) -> Option<i64> {
+    value
         .as_i64()
-        .or_else(|| raw.parse::<i64>().ok())
-        .map(|stamp| {
-            if stamp > 100_000_000_000 {
-                stamp / 1000
-            } else {
-                stamp
-            }
-        })
-        .or_else(|| {
-            DateTime::parse_from_rfc3339(raw)
-                .ok()
-                .map(|dt| dt.timestamp())
-        })
-        .or_else(|| {
-            NaiveDate::parse_from_str(raw, "%Y-%m-%d")
-                .ok()?
-                .and_hms_opt(0, 0, 0)
-                .map(|dt| dt.and_utc().timestamp())
-        })
-        .is_some_and(|stamp| stamp > now)
+        .or_else(|| value.as_str()?.trim().parse().ok())
 }
 
 fn plain(value: &str) -> String {
@@ -128,6 +163,13 @@ fn description(source: &str, row: &Value) -> String {
         }
         parts.push(text(row, &["additionalPlain", "additional"]));
         return plain(&parts.join("\n"));
+    }
+    if source == "Recruitee" {
+        return plain(&format!(
+            "{}\n{}",
+            text(row, &["description"]),
+            text(row, &["requirements"])
+        ));
     }
     plain(text(
         row,
@@ -180,7 +222,22 @@ fn location(row: &Value) -> String {
             _ => text(place, &["fullLocation", "name", "city"]).to_owned(),
         };
         if !name.trim().is_empty() {
-            return name;
+            let mut names = vec![name.trim()];
+            // Further sites from Lever and Ashby matter for the region filter.
+            let others = [
+                &row["categories"]["allLocations"],
+                &row["secondaryLocations"],
+            ];
+            for other in others.into_iter().filter_map(Value::as_array).flatten() {
+                let other = other
+                    .as_str()
+                    .unwrap_or_else(|| text(other, &["location"]))
+                    .trim();
+                if !other.is_empty() && !names.contains(&other) {
+                    names.push(other);
+                }
+            }
+            return names.join("; ");
         }
     }
     String::new()
@@ -206,6 +263,10 @@ fn work_mode(source: &str, row: &Value, title: &str, location: &str, description
     {
         return Mode::Remote;
     }
+    // Arbeitnow sends false for every posting that is merely not flagged.
+    if source == "Arbeitnow" {
+        return Mode::Unknown;
+    }
     if row["isRemote"] == false || row["remote"] == false || row["location"]["remote"] == false {
         return Mode::Onsite;
     }
@@ -230,15 +291,13 @@ fn external_id(row: &Value) -> Option<String> {
 }
 
 fn date(value: &Value) -> Option<String> {
-    if let Some(ts) = value.as_i64() {
+    if let Some(ts) = number(value) {
         let seconds = if ts > 100_000_000_000 { ts / 1000 } else { ts };
-        return Some(
-            DateTime::from_timestamp(seconds, 0)?
-                .date_naive()
-                .to_string(),
-        );
+        return (seconds > 0)
+            .then(|| DateTime::from_timestamp(seconds, 0))?
+            .map(|dt| dt.date_naive().to_string());
     }
-    let raw = value.as_str()?;
+    let raw = value.as_str()?.trim();
     if let Ok(dt) = DateTime::parse_from_rfc2822(raw) {
         return Some(dt.date_naive().to_string());
     }
@@ -249,18 +308,90 @@ fn date(value: &Value) -> Option<String> {
     )
 }
 
+/// Structured pay in the provider's own currency and period. Zero is "not stated".
+fn pay(row: &Value) -> Option<String> {
+    let [range, salary] = [&row["salaryRange"], &row["salary"]];
+    let none = &Value::Null;
+    [
+        [
+            &range["min"],
+            &range["max"],
+            &range["currency"],
+            &range["interval"],
+        ],
+        [
+            &salary["min"],
+            &salary["max"],
+            &salary["currency"],
+            &salary["period"],
+        ],
+        [
+            &row["minSalary"],
+            &row["maxSalary"],
+            &row["currency"],
+            &row["salaryPeriod"],
+        ],
+        [
+            &row["salaryMin"],
+            &row["salaryMax"],
+            &row["salaryCurrency"],
+            &row["salaryPeriod"],
+        ],
+        [&row["salary_min"], &row["salary_max"], none, none],
+    ]
+    .into_iter()
+    .find_map(|[min, max, currency, period]| {
+        let amount = |value: &Value| {
+            value
+                .as_f64()
+                .or_else(|| value.as_str()?.trim().parse().ok())
+                .filter(|n| *n > 0. && n.is_finite())
+        };
+        let amount = match (amount(min), amount(max)) {
+            (Some(min), Some(max)) if min != max => format!("{min}–{max}"),
+            (Some(both), Some(_)) => both.to_string(),
+            (Some(min), None) => format!("ab {min}"),
+            (None, Some(max)) => format!("bis {max}"),
+            (None, None) => return None,
+        };
+        let unit = |value: &Value, missing: &str| -> String {
+            let name = value.as_str().unwrap_or_default().trim();
+            if name.is_empty() { missing } else { name }.into()
+        };
+        Some(format!(
+            "{amount} {} / {}",
+            unit(currency, "Währung offen"),
+            unit(period, "Zeitraum offen")
+        ))
+    })
+}
+
 fn details(row: &Value) -> Metadata {
     let first_date = |keys: &[&str]| keys.iter().find_map(|k| date(&row[*k])).unwrap_or_default();
-    let contract = [
-        text(row, &["employmentType", "job_type", "employment_type"]),
+    let mut contract = vec![
+        text(
+            row,
+            &[
+                "employmentType",
+                "job_type",
+                "employment_type",
+                "employment_type_code",
+            ],
+        ),
         text(row, &["schedule"]),
         text(&row["categories"], &["commitment"]),
         text(&row["typeOfEmployment"], &["label"]),
-    ]
-    .into_iter()
-    .filter(|v| !v.is_empty())
-    .collect::<Vec<_>>()
-    .join(", ");
+    ];
+    for key in ["jobType", "job_types"] {
+        contract.extend(
+            row[key]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str),
+        );
+    }
+    contract.retain(|v| !v.trim().is_empty());
     let mut salary = plain(text(row, &["salary", "salaryRangePlain", "salaryRange"]));
     if salary.is_empty() {
         salary = plain(text(
@@ -272,37 +403,34 @@ fn details(row: &Value) -> Metadata {
         ));
     }
     if salary.is_empty() {
-        let range = &row["salaryRange"];
-        if let (Some(min), Some(max), Some(currency), Some(interval)) = (
-            range["min"].as_f64(),
-            range["max"].as_f64(),
-            range["currency"].as_str(),
-            range["interval"].as_str(),
-        ) {
-            salary = format!("{min}–{max} {currency} / {interval}");
-        }
+        salary = plain(&pay(row).unwrap_or_default());
+    }
+    let mut language = text(row, &["language", "languageCode"]);
+    if language.is_empty() {
+        language = text(&row["language"], &["code"]);
     }
     Metadata {
         published: first_date(&[
             "first_published",
             "publishedAt",
+            "published_at",
+            "published_on",
+            "publishedDate",
             "created_at",
             "createdAt",
             "publication_date",
             "pubDate",
             "date",
             "releasedDate",
-            "pubDateTime",
         ]),
         expires: first_date(&[
             "expiryDate",
             "expires_at",
-            "deadline",
-            "validThrough",
+            "close_at",
             "application_deadline",
         ]),
-        language: plain(text(row, &["language", "languageCode"])),
-        contract: plain(&contract),
+        language: plain(language),
+        contract: plain(&contract.join(", ")),
         salary,
     }
 }

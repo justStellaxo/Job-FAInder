@@ -83,6 +83,8 @@ def copy_licenses(env: Path, bundle: Path) -> None:
         if path.is_file():
             shutil.copy2(path, target / "CPython.txt")
             break
+    else:
+        raise RuntimeError("The license of this Python installation is missing")
 
 
 def build() -> None:

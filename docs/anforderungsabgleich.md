@@ -34,7 +34,7 @@ Daraus folgen 9 Anforderungen mit P0, 12 mit P1 und 6 mit P2.
 - **Recht:** Hinweise zu Bedingungen und Gesetzen dienen der Planung und sind keine
   Rechtsberatung.
 
-Prioritäten wie im [Umbauplan](restrukturierungsplan.md):
+Prioritäten wie im [Umbauplan](archiv/restrukturierungsplan.md):
 
 | Stufe | Bedeutung |
 | --- | --- |

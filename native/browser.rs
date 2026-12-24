@@ -79,6 +79,13 @@ pub fn installed() -> bool {
     cdp::executable().is_ok()
 }
 
+pub const PROFILE: &str = cdp::PROFILE;
+
+/// Deletes browser profiles and CV copies left behind when the app ended before the browser.
+pub fn cleanup() {
+    cdp::cleanup();
+}
+
 const LIMIT: u64 = 10 * 1024 * 1024;
 const MANUAL: &str = "Kein automatischer Klick. Bitte im Browser manuell prüfen. Bei möglichem Versand nicht erneut absenden.";
 const FILLED: &str =

@@ -18,3 +18,5 @@ search:
 outgoing:
   request_timeout: 5.0
   max_request_timeout: 6.0
+# No plugins: the URL tracker plugin alone fetches a rule list from a CDN at every start.
+plugins: {}

@@ -1,6 +1,6 @@
 //! Local CV import, skill evidence and export. Nothing in here uses the network.
 
-use anyhow::{Context, Result, anyhow, bail};
+use anyhow::{Context, Result, bail};
 use quick_xml::{
     Reader,
     escape::{escape, resolve_predefined_entity},
@@ -12,6 +12,7 @@ use std::{
     fs::{self, File, OpenOptions},
     io::{Cursor, Read, Write},
     path::Path,
+    process::{Command, Stdio},
     sync::{LazyLock, mpsc},
     thread,
     time::Duration,
@@ -20,7 +21,12 @@ use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 const MAX_FILE: u64 = 20 * 1024 * 1024;
 const MAX_XML: u64 = 20 * 1024 * 1024;
+const MAX_TEXT: usize = 2 * 1024 * 1024;
+const MAX_DEPTH: usize = 512;
 const PDF_TIMEOUT: Duration = Duration::from_secs(30);
+/// Command line flag of the child process that parses one PDF.
+pub const PDF_WORKER: &str = "--read-pdf";
+const PDF_DONE: &[u8] = b"\x01jobfinder-pdf:";
 
 // ---------------------------------------------------------------- Import
 
@@ -51,6 +57,9 @@ pub fn read(path: &Path) -> Result<String> {
         "pdf" => normalize(&read_pdf(bytes)?),
         _ => normalize(&decode_text(&bytes)?),
     };
+    if text.len() > MAX_TEXT {
+        bail!("Der Text ist für einen Lebenslauf zu lang (höchstens 2 MB).");
+    }
     if !text.chars().any(char::is_alphanumeric) {
         bail!(if kind == "pdf" {
             "Das PDF enthält keinen lesbaren Text. Gescannte PDFs (OCR) werden nicht unterstützt."
@@ -158,25 +167,40 @@ fn read_pdf(bytes: Vec<u8>) -> Result<String> {
     if !bytes.windows(5).take(1024).any(|w| w == b"%PDF-") {
         bail!("Die Datei ist kein gültiges PDF.");
     }
-    // The parser can panic or hang on broken files, so it runs in its own thread.
+    // The parser can panic, hang, exhaust memory or overflow the stack on broken
+    // files. The last two would end the app, so it runs in its own process.
+    let mut child = pdf_command()?
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .context("Der PDF-Import konnte nicht gestartet werden.")?;
+    let (input, output) = (child.stdin.take(), child.stdout.take());
     let (tx, rx) = mpsc::channel();
-    thread::Builder::new()
-        .name("pdf-import".into())
-        .stack_size(32 * 1024 * 1024)
-        .spawn(move || {
-            let _ = tx.send(pdf_extract::extract_text_from_mem_by_pages(&bytes));
-        })?;
-    let pages =
-        match rx.recv_timeout(PDF_TIMEOUT) {
-            Ok(Ok(pages)) => pages,
-            Ok(Err(error)) => return Err(anyhow!(error).context(
-                "Das PDF konnte nicht gelesen werden. Es ist beschädigt oder passwortgeschützt.",
-            )),
-            Err(mpsc::RecvTimeoutError::Timeout) => bail!("Das Lesen des PDFs dauerte zu lange."),
-            Err(mpsc::RecvTimeoutError::Disconnected) => {
-                bail!("Das PDF konnte nicht verarbeitet werden. Bitte DOCX oder TXT verwenden.")
-            }
-        };
+    thread::spawn(move || input.map(|mut pipe| pipe.write_all(&bytes)));
+    thread::spawn(move || {
+        let mut data = Vec::new();
+        if let Some(pipe) = output {
+            let _ = pipe.take(4 * MAX_TEXT as u64).read_to_end(&mut data);
+        }
+        let _ = tx.send(data);
+    });
+    let reply = rx.recv_timeout(PDF_TIMEOUT);
+    let _ = child.kill();
+    let _ = child.wait();
+    let Ok(reply) = reply else {
+        bail!("Das Lesen des PDFs dauerte zu lange.");
+    };
+    let start = reply.windows(PDF_DONE.len()).position(|w| w == PDF_DONE);
+    let pages: Option<Option<Vec<String>>> =
+        start.and_then(|at| serde_json::from_slice(&reply[at + PDF_DONE.len()..]).ok());
+    let pages = match pages {
+        Some(Some(pages)) => pages,
+        Some(None) => {
+            bail!("Das PDF konnte nicht gelesen werden. Es ist beschädigt oder passwortgeschützt.")
+        }
+        None => bail!("Das PDF konnte nicht verarbeitet werden. Bitte DOCX oder TXT verwenden."),
+    };
     let mut out = String::new();
     for page in pages {
         let mut marker = false;
@@ -195,6 +219,38 @@ fn read_pdf(bytes: Vec<u8>) -> Result<String> {
     Ok(out)
 }
 
+fn pdf_command() -> Result<Command> {
+    let mut command = Command::new(std::env::current_exe()?);
+    #[cfg(not(test))]
+    command.arg(PDF_WORKER);
+    #[cfg(test)]
+    command
+        .args(["--exact", "cv::tests::pdf_process", "--nocapture"])
+        .env("JOBFINDER_PDF_TEST", PDF_WORKER);
+    Ok(command)
+}
+
+/// Child process: reads one PDF from stdin and writes its pages as JSON to stdout,
+/// `null` for an unreadable file. Prints no details, they could quote the document.
+pub fn pdf_worker() -> ! {
+    let parse = || -> Option<()> {
+        let mut bytes = Vec::new();
+        std::io::stdin().read_to_end(&mut bytes).ok()?;
+        let pages = pdf_extract::extract_text_from_mem_by_pages(&bytes).ok();
+        let mut out = std::io::stdout().lock();
+        out.write_all(PDF_DONE).ok()?;
+        out.write_all(&serde_json::to_vec(&pages).ok()?).ok()?;
+        out.flush().ok()
+    };
+    // Deeply nested but valid documents need more stack than the main thread has.
+    let done = thread::Builder::new()
+        .stack_size(32 * 1024 * 1024)
+        .spawn(parse)
+        .ok()
+        .and_then(|thread| thread.join().ok().flatten());
+    std::process::exit(i32::from(done.is_none()))
+}
+
 fn read_docx(bytes: &[u8]) -> Result<String> {
     if bytes.starts_with(&[0xD0, 0xCF, 0x11, 0xE0]) {
         bail!(
@@ -203,7 +259,8 @@ fn read_docx(bytes: &[u8]) -> Result<String> {
     }
     let mut zip =
         ZipArchive::new(Cursor::new(bytes)).context("Die Datei ist kein gültiges DOCX.")?;
-    let types = zip_text(&mut zip, "[Content_Types].xml")?;
+    let mut budget = MAX_XML;
+    let types = zip_text(&mut zip, "[Content_Types].xml", &mut budget)?;
     let mut main = None;
     let mut headers = Vec::new();
     let mut reader = Reader::from_str(&types);
@@ -227,28 +284,32 @@ fn read_docx(bytes: &[u8]) -> Result<String> {
     }
     let main = main.context("Die Datei ist kein Word-Dokument (DOCX).")?;
     headers.sort();
+    headers.dedup();
     let mut blocks: Vec<String> = Vec::new();
     // Contact details are often kept in the page header; variants repeat them.
     for part in headers {
-        let text = docx_text(&zip_text(&mut zip, &part)?)?.trim().to_owned();
+        let text = docx_text(&zip_text(&mut zip, &part, &mut budget)?)?
+            .trim()
+            .to_owned();
         if !text.is_empty() && !blocks.contains(&text) {
             blocks.push(text);
         }
     }
-    blocks.push(docx_text(&zip_text(&mut zip, &main)?)?);
+    blocks.push(docx_text(&zip_text(&mut zip, &main, &mut budget)?)?);
     Ok(blocks.join("\n\n"))
 }
 
-fn zip_text(zip: &mut ZipArchive<Cursor<&[u8]>>, name: &str) -> Result<String> {
+/// `budget` limits the unpacked size of all parts together.
+fn zip_text(zip: &mut ZipArchive<Cursor<&[u8]>>, name: &str, budget: &mut u64) -> Result<String> {
     let mut bytes = Vec::new();
     zip.by_name(name)
         .with_context(|| format!("Im DOCX fehlt {name}."))?
-        .take(MAX_XML + 1)
+        .take(*budget + 1)
         .read_to_end(&mut bytes)
         .context("Das DOCX ist beschädigt.")?;
-    if bytes.len() as u64 > MAX_XML {
-        bail!("Der Inhalt des DOCX ist zu groß.");
-    }
+    *budget = budget
+        .checked_sub(bytes.len() as u64)
+        .context("Der Inhalt des DOCX ist zu groß.")?;
     String::from_utf8(bytes).context("Das DOCX verwendet eine nicht unterstützte Kodierung.")
 }
 
@@ -328,6 +389,9 @@ fn docx_text(xml: &str) -> Result<String> {
                     }
                 }
                 names.push(name);
+                if names.len() > MAX_DEPTH {
+                    bail!("Das Word-Dokument ist zu tief verschachtelt.");
+                }
             }
             Event::End(_) => {
                 let name = names.pop().unwrap_or_default();
@@ -1356,6 +1420,8 @@ mod tests {
         let big = dir.0.join("big.txt");
         File::create(&big).unwrap().set_len(MAX_FILE + 1).unwrap();
         assert!(read(&big).unwrap_err().to_string().contains("20 MB"));
+        let long = dir.file("long.txt", "Rust ".repeat(MAX_TEXT / 4).as_bytes());
+        assert!(read(&long).unwrap_err().to_string().contains("zu lang"));
     }
 
     #[test]
@@ -1393,6 +1459,22 @@ mod tests {
         assert!(bytes.len() < 1024 * 1024);
         assert!(read_docx(&bytes).unwrap_err().to_string().contains("groß"));
         assert!(read_docx(&docx(&[("word/document.xml", "<w:document><w:p>")])).is_err());
+        // Every part is within the limit, all of them together are not.
+        let main = body("<w:p><w:r><w:t>Rust</w:t></w:r></w:p>");
+        let header = format!("<w:hdr>{}</w:hdr>", " ".repeat(MAX_XML as usize / 2));
+        let bytes = docx(&[
+            ("word/document.xml", &main),
+            ("word/header1.xml", &header),
+            ("word/header2.xml", &header),
+        ]);
+        assert!(read_docx(&bytes).unwrap_err().to_string().contains("groß"));
+        let nested = body(&format!(
+            "{}{}",
+            "<w:tbl><w:tr><w:tc>".repeat(MAX_DEPTH),
+            "</w:tc></w:tr></w:tbl>".repeat(MAX_DEPTH)
+        ));
+        let bytes = docx(&[("word/document.xml", &nested)]);
+        assert!(read_docx(&bytes).unwrap_err().to_string().contains("tief"));
     }
 
     #[test]
@@ -1407,6 +1489,40 @@ mod tests {
         assert!(skills(&text).contains(&"Rust".to_owned()), "{text}");
         let scan = read(&dir.file("scan.pdf", &pdf(""))).unwrap_err();
         assert!(scan.to_string().contains("OCR"), "{scan:#}");
+    }
+
+    /// Child process entry for the tests, whose binary does not run the app's `main`.
+    #[test]
+    fn pdf_process() {
+        if std::env::var("JOBFINDER_PDF_TEST").is_ok_and(|v| v == PDF_WORKER) {
+            pdf_worker();
+        }
+    }
+
+    #[test]
+    fn broken_pdfs_do_not_end_the_app() {
+        let dir = Dir::new();
+        // Each of these overflows the stack of the parser.
+        let good = String::from_utf8(pdf("/I Do")).unwrap();
+        let resources = "/Resources<</XObject<</I 4 0 R>>>>";
+        for (name, text) in [
+            (
+                "form.pdf",
+                good.replace("/Resources<</Font<</F1 5 0 R>>>>", resources)
+                    .replace("<</Length", &format!("<<{resources}/Length")),
+            ),
+            (
+                "parent.pdf",
+                good.replace("/Parent 2 0 R/MediaBox[0 0 595 842]", "/Parent 3 0 R"),
+            ),
+            (
+                "nested.pdf",
+                good.replace("<</Type/Font/Subtype", &"[".repeat(1_000_000)),
+            ),
+        ] {
+            let error = read(&dir.file(name, text.as_bytes())).unwrap_err();
+            assert!(!error.to_string().contains("lange"), "{name}: {error}");
+        }
     }
 
     #[test]

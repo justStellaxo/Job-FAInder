@@ -125,7 +125,11 @@ target => {
     const topmost = document.elementFromPoint(rect.left + rect.width/2,rect.top + rect.height/2);
     if (!button.contains(topmost) || !matches() || !visible(button) || disabled(button)
         || !submitText.test(label(button)) || !container.contains(button) || button.form !== form) return 'manual';
-    if (container.querySelector('[aria-invalid=true],[aria-busy=true],[role=alert]:not(:empty),[role=combobox],[role=checkbox],[role=radio],[contenteditable=true]')) return 'manual';
+    if (container.querySelector(`[aria-invalid=true],[aria-busy=true],[role=alert]:not(:empty),[role=combobox],
+        [role=checkbox],[role=radio],[role=textbox],[role=searchbox],[role=listbox],[role=switch],[role=slider],
+        [role=spinbutton],[contenteditable]:not([contenteditable=false i])`)) return 'manual';
+    // Shadow trees and custom elements can hold questions that no selector sees.
+    if (all('*', container).some(el => el.shadowRoot || el.localName.includes('-'))) return 'manual';
     const allowed = new Set([upload,button,...Object.values(inputs)]);
     const controls = new Set(all('input,select,textarea,button,[role=button]', container));
     if (form) for (const el of form.elements) controls.add(el);

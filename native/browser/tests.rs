@@ -207,6 +207,13 @@ fn offline_chrome() -> Result<()> {
     for variation in [
         FORM.replace("<button>", "<input required><button>"),
         FORM.replace("<button>", "<input type=checkbox><button>"),
+        FORM.replace("<button>", "<div contenteditable>Motivation?</div><button>"),
+        FORM.replace("<button>", "<div role=textbox>Motivation?</div><button>"),
+        FORM.replace("<button>", "<x-question>Motivation?</x-question><button>"),
+        FORM.replace(
+            "<button>",
+            "<div><template shadowrootmode=open><input required></template></div><button>",
+        ),
         FORM.replace("<button>", "<button>Submit application</button><button>"),
         FORM.replace("method=post", "method=get"),
         FORM.replace(
@@ -218,7 +225,8 @@ fn offline_chrome() -> Result<()> {
     ] {
         assert_eq!(
             drive(&mut page, &local_page(&variation), &contact, &cv, true),
-            MANUAL
+            MANUAL,
+            "{variation}"
         );
         assert_eq!(evaluate(&mut page, "count")?, 0);
     }

@@ -1,5 +1,10 @@
+mod data;
 mod details;
+mod filter;
+#[cfg(test)]
+mod load;
 mod pages;
+mod results;
 #[cfg(test)]
 mod tests;
 
@@ -10,9 +15,12 @@ use crate::{
     sources,
     store::Store,
 };
-use anyhow::{Result, ensure};
-use eframe::egui::{self, Color32, RichText, Ui};
+use anyhow::{Result, anyhow, ensure};
+use eframe::egui::{self, Color32, Key, Modifiers, RichText, Ui, accesskit};
+use filter::Filter;
 use std::{
+    collections::BTreeSet,
+    path::PathBuf,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -23,6 +31,11 @@ use std::{
 
 const ACCENT: Color32 = Color32::from_rgb(16, 106, 91);
 const NAVY: Color32 = Color32::from_rgb(20, 42, 58);
+const UNDO_KEY: &str = if cfg!(target_os = "macos") {
+    "⌘Z"
+} else {
+    "Strg+Z"
+};
 
 pub fn style(ctx: &egui::Context) {
     let mut v = egui::Visuals::light();
@@ -31,6 +44,8 @@ pub fn style(ctx: &egui::Context) {
     v.selection.bg_fill = Color32::from_rgb(180, 227, 217);
     v.widgets.inactive.bg_fill = Color32::from_rgb(224, 233, 236);
     v.hyperlink_color = ACCENT;
+    // Without an outline white text fields disappear on the light panel.
+    v.widgets.inactive.bg_stroke = egui::Stroke::new(1_f32, Color32::from_rgb(110, 128, 138));
     ctx.set_visuals(v);
     ctx.style_mut(|s| {
         s.spacing.item_spacing = egui::vec2(10., 9.);
@@ -48,9 +63,102 @@ fn primary(ui: &mut Ui, label: &str) -> bool {
 }
 
 fn field(ui: &mut Ui, name: &str, value: &mut String) -> bool {
-    ui.label(name);
+    let label = ui.label(name).id;
     ui.add(egui::TextEdit::singleline(value).desired_width(f32::INFINITY))
+        .labelled_by(label)
         .changed()
+}
+
+fn text_area(ui: &mut Ui, name: &str, value: &mut String, rows: usize) -> bool {
+    let label = ui.label(name).id;
+    ui.add(
+        egui::TextEdit::multiline(value)
+            .desired_rows(rows)
+            .desired_width(f32::INFINITY),
+    )
+    .labelled_by(label)
+    .changed()
+}
+
+/// egui exposes neither the name nor the value of a combo box without a visible label.
+fn describe_combo(combo: &egui::Response, name: &str, value: &str) {
+    combo.ctx.accesskit_node_builder(combo.id, |node| {
+        node.set_label(name);
+        node.set_value(value);
+    });
+}
+
+/// egui reports a link with selectable text as plain text.
+fn as_link(link: egui::Response) -> egui::Response {
+    link.ctx
+        .accesskit_node_builder(link.id, |node| node.set_role(accesskit::Role::Link));
+    link
+}
+
+fn announce(label: &egui::Response, live: accesskit::Live) {
+    label
+        .ctx
+        .accesskit_node_builder(label.id, |node| node.set_live(live));
+}
+
+fn typing(ctx: &egui::Context) -> bool {
+    ctx.memory(|m| m.focused())
+        .is_some_and(|id| egui::TextEdit::load_state(ctx, id).is_some())
+}
+
+/// A held key must not decide on several jobs, text input always wins.
+fn shortcut(ctx: &egui::Context, modifiers: Modifiers, key: Key) -> bool {
+    !typing(ctx)
+        && ctx.input(|i| {
+            i.events.iter().any(|event| {
+                matches!(event, egui::Event::Key { key: k, pressed: true, repeat: false, modifiers: m, .. }
+                    if *k == key && m.matches_exact(modifiers))
+            })
+        })
+}
+
+/// egui does not scroll to a control reached by keyboard.
+fn reveal_focus(ui: &mut Ui) {
+    let ctx = ui.ctx().clone();
+    let state = ui.id().with("focus");
+    let seen = ui.data(|d| d.get_temp::<Option<egui::Id>>(state).flatten());
+    let focus = ctx.memory(|m| m.focused());
+    let pointer = ui.input(|i| i.pointer.any_down() || i.pointer.any_released());
+    if focus != seen
+        && !pointer
+        && let Some(r) = focus.and_then(|id| ctx.read_response(id))
+        && !r.interact_rect.contains_rect(r.rect)
+        && ui.min_rect().contains(r.rect.center())
+    {
+        ui.scroll_to_rect(r.rect.expand(8.), None);
+    }
+    ui.data_mut(|d| d.insert_temp(state, focus));
+}
+
+fn page_keys(ui: &mut Ui) {
+    if !typing(ui.ctx()) {
+        let step = 0.8 * ui.clip_rect().height();
+        for (key, y) in [(Key::PageDown, -step), (Key::PageUp, step)] {
+            if ui.input(|i| i.key_pressed(key)) {
+                ui.scroll_with_delta(egui::vec2(0., y));
+            }
+        }
+    }
+}
+
+fn focus_ring(ctx: &egui::Context) {
+    if let Some(r) = ctx
+        .memory(|m| m.focused())
+        .and_then(|id| ctx.read_response(id))
+        && r.interact_rect.is_positive()
+    {
+        ctx.layer_painter(r.layer_id).rect_stroke(
+            r.interact_rect.expand(2.),
+            4.,
+            egui::Stroke::new(2_f32, NAVY),
+            egui::StrokeKind::Outside,
+        );
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -72,45 +180,8 @@ const PAGES: &[(Page, &str)] = &[
     (Page::Settings, "Einstellungen"),
 ];
 
-#[derive(Default)]
-struct Filter {
-    text: String,
-    stage: String,
-    remote: bool,
-    run: Option<usize>,
-    page: usize,
-    source: String,
-    contract: String,
-    language: String,
-    newest: bool,
-    with_salary: bool,
-    since: String,
-}
-
-impl Filter {
-    fn includes(&self, job: &Job) -> bool {
-        let d = &job.details;
-        (!self.remote || job.remote)
-            && (!self.with_salary || !d.salary.is_empty())
-            && (self.since.is_empty() || d.published >= self.since)
-            && (self.source.is_empty() || job.source.eq_ignore_ascii_case(&self.source))
-            && (self.language.is_empty()
-                || d.language
-                    .to_lowercase()
-                    .contains(&self.language.to_lowercase()))
-            && (self.contract.is_empty()
-                || d.contract
-                    .to_lowercase()
-                    .contains(&self.contract.to_lowercase()))
-            && (self.text.is_empty()
-                || job
-                    .text()
-                    .to_lowercase()
-                    .contains(&self.text.to_lowercase()))
-    }
-}
-
 pub(super) struct App {
+    pub(super) feeds: Option<PathBuf>,
     db: Store,
     profiles: Vec<(i64, String)>,
     id: i64,
@@ -125,6 +196,7 @@ pub(super) struct App {
     local_url: String,
     selected: Option<String>,
     filter: Filter,
+    view: results::View,
     pending: Option<Receiver<Event>>,
     cancel: Arc<AtomicBool>,
     run: Option<Run>,
@@ -137,8 +209,21 @@ pub(super) struct App {
     contact: browser::Contact,
     approved: bool,
     confirm_delete: bool,
+    undo: Option<Undo>,
+    /// Stage chosen for an application already sent, waiting for confirmation.
+    correction: Option<String>,
+    unsaved: BTreeSet<String>,
+    close_unsaved: bool,
+    focus_details: bool,
+    data: data::Data,
     smoke: bool,
     frames: u32,
+}
+
+struct Undo {
+    key: String,
+    status: String,
+    notes: String,
 }
 
 struct Comparison {
@@ -157,6 +242,7 @@ impl App {
             db.load(id)?
         };
         Ok(Self {
+            feeds: None,
             db,
             profiles,
             id,
@@ -171,6 +257,7 @@ impl App {
             local_url: String::new(),
             selected: None,
             filter: Filter::default(),
+            view: Default::default(),
             pending: None,
             cancel: Arc::default(),
             run: None,
@@ -183,6 +270,12 @@ impl App {
             contact: Default::default(),
             approved: false,
             confirm_delete: false,
+            undo: None,
+            correction: None,
+            unsaved: BTreeSet::new(),
+            close_unsaved: false,
+            focus_details: false,
+            data: Default::default(),
             smoke,
             frames: 0,
         })
@@ -195,15 +288,20 @@ impl App {
             self.db.load(id)?
         };
         self.profiles = self.db.profiles()?;
+        if self.profiles.iter().any(|p| p.0 == self.id) {
+            self.save_entries()?;
+        }
         self.w = w;
         self.id = id;
         self.filter = Filter::default();
+        self.view = Default::default();
         self.select(None);
         self.page = Page::Search;
         self.confirm_delete = false;
         self.status.clear();
         self.new_name.clear();
-        self.manual = Job::default();
+        self.undo = None;
+        self.unsaved.clear();
         self.cv_skills = None;
         self.contact = Default::default();
         Ok(())
@@ -211,13 +309,42 @@ impl App {
 
     fn select(&mut self, key: Option<String>) {
         self.comparison = None;
+        self.correction = None;
+        self.focus_details = key.is_some();
         self.selected = key;
         self.answer.clear();
         self.include_cv = false;
         self.approved = false;
     }
 
+    fn save(&mut self, key: &str) -> Result<()> {
+        if let Some(e) = self.w.entries.get(key)
+            && let Err(err) = self.db.save_entry(self.id, key, e)
+        {
+            self.unsaved.insert(key.into());
+            self.close_unsaved = false;
+            return Err(anyhow!("Änderung noch nicht gespeichert: {err}"));
+        }
+        self.unsaved.remove(key);
+        Ok(())
+    }
+
+    fn save_all(&mut self) -> Result<()> {
+        if self.id != 0 {
+            self.db.save_profile(self.id, &self.w.profile)?;
+        }
+        self.save_entries()
+    }
+
+    fn save_entries(&mut self) -> Result<()> {
+        for key in self.unsaved.clone() {
+            self.save(&key)?;
+        }
+        Ok(())
+    }
+
     fn create(&mut self) -> Result<()> {
+        self.save_all()?;
         let id = self.db.create(&Profile {
             name: self.new_name.trim().into(),
             ..Default::default()
@@ -252,6 +379,7 @@ impl App {
             query: p.query.clone(),
             region: p.region.clone(),
             local_url: self.local_url.clone(),
+            feeds: self.feeds.clone(),
         };
         self.run = Some(Run {
             time: chrono::Local::now().format("%d.%m.%Y %H:%M").to_string(),
@@ -285,22 +413,31 @@ impl App {
             };
             match event {
                 Event::Progress(name) => self.status = format!("Suche bei {name} …"),
-                Event::Batch(source, result) => {
+                Event::Batch(source, result, time) => {
                     let run = self.run.as_mut().unwrap();
-                    match result {
-                        Ok(jobs) => {
-                            let n = jobs.len();
+                    let (log, complete) = match result {
+                        Ok(mut batch) => {
+                            let jobs = std::mem::take(&mut batch.jobs);
+                            let count = jobs.len();
+                            let before = run.keys.len();
                             for job in jobs {
                                 if let Some(k) = self.w.add(job, Some(source.clone())) {
                                     run.keys.push(k);
                                 }
                             }
-                            run.logs.push(format!("{}: {n} geladen", source.label()));
+                            let accepted = run.keys.len() - before;
+                            (
+                                batch.report(accepted, count - accepted, time),
+                                batch.error.is_none(),
+                            )
                         }
-                        Err(err) => {
-                            run.logs.push(format!("{}: {err}", source.label()));
-                            run.failed.push(source);
-                        }
+                        Err(err) => (format!("Fehler: {err}"), false),
+                    };
+                    run.logs.push(format!("{}: {log}", source.label()));
+                    if complete {
+                        run.ok.push(source);
+                    } else {
+                        run.failed.push(source);
                     }
                 }
                 Event::Finished(cancelled) => {
@@ -312,8 +449,9 @@ impl App {
                         run.logs.push("Suche abgebrochen".into());
                     }
                     self.db.save_run(self.id, &self.w, &run)?;
+                    let short = run.logs.iter().filter(|s| s.contains("gekürzt")).count();
                     self.status = format!(
-                        "{} Treffer · {} Quellenfehler{}",
+                        "{} Treffer · {} Quellenfehler · {short} gekürzt{}",
                         run.keys.len(),
                         run.failed.len(),
                         if cancelled { " · abgebrochen" } else { "" }
@@ -348,11 +486,10 @@ impl App {
                     self.pending = None;
                     self.status.clear();
                     let refs = result?;
-                    if let Some(key) = &self.selected {
-                        let entry = self.w.entries.get_mut(key).unwrap();
+                    if let Some(key) = self.selected.clone() {
                         self.status = format!("{} Firmenquellen gefunden", refs.len());
-                        entry.research = refs;
-                        self.db.save_entry(self.id, key, entry)?;
+                        self.w.entries.get_mut(&key).unwrap().research = refs;
+                        self.save(&key)?;
                     }
                 }
             }
@@ -360,38 +497,74 @@ impl App {
         Ok(())
     }
 
-    fn navigation(&mut self, ui: &mut Ui) -> Result<()> {
-        ui.add_space(18.);
+    fn navigation(&mut self, ui: &mut Ui, compact: bool) -> Result<()> {
+        if !compact {
+            ui.add_space(18.);
+        }
         ui.label(RichText::new("JobFINDER").size(26.).strong().color(ACCENT));
-        ui.small("Persönlicher Arbeitsbereich");
-        ui.add_space(10.);
+        if !compact {
+            ui.small("Persönlicher Arbeitsbereich");
+            ui.add_space(10.);
+        }
         if self.id != 0 {
             let mut id = self.id;
-            egui::ComboBox::from_id_salt("profile")
+            let combo = egui::ComboBox::from_id_salt("profile")
                 .width(ui.available_width())
                 .selected_text(&self.w.profile.name)
                 .show_ui(ui, |ui| {
                     for (i, name) in &self.profiles {
                         ui.selectable_value(&mut id, *i, name);
                     }
+                    reveal_focus(ui);
                 });
+            describe_combo(&combo.response, "Suchprofil", &self.w.profile.name);
             if id != self.id {
+                self.save_all()?;
                 self.switch(id)?;
             }
         }
         ui.separator();
+        if compact {
+            ui.horizontal_wrapped(|ui| self.page_buttons(ui, 0.));
+        } else {
+            self.page_buttons(ui, ui.available_width());
+            ui.add_space(12.);
+        }
+        ui.separator();
+        ui.small(if self.token.is_empty() {
+            "KI aus · lokale Regeln"
+        } else {
+            "KI auf Einzelanfrage"
+        });
+        ui.small("SQLite · lokal");
+        ui.small(if cfg!(target_os = "macos") {
+            "Schriftgröße: ⌘ mit +, − oder 0"
+        } else {
+            "Schriftgröße: Strg mit +, − oder 0"
+        });
+        Ok(())
+    }
+
+    fn page_buttons(&mut self, ui: &mut Ui, width: f32) {
         for &(page, label) in PAGES {
             let enabled = self.id != 0 || page == Page::Settings || page == Page::Search;
-            if ui
-                .add_enabled(
-                    enabled,
-                    egui::Button::new(label)
-                        .selected(page == self.page)
-                        .min_size([ui.available_width(), 36.].into()),
-                )
-                .clicked()
-            {
-                if self.page != page {
+            let current = page == self.page;
+            let mut button = egui::Button::new(label)
+                .selected(current)
+                .min_size([width, 36.].into());
+            if current {
+                button = button.stroke(egui::Stroke::new(2_f32, ACCENT));
+            }
+            let button = ui.add_enabled(enabled, button);
+            ui.ctx().accesskit_node_builder(button.id, |node| {
+                node.set_toggled(if current {
+                    accesskit::Toggled::True
+                } else {
+                    accesskit::Toggled::False
+                });
+            });
+            if button.clicked() {
+                if !current {
                     self.select(None);
                     self.confirm_delete = false;
                     if page == Page::Applications || page == Page::Results {
@@ -401,15 +574,65 @@ impl App {
                 self.page = page;
             }
         }
-        ui.add_space(12.);
-        ui.separator();
-        ui.small(if self.token.is_empty() {
-            "KI aus · lokale Regeln"
-        } else {
-            "KI auf Einzelanfrage"
-        });
-        ui.small("SQLite · lokal");
-        Ok(())
+    }
+
+    fn undo(&mut self) -> Result<()> {
+        let Some(undo) = self.undo.take() else {
+            self.status = "Keine Entscheidung zum Zurücknehmen. Eine versandte Bewerbung lässt sich hier nicht zurückholen.".into();
+            return Ok(());
+        };
+        let Some(e) = self.w.entries.get_mut(&undo.key) else {
+            return Ok(());
+        };
+        details::revert(e, undo.status, undo.notes)?;
+        self.status = format!("Zurückgenommen: {} ist wieder „{}“", e.job.title, e.status);
+        if !matches!(self.page, Page::Results | Page::Applications) {
+            self.page = Page::Results;
+        }
+        self.select(Some(undo.key.clone()));
+        self.save(&undo.key)
+    }
+
+    fn due(&mut self, ui: &mut Ui) {
+        let today = chrono::Local::now().date_naive();
+        let mut due: Vec<_> = self
+            .w
+            .entries
+            .iter()
+            .filter(|(_, e)| e.status != "Ignoriert")
+            .filter_map(|(k, e)| {
+                let date = details::date(&e.follow_up).filter(|d| *d <= today)?;
+                Some((date, k, e))
+            })
+            .collect();
+        if due.is_empty() {
+            return;
+        }
+        due.sort_by_key(|(date, ..)| *date);
+        let mut open = None;
+        egui::Frame::group(ui.style())
+            .fill(Color32::WHITE)
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.strong(format!("Fällige Wiedervorlagen: {}", due.len()));
+                for (date, key, e) in due.iter().take(5) {
+                    let text = format!(
+                        "{date} · {} · {} · {}",
+                        e.job.title, e.job.company, e.status
+                    );
+                    if as_link(ui.link(text)).clicked() {
+                        open = Some((*key).clone());
+                    }
+                }
+                if due.len() > 5 {
+                    ui.label("Weitere stehen unter Bewerbungen, nach Datum sortiert.");
+                }
+            });
+        if open.is_some() {
+            self.page = Page::Applications;
+            self.filter = Filter::default();
+            self.select(open);
+        }
     }
 
     fn content(&mut self, ui: &mut Ui) -> Result<()> {
@@ -428,6 +651,9 @@ impl App {
         if let Some(key) = self.selected.clone() {
             return self.details(ui, &key);
         }
+        if self.page == Page::Search {
+            self.due(ui);
+        }
         match self.page {
             Page::Search => self.search_page(ui),
             Page::Results | Page::Applications => self.results(ui),
@@ -444,54 +670,118 @@ impl App {
         let busy = self.pending.is_some();
         if busy {
             ctx.request_repaint_after(Duration::from_millis(100));
+        } else if shortcut(ctx, Modifiers::COMMAND, Key::Z)
+            && let Err(err) = self.undo()
+        {
+            self.error = err.to_string();
         }
+        let compact = ctx.screen_rect().width() < 640.;
         egui::TopBottomPanel::bottom("status").show(ctx, |ui| {
             ui.horizontal_wrapped(|ui| {
                 if busy {
                     ui.spinner();
                 }
                 if self.error.is_empty() {
-                    ui.label(if self.status.is_empty() {
+                    let label = ui.label(if self.status.is_empty() {
                         "Bereit"
                     } else {
                         &self.status
                     });
+                    announce(&label, accesskit::Live::Polite);
                 } else {
-                    ui.colored_label(Color32::DARK_RED, &self.error);
+                    let label =
+                        ui.colored_label(Color32::DARK_RED, format!("Fehler: {}", self.error));
+                    announce(&label, accesskit::Live::Assertive);
                     if ui.button("Schließen").clicked() {
                         self.error.clear();
                     }
                 }
-                if self.run.is_some() && ui.button("Nach dieser Quelle abbrechen").clicked() {
+                if self.run.is_some() && ui.button("Nach dieser Seite abbrechen").clicked() {
                     self.cancel.store(true, Ordering::Relaxed);
                 }
-            });
-        });
-        egui::SidePanel::left("nav")
-            .exact_width(205.)
-            .resizable(false)
-            .show(ctx, |ui| {
-                if let Err(err) = ui.add_enabled_ui(!busy, |ui| self.navigation(ui)).inner {
+                let mut result = Ok(());
+                if !busy && !self.unsaved.is_empty() {
+                    ui.strong(format!(
+                        "Nicht gespeicherte Stellen: {}",
+                        self.unsaved.len()
+                    ));
+                    if ui.button("Erneut speichern").clicked() {
+                        self.error.clear();
+                        result = self.save_all();
+                    }
+                }
+                if let Some(undo) = self.undo.as_ref().filter(|_| !busy)
+                    && let Some(e) = self.w.entries.get(&undo.key)
+                {
+                    let title: String = e.job.title.chars().take(40).collect();
+                    if ui
+                        .button(format!("Rückgängig: {title} → {}", undo.status))
+                        .on_hover_text(UNDO_KEY)
+                        .clicked()
+                    {
+                        result = self.undo();
+                    }
+                }
+                if let Err(err) = result {
                     self.error = err.to_string();
                 }
             });
+        });
+        if !compact {
+            egui::SidePanel::left("nav")
+                .exact_width(205.)
+                .resizable(false)
+                .show(ctx, |ui| {
+                    egui::ScrollArea::vertical().show(ui, |ui| {
+                        if let Err(err) = ui
+                            .add_enabled_ui(!busy, |ui| self.navigation(ui, false))
+                            .inner
+                        {
+                            self.error = err.to_string();
+                        }
+                        reveal_focus(ui);
+                    });
+                });
+        }
         egui::CentralPanel::default().show(ctx, |ui| {
             let id = (self.page, self.selected.clone(), self.filter.page, self.id);
             egui::ScrollArea::vertical().id_salt(id).show(ui, |ui| {
-                egui::Frame::NONE.inner_margin(18.).show(ui, |ui| {
+                let margin = if compact { 8. } else { 18. };
+                egui::Frame::NONE.inner_margin(margin).show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    if let Err(err) = ui.add_enabled_ui(!busy, |ui| self.content(ui)).inner {
+                    let result = ui
+                        .add_enabled_ui(!busy, |ui| {
+                            if compact {
+                                self.navigation(ui, true)?;
+                                ui.separator();
+                            }
+                            self.content(ui)
+                        })
+                        .inner;
+                    if let Err(err) = result {
                         self.error = err.to_string();
                     }
                 });
+                reveal_focus(ui);
+                page_keys(ui);
             });
         });
+        focus_ring(ctx);
     }
 }
 
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.render(ctx);
+        if ctx.input(|i| i.viewport().close_requested())
+            && !self.unsaved.is_empty()
+            && !self.close_unsaved
+            && let Err(err) = self.save_all()
+        {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            self.error = format!("{err} · Erneutes Schließen verwirft die Änderung.");
+            self.close_unsaved = true;
+        }
         if self.smoke {
             self.frames += 1;
             if self.frames >= 3 {

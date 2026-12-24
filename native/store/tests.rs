@@ -1,0 +1,465 @@
+use super::*;
+
+/// The schema as written by the first native version.
+const V1: &str = r#"
+    CREATE TABLE profiles(id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, data TEXT NOT NULL);
+    CREATE TABLE entries(profile INTEGER REFERENCES profiles ON DELETE CASCADE, key TEXT, data TEXT NOT NULL, PRIMARY KEY(profile,key));
+    CREATE TABLE runs(id INTEGER PRIMARY KEY, profile INTEGER REFERENCES profiles ON DELETE CASCADE, data TEXT NOT NULL);
+    CREATE TABLE attempts(target TEXT PRIMARY KEY);
+    INSERT INTO profiles VALUES(3,'Alt','{"name":"Alt","query":"Rust","confirmed":["SQL"]}');
+    INSERT INTO entries VALUES(3,'https://jobs.lever.co/a/1','{"job":{"id":"1","source":"Lever","title":"Rust","company":"A","location":"","description":"","url":"https://jobs.lever.co/a/1","remote":false},"status":"Merkliste","notes":"Ü"}');
+    INSERT INTO runs VALUES(1,3,'{"time":"t","query":"q","logs":[],"failed":[],"keys":["https://jobs.lever.co/a/1"]}');
+    INSERT INTO attempts VALUES('jobs.lever.co/b/2');
+    PRAGMA user_version=1;"#;
+
+fn sql_file(path: &Path, sql: &str) -> Result<()> {
+    let db = Connection::open(path)?;
+    db.execute_batch("PRAGMA foreign_keys=OFF;")?;
+    db.execute_batch(sql)?;
+    Ok(())
+}
+
+/// Dump of a workspace created by the real migrations and API of the previous version.
+fn legacy(path: &Path, change: &str) -> Result<()> {
+    let sql = include_str!("legacy_0008.sql").replace("\r\n", "\n");
+    sql_file(path, &format!("{sql}\n{change}"))
+}
+
+fn total(db: &Store) -> Result<usize> {
+    Ok(db.db.query_row(
+        "SELECT (SELECT count(*) FROM profiles)+(SELECT count(*) FROM entries)
+        +(SELECT count(*) FROM runs)+(SELECT count(*) FROM attempts)",
+        [],
+        |r| r.get(0),
+    )?)
+}
+
+fn message<T>(result: Result<T>) -> String {
+    format!("{:#}", result.err().expect("Fehler erwartet"))
+}
+
+#[test]
+fn legacy_import_keeps_decisions_notes_and_locks() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("old.db");
+    legacy(&path, "")?;
+    let before = std::fs::read(&path)?;
+    let mut db = Store::open(&dir.path().join("new"))?;
+    let (id, report) = db.import(&path, None)?;
+    assert_eq!(before, std::fs::read(&path)?);
+    let counts: Vec<_> = report
+        .iter()
+        .map(|c| (c.name, c.read, c.imported))
+        .collect();
+    assert_eq!(
+        counts,
+        [
+            ("Profile", 2, 2),
+            ("Gemerkte Quellen", 4, 3),
+            ("Stellenanzeigen", 12, 11),
+            ("Status", 8, 8),
+            ("Notizen", 3, 3),
+            ("Versandsperren", 2, 2),
+            ("Lebensläufe", 4, 1),
+            ("Angaben aus Lebensläufen", 4, 0),
+            ("Entwürfe", 4, 0),
+            ("Suchläufe", 5, 0),
+        ]
+    );
+
+    let ids = db.profiles()?;
+    assert_eq!(ids[0], (id, "Backend Köln (Import)".to_string()));
+    let mut w = db.load(id)?;
+    let p = &w.profile;
+    assert_eq!(
+        (p.query.as_str(), p.region.as_str(), p.skills.as_str()),
+        ("Python Developer", "Berlin, Köln", "python, sql")
+    );
+    assert_eq!(p.exclude, "Beispiel");
+    assert_eq!(p.cv, "Test Person\nPython und SQL\nDocker\nKöln");
+    assert!(p.confirmed.is_empty());
+    assert_eq!(
+        p.sources,
+        [
+            Source::new("Arbeitnow", ""),
+            Source::new("Greenhouse", "muster"),
+            Source::new("Lever", "bei-spiel")
+        ]
+    );
+
+    // Found again later by the old web search, as an unreviewed row of another source.
+    assert_eq!(w.entries.len(), 5);
+    let first = &w.entries["https://job-boards.greenhouse.io/muster/jobs/1"];
+    assert_eq!(first.status, "Gespräch");
+    assert_eq!(first.notes, "Gespräch; Unterlagen mitbringen");
+    assert_eq!(first.job.source, "Greenhouse");
+    assert!(first.job.description.contains("Homeoffice möglich"));
+    assert_eq!(first.first_seen, "2026-12-24");
+
+    // The other profile saw the job as new, yet the lock applies to it too.
+    let key = "https://jobs.lever.co/bei-spiel/00000000-0000-4000-8000-000000000001";
+    assert_eq!(w.entries[key].status, "Versand prüfen");
+    let mut care = db.load(ids[1].0)?;
+    let e = care.entries.get_mut(key).unwrap();
+    assert_eq!(e.status, "Neu");
+    assert!(db.reserve(ids[1].0, key, e).is_err());
+    let sent = w
+        .entries
+        .values_mut()
+        .filter(|e| matches!(e.status.as_str(), "Beworben" | "Versand prüfen"));
+    for e in sent {
+        assert!(db.reserve(id, "x", e).is_err());
+    }
+
+    let rows = total(&db)?;
+    assert!(message(db.import(&path, None)).contains("bereits vorhanden"));
+    assert_eq!(total(&db)?, rows);
+    Ok(())
+}
+
+#[test]
+fn boards_survive_without_any_old_profile() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("old.db");
+    legacy(
+        &path,
+        "DELETE FROM search_profiles; DELETE FROM search_runs; DELETE FROM search_run_results; DELETE FROM search_run_sources;
+        DELETE FROM resumes; DELETE FROM application_attempts;",
+    )?;
+    let mut db = Store::open(dir.path())?;
+    let (id, report) = db.import(&path, None)?;
+    assert_eq!(db.profiles()?, [(id, "Import".to_string())]);
+    assert_eq!((report[1].read, report[1].imported), (4, 3));
+    let mut p = db.load(id)?.profile;
+    assert_eq!(p.sources.len(), 3);
+    // Into the current profile, without duplicates or other changes.
+    p.sources.truncate(1);
+    p.query = "Rust".into();
+    db.save_profile(id, &p)?;
+    assert_eq!(db.import(&path, Some(id))?.0, id);
+    let p = db.load(id)?.profile;
+    assert_eq!((p.sources.len(), p.query.as_str()), (3, "Rust"));
+    assert_eq!(db.profiles()?.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn unusable_legacy_files_change_nothing() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut db = Store::open(&dir.path().join("new"))?;
+    let mut case = 0;
+    let mut fails = |db: &mut Store, change: &str, expected: &str| -> Result<()> {
+        case += 1;
+        let path = dir.path().join(format!("{case}.db"));
+        legacy(&path, change)?;
+        let text = message(db.import(&path, None));
+        assert!(text.contains(expected), "{text}");
+        assert_eq!(total(db)?, 0);
+        Ok(())
+    };
+    fails(
+        &mut db,
+        "UPDATE alembic_version SET version_num='0007_workspace';",
+        "0007_workspace",
+    )?;
+    fails(
+        &mut db,
+        "UPDATE alembic_version SET version_num='0009_future';",
+        "0009_future",
+    )?;
+    fails(
+        &mut db,
+        "DELETE FROM alembic_version;",
+        "wird nicht unterstützt",
+    )?;
+    fails(
+        &mut db,
+        "DROP TABLE alembic_version;",
+        "Keine Datenbank der bisherigen",
+    )?;
+    // Discovered last, after profiles and jobs were written.
+    fails(
+        &mut db,
+        "INSERT INTO application_attempts VALUES('kaputt','p','x');",
+        "Versandsperre",
+    )?;
+    fails(
+        &mut db,
+        "UPDATE search_profiles SET target_titles='{' WHERE name='Pflege';",
+        "target_titles",
+    )?;
+
+    let native = dir.path().join("native.db");
+    sql_file(&native, V1)?;
+    assert!(message(db.import(&native, None)).contains("Sicherung wiederherstellen"));
+    let text = dir.path().join("text.db");
+    std::fs::write(&text, "kein SQLite".repeat(200))?;
+    assert!(
+        message(db.import(&text, None)).contains("nicht lesbar")
+            || message(db.import(&text, None)).contains("Keine lesbare")
+    );
+    let open = dir.path().join("open.db");
+    legacy(&open, "")?;
+    std::fs::write(dir.path().join("open.db-wal"), "x")?;
+    assert!(message(db.import(&open, None)).contains("noch geöffnet"));
+    assert_eq!(total(&db)?, 0);
+
+    let good = dir.path().join("good.db");
+    legacy(&good, "")?;
+    db.import(&good, None)?;
+    Ok(())
+}
+
+#[test]
+fn existing_data_is_saved_before_a_schema_upgrade() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let file = dir.path().join("workspace.sqlite3");
+    sql_file(&file, V1)?;
+    let version = |path: &Path| -> Result<i32> {
+        Ok(Connection::open(path)?.query_row("PRAGMA user_version", [], |r| r.get(0))?)
+    };
+    let backups = dir.path().join("backups");
+    // The current version opens without a backup.
+    let db = Store::open(dir.path())?;
+    assert_eq!(db.load(3)?.entries["https://jobs.lever.co/a/1"].notes, "Ü");
+    assert!(!backups.exists());
+    drop(db);
+
+    let next = [
+        SCHEMA[0],
+        "CREATE TABLE later(x); INSERT INTO later VALUES(1);",
+    ];
+    let mut db = Connection::open(&file)?;
+    // No backup, no upgrade.
+    std::fs::write(&backups, "")?;
+    assert!(message(migrate(&mut db, &next, Some(dir.path()))).contains("Daten unverändert"));
+    assert_eq!(version(&file)?, 1);
+    std::fs::remove_file(&backups)?;
+    // A failing step leaves version 1 untouched.
+    let broken = [SCHEMA[0], "CREATE TABLE later(x); SELECT nonsense;"];
+    assert!(migrate(&mut db, &broken, Some(dir.path())).is_err());
+    assert!(
+        !restore::schema(&db)?
+            .iter()
+            .any(|(_, name)| name == "later")
+    );
+    assert_eq!(version(&file)?, 1);
+
+    migrate(&mut db, &next, Some(dir.path()))?;
+    assert_eq!(version(&file)?, 2);
+    assert_eq!(load(&db, 3)?.runs.len(), 1);
+    for saved in std::fs::read_dir(&backups)? {
+        let saved = saved?;
+        assert!(
+            saved
+                .file_name()
+                .to_string_lossy()
+                .ends_with("vor-schema-2.sqlite3")
+        );
+        assert_eq!(version(&saved.path())?, 1);
+        assert_eq!(Candidate::open(&saved.path())?.profiles[0].jobs, 1);
+    }
+    assert_eq!(std::fs::read_dir(&backups)?.count(), 2);
+    migrate(&mut db, &next, Some(dir.path()))?;
+    assert_eq!(std::fs::read_dir(&backups)?.count(), 2);
+    drop(db);
+    assert!(message(Store::open(dir.path())).contains("Neuere"));
+    Ok(())
+}
+
+#[test]
+fn restore_replaces_data_but_never_a_lock() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut db = Store::open(&dir.path().join("data"))?;
+    let v1 = dir.path().join("v1.sqlite3");
+    sql_file(&v1, V1)?;
+    let original = std::fs::read(&v1)?;
+    let old = Candidate::open(&v1)?;
+    assert_eq!(
+        (
+            old.profiles[0].name.as_str(),
+            old.profiles[0].jobs,
+            old.attempts
+        ),
+        ("Alt", 1, 1)
+    );
+    db.restore(&old)?;
+    assert_eq!(original, std::fs::read(&v1)?);
+
+    // Apply and go on working after the backup.
+    let backup = dir.path().join("backup.sqlite3");
+    db.backup(&backup)?;
+    let mut w = db.load(3)?;
+    let (key, e) = w.entries.iter_mut().next().unwrap();
+    db.reserve(3, key, e)?;
+    db.create(&Profile {
+        name: "Später".into(),
+        ..Default::default()
+    })?;
+    let saved = db.restore(&Candidate::open(&backup)?)?;
+    assert_eq!(db.profiles()?, [(3, "Alt".to_string())]);
+    let mut w = db.load(3)?;
+    let (key, e) = w.entries.iter_mut().next().unwrap();
+    assert_eq!(
+        (e.status.as_str(), e.notes.as_str()),
+        ("Versand prüfen", "Ü")
+    );
+    assert!(db.reserve(3, key, e).is_err());
+    let locks: usize = db
+        .db
+        .query_row("SELECT count(*) FROM attempts", [], |r| r.get(0))?;
+    assert_eq!(locks, 2);
+
+    // The automatic backup leads back to the state before the restore.
+    let undo = Candidate::open(&saved)?;
+    assert_eq!((undo.profiles.len(), undo.attempts), (2, 2));
+    db.restore(&undo)?;
+    assert_eq!(db.profiles()?.len(), 2);
+    drop(db);
+    assert_eq!(
+        Store::open(&dir.path().join("data"))?.load(3)?.runs.len(),
+        1
+    );
+    Ok(())
+}
+
+#[test]
+fn unusable_backups_and_failures_leave_the_workspace_alone() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut db = Store::open(&dir.path().join("data"))?;
+    db.create(&Profile {
+        name: "Aktuell".into(),
+        ..Default::default()
+    })?;
+    let mut case = 0;
+    let mut fails = |sql: &str, expected: &str| -> Result<()> {
+        case += 1;
+        let path = dir.path().join(format!("{case}.sqlite3"));
+        sql_file(&path, sql)?;
+        let text = message(Candidate::open(&path));
+        assert!(text.contains(expected), "{text}");
+        Ok(())
+    };
+    fails("CREATE TABLE x(y);", "Keine JobFINDER-Sicherung")?;
+    fails(
+        &format!("{V1} DROP TABLE attempts;"),
+        "Keine JobFINDER-Sicherung",
+    )?;
+    fails(&format!("{V1} PRAGMA user_version=9;"), "Neuere")?;
+    fails(
+        &format!("{V1} UPDATE entries SET data='{{';"),
+        "„Alt“ ist nicht lesbar",
+    )?;
+    fails(
+        &format!("{V1} INSERT INTO runs VALUES(9,99,'x');"),
+        "ohne Profil",
+    )?;
+    fails(
+        &format!("{V1} CREATE TRIGGER t AFTER INSERT ON runs BEGIN DELETE FROM attempts; END;"),
+        "unbekannte",
+    )?;
+    fails(
+        include_str!("legacy_0008.sql"),
+        "Alte Datenbank importieren",
+    )?;
+
+    let broken = dir.path().join("broken.sqlite3");
+    let whole = dir.path().join("whole.sqlite3");
+    db.backup(&whole)?;
+    let mut bytes = std::fs::read(&whole)?;
+    let half = bytes.len() / 2;
+    bytes[half..].fill(0xa5);
+    std::fs::write(&broken, bytes)?;
+    assert!(Candidate::open(&broken).is_err());
+    std::fs::write(&broken, "kein SQLite")?;
+    assert!(message(Candidate::open(&broken)).contains("Keine lesbare"));
+
+    // Fail in the middle of the replacement, after the old rows are gone.
+    let good = Candidate::open(&whole)?;
+    db.db.execute_batch("CREATE TEMP TRIGGER stop BEFORE INSERT ON main.profiles BEGIN SELECT RAISE(ABORT,'stop'); END;")?;
+    assert!(message(db.restore(&good)).contains("Daten unverändert"));
+    assert_eq!(db.profiles()?, [(1, "Aktuell".to_string())]);
+    db.db.execute_batch("DROP TRIGGER stop;")?;
+    db.restore(&good)?;
+    Ok(())
+}
+
+#[test]
+fn csv_is_safe_for_spreadsheets() {
+    let mut e = Entry {
+        status: "Beworben".into(),
+        notes: "=HYPERLINK(\"https://example.org\";\"x\")".into(),
+        ..Default::default()
+    };
+    e.job.title = "Müller; \"Söhne\"\nzweite Zeile".into();
+    e.job.url = "https://example.org/1".into();
+    e.job.source = "Lever".into();
+    let text = csv([&e]);
+    assert!(text.starts_with("\u{feff}\"Status\";\"Titel\""));
+    assert!(text.contains("\"Müller; \"\"Söhne\"\"\nzweite Zeile\""));
+    assert!(text.contains("\"'=HYPERLINK(\"\"https"));
+    assert!(text.contains(";\"Lever\";\"https://example.org/1\";"));
+    assert!(text.ends_with("\r\n"));
+    for risky in ["=1", "+1", "-1", "@A", "\tx", "\rx", " =1", "\n=1", "＝1"] {
+        e.job.company = risky.into();
+        assert!(csv([&e]).contains(&format!("\"'{risky}\"")), "{risky:?}");
+    }
+    e.job.company = "A-B = C".into();
+    assert!(csv([&e]).contains("\"A-B = C\""));
+}
+
+#[test]
+fn workflow_survives_restart_and_isolates_profiles() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut db = Store::open(dir.path())?;
+    assert!(Store::open(dir.path()).is_err());
+    let mut w = Workspace::default();
+    w.profile.name = "A".into();
+    w.profile.cv = "Example".into();
+    w.profile.confirmed.push("SQL".into());
+    let a = db.create(&w.profile)?;
+    let b = db.create(&Profile {
+        name: "B".into(),
+        ..Default::default()
+    })?;
+    let mut job = demo().remove(0);
+    job.url = "https://jobs.lever.co/test/1".into();
+    let k = w.add(job, None).unwrap();
+    let e = w.entries.get_mut(&k).unwrap();
+    e.notes = "Call".into();
+    e.draft = "CV".into();
+    db.save_run(
+        a,
+        &w,
+        &Run {
+            keys: vec![k.clone()],
+            ..Default::default()
+        },
+    )?;
+    drop(db);
+    let mut db = Store::open(dir.path())?;
+    let mut loaded = db.load(a)?;
+    assert!(loaded.entries[&k].reasons.join(" ").contains("sql"));
+    assert_eq!(loaded.runs.len(), 1);
+    assert_eq!(loaded.entries[&k].notes, "Call");
+    let backup = dir.path().join("snapshot.sqlite3");
+    db.backup(&backup)?;
+    assert!(db.backup(&backup).is_err());
+    let snapshot = Connection::open(&backup)?;
+    assert_eq!(
+        snapshot.query_row("SELECT count(*) FROM entries", [], |row| row
+            .get::<_, usize>(0))?,
+        1
+    );
+    assert!(db.load(b)?.entries.is_empty());
+    db.clear_cv(a, &mut loaded)?;
+    assert!(db.load(a)?.entries[&k].draft.is_empty());
+    assert!(!db.load(a)?.entries[&k].reasons.join(" ").contains("sql"));
+    let e = loaded.entries.get_mut(&k).unwrap();
+    db.reserve(a, &k, e)?;
+    assert!(db.reserve(b, &k, e).is_err());
+    db.delete(a)?;
+    assert!(db.load(a).is_err());
+    assert!(db.reserve(b, &k, e).is_err());
+    Ok(())
+}

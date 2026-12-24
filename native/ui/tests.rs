@@ -1,3 +1,5 @@
+mod shell;
+
 use super::*;
 use egui::{Event as Input, Pos2, RawInput, Rect, Shape};
 use std::time::Instant;
@@ -118,7 +120,21 @@ fn partial_results_do_not_disappear_on_error() -> Result<()> {
     finish(&mut app)?;
     let w = app.db.load(app.id)?;
     assert_eq!(w.runs[0].failed, vec![Source::new("SearXNG", "")]);
+    assert_eq!(w.runs[0].ok, vec![Source::new("Demo", "")]);
+    assert!(w.runs[0].logs[0].starts_with("Demo: 3 geladen · 3 übernommen · 0 gefiltert"));
     assert_eq!(w.entries.len(), 3);
+    app.w.runs[0].ok.push(Source::new("Lever", "acme"));
+    let ctx = egui::Context::default();
+    style(&ctx);
+    app.page = Page::Search;
+    let shown = |app: &mut App, needle: &str| {
+        let items = frame(app, &ctx, vec![]);
+        items.iter().any(|(s, _)| s.contains(needle))
+    };
+    assert!(!shown(&mut app, "zuletzt erfolgreich"));
+    click(&mut app, &ctx, "Regeln und Obergrenzen der Quellen");
+    std::thread::sleep(Duration::from_millis(150));
+    assert!(shown(&mut app, "zuletzt erfolgreich"));
     Ok(())
 }
 
@@ -153,7 +169,7 @@ fn resume_to_reviewed_draft_and_delete() -> Result<()> {
     click(
         &mut app,
         &ctx,
-        "Lebenslauf, Bestätigungen und alle zugehörigen Entwürfe entfernen",
+        "Lebenslauf, Bestätigungen, alle Entwürfe und exportierte oder übergebene Fassungen entfernen",
     );
     click(&mut app, &ctx, "Endgültig löschen");
     let w = app.db.load(app.id)?;
@@ -163,5 +179,73 @@ fn resume_to_reviewed_draft_and_delete() -> Result<()> {
             && w.entries[&key].draft.is_empty()
     );
     assert!(output.exists());
+    Ok(())
+}
+
+#[test]
+fn import_report_and_restore() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let old = dir.path().join("old.db");
+    let sql = include_str!("../store/legacy_0008.sql").replace("\r\n", "\n");
+    rusqlite::Connection::open(&old)?.execute_batch(&sql)?;
+    let mut app = App::new(Store::open(dir.path())?, false)?;
+    let ctx = egui::Context::default();
+    style(&ctx);
+    let empty = dir.path().join("empty.sqlite3");
+    app.db.backup(&empty)?;
+    app.import_file(&old)?;
+    assert_eq!(app.page, Page::Settings);
+    let shown = |app: &mut App, ctx: &egui::Context, part: &str| {
+        frame(app, ctx, vec![])
+            .iter()
+            .any(|(s, _)| s.contains(part))
+    };
+    assert!(shown(
+        &mut app,
+        &ctx,
+        "Gemerkte Quellen: 4 gelesen · 3 übernommen · 1 ausgelassen"
+    ));
+
+    let backup = dir.path().join("backup.sqlite3");
+    app.db.backup(&backup)?;
+    app.db.delete(app.id)?;
+    app.switch(app.db.profiles()?[0].0)?;
+    click(&mut app, &ctx, "Einstellungen");
+    assert!(app.check_backup(&old).is_err());
+    app.check_backup(&backup)?;
+    assert!(shown(
+        &mut app,
+        &ctx,
+        "Backend Köln (Import): 5 Stellen, 0 Suchläufe, mit Lebenslauf"
+    ));
+    click(&mut app, &ctx, "Jetzt wiederherstellen");
+    assert_eq!(app.profiles.len(), 1);
+    click(
+        &mut app,
+        &ctx,
+        "Aktuelle Daten durch diese Sicherung ersetzen",
+    );
+    click(&mut app, &ctx, "Jetzt wiederherstellen");
+    assert_eq!((app.profiles.len(), app.w.entries.len()), (2, 5));
+
+    // An edit whose save failed must not end up in the restored data.
+    let key = app.w.entries.keys().next().unwrap().clone();
+    app.w.entries.get_mut(&key).unwrap().notes = "Ungespeichert".into();
+    app.unsaved.insert(key.clone());
+    app.check_backup(&backup)?;
+    app.restore_backup()?;
+    assert_ne!(app.w.entries[&key].notes, "Ungespeichert");
+    assert_ne!(app.db.load(app.id)?.entries[&key].notes, "Ungespeichert");
+
+    // A backup without any profile must not leave the app on a missing one.
+    app.check_backup(&empty)?;
+    click(
+        &mut app,
+        &ctx,
+        "Aktuelle Daten durch diese Sicherung ersetzen",
+    );
+    click(&mut app, &ctx, "Jetzt wiederherstellen");
+    assert_eq!((app.id, app.profiles.len()), (0, 0));
+    frame(&mut app, &ctx, vec![]);
     Ok(())
 }

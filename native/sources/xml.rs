@@ -86,6 +86,10 @@ struct Item {
     region: String,
     remote_status: String,
     pub_date: String,
+    #[serde(rename = "expires_at")]
+    expires: String,
+    #[serde(rename = "type")]
+    contract: String,
     location: Vec<Location>,
     locations: Locations,
 }
@@ -137,6 +141,8 @@ impl Item {
             "location": location,
             "remoteStatus": self.remote_status,
             "publishedAt":self.pub_date,
+            "expires_at":self.expires,
+            "employmentType":self.contract,
         })
     }
 }

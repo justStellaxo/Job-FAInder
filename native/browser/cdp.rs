@@ -10,6 +10,7 @@ use std::{
     thread::{self, sleep},
     time::{Duration, Instant},
 };
+use tempfile::TempDir;
 use tungstenite::{Message, WebSocket};
 
 pub(super) fn executable() -> Result<PathBuf> {
@@ -31,8 +32,8 @@ pub(super) fn executable() -> Result<PathBuf> {
         "/usr/bin/google-chrome-stable",
         "/usr/bin/google-chrome",
         "/usr/bin/chromium",
-        "/usr/bin/chromium-browser",
         "/snap/bin/chromium",
+        "/usr/bin/chromium-browser",
     ]
     .into_iter()
     .map(PathBuf::from);
@@ -40,6 +41,55 @@ pub(super) fn executable() -> Result<PathBuf> {
         .filter(|p| p.is_absolute())
         .find(|p| p.is_file())
         .ok_or_else(|| anyhow!("Chrome"))
+}
+
+pub(super) const PROFILE: &str = "jobfinder-browser-";
+/// Exists in a profile as long as a browser uses it.
+const IN_USE: &str = if cfg!(windows) {
+    "lockfile"
+} else {
+    "SingletonLock"
+};
+
+/// Snap packages see a private /tmp, but share this folder with other programs.
+fn snap_folder() -> Option<PathBuf> {
+    let dirs = directories::BaseDirs::new()?;
+    Some(dirs.home_dir().join("snap/chromium/common"))
+}
+
+fn profile(browser: &Path) -> Result<TempDir> {
+    let root = snap_folder()
+        .filter(|_| browser.starts_with("/snap"))
+        .unwrap_or_else(std::env::temp_dir);
+    fs::create_dir_all(&root)?;
+    Ok(tempfile::Builder::new().prefix(PROFILE).tempdir_in(root)?)
+}
+
+pub(super) fn cleanup() {
+    for root in [Some(std::env::temp_dir()), snap_folder()]
+        .into_iter()
+        .flatten()
+    {
+        sweep(&root, Duration::from_secs(60));
+    }
+}
+
+fn sweep(root: &Path, age: Duration) {
+    for entry in fs::read_dir(root).into_iter().flatten().flatten() {
+        let old = |meta: fs::Metadata| {
+            meta.is_dir()
+                && meta
+                    .modified()
+                    .is_ok_and(|time| time.elapsed().is_ok_and(|passed| passed >= age))
+        };
+        let path = entry.path();
+        if entry.file_name().to_string_lossy().starts_with(PROFILE)
+            && entry.metadata().is_ok_and(old)
+            && path.join(IN_USE).symlink_metadata().is_err()
+        {
+            let _ = fs::remove_dir_all(path);
+        }
+    }
 }
 
 const IO_TIMEOUT: Duration = Duration::from_secs(12);
@@ -78,12 +128,15 @@ pub(super) struct Page {
     sequence: u64,
     session: Option<String>,
     controller: String,
+    #[cfg(test)]
+    reaper: Option<(PathBuf, thread::JoinHandle<()>)>,
 }
 
 impl Page {
     pub fn launch() -> Result<Self> {
-        let profile = tempfile::tempdir()?;
-        let mut command = Command::new(executable()?);
+        let browser = executable()?;
+        let profile = profile(&browser)?;
+        let mut command = Command::new(browser);
         command.args([
             "--no-first-run",
             "--no-default-browser-check",
@@ -112,15 +165,20 @@ impl Page {
         let result = connect(&mut child, profile.path()).and_then(Self::attach);
         if result.is_err() {
             let _ = child.kill();
-            let _ = child.wait();
-        } else {
-            // Manual handoff: the window outlives the CDP connection. Never
-            // delete a profile that is still in use.
-            thread::spawn(move || {
-                let _ = child.wait();
-                drop(profile);
-            });
         }
+        #[cfg(test)]
+        let path = profile.path().to_owned();
+        // Manual handoff: the window outlives the CDP connection. Never
+        // delete a profile that is still in use.
+        let _reaper = thread::spawn(move || {
+            let _ = child.wait();
+            drop(profile);
+        });
+        #[cfg(test)]
+        let result = result.map(|mut page| {
+            page.reaper = Some((path, _reaper));
+            page
+        });
         result
     }
 
@@ -130,6 +188,8 @@ impl Page {
             sequence: 0,
             session: None,
             controller: String::new(),
+            #[cfg(test)]
+            reaper: None,
         };
         page.call("Browser.setDownloadBehavior", json!({"behavior":"deny"}))?;
         let until = Instant::now() + IO_TIMEOUT;
@@ -261,5 +321,45 @@ fn string(value: &Value) -> Result<String> {
 impl Drop for Page {
     fn drop(&mut self) {
         let _ = self.call("Browser.close", json!({}));
+        if let Some((_, reaper)) = self.reaper.take() {
+            let _ = reaper.join();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_abandoned_profiles_are_deleted() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let folder = |name: &str| -> Result<PathBuf> {
+            let path = root.path().join(name);
+            fs::create_dir(&path)?;
+            fs::write(path.join("Cookies"), "synthetic")?;
+            Ok(path)
+        };
+        let abandoned = folder("jobfinder-browser-a")?;
+        let running = folder("jobfinder-browser-b")?;
+        fs::write(running.join(IN_USE), "")?;
+        let foreign = folder("other")?;
+        sweep(root.path(), Duration::from_secs(60));
+        assert!(abandoned.exists());
+        sweep(root.path(), Duration::ZERO);
+        assert!(!abandoned.exists() && running.exists() && foreign.exists());
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "requires installed Chrome/Chromium"]
+    fn profile_is_locked_while_in_use_and_deleted_afterwards() -> Result<()> {
+        let page = Page::launch()?;
+        let profile = page.reaper.as_ref().map(|(path, _)| path.clone());
+        let profile = profile.ok_or_else(|| anyhow!("profile"))?;
+        assert!(profile.join(IN_USE).symlink_metadata().is_ok());
+        drop(page);
+        assert!(!profile.exists());
+        Ok(())
     }
 }

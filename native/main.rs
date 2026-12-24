@@ -15,6 +15,9 @@ use eframe::egui;
 use model::Job;
 
 fn run() -> Result<()> {
+    if std::env::args().nth(1).as_deref() == Some(cv::PDF_WORKER) {
+        cv::pdf_worker();
+    }
     if std::env::args().any(|s| s == "--check-searxng") {
         return search::smoke();
     }
@@ -28,7 +31,12 @@ fn run() -> Result<()> {
             .data_local_dir()
             .to_owned()
     };
-    let app = ui::App::new(store::Store::open(&dir)?, smoke)?;
+    let mut app = ui::App::new(store::Store::open(&dir)?, smoke)?;
+    app.feeds = Some(dir.join("feeds"));
+    // Only now is it certain that no other instance uses the folders.
+    if !smoke {
+        std::thread::spawn(browser::cleanup);
+    }
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1180., 800.])

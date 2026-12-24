@@ -19,6 +19,8 @@ EXE = (
     / ("jobfinder-searxng.exe" if os.name == "nt" else "jobfinder-searxng")
 )
 HOST = "127.0.0.1"
+# The first start after a build can be slow, malware scanners read every library.
+START_TIMEOUT = 60
 
 
 def check(online: bool) -> None:
@@ -37,7 +39,11 @@ def check(online: bool) -> None:
             raise RuntimeError(f"Unexpected response: {body!r}")
         return body
 
-    with tempfile.TemporaryDirectory(prefix="jobfinder smoke ") as cwd:
+    with (
+        tempfile.TemporaryDirectory(prefix="jobfinder smoke ") as cwd,
+        socket.create_server((HOST, 0)) as proxy,
+    ):
+        proxy.setblocking(False)
         # No Python or Git on PATH, no repository as working directory. Ignore
         # inherited SearXNG server settings (e.g. from a system installation).
         env = dict(
@@ -49,6 +55,8 @@ def check(online: bool) -> None:
             SEARXNG_PUBLIC_INSTANCE="true",
             SEARXNG_SETTINGS_PATH="missing",
         )
+        if not online:
+            env["HTTPS_PROXY"] = env["HTTP_PROXY"] = f"http://{HOST}:{proxy.getsockname()[1]}"
         for args in ([], ["0"], ["65536"], ["1234", "extra"]):
             result = subprocess.run(
                 [EXE, *args],
@@ -56,14 +64,14 @@ def check(online: bool) -> None:
                 cwd=cwd,
                 stdin=subprocess.DEVNULL,
                 capture_output=True,
-                timeout=10,
+                timeout=START_TIMEOUT,
             )
             if not result.returncode or b"Usage:" not in result.stderr:
                 raise RuntimeError(f"Invalid CLI arguments {args} produced {result!r}")
         conn = HTTPConnection(HOST, port, timeout=15)
         with subprocess.Popen([EXE, str(port)], cwd=cwd, env=env, stdin=subprocess.PIPE) as child:
             try:
-                deadline = time.monotonic() + 30
+                deadline = time.monotonic() + START_TIMEOUT
                 while True:
                     if child.poll() is not None:
                         raise RuntimeError(f"Sidecar exited during startup ({child.returncode})")
@@ -85,6 +93,11 @@ def check(online: bool) -> None:
                     for item in data["answers"]
                 ):
                     raise RuntimeError(f"Built-in SearXNG answerer failed: {data!r}")
+                try:
+                    proxy.accept()[0].close()
+                    raise RuntimeError("Internet access without a web search")
+                except BlockingIOError:
+                    pass
                 conn.request("GET", "/healthz", headers={"Host": "example.org"})
                 response = conn.getresponse()
                 response.read()

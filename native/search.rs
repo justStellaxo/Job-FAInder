@@ -3,6 +3,7 @@ use anyhow::{Context, Result, bail, ensure};
 use std::{
     io::Read,
     net::TcpListener,
+    path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::{
         Arc,
@@ -35,7 +36,7 @@ fn start(cancel: &AtomicBool) -> Result<(Sidecar, String)> {
     let exe = if exe.is_file() {
         exe
     } else {
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("dist/searxng")
             .join(format!("jobfinder-searxng{}", std::env::consts::EXE_SUFFIX))
     };
@@ -43,6 +44,18 @@ fn start(cancel: &AtomicBool) -> Result<(Sidecar, String)> {
         exe.is_file(),
         "SearXNG fehlt neben der App. Bundle installieren oder lokale URL angeben."
     );
+    // The port is free only until the listener closes. If another process takes
+    // it first, the sidecar exits and a new port is tried.
+    for _ in 0..3 {
+        if let Some(ready) = launch(&exe, cancel)? {
+            return Ok(ready);
+        }
+    }
+    bail!("SearXNG wurde beim Start beendet.")
+}
+
+/// `None` if the process ended before it was ready.
+fn launch(exe: &Path, cancel: &AtomicBool) -> Result<Option<(Sidecar, String)>> {
     let port = TcpListener::bind(("127.0.0.1", 0))?.local_addr()?.port();
     let mut cmd = Command::new(exe);
     #[cfg(windows)]
@@ -67,16 +80,16 @@ fn start(cancel: &AtomicBool) -> Result<(Sidecar, String)> {
     let deadline = Instant::now() + Duration::from_secs(45);
     while Instant::now() < deadline {
         ensure!(!cancel.load(Ordering::Relaxed), "Abgebrochen");
-        ensure!(
-            child.0.try_wait()?.is_none(),
-            "SearXNG wurde beim Start beendet."
-        );
-        if client
+        let ready = client
             .get(format!("{base}/healthz"))
             .send()
-            .is_ok_and(|r| r.status().is_success())
-        {
-            return Ok((child, base));
+            .is_ok_and(|r| r.status().is_success());
+        // Checked after the request: a foreign server may answer on the port.
+        if child.0.try_wait()?.is_some() {
+            return Ok(None);
+        }
+        if ready {
+            return Ok(Some((child, base)));
         }
         std::thread::sleep(Duration::from_millis(150));
     }
@@ -115,11 +128,12 @@ pub struct Request {
     pub query: String,
     pub region: String,
     pub local_url: String,
+    pub feeds: Option<PathBuf>,
 }
 
 pub enum Event {
     Progress(String),
-    Batch(Source, Result<Vec<Job>>),
+    Batch(Source, Result<Box<sources::Batch>>, Duration),
     Finished(bool),
     Message(Result<String>),
     Resume(Result<String>),
@@ -212,25 +226,37 @@ pub fn probe(local_url: &str) -> Result<String> {
 }
 
 impl Request {
-    fn fetch(&self, s: &Source, cancel: &AtomicBool) -> Result<Vec<Job>> {
+    fn fetch(&self, s: &Source, cancel: &AtomicBool) -> Result<sources::Batch> {
         if s.name == "Demo" {
-            return Ok(demo());
+            return Ok(demo().into());
         }
         let (_child, base) = if s.name == "SearXNG" {
             endpoint(&self.local_url, cancel)?
         } else {
             (None, String::new())
         };
-        sources::fetch(&s.name, &s.board, &self.query, &self.region, &base)
+        let context = sources::Context {
+            query: &self.query,
+            location: &self.region,
+            searx_url: &base,
+            feeds: self.feeds.as_deref(),
+            cancel,
+        };
+        sources::fetch(&s.name, &s.board, &context)
     }
 
     pub fn execute(self, tx: Sender<Event>, cancel: Arc<AtomicBool>) {
         for s in &self.sources {
-            if cancel.load(Ordering::Relaxed) || tx.send(Event::Progress(s.label())).is_err() {
-                break;
-            }
-            let result = self.fetch(s, &cancel);
-            if tx.send(Event::Batch(s.clone(), result)).is_err() {
+            let begin = Instant::now();
+            // Report skipped sources too, so that they can be repeated.
+            let result = if cancel.load(Ordering::Relaxed) {
+                Err(anyhow::anyhow!("nicht abgefragt"))
+            } else {
+                let _ = tx.send(Event::Progress(s.label()));
+                self.fetch(s, &cancel).map(Box::new)
+            };
+            let event = Event::Batch(s.clone(), result, begin.elapsed());
+            if tx.send(event).is_err() {
                 return;
             }
         }
@@ -284,6 +310,52 @@ mod tests {
     }
 
     #[test]
+    fn cancelled_run_reports_skipped_sources() {
+        let sources = vec![Source::new("Demo", ""), Source::new("Lever", "acme")];
+        let request = Request {
+            sources: sources.clone(),
+            query: String::new(),
+            region: String::new(),
+            local_url: String::new(),
+            feeds: None,
+        };
+        let (tx, rx) = std::sync::mpsc::channel();
+        request.execute(tx, Arc::new(AtomicBool::new(true)));
+        let events: Vec<_> = rx.iter().collect();
+        assert_eq!(events.len(), 3);
+        for (event, source) in events.iter().zip(&sources) {
+            assert!(matches!(event, Event::Batch(s, Err(_), _) if s == source));
+        }
+        assert!(matches!(events[2], Event::Finished(true)));
+    }
+
+    #[test]
+    fn sidecar_exit_during_start_allows_another_port() -> Result<()> {
+        // The test binary treats the port as a filter without matches and exits.
+        let exe = std::env::current_exe()?;
+        assert!(launch(&exe, &AtomicBool::new(false))?.is_none());
+        assert!(launch(&exe, &AtomicBool::new(true)).is_err());
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "starts the bundled SearXNG and queries public search engines"]
+    fn live_searxng_pages() -> Result<()> {
+        let source = Source::new("SearXNG", "");
+        let request = Request {
+            sources: vec![source.clone()],
+            query: "Rust".into(),
+            region: "Berlin".into(),
+            local_url: String::new(),
+            feeds: None,
+        };
+        let batch = request.fetch(&source, &AtomicBool::new(false))?;
+        println!("{}", batch.report(batch.jobs.len(), 0, Duration::ZERO));
+        assert!(!batch.jobs.is_empty() || batch.error.is_some());
+        Ok(())
+    }
+
+    #[test]
     fn local_search_and_research_use_json_and_reject_unsafe_links() -> Result<()> {
         let reply = r#"{"results":[{"url":"https://example.org","title":"Example","content":"Rust"},{"url":"file:///private","title":"bad"}]}"#;
         let source = Source::new("SearXNG", "");
@@ -292,8 +364,12 @@ mod tests {
             query: "Rust".into(),
             region: "Berlin".into(),
             local_url: fixture(200, reply),
+            feeds: None,
         };
-        let jobs = request.fetch(&source, &AtomicBool::new(false))?;
+        let batch = request.fetch(&source, &AtomicBool::new(false))?;
+        // The fixture answers once, so the second page fails.
+        assert!(batch.error.as_ref().unwrap().starts_with("Seite 2"));
+        let jobs = batch.jobs;
         assert_eq!(jobs.len(), 1);
         assert_eq!(jobs[0].title, "Example");
         assert_eq!(research(&fixture(200, reply), "Example")?.len(), 1);

@@ -1,19 +1,17 @@
 use super::*;
+use crate::model::Mode;
+use std::io::Write;
+use std::net::TcpListener;
 
-#[test]
-#[ignore = "one live GET to the public Greenhouse board; no applicant data"]
-fn live_greenhouse_board() -> anyhow::Result<()> {
-    let jobs = fetch("Greenhouse", "contentful", "", "", "")?;
-    assert!(!jobs.is_empty(), "Das öffentliche Board ist leer.");
-    assert!(
-        jobs.iter()
-            .all(|job| job.url.starts_with("https://") && !job.title.is_empty())
-    );
-    println!("{} Live-Stellen von Greenhouse", jobs.len());
-    Ok(())
+fn parse(source: &str, board: &str, body: &str) -> Result<Vec<Job>> {
+    let mut batch = Batch::default();
+    listings::read(source, board, body, &mut batch)?;
+    Ok(batch.jobs)
 }
-use listings::parse;
-use std::collections::HashSet;
+
+fn idle() -> AtomicBool {
+    AtomicBool::new(false)
+}
 
 fn one(source: &str, body: &str) -> Job {
     let board = if BOARDS.contains(&source) {
@@ -205,6 +203,22 @@ fn json_feed_variants() {
     );
     assert_eq!(arbeitnow.company, "Example");
     assert!(!arbeitnow.remote);
+    // "remote": false only means "not flagged": the text decides, unclear jobs stay.
+    let mut w = crate::model::Workspace::default();
+    w.profile.remote = true;
+    for (title, mode) in [
+        ("Engineer", Mode::Unknown),
+        ("Engineer - Remote (Europe)", Mode::Remote),
+    ] {
+        let job = Job {
+            id: title.into(),
+            url: String::new(),
+            title: title.into(),
+            ..arbeitnow.clone()
+        };
+        let key = w.add(job, None).expect(title);
+        assert_eq!(w.entries[&key].job.mode(), mode, "{title}");
+    }
     let jobicy = one(
         "Jobicy",
         r#"{"jobs":[{"id":1,"jobTitle":"QA","jobGeo":"Europe",
@@ -252,17 +266,6 @@ fn skips_unpublished_expired_duplicate_or_unsafe_jobs() {
     assert_eq!(one("Ashby", jobs).title, "Open");
     assert!(parse("Ashby", "acme", "{}").is_err());
     assert!(parse("Lever", "acme", "<html/>").is_err());
-}
-
-#[test]
-fn feeds_cache_only_valid_payloads() {
-    let slot = Mutex::new(None);
-    assert!(cached_feed("Remotive", &slot, || Ok("{}".into())).is_err());
-    cached_feed("Remotive", &slot, || Ok(r#"{"jobs":[]}"#.into())).unwrap();
-    cached_feed("Remotive", &slot, || panic!("unexpected request")).unwrap();
-    assert!(
-        slot.lock().unwrap().as_ref().unwrap().0 > Instant::now() + Duration::from_secs(21_500)
-    );
 }
 
 #[test]
@@ -318,4 +321,591 @@ fn all_portals_encode_terms_without_opening_links() {
             .1
             .ends_with("keywords=&location=Remote&f_WT=2")
     );
+}
+
+/// Shortened copies of live or documented responses, checked on 24.12.2026.
+#[test]
+fn stored_examples_fill_metadata() {
+    // source, body, published, expires, contract, language, salary, company
+    let cases = [
+        (
+            "Greenhouse",
+            r#"{"jobs":[{"id":1,"title":"A","absolute_url":"https://example.org/1","company_name":"Contentful","updated_at":"2026-12-14T06:10:22-05:00","first_published":"2026-10-27T12:08:27-04:00","language":"en","application_deadline":"2099-01-31T23:59:00-05:00"}],"meta":{"total":1}}"#,
+            ["2026-10-27", "2099-01-31", "", "en", "", "Contentful"],
+        ),
+        (
+            "Lever",
+            r#"[{"id":"a","text":"A","hostedUrl":"https://jobs.lever.co/acme/a","createdAt":1788199939703,"categories":{"commitment":"Regular Full Time (Salary)"},"salaryRange":{"min":85000,"max":175000,"currency":"USD","interval":"per-year-salary"}}]"#,
+            [
+                "2026-08-31",
+                "",
+                "Regular Full Time (Salary)",
+                "",
+                "85000–175000 USD / per-year-salary",
+                "acme",
+            ],
+        ),
+        (
+            "SmartRecruiters",
+            r#"{"offset":0,"limit":100,"totalFound":1,"content":[{"id":"7440","name":"A","company":{"identifier":"BoschGroup","name":"Bosch Group"},"releasedDate":"2026-12-24T13:40:10.843Z","typeOfEmployment":{"id":"permanent","label":"Full-time"},"language":{"code":"de","label":"German"}}]}"#,
+            ["2026-12-24", "", "Full-time", "de", "", "Bosch Group"],
+        ),
+        (
+            "Recruitee",
+            r#"{"offers":[{"id":1,"title":"A","careers_url":"https://jobs.example.org/o/a","company_name":"Channable","published_at":"2026-12-24 12:38:44 UTC","created_at":"2026-12-21 15:14:46 UTC","close_at":"2099-02-01 00:00:00 UTC","employment_type_code":"fulltime_permanent","salary":{"max":"120000","min":"100000","period":"year","currency":"EUR"},"requirements":"<p>Rust</p>"}]}"#,
+            [
+                "2026-12-24",
+                "2099-02-01",
+                "fulltime_permanent",
+                "",
+                "100000–120000 EUR / year",
+                "Channable",
+            ],
+        ),
+        (
+            "Workable",
+            r#"{"name":"Hugging Face","jobs":[{"shortcode":"81B","title":"A","shortlink":"https://apply.workable.com/j/81B","employment_type":"Full-time","published_on":"2026-05-29","created_at":"2026-05-20"}]}"#,
+            ["2026-05-29", "", "Full-time", "", "", "Hugging Face"],
+        ),
+        (
+            "Teamtailor",
+            r#"<rss><channel><title>Teamtailor</title><item><title>A</title><pubDate>Fri, 18 Dec 2026 10:07:01 +0100</pubDate><link>https://career.teamtailor.com/jobs/1</link><guid>g</guid></item></channel></rss>"#,
+            ["2026-12-18", "", "", "", "", "Teamtailor"],
+        ),
+        (
+            "Arbeitnow",
+            r#"{"data":[{"slug":"a","company_name":"Resonance","title":"A","url":"https://www.arbeitnow.com/jobs/a","job_types":["Full Time","berufserfahren"],"created_at":1798126814}],"links":{"next":null}}"#,
+            [
+                "2026-12-24",
+                "",
+                "Full Time, berufserfahren",
+                "",
+                "",
+                "Resonance",
+            ],
+        ),
+        (
+            "Jobicy",
+            r#"{"jobs":[{"id":1,"url":"https://jobicy.com/jobs/1","jobTitle":"A","companyName":"Golden Hippo","jobType":["Internship"],"pubDate":"2026-12-24T16:11:25+00:00","expiryDate":"2099-01-23T23:59:59+00:00","salaryMin":18,"salaryMax":20,"salaryCurrency":"USD","salaryPeriod":"hourly"}],"nextCursor":null}"#,
+            [
+                "2026-12-24",
+                "2099-01-23",
+                "Internship",
+                "",
+                "18–20 USD / hourly",
+                "Golden Hippo",
+            ],
+        ),
+        (
+            "Remote OK",
+            r#"[{"legal":"Notice"},{"id":"1","position":"A","company":"NielsenIQ","date":"2026-12-23T19:40:21+00:00","url":"https://remoteOK.com/remote-jobs/1","salary_min":58100,"salary_max":74100}]"#,
+            [
+                "2026-12-23",
+                "",
+                "",
+                "",
+                "58100–74100 Währung offen / Zeitraum offen",
+                "NielsenIQ",
+            ],
+        ),
+        (
+            "Remotive",
+            r#"{"total-job-count":1,"jobs":[{"id":1,"url":"https://remotive.com/remote-jobs/1","title":"A","company_name":"Lemon.io","job_type":"contract","publication_date":"2026-12-18T17:17:18","salary":"$14 - $20/hour"}]}"#,
+            [
+                "2026-12-18",
+                "",
+                "contract",
+                "",
+                "$14 - $20/hour",
+                "Lemon.io",
+            ],
+        ),
+        (
+            "We Work Remotely",
+            r#"<rss><channel><title>WWR</title><item><title>Lemon.io: A</title><type>Full-Time</type><pubDate>Tue, 22 Dec 2026 18:58:07 +0000</pubDate><expires_at>Wed, 21 Jan 2099 18:58:07 +0000</expires_at><guid>g</guid><link>https://weworkremotely.com/remote-jobs/a</link></item></channel></rss>"#,
+            ["2026-12-22", "2099-01-21", "Full-Time", "", "", "Lemon.io"],
+        ),
+        (
+            "Himalayas",
+            r#"{"totalCount":1,"jobs":[{"guid":"g","title":"A","companyName":"Points North","employmentType":"Full Time","minSalary":922.5,"maxSalary":1230,"salaryPeriod":"monthly","currency":"PEN","pubDate":1798139131,"expiryDate":4000000000,"applicationLink":"https://himalayas.app/companies/a/jobs/a"}]}"#,
+            [
+                "2026-12-24",
+                "2096-10-02",
+                "Full Time",
+                "",
+                "922.5–1230 PEN / monthly",
+                "Points North",
+            ],
+        ),
+        (
+            "SearXNG",
+            r#"{"results":[{"title":"A","url":"https://example.org/1","publishedDate":"2026-12-01T00:00:00"}]}"#,
+            ["2026-12-01", "", "", "", "", "example.org"],
+        ),
+    ];
+    for (source, body, expected) in cases {
+        let job = one(source, body);
+        let d = job.details;
+        assert_eq!(
+            [
+                &d.published,
+                &d.expires,
+                &d.contract,
+                &d.language,
+                &d.salary,
+                &job.company
+            ],
+            expected.each_ref(),
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn missing_metadata_stays_empty() {
+    let ok = one(
+        "Remote OK",
+        r#"[{"id":"1","position":"A","company":"B","url":"https://remoteok.com/1","salary_min":0,"salary_max":0,"epoch":0,"date":""}]"#,
+    );
+    let himalayas = one(
+        "Himalayas",
+        r#"{"jobs":[{"guid":"g","title":"A","applicationLink":"https://himalayas.app/a","minSalary":null,"maxSalary":null,"salaryPeriod":"annual","currency":null,"pubDate":0,"expiryDate":null}]}"#,
+    );
+    let recruitee = one(
+        "Recruitee",
+        r#"{"offers":[{"id":1,"title":"A","careers_url":"https://example.org/a","close_at":null,"salary":{"max":null,"min":null,"period":null,"currency":null}}]}"#,
+    );
+    for job in [ok, himalayas, recruitee] {
+        assert!(job.details.summary().is_empty(), "{:?}", job.details);
+    }
+    let half = one(
+        "Jobicy",
+        r#"{"jobs":[{"id":1,"url":"https://jobicy.com/1","jobTitle":"A","salaryMin":0,"salaryMax":50,"salaryCurrency":"EUR","salaryPeriod":"hourly"}]}"#,
+    );
+    assert_eq!(half.details.salary, "bis 50 EUR / hourly");
+}
+
+#[test]
+fn deadline_day_is_open_and_further_sites_count() {
+    let today = chrono::Utc::now().date_naive();
+    let body = format!(
+        r#"{{"jobs":[{{"id":1,"title":"Heute","jobUrl":"https://example.org/1","expiryDate":"{today}","location":"Remote","secondaryLocations":[{{"location":"Berlin"}},{{"location":"Remote"}}]}},
+        {{"id":2,"title":"Gestern","jobUrl":"https://example.org/2","application_deadline":"{}"}},
+        {{"id":3,"title":"Unklar","jobUrl":"https://example.org/3","expiryDate":"auf Anfrage"}}]}}"#,
+        today.pred_opt().unwrap()
+    );
+    let jobs = parse("Ashby", "acme", &body).unwrap();
+    assert_eq!(jobs.len(), 2);
+    assert_eq!(jobs[0].location, "Remote; Berlin");
+    assert!(jobs[1].details.expires.is_empty());
+}
+
+#[test]
+fn every_source_has_a_rule_and_external_portals_are_never_fetched() {
+    let names: HashSet<_> = POLICIES.iter().map(|p| p.name).collect();
+    assert_eq!(names.len(), POLICIES.len());
+    assert_eq!(names.len(), 1 + BOARDS.len() + FEEDS.len() + 28);
+    for source in BOARDS.iter().chain(FEEDS) {
+        let rule = policy(source).unwrap();
+        assert!(rule.permits(&endpoint(source, "acme").unwrap()), "{source}");
+        assert!(rule.rule.starts_with("https://") && !rule.checked.is_empty());
+        assert_eq!(rule.pages > 1, !rule.param.is_empty());
+        assert_eq!(rule.ttl() > Duration::ZERO, FEEDS.contains(source));
+        for url in [
+            "https://www.linkedin.com/jobs/1",
+            "https://api.lever.co.example.org/",
+            "https://evil-jobicy.com/",
+            "http://jobicy.com/api/jobs",
+            "https://jobicy.com:8443/api/jobs",
+        ] {
+            assert!(!rule.permits(&Url::parse(url).unwrap()), "{source} {url}");
+        }
+    }
+    let cancel = idle();
+    for (name, url) in portals("Rust", "Berlin") {
+        let rule = policy(&name).unwrap();
+        assert_eq!(rule.access, Access::External);
+        assert_eq!(rule.rule.is_empty(), rule.checked.is_empty());
+        assert!(!rule.permits(&Url::parse(&url).unwrap()));
+        let err = fetch(&name, "", &context(&cancel)).unwrap_err().to_string();
+        assert!(err.contains("nur extern"), "{err}");
+    }
+    let greenhouse = policy("Greenhouse").unwrap();
+    let hit = Url::parse("https://www.indeed.com/viewjob?jk=1").unwrap();
+    assert!(download(greenhouse, &hit, &cancel).is_err());
+}
+
+fn context(cancel: &AtomicBool) -> Context<'_> {
+    Context {
+        query: "",
+        location: "",
+        searx_url: "",
+        feeds: None,
+        cancel,
+    }
+}
+
+/// Response with `count` jobs starting at `first`; `more` announces a further page.
+fn sample(source: &str, first: usize, count: usize, more: bool) -> String {
+    let rows: Vec<_> = (first..first + count)
+        .map(|n| {
+            let url = format!("https://example.org/{n}");
+            serde_json::json!({"id": n, "guid": n.to_string(), "title": "Test", "name": "Test", "url": url, "applicationLink": url})
+        })
+        .collect();
+    match source {
+        "SmartRecruiters" => {
+            let total = first + count + usize::from(more);
+            serde_json::json!({"totalFound": total.to_string(), "content": rows})
+        }
+        "Arbeitnow" => {
+            let next = more.then_some("https://www.linkedin.com/jobs");
+            serde_json::json!({"data": rows, "links": {"next": next}})
+        }
+        "SearXNG" => serde_json::json!({"results": rows}),
+        "Teamtailor" => {
+            let items: String = (first..first + count)
+                .map(|n| format!("<item><title>T</title><guid>{n}</guid><link>https://example.org/{n}</link></item>"))
+                .collect();
+            return format!("<rss><channel><title>T</title>{items}</channel></rss>");
+        }
+        _ => {
+            let next = more.then(|| format!("c&{}", first + count));
+            serde_json::json!({"jobs": rows, "nextCursor": next, "totalCount": 500})
+        }
+    }
+    .to_string()
+}
+
+fn base(source: &str) -> Url {
+    if source == "SearXNG" {
+        search_url("http://localhost", "Rust", "").unwrap()
+    } else {
+        endpoint(source, "acme").unwrap()
+    }
+}
+
+fn pages(
+    source: &str,
+    cancel: &AtomicBool,
+    get: impl FnMut(&Url) -> Result<String>,
+) -> Result<Batch> {
+    let rule = policy(source).unwrap();
+    collect(rule, "acme", &base(source), Duration::ZERO, cancel, get)
+}
+
+#[test]
+fn paging_stops_at_the_end_or_at_the_visible_cap() {
+    let paged: Vec<_> = POLICIES.iter().filter(|p| p.pages > 1).collect();
+    assert_eq!(paged.len(), 6);
+    for rule in paged {
+        let source = rule.name;
+        let size = if source == "Teamtailor" { 100 } else { 2 };
+        let mut urls = Vec::new();
+        let batch = pages(source, &idle(), |url| {
+            urls.push(url.clone());
+            Ok(sample(source, (urls.len() - 1) * size, size, true))
+        })
+        .unwrap();
+        assert_eq!((urls.len(), batch.pages), (rule.pages, rule.pages));
+        assert_eq!(batch.jobs.len(), rule.pages * size, "{source}");
+        let log = batch.report(batch.jobs.len(), 0, Duration::from_millis(1240));
+        assert!(log.contains("gekürzt") && batch.error.is_none(), "{log}");
+        assert!(log.contains(" · 1,2 s"), "{log}");
+        let expected = match source {
+            "SmartRecruiters" => "2",
+            "Teamtailor" => "100",
+            "Arbeitnow" | "SearXNG" => "2",
+            _ => "c&2",
+        };
+        let query: Vec<_> = urls[1].query_pairs().collect();
+        assert_eq!(query.last().unwrap(), &(rule.param.into(), expected.into()));
+        // The follow-up address never comes from the response.
+        assert_eq!(urls[1].host(), urls[0].host());
+
+        let mut calls = 0;
+        let batch = pages(source, &idle(), |_| {
+            calls += 1;
+            let (count, more) = if calls == 1 { (size, true) } else { (0, false) };
+            Ok(sample(source, 0, count, more))
+        })
+        .unwrap();
+        assert_eq!((calls, batch.jobs.len()), (2, size), "{source}");
+    }
+}
+
+#[test]
+fn later_failure_and_cancel_keep_earlier_pages() {
+    let mut calls = 0;
+    let batch = pages("SmartRecruiters", &idle(), |_| {
+        calls += 1;
+        ensure!(calls < 3, "HTTP 500");
+        Ok(sample("SmartRecruiters", (calls - 1) * 2, 2, true))
+    })
+    .unwrap();
+    assert_eq!(batch.jobs.len(), 4);
+    let log = batch.report(1, 3, Duration::ZERO);
+    assert!(log.starts_with("4 geladen · 1 übernommen · 3 gefiltert · 0 verworfen · 2 Seiten"));
+    assert!(log.ends_with("unvollständig: Seite 3: HTTP 500"), "{log}");
+
+    let cancel = idle();
+    let batch = pages("Himalayas", &cancel, |_| {
+        check(&cancel)?;
+        cancel.store(true, Ordering::Relaxed);
+        Ok(sample("Himalayas", 0, 2, true))
+    })
+    .unwrap();
+    assert_eq!(batch.jobs.len(), 2);
+    assert_eq!(batch.error.as_deref(), Some("Seite 2: Abgebrochen."));
+    assert!(pages("Lever", &idle(), |_| Ok("<html/>".into())).is_err());
+}
+
+#[test]
+fn counts_add_up_and_repeated_pages_end_the_loop() {
+    let body = r#"{"content":[{"id":1,"name":"A"},{"id":1,"name":"A"},{"name":"ohne ID"},null,
+        {"id":2,"name":"B","status":"closed"},{"id":3,"name":"C"}],"totalFound":9}"#;
+    let mut calls = 0;
+    let batch = pages("SmartRecruiters", &idle(), |_| {
+        calls += 1;
+        Ok(body.into())
+    })
+    .unwrap();
+    assert_eq!(calls, 2);
+    let first = pages("Teamtailor", &idle(), |_| {
+        Ok(sample("Teamtailor", 0, 100, true))
+    })
+    .unwrap();
+    assert_eq!(
+        (first.pages, first.jobs.len(), first.repeated),
+        (2, 100, 100)
+    );
+    assert!(first.report(100, 0, Duration::ZERO).contains("gekürzt"));
+    assert_eq!(batch.jobs.len(), 2);
+    assert_eq!(
+        batch.loaded,
+        batch.jobs.len() + batch.inactive + batch.repeated + batch.rejected
+    );
+    let log = batch.report(2, 0, Duration::ZERO);
+    assert!(log.contains("4 verworfen") && log.contains("1 abgelaufen oder geschlossen"));
+}
+
+#[test]
+fn searxng_reports_failed_engines_and_keeps_results() {
+    let mut calls = 0;
+    let batch = pages("SearXNG", &idle(), |_| {
+        calls += 1;
+        Ok(if calls == 1 {
+            r#"{"results":[{"title":"A","url":"https://example.org/1"}],"unresponsive_engines":[["brave","timeout"]]}"#
+        } else {
+            r#"{"results":[],"unresponsive_engines":[["brave","timeout"],["bing","CAPTCHA"]]}"#
+        }
+        .into())
+    })
+    .unwrap();
+    assert_eq!(batch.jobs.len(), 1);
+    assert!(batch.error.is_none());
+    let log = batch.report(1, 0, Duration::ZERO);
+    assert!(log.contains("ausgefallene Suchmaschinen: bing (CAPTCHA), brave (timeout)"));
+    let empty = pages("SearXNG", &idle(), |_| {
+        Ok(r#"{"results":[],"unresponsive_engines":[["brave","timeout"]]}"#.into())
+    })
+    .unwrap();
+    assert!(empty.error.is_some());
+}
+
+fn feed(dir: &Path, source: &str, get: impl FnMut(&Url) -> Result<String>) -> Result<Batch> {
+    let rule = policy(source).unwrap();
+    cached_feed(rule, &base(source), dir, Duration::ZERO, &idle(), get)
+}
+
+#[test]
+fn feed_interval_survives_restart_and_damaged_files() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let dir = tmp.path().join("feeds");
+    let never = |_: &Url| -> Result<String> { panic!("unexpected request") };
+    let mut calls = 0;
+    let first = feed(&dir, "Jobicy", |_| {
+        calls += 1;
+        Ok(sample("Jobicy", calls * 2, 2, true))
+    })?;
+    let again = feed(&dir, "Jobicy", never)?;
+    assert_eq!((again.jobs.len(), again.pages), (first.jobs.len(), 3));
+    let log = again.report(6, 0, Duration::ZERO);
+    assert!(log.contains("gekürzt (6 von 500)"), "{log}");
+    assert!(log.contains("Zwischenspeicher vom") && log.contains("nächster Abruf ab"));
+    assert_eq!(std::fs::read_dir(&dir)?.count(), 1);
+
+    let file = dir.join("jobicy.json");
+    let stored = std::fs::read(&file)?;
+    let mut entry: serde_json::Value = serde_json::from_slice(&stored)?;
+    let now = chrono::Utc::now().timestamp();
+    let stale = [now - 3601, now + 3600].map(|stamp| {
+        entry["fetched"] = stamp.into();
+        entry.to_string().into_bytes()
+    });
+    let html = br#"{"fetched":9,"pages":["<html/>"],"error":null}"#.to_vec();
+    for damaged in [stored[..99].to_vec(), Vec::new(), html]
+        .into_iter()
+        .chain(stale)
+    {
+        std::fs::write(&file, damaged)?;
+        let mut calls = 0;
+        feed(&dir, "Jobicy", |_| {
+            calls += 1;
+            Ok(sample("Jobicy", 0, 1, false))
+        })?;
+        assert_eq!(calls, 1);
+    }
+    // A cached page the current parser rejects does not block the source.
+    std::fs::write(
+        &file,
+        format!(r#"{{"fetched":{now},"pages":["<html/>"],"error":null}}"#),
+    )?;
+    feed(&dir, "Jobicy", |_| Ok(sample("Jobicy", 0, 1, false)))?;
+    std::fs::File::create(&file)?.set_len(70_000_000)?;
+    feed(&dir, "Jobicy", |_| Ok(sample("Jobicy", 0, 1, false)))?;
+    Ok(())
+}
+
+#[test]
+fn provider_errors_pause_feeds_but_connection_errors_do_not() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let dir = tmp.path();
+    let never = |_: &Url| -> Result<String> { panic!("unexpected request") };
+    assert!(feed(dir, "Remotive", |_| bail!(Offline("offline"))).is_err());
+    assert!(feed(dir, "Remotive", |_| bail!("HTTP 429.")).is_err());
+    let err = feed(dir, "Remotive", never).unwrap_err().to_string();
+    assert!(err.starts_with("HTTP 429. Nächster Abruf ab"), "{err}");
+    let ttl = policy("Remotive").unwrap().ttl();
+    let now = chrono::Utc::now().timestamp();
+    assert!(cache::load(dir, "Remotive", ttl, now + 3500).is_some());
+    assert!(cache::load(dir, "Remotive", ttl, now + 3700).is_none());
+
+    let mut calls = 0;
+    feed(dir, "Himalayas", |_| {
+        calls += 1;
+        ensure!(calls < 2, "HTTP 500.");
+        Ok(sample("Himalayas", 0, 2, true))
+    })?;
+    let batch = feed(dir, "Himalayas", never)?;
+    assert_eq!(batch.jobs.len(), 2);
+    assert_eq!(batch.error.as_deref(), Some("Seite 2: HTTP 500."));
+    Ok(())
+}
+
+#[test]
+fn unwritable_cache_is_reported_without_losing_jobs() -> Result<()> {
+    let tmp = tempfile::NamedTempFile::new()?;
+    let batch = feed(tmp.path(), "Remotive", |_| {
+        Ok(
+            r#"{"total-job-count":7,"jobs":[{"id":1,"title":"A","url":"https://remotive.com/1"}]}"#
+                .into(),
+        )
+    })?;
+    let log = batch.report(1, 0, Duration::ZERO);
+    assert!(log.contains("nicht beschreibbar") && log.contains("gekürzt (1 von 7)"));
+    Ok(())
+}
+
+#[test]
+fn redirects_are_blocked_and_cancel_stops_a_slow_body() -> Result<()> {
+    let server = TcpListener::bind("127.0.0.1:0")?;
+    let url = Url::parse(&format!("http://{}/search", server.local_addr()?))?;
+    let cancel = std::sync::Arc::new(idle());
+    let flag = cancel.clone();
+    let thread = std::thread::spawn(move || -> std::io::Result<()> {
+        let mut buf = [0; 2048];
+        let (mut stream, _) = server.accept()?;
+        let _ = stream.read(&mut buf)?;
+        stream.write_all(b"HTTP/1.1 302 Found\r\nLocation: https://www.linkedin.com/jobs\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")?;
+        drop(stream);
+        let (mut stream, _) = server.accept()?;
+        let _ = stream.read(&mut buf)?;
+        stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 1000000\r\n\r\n")?;
+        for _ in 0..200 {
+            if stream.write_all(b" ").is_err() {
+                break;
+            }
+            flag.store(true, Ordering::Relaxed);
+            std::thread::sleep(Duration::from_millis(25));
+        }
+        Ok(())
+    });
+    let search = policy("SearXNG").unwrap();
+    let err = download(search, &url, &cancel).unwrap_err().to_string();
+    assert_eq!(err, "Weiterleitung blockiert (HTTP 302).");
+    let begin = Instant::now();
+    let err = download(search, &url, &cancel).unwrap_err();
+    assert_eq!(err.to_string(), "Abgebrochen.");
+    assert!(begin.elapsed() < Duration::from_secs(4));
+    thread.join().unwrap()?;
+    Ok(())
+}
+
+#[test]
+#[ignore = "one live GET to the public Greenhouse board; no applicant data"]
+fn live_greenhouse_board() -> Result<()> {
+    let batch = fetch("Greenhouse", "contentful", &context(&idle()))?;
+    assert!(!batch.jobs.is_empty(), "Das öffentliche Board ist leer.");
+    println!("{} Live-Stellen von Greenhouse", batch.jobs.len());
+    Ok(())
+}
+
+#[test]
+#[ignore = "one or two public GETs per provider; no search terms or applicant data"]
+fn live_sources() {
+    let boards = [
+        ("Greenhouse", "contentful"),
+        ("Lever", "leverdemo"),
+        ("Ashby", "ashby"),
+        ("SmartRecruiters", "BoschGroup"),
+        ("Personio", "personio"),
+        ("Recruitee", "channable"),
+        ("Workable", "huggingface"),
+        ("Teamtailor", "career"),
+    ];
+    let mut failed = Vec::new();
+    for (source, board) in boards
+        .into_iter()
+        .chain(FEEDS.iter().map(|&f| (f, "latest")))
+    {
+        let rule = policy(source).unwrap();
+        let rule = &Policy {
+            pages: rule.pages.min(2),
+            ..*rule
+        };
+        let begin = Instant::now();
+        let cancel = idle();
+        let result = collect(
+            rule,
+            board,
+            &endpoint(source, board).unwrap(),
+            PAUSE,
+            &cancel,
+            |url| download(rule, url, &cancel),
+        );
+        match result {
+            Ok(batch) if batch.error.is_none() && !batch.jobs.is_empty() => {
+                let filled = |get: fn(&crate::model::Metadata) -> &String| {
+                    batch
+                        .jobs
+                        .iter()
+                        .filter(|j| !get(&j.details).is_empty())
+                        .count()
+                };
+                println!(
+                    "{source}: {}\n    Datum {} · Frist {} · Vertrag {} · Sprache {} · Gehalt {} · Firma {}",
+                    batch.report(batch.jobs.len(), 0, begin.elapsed()),
+                    filled(|d| &d.published),
+                    filled(|d| &d.expires),
+                    filled(|d| &d.contract),
+                    filled(|d| &d.language),
+                    filled(|d| &d.salary),
+                    batch.jobs[0].company,
+                );
+            }
+            other => failed.push(format!("{source}: {other:?}")),
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
 }

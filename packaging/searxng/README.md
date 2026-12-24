@@ -17,7 +17,7 @@ python packaging/searxng/smoke.py
 | Ziel | Beispiel-Runner | Lokaler Python-Aufruf | Programm unter `dist/searxng/` |
 | --- | --- | --- | --- |
 | Windows x64 | `windows-latest` | `py -3.12` | `jobfinder-searxng.exe` |
-| Ubuntu x64 | `ubuntu-22.04` | `python3.12` | `jobfinder-searxng` |
+| Ubuntu x64 | `ubuntu-24.04` | `python3.12` | `jobfinder-searxng` |
 | macOS arm64 | `macos-latest` | `python3.12` | `jobfinder-searxng` |
 
 Die Tests starten die gepackte Datei mit leerem Suchpfad und anderem
@@ -30,7 +30,9 @@ Diese kann an Netzfiltern, Zeitlimits oder CAPTCHAs scheitern.
 **Immer `dist/searxng/` vollständig mitliefern**, inklusive `_internal/`,
 Quellen und Lizenz. Der Build ersetzt diesen Unterordner. Unter Unix
 Ausführungsrechte, Symlinks und versteckte Dateien bewahren, z. B. vor
-`upload-artifact` mit `tar -C dist -czf build/searxng.tar.gz searxng` packen.
+`upload-artifact` mit `tar -cf searxng.tar dist/searxng` packen. In der
+macOS-App liegt der Ordner unter `Contents/Resources`, `Contents/MacOS/searxng`
+verweist darauf. `Contents/MacOS` darf für die Signatur nur Programme enthalten.
 Linux: auf der ältesten unterstützten glibc-Version bauen. macOS: für jede
 Architektur nativ bauen und beim Signieren/Notarisieren der App die nativen
 Bibliotheken und das Programm einbeziehen.
@@ -54,6 +56,9 @@ Bibliotheken und das Programm einbeziehen.
   `unresponsive_engines`. Für Websuchen werden Anfragen an DuckDuckGo, Bing
   und Brave gesendet. Die Ergebnisse können leer sein. Keine automatischen
   Weiterleitungen verfolgen (SearXNG unterstützt externe Bangs).
+- Alle SearXNG-Plugins sind abgeschaltet. Der Filter für Tracking-Parameter
+  würde sonst bei jedem Start eine Regelliste von einem CDN laden. Ohne Suche
+  baut der Dienst keine Verbindung ins Internet auf.
 - Die Konfiguration ist gebündelt. Geerbte `SEARXNG_*`-Variablen werden
   verworfen, der Server-Schlüssel wird beim Start zufällig erzeugt. SQLite-
   Caches liegen in einem privaten temporären Verzeichnis pro Prozess.
