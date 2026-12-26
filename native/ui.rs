@@ -16,7 +16,7 @@ mod settings;
 mod tests;
 
 use crate::{
-    ai, browser, cv,
+    ai, browser, cv, documents,
     model::*,
     search::{Event, Request},
     sources,
@@ -197,7 +197,8 @@ pub(super) struct App {
     new_name: String,
     board: String,
     manual: Job,
-    cv_skills: Option<Vec<String>>,
+    /// Recognised skills with the passage that names them.
+    cv_skills: Option<Vec<(String, String)>>,
     comparison: Option<Comparison>,
     platform: String,
     local_url: String,
@@ -493,16 +494,6 @@ impl App {
                     self.pending = None;
                     self.status.clear();
                     self.answer = result?;
-                }
-                Event::Resume(result) => {
-                    self.pending = None;
-                    self.status.clear();
-                    let text = result?;
-                    ensure!(!text.trim().is_empty(), "Keine lesbare Textebene.");
-                    self.w.profile.cv = text;
-                    self.cv_skills = None;
-                    self.db.save_profile(self.id, &self.w.profile)?;
-                    self.status = "Lebenslauf importiert".into();
                 }
                 Event::Research(result) => {
                     self.pending = None;

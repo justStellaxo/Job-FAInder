@@ -206,6 +206,10 @@ pub struct Entry {
     pub initiative: bool,
     /// Last answer of the optional analysis.
     pub analysis: String,
+    /// Last answer of the optional interview preparation.
+    pub interview: String,
+    /// Requested documents and details the user ticked as available.
+    pub ready: Vec<String>,
     /// Day on which title or text changed after the first run.
     pub changed_on: String,
     /// Day since which a complete run of the source no longer contained the job.

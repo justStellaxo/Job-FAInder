@@ -150,6 +150,15 @@ impl Store {
         Self::write(&self.db, id, key, e)
     }
 
+    pub fn save_entries(&mut self, id: i64, w: &Workspace, keys: &[String]) -> Result<()> {
+        let tx = self.db.transaction()?;
+        for k in keys {
+            Self::write(&tx, id, k, &w.entries[k])?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
     pub fn save_run(&mut self, id: i64, w: &Workspace, run: &Run) -> Result<()> {
         let tx = self.db.transaction()?;
         for k in &run.keys {

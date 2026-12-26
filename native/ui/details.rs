@@ -473,37 +473,6 @@ impl App {
                 }
             }
         }
-        let text = e.job.text();
-        let cv = &self.w.profile.cv;
-        if !self.token.is_empty() {
-            ui.separator();
-            ui.strong("Einzelanalyse · OpenAI");
-            ui.label("Sendet die Stellenanzeige an api.openai.com. Die Antwort ist eine ungeprüfte Einschätzung.");
-            if !cv.is_empty() {
-                ui.checkbox(
-                    &mut self.include_cv,
-                    "Auch den vollständigen CV-Text einschließlich Kontaktdaten an OpenAI senden",
-                );
-            }
-            if ui.button("Kostenpflichtige Analyse anfragen").clicked() {
-                let (token, model, job, cv) = (
-                    self.token.clone(),
-                    self.model.clone(),
-                    text.clone(),
-                    self.include_cv.then(|| cv.clone()),
-                );
-                self.include_cv = false;
-                self.launch("Analysiere …", move || {
-                    Event::Message(ai::analyze(&token, &model, &job, cv.as_deref()))
-                });
-                return Ok(());
-            }
-        }
-        if !self.answer.is_empty() {
-            ui.group(|ui| {
-                ui.label(&self.answer);
-            });
-        }
         self.application(ui, key)
     }
 }

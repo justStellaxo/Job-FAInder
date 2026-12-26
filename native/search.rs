@@ -140,7 +140,6 @@ pub enum Event {
     Finished(bool),
     Done(Apply),
     Message(Result<String>),
-    Resume(Result<String>),
     Research(Result<Vec<Reference>>),
 }
 

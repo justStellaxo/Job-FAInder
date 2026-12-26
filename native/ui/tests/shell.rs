@@ -6,9 +6,14 @@ use std::collections::HashMap;
 const NORMAL: Vec2 = egui::vec2(1180., 800.);
 const MINIMUM: Vec2 = egui::vec2(850., 590.);
 /// The minimum window at 200 % text size.
-const ZOOMED: Vec2 = egui::vec2(425., 295.);
+pub(super) const ZOOMED: Vec2 = egui::vec2(425., 295.);
 
-fn output(app: &mut App, ctx: &egui::Context, size: Vec2, events: Vec<Input>) -> FullOutput {
+pub(super) fn output(
+    app: &mut App,
+    ctx: &egui::Context,
+    size: Vec2,
+    events: Vec<Input>,
+) -> FullOutput {
     ctx.enable_accesskit();
     let modifiers = events
         .iter()
@@ -58,7 +63,7 @@ fn name(tree: &HashMap<NodeId, Node>, node: &Node) -> String {
     }
 }
 
-fn find(out: &FullOutput, text: &str) -> Option<Node> {
+pub(super) fn find(out: &FullOutput, text: &str) -> Option<Node> {
     let tree = nodes(out);
     let mut found: Vec<_> = tree
         .values()
@@ -68,14 +73,20 @@ fn find(out: &FullOutput, text: &str) -> Option<Node> {
     found.first().map(|n| (*n).clone())
 }
 
-fn screen(app: &mut App, ctx: &egui::Context) -> FullOutput {
+pub(super) fn screen(app: &mut App, ctx: &egui::Context) -> FullOutput {
     // The first frame may still measure, for example a panel that grows.
     output(app, ctx, NORMAL, vec![]);
     output(app, ctx, NORMAL, vec![])
 }
 
 fn press_named(app: &mut App, ctx: &egui::Context, text: &str) {
-    let node = find(&screen(app, ctx), text).unwrap_or_else(|| panic!("{text} missing"));
+    press_at(app, ctx, NORMAL, text);
+}
+
+pub(super) fn press_at(app: &mut App, ctx: &egui::Context, size: Vec2, text: &str) {
+    output(app, ctx, size, vec![]);
+    let node =
+        find(&output(app, ctx, size, vec![]), text).unwrap_or_else(|| panic!("{text} missing"));
     let b = node.bounds().unwrap();
     let pos = Pos2::new((b.x0 + b.x1) as f32 / 2., (b.y0 + b.y1) as f32 / 2.);
     let button = |pressed| Input::PointerButton {
@@ -84,16 +95,11 @@ fn press_named(app: &mut App, ctx: &egui::Context, text: &str) {
         pressed,
         modifiers: Default::default(),
     };
-    output(
-        app,
-        ctx,
-        NORMAL,
-        vec![Input::PointerMoved(pos), button(true)],
-    );
-    output(app, ctx, NORMAL, vec![button(false)]);
+    output(app, ctx, size, vec![Input::PointerMoved(pos), button(true)]);
+    output(app, ctx, size, vec![button(false)]);
 }
 
-fn demo_app(dir: &std::path::Path) -> Result<(App, egui::Context)> {
+pub(super) fn demo_app(dir: &std::path::Path) -> Result<(App, egui::Context)> {
     let mut app = App::new(Store::open(dir)?, false)?;
     app.new_name = "Test".into();
     app.create()?;
@@ -158,7 +164,7 @@ fn states(app: &mut App) -> Vec<State> {
     list
 }
 
-fn unnamed(out: &FullOutput) -> Vec<(Role, Option<String>)> {
+pub(super) fn unnamed(out: &FullOutput) -> Vec<(Role, Option<String>)> {
     let tree = nodes(out);
     tree.values()
         .filter(|n| {
@@ -298,7 +304,7 @@ fn lowest_contrast(out: &FullOutput) -> (f32, String) {
     lowest
 }
 
-fn assert_nothing_cut(out: &FullOutput, state: &str) {
+pub(super) fn assert_nothing_cut(out: &FullOutput, state: &str) {
     let mut shapes = vec![];
     for s in &out.shapes {
         flat(&s.shape, s.clip_rect, &mut shapes);

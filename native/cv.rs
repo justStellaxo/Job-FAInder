@@ -1,5 +1,6 @@
 //! Local CV import, skill evidence and export. Nothing in here uses the network.
 
+use crate::documents;
 use anyhow::{Context, Result, bail};
 use quick_xml::{
     Reader, XmlVersion,
@@ -7,9 +8,10 @@ use quick_xml::{
     events::{BytesStart, Event},
 };
 use regex::Regex;
+use serde::de::DeserializeOwned;
 use std::{
     collections::{HashMap, HashSet},
-    fs::{self, File, OpenOptions},
+    fs::{self, File},
     io::{Cursor, Read, Write},
     path::Path,
     process::{Command, Stdio},
@@ -27,6 +29,8 @@ const PDF_TIMEOUT: Duration = Duration::from_secs(30);
 /// Command line flag of the child process that parses one PDF.
 pub const PDF_WORKER: &str = "--read-pdf";
 const PDF_DONE: &[u8] = b"\x01jobfinder-pdf:";
+const TEXT: u8 = b't';
+const CHECK: u8 = b'c';
 
 // ---------------------------------------------------------------- Import
 
@@ -102,7 +106,7 @@ fn decode_text(bytes: &[u8]) -> Result<String> {
     })
 }
 
-fn windows_1252(byte: u8) -> char {
+pub fn windows_1252(byte: u8) -> char {
     const HIGH: [char; 32] = [
         '€', '\u{81}', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '\u{8d}', 'Ž',
         '\u{8f}', '\u{90}', '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', '\u{9d}',
@@ -115,7 +119,7 @@ fn windows_1252(byte: u8) -> char {
 }
 
 /// Unifies line breaks, blanks and typical PDF glyphs but never changes wording.
-fn normalize(text: &str) -> String {
+pub fn normalize(text: &str) -> String {
     const COMPOSED: [(&str, &str); 12] = [
         ("a\u{308}", "ä"),
         ("o\u{308}", "ö"),
@@ -163,43 +167,15 @@ fn normalize(text: &str) -> String {
     out
 }
 
+/// Number of pages of a PDF that can become part of an application.
+pub fn check_pdf(bytes: Vec<u8>) -> Result<usize> {
+    let pages: Result<usize, String> = pdf_process(CHECK, bytes)?;
+    pages.map_err(anyhow::Error::msg)
+}
+
 fn read_pdf(bytes: Vec<u8>) -> Result<String> {
-    if !bytes.windows(5).take(1024).any(|w| w == b"%PDF-") {
-        bail!("Die Datei ist kein gültiges PDF.");
-    }
-    // The parser can panic, hang, exhaust memory or overflow the stack on broken
-    // files. The last two would end the app, so it runs in its own process.
-    let mut child = pdf_command()?
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .context("Der PDF-Import konnte nicht gestartet werden.")?;
-    let (input, output) = (child.stdin.take(), child.stdout.take());
-    let (tx, rx) = mpsc::channel();
-    thread::spawn(move || input.map(|mut pipe| pipe.write_all(&bytes)));
-    thread::spawn(move || {
-        let mut data = Vec::new();
-        if let Some(pipe) = output {
-            let _ = pipe.take(4 * MAX_TEXT as u64).read_to_end(&mut data);
-        }
-        let _ = tx.send(data);
-    });
-    let reply = rx.recv_timeout(PDF_TIMEOUT);
-    let _ = child.kill();
-    let _ = child.wait();
-    let Ok(reply) = reply else {
-        bail!("Das Lesen des PDFs dauerte zu lange.");
-    };
-    let start = reply.windows(PDF_DONE.len()).position(|w| w == PDF_DONE);
-    let pages: Option<Option<Vec<String>>> =
-        start.and_then(|at| serde_json::from_slice(&reply[at + PDF_DONE.len()..]).ok());
-    let pages = match pages {
-        Some(Some(pages)) => pages,
-        Some(None) => {
-            bail!("Das PDF konnte nicht gelesen werden. Es ist beschädigt oder passwortgeschützt.")
-        }
-        None => bail!("Das PDF konnte nicht verarbeitet werden. Bitte DOCX oder TXT verwenden."),
+    let Some(pages): Option<Vec<String>> = pdf_process(TEXT, bytes)? else {
+        bail!("Das PDF konnte nicht gelesen werden. Es ist beschädigt oder passwortgeschützt.")
     };
     let mut out = String::new();
     for page in pages {
@@ -219,6 +195,45 @@ fn read_pdf(bytes: Vec<u8>) -> Result<String> {
     Ok(out)
 }
 
+fn pdf_process<T: DeserializeOwned>(task: u8, bytes: Vec<u8>) -> Result<T> {
+    if !bytes.windows(5).take(1024).any(|w| w == b"%PDF-") {
+        bail!("Die Datei ist kein gültiges PDF.");
+    }
+    // The parser can panic, hang, exhaust memory or overflow the stack on broken
+    // files. The last two would end the app, so it runs in its own process.
+    let mut child = pdf_command()?
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .context("Der PDF-Import konnte nicht gestartet werden.")?;
+    let (input, output) = (child.stdin.take(), child.stdout.take());
+    let (tx, rx) = mpsc::channel();
+    thread::spawn(move || {
+        input.map(|mut pipe| {
+            pipe.write_all(&[task])
+                .and_then(|()| pipe.write_all(&bytes))
+        })
+    });
+    thread::spawn(move || {
+        let mut data = Vec::new();
+        if let Some(pipe) = output {
+            let _ = pipe.take(4 * MAX_TEXT as u64).read_to_end(&mut data);
+        }
+        let _ = tx.send(data);
+    });
+    let reply = rx.recv_timeout(PDF_TIMEOUT);
+    let _ = child.kill();
+    let _ = child.wait();
+    let Ok(reply) = reply else {
+        bail!("Das Lesen des PDFs dauerte zu lange.");
+    };
+    let start = reply.windows(PDF_DONE.len()).position(|w| w == PDF_DONE);
+    start
+        .and_then(|at| serde_json::from_slice(&reply[at + PDF_DONE.len()..]).ok())
+        .context("Das PDF konnte nicht verarbeitet werden. Es ist beschädigt oder zu komplex.")
+}
+
 fn pdf_command() -> Result<Command> {
     let mut command = Command::new(std::env::current_exe()?);
     #[cfg(not(test))]
@@ -230,25 +245,37 @@ fn pdf_command() -> Result<Command> {
     Ok(command)
 }
 
-/// Child process: reads one PDF from stdin and writes its pages as JSON to stdout,
+/// Child process: reads a task and one PDF from stdin and writes the result as JSON to stdout,
 /// `null` for an unreadable file. Prints no details, they could quote the document.
 pub fn pdf_worker() -> ! {
     let parse = || -> Option<()> {
         let mut bytes = Vec::new();
         std::io::stdin().read_to_end(&mut bytes).ok()?;
-        let pages = pdf_extract::extract_text_from_mem_by_pages(&bytes).ok();
+        let (task, pdf) = bytes.split_first()?;
+        let reply = if *task == CHECK {
+            serde_json::to_vec(&documents::pages(pdf).map_err(|e| e.to_string()))
+        } else {
+            serde_json::to_vec(&pdf_extract::extract_text_from_mem_by_pages(pdf).ok())
+        };
         let mut out = std::io::stdout().lock();
         out.write_all(PDF_DONE).ok()?;
-        out.write_all(&serde_json::to_vec(&pages).ok()?).ok()?;
+        out.write_all(&reply.ok()?).ok()?;
         out.flush().ok()
     };
-    // Deeply nested but valid documents need more stack than the main thread has.
-    let done = thread::Builder::new()
-        .stack_size(32 * 1024 * 1024)
-        .spawn(parse)
-        .ok()
-        .and_then(|thread| thread.join().ok().flatten());
+    let done = with_stack(parse).flatten();
     std::process::exit(i32::from(done.is_none()))
+}
+
+/// Deeply nested but valid documents need more stack than other threads have. A panic is `None`.
+pub fn with_stack<T: Send>(task: impl FnOnce() -> T + Send) -> Option<T> {
+    thread::scope(|scope| {
+        thread::Builder::new()
+            .stack_size(32 * 1024 * 1024)
+            .spawn_scoped(scope, task)
+            .ok()?
+            .join()
+            .ok()
+    })
 }
 
 fn read_docx(bytes: &[u8]) -> Result<String> {
@@ -879,6 +906,19 @@ pub fn gaps(cv: &str, job: &str) -> Vec<String> {
         .collect()
 }
 
+/// Every recognised skill with the first CV passage that mentions it.
+pub fn sources(cv: &str) -> Vec<(String, String)> {
+    let passages: Vec<_> = passages(cv).into_iter().map(|p| (p, mentions(p))).collect();
+    skills(cv)
+        .into_iter()
+        .map(|skill| {
+            let passage = passages.iter().find(|(_, m)| m.contains(&skill.as_str()));
+            let text = passage.map(|(p, _)| p.to_string()).unwrap_or_default();
+            (skill, text)
+        })
+        .collect()
+}
+
 /// Unchanged CV passages that mention a skill from the job, in CV order.
 pub fn evidence(cv: &str, job: &str) -> Vec<String> {
     let wanted: HashSet<_> = mentions(job).into_iter().collect();
@@ -1019,7 +1059,7 @@ fn linked_after_hyphen(after: &str) -> bool {
 
 // ---------------------------------------------------------------- Structure
 
-fn bullet(line: &str) -> Option<&str> {
+pub fn bullet(line: &str) -> Option<&str> {
     let line = line.trim_start();
     let first = line.chars().next()?;
     let rest = &line[first.len_utf8()..];
@@ -1139,36 +1179,89 @@ fn passages(text: &str) -> Vec<&str> {
 
 // ---------------------------------------------------------------- Export
 
-/// Writes the CV as DOCX, Markdown or plain text, depending on the extension.
-/// An existing file is replaced only after the new one was written completely.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Style {
+    Body,
+    Heading(usize),
+    Bullet,
+}
+
+/// One paragraph of an exported document. `gap` stands for a blank line before it.
+pub struct Block {
+    pub style: Style,
+    pub gap: bool,
+    pub text: String,
+}
+
+/// The paragraphs of a draft, the same for Word and PDF.
+pub fn blocks(text: &str) -> Vec<Block> {
+    let mut out: Vec<Block> = Vec::new();
+    let mut gap = false;
+    let lines: Vec<&str> = text.lines().map(str::trim_end).collect();
+    let mut index = 0;
+    while index < lines.len() {
+        let line = lines[index];
+        index += 1;
+        let content = line.trim();
+        if content.is_empty() || is_rule(content) {
+            gap = !out.is_empty();
+            continue;
+        }
+        let (style, text) = if let Some((level, title)) = heading(content) {
+            (Style::Heading(level), title.to_owned())
+        } else if let Some(item) = bullet(content) {
+            let mut joined = item.to_owned();
+            let mut previous = line;
+            while index < lines.len() && wraps(previous, lines[index], true) {
+                previous = lines[index];
+                joined.push(' ');
+                joined.push_str(previous.trim());
+                index += 1;
+            }
+            (Style::Bullet, joined)
+        } else {
+            (Style::Body, content.to_owned())
+        };
+        out.push(Block { style, gap, text });
+        gap = false;
+    }
+    out
+}
+
+/// Splits `**bold**` parts from the rest.
+pub fn runs(text: &str) -> Vec<(&str, bool)> {
+    static BOLD: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"\*\*([^\s*](?:[^*]*[^\s*])?)\*\*").expect("bold pattern"));
+    let mut out = Vec::new();
+    let mut at = 0;
+    for captures in BOLD.captures_iter(text) {
+        let (Some(all), Some(inner)) = (captures.get(0), captures.get(1)) else {
+            continue;
+        };
+        out.push((&text[at..all.start()], false));
+        out.push((inner.as_str(), true));
+        at = all.end();
+    }
+    out.push((&text[at..], false));
+    out.retain(|(part, _)| !part.is_empty());
+    out
+}
+
+/// Writes a draft as PDF, DOCX, Markdown or plain text, depending on the extension.
 pub fn export(path: &Path, text: &str) -> Result<()> {
     if text.trim().is_empty() {
-        bail!("Der Lebenslauf ist leer.");
+        bail!("Der Text ist leer.");
     }
     let bytes = match extension(path).as_str() {
         "docx" => docx_bytes(text)?,
+        "pdf" => {
+            let title = path.file_stem().unwrap_or_default().to_string_lossy();
+            documents::pdf(&title, text)?
+        }
         "md" | "markdown" | "txt" | "text" => format!("{}\n", text.trim_end()).into_bytes(),
-        _ => bail!("Nicht unterstütztes Exportformat. Möglich sind DOCX, MD und TXT."),
+        _ => bail!("Nicht unterstütztes Exportformat. Möglich sind PDF, DOCX, MD und TXT."),
     };
-    let mut name = path
-        .file_name()
-        .context("Der Dateiname fehlt.")?
-        .to_os_string();
-    name.push(format!(".{}.tmp", std::process::id()));
-    let temporary = path.with_file_name(name);
-    let mut file = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&temporary)
-        .context("Im Zielordner kann nicht geschrieben werden.")?;
-    let written = file.write_all(&bytes).and_then(|()| file.sync_all());
-    drop(file);
-    if let Err(error) = written.and_then(|()| fs::rename(&temporary, path)) {
-        let _ = fs::remove_file(&temporary);
-        return Err(error)
-            .context("Die Datei konnte nicht gespeichert werden. Ist sie noch in Word geöffnet?");
-    }
-    Ok(())
+    documents::write(path, &bytes)
 }
 
 const CONTENT_TYPES: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -1208,44 +1301,23 @@ fn document_xml(text: &str) -> String {
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>"#,
     );
-    let mut gap = false;
-    let lines: Vec<&str> = text.lines().map(str::trim_end).collect();
-    let mut index = 0;
-    while index < lines.len() {
-        let line = lines[index];
-        index += 1;
-        let content = line.trim();
-        if content.is_empty() || is_rule(content) {
-            gap = xml.contains("<w:p>");
-            continue;
-        }
-        let mut joined = String::new();
-        let (style, content) = if let Some((level, title)) = heading(content) {
-            (format!("Heading{level}"), title)
-        } else if let Some(item) = bullet(content) {
-            joined.push_str(item);
-            let mut previous = line;
-            while index < lines.len() && wraps(previous, lines[index], true) {
-                previous = lines[index];
-                joined.push(' ');
-                joined.push_str(previous.trim());
-                index += 1;
-            }
-            ("ListBullet".to_owned(), joined.as_str())
-        } else {
-            (String::new(), content)
-        };
+    for block in blocks(text) {
         xml.push_str("<w:p><w:pPr>");
-        if !style.is_empty() {
-            xml.push_str(&format!(r#"<w:pStyle w:val="{style}"/>"#));
+        match block.style {
+            Style::Heading(level) => {
+                xml.push_str(&format!(r#"<w:pStyle w:val="Heading{level}"/>"#));
+            }
+            Style::Bullet => xml.push_str(r#"<w:pStyle w:val="ListBullet"/>"#),
+            Style::Body => {}
         }
-        if gap && !style.starts_with("Heading") {
+        if block.gap && !matches!(block.style, Style::Heading(_)) {
             xml.push_str(r#"<w:spacing w:before="160"/>"#);
         }
         xml.push_str("</w:pPr>");
-        push_runs(&mut xml, content);
+        for (part, bold) in runs(&block.text) {
+            push_run(&mut xml, part, bold);
+        }
         xml.push_str("</w:p>");
-        gap = false;
     }
     xml.push_str(r#"<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="709" w:footer="709" w:gutter="0"/></w:sectPr></w:body></w:document>"#);
     xml
@@ -1260,25 +1332,7 @@ fn is_rule(line: &str) -> bool {
         })
 }
 
-fn push_runs(xml: &mut String, text: &str) {
-    static BOLD: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"\*\*([^\s*](?:[^*]*[^\s*])?)\*\*").expect("bold pattern"));
-    let mut at = 0;
-    for captures in BOLD.captures_iter(text) {
-        let (Some(all), Some(inner)) = (captures.get(0), captures.get(1)) else {
-            continue;
-        };
-        push_run(xml, &text[at..all.start()], false);
-        push_run(xml, inner.as_str(), true);
-        at = all.end();
-    }
-    push_run(xml, &text[at..], false);
-}
-
 fn push_run(xml: &mut String, text: &str, bold: bool) {
-    if text.is_empty() {
-        return;
-    }
     let clean: String = text
         .chars()
         .filter(|c| *c == '\t' || !(c.is_control() || matches!(c, '\u{fffe}' | '\u{ffff}')))
@@ -1634,6 +1688,41 @@ mod tests {
     }
 
     #[test]
+    fn exports_pdf_that_can_be_read_again() {
+        let dir = Dir::new();
+        let path = dir.0.join("Lebenslauf.pdf");
+        let text =
+            format!("{CV}\n\nÄÖÜ äöü ß € „Größe“ – é\n2019 – 2021\tMuster & Söhne (Zürich) \\");
+        export(&path, &text).unwrap();
+        let back = read(&path).unwrap();
+        for line in [
+            "Max Muster",
+            "• Aufbau einer Plattform mit Rust und PostgreSQL für 200 Kunden.",
+            "ÄÖÜ äöü ß € „Größe“ – é",
+            "2019 – 2021 Muster & Söhne (Zürich) \\",
+        ] {
+            assert!(back.lines().any(|l| l == line), "{line} fehlt in\n{back}");
+        }
+        assert_eq!(skills(&back), skills(CV));
+        assert_eq!(check_pdf(fs::read(&path).unwrap()).unwrap(), 1);
+        let error = export(&path, "Jan Łuczak ✓").unwrap_err().to_string();
+        assert!(error.contains('Ł') && error.contains('✓'), "{error}");
+        assert!(read(&path).unwrap().contains("Max Muster"));
+    }
+
+    #[test]
+    fn skills_name_their_source() {
+        let found = sources(CV);
+        assert!(found.contains(&("Docker".into(), "Python, Docker".into())));
+        assert_eq!(found.len(), skills(CV).len());
+        assert!(
+            found
+                .iter()
+                .all(|(_, passage)| CV.contains(passage.as_str()))
+        );
+    }
+
+    #[test]
     fn exports_text_and_replaces_files() {
         let dir = Dir::new();
         for name in ["a.md", "a.txt"] {
@@ -1641,7 +1730,7 @@ mod tests {
             export(&path, CV).unwrap();
             assert_eq!(fs::read_to_string(&path).unwrap(), format!("{CV}\n"));
         }
-        assert!(export(&dir.0.join("a.pdf"), CV).is_err());
+        assert!(export(&dir.0.join("a.odt"), CV).is_err());
         assert!(export(&dir.0.join("b.txt"), " \n").is_err());
         assert!(export(&dir.0.join("missing").join("b.txt"), CV).is_err());
         assert_eq!(fs::read_dir(&dir.0).unwrap().count(), 2);
