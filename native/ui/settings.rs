@@ -1,0 +1,73 @@
+use super::*;
+
+impl App {
+    pub(super) fn settings(&mut self, ui: &mut Ui) -> Result<()> {
+        ui.heading("Profile und Daten");
+        if self.data(ui)? {
+            return Ok(());
+        }
+        ui.separator();
+        field(ui, "Neuer Profilname", &mut self.new_name);
+        if ui.button("Profil anlegen").clicked() {
+            self.create()?;
+            return Ok(());
+        }
+        if self.id != 0 {
+            ui.checkbox(
+                &mut self.confirm_delete,
+                format!(
+                    "Profil „{}“ samt Stellen und Lebenslauf löschen",
+                    self.w.profile.name
+                ),
+            );
+            if self.confirm_delete && ui.button("Endgültig löschen").clicked() {
+                self.db.delete(self.id)?;
+                self.switch(self.db.profiles()?.first().map_or(0, |p| p.0))?;
+                return Ok(());
+            }
+        }
+        ui.separator();
+        ui.heading("SearXNG");
+        field(
+            ui,
+            "Lokale Basis-URL für diese Sitzung · leer = mitgelieferte Suche",
+            &mut self.local_url,
+        );
+        if ui
+            .button("SearXNG mit dem Suchwort „jobs“ testen")
+            .clicked()
+        {
+            let local_url = self.local_url.clone();
+            self.launch("Teste Websuche …", move || {
+                Event::Message(crate::search::probe(&local_url))
+            });
+        }
+        ui.separator();
+        ui.heading("OpenAI · optional");
+        ui.label("Nur für diese Sitzung. Test und Einzelanalysen senden Daten an api.openai.com und können Kosten verursachen.");
+        field(ui, "Modell", &mut self.model);
+        let label = ui.label("API-Schlüssel").id;
+        ui.add(
+            egui::TextEdit::singleline(&mut self.token)
+                .password(true)
+                .desired_width(f32::INFINITY),
+        )
+        .labelled_by(label);
+        ui.horizontal(|ui| {
+            if ui.button("Verbindung testen").clicked() {
+                let (key, model) = (self.token.clone(), self.model.clone());
+                self.launch("Teste OpenAI …", move || {
+                    Event::Message(ai::probe(&key, &model))
+                });
+            }
+            if ui.button("Schlüssel entfernen").clicked() {
+                self.token.clear();
+                self.answer.clear();
+            }
+        });
+        if !self.answer.is_empty() {
+            ui.label(&self.answer);
+        }
+        Ok(())
+    }
+}

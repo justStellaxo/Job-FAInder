@@ -432,6 +432,7 @@ fn details(row: &Value) -> Metadata {
         language: plain(language),
         contract: plain(&contract.join(", ")),
         salary,
+        ..Default::default()
     }
 }
 

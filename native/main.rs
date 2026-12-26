@@ -3,6 +3,8 @@
 mod ai;
 mod browser;
 mod cv;
+mod documents;
+mod mail;
 mod model;
 mod search;
 mod sources;
@@ -40,7 +42,10 @@ fn run() -> Result<()> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1180., 800.])
-            .with_min_inner_size([850., 590.]),
+            .with_min_inner_size([850., 590.])
+            .with_icon(eframe::icon_data::from_png_bytes(include_bytes!(
+                "../packaging/windows/jobfinder.png"
+            ))?),
         ..Default::default()
     };
     eframe::run_native(

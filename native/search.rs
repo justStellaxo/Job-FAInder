@@ -131,10 +131,14 @@ pub struct Request {
     pub feeds: Option<PathBuf>,
 }
 
+/// Runs on the UI thread with the result of a background task.
+pub type Apply = Box<dyn FnOnce(&mut crate::ui::App) -> Result<()> + Send>;
+
 pub enum Event {
     Progress(String),
     Batch(Source, Result<Box<sources::Batch>>, Duration),
     Finished(bool),
+    Done(Apply),
     Message(Result<String>),
     Resume(Result<String>),
     Research(Result<Vec<Reference>>),

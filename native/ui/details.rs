@@ -1,7 +1,7 @@
 use super::*;
 use chrono::{Local, NaiveDate, Utc};
 
-fn verified(e: &Entry) -> bool {
+pub(super) fn verified(e: &Entry) -> bool {
     let Some(source) = &e.board else { return false };
     let Some(url) = web_url(&e.job.url) else {
         return false;
@@ -46,7 +46,7 @@ fn form_must_match_the_board_and_its_posting() {
     assert!(!verified(&e));
 }
 
-fn sent(status: &str) -> bool {
+pub(super) fn sent(status: &str) -> bool {
     matches!(
         status,
         "Versand prüfen"
@@ -63,15 +63,15 @@ pub(super) fn date(text: &str) -> Option<NaiveDate> {
     NaiveDate::parse_from_str(text.trim(), "%Y-%m-%d").ok()
 }
 
-fn now() -> String {
+pub(super) fn now() -> String {
     Local::now().format("%Y-%m-%d %H:%M").to_string()
 }
 
-fn log(e: &mut Entry, text: String) {
+pub(super) fn log(e: &mut Entry, text: String) {
     e.activity.push(Activity { time: now(), text });
 }
 
-fn set_status(e: &mut Entry, status: &str) {
+pub(super) fn set_status(e: &mut Entry, status: &str) {
     log(e, format!("{} → {status}", e.status));
     e.status = status.into();
     if status == "Beworben" && e.applied_on.is_empty() {
@@ -95,7 +95,7 @@ pub(super) fn revert(e: &mut Entry, status: String, notes: String) -> Result<()>
 }
 
 /// Keep what left the app, later edits of the draft do not change it.
-fn keep_version(e: &mut Entry, label: &str) {
+pub(super) fn keep_version(e: &mut Entry, label: &str) {
     log(e, label.into());
     e.versions.push(Version {
         time: now(),
@@ -154,7 +154,7 @@ fn ics(e: &Entry, key: &str, day: NaiveDate) -> String {
 }
 
 /// The browser result is unknown at this point, so neither label claims a submission.
-fn hand_over(e: &mut Entry, send: bool) {
+pub(super) fn hand_over(e: &mut Entry, send: bool) {
     keep_version(
         e,
         if send {
@@ -504,155 +504,6 @@ impl App {
                 ui.label(&self.answer);
             });
         }
-        ui.separator();
-        ui.heading("Lebenslauf abgleichen");
-        if cv.is_empty() {
-            if ui.button("Lebenslauf importieren").clicked() {
-                self.select(None);
-                self.page = Page::Resume;
-            }
-            return Ok(());
-        }
-        let comparison = self.comparison.get_or_insert_with(|| {
-            let missing = cv::gaps(cv, &text);
-            let matched = cv::skills(&text)
-                .into_iter()
-                .filter(|s| !missing.contains(s))
-                .collect();
-            Comparison {
-                matched,
-                missing,
-                evidence: cv::evidence(cv, &text),
-            }
-        });
-        ui.label(format!("Im CV gefunden: {}", comparison.matched.join(", ")));
-        ui.label(format!(
-            "Im CV nicht erkannt: {}",
-            comparison.missing.join(", ")
-        ));
-        ui.small("Lokaler Textvergleich. Ein erwähnter Begriff ist keine bestätigte Anforderung.");
-        let mut edit = false;
-        ui.collapsing("Belegte Passagen für den Entwurf auswählen", |ui| {
-            for passage in &comparison.evidence {
-                if !cv.contains(passage) {
-                    continue;
-                }
-                ui.label(passage);
-                if !e.draft.contains(passage) && ui.small_button("Passage übernehmen").clicked() {
-                    if !e.draft.is_empty() {
-                        e.draft.push_str("\n\n");
-                    }
-                    e.draft.push_str(passage);
-                    edit = true;
-                }
-            }
-        });
-        if e.draft.is_empty()
-            && ui
-                .button("Vollständigen CV als Entwurf übernehmen")
-                .clicked()
-        {
-            e.draft = cv.clone();
-            edit = true;
-        }
-        edit |= text_area(
-            ui,
-            "Eigener Entwurf für diese Stelle · Änderungen werden lokal gespeichert",
-            &mut e.draft,
-            8,
-        );
-        if edit {
-            self.approved = false;
-            self.save(key)?;
-        }
-        let e = self.w.entries.get_mut(key).unwrap();
-        if e.draft.trim().is_empty() {
-            return Ok(());
-        }
-        ui.checkbox(
-            &mut self.approved,
-            "Ich habe den Entwurf und seine Aussagen für diese Stelle geprüft.",
-        );
-        if !self.approved {
-            return Ok(());
-        }
-        let mut export = None;
-        ui.horizontal_wrapped(|ui| {
-            for (name, ext) in [("Word", "docx"), ("Markdown", "md"), ("Text", "txt")] {
-                if ui.button(format!("{name} exportieren")).clicked() {
-                    export = Some((name, ext));
-                }
-            }
-        });
-        if let Some((name, ext)) = export
-            && let Some(path) = rfd::FileDialog::new()
-                .set_file_name(format!("Lebenslauf.{ext}"))
-                .save_file()
-        {
-            cv::export(&path, &e.draft)?;
-            keep_version(e, &format!("{name}-Export"));
-            self.save(key)?;
-            self.status = "Entwurf exportiert".into();
-            return Ok(());
-        }
-        if !verified(e) || !matches!(e.status.as_str(), "Neu" | "Merkliste" | "In Arbeit") {
-            ui.small("Bewerbung über die Originalanzeige abschließen. Danach den Status hier aktualisieren.");
-            return Ok(());
-        }
-        ui.separator();
-        ui.strong("Einzelbewerbung im sichtbaren Browser");
-        ui.label(format!("{}   /   {}", e.job.title, e.job.company));
-        ui.label(&e.job.url);
-        ui.label("Auch beim Ausfüllen können Kontakt und Dokument bereits an den Anbieter gehen. Jeder Start sperrt eine erneute Assistenz für dieses Ziel.");
-        ui.columns(columns, |cols| {
-            field(&mut cols[0], "Vorname", &mut self.contact.first);
-            field(&mut cols[columns - 1], "Nachname", &mut self.contact.last);
-            field(&mut cols[0], "E-Mail", &mut self.contact.email);
-            field(&mut cols[columns - 1], "Telefon", &mut self.contact.phone);
-        });
-        let mut action = None;
-        ui.horizontal_wrapped(|ui| {
-            if ui.button("Nur ausfüllen").clicked() {
-                action = Some(false);
-            }
-            if ui.button("Diese Bewerbung einmal absenden").clicked() {
-                action = Some(true);
-            }
-        });
-        if let Some(send) = action {
-            ensure!(
-                browser::installed(),
-                "Chrome oder Chromium fehlt. Die Stelle bleibt für die Assistenz verfügbar."
-            );
-            ensure!(
-                !self.contact.first.trim().is_empty()
-                    && !self.contact.last.trim().is_empty()
-                    && self.contact.email.contains('@'),
-                "Name und E-Mail prüfen."
-            );
-            // The prefix lets the next start delete the copy if the app ends early.
-            let temp = tempfile::Builder::new()
-                .prefix(browser::PROFILE)
-                .tempdir()?;
-            let file = temp.path().join("Lebenslauf.docx");
-            cv::export(&file, &e.draft)?;
-            let url = e.job.url.clone();
-            let mut contact = self.contact.clone();
-            contact.expected_title = e.job.title.clone();
-            let mut copy = e.clone();
-            hand_over(&mut copy, send);
-            self.db.reserve(self.id, key, &mut copy)?;
-            *e = copy;
-            self.undo = None;
-            self.approved = false;
-            self.launch(
-                "Browser läuft · Ergebnis anschließend manuell prüfen",
-                move || {
-                    let _keep = temp;
-                    Event::Message(browser::assist(&url, &contact, &file, send))
-                },
-            );
-        }
-        Ok(())
+        self.application(ui, key)
     }
 }

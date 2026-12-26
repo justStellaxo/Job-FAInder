@@ -20,6 +20,7 @@ const SCHEMA: &[&str] = &[
     CREATE TABLE IF NOT EXISTS entries(profile INTEGER REFERENCES profiles ON DELETE CASCADE, key TEXT, data TEXT NOT NULL, PRIMARY KEY(profile,key));
     CREATE TABLE IF NOT EXISTS runs(id INTEGER PRIMARY KEY, profile INTEGER REFERENCES profiles ON DELETE CASCADE, data TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS attempts(target TEXT PRIMARY KEY);",
+    "CREATE TABLE files(id INTEGER PRIMARY KEY AUTOINCREMENT, profile INTEGER NOT NULL REFERENCES profiles ON DELETE CASCADE, name TEXT NOT NULL, data BLOB NOT NULL);",
 ];
 
 pub struct Store {
@@ -159,6 +160,29 @@ impl Store {
             params![id, serde_json::to_string(run)?],
         )?;
         tx.commit()?;
+        Ok(())
+    }
+
+    pub fn add_file(&self, id: i64, name: &str, data: &[u8]) -> Result<Attachment> {
+        self.db.execute(
+            "INSERT INTO files(profile,name,data) VALUES(?,?,?)",
+            params![id, name, data],
+        )?;
+        Ok(Attachment {
+            id: self.db.last_insert_rowid(),
+            name: name.into(),
+            bytes: data.len() as u64,
+        })
+    }
+
+    pub fn file(&self, id: i64) -> Result<Vec<u8>> {
+        self.db
+            .query_row("SELECT data FROM files WHERE id=?", [id], |r| r.get(0))
+            .context("Gespeicherte Datei nicht gefunden.")
+    }
+
+    pub fn delete_file(&self, id: i64) -> Result<()> {
+        self.db.execute("DELETE FROM files WHERE id=?", [id])?;
         Ok(())
     }
 

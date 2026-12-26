@@ -2,7 +2,7 @@
 
 use anyhow::{Context, Result, bail};
 use quick_xml::{
-    Reader,
+    Reader, XmlVersion,
     escape::{escape, resolve_predefined_entity},
     events::{BytesStart, Event},
 };
@@ -317,7 +317,7 @@ fn attribute(e: &BytesStart, name: &[u8]) -> Option<String> {
     e.attributes()
         .flatten()
         .find(|a| a.key.local_name().as_ref() == name)
-        .and_then(|a| a.unescape_value().ok())
+        .and_then(|a| a.normalized_value(XmlVersion::Implicit1_0).ok())
         .map(|v| v.into_owned())
 }
 

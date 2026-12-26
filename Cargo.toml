@@ -5,6 +5,7 @@ edition = "2024"
 license = "AGPL-3.0-or-later"
 repository = "https://github.com/justStellaxo/Job-FAInder"
 publish = false
+build = "packaging/windows/resources.rs"
 
 [[bin]]
 name = "jobfinder"
@@ -12,23 +13,31 @@ path = "native/main.rs"
 
 [dependencies]
 anyhow = "1"
+base64 = "0.22"
 chrono = "0.4"
 directories = "6"
 eframe = { version = "0.31.1", default-features = false, features = ["accesskit", "default_fonts", "glow", "wayland", "x11"] }
 fs2 = "0.4"
-pdf-extract = "0.9"
-quick-xml = { version = "0.38", features = ["serialize"] }
+lopdf = { version = "0.42", default-features = false }
+pdf-extract = "0.12"
+quick-xml = { version = "0.41", features = ["serialize"] }
 regex = "1"
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls", "gzip"] }
 rfd = "0.15"
-rusqlite = { version = "0.37", features = ["bundled"] }
+rusqlite = { version = "0.44", default-features = false, features = ["bundled", "cache", "fallible_uint"] }
 scraper = "0.24"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tempfile = "3"
 tungstenite = "0.26"
 url = "2"
-zip = { version = "4", default-features = false, features = ["deflate"] }
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+[target.'cfg(windows)'.dependencies]
+keyring = { version = "3", default-features = false, features = ["windows-native"] }
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
 
 [profile.dev.package."*"]
 debug = 0

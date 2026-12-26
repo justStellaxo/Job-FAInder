@@ -1,10 +1,17 @@
+mod apply;
+mod assist;
 mod data;
 mod details;
 mod filter;
+mod history;
 #[cfg(test)]
 mod load;
-mod pages;
+mod report;
 mod results;
+mod resume;
+mod schedule;
+mod search_page;
+mod settings;
 #[cfg(test)]
 mod tests;
 
@@ -216,6 +223,11 @@ pub(super) struct App {
     close_unsaved: bool,
     focus_details: bool,
     data: data::Data,
+    finder: search_page::State,
+    apply: apply::State,
+    assist: assist::State,
+    report: report::State,
+    schedule: schedule::State,
     smoke: bool,
     frames: u32,
 }
@@ -276,6 +288,11 @@ impl App {
             close_unsaved: false,
             focus_details: false,
             data: Default::default(),
+            finder: Default::default(),
+            apply: Default::default(),
+            assist: Default::default(),
+            report: Default::default(),
+            schedule: Default::default(),
             smoke,
             frames: 0,
         })
@@ -466,6 +483,11 @@ impl App {
                         run: Some(0),
                         ..Default::default()
                     };
+                }
+                Event::Done(apply) => {
+                    self.pending = None;
+                    self.status.clear();
+                    apply(self)?;
                 }
                 Event::Message(result) => {
                     self.pending = None;

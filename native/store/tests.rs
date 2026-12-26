@@ -219,20 +219,10 @@ fn existing_data_is_saved_before_a_schema_upgrade() -> Result<()> {
         Ok(Connection::open(path)?.query_row("PRAGMA user_version", [], |r| r.get(0))?)
     };
     let backups = dir.path().join("backups");
-    // The current version opens without a backup.
-    let db = Store::open(dir.path())?;
-    assert_eq!(db.load(3)?.entries["https://jobs.lever.co/a/1"].notes, "Ü");
-    assert!(!backups.exists());
-    drop(db);
-
-    let next = [
-        SCHEMA[0],
-        "CREATE TABLE later(x); INSERT INTO later VALUES(1);",
-    ];
     let mut db = Connection::open(&file)?;
     // No backup, no upgrade.
     std::fs::write(&backups, "")?;
-    assert!(message(migrate(&mut db, &next, Some(dir.path()))).contains("Daten unverändert"));
+    assert!(message(migrate(&mut db, SCHEMA, Some(dir.path()))).contains("Daten unverändert"));
     assert_eq!(version(&file)?, 1);
     std::fs::remove_file(&backups)?;
     // A failing step leaves version 1 untouched.
@@ -245,24 +235,29 @@ fn existing_data_is_saved_before_a_schema_upgrade() -> Result<()> {
     );
     assert_eq!(version(&file)?, 1);
 
-    migrate(&mut db, &next, Some(dir.path()))?;
-    assert_eq!(version(&file)?, 2);
-    assert_eq!(load(&db, 3)?.runs.len(), 1);
+    drop(db);
+    let db = Store::open(dir.path())?;
+    assert_eq!(version(&file)? as usize, SCHEMA.len());
+    let w = db.load(3)?;
+    assert_eq!(w.entries["https://jobs.lever.co/a/1"].notes, "Ü");
+    assert_eq!(w.runs.len(), 1);
     for saved in std::fs::read_dir(&backups)? {
         let saved = saved?;
         assert!(
             saved
                 .file_name()
                 .to_string_lossy()
-                .ends_with("vor-schema-2.sqlite3")
+                .ends_with(&format!("vor-schema-{}.sqlite3", SCHEMA.len()))
         );
         assert_eq!(version(&saved.path())?, 1);
         assert_eq!(Candidate::open(&saved.path())?.profiles[0].jobs, 1);
     }
     assert_eq!(std::fs::read_dir(&backups)?.count(), 2);
-    migrate(&mut db, &next, Some(dir.path()))?;
-    assert_eq!(std::fs::read_dir(&backups)?.count(), 2);
     drop(db);
+    // The current version opens without another backup.
+    drop(Store::open(dir.path())?);
+    assert_eq!(std::fs::read_dir(&backups)?.count(), 2);
+    Connection::open(&file)?.pragma_update(None, "user_version", SCHEMA.len() + 1)?;
     assert!(message(Store::open(dir.path())).contains("Neuere"));
     Ok(())
 }
@@ -461,5 +456,26 @@ fn workflow_survives_restart_and_isolates_profiles() -> Result<()> {
     db.delete(a)?;
     assert!(db.load(a).is_err());
     assert!(db.reserve(b, &k, e).is_err());
+    Ok(())
+}
+
+#[test]
+fn files_survive_backup_and_restore_and_go_with_their_profile() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut db = Store::open(dir.path())?;
+    let id = db.create(&Profile {
+        name: "Mit Datei".into(),
+        ..Default::default()
+    })?;
+    let cv = db.add_file(id, "Lebenslauf.pdf", b"%PDF-1.4 Test")?;
+    assert_eq!((cv.name.as_str(), cv.bytes), ("Lebenslauf.pdf", 13));
+    let saved = dir.path().join("sicherung.sqlite3");
+    db.backup(&saved)?;
+    db.delete_file(cv.id)?;
+    assert!(db.file(cv.id).is_err());
+    db.restore(&Candidate::open(&saved)?)?;
+    assert_eq!(db.file(cv.id)?, b"%PDF-1.4 Test");
+    db.delete(id)?;
+    assert!(db.file(cv.id).is_err());
     Ok(())
 }

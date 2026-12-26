@@ -1,4 +1,5 @@
 mod duplicates;
+mod geo;
 mod matching;
 mod mode;
 mod rank;
@@ -32,6 +33,12 @@ pub struct Metadata {
     pub contract: String,
     pub language: String,
     pub salary: String,
+    /// Last change according to the source.
+    pub updated: String,
+    /// Experience level as named by the source.
+    pub level: String,
+    /// Address for applications named in the posting.
+    pub email: String,
 }
 
 impl Metadata {
@@ -101,6 +108,50 @@ pub struct Profile {
     pub cv: String,
     pub confirmed: Vec<String>,
     pub criteria: Criteria,
+    /// Radius in km around the places in `region`; 0 compares names only.
+    pub radius: u32,
+    pub contact: Contact,
+    /// Original CV file, handed over unchanged on request.
+    pub cv_file: Option<Attachment>,
+    /// Certificates and further documents, offered for every application.
+    pub documents: Vec<Attachment>,
+    pub schedule: Schedule,
+    /// Employer names by source label, for boards that only deliver their id.
+    pub employers: BTreeMap<String, String>,
+}
+
+/// Applicant details for documents and forms. Never sent anywhere without a click.
+#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Contact {
+    pub first: String,
+    pub last: String,
+    pub email: String,
+    pub phone: String,
+    pub street: String,
+    pub city: String,
+    pub website: String,
+}
+
+/// A file in the table `files`.
+#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Attachment {
+    pub id: i64,
+    pub name: String,
+    pub bytes: u64,
+}
+
+/// Repeated searches while the app is open. Off by default.
+#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Schedule {
+    /// Interval in hours; 0 is off.
+    pub hours: u32,
+    /// Only jobs from this match on count for the notice.
+    pub min_score: u32,
+    /// Unix time of the last scheduled run.
+    pub last: i64,
 }
 
 /// Result filters that are kept with the profile.
@@ -119,6 +170,9 @@ pub struct Criteria {
     pub with_salary: bool,
     pub hide_missing: bool,
     pub newest: bool,
+    pub min_score: u32,
+    pub show_ignored: bool,
+    pub level: String,
 }
 
 #[derive(Default, Debug, Clone, Serialize, Deserialize)]
@@ -140,6 +194,42 @@ pub struct Entry {
     pub activity: Vec<Activity>,
     /// Unchanged copies of the drafts that left the app.
     pub versions: Vec<Version>,
+    /// Cover letter for this posting.
+    pub letter: String,
+    /// Ids of the profile documents chosen for this application.
+    pub documents: Vec<i64>,
+    pub people: Vec<Person>,
+    pub appointments: Vec<Appointment>,
+    /// The posting as it was when the application left the app.
+    pub applied_job: Option<Job>,
+    /// Application without an advertised job.
+    pub initiative: bool,
+    /// Last answer of the optional analysis.
+    pub analysis: String,
+    /// Day on which title or text changed after the first run.
+    pub changed_on: String,
+    /// Day since which a complete run of the source no longer contained the job.
+    pub missing_since: String,
+    /// Keys the user declared to be different jobs.
+    pub separate: Vec<String>,
+}
+
+#[derive(Default, Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Person {
+    pub name: String,
+    pub role: String,
+    pub email: String,
+    pub phone: String,
+}
+
+#[derive(Default, Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Appointment {
+    /// Local time, "2027-01-15 10:30".
+    pub time: String,
+    pub title: String,
+    pub place: String,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -185,6 +275,9 @@ pub struct Run {
     #[serde(default)]
     pub ok: Vec<Source>,
     pub keys: Vec<String>,
+    /// Jobs seen for the first time in this run.
+    #[serde(default)]
+    pub fresh: Vec<String>,
 }
 
 #[derive(Default)]

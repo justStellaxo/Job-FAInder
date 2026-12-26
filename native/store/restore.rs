@@ -177,11 +177,12 @@ impl Store {
             .query_map([], |r| r.get(0))?
             .collect::<rusqlite::Result<_>>()?;
         tx.execute_batch(
-            "DELETE FROM main.entries; DELETE FROM main.runs;
+            "DELETE FROM main.entries; DELETE FROM main.runs; DELETE FROM main.files;
             DELETE FROM main.profiles;
             INSERT INTO main.profiles(id,name,data) SELECT id,name,data FROM backup.profiles;
             INSERT INTO main.entries(profile,key,data) SELECT profile,key,data FROM backup.entries;
             INSERT INTO main.runs(id,profile,data) SELECT id,profile,data FROM backup.runs;
+            INSERT INTO main.files(id,profile,name,data) SELECT id,profile,name,data FROM backup.files;
             INSERT OR IGNORE INTO main.attempts(target) SELECT target FROM backup.attempts;",
         )?;
         let rows = tx
