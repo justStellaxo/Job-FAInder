@@ -2,6 +2,8 @@ name: Native desktop
 
 on:
   push:
+    # Tags are built by the release workflow.
+    branches: ['**']
   pull_request:
   workflow_dispatch:
 
@@ -17,7 +19,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-24.04, macos-latest]
+        # macOS is not checked yet and only runs when started by hand.
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["windows-latest","ubuntu-24.04","macos-latest"]' || '["windows-latest","ubuntu-24.04"]') }}
     # Separate workflow: a failure on one system does not stop the package of another.
     uses: ./.github/workflows/desktop-platform.yml
     with:

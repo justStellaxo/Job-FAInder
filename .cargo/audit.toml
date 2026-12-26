@@ -1,0 +1,5 @@
+[advisories]
+# quick-xml 0.30 comes with the Linux accessibility bridge of egui 0.31 (atspi-common,
+# zbus-lockstep). It only reads the XML files of that crate while compiling. The app
+# itself uses a fixed version. Remove both lines with the next egui update.
+ignore = ["RUSTSEC-2026-0194", "RUSTSEC-2026-0195"]
