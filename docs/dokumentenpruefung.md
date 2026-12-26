@@ -10,10 +10,23 @@ Exportfunktionen der Rust-App direkt. Der anschließende Sichttest lief in Thund
 | Entwurf | Pythons `email`-Modul las Empfänger, mehrzeiligen codierten Betreff, Nachricht mit Umlauten und die Kennzeichnung `X-Unsent: 1` korrekt. Die einzige Anlage ist bytegleich mit der exportierten PDF-Mappe. |
 | Thunderbird 162.0 | Die deutsche Linux-Version öffnete `Bewerbung.eml` im Fenster „Verfassen“. Nach dem Laden waren `team@example.org`, der vollständige Betreff, alle Textabsätze und ein Anhang `Bewerbung_Mueller.pdf` (11,3 kB) sichtbar. Getrenntes Offline-Testprofil unter Xvfb ohne SMTP-Server. Kein Versand ausgelöst. |
 | Jobalarm | Aus der künstlichen mehrteiligen Mail blieben zwei Stellen mit unterschiedlichen Adressen hinter `#` erhalten. Absenderdomain und Datum stimmen. Der Abmeldelink und ein Link in einer angehängten HTML-Datei wurden ausgelassen. |
+| Thunderbird unter Windows | Im [Windows-Test](https://github.com/justStellaxo/Job-FAInder/actions/runs/52025812548/job/160860399106) öffnete Thunderbird 162.0 die Datei im Verfassen-Fenster. Der Empfänger, der Betreff, der Text und die einzige PDF-Anlage stimmten beim automatischen Vergleich und bei der Sichtprüfung. Ein separater Navigationsschritt in JobFINDER schlug in diesem Lauf fehl. |
 
-Offen bleiben Tests unter Windows mit Outlook, Thunderbird und der Windows-Mail-App
-sowie der Import echter Portalnachrichten. Das Musterzeugnis enthält keine Formularfelder
+Auf dem Windows-Testsystem waren weder klassisches noch neues Outlook noch
+die frühere Mail-App installiert. Der Test mit zugestellten Originalnachrichten
+bleibt ebenfalls offen. Das Musterzeugnis enthält keine Formularfelder
 oder digitalen Signaturen.
+
+## Jobalarm von PeelJobs
+
+Die unveränderte [Django-Vorlage von PeelJobs](https://github.com/MicroPyramid/opensource-job-portal/blob/master/backend/templates/email/job_alert.html)
+wurde mit zwei fiktiven Anzeigen gerendert und als mehrteilige E-Mail lokal gespeichert.
+Die Vorlage verlinkt außer den Stellentiteln unter anderem Firmen, Orte und Kenntnisse.
+Die Version 0.1.0 zeigte zwölf Vorschläge. Seit 0.1.1 vergleicht der Import die Adressen
+der Titel mit den Bewerbungslinks im selben PeelJobs-Abschnitt. Der [lokale
+Dateitest](lokale-abnahme.md) fand danach genau zwei Stellen. Der reguläre
+Regressionstest prüft außerdem die Titel und einen unabhängigen Link eines
+anderen Anbieters. Kein Link wurde geöffnet, keine Nachricht verschickt.
 
 ## Prüfung wiederholen
 

@@ -51,7 +51,9 @@ const BUTTONS: &[&str] = &[
     "anmelden",
     "ansehen",
     "app store",
+    "apply job",
     "bearbeiten",
+    "contact us",
     "datenschutz",
     "datenschutzerklärung",
     "details",
@@ -71,6 +73,7 @@ const BUTTONS: &[&str] = &[
     "profil bearbeiten",
     "settings",
     "terms",
+    "terms & conditions",
     "view job",
     "view jobs",
     "zum job",
@@ -313,7 +316,26 @@ fn decode(raw: &[u8], charset: &str) -> String {
 
 fn links(page: &str) -> Vec<(String, String)> {
     let doc = Html::parse_document(page);
-    doc.select(&Selector::parse("a[href]").unwrap())
+    let anchors = Selector::parse("a[href]").unwrap();
+    // PeelJobs repeats the posting URL on its action button. Use that list
+    // to distinguish vacancy titles from links to skills, locations and firms.
+    // Never apply the provider's layout to links from another site.
+    let peel_jobs = |url: &str| {
+        web_url(url)
+            .is_some_and(|url| matches!(url.host_str(), Some("peeljobs.com" | "www.peeljobs.com")))
+    };
+    let vacancies: HashSet<_> = doc
+        .select(&anchors)
+        .filter(|link| {
+            link.text()
+                .collect::<String>()
+                .trim()
+                .eq_ignore_ascii_case("apply job")
+        })
+        .filter_map(|link| tidy(link.attr("href")?.trim()))
+        .filter(|url| peel_jobs(url))
+        .collect();
+    doc.select(&anchors)
         .filter_map(|link| {
             let text: Vec<&str> = link.text().flat_map(str::split_whitespace).collect();
             let title: String = text.join(" ").chars().take(200).collect();
@@ -326,7 +348,11 @@ fn links(page: &str) -> Vec<(String, String)> {
             {
                 return None;
             }
-            Some((title, tidy(link.attr("href")?.trim())?))
+            let url = tidy(link.attr("href")?.trim())?;
+            if !vacancies.is_empty() && peel_jobs(&url) && !vacancies.contains(&url) {
+                return None;
+            }
+            Some((title, url))
         })
         .collect()
 }
@@ -404,6 +430,26 @@ mod tests {
             );
         }
         Ok(())
+    }
+
+    #[test]
+    fn portal_alert_keeps_titles_but_not_company_and_skill_links() {
+        let mail = concat!(
+            "Content-Type: text/html\r\n\r\n",
+            "<a href='https://peeljobs.com/'>Peeljobs</a>",
+            "<a href='https://peeljobs.com/test-1/'>Software Developer</a>",
+            "<a href='https://peeljobs.com/example-job-openings/'>Muster GmbH</a>",
+            "<a href='https://peeljobs.com/jobs-for-rust/'>Rust</a>",
+            "<a href='https://peeljobs.com/test-1/'>Apply Job</a>",
+            "<a href='https://peeljobs.com/test-2/'> Apply Job </a>",
+            "<a href='https://peeljobs.com/test-2/'>QA Engineer</a>",
+            "<a href='https://peeljobs.com/page/about-us/'>About Peeljobs</a>",
+            "<a href='https://other.example.org/jobs/3'>Pflegekraft</a>"
+        );
+        assert_eq!(
+            titles(&parse(mail.as_bytes())),
+            ["Software Developer", "QA Engineer", "Pflegekraft"]
+        );
     }
 
     #[test]

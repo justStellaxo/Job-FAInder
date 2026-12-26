@@ -111,6 +111,18 @@ const fn external(
     }
 }
 
+const fn reviewed(
+    name: &'static str,
+    hosts: &'static str,
+    limit: &'static str,
+    rule: &'static str,
+) -> Policy {
+    Policy {
+        checked: RECHECKED,
+        ..external(name, hosts, limit, rule)
+    }
+}
+
 const fn unchecked(name: &'static str, hosts: &'static str) -> Policy {
     external(name, hosts, "Bedingungen nicht einzeln geprüft", "")
 }
@@ -311,15 +323,12 @@ pub const POLICIES: &[Policy] = &[
         "keine Bots oder Crawler",
         "https://www.linkedin.com/help/linkedin/answer/a1341387",
     ),
-    Policy {
-        checked: RECHECKED,
-        ..external(
-            "Indeed",
-            "indeed.com",
-            "keine Automatisierung der Bewerbung (Stand 29.06.2026)",
-            "https://de.indeed.com/legal",
-        )
-    },
+    reviewed(
+        "Indeed",
+        "indeed.com",
+        "keine Automatisierung der Bewerbung (Stand 29.06.2026)",
+        "https://de.indeed.com/legal",
+    ),
     external(
         "StepStone",
         "stepstone.de",
@@ -332,33 +341,24 @@ pub const POLICIES: &[Policy] = &[
         "keine Robots oder Webspider",
         "https://www.arbeitsagentur.de/nutzungsbedingungen",
     ),
-    Policy {
-        checked: RECHECKED,
-        ..external(
-            "service.bund.de",
-            "service.bund.de",
-            "robots.txt schließt Stellenangebote von automatischen Abrufen aus",
-            "https://service.bund.de/robots.txt",
-        )
-    },
-    Policy {
-        checked: RECHECKED,
-        ..external(
-            "Job-Room",
-            "job-room.ch",
-            "robots.txt schließt die Stellensuche von automatischen Abrufen aus",
-            "https://www.job-room.ch/robots.txt",
-        )
-    },
-    Policy {
-        checked: RECHECKED,
-        ..external(
-            "jobs.ch",
-            "jobs.ch",
-            "keine Crawler, Scraper oder Bots (§ 7, Stand Dezember 2025)",
-            "https://www.jobs.ch/en/terms/",
-        )
-    },
+    reviewed(
+        "service.bund.de",
+        "service.bund.de",
+        "robots.txt schließt Stellenangebote von automatischen Abrufen aus",
+        "https://service.bund.de/robots.txt",
+    ),
+    reviewed(
+        "Job-Room",
+        "job-room.ch",
+        "robots.txt schließt die Stellensuche von automatischen Abrufen aus",
+        "https://www.job-room.ch/robots.txt",
+    ),
+    reviewed(
+        "jobs.ch",
+        "jobs.ch",
+        "keine Crawler, Scraper oder Bots (§ 7, Stand Dezember 2025)",
+        "https://www.jobs.ch/en/terms/",
+    ),
     unchecked("XING", "xing.com"),
     unchecked("Jobware", "jobware.de"),
     unchecked("stellenanzeigen.de", "stellenanzeigen.de"),
@@ -366,53 +366,66 @@ pub const POLICIES: &[Policy] = &[
     unchecked("kimeta", "kimeta.de"),
     unchecked("jobvector", "jobvector.de"),
     unchecked("greenjobs", "greenjobs.de"),
-    unchecked("hokify", "hokify.de hokify.at hokify.com"),
+    reviewed(
+        "hokify",
+        "hokify.de hokify.at hokify.com",
+        "kein automatisierter Zugriff",
+        "https://hokify.at/disclaimer/general-terms-and-conditions",
+    ),
     unchecked("English Jobs", "englishjobs.de"),
     unchecked("Randstad", "randstad.de"),
     unchecked("Jobijoba", "jobijoba.de"),
     unchecked("academics", "academics.de"),
     unchecked("INTERAMT", "interamt.de"),
-    unchecked("AMS", "ams.at"),
-    unchecked("karriere.at", "karriere.at"),
+    reviewed(
+        "AMS",
+        "ams.at",
+        "eigene Stellensuche von Hand",
+        "https://www.ams.at/arbeitsuchende/arbeitslos-was-tun/jobsuche-online-und-mobil/ams-jobsuche-hilfe",
+    ),
+    reviewed(
+        "karriere.at",
+        "karriere.at",
+        "einfache Suche ohne Konto möglich",
+        "https://www.karriere.at/nutzungsbedingungen",
+    ),
     unchecked("jobs.at", "jobs.at"),
-    unchecked("JobScout24", "jobscout24.ch"),
-    Policy {
-        checked: RECHECKED,
-        ..external(
-            "jobup.ch",
-            "jobup.ch",
-            "keine Crawler, Scraper oder Datenextraktion (§ 7)",
-            "https://www.jobup.ch/en/terms/",
-        )
-    },
-    Policy {
-        checked: RECHECKED,
-        ..external(
-            "willhaben",
-            "willhaben.at",
-            "ab 18, keine Kopien per Robot oder Crawler ohne Zustimmung (§§ 1–2)",
-            "https://www.willhaben.at/iad/nutzungsbedingungen",
-        )
-    },
-    Policy {
-        checked: RECHECKED,
-        ..external(
-            "jobagent.ch",
-            "jobagent.ch",
-            "Inhalte nur mit Zustimmung kopieren oder verbreiten (§ 8.5)",
-            "https://www.jobagent.ch/ueber-jobagent/agb",
-        )
-    },
-    Policy {
-        checked: RECHECKED,
-        ..external(
-            "Working Nomads",
-            "workingnomads.com",
-            "einige Angebote nur mit kostenpflichtigem Abonnement",
-            "https://www.workingnomads.com/terms-and-conditions",
-        )
-    },
-    unchecked("StepStone AT", "stepstone.at"),
+    reviewed(
+        "JobScout24",
+        "jobscout24.ch",
+        "kein automatisches Auslesen (§§ 1, 7)",
+        "https://www.jobs.ch/en/terms/",
+    ),
+    reviewed(
+        "jobup.ch",
+        "jobup.ch",
+        "keine Crawler, Scraper oder Datenextraktion (§ 7)",
+        "https://www.jobup.ch/en/terms/",
+    ),
+    reviewed(
+        "willhaben",
+        "willhaben.at",
+        "ab 18, keine Kopien per Robot oder Crawler ohne Zustimmung (§§ 1–2)",
+        "https://www.willhaben.at/iad/nutzungsbedingungen",
+    ),
+    reviewed(
+        "jobagent.ch",
+        "jobagent.ch",
+        "Inhalte nur mit Zustimmung kopieren oder verbreiten (§ 8.5)",
+        "https://www.jobagent.ch/ueber-jobagent/agb",
+    ),
+    reviewed(
+        "Working Nomads",
+        "workingnomads.com",
+        "einige Angebote nur mit kostenpflichtigem Abonnement",
+        "https://www.workingnomads.com/terms-and-conditions",
+    ),
+    reviewed(
+        "StepStone AT",
+        "stepstone.at",
+        "individuelle Suche, kein Auslesen zur Weiterveröffentlichung",
+        "https://www.stepstone.at/Ueber-StepStone/Rechtliche-Hinweise/nutzungsbedingungen/",
+    ),
     unchecked("Karriere Bund", "karriere.bund.de"),
     unchecked("Make it in Germany", "make-it-in-germany.com"),
     unchecked("Jobs beim Staat", "jobs-beim-staat.de"),
@@ -447,7 +460,12 @@ pub const POLICIES: &[Policy] = &[
     unchecked("JOBVERDE", "jobverde.de"),
     unchecked("Jobbörse Republik Österreich", "jobboerse.gv.at"),
     unchecked("Stadt Wien", "jobs.wien.gv.at"),
-    unchecked("DER STANDARD Jobs", "jobs.derstandard.at"),
+    reviewed(
+        "DER STANDARD Jobs",
+        "jobs.derstandard.at",
+        "kein automatisierter Abruf",
+        "https://about.derstandard.at/agb/",
+    ),
     unchecked("METAJob", "metajob.at"),
     unchecked("jobswype", "jobswype.at"),
     unchecked("DEVjobs.at", "devjobs.at"),
@@ -466,7 +484,12 @@ pub const POLICIES: &[Policy] = &[
     unchecked("Stellenportal Bund CH", "jobs.admin.ch"),
     unchecked("publicjobs.ch", "publicjobs.ch"),
     unchecked("Jobwinner", "jobwinner.ch"),
-    unchecked("SwissDevJobs", "swissdevjobs.ch"),
+    reviewed(
+        "SwissDevJobs",
+        "swissdevjobs.ch",
+        "keine automatisierten Abrufe oder Bewerbungstools",
+        "https://static.swissdevjobs.ch/documents/Terms-And-Conditions-2026.pdf",
+    ),
     unchecked("English Jobs CH", "englishjobsearch.ch"),
     unchecked("Yousty", "yousty.ch"),
     unchecked("StudentJob CH", "studentjob.ch"),
@@ -484,10 +507,20 @@ pub const POLICIES: &[Policy] = &[
     unchecked("Remotely.de", "remotely.de"),
     unchecked("EU Remote Jobs", "euremotejobs.com"),
     unchecked("Euro Remote", "euroremotejobs.com"),
-    unchecked("NoDesk", "nodesk.co"),
+    reviewed(
+        "NoDesk",
+        "nodesk.co",
+        "nur die Startseite verlinken (§ 11)",
+        "https://nodesk.co/legal/terms/",
+    ),
     unchecked("Remote.co", "remote.co"),
     unchecked("Remote.io", "remote.io"),
-    unchecked("Remote.com", "remote.com"),
+    reviewed(
+        "Jobspresso",
+        "jobspresso.co",
+        "nur zur vorübergehenden privaten, nicht gewerblichen Ansicht",
+        "https://jobspresso.co/terms-and-conditions/",
+    ),
     unchecked("Remote Rocketship", "remoterocketship.com"),
     unchecked("RemoteFront", "remotefront.com"),
     unchecked("Real Work From Anywhere", "realworkfromanywhere.com"),
@@ -497,9 +530,19 @@ pub const POLICIES: &[Policy] = &[
     // Match the more specific EU hosts above before their shared parent domain.
     unchecked("EURES", "europa.eu"),
     unchecked("Google Jobs", "google.com google.de"),
-    unchecked("Welcome to the Jungle", "welcometothejungle.com"),
+    reviewed(
+        "Startup Jobs",
+        "startup.jobs",
+        "nur verlinken, Anzeigen nicht auslesen",
+        "https://startup.jobs/terms",
+    ),
     unchecked("JobTeaser", "jobteaser.com"),
-    unchecked("Glassdoor", "glassdoor.de glassdoor.com"),
+    reviewed(
+        "Glassdoor",
+        "glassdoor.de glassdoor.com",
+        "keine direkten Unterseiten ohne Zustimmung",
+        "https://www.glassdoor.de/about/terms",
+    ),
     unchecked("Y Combinator", "ycombinator.com"),
 ];
 
@@ -511,7 +554,13 @@ pub(super) fn policy(name: &str) -> Option<&'static Policy> {
 pub(super) fn portal(host: &str) -> Option<&'static Policy> {
     // A fully qualified DNS name with a final dot still names the same portal.
     let host = host.trim_end_matches('.');
+    // Old saved URLs remain manual even after removal from the launcher.
+    const RETIRED: &[Policy] = &[
+        unchecked("Welcome to the Jungle", "welcometothejungle.com"),
+        unchecked("Remote.com", "remote.com"),
+    ];
     POLICIES
         .iter()
+        .chain(RETIRED)
         .find(|p| p.access == Access::External && p.covers(host))
 }

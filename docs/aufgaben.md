@@ -1,6 +1,6 @@
 # Aufgabenliste
 
-Stand 26.12.2026. Die Rust-App liegt auf `master`. Die [öffentliche Vorabversion 0.1.0](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.1.0)
+Stand 26.12.2026. Die Rust-App liegt als 0.1.1 auf `master`. Die [öffentliche Vorabversion 0.1.0](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.1.0)
 enthält den Programmstand `e430454`. Windows und Linux sind feste Testplattformen.
 Die [Abnahme](rust-abnahme.md) nennt die geprüften Abläufe und ihre Grenzen.
 
@@ -11,12 +11,12 @@ Die [Abnahme](rust-abnahme.md) nennt die geprüften Abläufe und ihre Grenzen.
 
 ## Stand der Abnahme
 
-- [20 Arbeitgeber](arbeitgeber.md), [Pinpoint](boards.md), [neun Feeds](feeds.md)
+- [30 Arbeitgeber](arbeitgeber.md), [Pinpoint](boards.md), [neun Feeds](feeds.md)
   und die [Websuche](quellenpruefung.md) liefern Stellen oder Suchhinweise.
   [116 weitere Portale](portale.md) lassen sich gezielt im Browser öffnen.
 - Windows und Linux prüfen die entpackten Pakete mit echter lokaler Suche und
   getrennter Offline-Demo. Unter Windows läuft die Demo im minimierten Fenster.
-- [Bewerbungsmappe und Mailentwurf](dokumentenpruefung.md) wurden unter Linux
+- [Bewerbungsmappe und Mailentwurf](dokumentenpruefung.md) wurden unter Linux und Windows
   mit einer extern erzeugten Anlage und Thunderbird geprüft. Kein Versand.
 
 ## 1. Datenverlust und falsche Treffer
@@ -41,10 +41,10 @@ Die [Abnahme](rust-abnahme.md) nennt die geprüften Abläufe und ihre Grenzen.
 | softgarden als weitere Plattform, Lever mit EU-Zugang | ✅ Abrufe einschließlich [Einzelanzeigen](quellenpruefung.md) |
 | Stelle über ihren Link übernehmen, mit Vorschau | ✅ Vorschau mit Titel, Firma und Text bei softgarden und Lever EU |
 | Websuche auf Deutsch, je Zieltitel eine Anfrage, Treffer als „Suchhinweis“ | ✅ SearXNG lieferte zehn Suchhinweise für Rust in Berlin. Einzelne Suchmaschinen fielen aus. |
-| Portalliste für Deutschland, Österreich und die Schweiz | ✅ [116 Links in sieben Gruppen](portale.md). Bei 95 wird der Suchbegriff manuell eingegeben. Die Sichtprüfung jedes Ziels bleibt offen. |
+| Portalliste für Deutschland, Österreich und die Schweiz | ✅ [116 Links in sieben Gruppen](portale.md). 96 öffnen eine feste Seite. Die Webprüfung dokumentiert auch unbestätigte Parameter und Zugangsbeschränkungen. |
 | Startquellen mit einem Klick, verständliche Fehlermeldungen | ✅ |
 | Adzuna mit eigenem Schlüssel | 🟡 [Quellenlogo, Symbol und Links](adzuna.md) geprüft. Der [optionale Live-Test](lokale-abnahme.md) benötigt gültige Zugangsdaten. |
-| Jobalarm-Mails (`.eml`) lokal einlesen | 🟡 Mehrteilige Testmails einschließlich Anhängen geprüft. [Dateiprüfung mit erwarteter Trefferzahl](lokale-abnahme.md) vorhanden. Echte Portalnachrichten fehlen. |
+| Jobalarm-Mails (`.eml`) lokal einlesen | 🟡 Mehrteilige Testmails und die [PeelJobs-Vorlage](dokumentenpruefung.md) mit erfundenen Daten geprüft. [Dateiprüfung mit erwarteter Trefferzahl](lokale-abnahme.md) vorhanden. Echte Portalnachrichten fehlen. |
 | Umkreissuche mit GeoNames für DE, AT, CH und LI | ✅ |
 | Berufssynonyme DE/EN mit allen Geschlechterformen | ✅ |
 | Kenntnisse gerechter werten, Verneinungen nicht zählen | ✅ |
@@ -57,10 +57,10 @@ Die [Abnahme](rust-abnahme.md) nennt die geprüften Abläufe und ihre Grenzen.
 | --- | --- |
 | Original-Lebenslauf unverändert aufbewahren | ✅ |
 | Lebenslauf, Anschreiben und Mappe als PDF | ✅ Alle vier Seiten einschließlich zweier externer Anlagenseiten pixelgleich mit den Einzeldokumenten |
-| E-Mail-Entwurf mit Anhängen | 🟡 Thunderbird unter Linux geprüft. [Windows-Prüfhelfer](dokumentenpruefung.md) für den Test mit lokalen Mailprogrammen vorbereitet. |
+| E-Mail-Entwurf mit Anhängen | 🟡 [Thunderbird unter Windows und Linux](dokumentenpruefung.md) geprüft. Outlook und die frühere Mail-App fehlen auf dem Testsystem. |
 | Warnung bei Angaben, die nicht im Lebenslauf stehen | ✅ |
 | Kontaktdaten je Profil, Unterlagen-Checkliste, Gesprächsvorbereitung | ✅ |
-| Browserassistenz: Ausfüllen vom Absenden getrennt | 🟡 Echte Lever-Felder lesend geprüft. Lokale Chrome-Tests einschließlich Zusatzfragen und weiterer Uploads. Keine Eingabe in öffentliche Formulare. |
+| Browserassistenz: Ausfüllen vom Absenden getrennt | 🟡 Echte Lever-Felder lesend geprüft. Lokale Chrome-Tests einschließlich [Greenhouse-Fragen](formularpruefung.md) und weiterer Uploads. Keine Eingabe in öffentliche Formulare. |
 | Warnung vor Doppelbewerbungen, auch profilübergreifend | ✅ |
 | Anzeigentext beim Bewerben festhalten | ✅ |
 | Kontakte und Termine mit Uhrzeit, Kalenderdatei, Termine der nächsten 7 Tage auf der Startseite | ✅ |
@@ -99,7 +99,7 @@ Die [Abnahme](rust-abnahme.md) nennt die geprüften Abläufe und ihre Grenzen.
 ## Noch fehlende Prüfmittel
 
 - Ein eigener Adzuna-Zugang für eine echte Suchanfrage und anonymisierte Original-Jobalarme.
-- Eine lokale Windows-Sitzung mit Outlook, Thunderbird und gegebenenfalls der alten Mail-App.
+- Eine lokale Windows-Sitzung mit Outlook und gegebenenfalls der alten Mail-App.
 - Ein ausdrücklich freigegebenes Testformular für einen externen Ausfülltest.
 - Windows-Herausgeberzertifikat, Apple Developer ID und ein Schlüsselbundprofil für die Notarisierung.
 

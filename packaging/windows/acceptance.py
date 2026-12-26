@@ -7,7 +7,7 @@ from pathlib import Path
 import time
 import urllib.request
 
-from PIL import ImageGrab
+from PIL import Image, ImageGrab, ImageChops
 
 import smoke
 
@@ -39,6 +39,7 @@ def inspect(handle, scheduled):
     # row. The position of the profile selector depends on the window DPI.
     dpi = user.GetDpiForWindow(handle)
     x = round(80 * dpi / 96)
+
     def selected(frame, y):
         red, green, blue = frame.getpixel((x, y))
         return blue - red > 70 and green - red > 35
@@ -56,7 +57,14 @@ def inspect(handle, scheduled):
         time.sleep(0.25)
         results = capture("results")
         if selected(results, y) and not selected(results, current):
-            return
+            # Wait for the main panel as well as the sidebar to change.
+            diff = ImageChops.difference(initial, results)
+            if diff.crop((results.width // 3, 0, results.width, results.height)).getbbox():
+                with Image.open("target/jobfinder-results.png") as saved:
+                    if not selected(saved, y) or selected(saved, current):
+                        raise RuntimeError("Saved screenshot does not show Treffer")
+                print(f"Treffer selected at {x},{y}, changed region {diff.getbbox()}")
+                return
     raise RuntimeError("Treffer did not become the selected row")
 
 
@@ -64,6 +72,9 @@ if __name__ == "__main__":
     if os.name != "nt" or os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted":
         raise RuntimeError("Requires a clean GitHub-hosted Windows runner")
     Path("target").mkdir(exist_ok=True)
+    if os.environ.get("JOBFINDER_TEST_BUILT_ZIP") == "1":
+        smoke.main(inspect)
+        raise SystemExit
     Path("dist").mkdir()
     archive = Path("dist") / ARCHIVE
     urllib.request.urlretrieve(URL, archive)

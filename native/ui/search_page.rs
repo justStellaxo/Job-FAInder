@@ -761,7 +761,7 @@ mod tests {
         app.finder.portal_filter = "ÖSTERREICH".into();
         assert!(sees(&mut app, &ctx, "hokify"));
         click(&mut app, &ctx, ALL[2]);
-        click(&mut app, &ctx, "Arbeitgeber auswählen · 20 Vorschläge");
+        click(&mut app, &ctx, "Arbeitgeber auswählen · 30 Vorschläge");
         assert!(sees(&mut app, &ctx, "Lingoda · Bildung"));
         assert!(!app.busy() && app.w.profile.sources.is_empty());
         Ok(())

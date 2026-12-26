@@ -415,6 +415,8 @@ mod tests {
             "https://de.indeed.com/viewjob?jk=1",
             "https://www.arbeitsagentur.de/jobsuche/jobdetail/1",
             "https://www.jobs.ch/de/1",
+            "https://www.welcometothejungle.com/en/jobs/1",
+            "https://remote.com/jobs/1",
         ] {
             let result = visit(address, |url| panic!("requested {url}"));
             assert!(result.is_err(), "{address}");

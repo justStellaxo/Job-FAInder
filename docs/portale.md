@@ -6,10 +6,10 @@ Trefferlisten noch eingefügte Anzeigenlinks dieser Portale ab. Die Portale erh�
 die Auswahl für die eigene Recherche. Für automatische Treffer sind die
 [Suchquellen](quellenpruefung.md) zuständig.
 
-- 21 Links können Suchbegriffe übergeben. Je nach Portal enthält die Adresse den
+- 20 Links können Suchbegriffe übergeben. Je nach Portal enthält die Adresse den
   ersten Zieltitel und gegebenenfalls den ersten Ort. Der Browser übermittelt diese
   Angaben beim Öffnen.
-- 95 Links mit Stern führen zu einer festen Seite. Dort den Suchbegriff selbst
+- 96 Links mit Stern führen zu einer festen Seite. Dort den Suchbegriff selbst
   eingeben. Bei Remote-Stellen auch den zulässigen Wohnort und die Zeitzone prüfen.
 
 ## Was die Webprüfung belegt
@@ -24,8 +24,18 @@ auf HTTPS, eindeutige Namen, Gruppierung und Zuordnung zur externen Hostliste.
 | StepStone Deutschland | Suchpfade für [Software Engineer in Berlin](https://www.stepstone.de/jobs/software-engineer/in-berlin) und [Pflege in Köln](https://www.stepstone.de/jobs/pflege/in-k%C3%B6ln) bestätigt. Ohne Titel führt der Link zur [Stellenübersicht](https://www.stepstone.de/jobs). |
 | StepStone Österreich | Neu mit Suche nach [Software Engineer in Wien](https://www.stepstone.at/jobs/software-engineer/in-wien), [Pflege in Graz](https://www.stepstone.at/jobs/pflege/in-graz) oder [nur nach Titel](https://www.stepstone.at/jobs/software-engineer). |
 | English Jobs | [Beispiel mit Titel und Ort](https://www.englishjobs.de/search?q=Software+Engineer+in+Berlin) beibehalten. Die [Quellenprüfung](quellenpruefung.md) bestätigt eine Weiterleitung auf die passende Suchadresse. |
-| Welcome to the Jungle | Die Übergabe von Suchbegriff und Ort ließ sich nicht belegen. Die App öffnet die [Stellenübersicht](https://www.welcometothejungle.com/en/jobs) zur manuellen Suche. |
+| [Startup Jobs](https://startup.jobs/) | Ersetzt Welcome to the Jungle, dessen Bedingungen eine Genehmigung für Links verlangen. [Startup Jobs](https://startup.jobs/terms) bleibt ein externer Link. |
 | [meinestadt.de](https://jobs.meinestadt.de/) und [hokify](https://hokify.at/) | Beide Einstiege sind als Jobbörsen im Web auffindbar. Die Suchfelder werden dort von Hand ausgefüllt. |
+
+### Prüfung aller Gruppen
+
+- [Österreich, Schweiz und Liechtenstein](dach-portalpruefung.md)
+- [Internationale und Remote-Angebote](international-portalpruefung.md)
+
+Seit 0.1.1 folgt Jobware dem Suchpfad für [Titel und Ort](https://www.jobware.de/jobs--fuer-software--in-berlin).
+Randstad erhält [nur den Titel](https://www.randstad.de/jobs/q-software/).
+NoDesk und Glassdoor öffnen die jeweilige Startseite. Die Stadt Wien, Job Watch
+und Job4You führen direkt zur Suchmaske.
 
 ## Hinweise zur Nutzung
 
@@ -43,7 +53,12 @@ zusätzlich geprüft.
 - [Working Nomads](https://www.workingnomads.com/terms-and-conditions) führt
   exklusive Angebote für zahlende Stellensuchende auf.
 
-Für 105 Portale sind die Bedingungen nicht einzeln geprüft. Die App öffnet auch
+- [Remote.com](https://remote.com/jobs) hat seine Stellenbörse eingestellt.
+  Seit 0.1.1 führt der Eintrag stattdessen zu [Jobspresso](https://jobspresso.co/remote-work/).
+  Die [Nutzungsbedingungen](https://jobspresso.co/terms-and-conditions/) beschränken
+  die Ansicht auf vorübergehende persönliche, nicht gewerbliche Nutzung.
+
+Für einen Teil der Portale sind die Bedingungen nicht einzeln belegt. Die App öffnet auch
 diese Angebote ausschließlich auf Klick. Maßgeblich sind die Bedingungen des
 jeweiligen Anbieters.
 
@@ -82,7 +97,7 @@ Die folgenden Links führen jeweils direkt zum Anbieter.
 
 | Bereich | Zielseiten |
 | --- | --- |
-| Öffentlicher Dienst | [Jobbörse Republik Österreich](https://www.jobboerse.gv.at/), [Stadt Wien](https://jobs.wien.gv.at/) |
+| Öffentlicher Dienst | [Jobbörse Republik Österreich](https://www.jobboerse.gv.at/), [Stadt Wien](https://jobs.wien.gv.at/stellenangebote/) |
 | Branchenübergreifend | [willhaben](https://www.willhaben.at/jobs/), [DER STANDARD Jobs](https://jobs.derstandard.at/), [METAJob](https://www.metajob.at/), [jobswype](https://www.jobswype.at/) |
 | IT und englischsprachige Stellen | [DEVjobs.at](https://devjobs.at/jobs/search), [itstellen.at](https://www.itstellen.at/), [English Jobs AT](https://englishjobsearch.at/) |
 | Lehre und Studium | [Lehrberuf.info](https://www.lehrberuf.info/), [Lehrlingsportal](https://www.lehrlingsportal.at/), [StudentJob AT](https://www.studentjob.at/), [Unijobs](https://www.unijobs.at/) |
@@ -96,8 +111,8 @@ Die folgenden Links führen jeweils direkt zum Anbieter.
 | Öffentlicher Dienst | [Stellenportal Bund CH](https://jobs.admin.ch/?lang=de), [publicjobs.ch](https://publicjobs.ch/) |
 | Branchenübergreifend | [jobagent.ch](https://www.jobagent.ch/), [Jobwinner](https://www.jobwinner.ch/de/), [English Jobs CH](https://englishjobsearch.ch/) |
 | Lehre und Studium | [Yousty](https://www.yousty.ch/de-CH/lehrstellen), [StudentJob CH](https://www.studentjob.ch/) |
-| IT, Medizin, Gastronomie und Uhrenbranche | [SwissDevJobs](https://swissdevjobs.ch/), [medicjobs.ch](https://www.medicjobs.ch/), [Gastrojob](https://www.gastrojob.ch/), [Job Watch](https://www.jobwatch.ch/) |
-| Regionale Angebote | [ostjob.ch](https://www.ostjob.ch/job/alle-jobs), [zentraljob.ch](https://www.zentraljob.ch/job/alle-jobs), [Liechtensteinjobs](https://www.liechtensteinjobs.li/job/alle-jobs), [Job4You](https://www.job4you.ch/) |
+| IT, Medizin, Gastronomie und Uhrenbranche | [SwissDevJobs](https://swissdevjobs.ch/), [medicjobs.ch](https://www.medicjobs.ch/), [Gastrojob](https://www.gastrojob.ch/), [Job Watch](https://www.jobwatch.ch/offres/recherche) |
+| Regionale Angebote | [ostjob.ch](https://www.ostjob.ch/job/alle-jobs), [zentraljob.ch](https://www.zentraljob.ch/job/alle-jobs), [Liechtensteinjobs](https://www.liechtensteinjobs.li/job/alle-jobs), [Job4You](https://www.job4you.ch/jobsuche) |
 
 ### International
 
@@ -111,6 +126,6 @@ Die folgenden Links führen jeweils direkt zum Anbieter.
 | --- | --- |
 | Deutschsprachige Angebote | [RemoteJobs.de](https://www.remotejobs.de/), [Remotely.de](https://www.remotely.de/) |
 | Europa und europäische Zeitzonen | [EU Remote Jobs](https://euremotejobs.com/), [Euro Remote](https://euroremotejobs.com/) |
-| International | [Working Nomads](https://www.workingnomads.com/jobs), [NoDesk](https://nodesk.co/remote-jobs/), [Remote.co](https://remote.co/remote-jobs), [Remote.io](https://remote.io/remote-jobs) |
-| International | [Remote.com](https://remote.com/jobs), [Remote Rocketship](https://www.remoterocketship.com/), [RemoteFront](https://www.remotefront.com/), [Real Work From Anywhere](https://www.realworkfromanywhere.com/) |
+| International | [Working Nomads](https://www.workingnomads.com/jobs), [NoDesk](https://nodesk.co/), [Remote.co](https://remote.co/remote-jobs), [Remote.io](https://remote.io/remote-jobs) |
+| International | [Jobspresso](https://jobspresso.co/remote-work/), [Remote Rocketship](https://www.remoterocketship.com/), [RemoteFront](https://www.remotefront.com/), [Real Work From Anywhere](https://www.realworkfromanywhere.com/) |
 | International | [Jobgether](https://jobgether.com/remote-jobs), [RemoteJobs.org](https://remotejobs.org/), [FlexJobs](https://www.flexjobs.com/remote-jobs) |

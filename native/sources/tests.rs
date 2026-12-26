@@ -313,6 +313,7 @@ fn searxng_parameters_results_and_redaction() {
 fn portals_search_the_first_title_in_the_first_place() {
     let links = portals("C++ / R&D, Koch", "Köln, Hamburg");
     assert_eq!(links.len(), 116);
+    assert_eq!(links.iter().filter(|link| link.filled).count(), 20);
     assert!(links.iter().all(|p| {
         Url::parse(&p.url).unwrap().scheme() == "https"
             && !p.url.contains("Koch")
@@ -321,7 +322,7 @@ fn portals_search_the_first_title_in_the_first_place() {
     let get = |name: &str| &links.iter().find(|p| p.name == name).unwrap().url;
     assert!(get("LinkedIn").ends_with("?keywords=C%2B%2B+%2F+R%26D&location=K%C3%B6ln"));
     assert!(get("Bundesagentur für Arbeit").ends_with("&wo=K%C3%B6ln"));
-    assert!(get("Jobware").ends_with("/c%2B%2B-%2F-r%26d/k%C3%B6ln"));
+    assert!(get("Jobware").ends_with("--fuer-c%2B%2B-%2F-r%26d--in-k%C3%B6ln"));
     assert!(get("AMS").ends_with("jobs?query=C%2B%2B+%2F+R%26D&location=K%C3%B6ln"));
     assert!(get("Indeed").starts_with("https://de.indeed.com/jobs?q=C%2B%2B"));
     for portal in &links {
@@ -348,9 +349,16 @@ fn portal_links_match_checked_dach_examples() {
             "English Jobs",
             "https://www.englishjobs.de/search?q=Software+Engineer+in+Berlin",
         ),
+        ("Startup Jobs", "https://startup.jobs/"),
+        ("NoDesk", "https://nodesk.co/"),
+        ("Glassdoor", "https://www.glassdoor.de/"),
         (
-            "Welcome to the Jungle",
-            "https://www.welcometothejungle.com/en/jobs",
+            "Jobware",
+            "https://www.jobware.de/jobs--fuer-software-engineer--in-berlin",
+        ),
+        (
+            "Randstad",
+            "https://www.randstad.de/jobs/q-software-engineer/",
         ),
         ("meinestadt.de", "https://jobs.meinestadt.de/"),
         ("hokify", "https://hokify.at/"),
@@ -387,6 +395,12 @@ fn browser_directories_stay_grouped_and_never_receive_profile_fields() {
     );
     assert_eq!(get("EURAXESS"), "https://euraxess.ec.europa.eu/jobs/search");
     assert_eq!(get("EU Remote Jobs"), "https://euremotejobs.com/");
+    assert_eq!(get("Jobspresso"), "https://jobspresso.co/remote-work/");
+    assert!(
+        links
+            .iter()
+            .all(|link| link.url != "https://remote.com/jobs")
+    );
     assert_eq!(
         get("Jobbörse Republik Österreich"),
         "https://www.jobboerse.gv.at/"

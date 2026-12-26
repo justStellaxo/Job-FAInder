@@ -4,10 +4,31 @@ use super::*;
 // Label, sector, platform and public employer ID. See docs/arbeitgeber.md.
 const BOARDS: &[(&str, &str, &str, &str)] = &[
     ("Artemed", "Gesundheit", "SmartRecruiters", "ArtemedSE"),
+    (
+        "Breuninger",
+        "Handel",
+        "SmartRecruiters",
+        "ebreuningergmbhco",
+    ),
     ("Bosch", "Industrie", "SmartRecruiters", "BoschGroup"),
     ("Contentful", "Software", "Greenhouse", "contentful"),
     ("Contilia", "Gesundheit", "SmartRecruiters", "Contilia1"),
+    (
+        "Drees & Sommer",
+        "Bau und Planung",
+        "SmartRecruiters",
+        "DreesSommerSE",
+    ),
+    (
+        "European Homecare",
+        "Soziales",
+        "SmartRecruiters",
+        "EuropeanHomecareGmbH",
+    ),
+    ("Flink", "Lieferdienst", "SmartRecruiters", "Flink3"),
     ("GetYourGuide", "Tourismus", "Ashby", "GetYourGuide"),
+    ("H&M Group", "Handel", "SmartRecruiters", "HMGroup"),
+    ("Hazelcast", "Software", "Pinpoint", "hazelcast"),
     ("JYSK", "Handel", "SmartRecruiters", "JYSK"),
     ("Lingoda", "Bildung", "Pinpoint", "careersforyou"),
     (
@@ -16,6 +37,7 @@ const BOARDS: &[(&str, &str, &str, &str)] = &[
         "SmartRecruiters",
         "McDonaldsOesterreich",
     ),
+    ("Motel One", "Hotellerie", "SmartRecruiters", "MotelOne"),
     ("Netlight", "IT-Beratung", "Lever", "netlight"),
     ("Octopus Energy", "Energie", "Lever", "octoenergy"),
     ("Personio", "Software", "Personio", "personio"),
@@ -45,8 +67,16 @@ const BOARDS: &[(&str, &str, &str, &str)] = &[
         "SRTechnicsSwitzerlandLtd",
     ),
     ("Stäubli", "Industrie", "SmartRecruiters", "StaubliGroup"),
+    (
+        "Swiss Medical Network",
+        "Gesundheit",
+        "SmartRecruiters",
+        "SwissMedicalNetwork1",
+    ),
     ("Unzer", "Zahlungsverkehr", "Lever EU", "unzer"),
+    ("Vitos", "Gesundheit", "SmartRecruiters", "VitosgGmbH"),
     ("WAREMA", "Handwerk", "SmartRecruiters", "WAREMARenkhoffSE"),
+    ("Xeneta", "Logistik", "Pinpoint", "xeneta"),
     ("softgarden", "Software", "softgarden", "softgarden"),
 ];
 

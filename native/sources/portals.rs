@@ -88,6 +88,16 @@ pub fn portals(query: &str, region: &str) -> Vec<Portal> {
             format!("www.stepstone.{domain}/jobs/{job}{}", part("in-"))
         }
     };
+    let jobware = match (title.as_str(), slug(city)) {
+        ("", _) => "www.jobware.de/".to_owned(),
+        (role, city) if city.is_empty() => format!("www.jobware.de/jobs--fuer-{role}"),
+        (role, city) => format!("www.jobware.de/jobs--fuer-{role}--in-{city}"),
+    };
+    let randstad = if title.is_empty() {
+        "www.randstad.de/jobs/".to_owned()
+    } else {
+        format!("www.randstad.de/jobs/q-{title}/")
+    };
     vec![
         search(
             DE,
@@ -106,12 +116,7 @@ pub fn portals(query: &str, region: &str) -> Vec<Portal> {
         search(DE, "XING", "www.xing.com/jobs/search", &keywords),
         site(DE, "service.bund.de", "service.bund.de/stellenangebote"),
         site(DE, "INTERAMT", "interamt.de/koop/app/stellensuche"),
-        search(
-            DE,
-            "Jobware",
-            &format!("www.jobware.de/jobs/{job}{}", part("")),
-            &[],
-        ),
+        search(DE, "Jobware", &jobware, &[]),
         site(DE, "stellenanzeigen.de", "www.stellenanzeigen.de/"),
         site(DE, "meinestadt.de", "jobs.meinestadt.de/"),
         site(DE, "kimeta", "www.kimeta.de/"),
@@ -121,12 +126,7 @@ pub fn portals(query: &str, region: &str) -> Vec<Portal> {
             "www.englishjobs.de/search",
             &[("q", &phrase)],
         ),
-        search(
-            DE,
-            "Randstad",
-            &format!("www.randstad.de/jobs/q-{job}{}/", part("")),
-            &[],
-        ),
+        search(DE, "Randstad", &randstad, &[]),
         search(
             DE,
             "Jobijoba",
@@ -206,7 +206,7 @@ pub fn portals(query: &str, region: &str) -> Vec<Portal> {
         ),
         site(AT, "hokify", "hokify.at/"),
         site(AT, "Jobbörse Republik Österreich", "www.jobboerse.gv.at/"),
-        site(AT, "Stadt Wien", "jobs.wien.gv.at/"),
+        site(AT, "Stadt Wien", "jobs.wien.gv.at/stellenangebote/"),
         site(AT, "willhaben", "www.willhaben.at/jobs/"),
         site(AT, "DER STANDARD Jobs", "jobs.derstandard.at/"),
         site(AT, "METAJob", "www.metajob.at/"),
@@ -253,7 +253,7 @@ pub fn portals(query: &str, region: &str) -> Vec<Portal> {
         site(CH, "StudentJob CH", "www.studentjob.ch/"),
         site(CH, "medicjobs.ch", "www.medicjobs.ch/"),
         site(CH, "Gastrojob", "www.gastrojob.ch/"),
-        site(CH, "Job Watch", "www.jobwatch.ch/"),
+        site(CH, "Job Watch", "www.jobwatch.ch/offres/recherche"),
         site(CH, "ostjob.ch", "www.ostjob.ch/job/alle-jobs"),
         site(CH, "zentraljob.ch", "www.zentraljob.ch/job/alle-jobs"),
         site(
@@ -261,7 +261,7 @@ pub fn portals(query: &str, region: &str) -> Vec<Portal> {
             "Liechtensteinjobs",
             "www.liechtensteinjobs.li/job/alle-jobs",
         ),
-        site(CH, "Job4You", "www.job4you.ch/"),
+        site(CH, "Job4You", "www.job4you.ch/jobsuche"),
         search(
             INTL,
             "EURES",
@@ -274,23 +274,14 @@ pub fn portals(query: &str, region: &str) -> Vec<Portal> {
             "www.google.com/search",
             &[("q", &google), ("udm", "8")],
         ),
-        site(
-            INTL,
-            "Welcome to the Jungle",
-            "www.welcometothejungle.com/en/jobs",
-        ),
+        site(INTL, "Startup Jobs", "startup.jobs/"),
         search(
             INTL,
             "JobTeaser",
             "www.jobteaser.com/de/job-offers",
             &[("query", query)],
         ),
-        search(
-            INTL,
-            "Glassdoor",
-            "www.glassdoor.de/Job/jobs.htm",
-            &[("sc.keyword", query)],
-        ),
+        site(INTL, "Glassdoor", "www.glassdoor.de/"),
         site(INTL, "Y Combinator", "www.ycombinator.com/jobs"),
         site(INTL, "EURAXESS", "euraxess.ec.europa.eu/jobs/search"),
         site(INTL, "EU Careers", "eu-careers.europa.eu/jobs_en"),
@@ -300,10 +291,10 @@ pub fn portals(query: &str, region: &str) -> Vec<Portal> {
         site(REMOTE, "EU Remote Jobs", "euremotejobs.com/"),
         site(REMOTE, "Euro Remote", "euroremotejobs.com/"),
         site(REMOTE, "Working Nomads", "www.workingnomads.com/jobs"),
-        site(REMOTE, "NoDesk", "nodesk.co/remote-jobs/"),
+        site(REMOTE, "NoDesk", "nodesk.co/"),
         site(REMOTE, "Remote.co", "remote.co/remote-jobs"),
         site(REMOTE, "Remote.io", "remote.io/remote-jobs"),
-        site(REMOTE, "Remote.com", "remote.com/jobs"),
+        site(REMOTE, "Jobspresso", "jobspresso.co/remote-work/"),
         site(REMOTE, "Remote Rocketship", "www.remoterocketship.com/"),
         site(REMOTE, "RemoteFront", "www.remotefront.com/"),
         site(

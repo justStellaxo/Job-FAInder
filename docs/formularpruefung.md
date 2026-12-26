@@ -26,7 +26,10 @@ drei optionale Textfelder, den Wohnort und zwei verborgene Koordinatenfelder.
 Beschriftungen und Daten sind erfunden. Quelltext und Skripte des Arbeitgebers
 wurden nicht übernommen.
 
-## Was der Browser prüfen soll
+## Was der Browser geprüft hat
+
+Der [Plattformlauf](https://github.com/justStellaxo/Job-FAInder/actions/runs/52025812535)
+bestand unter Windows und Ubuntu mit den folgenden Prüfungen.
 
 1. Im ersten Durchlauf ist die Versandoption im Test aktiv. Die Assistenz darf
    Vorname, Nachname, E-Mail, Telefon und Lebenslauf eintragen. Wohnort,

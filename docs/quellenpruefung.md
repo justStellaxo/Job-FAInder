@@ -108,7 +108,7 @@ Portal-Stellenlisten automatisiert eingelesen.
 | [English Jobs](https://www.englishjobs.de/search?q=Software+Engineer+in+Berlin) | HTTP 302 zum [Suchziel](https://www.englishjobs.de/in/berlin/Software_Engineer), dort HTTP 200. Ort und Titel blieben erhalten. |
 | [hokify](https://hokify.at/) | Startseite mit HTTP 200 erreichbar. Suche von Hand. |
 | [meinestadt.de](https://jobs.meinestadt.de/) | Startseite im öffentlichen Suchindex. HEAD mit HTTP 403 abgelehnt. Aufruf im normalen Browser bleibt zu prüfen. |
-| [Welcome to the Jungle](https://www.welcometothejungle.com/en/jobs?query=Software+Engineer&aroundQuery=Berlin) | HEAD mit HTTP 403 abgelehnt. Jetzt öffnet die App die [Stellensuche](https://www.welcometothejungle.com/en/jobs) zur manuellen Eingabe. |
+| Welcome to the Jungle | HEAD mit HTTP 403 abgelehnt. Seit 0.1.1 aus der Auswahl entfernt. |
 
 Ein HTTP-Status bestätigt keine sichtbaren Suchergebnisse. Nach einer Ablehnung
 erfolgte kein weiterer automatischer Abruf des Portals.

@@ -16,9 +16,9 @@ Was umgesetzt, aber noch nicht unter echten Bedingungen geprüft ist, steht in d
 
 | Bereich | Stand | Grenze |
 | --- | --- | --- |
-| Suche | 10 Arbeitgeberplattformen mit 11 Zugängen, 20 Arbeitgeber zur Auswahl, 9 Feeds, SearXNG, Adzuna mit eigenem Schlüssel, 116 externe Portale | Mehrseitig bis zu einer sichtbaren Obergrenze. Portale werden nur im Browser geöffnet. Recruitee verlangt laut Anbieter ab 10.02.2027 einen Token des Arbeitgebers. |
+| Suche | 10 Arbeitgeberplattformen mit 11 Zugängen, 30 Arbeitgeber zur Auswahl, 9 Feeds, SearXNG, Adzuna mit eigenem Schlüssel, 116 externe Portale | Mehrseitig bis zu einer sichtbaren Obergrenze. Portale werden nur im Browser geöffnet. Recruitee verlangt laut Anbieter ab 10.02.2027 einen Token des Arbeitgebers. |
 | Eigene Stellen | Von Hand, aus einem Link, aus Jobalarm-Mails, aus CSV-Tabellen | Gelesen werden nur Seiten mit `JobPosting`-Daten oder erkennbarem Board. |
-| Regeln je Quelle | Tabelle mit Zugriffsart, Obergrenze, Abrufabstand, Regel-Link und Prüfdatum; Abrufabstände gelten auch nach Neustart | Die Bedingungen von 105 externen Portalen sind nicht einzeln geprüft. |
+| Regeln je Quelle | Tabelle mit Zugriffsart, Obergrenze, Abrufabstand, Regel-Link und Prüfdatum; Abrufabstände gelten auch nach Neustart | Für einen Teil der Portale fehlen belastbare Nutzungsbedingungen. |
 | Protokoll | Je Quelle geladen, übernommen, gefiltert mit Grund, verworfen, Dauer, Kürzung, ausgefallene Suchmaschinen | Ein Abbruch kann bis zu 20 Sekunden dauern, wenn ein Server nicht antwortet. |
 | Regelbetrieb | Geplante Suche, neue, geänderte und nicht mehr gefundene Stellen | Nur bei geöffneter App. „Nicht mehr gefunden“ nur nach vollständigem Abruf eines Arbeitgeberboards. |
 | Bewertung | „Passung zum Profil“ mit Punkten je Bereich, Berufe in Deutsch und Englisch, Umkreis, verneinte Kenntnisse zählen nicht, Neubewertung nach Profiländerung | Feste Regeln und Wortlisten, nicht jeder Beruf ist enthalten. Keine Erfolgswahrscheinlichkeit. |
@@ -51,7 +51,7 @@ OCR, mehrere Lebenslaufversionen und Modell-Evaluation.
 | A-08 | Teilweise | Nur mit künstlichen Formularen geprüft. |
 | A-09 | Bewusst reduziert | Kein vollständiger Bestandsimport. |
 | B-01 bis B-12 | Umgesetzt | Vorschau und erneuter Abruf bei softgarden und Lever EU geprüft. |
-| C-01 bis C-04, C-06 | Umgesetzt | Externe PDF-Anlage geprüft. Mailprogramme unter Windows offen. |
+| C-01 bis C-04, C-06 | Umgesetzt | Externe PDF-Anlage geprüft. Thunderbird unter Windows und Linux geprüft. Outlook und Windows-Mail offen. |
 | C-05 | Teilweise | Nur ein Link zum Entgeltatlas. |
 
 ## Prüfungen
@@ -136,7 +136,7 @@ Die Versionsprüfung meldete „Version 0.1.0 ist aktuell.“
 
 Unter macOS auf Apple Silicon bestand der [Paketbau zu f3b1d7e](https://github.com/justStellaxo/Job-FAInder/actions/runs/52018977052)
 nach Wiederholung eines Jobs, dem GitHub zunächst keinen Runner zuordnen konnte.
-Der [aktuelle Lauf zu e430454](https://github.com/justStellaxo/Job-FAInder/actions/runs/52021234353)
+Der [Lauf zu e430454](https://github.com/justStellaxo/Job-FAInder/actions/runs/52021234353)
 bestand ebenfalls mit 226 regulären Tests, beiden Chrome-Tests, Clippy, dem Fensterstart,
 SearXNG und dem Paketbau. Das Archiv für Apple Silicon wurde nach Prüfung der
 SHA-256-Datei, der Versionsangabe und der ausführbaren Programme separat demselben

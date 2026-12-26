@@ -1,5 +1,14 @@
 # Änderungen
 
+## 0.1.1
+
+- Zehn weitere Arbeitgeber stehen zur direkten Auswahl. Alle 30 lieferten beim Probeabruf Stellen.
+- Die Portalübersicht enthält Jobspresso und Startup Jobs. Veraltete oder eingeschränkte Links
+  wurden ersetzt und die Suche bei Jobware sowie Randstad angepasst.
+- Jobalarme im geprüften Format von PeelJobs übernehmen die beiden Stellentitel
+  ohne die zusätzlichen Firmen-, Orts- und Navigationslinks.
+- Die Paketprüfung erfasst auch Wayland und die Navigation im Windows-Fenster.
+
 ## [0.1.0](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.1.0) · Vorabversion vom 26.12.2026
 
 Erste Fassung der Desktop-App in Rust. Sie ersetzt die frühere Python-Version.

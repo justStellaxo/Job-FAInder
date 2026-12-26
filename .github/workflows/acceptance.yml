@@ -37,10 +37,6 @@ jobs:
             $apps | Select-Object Name,Version
           }
           Write-Host "Classic Outlook installed:" (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\OUTLOOK.EXE')
-      - name: Check published Windows archive and capture test windows
-        env:
-          RUNNER_ENVIRONMENT: ${{ runner.environment }}
-        run: python packaging/windows/acceptance.py
       - name: Rust stable
         if: ${{ !cancelled() }}
         run: |
@@ -48,6 +44,16 @@ jobs:
           rustup default stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         if: ${{ !cancelled() }}
+      - name: Check published Windows archive and capture test windows
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: python packaging/windows/acceptance.py
+      - name: Verify the two saved views differ
+        run: |
+          $search = (Get-FileHash target/jobfinder-scheduled.png).Hash
+          $results = (Get-FileHash target/jobfinder-results.png).Hash
+          Write-Host "Search $search Results $results"
+          if ($search -eq $results) { throw 'Identical screenshot files' }
       - name: Compile Rust document export tests
         if: ${{ !cancelled() }}
         run: cargo test --locked --no-run
