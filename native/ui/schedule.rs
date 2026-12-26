@@ -62,7 +62,7 @@ fn notice(count: usize, min_score: u32) -> String {
     if min_score == 0 {
         format!("{count} {jobs}")
     } else {
-        format!("{count} {jobs} ab {min_score} Punkten")
+        format!("{count} {jobs} ab {min_score} %")
     }
 }
 
@@ -143,7 +143,7 @@ impl App {
                 ui.label("Hinweis bei");
                 let label = |score| match score {
                     0 => "jeder neuen Stelle".into(),
-                    n => format!("neuen Stellen ab {n} Punkten"),
+                    n => format!("neuen Stellen ab {n} %"),
                 };
                 let text = label(s.min_score);
                 let combo = egui::ComboBox::from_id_salt("schedule_score")
@@ -220,8 +220,8 @@ mod tests {
             w.entries.insert(key.into(), e);
             run.fresh.push(key.into());
         }
-        assert_eq!(notice(news(&run, &w), 60), "2 neue Stellen ab 60 Punkten");
-        assert_eq!(notice(1, 60), "1 neue Stelle ab 60 Punkten");
+        assert_eq!(notice(news(&run, &w), 60), "2 neue Stellen ab 60 %");
+        assert_eq!(notice(1, 60), "1 neue Stelle ab 60 %");
         assert_eq!(notice(3, 0), "3 neue Stellen");
         let mut state = State::default();
         state.finished(&run, &w);

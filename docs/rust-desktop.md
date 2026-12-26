@@ -10,52 +10,62 @@ der erste Start wird dort voraussichtlich blockiert. Lizenztexte liegen im
 Ordner `licenses`. Eine lokale grafische Sitzung mit OpenGL
 und unter Linux ein Desktop mit Dateiauswahldienst (XDG-Portal) werden benötigt.
 
-1. Profil anlegen. Mit **Offline-Demo starten** drei fiktive Stellen laden.
-   Der Demo-Modus ruft keine Dienste auf. Die Beispielstellen sind mit „Demo“
-   beschriftet und haben keinen Bewerbungslink.
-2. In **Suche** einen Titel und optional einen Ort eingeben. Eine öffentliche
-   Feed-Quelle auswählen oder z. B. Greenhouse mit der Board-ID `contentful` hinzufügen.
-   SearXNG startet nur bei Auswahl. Eine bereits laufende lokale Instanz mit
-   aktiviertem JSON-Format lässt sich für die Sitzung hinterlegen.
-   Suchbegriffe und Ort verlassen den Rechner bei der Websuche (über SearXNG an
-   Suchmaschinen) und beim Öffnen eines Portal-Links im Browser. Die
-   Firmenrecherche sendet den Firmennamen an Suchmaschinen. Andere Quellen
-   liefern ihre Stellen ungefiltert, bewertet wird lokal. Mehrere Rollen mit Komma trennen, die am
-   besten passende zählt. Ein Webtreffer kann eine Übersichtsseite sein.
-   Ohne die beiden Pflichtfilter beeinflussen Suchwörter und Region die
-   Rangfolge. **Alle Suchwörter im Titel** fordert jeden Begriff im Titel,
-   **Zielregion erforderlich** mindestens eine der kommagetrennten Regionen
-   im Ortsfeld. Damit werden auch Treffer ohne Ortsangabe ausgeschlossen.
-3. **Live suchen**, einen Titel öffnen, mit **Merken** oder **Ignorieren** zur
-   nächsten neuen Stelle wechseln, per Wischfeld oder mit `Alt+M` und `Alt+I`.
-   `Strg+Z` nimmt die letzte Entscheidung zurück. Ignorierte Stellen lassen sich
-   über den Statusfilter finden und wiederherstellen. Wischen sendet nie eine
-   Bewerbung. Unter **Regeln und Obergrenzen der Quellen** steht, wie weit jede
-   Quelle abgerufen wird und welche Regeln gelten.
-   In **Treffer** nach Alter, Arbeitszeit, Vertrag, Sprache, Quelle und
-   Mindestgehalt filtern. Stellen ohne Angabe bleiben sichtbar, bis man sie
-   ausblendet. Diese Filter bleiben je Profil gespeichert. Unter **Bewerbungen**
-   Status, Datum, Weg, Notizen und Wiedervorlage pflegen. Fällige Wiedervorlagen
-   des Profils stehen beim Start oben auf der Suchseite und lassen sich als
-   ICS-Datei exportieren. Es gibt keine Systembenachrichtigung. Unter
-   **Verlauf** stehen Anzahl, Dauer, Kürzungen und Fehler je Quelle. Alte Läufe
-   verweisen auf den zuletzt bekannten Stand einer Anzeige.
-4. **Lebenslauf** liest TXT, Markdown, DOCX oder PDF mit Textebene. Die App speichert
-   den extrahierten Text lokal. Kenntnisse prüfen und bestätigen. In einer Stelle
-   einzelne Belege oder den gesamten CV als Entwurf übernehmen. Den Text vor
-   dem Export lesen und freigeben. Layout, Bilder und Formatierung des Originals
-   gehen verloren. Grenzen: Datei 20 MB, ausgelesener Text 2 MB. Eigene Eingaben werden nicht auf Wahrheit überprüft.
-5. **Einstellungen** enthält den optionalen OpenAI-Modelltest. Schlüssel gelten
-   bis zum Entfernen oder Beenden. Einzelanalysen übermitteln den Anzeigentext
-   und bei separater Auswahl den CV-Text. Kosten sind möglich. Antworten werden
-   weder als Fakten noch automatisch in den Entwurf übernommen.
-6. Für Bewerbungen die Originalanzeige öffnen. Die optionale Browserassistenz
-   ist auf passende direkte Formulare aus Arbeitgeberquellen beschränkt und
-   benötigt einen unterstützten Browser. Auch „Nur ausfüllen“ kann Daten an
-   den Arbeitgeber übertragen. Eine Sperre pro Ziel gilt profilübergreifend.
-   Bei „Versand prüfen“ zuerst beim Anbieter nachsehen, dann den Status manuell
-   setzen. Der Wechsel zurück auf einen Status vor dem Versand braucht eine
-   zusätzliche Bestätigung. Eine manuelle Bewerbung über einen externen Link wird nicht erkannt.
+1. **Profil anlegen.** Mit **Offline-Demo starten** drei fiktive Stellen laden. Der Demo-Modus ruft
+   keine Dienste auf. Die Beispielstellen sind mit „Demo“ beschriftet und haben keinen Bewerbungslink.
+2. **Suche:** Titel und Ort eingeben, mehrere mit Komma trennen. Die am besten passende Rolle zählt.
+   **Startquellen übernehmen** wählt die Websuche und sechs öffentliche Feeds.
+   - **Umkreis:** Luftlinie zwischen Ortsmittelpunkten in DE, AT, CH und LI, berechnet ohne Netzabfrage.
+     Stellen ohne erkennbaren Ort bleiben sichtbar und sind gekennzeichnet.
+   - **Firmen:** Eine eingefügte Karriere- oder Stellenadresse genügt. Die App erkennt das Board und
+     prüft es mit einem Abruf.
+   - **Eigene Stelle erfassen:** von Hand, auch ohne Link und als Initiativbewerbung. **Stelle aus dem
+     Link lesen** ruft `robots.txt` und die Seite einmal ab, gesperrte Portale und private Adressen nie.
+   - **Jobalarm-Mails:** Aus `.eml`-Dateien werden nur Titel, Link, Absender-Domain und Datum
+     übernommen. Links werden nicht geöffnet.
+   - **Adzuna** braucht einen eigenen Schlüssel. Er liegt nur in der
+     Windows-Anmeldeinformationsverwaltung. Adzuna erhält Titel, Ort und Zugangsdaten.
+   - **Alle Suchwörter im Titel** und **Zielregion erforderlich** schließen Stellen aus, sonst
+     beeinflussen Titel und Ort nur die Reihenfolge.
+3. **Live suchen:** Die App bleibt währenddessen bedienbar, Treffer werden nach jeder Quelle gespeichert.
+   Mit **Merken** und **Ignorieren** zur nächsten neuen Stelle wechseln, per Wischfeld oder mit `Alt+M`
+   und `Alt+I`. `Strg+Z` nimmt die letzte Entscheidung zurück, `Strg+1` bis `Strg+7` öffnen die Seiten.
+   Wischen sendet nie eine Bewerbung.
+4. **Treffer:** nach Status, Passung, Umkreis, Alter, Arbeitszeit, Vertrag, Sprache, Stufe, Quelle und
+   Gehalt filtern. Dieselbe Stelle aus mehreren Quellen erscheint einmal, **Gehört nicht zusammen** trennt
+   sie. **Suchhinweis** heißt: Der Text ist nur ein Ausschnitt, die Anzeige also auf der Zielseite lesen.
+   „Nicht mehr gefunden“ gilt nur nach vollständigem Abruf eines Arbeitgeberboards. Ohne Angabe der Quelle
+   liest die App Stufe, Arbeitszeit, Vertrag, Sprache und Gehalt aus dem Text. Das kann falsch sein.
+5. **Lebenslauf:** TXT, Markdown, DOCX oder PDF mit Textebene importieren. PDF und DOCX bis 10 MB bleiben
+   unverändert gespeichert. Kenntnisse mit Fundstelle prüfen und bestätigen, nur bestätigte zählen.
+   Kontaktdaten und Anlagen (PDF) ebenfalls hier eintragen. Grenzen: Datei 20 MB, Text 2 MB.
+6. **Stelle öffnen und Unterlagen vorbereiten:** Entwurf aus belegten Passagen, Gerüst für das Anschreiben,
+   Checkliste und Gesprächsfragen. Nach der Bestätigung als PDF, Word oder Text ausgeben, einzeln oder als
+   **Bewerbungsmappe**. Verschlüsselte PDFs werden abgelehnt, digitale Signaturen gelten in der Mappe
+   nicht mehr. PDFs kennen nur westeuropäische Zeichen, andere nennt die App vorher. Die Prüfung auf
+   unbelegte Angaben kann unnötig warnen und Fehler übersehen.
+   Der **E-Mail-Entwurf** ist eine lokale `.eml`-Datei. Die App verschickt nichts.
+7. **Bewerben:** über die Originalanzeige oder mit der [Browserassistenz](rust-browser.md). Auch „Nur
+   ausfüllen“ kann Daten an den Arbeitgeber übertragen. Die App warnt, wenn es für die Stelle schon eine
+   Bewerbung gibt, auch in anderen Profilen. Bei „Versand prüfen“ zuerst beim Anbieter nachsehen. Eine zu
+   Unrecht aufgehobene Sperre kann zu einer doppelten Bewerbung führen. Hinweise auf auffällige
+   Textstellen sind kein Urteil, und ohne Hinweis ist eine Anzeige nicht geprüft.
+8. **Bewerbungen:** Status, Datum, Weg, Kontakte, Termine und Wiedervorlage pflegen. Fällige
+   Wiedervorlagen und Termine der nächsten 7 Tage stehen beim Start auf der Suchseite und lassen sich als
+   Kalenderdatei speichern. Es gibt keine Systembenachrichtigung.
+9. **Nachweis:** Bewerbungen je Monat als CSV, PDF oder Word. Fehlende Angaben sind aufgelistet. Ob eine
+   Behörde die Übersicht anerkennt, bitte dort erfragen.
+10. **Einstellungen:**
+    - **Geplante Suche:** standardmäßig aus, alle 6, 12 oder 24 Stunden, nur bei geöffneter App. Eine
+      verpasste Suche wird einmal nachgeholt. Beworben wird nie automatisch.
+    - **OpenAI (optional):** Einzelanalysen senden die Anzeige und nur bei gesetztem Haken den Lebenslauf.
+      Kosten sind möglich. Antworten bleiben bei der Stelle gespeichert, der Schlüssel gilt nur bis zum
+      Beenden.
+    - **Nach neuer Version suchen** fragt nur auf Klick bei GitHub nach und lädt nichts herunter.
+
+**Was den Rechner verlässt:** Suchbegriffe und Ort bei der Websuche (über SearXNG an Suchmaschinen), bei
+Adzuna und beim Öffnen eines Portal-Links, der Firmenname bei der Firmenrecherche. Feeds und
+Arbeitgeberboards werden ohne Suchbegriffe geladen, bewertet wird lokal. Eine bereits laufende lokale
+SearXNG-Instanz mit JSON-Format lässt sich in den Einstellungen für die Sitzung hinterlegen.
 
 ## Daten und Wechsel
 
@@ -79,7 +89,8 @@ aufgeräumt. Sie enthalten auch Daten, die später in der App gelöscht wurden.
 Wer Daten vollständig entfernen will, muss diese Dateien ebenfalls löschen.
 
 **CSV:** Stellen oder nur Bewerbungen lassen sich für Excel exportieren. Die
-Datei enthält Notizen und Bewerbungsstatus.
+Datei enthält Notizen und Bewerbungsstatus. Eigene Tabellen lassen sich mit
+Spaltenzuordnung und Vorschau importieren. Vorhandene Stellen ändert der Import nicht.
 
 **Daten der früheren Python-Version:** Programm beenden, die Datenbank
 (Migrationsstand 0008) kopieren und die Kopie in **Einstellungen** auswählen.
@@ -89,9 +100,10 @@ wurde, etwa inaktive CVs, Fakten, Entwürfe und alte Läufe. PostgreSQL und
 Originaldateien werden nicht übernommen. Ein Fehler bricht den ganzen Import
 ab. Die Quelldatei bleibt unverändert.
 
-Löschen des Lebenslaufs entfernt auch Entwürfe und gespeicherte Fassungen
-exportierter oder übergebener Lebensläufe. Löschen eines Profils entfernt
-auch Treffer und Verlauf. Die formularbezogenen Versandsperren bleiben
+Löschen des Lebenslaufs entfernt auch Originaldatei, Entwürfe, Anschreiben und
+KI-Antworten. Ob exportierte Fassungen und Anlagen ebenfalls verschwinden, fragt
+die App. Löschen eines Profils entfernt auch Treffer und Verlauf. Davor entsteht
+eine Sicherung, die das Profil noch enthält. Die formularbezogenen Versandsperren bleiben
 erhalten. Exportierte Dokumente und von Dritten empfangene Daten müssen
 separat behandelt werden.
 

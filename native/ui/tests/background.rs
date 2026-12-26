@@ -289,7 +289,7 @@ fn a_due_schedule_searches_once_and_reports_new_jobs() -> Result<()> {
     let w = app.db.load(app.id)?;
     assert!(w.runs[0].scheduled && w.profile.schedule.last > 1_000_000);
     let items = frame(&mut app, &ctx, vec![]);
-    let text = "1 neue Stelle ab 60 Punkten · geplante Suche";
+    let text = "1 neue Stelle ab 60 % · geplante Suche";
     assert!(items.iter().any(|(s, _)| s.starts_with(text)), "{items:?}");
     assert!(app.live.is_none() && app.w.runs.len() == 1);
     click(&mut app, &ctx, "Neue Stellen ansehen");

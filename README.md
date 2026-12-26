@@ -1,7 +1,7 @@
 # JobFINDER
 
 Desktop-App für die persönliche Stellensuche: Quellen durchsuchen, Treffer
-bewerten, Lebenslauf anpassen und Bewerbungen verfolgen. Geschrieben in Rust
+bewerten, Unterlagen erstellen und Bewerbungen verfolgen. Geschrieben in Rust
 mit egui und SQLite. Alle Daten liegen lokal. **Vorabversion.**
 
 Die App braucht weder Webserver noch Docker oder API-Schlüssel. Nur die
@@ -53,8 +53,8 @@ Laufen auf einem Windows-Rechner noch andere Programme mit Vorrang, baut
 
 - [Bedienung, Daten und Sicherung](docs/rust-desktop.md)
 - [Bewerbungsassistenz und Grenzen](docs/rust-browser.md)
-- [Funktionsstand und bekannte Fehler](docs/rust-abnahme.md)
-- [Aufgabenliste](docs/aufgaben.md) und [Übergabe zum Fortsetzen](docs/uebergabe.md)
+- [Funktionsstand und Prüfungen](docs/rust-abnahme.md)
+- [Aufgabenliste](docs/aufgaben.md) und [Änderungen](CHANGELOG.md)
 - [Anforderungen und Marktvergleich](docs/anforderungsabgleich.md)
 
 ## Lizenz

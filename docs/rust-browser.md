@@ -16,14 +16,19 @@ sofort hochladen. Das Schließen des Fensters ruft diese Daten nicht zurück.
   `job-boards.greenhouse.io`, `job-boards.eu.greenhouse.io`, `jobs.lever.co`,
   `jobs.eu.lever.co` und `jobs.ashbyhq.com`. Die Assistenz entfernt Parameter
   und Fragmente und ergänzt für Lever `/apply`, für Ashby `/application`.
-  Eigene Karriereseiten und eingebettete Formulare bleiben manuell.
+  Liegt eine Greenhouse-Stelle auf der Seite des Arbeitgebers, öffnet die App
+  das zugehörige Greenhouse-Formular und füllt es nur aus. Die Adressform ist
+  nicht mit echten Stellen geprüft. Andere Karriereseiten bleiben manuell.
 * Sie sucht eindeutige Felder für Vor- und Nachname oder vollständigen Namen,
   E-Mail, gegebenenfalls Telefon und genau einen Lebenslauf. Sie ersetzt keine
   abweichenden Eingaben oder vorhandenen Anhänge. Das Modul akzeptiert PDF und
-  DOCX bis 10 MiB. Es prüft nur Dateiendung und Anfangsbytes und übergibt den
-  Inhalt als `resume.pdf` bzw. `resume.docx`. Metadaten im Dokument bleiben
-  erhalten.
-* **Nur ausfüllen** löst keinen Absende-Klick aus. Bei einzeln genehmigtem
+  DOCX bis 10 MiB. Es prüft nur Dateiendung und Anfangsbytes und übergibt die
+  Datei unverändert unter ihrem eigenen Namen, ohne Ordner. Metadaten im
+  Dokument bleiben erhalten.
+* **Nur ausfüllen** löst keinen Absende-Klick aus. Zusatzfragen, Einwilligungen
+  und CAPTCHA bleiben unberührt, die App listet sie als offen auf. Bei einer
+  Anmeldung, einem fremden Empfänger oder einem bereits abgeschlossenen
+  Formular trägt sie nichts ein. Bei einzeln genehmigtem
   Versand ist höchstens ein Klick möglich. Voraussetzungen sind u. a. dieselbe
   Formularadresse und dasselbe Dokument, eine unveränderte eindeutige
   Hauptüberschrift, ein eindeutiger sichtbarer Absende-Button und unveränderte
@@ -43,14 +48,16 @@ sofort hochladen. Das Schließen des Fensters ruft diese Daten nicht zurück.
 
 ## Betrieb und Integration
 
-`supported` prüft die URL-Struktur. Vor `assist` muss der Aufrufer Quelle,
+`Target` entsteht nur aus geprüften Adressen. Vor `assist` muss der Aufrufer Quelle,
 Mandant und Stellen-ID mit dem gespeicherten Angebot abgleichen, die Freigabe
 für genau diese Stelle einholen und das Ziel dauerhaft gegen Wiederholung
-sperren. Die Hauptüberschrift der Seite muss vor dem Ausfüllen mit dem
-übergebenen Stellentitel übereinstimmen. Die Prüfung ist absichtlich streng.
+sperren. Die Sperre fällt nur, wenn nichts übertragen wurde oder der Nutzer das
+bestätigt. Abgesendet wird nur, wenn die Hauptüberschrift der Seite mit dem
+übergebenen Stellentitel übereinstimmt. Die Prüfung ist absichtlich streng.
 `assist` blockiert und gehört in einen Hintergrundthread. Gleichzeitig ist
 nur ein Aufruf im Prozess zugelassen. Statusmeldungen enthalten keine
-Formularwerte, Dateipfade, Protokollantworten oder Seiteninhalte.
+Formularwerte, Dateipfade oder Protokollantworten. Von der Seite stammen nur die
+Bezeichnungen offener Fragen.
 
 Rust steuert einen einzelnen Tab über das Chrome DevTools Protocol (CDP).
 Die DOM-Prüfungen laufen als JavaScript in einem isolierten Browserkontext.
