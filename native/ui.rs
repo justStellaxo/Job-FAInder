@@ -226,8 +226,6 @@ pub(super) struct App {
     live: Option<Search>,
     /// Kept until it is saved, also after the search has ended.
     run: Option<Run>,
-    /// Profile rules behind the current scores.
-    ranked: String,
     status: String,
     error: String,
     model: String,
@@ -321,7 +319,6 @@ impl App {
             late: None,
             live: None,
             run: None,
-            ranked: String::new(),
             status: String::new(),
             error: String::new(),
             model: "gpt-6.2-sol".into(),
@@ -398,7 +395,6 @@ impl App {
         self.cv_skills = None;
         self.contact = Default::default();
         self.late = None;
-        self.ranked.clear();
         self.schedule = Default::default();
         self.history = Default::default();
         Ok(())
@@ -456,13 +452,13 @@ impl App {
     /// Scores follow the profile. Called where they are shown, so that typing stays fast.
     fn update_scores(&mut self) -> Result<()> {
         let rules = rules(&self.w.profile);
-        if self.ranked == rules {
+        if self.w.profile.ranked == rules {
             return Ok(());
         }
-        self.ranked = rules;
+        self.w.profile.ranked = rules;
         self.view = Default::default();
         self.unsaved.extend(rerank(&mut self.w));
-        self.save_entries()
+        self.save_all()
     }
 
     fn create(&mut self) -> Result<()> {
@@ -695,7 +691,8 @@ impl App {
             run.logs.push("Suche abgebrochen".into());
         }
         if rules(&live.profile) != rules(&self.w.profile) {
-            self.ranked.clear();
+            self.w.profile.ranked = 0;
+            self.db.save_profile(self.id, &self.w.profile)?;
         }
         self.save_run(live.from)
     }
@@ -1076,7 +1073,11 @@ impl App {
                 ));
             }
             ui.horizontal_wrapped(|ui| {
-                if ui.button("Geöffnet lassen").clicked() {
+                let stay = ui.button("Geöffnet lassen");
+                if ui.memory(|m| m.focused()).is_none() {
+                    stay.request_focus();
+                }
+                if stay.clicked() {
                     Some(false)
                 } else if ui.button("Beenden und schließen").clicked() {
                     Some(true)
@@ -1114,22 +1115,19 @@ impl App {
     }
 }
 
-/// Everything in the profile that decides on scores.
-fn rules(p: &Profile) -> String {
-    format!(
-        "{:?}",
-        (
-            &p.query,
-            &p.region,
-            p.radius,
-            &p.skills,
-            &p.confirmed,
-            &p.exclude,
-            p.require_title,
-            p.require_region,
-            p.remote,
-        )
+/// Fingerprint of everything that decides on scores. A new version may rank differently.
+fn rules(p: &Profile) -> u64 {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut out = DefaultHasher::new();
+    (
+        env!("CARGO_PKG_VERSION"),
+        [&p.query, &p.region, &p.skills, &p.exclude],
+        &p.confirmed,
+        p.radius,
+        [p.require_title, p.require_region, p.remote],
     )
+        .hash(&mut out);
+    out.finish()
 }
 
 /// Keys of the entries whose score or explanation changed.

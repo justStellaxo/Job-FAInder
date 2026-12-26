@@ -118,6 +118,8 @@ pub struct Profile {
     pub schedule: Schedule,
     /// Employer names by source label, for boards that only deliver their id.
     pub employers: BTreeMap<String, String>,
+    /// Fingerprint of the rules behind the saved scores; 0 asks for a new ranking.
+    pub ranked: u64,
 }
 
 /// Applicant details for documents and forms. Never sent anywhere without a click.

@@ -212,6 +212,8 @@ fn scores_follow_the_profile() -> Result<()> {
     // Excluded by now, but neither deleted nor hidden.
     let (score, reason) = of(&w, "Rust Developer");
     assert!(score == 0 && reason.starts_with("Vom Profil ausgeschlossen"));
+    // The next start does not rank everything again without a reason.
+    assert_eq!(w.profile.ranked, rules(&w.profile));
     Ok(())
 }
 
