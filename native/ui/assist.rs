@@ -36,6 +36,9 @@ impl App {
             }
         });
         if let Some(send) = action {
+            // The reservation below must not happen without a start.
+            self.task_free()?;
+            let e = self.w.entries.get_mut(key).unwrap();
             ensure!(
                 browser::installed(),
                 "Chrome oder Chromium fehlt. Die Stelle bleibt für die Assistenz verfügbar."
@@ -61,7 +64,7 @@ impl App {
             *e = copy;
             self.undo = None;
             self.approved = false;
-            self.launch(
+            self.launch_firm(
                 "Browser läuft · Ergebnis anschließend manuell prüfen",
                 move || {
                     let _keep = temp;

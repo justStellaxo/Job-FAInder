@@ -1,0 +1,36 @@
+name: Dependency audit
+
+on:
+  push:
+    branches: ['**']
+    paths: [Cargo.lock, .cargo/audit.toml, .github/workflows/audit.yml]
+  pull_request:
+    paths: [Cargo.lock, .cargo/audit.toml, .github/workflows/audit.yml]
+  # New advisories appear without a change here.
+  schedule:
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/bin/cargo-audit
+          key: cargo-audit-0.22.2-${{ runner.os }}-${{ runner.arch }}
+      - name: Install cargo-audit
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          cargo +stable install cargo-audit --version 0.22.2 --locked
+      # Vulnerabilities fail the job, unmaintained crates are listed as warnings.
+      - run: cargo audit

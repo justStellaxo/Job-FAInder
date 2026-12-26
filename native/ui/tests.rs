@@ -1,3 +1,4 @@
+mod background;
 mod shell;
 
 use super::*;
@@ -46,7 +47,7 @@ fn click(app: &mut App, ctx: &egui::Context, label: &str) {
 
 fn finish(app: &mut App) -> Result<()> {
     let deadline = Instant::now() + Duration::from_secs(5);
-    while app.pending.is_some() {
+    while app.pending.is_some() || app.live.is_some() {
         app.receive()?;
         ensure!(Instant::now() < deadline, "Suchlauf blockiert");
         std::thread::yield_now();

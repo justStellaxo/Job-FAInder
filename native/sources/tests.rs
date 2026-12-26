@@ -611,6 +611,7 @@ fn paging_stops_at_the_end_or_at_the_visible_cap() {
         assert_eq!(batch.jobs.len(), rule.pages * size, "{source}");
         let log = batch.report(batch.jobs.len(), 0, Duration::from_millis(1240));
         assert!(log.contains("gekürzt") && batch.error.is_none(), "{log}");
+        assert!(!batch.complete());
         assert!(log.contains(" · 1,2 s"), "{log}");
         let expected = match source {
             "SmartRecruiters" => "2",

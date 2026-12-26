@@ -446,8 +446,7 @@ impl App {
                     e.status == "Neu"
                         && (f.stage.is_empty() || f.stage == e.status)
                         && matcher.includes(&e.job)
-                        && f.run
-                            .is_none_or(|n| self.w.runs[n].keys.binary_search(k).is_ok())
+                        && f.run.is_none_or(|n| self.w.runs[n].lists(k, f.fresh))
                 })
                 .max_by_key(|(_, e)| e.score)
                 .map(|(k, _)| k.clone());

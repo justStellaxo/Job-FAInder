@@ -150,6 +150,23 @@ impl Store {
         Self::write(&self.db, id, key, e)
     }
 
+    /// All or nothing.
+    pub fn save_entries<'a>(
+        &mut self,
+        id: i64,
+        w: &Workspace,
+        keys: impl IntoIterator<Item = &'a String>,
+    ) -> Result<()> {
+        let tx = self.db.transaction()?;
+        for k in keys {
+            if let Some(e) = w.entries.get(k) {
+                Self::write(&tx, id, k, e)?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
     pub fn save_run(&mut self, id: i64, w: &Workspace, run: &Run) -> Result<()> {
         let tx = self.db.transaction()?;
         for k in &run.keys {

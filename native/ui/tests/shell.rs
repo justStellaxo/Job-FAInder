@@ -7,6 +7,8 @@ const NORMAL: Vec2 = egui::vec2(1180., 800.);
 const MINIMUM: Vec2 = egui::vec2(850., 590.);
 /// The minimum window at 200 % text size.
 const ZOOMED: Vec2 = egui::vec2(425., 295.);
+/// More steps than any page has controls.
+const MAX_TABS: usize = 300;
 
 fn output(app: &mut App, ctx: &egui::Context, size: Vec2, events: Vec<Input>) -> FullOutput {
     ctx.enable_accesskit();
@@ -330,6 +332,42 @@ fn contrast_and_layout_in_every_state() -> Result<()> {
             }),
         ));
     }
+    views.push((
+        "Laufende Arbeiten".into(),
+        Box::new(|app: &mut App| {
+            app.page = Page::History;
+            background::running(app, vec![Source::new("Lever", "acme")]);
+            app.pending = Some(mpsc::channel().1);
+            app.task.label = "Lange Aufgabe mit einer ausführlichen Beschriftung …".into();
+        }),
+    ));
+    views.push((
+        "Schließen".into(),
+        Box::new(|app: &mut App| {
+            background::running(app, vec![Source::new("Lever", "acme")]);
+            assert!(!app.may_close());
+        }),
+    ));
+    views.push((
+        "Danach".into(),
+        Box::new(|app: &mut App| {
+            (app.live, app.run, app.pending, app.closing) = (None, None, None, false);
+        }),
+    ));
+    let p = &mut app.w.profile;
+    p.sources.push(Source::new("Greenhouse", "example"));
+    p.schedule.hours = 6;
+    p.schedule.last = chrono::Utc::now().timestamp();
+    app.w.runs[0].scheduled = true;
+    app.w.runs[0].exclude("Ausgeschlossene Firma".into(), "Beispielstelle".into());
+    let run = Run {
+        scheduled: true,
+        fresh: app.w.entries.keys().cloned().collect(),
+        ..Default::default()
+    };
+    app.schedule.finished(&run, &app.w);
+    app.schedule.finished(&run, &app.w);
+    app.w.runs.insert(0, run);
     let mut lowest = (f32::MAX, String::new());
     for size in [NORMAL, MINIMUM, ZOOMED] {
         for (state, apply) in &views {
@@ -370,7 +408,10 @@ fn tab_reaches_every_control_and_keeps_it_in_view() -> Result<()> {
         apply(&mut app);
         let expected = focusable(&output(&mut app, &ctx, size, vec![]));
         let mut seen = std::collections::HashSet::new();
-        for _ in 0..80 {
+        for _ in 0..MAX_TABS {
+            if expected.iter().all(|(id, _)| seen.contains(id)) {
+                break;
+            }
             press(&mut app, &ctx, size, Modifiers::NONE, Key::Tab);
             let id = ctx.memory(|m| m.focused()).expect("Fokus verloren");
             for _ in 0..4 {
@@ -390,7 +431,7 @@ fn tab_reaches_every_control_and_keeps_it_in_view() -> Result<()> {
     apply(&mut app);
     let key = app.selected.clone().unwrap();
     let tabbed = |app: &mut App, text: &str| {
-        for _ in 0..80 {
+        for _ in 0..MAX_TABS {
             press(app, &ctx, ZOOMED, Modifiers::NONE, Key::Tab);
             let mut out = output(app, &ctx, ZOOMED, vec![]);
             for _ in 0..4 {
@@ -411,6 +452,11 @@ fn tab_reaches_every_control_and_keeps_it_in_view() -> Result<()> {
     tabbed(&mut app, "Keine Antwort");
     press(&mut app, &ctx, ZOOMED, Modifiers::NONE, Key::Enter);
     assert_eq!(app.w.entries[&key].status, "Keine Antwort");
+    // Ctrl and a number open the pages.
+    for (&key, &(page, _)) in PAGE_KEYS.iter().zip(PAGES) {
+        press(&mut app, &ctx, NORMAL, Modifiers::COMMAND, key);
+        assert_eq!((app.page, app.selected.as_ref()), (page, None));
+    }
     // Ctrl and + enlarge everything, Ctrl and 0 reset.
     press(&mut app, &ctx, NORMAL, Modifiers::COMMAND, Key::Plus);
     output(&mut app, &ctx, NORMAL, vec![]);
@@ -466,11 +512,12 @@ fn keyboard_review_and_undo() -> Result<()> {
     assert_ne!(app.selected.as_ref(), Some(&key));
     assert!(ctx.memory(|m| m.focused()).is_some());
 
-    // Nothing is decided while a search or an analysis runs.
+    // Reviewing goes on while a search or an analysis runs.
     let (sender, receiver) = mpsc::channel();
     app.pending = Some(receiver);
-    press(&mut app, &ctx, NORMAL, Modifiers::ALT, Key::I);
     press(&mut app, &ctx, NORMAL, Modifiers::COMMAND, Key::Z);
+    assert_eq!((ignored(&app), app.selected.as_ref()), (0, Some(&key)));
+    press(&mut app, &ctx, NORMAL, Modifiers::ALT, Key::I);
     assert_eq!(ignored(&app), 1);
     app.pending = None;
     drop(sender);
@@ -487,6 +534,8 @@ fn keyboard_review_and_undo() -> Result<()> {
     assert_eq!(
         history,
         [
+            "Neu → Ignoriert",
+            "Rückgängig: Ignoriert → Neu",
             "Neu → Ignoriert",
             "Rückgängig: Ignoriert → Neu",
             "Notiz vor dem Zurücknehmen: Später"

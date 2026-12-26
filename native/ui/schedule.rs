@@ -1,14 +1,234 @@
-//! Repeated searches while the app is open.
+//! Repeated searches while the app is open. They only read sources, nothing is ever sent.
 
 use super::*;
 
+const HOURS: &[(u32, &str)] = &[
+    (0, "Aus"),
+    (6, "Alle 6 Stunden"),
+    (12, "Alle 12 Stunden"),
+    (24, "Alle 24 Stunden"),
+];
+const SCORES: &[u32] = &[0, 40, 50, 60, 70, 80, 90];
+
 #[derive(Default)]
-pub(super) struct State {}
+pub(super) struct State {
+    /// Positions of scheduled runs with news, newest first.
+    unseen: Vec<usize>,
+}
+
+impl State {
+    /// Called before `run` becomes the newest one.
+    pub(super) fn finished(&mut self, run: &Run, w: &Workspace) {
+        for n in &mut self.unseen {
+            *n += 1;
+        }
+        if run.scheduled && news(run, w) > 0 {
+            self.unseen.insert(0, 0);
+            self.unseen.truncate(3);
+        }
+    }
+}
+
+fn news(run: &Run, w: &Workspace) -> usize {
+    let scores = run.fresh.iter().filter_map(|k| w.entries.get(k));
+    scores
+        .filter(|e| e.score >= w.profile.schedule.min_score)
+        .count()
+}
+
+fn next(s: &Schedule) -> Option<i64> {
+    (s.hours > 0).then(|| s.last.saturating_add(i64::from(s.hours) * 3600))
+}
+
+/// However many runs were missed, starting one sets `last` and thereby settles all of them.
+fn due(s: &Schedule, now: i64) -> bool {
+    // A clock that was set back must not stop the schedule for good.
+    next(s).is_some_and(|time| now >= time || s.last > now + 3600)
+}
+
+fn day_and_time(stamp: i64) -> String {
+    chrono::DateTime::from_timestamp(stamp, 0)
+        .map(|t| t.with_timezone(&chrono::Local))
+        .map(|t| t.format("%d.%m.%Y %H:%M").to_string())
+        .unwrap_or_default()
+}
+
+fn notice(count: usize, min_score: u32) -> String {
+    let jobs = if count == 1 {
+        "neue Stelle"
+    } else {
+        "neue Stellen"
+    };
+    if min_score == 0 {
+        format!("{count} {jobs}")
+    } else {
+        format!("{count} {jobs} ab {min_score} Punkten")
+    }
+}
 
 impl App {
     /// Called once per frame; starts a due run.
     pub(super) fn scheduled(&mut self) -> Result<()> {
-        let _ = &self.schedule;
+        let now = chrono::Utc::now().timestamp();
+        let p = &mut self.w.profile;
+        if !due(&p.schedule, now) || p.sources.is_empty() || p.query.trim().is_empty() {
+            return Ok(());
+        }
+        let sources = p.sources.clone();
+        if self.busy() || self.closing {
+            return Ok(());
+        }
+        // Set first: a run that cannot start must not be tried again in every frame.
+        self.w.profile.schedule.last = now;
+        self.start_search(sources, true)
+    }
+
+    pub(super) fn notices(&mut self, ui: &mut Ui) {
+        let mut open = None;
+        let mut done = None;
+        for (at, &n) in self.schedule.unseen.iter().enumerate() {
+            let Some(run) = self.w.runs.get(n) else {
+                continue;
+            };
+            let text = notice(news(run, &self.w), self.w.profile.schedule.min_score);
+            egui::Frame::group(ui.style())
+                .fill(Color32::WHITE)
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    let label = ui.label(
+                        RichText::new(format!("{text} · geplante Suche vom {}", run.time)).strong(),
+                    );
+                    announce(&label, accesskit::Live::Polite);
+                    ui.horizontal_wrapped(|ui| {
+                        if ui.button("Neue Stellen ansehen").clicked() {
+                            open = Some(n);
+                            done = Some(at);
+                        }
+                        if ui.button("Hinweis ausblenden").clicked() {
+                            done = Some(at);
+                        }
+                    });
+                });
+        }
+        if let Some(at) = done {
+            self.schedule.unseen.remove(at);
+        }
+        if let Some(n) = open {
+            self.show_run(n, true);
+        }
+    }
+
+    pub(super) fn schedule_settings(&mut self, ui: &mut Ui) -> Result<()> {
+        ui.heading("Geplante Suche");
+        ui.label("Wiederholt die Suche dieses Profils, solange JobFINDER geöffnet und dieses Profil gewählt ist. War die App geschlossen, wird höchstens eine Suche nachgeholt. Es wird nie automatisch beworben.");
+        let s = &mut self.w.profile.schedule;
+        let before = s.clone();
+        ui.horizontal_wrapped(|ui| {
+            let label = |hours| {
+                let known = HOURS.iter().find(|(h, _)| *h == hours);
+                known.map_or_else(|| format!("Alle {hours} Stunden"), |(_, l)| (*l).into())
+            };
+            ui.label("Abstand");
+            let text = label(s.hours);
+            let combo = egui::ComboBox::from_id_salt("schedule_hours")
+                .selected_text(&text)
+                .show_ui(ui, |ui| {
+                    for &(hours, name) in HOURS {
+                        ui.selectable_value(&mut s.hours, hours, name);
+                    }
+                    reveal_focus(ui);
+                });
+            describe_combo(&combo.response, "Abstand der geplanten Suche", &text);
+            if s.hours > 0 {
+                ui.label("Hinweis bei");
+                let label = |score| match score {
+                    0 => "jeder neuen Stelle".into(),
+                    n => format!("neuen Stellen ab {n} Punkten"),
+                };
+                let text = label(s.min_score);
+                let combo = egui::ComboBox::from_id_salt("schedule_score")
+                    .selected_text(&text)
+                    .show_ui(ui, |ui| {
+                        for &score in SCORES {
+                            ui.selectable_value(&mut s.min_score, score, label(score));
+                        }
+                        reveal_focus(ui);
+                    });
+                describe_combo(&combo.response, "Hinweis bei", &text);
+            }
+        });
+        if *s != before {
+            if before.hours == 0 {
+                // The first run comes after one interval, not at the moment of the choice.
+                s.last = chrono::Utc::now().timestamp();
+                if s.min_score == 0 {
+                    s.min_score = 60;
+                }
+            }
+            self.db.save_profile(self.id, &self.w.profile)?;
+        }
+        let p = &self.w.profile;
+        if let Some(time) = next(&p.schedule) {
+            ui.label(if p.sources.is_empty() || p.query.trim().is_empty() {
+                "Es fehlen noch Suchbegriff oder Quellen auf der Seite „Suche“.".into()
+            } else {
+                format!("Nächste Suche ab {}", day_and_time(time))
+            });
+        }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn due_after_the_interval_and_missed_runs_count_once() {
+        let hour = 3600;
+        let mut s = Schedule {
+            last: 100 * hour,
+            ..Default::default()
+        };
+        assert!(!due(&s, i64::MAX), "aus");
+        s.hours = 6;
+        assert!(!due(&s, 106 * hour - 1));
+        assert!(due(&s, 106 * hour));
+        // Three days later one run settles everything.
+        let now = 172 * hour;
+        assert!(due(&s, now));
+        s.last = now;
+        assert!(!due(&s, now) && !due(&s, now + 5 * hour));
+        // Small corrections of the clock are ignored, large ones are not.
+        assert!(!due(&s, now - 60));
+        assert!(due(&s, now - 48 * hour));
+    }
+
+    #[test]
+    fn notice_counts_new_jobs_from_the_chosen_score() {
+        let mut w = Workspace::default();
+        w.profile.schedule.min_score = 60;
+        let mut run = Run {
+            scheduled: true,
+            ..Default::default()
+        };
+        for (key, score) in [("a", 80), ("b", 60), ("c", 59)] {
+            let e = Entry {
+                score,
+                ..Default::default()
+            };
+            w.entries.insert(key.into(), e);
+            run.fresh.push(key.into());
+        }
+        assert_eq!(notice(news(&run, &w), 60), "2 neue Stellen ab 60 Punkten");
+        assert_eq!(notice(1, 60), "1 neue Stelle ab 60 Punkten");
+        assert_eq!(notice(3, 0), "3 neue Stellen");
+        let mut state = State::default();
+        state.finished(&run, &w);
+        state.finished(&Run::default(), &w);
+        assert_eq!(state.unseen, [1]);
+        w.profile.schedule.min_score = 90;
+        state.finished(&run, &w);
+        assert_eq!(state.unseen, [2]);
     }
 }
