@@ -3,28 +3,18 @@ use super::*;
 impl App {
     pub(super) fn settings(&mut self, ui: &mut Ui) -> Result<()> {
         ui.heading("Profile und Daten");
-        if self.data(ui)? {
-            return Ok(());
+        let free = !self.busy();
+        if !free {
+            ui.label(
+                "Während einer Suche oder Aufgabe gesperrt, weil das Ergebnis zu diesem Profil gehört.",
+            );
         }
-        ui.separator();
-        field(ui, "Neuer Profilname", &mut self.new_name);
-        if ui.button("Profil anlegen").clicked() {
-            self.create()?;
+        if ui.add_enabled_ui(free, |ui| self.profiles(ui)).inner? {
             return Ok(());
         }
         if self.id != 0 {
-            ui.checkbox(
-                &mut self.confirm_delete,
-                format!(
-                    "Profil „{}“ samt Stellen und Lebenslauf löschen",
-                    self.w.profile.name
-                ),
-            );
-            if self.confirm_delete && ui.button("Endgültig löschen").clicked() {
-                self.db.delete(self.id)?;
-                self.switch(self.db.profiles()?.first().map_or(0, |p| p.0))?;
-                return Ok(());
-            }
+            ui.separator();
+            self.schedule_settings(ui)?;
         }
         ui.separator();
         ui.heading("SearXNG");
@@ -68,6 +58,35 @@ impl App {
         if !self.answer.is_empty() {
             ui.label(&self.answer);
         }
-        Ok(())
+        ui.separator();
+        self.about(ui)
+    }
+
+    /// True after the profile was replaced: the caller must not go on drawing.
+    fn profiles(&mut self, ui: &mut Ui) -> Result<bool> {
+        if self.data(ui)? {
+            return Ok(true);
+        }
+        ui.separator();
+        field(ui, "Neuer Profilname", &mut self.new_name);
+        if ui.button("Profil anlegen").clicked() {
+            self.create()?;
+            return Ok(true);
+        }
+        if self.id != 0 {
+            ui.checkbox(
+                &mut self.confirm_delete,
+                format!(
+                    "Profil „{}“ samt Stellen und Lebenslauf löschen",
+                    self.w.profile.name
+                ),
+            );
+            if self.confirm_delete && ui.button("Endgültig löschen").clicked() {
+                self.db.delete(self.id)?;
+                self.switch(self.db.profiles()?.first().map_or(0, |p| p.0))?;
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 }

@@ -154,7 +154,7 @@ fn download(policy: &Policy, url: &Url, cancel: &AtomicBool) -> Result<String> {
     }
     // Never propagate reqwest errors: they can include the full URL and query.
     let mut response = client
-        .user_agent("Job-FAInder/0.1")
+        .user_agent(concat!("Job-FAInder/", env!("CARGO_PKG_VERSION")))
         .connect_timeout(Duration::from_secs(5))
         .timeout(Duration::from_secs(20))
         .redirect(Redirect::none())
@@ -254,6 +254,13 @@ impl Batch {
             parts.push(format!("unvollständig: {err}"));
         }
         parts.join(" · ")
+    }
+
+    /// Whether every job of the source was read, so that a missing one is gone there.
+    pub fn complete(&self) -> bool {
+        self.error.is_none()
+            && self.rejected == 0
+            && !self.notes.iter().any(|n| n.starts_with("gekürzt"))
     }
 
     fn shorten(&mut self, total: Option<i64>) {

@@ -1,0 +1,298 @@
+//! Searches and tasks beside each other, saving, closing and the schedule.
+
+use super::*;
+use std::sync::mpsc::Sender;
+
+fn app(dir: &std::path::Path) -> Result<(App, egui::Context)> {
+    let mut app = App::new(Store::open(dir)?, false)?;
+    app.new_name = "Test".into();
+    app.create()?;
+    app.w.profile.query = "Rust".into();
+    let ctx = egui::Context::default();
+    style(&ctx);
+    Ok((app, ctx))
+}
+
+/// A search whose events the test sends itself.
+pub(super) fn running(app: &mut App, sources: Vec<Source>) -> Sender<Event> {
+    let (tx, events) = mpsc::channel();
+    app.run = Some(Run::default());
+    app.live = Some(Search {
+        events,
+        cancel: Arc::default(),
+        profile: app.w.profile.clone(),
+        open: sources,
+        label: "Suche läuft".into(),
+        from: Some(app.page),
+    });
+    tx
+}
+
+fn batch(source: &Source, jobs: Vec<Job>) -> Event {
+    Event::Batch(source.clone(), Ok(Box::new(jobs.into())), Duration::ZERO)
+}
+
+fn refuse(dir: &std::path::Path, table: &str) -> Result<rusqlite::Connection> {
+    let db = rusqlite::Connection::open(dir.join("workspace.sqlite3"))?;
+    db.execute_batch(&format!(
+        "CREATE TRIGGER full BEFORE INSERT ON {table} BEGIN SELECT RAISE(ABORT,'voll'); END;"
+    ))?;
+    Ok(db)
+}
+
+#[test]
+fn closing_during_a_search_asks_and_keeps_every_job() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = app(dir.path())?;
+    let demo_source = Source::new("Demo", "");
+    let open = Source::new("Lever", "acme");
+    let tx = running(&mut app, vec![demo_source.clone(), open.clone()]);
+    tx.send(batch(&demo_source, demo())).unwrap();
+    app.receive()?;
+    // Saved although the run goes on.
+    let w = app.db.load(app.id)?;
+    assert_eq!((w.entries.len(), w.runs.len()), (3, 0));
+
+    assert!(!app.may_close());
+    // A new window is measured in its first frame and visible from the second.
+    frame(&mut app, &ctx, vec![]);
+    click(&mut app, &ctx, "Geöffnet lassen");
+    assert!(app.live.is_some() && !app.closing);
+    assert!(!app.may_close());
+    frame(&mut app, &ctx, vec![]);
+    click(&mut app, &ctx, "Beenden und schließen");
+    let w = app.db.load(app.id)?;
+    assert_eq!((w.runs[0].keys.len(), w.runs[0].fresh.len()), (3, 3));
+    assert_eq!(
+        (&w.runs[0].ok, &w.runs[0].failed),
+        (&vec![demo_source], &vec![open])
+    );
+    assert!(app.may_close());
+    Ok(())
+}
+
+#[test]
+fn a_run_stays_until_it_is_saved() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = app(dir.path())?;
+    let source = Source::new("Demo", "");
+    let tx = running(&mut app, vec![source.clone()]);
+    let full = refuse(dir.path(), "entries")?;
+    tx.send(batch(&source, demo())).unwrap();
+    assert!(app.receive().is_err());
+    assert_eq!((app.unsaved.len(), app.w.entries.len()), (3, 3));
+    full.execute_batch("DROP TRIGGER full;")?;
+    let full = refuse(dir.path(), "runs")?;
+    tx.send(Event::Finished(false)).unwrap();
+    assert!(app.receive().is_err());
+    assert_eq!(app.run.as_ref().unwrap().keys.len(), 3);
+    assert!(app.search(vec![source]).is_err());
+    let id = app.id;
+    assert!(app.switch(0).is_err() && app.create().is_err());
+    // The second attempt to close would discard it.
+    assert!(!app.may_close());
+    assert!(app.error.contains("Erneutes Schließen"));
+    app.error.clear();
+    full.execute_batch("DROP TRIGGER full;")?;
+    click(&mut app, &ctx, "Erneut speichern");
+    assert!(app.run.is_none() && app.unsaved.is_empty());
+    let w = app.db.load(id)?;
+    assert_eq!((w.runs.len(), w.entries.len()), (1, 3));
+    Ok(())
+}
+
+#[test]
+fn the_app_stays_usable_during_a_search() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = app(dir.path())?;
+    let source = Source::new("Demo", "");
+    app.search(vec![source.clone()])?;
+    finish(&mut app)?;
+    assert_eq!(app.filter.run, Some(0));
+
+    app.w.profile.require_title = true;
+    let tx = running(&mut app, vec![source.clone()]);
+    click(&mut app, &ctx, "Rust Developer");
+    let key = app.selected.clone().unwrap();
+    click(&mut app, &ctx, "Merken →");
+    assert_eq!(app.db.load(app.id)?.entries[&key].status, "Merkliste");
+    // Half typed: the running search keeps the rules it started with.
+    app.w.profile.query = "Pfle".into();
+    let mut job = demo().remove(0);
+    job.id = "neu".into();
+    job.title = "Rust Entwicklung".into();
+    let mut other = job.clone();
+    other.id = "anders".into();
+    other.title = "Buchhaltung".into();
+    tx.send(batch(&source, vec![job, other])).unwrap();
+    app.receive()?;
+    let run = app.run.as_ref().unwrap();
+    assert_eq!((run.keys.len(), run.excluded[0].count), (1, 1));
+    assert_eq!(run.excluded[0].examples, ["Buchhaltung"]);
+    assert!(app.switch(app.id).is_err());
+
+    // Reading elsewhere is not interrupted by the end of the run.
+    click(&mut app, &ctx, "Bewerbungen");
+    tx.send(Event::Finished(false)).unwrap();
+    app.receive()?;
+    assert_eq!((app.page, app.w.runs.len()), (Page::Applications, 2));
+    app.show_run(1, false);
+    let tx = running(&mut app, vec![]);
+    app.live.as_mut().unwrap().from = None;
+    tx.send(Event::Finished(false)).unwrap();
+    app.receive()?;
+    assert_eq!(app.filter.run, Some(2), "derselbe Lauf bleibt offen");
+    Ok(())
+}
+
+#[test]
+fn tasks_run_one_at_a_time_and_answer_the_right_job() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = app(dir.path())?;
+    app.search(vec![Source::new("Demo", "")])?;
+    finish(&mut app)?;
+    let mut keys = app.w.entries.keys().cloned();
+    let (first, second) = (keys.next().unwrap(), keys.next().unwrap());
+    let (tx, rx) = mpsc::channel::<()>();
+    app.select(Some(first.clone()));
+    app.launch("Analysiere …", move || {
+        let _ = rx.recv();
+        Event::Message(Ok("Antwort".into()))
+    });
+    app.launch("Zweite Aufgabe", || Event::Message(Ok("Falsch".into())));
+    assert!(app.error.contains("Analysiere"));
+    app.error.clear();
+    app.select(Some(second));
+    tx.send(())?;
+    finish(&mut app)?;
+    assert_eq!(app.answer, "");
+    assert!(app.status.starts_with("Ergebnis liegt bei der Stelle"));
+    app.select(Some(first));
+    assert_eq!(app.answer, "Antwort");
+
+    let (tx, rx) = mpsc::channel::<()>();
+    app.launch("Recherche …", move || {
+        let _ = rx.recv();
+        Event::Message(Ok("Zu spät".into()))
+    });
+    click(&mut app, &ctx, "Aufgabe abbrechen");
+    assert!(app.pending.is_none() && app.status.starts_with("Aufgabe abgebrochen"));
+    drop(tx);
+    let (tx, rx) = mpsc::channel::<()>();
+    app.launch_firm("Browser läuft", move || {
+        let _ = rx.recv();
+        Event::Message(Ok("Fertig".into()))
+    });
+    let items = frame(&mut app, &ctx, vec![]);
+    assert!(!items.iter().any(|(s, _)| s == "Aufgabe abbrechen"));
+    assert!(!app.may_close());
+    drop(tx);
+    finish(&mut app)?;
+    assert_eq!(app.answer, "Fertig");
+    Ok(())
+}
+
+#[test]
+fn scores_follow_the_profile() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = app(dir.path())?;
+    app.search(vec![Source::new("Demo", "")])?;
+    finish(&mut app)?;
+    let of = |w: &Workspace, title: &str| {
+        let e = w.entries.values().find(|e| e.job.title == title).unwrap();
+        (e.score, e.reasons.join(" "))
+    };
+    frame(&mut app, &ctx, vec![]);
+    assert_eq!(of(&app.w, "Data Analyst").0, 0);
+    app.w.profile.query = "Data Analyst".into();
+    app.w.profile.exclude = "Nordlicht".into();
+    frame(&mut app, &ctx, vec![]);
+    let w = app.db.load(app.id)?;
+    assert_eq!(of(&w, "Data Analyst").0, 100);
+    // Excluded by now, but neither deleted nor hidden.
+    let (score, reason) = of(&w, "Rust Developer");
+    assert!(score == 0 && reason.starts_with("Vom Profil ausgeschlossen"));
+    Ok(())
+}
+
+#[test]
+fn a_complete_board_marks_missing_jobs() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = app(dir.path())?;
+    let source = Source::new("Lever", "acme");
+    app.w.profile.sources.push(source.clone());
+    let jobs = |ids: &[&str]| {
+        let job = |id: &&str| Job {
+            id: (*id).into(),
+            source: "Lever".into(),
+            title: format!("Stelle {id}"),
+            ..Default::default()
+        };
+        ids.iter().map(job).collect::<Vec<_>>()
+    };
+    for ids in [&["1", "2"][..], &["1", "3"]] {
+        let tx = running(&mut app, vec![source.clone()]);
+        tx.send(batch(&source, jobs(ids))).unwrap();
+        tx.send(Event::Finished(false)).unwrap();
+        finish(&mut app)?;
+    }
+    let w = app.db.load(app.id)?;
+    let gone: Vec<_> = w
+        .entries
+        .values()
+        .filter(|e| !e.missing_since.is_empty())
+        .map(|e| e.job.id.as_str())
+        .collect();
+    assert_eq!(gone, ["2"]);
+    assert_eq!(w.runs[0].fresh.len(), 1);
+
+    app.open_page(Page::Applications);
+    app.open_page(Page::Results);
+    click(&mut app, &ctx, "Neu seit dem letzten Lauf: 1");
+    let items = frame(&mut app, &ctx, vec![]);
+    let sees = |s: &str| items.iter().any(|(text, _)| text == s);
+    assert!(sees("Stelle 3") && !sees("Stelle 1"));
+    app.open_page(Page::History);
+    click(&mut app, &ctx, "Beobachtete Firmen · 1");
+    std::thread::sleep(Duration::from_millis(150));
+    frame(&mut app, &ctx, vec![]);
+    let items = frame(&mut app, &ctx, vec![]);
+    let part = "2 gespeichert · 1 neu · 1 nicht mehr gefunden";
+    assert!(items.iter().any(|(s, _)| s.contains(part)), "{items:?}");
+    Ok(())
+}
+
+#[test]
+fn a_due_schedule_searches_once_and_reports_new_jobs() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = app(dir.path())?;
+    let p = &mut app.w.profile;
+    p.sources = vec![Source::new("Demo", "")];
+    p.schedule = Schedule {
+        hours: 6,
+        min_score: 60,
+        last: 1_000_000,
+    };
+    // Never beside another task.
+    let (tx, rx) = mpsc::channel();
+    app.pending = Some(rx);
+    frame(&mut app, &ctx, vec![]);
+    assert!(app.live.is_none());
+    tx.send(Event::Message(Ok(String::new()))).unwrap();
+    app.page = Page::Resume;
+    frame(&mut app, &ctx, vec![]);
+    assert!(app.live.is_some());
+    finish(&mut app)?;
+    assert_eq!(app.page, Page::Resume);
+    let w = app.db.load(app.id)?;
+    assert!(w.runs[0].scheduled && w.profile.schedule.last > 1_000_000);
+    let items = frame(&mut app, &ctx, vec![]);
+    let text = "1 neue Stelle ab 60 Punkten · geplante Suche";
+    assert!(items.iter().any(|(s, _)| s.starts_with(text)), "{items:?}");
+    assert!(app.live.is_none() && app.w.runs.len() == 1);
+    click(&mut app, &ctx, "Neue Stellen ansehen");
+    assert_eq!((app.page, app.filter.fresh), (Page::Results, true));
+    let items = frame(&mut app, &ctx, vec![]);
+    assert!(!items.iter().any(|(s, _)| s.starts_with(text)));
+    Ok(())
+}

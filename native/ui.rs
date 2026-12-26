@@ -1,3 +1,4 @@
+mod about;
 mod apply;
 mod assist;
 mod data;
@@ -173,15 +174,28 @@ enum Page {
     Search,
     Results,
     Applications,
+    Report,
     Resume,
     History,
     Settings,
 }
 
+/// Strg or ⌘ and the position open a page.
+const PAGE_KEYS: [Key; 7] = [
+    Key::Num1,
+    Key::Num2,
+    Key::Num3,
+    Key::Num4,
+    Key::Num5,
+    Key::Num6,
+    Key::Num7,
+];
+
 const PAGES: &[(Page, &str)] = &[
     (Page::Search, "Suche"),
     (Page::Results, "Treffer"),
     (Page::Applications, "Bewerbungen"),
+    (Page::Report, "Nachweis"),
     (Page::Resume, "Lebenslauf"),
     (Page::History, "Verlauf"),
     (Page::Settings, "Einstellungen"),
@@ -204,9 +218,16 @@ pub(super) struct App {
     selected: Option<String>,
     filter: Filter,
     view: results::View,
+    /// Result of the single task beside a search, described by `task`.
     pending: Option<Receiver<Event>>,
-    cancel: Arc<AtomicBool>,
+    task: Task,
+    /// Answer to a task whose job is no longer open.
+    late: Option<(Option<String>, String)>,
+    live: Option<Search>,
+    /// Kept until it is saved, also after the search has ended.
     run: Option<Run>,
+    /// Profile rules behind the current scores.
+    ranked: String,
     status: String,
     error: String,
     model: String,
@@ -221,6 +242,8 @@ pub(super) struct App {
     correction: Option<String>,
     unsaved: BTreeSet<String>,
     close_unsaved: bool,
+    /// Asking whether to end running work and close.
+    closing: bool,
     focus_details: bool,
     data: data::Data,
     finder: search_page::State,
@@ -228,8 +251,31 @@ pub(super) struct App {
     assist: assist::State,
     report: report::State,
     schedule: schedule::State,
+    history: history::State,
+    about: about::State,
     smoke: bool,
     frames: u32,
+}
+
+#[derive(Default)]
+struct Task {
+    label: String,
+    /// The job it was started for.
+    key: Option<String>,
+    /// Must run to its end, for example a form that may already be sent.
+    firm: bool,
+}
+
+struct Search {
+    events: Receiver<Event>,
+    cancel: Arc<AtomicBool>,
+    /// Rules of this run. The user may edit the profile meanwhile.
+    profile: Profile,
+    /// Sources without an answer so far.
+    open: Vec<Source>,
+    label: String,
+    /// A finished run leads to its results if the user is still here.
+    from: Option<Page>,
 }
 
 struct Undo {
@@ -271,8 +317,11 @@ impl App {
             filter: Filter::default(),
             view: Default::default(),
             pending: None,
-            cancel: Arc::default(),
+            task: Default::default(),
+            late: None,
+            live: None,
             run: None,
+            ranked: String::new(),
             status: String::new(),
             error: String::new(),
             model: "gpt-6.2-sol".into(),
@@ -286,6 +335,7 @@ impl App {
             correction: None,
             unsaved: BTreeSet::new(),
             close_unsaved: false,
+            closing: false,
             focus_details: false,
             data: Default::default(),
             finder: Default::default(),
@@ -293,12 +343,38 @@ impl App {
             assist: Default::default(),
             report: Default::default(),
             schedule: Default::default(),
+            history: Default::default(),
+            about: Default::default(),
             smoke,
             frames: 0,
         })
     }
 
+    fn busy(&self) -> bool {
+        self.pending.is_some() || self.run.is_some()
+    }
+
+    /// Results belong to the open profile, so it cannot be exchanged meanwhile.
+    fn settled(&self) -> Result<()> {
+        ensure!(
+            !self.busy(),
+            "Während einer Suche oder Aufgabe nicht möglich. Erst abwarten oder abbrechen."
+        );
+        Ok(())
+    }
+
+    /// Before steps that cannot be taken back if `launch` refuses.
+    fn task_free(&self) -> Result<()> {
+        ensure!(
+            self.pending.is_none(),
+            "„{}“ läuft noch. Erst abwarten oder abbrechen.",
+            self.task.label
+        );
+        Ok(())
+    }
+
     fn switch(&mut self, id: i64) -> Result<()> {
+        self.settled()?;
         let w = if id == 0 {
             Workspace::default()
         } else {
@@ -321,6 +397,10 @@ impl App {
         self.unsaved.clear();
         self.cv_skills = None;
         self.contact = Default::default();
+        self.late = None;
+        self.ranked.clear();
+        self.schedule = Default::default();
+        self.history = Default::default();
         Ok(())
     }
 
@@ -328,8 +408,12 @@ impl App {
         self.comparison = None;
         self.correction = None;
         self.focus_details = key.is_some();
+        self.answer = self
+            .late
+            .take_if(|(owner, _)| *owner == key)
+            .map(|(_, text)| text)
+            .unwrap_or_default();
         self.selected = key;
-        self.answer.clear();
         self.include_cv = false;
         self.approved = false;
     }
@@ -350,17 +434,39 @@ impl App {
         if self.id != 0 {
             self.db.save_profile(self.id, &self.w.profile)?;
         }
-        self.save_entries()
-    }
-
-    fn save_entries(&mut self) -> Result<()> {
-        for key in self.unsaved.clone() {
-            self.save(&key)?;
+        self.save_entries()?;
+        if self.live.is_none() {
+            self.save_run(None)?;
         }
         Ok(())
     }
 
+    fn save_entries(&mut self) -> Result<()> {
+        if self.unsaved.is_empty() {
+            return Ok(());
+        }
+        if let Err(err) = self.db.save_entries(self.id, &self.w, &self.unsaved) {
+            self.close_unsaved = false;
+            return Err(anyhow!("Änderung noch nicht gespeichert: {err}"));
+        }
+        self.unsaved.clear();
+        Ok(())
+    }
+
+    /// Scores follow the profile. Called where they are shown, so that typing stays fast.
+    fn update_scores(&mut self) -> Result<()> {
+        let rules = rules(&self.w.profile);
+        if self.ranked == rules {
+            return Ok(());
+        }
+        self.ranked = rules;
+        self.view = Default::default();
+        self.unsaved.extend(rerank(&mut self.w));
+        self.save_entries()
+    }
+
     fn create(&mut self) -> Result<()> {
+        self.settled()?;
         self.save_all()?;
         let id = self.db.create(&Profile {
             name: self.new_name.trim().into(),
@@ -369,10 +475,29 @@ impl App {
         self.switch(id)
     }
 
+    /// One task beside a search; the user can call it off, which drops its result.
     fn launch(&mut self, label: &str, f: impl FnOnce() -> Event + Send + 'static) {
+        self.start_task(label, false, f);
+    }
+
+    /// Like `launch`, but the result must be seen.
+    fn launch_firm(&mut self, label: &str, f: impl FnOnce() -> Event + Send + 'static) {
+        self.start_task(label, true, f);
+    }
+
+    fn start_task(&mut self, label: &str, firm: bool, f: impl FnOnce() -> Event + Send + 'static) {
+        if let Err(err) = self.task_free() {
+            self.error = err.to_string();
+            return;
+        }
         let (tx, rx) = mpsc::channel();
         self.pending = Some(rx);
-        self.status = label.into();
+        self.task = Task {
+            label: label.into(),
+            key: self.selected.clone(),
+            firm,
+        };
+        self.status.clear();
         self.error.clear();
         self.answer.clear();
         std::thread::spawn(move || {
@@ -381,6 +506,15 @@ impl App {
     }
 
     fn search(&mut self, sources: Vec<Source>) -> Result<()> {
+        self.start_search(sources, false)
+    }
+
+    fn start_search(&mut self, sources: Vec<Source>, scheduled: bool) -> Result<()> {
+        ensure!(self.live.is_none(), "Es läuft bereits eine Suche.");
+        ensure!(
+            self.run.is_none(),
+            "Der letzte Suchlauf ist noch nicht gespeichert. Erst „Erneut speichern“ wählen."
+        );
         ensure!(
             !sources.is_empty(),
             "Mindestens eine Quelle auswählen oder Demo starten."
@@ -392,7 +526,7 @@ impl App {
         );
         self.db.save_profile(self.id, p)?;
         let request = Request {
-            sources,
+            sources: sources.clone(),
             query: p.query.clone(),
             region: p.region.clone(),
             local_url: self.local_url.clone(),
@@ -401,120 +535,205 @@ impl App {
         self.run = Some(Run {
             time: chrono::Local::now().format("%d.%m.%Y %H:%M").to_string(),
             query: format!("{} · {}", p.query, p.region),
+            scheduled,
             ..Default::default()
         });
+        let (tx, events) = mpsc::channel();
+        let cancel = Arc::new(AtomicBool::new(false));
+        self.live = Some(Search {
+            events,
+            cancel: cancel.clone(),
+            profile: p.clone(),
+            open: sources,
+            label: "Suche startet …".into(),
+            from: (!scheduled).then_some(self.page),
+        });
+        self.status.clear();
         self.error.clear();
-        self.select(None);
-        let (tx, rx) = mpsc::channel();
-        self.pending = Some(rx);
-        self.cancel = Arc::default();
-        let cancel = self.cancel.clone();
         std::thread::spawn(move || request.execute(tx, cancel));
         Ok(())
     }
 
     fn receive(&mut self) -> Result<()> {
+        while let Some(live) = &self.live {
+            match live.events.try_recv() {
+                Ok(event) => self.handle(event)?,
+                Err(mpsc::TryRecvError::Empty) => break,
+                Err(_) => self.end_search(true)?,
+            }
+        }
         while let Some(rx) = &self.pending {
             let event = match rx.try_recv() {
-                Ok(e) => e,
+                Ok(event) => event,
                 Err(mpsc::TryRecvError::Empty) => break,
                 Err(_) => {
                     self.pending = None;
-                    self.status.clear();
-                    if self.run.is_some() {
-                        Event::Finished(true)
-                    } else {
-                        anyhow::bail!("Vorgang unerwartet beendet.")
-                    }
+                    anyhow::bail!("Vorgang unerwartet beendet.")
                 }
             };
-            match event {
-                Event::Progress(name) => self.status = format!("Suche bei {name} …"),
-                Event::Batch(source, result, time) => {
-                    let run = self.run.as_mut().unwrap();
-                    let (log, complete) = match result {
-                        Ok(mut batch) => {
-                            let jobs = std::mem::take(&mut batch.jobs);
-                            let count = jobs.len();
-                            let before = run.keys.len();
-                            for job in jobs {
-                                if let Some(k) = self.w.add(job, Some(source.clone())) {
-                                    run.keys.push(k);
-                                }
-                            }
-                            let accepted = run.keys.len() - before;
-                            (
-                                batch.report(accepted, count - accepted, time),
-                                batch.error.is_none(),
-                            )
-                        }
-                        Err(err) => (format!("Fehler: {err}"), false),
-                    };
-                    run.logs.push(format!("{}: {log}", source.label()));
-                    if complete {
-                        run.ok.push(source);
-                    } else {
-                        run.failed.push(source);
-                    }
-                }
-                Event::Finished(cancelled) => {
-                    self.pending = None;
-                    let mut run = self.run.take().unwrap();
-                    run.keys.sort();
-                    run.keys.dedup();
-                    if cancelled {
-                        run.logs.push("Suche abgebrochen".into());
-                    }
-                    self.db.save_run(self.id, &self.w, &run)?;
-                    let short = run.logs.iter().filter(|s| s.contains("gekürzt")).count();
-                    self.status = format!(
-                        "{} Treffer · {} Quellenfehler · {short} gekürzt{}",
-                        run.keys.len(),
-                        run.failed.len(),
-                        if cancelled { " · abgebrochen" } else { "" }
-                    );
-                    self.page = if run.keys.is_empty() {
-                        Page::History
-                    } else {
-                        Page::Results
-                    };
-                    self.w.runs.insert(0, run);
-                    self.filter = Filter {
-                        run: Some(0),
-                        ..Default::default()
-                    };
-                }
-                Event::Done(apply) => {
-                    self.pending = None;
-                    self.status.clear();
-                    apply(self)?;
-                }
-                Event::Message(result) => {
-                    self.pending = None;
-                    self.status.clear();
-                    self.answer = result?;
-                }
-                Event::Resume(result) => {
-                    self.pending = None;
-                    self.status.clear();
-                    let text = result?;
-                    ensure!(!text.trim().is_empty(), "Keine lesbare Textebene.");
-                    self.w.profile.cv = text;
-                    self.cv_skills = None;
-                    self.db.save_profile(self.id, &self.w.profile)?;
-                    self.status = "Lebenslauf importiert".into();
-                }
-                Event::Research(result) => {
-                    self.pending = None;
-                    self.status.clear();
-                    let refs = result?;
-                    if let Some(key) = self.selected.clone() {
-                        self.status = format!("{} Firmenquellen gefunden", refs.len());
-                        self.w.entries.get_mut(&key).unwrap().research = refs;
-                        self.save(&key)?;
-                    }
+            self.pending = None;
+            self.status.clear();
+            self.handle(event)?;
+        }
+        Ok(())
+    }
+
+    fn handle(&mut self, event: Event) -> Result<()> {
+        match event {
+            Event::Progress(name) => {
+                if let Some(live) = &mut self.live {
+                    live.label = format!("Suche bei {name} …");
                 }
             }
+            Event::Batch(source, result, time) => self.add_batch(source, result, time)?,
+            Event::Finished(cancelled) => self.end_search(cancelled)?,
+            Event::Done(apply) => apply(self)?,
+            Event::Message(result) => {
+                let text = result?;
+                let key = self.task.key.take();
+                if self.selected == key {
+                    self.answer = text;
+                } else {
+                    let title = key.as_ref().and_then(|k| self.w.entries.get(k));
+                    self.status = title.map_or_else(
+                        || text.clone(),
+                        |e| format!("Ergebnis liegt bei der Stelle bereit: {}", e.job.title),
+                    );
+                    self.late = Some((key, text));
+                }
+            }
+            Event::Resume(result) => {
+                let text = result?;
+                ensure!(!text.trim().is_empty(), "Keine lesbare Textebene.");
+                self.w.profile.cv = text;
+                self.cv_skills = None;
+                self.db.save_profile(self.id, &self.w.profile)?;
+                self.status = "Lebenslauf importiert".into();
+            }
+            Event::Research(result) => {
+                let refs = result?;
+                if let Some(key) = self.task.key.take()
+                    && let Some(e) = self.w.entries.get_mut(&key)
+                {
+                    self.status = format!("{} Firmenquellen gefunden", refs.len());
+                    e.research = refs;
+                    self.save(&key)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Saves the jobs of one source at once, so that nothing depends on the end of the run.
+    fn add_batch(
+        &mut self,
+        source: Source,
+        result: Result<Box<sources::Batch>>,
+        time: Duration,
+    ) -> Result<()> {
+        let (Some(live), Some(run)) = (&mut self.live, &mut self.run) else {
+            return Ok(());
+        };
+        if let Some(at) = live.open.iter().position(|s| *s == source) {
+            live.open.remove(at);
+        }
+        let mut batch = match result {
+            Ok(batch) => batch,
+            Err(err) => {
+                run.logs.push(format!("{}: Fehler: {err}", source.label()));
+                run.failed.push(source);
+                return Ok(());
+            }
+        };
+        self.w.changes = Changes::default();
+        let jobs = std::mem::take(&mut batch.jobs);
+        let ids = jobs.iter().map(|job| job.id.clone()).collect();
+        let count = jobs.len();
+        let before = run.keys.len();
+        std::mem::swap(&mut self.w.profile, &mut live.profile);
+        for job in jobs {
+            run.keys.extend(self.w.add(job, Some(source.clone())));
+        }
+        std::mem::swap(&mut self.w.profile, &mut live.profile);
+        if batch.complete() && sources::BOARDS.contains(&source.name.as_str()) {
+            self.w.compare(&source, &ids);
+        }
+        let accepted = run.keys.len() - before;
+        run.logs.push(format!(
+            "{}: {}",
+            source.label(),
+            batch.report(accepted, count - accepted, time)
+        ));
+        let changes = std::mem::take(&mut self.w.changes);
+        run.fresh.extend(changes.fresh);
+        for (reason, title) in changes.excluded {
+            run.exclude(reason, title);
+        }
+        if batch.error.is_none() {
+            run.ok.push(source);
+        } else {
+            run.failed.push(source);
+        }
+        self.unsaved.extend(changes.touched);
+        self.save_entries()
+    }
+
+    fn end_search(&mut self, cancelled: bool) -> Result<()> {
+        let (Some(live), Some(run)) = (self.live.take(), &mut self.run) else {
+            return Ok(());
+        };
+        for source in live.open {
+            run.logs
+                .push(format!("{}: Fehler: nicht abgefragt", source.label()));
+            run.failed.push(source);
+        }
+        for keys in [&mut run.keys, &mut run.fresh] {
+            keys.sort();
+            keys.dedup();
+        }
+        if cancelled {
+            run.logs.push("Suche abgebrochen".into());
+        }
+        if rules(&live.profile) != rules(&self.w.profile) {
+            self.ranked.clear();
+        }
+        self.save_run(live.from)
+    }
+
+    fn save_run(&mut self, from: Option<Page>) -> Result<()> {
+        let Some(run) = &self.run else {
+            return Ok(());
+        };
+        self.db
+            .save_run(self.id, &self.w, run)
+            .map_err(|err| anyhow!("Suchlauf noch nicht gespeichert: {err}"))?;
+        for key in &run.keys {
+            self.unsaved.remove(key);
+        }
+        let short = run.logs.iter().filter(|s| s.contains("gekürzt")).count();
+        self.status = format!(
+            "{} Treffer · {} neu · {} Quellenfehler · {short} gekürzt{}",
+            run.keys.len(),
+            run.fresh.len(),
+            run.failed.len(),
+            if run.logs.last().is_some_and(|s| s == "Suche abgebrochen") {
+                " · abgebrochen"
+            } else {
+                ""
+            }
+        );
+        let empty = run.keys.is_empty();
+        // The open list and the notices count runs from the newest one.
+        self.filter.run = self.filter.run.map(|n| n + 1);
+        self.schedule.finished(run, &self.w);
+        self.w.runs.extend(self.run.take());
+        self.w.runs.rotate_right(1);
+        if from == Some(self.page) && self.selected.is_none() {
+            self.page = if empty { Page::History } else { Page::Results };
+            self.filter = Filter {
+                run: Some(0),
+                ..Default::default()
+            };
         }
         Ok(())
     }
@@ -530,15 +749,19 @@ impl App {
         }
         if self.id != 0 {
             let mut id = self.id;
-            let combo = egui::ComboBox::from_id_salt("profile")
-                .width(ui.available_width())
-                .selected_text(&self.w.profile.name)
-                .show_ui(ui, |ui| {
-                    for (i, name) in &self.profiles {
-                        ui.selectable_value(&mut id, *i, name);
-                    }
-                    reveal_focus(ui);
-                });
+            let combo = ui
+                .add_enabled_ui(!self.busy(), |ui| {
+                    egui::ComboBox::from_id_salt("profile")
+                        .width(ui.available_width())
+                        .selected_text(&self.w.profile.name)
+                        .show_ui(ui, |ui| {
+                            for (i, name) in &self.profiles {
+                                ui.selectable_value(&mut id, *i, name);
+                            }
+                            reveal_focus(ui);
+                        })
+                })
+                .inner;
             describe_combo(&combo.response, "Suchprofil", &self.w.profile.name);
             if id != self.id {
                 self.save_all()?;
@@ -586,16 +809,20 @@ impl App {
                 });
             });
             if button.clicked() {
-                if !current {
-                    self.select(None);
-                    self.confirm_delete = false;
-                    if page == Page::Applications || page == Page::Results {
-                        self.filter = Filter::default();
-                    }
-                }
-                self.page = page;
+                self.open_page(page);
             }
         }
+    }
+
+    fn open_page(&mut self, page: Page) {
+        if page != self.page {
+            self.select(None);
+            self.confirm_delete = false;
+            if page == Page::Applications || page == Page::Results {
+                self.filter = Filter::default();
+            }
+        }
+        self.page = page;
     }
 
     fn undo(&mut self) -> Result<()> {
@@ -670,6 +897,10 @@ impl App {
             }
             return Ok(());
         }
+        if self.selected.is_some() || matches!(self.page, Page::Results | Page::Applications) {
+            self.update_scores()?;
+        }
+        self.notices(ui);
         if let Some(key) = self.selected.clone() {
             return self.details(ui, &key);
         }
@@ -679,6 +910,7 @@ impl App {
         match self.page {
             Page::Search => self.search_page(ui),
             Page::Results | Page::Applications => self.results(ui),
+            Page::Report => self.report(ui),
             Page::History => self.history(ui),
             Page::Resume => self.resume(ui),
             Page::Settings => self.settings(ui),
@@ -689,27 +921,42 @@ impl App {
         if let Err(e) = self.receive() {
             self.error = e.to_string();
         }
-        let busy = self.pending.is_some();
-        if busy {
-            ctx.request_repaint_after(Duration::from_millis(100));
-        } else if shortcut(ctx, Modifiers::COMMAND, Key::Z)
-            && let Err(err) = self.undo()
+        if !self.smoke
+            && let Err(err) = self.scheduled()
         {
             self.error = err.to_string();
+        }
+        if self.live.is_some() || self.pending.is_some() {
+            ctx.request_repaint_after(Duration::from_millis(100));
+        } else if self.w.profile.schedule.hours > 0 {
+            ctx.request_repaint_after(Duration::from_secs(60));
+        }
+        if !self.closing {
+            if shortcut(ctx, Modifiers::COMMAND, Key::Z)
+                && let Err(err) = self.undo()
+            {
+                self.error = err.to_string();
+            }
+            for (&key, &(page, _)) in PAGE_KEYS.iter().zip(PAGES) {
+                if self.id != 0 && shortcut(ctx, Modifiers::COMMAND, key) {
+                    self.open_page(page);
+                }
+            }
         }
         let compact = ctx.screen_rect().width() < 640.;
         egui::TopBottomPanel::bottom("status").show(ctx, |ui| {
             ui.horizontal_wrapped(|ui| {
-                if busy {
-                    ui.spinner();
-                }
+                self.running(ui);
                 if self.error.is_empty() {
-                    let label = ui.label(if self.status.is_empty() {
-                        "Bereit"
-                    } else {
-                        &self.status
-                    });
-                    announce(&label, accesskit::Live::Polite);
+                    let idle = self.live.is_none() && self.pending.is_none();
+                    if idle || !self.status.is_empty() {
+                        let label = ui.label(if self.status.is_empty() {
+                            "Bereit"
+                        } else {
+                            &self.status
+                        });
+                        announce(&label, accesskit::Live::Polite);
+                    }
                 } else {
                     let label =
                         ui.colored_label(Color32::DARK_RED, format!("Fehler: {}", self.error));
@@ -718,21 +965,24 @@ impl App {
                         self.error.clear();
                     }
                 }
-                if self.run.is_some() && ui.button("Nach dieser Seite abbrechen").clicked() {
-                    self.cancel.store(true, Ordering::Relaxed);
-                }
                 let mut result = Ok(());
-                if !busy && !self.unsaved.is_empty() {
-                    ui.strong(format!(
-                        "Nicht gespeicherte Stellen: {}",
-                        self.unsaved.len()
-                    ));
+                let lost_run = self.run.is_some() && self.live.is_none();
+                if lost_run || !self.unsaved.is_empty() {
+                    if lost_run {
+                        ui.strong("Suchlauf nicht gespeichert");
+                    }
+                    if !self.unsaved.is_empty() {
+                        ui.strong(format!(
+                            "Nicht gespeicherte Stellen: {}",
+                            self.unsaved.len()
+                        ));
+                    }
                     if ui.button("Erneut speichern").clicked() {
                         self.error.clear();
                         result = self.save_all();
                     }
                 }
-                if let Some(undo) = self.undo.as_ref().filter(|_| !busy)
+                if let Some(undo) = &self.undo
                     && let Some(e) = self.w.entries.get(&undo.key)
                 {
                     let title: String = e.job.title.chars().take(40).collect();
@@ -755,10 +1005,7 @@ impl App {
                 .resizable(false)
                 .show(ctx, |ui| {
                     egui::ScrollArea::vertical().show(ui, |ui| {
-                        if let Err(err) = ui
-                            .add_enabled_ui(!busy, |ui| self.navigation(ui, false))
-                            .inner
-                        {
+                        if let Err(err) = self.navigation(ui, false) {
                             self.error = err.to_string();
                         }
                         reveal_focus(ui);
@@ -771,16 +1018,13 @@ impl App {
                 let margin = if compact { 8. } else { 18. };
                 egui::Frame::NONE.inner_margin(margin).show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    let result = ui
-                        .add_enabled_ui(!busy, |ui| {
-                            if compact {
-                                self.navigation(ui, true)?;
-                                ui.separator();
-                            }
-                            self.content(ui)
-                        })
-                        .inner;
-                    if let Err(err) = result {
+                    if compact {
+                        if let Err(err) = self.navigation(ui, true) {
+                            self.error = err.to_string();
+                        }
+                        ui.separator();
+                    }
+                    if let Err(err) = self.content(ui) {
                         self.error = err.to_string();
                     }
                 });
@@ -788,21 +1032,127 @@ impl App {
                 page_keys(ui);
             });
         });
+        if self.closing {
+            self.ask_to_close(ctx);
+        }
         focus_ring(ctx);
     }
+
+    fn running(&mut self, ui: &mut Ui) {
+        if let Some(live) = &self.live {
+            ui.spinner();
+            announce(&ui.label(&live.label), accesskit::Live::Polite);
+            if live.cancel.load(Ordering::Relaxed) {
+                ui.label("Endet nach dieser Seite.");
+            } else if ui.button("Nach dieser Seite abbrechen").clicked() {
+                live.cancel.store(true, Ordering::Relaxed);
+            }
+        }
+        if self.pending.is_some() {
+            ui.spinner();
+            announce(&ui.label(&self.task.label), accesskit::Live::Polite);
+            if !self.task.firm && ui.button("Aufgabe abbrechen").clicked() {
+                self.pending = None;
+                self.status = "Aufgabe abgebrochen. Eine schon gesendete Anfrage kann beim Anbieter trotzdem zählen.".into();
+            }
+        }
+    }
+
+    fn ask_to_close(&mut self, ctx: &egui::Context) {
+        if self.live.is_none() && self.pending.is_none() {
+            self.closing = false;
+            return;
+        }
+        let answer = egui::Modal::new("closing".into()).show(ctx, |ui| {
+            ui.set_max_width(ctx.screen_rect().width().min(460.) - 40.);
+            ui.heading("JobFINDER schließen?");
+            if self.live.is_some() {
+                ui.label("Die Suche läuft noch. Alle bisherigen Treffer bleiben gespeichert. Offene Quellen lassen sich im Verlauf wiederholen.");
+            }
+            if self.pending.is_some() {
+                ui.label(format!(
+                    "Noch nicht fertig: {} Das Ergebnis geht verloren.",
+                    self.task.label
+                ));
+            }
+            ui.horizontal_wrapped(|ui| {
+                if ui.button("Geöffnet lassen").clicked() {
+                    Some(false)
+                } else if ui.button("Beenden und schließen").clicked() {
+                    Some(true)
+                } else {
+                    None
+                }
+            })
+            .inner
+        });
+        if answer.inner == Some(true) {
+            self.pending = None;
+            match self.end_search(true) {
+                Ok(()) => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+                Err(err) => self.error = err.to_string(),
+            }
+        }
+        self.closing = answer.inner.is_none() && !answer.should_close();
+    }
+
+    /// Nothing that is still running or unsaved may end silently.
+    fn may_close(&mut self) -> bool {
+        if self.live.is_some() || self.pending.is_some() {
+            self.closing = true;
+            return false;
+        }
+        if (self.run.is_some() || !self.unsaved.is_empty())
+            && !self.close_unsaved
+            && let Err(err) = self.save_all()
+        {
+            self.error = format!("{err} · Erneutes Schließen verwirft die Änderung.");
+            self.close_unsaved = true;
+            return false;
+        }
+        true
+    }
+}
+
+/// Everything in the profile that decides on scores.
+fn rules(p: &Profile) -> String {
+    format!(
+        "{:?}",
+        (
+            &p.query,
+            &p.region,
+            p.radius,
+            &p.skills,
+            &p.confirmed,
+            &p.exclude,
+            p.require_title,
+            p.require_region,
+            p.remote,
+        )
+    )
+}
+
+/// Keys of the entries whose score or explanation changed.
+fn rerank(w: &mut Workspace) -> Vec<String> {
+    let mut changed = Vec::new();
+    for (key, e) in &mut w.entries {
+        let rank = w
+            .profile
+            .rank(&e.job)
+            .unwrap_or_else(|| excluded("Feste Vorgabe des Profils".into()));
+        if (e.score, &e.reasons) != (rank.0, &rank.1) {
+            (e.score, e.reasons) = rank;
+            changed.push(key.clone());
+        }
+    }
+    changed
 }
 
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.render(ctx);
-        if ctx.input(|i| i.viewport().close_requested())
-            && !self.unsaved.is_empty()
-            && !self.close_unsaved
-            && let Err(err) = self.save_all()
-        {
+        if ctx.input(|i| i.viewport().close_requested()) && !self.may_close() {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-            self.error = format!("{err} · Erneutes Schließen verwirft die Änderung.");
-            self.close_unsaved = true;
         }
         if self.smoke {
             self.frames += 1;

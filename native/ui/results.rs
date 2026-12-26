@@ -132,8 +132,7 @@ impl App {
         let mut found = Vec::new();
         for (key, e) in &w.entries {
             if (applications && matches!(e.status.as_str(), "Neu" | "Ignoriert"))
-                || f.run
-                    .is_some_and(|n| w.runs[n].keys.binary_search(key).is_err())
+                || f.run.is_some_and(|n| !w.runs[n].lists(key, f.fresh))
             {
                 continue;
             }
@@ -177,7 +176,9 @@ impl App {
                 ui.label(format!("Lauf vom {}", self.w.runs[n].time));
                 if ui.button("Alle Läufe").clicked() {
                     f.run = None;
+                    f.fresh = false;
                 }
+                ui.checkbox(&mut f.fresh, "Nur neu in diesem Lauf");
             });
             if !self.w.runs[n].failed.is_empty()
                 && ui.button("Quellenfehler im Verlauf ansehen").clicked()
@@ -185,6 +186,14 @@ impl App {
                 self.page = Page::History;
                 return Ok(());
             }
+        } else if !applications
+            && let Some(run) = self.w.runs.first().filter(|run| !run.fresh.is_empty())
+            && ui
+                .button(format!("Neu seit dem letzten Lauf: {}", run.fresh.len()))
+                .clicked()
+        {
+            f.run = Some(0);
+            f.fresh = true;
         }
         ui.horizontal_wrapped(|ui| {
             let label = ui.label("Filtern nach").id;

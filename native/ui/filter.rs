@@ -107,6 +107,8 @@ pub(super) struct Filter {
     pub text: String,
     pub stage: String,
     pub run: Option<usize>,
+    /// Within `run`, only jobs it found for the first time.
+    pub fresh: bool,
     pub page: usize,
     pub criteria: Criteria,
 }

@@ -96,6 +96,9 @@ impl App {
         ui.add_space(8.);
         let mut selected = None;
         ui.horizontal_wrapped(|ui| {
+            if self.run.is_some() {
+                ui.disable();
+            }
             if primary(ui, &format!("Live suchen  ·  {} Quellen", p.sources.len())) {
                 selected = Some(p.sources.clone());
             }

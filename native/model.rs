@@ -7,7 +7,7 @@ pub mod salary;
 
 pub use mode::Mode;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 #[derive(Default, Clone, Debug, Serialize, Deserialize)]
 pub struct Job {
@@ -278,6 +278,43 @@ pub struct Run {
     /// Jobs seen for the first time in this run.
     #[serde(default)]
     pub fresh: Vec<String>,
+    #[serde(default)]
+    pub excluded: Vec<Exclusion>,
+    /// Started by the schedule instead of a click.
+    #[serde(default)]
+    pub scheduled: bool,
+}
+
+/// Jobs left out for the same reason. Only some titles are kept.
+#[derive(Default, Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Exclusion {
+    pub reason: String,
+    pub count: usize,
+    pub examples: Vec<String>,
+}
+
+impl Run {
+    pub fn lists(&self, key: &str, only_fresh: bool) -> bool {
+        self.keys.binary_search_by(|k| k.as_str().cmp(key)).is_ok()
+            && (!only_fresh || self.fresh.iter().any(|k| k == key))
+    }
+
+    pub fn exclude(&mut self, reason: String, title: String) {
+        let at = self.excluded.iter().position(|x| x.reason == reason);
+        let at = at.unwrap_or_else(|| {
+            self.excluded.push(Exclusion {
+                reason,
+                ..Default::default()
+            });
+            self.excluded.len() - 1
+        });
+        let group = &mut self.excluded[at];
+        group.count += 1;
+        if group.examples.len() < 5 {
+            group.examples.push(title);
+        }
+    }
 }
 
 #[derive(Default)]
@@ -286,6 +323,16 @@ pub struct Workspace {
     pub entries: BTreeMap<String, Entry>,
     pub runs: Vec<Run>,
     pub ids: Ids,
+    pub changes: Changes,
+}
+
+/// What `add` and `compare` did since the last save.
+#[derive(Default)]
+pub struct Changes {
+    pub touched: BTreeSet<String>,
+    pub fresh: Vec<String>,
+    /// Reason and title of jobs the profile excludes.
+    pub excluded: Vec<(String, String)>,
 }
 
 /// Finds entries by source and external id. Rebuilt when entries were added elsewhere.
@@ -361,7 +408,6 @@ impl Workspace {
         let mode = job.mode();
         job.work_mode = Some(mode);
         job.remote = matches!(mode, Mode::Hybrid | Mode::Remote);
-        let (score, reasons) = self.profile.rank(&job)?;
         let mut key = job.key();
         let id = (job.source.clone(), job.id.clone());
         if self.ids.entries != self.entries.len() {
@@ -378,31 +424,84 @@ impl Workspace {
         {
             key = known.clone();
         }
-        // A web snippet must never replace a board's posting or a manual entry.
-        if job.source == "SearXNG"
-            && self
-                .entries
-                .get(&key)
-                .is_some_and(|e| e.job.source != "SearXNG")
-        {
-            return Some(key);
+        let rank = self
+            .profile
+            .rank(&job)
+            .ok_or_else(|| "Feste Vorgabe des Profils".to_owned());
+        let known = self.entries.get(&key);
+        // Neither a posting read from a source nor a web snippet may replace what
+        // the user typed, and a web snippet never replaces a posting.
+        if known.is_some_and(|e| {
+            e.job.source != job.source && (e.job.source == "Manuell" || job.source == "SearXNG")
+        }) {
+            return rank.is_ok().then_some(key);
         }
+        if let Err(reason) = &rank {
+            self.changes
+                .excluded
+                .push((reason.clone(), job.title.clone()));
+            // Jobs saved earlier stay and are kept up to date.
+            known?;
+        }
+        if known.is_none() {
+            self.changes.fresh.push(key.clone());
+        }
+        self.changes.touched.insert(key.clone());
         let entry = self.entries.entry(key.clone()).or_insert_with(|| Entry {
             status: "Neu".into(),
             ..Default::default()
         });
-        entry.job = job;
-        entry.last_seen = chrono::Local::now().date_naive().to_string();
-        if entry.first_seen.is_empty() {
-            entry.first_seen = entry.last_seen.clone();
+        let today = chrono::Local::now().date_naive().to_string();
+        if entry.job.source == job.source && reworded(&entry.job, &job) {
+            entry.changed_on.clone_from(&today);
         }
+        entry.job = job;
+        if entry.first_seen.is_empty() {
+            entry.first_seen.clone_from(&today);
+        }
+        entry.last_seen = today;
+        entry.missing_since.clear();
         entry.board = source;
-        entry.score = score;
-        entry.reasons = reasons;
+        let accepted = rank.is_ok();
+        (entry.score, entry.reasons) = rank.unwrap_or_else(excluded);
         self.ids.keys.insert(id, key.clone());
         self.ids.entries = self.entries.len();
-        Some(key)
+        accepted.then_some(key)
     }
+
+    /// Marks the saved jobs of a board that its complete list no longer contains.
+    pub fn compare(&mut self, source: &Source, ids: &HashSet<String>) {
+        let today = chrono::Local::now().date_naive().to_string();
+        for (key, e) in &mut self.entries {
+            if e.board.as_ref() != Some(source) || e.job.source != source.name {
+                continue;
+            }
+            let missing = !ids.contains(&e.job.id);
+            if missing == e.missing_since.is_empty() {
+                e.missing_since = if missing {
+                    today.clone()
+                } else {
+                    String::new()
+                };
+                self.changes.touched.insert(key.clone());
+            }
+        }
+    }
+}
+
+/// Score and explanation of a saved job that the profile excludes by now.
+pub fn excluded(reason: String) -> (u32, Vec<String>) {
+    (0, vec![format!("Vom Profil ausgeschlossen: {reason}")])
+}
+
+/// Whether title or text differ in more than white space.
+fn reworded(old: &Job, new: &Job) -> bool {
+    let differ = |a: &str, b: &str| {
+        !a.trim().is_empty()
+            && !b.trim().is_empty()
+            && !a.split_whitespace().eq(b.split_whitespace())
+    };
+    differ(&old.title, &new.title) || differ(&old.description, &new.description)
 }
 
 pub fn demo() -> Vec<Job> {
@@ -550,6 +649,88 @@ mod tests {
         );
         let k = w.add(job, source("SearXNG")).unwrap();
         assert_eq!(w.entries[&k].job.description, "Eigener Text");
+    }
+
+    #[test]
+    fn manual_entries_survive_a_board_with_the_same_link() {
+        let mut w = Workspace::default();
+        let job = Job {
+            id: "Lever:x:1".into(),
+            source: "Lever".into(),
+            title: "Vom Board".into(),
+            url: "https://jobs.lever.co/x/1".into(),
+            ..Default::default()
+        };
+        let own = Job {
+            source: "Manuell".into(),
+            title: "Eigener Titel".into(),
+            ..job.clone()
+        };
+        let e = Entry {
+            job: own,
+            notes: "Notiz".into(),
+            ..Default::default()
+        };
+        w.entries.insert(job.key(), e);
+        let k = w.add(job, Some(Source::new("Lever", "x"))).unwrap();
+        let e = &w.entries[&k];
+        assert_eq!(
+            (e.job.title.as_str(), e.notes.as_str()),
+            ("Eigener Titel", "Notiz")
+        );
+        assert!(e.board.is_none() && w.changes.touched.is_empty() && w.changes.fresh.is_empty());
+    }
+
+    #[test]
+    fn changed_missing_and_excluded_jobs_are_recorded() {
+        let today = chrono::Local::now().date_naive().to_string();
+        let source = Source::new("Lever", "x");
+        let mut w = Workspace::default();
+        let job = |n: &str| Job {
+            id: n.into(),
+            source: "Lever".into(),
+            title: format!("Stelle {n}"),
+            company: "Acme".into(),
+            description: "Alter Text".into(),
+            ..Default::default()
+        };
+        let a = w.add(job("a"), Some(source.clone())).unwrap();
+        let b = w.add(job("b"), Some(source.clone())).unwrap();
+        let foreign = Some(Source::new("Lever", "y"));
+        let other = w.add(job("c"), foreign).unwrap();
+        assert_eq!(std::mem::take(&mut w.changes).fresh.len(), 3);
+
+        // White space is no change, a new text is one.
+        let mut next = job("a");
+        next.description = " Alter\n Text".into();
+        w.add(next.clone(), Some(source.clone()));
+        assert_eq!(w.entries[&a].changed_on, "");
+        next.description = "Neuer Text".into();
+        w.add(next, Some(source.clone()));
+        assert_eq!(w.entries[&a].changed_on, today);
+        assert!(w.changes.fresh.is_empty());
+
+        w.compare(&source, &["a".to_owned()].into());
+        assert_eq!(w.entries[&a].missing_since, "");
+        assert_eq!(w.entries[&b].missing_since, today);
+        assert_eq!(w.entries[&other].missing_since, "");
+        assert!(w.changes.touched.contains(&b));
+        w.compare(&source, &["a".to_owned(), "b".to_owned()].into());
+        assert_eq!(w.entries[&b].missing_since, "");
+
+        // An excluded job is not added, but a saved one stays with its reason.
+        w.changes = Changes::default();
+        w.profile.exclude = "Acme".into();
+        assert!(w.add(job("a"), Some(source.clone())).is_none());
+        assert!(w.add(job("d"), Some(source)).is_none());
+        assert_eq!((w.entries.len(), w.entries[&a].score), (3, 0));
+        assert!(w.entries[&a].reasons[0].starts_with("Vom Profil ausgeschlossen"));
+        let mut run = Run::default();
+        for (reason, title) in w.changes.excluded {
+            run.exclude(reason, title);
+        }
+        assert_eq!((run.excluded.len(), run.excluded[0].count), (1, 2));
+        assert_eq!(run.excluded[0].examples, ["Stelle a", "Stelle d"]);
     }
 
     #[test]
