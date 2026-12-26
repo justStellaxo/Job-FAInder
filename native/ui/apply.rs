@@ -102,7 +102,7 @@ impl App {
         }
         ui.separator();
         ui.heading("Prüfen und ausgeben");
-        self.warnings(ui);
+        self.text_hints(ui);
         ui.checkbox(
             &mut self.approved,
             "Ich habe die Unterlagen und ihre Aussagen für diese Stelle geprüft.",
@@ -111,10 +111,7 @@ impl App {
             return Ok(());
         }
         if let Some(export) = self.outputs(ui, key) {
-            return self.export(key, export);
-        }
-        if draft || self.w.profile.cv_file.is_some() {
-            return self.assist(ui, key);
+            self.export(key, export)?;
         }
         Ok(())
     }
@@ -411,7 +408,7 @@ impl App {
         Ok(())
     }
 
-    fn warnings(&self, ui: &mut Ui) {
+    fn text_hints(&self, ui: &mut Ui) {
         let Some((_, review)) = &self.apply.review else {
             return;
         };
@@ -712,13 +709,7 @@ impl App {
 
     /// Keeps an unchanged copy of what was exported; later edits do not touch it.
     fn record(&mut self, key: &str, label: &str, text: String) -> Result<()> {
-        let e = self.w.entries.get_mut(key).unwrap();
-        log(e, label.into());
-        e.versions.push(Version {
-            time: now(),
-            label: label.into(),
-            text,
-        });
+        keep_text(self.w.entries.get_mut(key).unwrap(), label, text);
         self.save(key)
     }
 }

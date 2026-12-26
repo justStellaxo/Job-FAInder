@@ -1,18 +1,25 @@
 // Runs in a CDP isolated world, in the approved top-level document only.
-// Only status codes cross back to Rust. Keep the last validation and the
-// single possible click in one synchronous JavaScript task.
+// Status codes and the labels of open questions cross back to Rust, never form values.
+//
+// Two paths share the page. `strict` holds only for a form that contains nothing but the
+// known fields and was never touched by anyone else; submitting needs it from the first look
+// to the click. Every other form gets its known fields filled in and is left to the user.
+// Keep the last validation and the single possible click in one synchronous JavaScript task.
 pub(super) const INSTALL: &str = r#"
 target => {
   if (window !== top || location.href !== target) return;
   let interrupted = false, attempted = false, filling = false, possibleSubmit = false;
+  let strict = false, tainted = false;
   const all = (selector, root = document) => Array.from(root.querySelectorAll(selector));
   const visible = el => el.checkVisibility({opacityProperty:true, visibilityProperty:true})
     && el.getClientRects().length && !el.closest('[inert],[aria-hidden=true]');
-  const challenge = `input[type=password],input[autocomplete*="one-time-code" i],
-    input[autocomplete*="password" i],iframe[src*="captcha" i],iframe[src*="challenges.cloudflare" i],
+  const login = `input[type=password],input[autocomplete*="one-time-code" i],
+    input[autocomplete*="password" i],input[autocomplete=username],input[name=otp i],
+    form[action*="/login" i],form[action*="/signin" i]`;
+  const captcha = `iframe[src*="captcha" i],iframe[src*="challenges.cloudflare" i],
     iframe[title*="captcha" i],[data-sitekey],#challenge-form,[class*="captcha" i],
-    [id*="captcha" i],[name*="captcha" i],[name*="turnstile" i],dialog[open],[aria-modal=true],
-    input[autocomplete=username],input[name=otp i],form[action*="/login" i],form[action*="/signin" i]`;
+    [id*="captcha" i],[name*="captcha" i],[name*="turnstile" i]`;
+  const challenge = `${login},${captcha},dialog[open],[aria-modal=true]`;
   const resume = `input[type=file]:is(#resume,#resume-upload-input,[name=resume],
     #_systemfield_resume,[name=_systemfield_resume])`;
   const fields = {
@@ -22,9 +29,11 @@ target => {
     email: 'input[type=email],input#email,input[name=email],input#_systemfield_email,input[name=_systemfield_email]',
     phone: 'input#phone,input[name=phone],input#_systemfield_phone,input[name=_systemfield_phone]'
   };
+  const names = {first:'Vorname', last:'Nachname', full:'Name', email:'E-Mail', phone:'Telefon'};
   const submitText = /^(submit application|submit my application|bewerbung (absenden|senden))$/i;
   const success = /^(thank you for applying|thanks for applying|application submitted|your application has been (submitted|received)|we['’]ve received your application|vielen dank für (deine|ihre) bewerbung)[.! ]*$/i;
-  const label = el => (el.innerText || el.value || '').trim().replace(/\s+/g,' ');
+  const tidy = text => (text || '').trim().replace(/\s+/g,' ');
+  const label = el => tidy(el.innerText || el.value);
   // Listen from document creation, including before the first inspection.
   for (const event of ['pointerdown', 'keydown', 'pagehide', 'popstate', 'hashchange']) {
     window.addEventListener(event, () => { interrupted = true }, true);
@@ -38,7 +47,8 @@ target => {
   }, true);
   const receipts = () => all('h1,h2,h3,[role=heading],[role=status]').filter(e => visible(e) && success.test(label(e)));
   const buttons = () => all('button,input[type=submit],[role=button]').filter(e => visible(e) && submitText.test(label(e)));
-  const blocked = () => interrupted || possibleSubmit || location.href !== target || document.URL !== target
+  const moved = () => location.href !== target || document.URL !== target;
+  const blocked = () => interrupted || possibleSubmit || moved()
     || document.visibilityState !== 'visible' || !!document.querySelector(challenge);
   const disabled = el => el.matches(':disabled') || !!el.closest('[aria-disabled=true],[inert]');
   let container, form, upload, file, inputs, expected, heading;
@@ -56,23 +66,21 @@ target => {
     container = root; upload = control; form = owner;
     return true;
   }
-  function inspect() {
-    if (blocked() || receipts().length) return 'manual';
-    if (document.readyState !== 'complete' || !document.querySelector(resume)) return 'wait';
-    if (!scope() || upload.files.length) return 'manual';
+  function survey() {
+    if (!scope() || upload.files.length) return false;
     inputs = {};
     for (const [key, selector] of Object.entries(fields)) {
       const found = all(selector, container);
       if (!found.length) continue;
       const el = found[0];
       if (found.length !== 1 || Object.values(inputs).includes(el) || el.form !== form ||
-          !visible(el) || disabled(el) || el.readOnly || !['text','email','tel'].includes(el.type)) return 'manual';
+          !visible(el) || disabled(el) || el.readOnly || !['text','email','tel'].includes(el.type)) return false;
       inputs[key] = el;
     }
     const {first,last,full,email} = inputs;
-    if (!email || !(full ? !first && !last : first && last)) return 'manual';
+    if (!email || !(full ? !first && !last : first && last)) return false;
     heading = all('h1').filter(visible).map(label);
-    return 'ready';
+    return true;
   }
   const intact = () => scope() && all('h1').filter(visible).map(label).join('\n') === heading.join('\n')
     && Object.entries(inputs).every(([key,el]) => {
@@ -82,38 +90,159 @@ target => {
   });
   const matches = () => intact() && Object.entries(inputs).every(([key,el]) => el.value === expected[key])
     && upload.files.length === 1 && upload.files[0] === file;
-  function change(el) {
-    el.dispatchEvent(new Event('input', {bubbles:true}));
-    if (intact()) el.dispatchEvent(new Event('change', {bubbles:true}));
+
+  // Everything below up to `inspect` serves forms that are only filled in.
+  let area, given = false;
+  const writable = el => visible(el) && !disabled(el) && !el.readOnly
+    && ['text','email','tel'].includes(el.type) && !el.closest(captcha);
+  const attachable = el => !disabled(el) && !el.closest(captcha);
+  function foreign(root) {
+    return [root, ...all('[formaction]', root)].some(el => {
+      const address = el.getAttribute(el === root ? 'action' : 'formaction');
+      if (!address) return false;
+      try {
+        const url = new URL(address, document.baseURI);
+        return url.protocol !== location.protocol || url.host !== location.host;
+      } catch { return true }
+    });
   }
-  function fill(arg) {
-    if (!arg.title || heading.length !== 1 || heading[0] !== arg.title.trim().replace(/\s+/g,' ')) return 'manual';
-    if (filling || !intact() || upload.files.length || !arg.first || !arg.last || !arg.email) return 'manual';
-    filling = true;
-    expected = {first:arg.first, last:arg.last, full:arg.first+' '+arg.last, email:arg.email, phone:arg.phone};
+  // A lone e-mail field may belong to a newsletter, a password means an account.
+  function locate() {
+    if (all(login).some(visible)) return null;
+    const files = all(resume).filter(attachable);
+    const roots = files.map(el => el.form || el.closest('[role=tabpanel]'))
+      .concat(all(fields.email).filter(writable).map(el => el.form));
+    return roots.find(root => root && visible(root) && !foreign(root)
+      && all(fields.email, root).some(writable)
+      && (files.some(el => root.contains(el))
+        || ['first','last','full'].some(key => all(fields[key], root).some(writable)))) || null;
+  }
+  const lost = () => possibleSubmit || moved() || !area.isConnected;
+
+  function inspect() {
+    if (receipts().length || moved() || all(login).some(visible)) return 'manual';
+    if (blocked()) tainted = true;
+    if (document.readyState !== 'complete') return 'wait';
+    if (document.querySelector(resume)) {
+      strict = !tainted && survey();
+      // As before, a form that once looked different never becomes a simple one.
+      if (strict) return 'ready';
+      tainted = true;
+      if (locate()) return 'ready';
+    }
+    return 'wait';
+  }
+  function change(el, still) {
+    el.dispatchEvent(new Event('input', {bubbles:true}));
+    if (still()) el.dispatchEvent(new Event('change', {bubbles:true}));
+  }
+  function attach(control) {
+    const transfer = new DataTransfer();
+    transfer.items.add(file);
+    control.files = transfer.files;
+    given = true;
+  }
+  function fillStrict(arg) {
+    if (!arg.title || heading.length !== 1 || heading[0] !== tidy(arg.title)) return false;
+    if (!intact() || upload.files.length || !arg.first || !arg.last || !arg.email) return false;
     for (const [key,el] of Object.entries(inputs)) {
-      if (el.value && el.value !== expected[key]) return 'manual';
+      if (el.value && el.value !== expected[key]) return false;
     }
     for (const [key,el] of Object.entries(inputs)) {
-      if (!intact() || upload.files.length) return 'manual';
+      if (!intact() || upload.files.length) return false;
       if (!el.value && expected[key]) {
         el.value = expected[key];
-        change(el);
+        change(el, intact);
       }
-      if (el.value !== expected[key]) return 'manual';
+      if (el.value !== expected[key]) return false;
     }
-    if (!intact() || upload.files.length) return 'manual';
+    if (!intact() || upload.files.length) return false;
+    attach(upload);
+    change(upload, intact);
+    return matches();
+  }
+  // Fills what is empty and unambiguous, leaves everything else alone.
+  function fillKnown() {
+    area = locate();
+    if (!area) return false;
+    let touched = given;
+    for (const [key, selector] of Object.entries(fields)) {
+      if (lost()) return touched;
+      const found = all(selector, area).filter(writable);
+      if (!expected[key] || found.length !== 1) continue;
+      if (!found[0].value) {
+        found[0].value = expected[key];
+        change(found[0], () => !lost());
+      }
+      touched ||= found[0].value === expected[key];
+    }
+    const files = lost() ? [] : all(resume, area).filter(attachable);
+    if (!given && files.length === 1 && !files[0].files.length) {
+      attach(files[0]);
+      change(files[0], () => !lost());
+    }
+    return touched || given;
+  }
+  function fill(arg) {
+    if (filling) return 'manual';
+    filling = true;
     const bytes = new Uint8Array(arg.data.length);
     for (let i=0; i<bytes.length; ++i) bytes[i] = arg.data.charCodeAt(i);
     file = new File([bytes],arg.name,{type:arg.mime});
-    const transfer = new DataTransfer();
-    transfer.items.add(file);
-    upload.files = transfer.files;
-    change(upload);
-    return matches() ? 'filled' : 'manual';
+    expected = {first:arg.first, last:arg.last, full:arg.first+' '+arg.last, email:arg.email, phone:arg.phone, title:arg.title};
+    if (strict) strict = fillStrict(arg);
+    return strict || fillKnown() ? 'filled' : 'manual';
+  }
+
+  function question(el) {
+    const group = ['radio','checkbox'].includes(el.type) && el.closest('fieldset,[role=group],[role=radiogroup]');
+    const by = (group || el).getAttribute('aria-labelledby');
+    const linked = by && by.split(/\s+/).map(id => document.getElementById(id)?.innerText || '').join(' ');
+    return tidy(group && group.querySelector('legend')?.innerText || linked || el.labels?.[0]?.innerText
+      || el.getAttribute('aria-label') || el.placeholder || el.getAttribute('name'));
+  }
+  function answered(el) {
+    if (['radio','checkbox'].includes(el.type)) return el.checked
+      || !!el.name && all(`input[type=${el.type}]`, area).some(other => other.name === el.name && other.checked);
+    if (el.type === 'file') return el.files.length > 0;
+    return !!tidy(el.value ?? el.textContent);
+  }
+  function report() {
+    if (strict && !matches()) strict = false;
+    if (strict) area = container;
+    const filled = [], open = new Set(), known = new Set();
+    if (!area?.isConnected) return JSON.stringify({complete:false, filled, open:['Formular hat sich geändert, alle Angaben prüfen']});
+    for (const [key, selector] of Object.entries(fields)) {
+      const found = all(selector, area).filter(writable);
+      if (!found.length || !expected[key]) continue;
+      for (const el of found) known.add(el);
+      if (found.length === 1 && found[0].value === expected[key]) filled.push(names[key]);
+      else open.add(names[key] + ' prüfen');
+    }
+    const files = all(resume, area);
+    for (const el of files) known.add(el);
+    if (given) filled.push('Lebenslauf');
+    else open.add('Lebenslauf selbst auswählen');
+    if (!strict) {
+      const title = all('h1').filter(visible).map(label);
+      if (!title.includes(tidy(expected.title))) {
+        open.add('Stellentitel prüfen' + (title.length ? ': „' + title[0].slice(0,100) + '“' : ''));
+      }
+      if (document.querySelector(captcha)) open.add('Sicherheitsabfrage (CAPTCHA), falls sie erscheint');
+    }
+    const controls = `input:not([type=hidden]),select,textarea,[role=combobox],[role=textbox],[role=listbox],
+      [role=radiogroup],[contenteditable]:not([contenteditable=false i])`;
+    for (const el of all(controls, area)) {
+      if (known.has(el) || disabled(el) || el.closest(captcha)
+          || ['submit','button','reset','image'].includes(el.type)) continue;
+      const text = question(el);
+      const needed = el.required || el.getAttribute('aria-required') === 'true' || /[*✱]$/.test(text);
+      if (needed && !answered(el)) open.add(text.replace(/[\s*✱]+$/, '').slice(0,160) || 'Pflichtfeld ohne Beschriftung');
+    }
+    return JSON.stringify({complete:strict, filled, open:[...open].slice(0,30)});
   }
   function submit() {
-    if (attempted || !matches() || heading.length !== 1 || !heading[0]) return 'manual';
+    if (!strict || attempted || !matches() || heading.length !== 1 || !heading[0]) return 'manual';
     const candidates = buttons();
     if (candidates.length !== 1) return 'manual';
     const button = candidates[0];
@@ -150,7 +279,7 @@ target => {
         const status = fill(arg);
         return possibleSubmit ? 'unclear' : status;
       }
-      case 'check': return matches() ? 'filled' : 'manual';
+      case 'report': return report();
       case 'submit': return submit();
       case 'receipt':
         if (!attempted || blocked()) return 'unclear';

@@ -73,7 +73,11 @@ fn legacy_import_keeps_decisions_notes_and_locks() -> Result<()> {
     let p = &w.profile;
     assert_eq!(
         (p.query.as_str(), p.region.as_str(), p.skills.as_str()),
-        ("Python Developer", "Berlin, Köln", "python, sql")
+        (
+            "Python Developer, Backend Engineer",
+            "Berlin, Köln",
+            "python, sql"
+        )
     );
     assert_eq!(p.exclude, "Beispiel");
     assert_eq!(p.cv, "Test Person\nPython und SQL\nDocker\nKöln");
@@ -102,13 +106,14 @@ fn legacy_import_keeps_decisions_notes_and_locks() -> Result<()> {
     let mut care = db.load(ids[1].0)?;
     let e = care.entries.get_mut(key).unwrap();
     assert_eq!(e.status, "Neu");
-    assert!(db.reserve(ids[1].0, key, e).is_err());
+    assert!(db.reserve(ids[1].0, key, e, key).is_err());
     let sent = w
         .entries
         .values_mut()
         .filter(|e| matches!(e.status.as_str(), "Beworben" | "Versand prüfen"));
     for e in sent {
-        assert!(db.reserve(id, "x", e).is_err());
+        let url = e.job.url.clone();
+        assert!(db.reserve(id, "x", e, &url).is_err());
     }
 
     let rows = total(&db)?;
@@ -286,7 +291,7 @@ fn restore_replaces_data_but_never_a_lock() -> Result<()> {
     db.backup(&backup)?;
     let mut w = db.load(3)?;
     let (key, e) = w.entries.iter_mut().next().unwrap();
-    db.reserve(3, key, e)?;
+    db.reserve(3, key, e, key)?;
     db.create(&Profile {
         name: "Später".into(),
         ..Default::default()
@@ -299,7 +304,7 @@ fn restore_replaces_data_but_never_a_lock() -> Result<()> {
         (e.status.as_str(), e.notes.as_str()),
         ("Versand prüfen", "Ü")
     );
-    assert!(db.reserve(3, key, e).is_err());
+    assert!(db.reserve(3, key, e, key).is_err());
     let locks: usize = db
         .db
         .query_row("SELECT count(*) FROM attempts", [], |r| r.get(0))?;
@@ -341,6 +346,14 @@ fn unusable_backups_and_failures_leave_the_workspace_alone() -> Result<()> {
         "Keine JobFINDER-Sicherung",
     )?;
     fails(&format!("{V1} PRAGMA user_version=9;"), "Neuere")?;
+    fails(
+        &format!("{V1} PRAGMA user_version=2;"),
+        "Keine JobFINDER-Sicherung",
+    )?;
+    fails(
+        &format!("{V1} CREATE TABLE files(x);"),
+        "nicht auf den aktuellen Stand",
+    )?;
     fails(
         &format!("{V1} UPDATE entries SET data='{{';"),
         "„Alt“ ist nicht lesbar",
@@ -391,9 +404,11 @@ fn csv_is_safe_for_spreadsheets() {
     e.job.source = "Lever".into();
     let text = csv([&e]);
     assert!(text.starts_with("\u{feff}\"Status\";\"Titel\""));
+    let header = text.lines().next().unwrap();
+    assert!(header.contains("\"Passung zum Profil in %\";\"Beworben am\";\"Bewerbungsweg\""));
     assert!(text.contains("\"Müller; \"\"Söhne\"\"\nzweite Zeile\""));
     assert!(text.contains("\"'=HYPERLINK(\"\"https"));
-    assert!(text.contains(";\"Lever\";\"https://example.org/1\";"));
+    assert!(text.contains(";\"Lever\";\"\";\"https://example.org/1\";"));
     assert!(text.ends_with("\r\n"));
     for risky in ["=1", "+1", "-1", "@A", "\tx", "\rx", " =1", "\n=1", "＝1"] {
         e.job.company = risky.into();
@@ -447,15 +462,24 @@ fn workflow_survives_restart_and_isolates_profiles() -> Result<()> {
         1
     );
     assert!(db.load(b)?.entries.is_empty());
-    db.clear_cv(a, &mut loaded)?;
+    db.clear_cv(a, &mut loaded, Erase::default())?;
     assert!(db.load(a)?.entries[&k].draft.is_empty());
     assert!(!db.load(a)?.entries[&k].reasons.join(" ").contains("sql"));
     let e = loaded.entries.get_mut(&k).unwrap();
-    db.reserve(a, &k, e)?;
-    assert!(db.reserve(b, &k, e).is_err());
-    db.delete(a)?;
+    db.reserve(a, &k, e, &k)?;
+    assert!(db.reserve(b, &k, e, &k).is_err());
+    // The lock outlives the profile, the profile is in the automatic backup.
+    let saved = db.delete(a)?;
     assert!(db.load(a).is_err());
-    assert!(db.reserve(b, &k, e).is_err());
+    assert!(db.reserve(b, &k, e, &k).is_err());
+    assert_eq!(Candidate::open(&saved)?.profiles[0].jobs, 1);
+    // Without a backup nothing is deleted.
+    std::fs::remove_dir_all(db.backups())?;
+    std::fs::write(db.backups(), "")?;
+    assert!(message(db.delete(b)).contains("bleibt bestehen"));
+    assert!(db.load(b).is_ok() && db.locked(&k)?);
+    db.unlock(&k)?;
+    db.reserve(b, &k, e, &k)?;
     Ok(())
 }
 
@@ -477,5 +501,135 @@ fn files_survive_backup_and_restore_and_go_with_their_profile() -> Result<()> {
     assert_eq!(db.file(cv.id)?, b"%PDF-1.4 Test");
     db.delete(id)?;
     assert!(db.file(cv.id).is_err());
+    Ok(())
+}
+
+#[test]
+fn files_are_deleted_with_the_cv_and_lost_ones_are_tolerated() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut db = Store::open(dir.path())?;
+    let mut w = Workspace::default();
+    w.profile.name = "Mit Dateien".into();
+    let id = db.create(&w.profile)?;
+    let cv = db.add_file(id, "Lebenslauf.pdf", b"%PDF-1.4 Test")?;
+    let paper = db.add_file(id, "Zeugnis.pdf", b"%PDF-1.4 Zeugnis")?;
+    w.profile.cv = "Text".into();
+    w.profile.cv_file = Some(cv.clone());
+    w.profile.documents = vec![paper.clone()];
+    w.entries.insert(
+        "k".into(),
+        Entry {
+            status: "Beworben".into(),
+            letter: "Anschreiben".into(),
+            analysis: "Nennt den Lebenslauf".into(),
+            documents: vec![paper.id],
+            ..Default::default()
+        },
+    );
+    db.save_profile(id, &w.profile)?;
+    db.save_entry(id, "k", &w.entries["k"])?;
+    let saved = dir.path().join("sicherung.sqlite3");
+    db.backup(&saved)?;
+
+    db.clear_cv(id, &mut w, Erase::default())?;
+    assert!(db.file(cv.id).is_err() && db.file(paper.id).is_ok());
+    let left = db.load(id)?;
+    assert!(left.profile.cv_file.is_none() && left.entries["k"].letter.is_empty());
+    assert!(left.entries["k"].analysis.is_empty());
+    assert_eq!(left.entries["k"].documents, [paper.id]);
+    let what = Erase {
+        documents: true,
+        versions: true,
+    };
+    db.clear_cv(id, &mut w, what)?;
+    let left = db.load(id)?;
+    assert!(left.profile.documents.is_empty() && left.entries["k"].documents.is_empty());
+    assert!(db.file(paper.id).is_err());
+
+    // The backup has both files again; new files never reuse their ids.
+    let backup = Candidate::open(&saved)?;
+    assert_eq!((backup.profiles[0].files, backup.profiles[0].cv), (2, true));
+    db.restore(&backup)?;
+    assert_eq!(db.file(paper.id)?, b"%PDF-1.4 Zeugnis");
+    let next = db.add_file(id, "Neu.pdf", b"%PDF-")?;
+    assert!(next.id > paper.id);
+
+    // A reference without its file must not keep the profile from opening.
+    let broken = dir.path().join("ohne-datei.sqlite3");
+    db.backup(&broken)?;
+    Connection::open(&broken)?.execute_batch("DELETE FROM files;")?;
+    db.restore(&Candidate::open(&broken)?)?;
+    let w = db.load(id)?;
+    assert_eq!(w.profile.cv_file, Some(cv.clone()));
+    assert!(message(db.file(cv.id)).contains("nicht mehr gespeichert"));
+    Ok(())
+}
+
+#[test]
+fn applications_of_other_profiles_are_visible() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let db = Store::open(dir.path())?;
+    let mut ids = vec![];
+    for name in ["A", "B"] {
+        ids.push(db.create(&Profile {
+            name: name.into(),
+            ..Default::default()
+        })?);
+    }
+    for (id, status) in [(ids[0], "Beworben"), (ids[1], "Beworben"), (ids[1], "Neu")] {
+        let e = Entry {
+            status: status.into(),
+            ..Default::default()
+        };
+        db.save_entry(id, status, &e)?;
+    }
+    let found = db.elsewhere(ids[0], |s| s == "Beworben")?;
+    assert_eq!(found.len(), 1);
+    assert_eq!(
+        (found[0].0.as_str(), found[0].1.status.as_str()),
+        ("B", "Beworben")
+    );
+    Ok(())
+}
+
+#[test]
+fn tables_are_read_without_losing_anything() -> Result<()> {
+    let text = "Firma;Position;Datum;Status;Link;Status\r\n\
+        \"Müller; \"\"Söhne\"\"\";'=Koch;03.12.2026;Absage;https://example.org/1;x\r\n\
+        Meier;Gärtner;bald;läuft;www.example.org;\r\n;;;;;\r\nNur Firma\r\n";
+    let sheet = Sheet::read(text.as_bytes())?;
+    assert_eq!(sheet.header[5], "Status (Spalte 6)");
+    assert_eq!(sheet.rows.len(), 3);
+    assert_eq!(sheet.map[..3], ["Position", "Firma", ""]);
+    let entries: Vec<_> = sheet.rows.iter().filter_map(|r| sheet.entry(r)).collect();
+    let e = &entries[0];
+    assert_eq!(
+        (e.job.company.as_str(), e.job.title.as_str()),
+        ("Müller; \"Söhne\"", "=Koch")
+    );
+    assert_eq!(
+        (e.status.as_str(), e.applied_on.as_str()),
+        ("Absage", "2026-12-03")
+    );
+    assert_eq!(e.job.url, "https://example.org/1");
+    let e = &entries[1];
+    assert_eq!(
+        (e.status.as_str(), e.applied_on.as_str()),
+        ("Merkliste", "")
+    );
+    assert_eq!(
+        e.notes,
+        "Beworben am laut Import: bald\nLink laut Import: www.example.org\nStatus laut Import: läuft"
+    );
+    assert_eq!(entries[2].job.company, "Nur Firma");
+    // Going out again a formula is defused.
+    assert!(csv(&entries).contains("\"'=Koch\""));
+
+    // Older Excel versions write Windows-1252 and tabs or commas.
+    let sheet = Sheet::read(b"Titel,Firma,Ort\nKoch,M\xfcller,K\xf6ln\n")?;
+    assert_eq!(sheet.rows[0], ["Koch", "Müller", "Köln"]);
+    for bad in ["", "Titel;Firma\n", "Titel\nKoch\n"] {
+        assert!(Sheet::read(bad.as_bytes()).is_err(), "{bad:?}");
+    }
     Ok(())
 }

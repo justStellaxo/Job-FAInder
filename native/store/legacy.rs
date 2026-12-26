@@ -87,11 +87,18 @@ fn profile(row: &Row) -> Result<Profile> {
         .collect();
     Ok(Profile {
         name: format!("{} (Import)", row.get::<_, String>("name")?),
-        // The previous version searched for alternatives, this one for all words together.
+        // Commas separate alternatives here as well.
         query: list("target_titles")?
-            .into_iter()
-            .next()
-            .unwrap_or_default(),
+            .iter()
+            .map(|s| {
+                s.split([',', ';'])
+                    .map(str::trim)
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            })
+            .filter(|s| !s.trim().is_empty())
+            .collect::<Vec<_>>()
+            .join(", "),
         region: list("preferred_locations")?.join(", "),
         skills: list("required_skills")?.join(", "),
         exclude: exclude.join(", "),
@@ -284,7 +291,7 @@ impl Store {
                 "Profile",
                 "search_profiles",
                 count,
-                "Erster Zieltitel, Orte, Pflichtkenntnisse und Firmenausschlüsse.",
+                "Zieltitel, Orte, Pflichtkenntnisse und Firmenausschlüsse.",
             ),
             (
                 "Gemerkte Quellen",

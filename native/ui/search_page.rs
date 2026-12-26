@@ -11,6 +11,9 @@ pub(super) struct State {
     seen: (Option<[usize; 3]>, i64, Vec<Source>),
     /// Postings read from a pasted link, waiting for a decision.
     found: Vec<Job>,
+    /// Where the user found a job entered by hand.
+    origin: String,
+    initiative: bool,
     leads: Vec<(bool, Lead)>,
     access: Option<Access>,
     loaded: bool,
@@ -402,45 +405,14 @@ impl App {
         result
     }
 
-    /// Adds a job from outside the sources. `None` if its address is already known.
-    fn adopt(&mut self, mut job: Job, status: &str, origin: &str) -> Result<Option<String>> {
-        let key = job.key();
-        if self.w.entries.contains_key(&key) {
-            return Ok(None);
-        }
-        job.id = key.clone();
-        job.settle_mode();
-        let (score, reasons) = self.w.profile.rank(&job).unwrap_or_default();
-        let today = chrono::Local::now().date_naive().to_string();
-        let e = Entry {
-            job,
-            status: status.into(),
-            score,
-            reasons,
-            first_seen: today.clone(),
-            last_seen: today,
-            activity: vec![Activity {
-                time: details::now(),
-                text: origin.into(),
-            }],
-            ..Default::default()
-        };
-        self.db.save_entry(self.id, &key, &e)?;
-        self.w.entries.insert(key.clone(), e);
-        Ok(Some(key))
-    }
-
-    fn keep(&mut self, job: Job, origin: &str) -> Result<()> {
-        let key = self.adopt(job, "Merkliste", origin)?;
-        ensure!(
-            key.is_some(),
-            "Diese Stelle ist bereits unter „Treffer“ gespeichert. Die Eingaben bleiben hier stehen."
-        );
+    /// Takes over a job and empties the form. It stays filled if the job is already known.
+    fn keep(&mut self, job: Job, origin: &str, initiative: bool) -> Result<()> {
+        self.capture(job, origin, initiative)?;
         self.manual = Job::default();
-        self.finder.found.clear();
-        self.page = Page::Results;
-        self.filter = Filter::default();
-        self.select(key);
+        let state = &mut self.finder;
+        state.found.clear();
+        state.origin.clear();
+        state.initiative = false;
         Ok(())
     }
 
@@ -449,7 +421,7 @@ impl App {
         let mut add = false;
         let mut take = None;
         ui.collapsing("Eigene Stelle erfassen: per Link oder von Hand", |ui| {
-            field(ui, "Link zur Stelle", &mut self.manual.url);
+            field(ui, "Link zur Stelle, falls vorhanden", &mut self.manual.url);
             ui.label("„Stelle aus dem Link lesen“ ruft die Seite einmal ab, sofern sie das erlaubt. Portale wie LinkedIn, StepStone oder Indeed werden nicht gelesen.");
             read = ui.button("Stelle aus dem Link lesen").clicked();
             for (i, job) in self.finder.found.iter().enumerate() {
@@ -468,6 +440,15 @@ impl App {
                         }
                     });
             }
+            field(
+                ui,
+                "Fundort, z. B. Portal, Aushang oder Empfehlung",
+                &mut self.finder.origin,
+            );
+            ui.checkbox(
+                &mut self.finder.initiative,
+                "Initiativbewerbung ohne ausgeschriebene Stelle",
+            );
             ui.columns(2, |cols| {
                 field(&mut cols[0], "Stellentitel", &mut self.manual.title);
                 field(&mut cols[1], "Arbeitgeber", &mut self.manual.company);
@@ -491,19 +472,16 @@ impl App {
         }
         if let Some(i) = take {
             let job = self.finder.found[i].clone();
-            let origin = format!("Aus der Seite übernommen: {}", job.url);
-            return self.keep(job, &origin);
+            let site = web_url(&job.url).and_then(|url| url.host_str().map(str::to_owned));
+            let origin = match self.finder.origin.trim() {
+                "" => site.unwrap_or_default(),
+                origin => origin.to_owned(),
+            };
+            return self.keep(job, &origin, false);
         }
         if add {
-            ensure!(
-                web_url(&self.manual.url).is_some()
-                    && !self.manual.title.trim().is_empty()
-                    && !self.manual.company.trim().is_empty(),
-                "Titel, Arbeitgeber und vollständigen HTTP(S)-Link eintragen."
-            );
-            let mut job = self.manual.clone();
-            job.source = "Manuell".into();
-            return self.keep(job, "Von Hand erfasst");
+            let origin = self.finder.origin.clone();
+            return self.keep(self.manual.clone(), &origin, self.finder.initiative);
         }
         Ok(())
     }
@@ -585,16 +563,33 @@ impl App {
     }
 
     fn take_leads(&mut self) -> Result<()> {
-        let (mut added, mut known) = (0, 0);
-        for (_, lead) in self.finder.leads.clone().into_iter().filter(|(on, _)| *on) {
-            let origin = format!("Aus Jobalarm-Mail von {}", lead.sender);
-            match self.adopt(lead.job(), "Neu", &origin)? {
-                Some(_) => added += 1,
-                None => known += 1,
+        let mut keys = BTreeSet::new();
+        let mut added = Vec::new();
+        let mut known = 0;
+        for (_, lead) in self.finder.leads.iter().filter(|(on, _)| *on) {
+            let mut e = Entry {
+                job: lead.job(),
+                status: "Neu".into(),
+                origin: format!("Jobalarm von {}", lead.sender),
+                ..Default::default()
+            };
+            let text = format!("Aus Jobalarm-Mail übernommen: {}", lead.url);
+            details::log(&mut e, text);
+            let taken = |k: &str| self.w.entries.contains_key(k) || keys.contains(k);
+            if let Some((key, e)) = details::capture::outside(&self.w.profile, taken, e) {
+                keys.insert(key.clone());
+                added.push((key, e));
+            } else {
+                known += 1;
             }
         }
+        self.db.add_entries(self.id, &added)?;
+        self.status = format!(
+            "{} Suchhinweise übernommen, {known} schon vorhanden",
+            added.len()
+        );
+        self.w.entries.extend(added);
         self.finder.leads.clear();
-        self.status = format!("{added} Suchhinweise übernommen, {known} schon vorhanden");
         self.page = Page::Results;
         self.filter = Filter::default();
         Ok(())

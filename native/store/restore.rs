@@ -82,6 +82,7 @@ pub struct Summary {
     pub jobs: usize,
     pub runs: usize,
     pub cv: bool,
+    pub files: usize,
 }
 
 /// A checked and upgraded copy of a backup, waiting for the user's decision.
@@ -108,9 +109,13 @@ impl Candidate {
             version <= SCHEMA.len(),
             "Neuere Datenbankversion: bitte App aktualisieren."
         );
+        let mut tables = vec!["profiles", "entries", "runs", "attempts"];
+        if version >= 2 {
+            tables.push("files");
+        }
         ensure!(
             version > 0
-                && ["profiles", "entries", "runs", "attempts"]
+                && tables
                     .iter()
                     .all(|t| found.contains(&("table".into(), t.to_string()))),
             "Keine JobFINDER-Sicherung: erwartete Tabellen fehlen."
@@ -119,12 +124,13 @@ impl Candidate {
             found.iter().all(|(kind, _)| kind == "table"),
             "Sicherung enthält unbekannte Datenbankobjekte."
         );
-        migrate(&mut db, SCHEMA, None)?;
+        migrate(&mut db, SCHEMA, None)
+            .context("Sicherung lässt sich nicht auf den aktuellen Stand bringen.")?;
         ensure!(
             db.query_row("PRAGMA foreign_key_check", [], |_| Ok(()))
                 .optional()?
                 .is_none(),
-            "Sicherung enthält Stellen oder Suchläufe ohne Profil."
+            "Sicherung enthält Stellen, Suchläufe oder Dateien ohne Profil."
         );
         let mut profiles = Vec::new();
         for (id, name) in db
@@ -137,7 +143,10 @@ impl Candidate {
                 name,
                 jobs: w.entries.len(),
                 runs: w.runs.len(),
-                cv: !w.profile.cv.is_empty(),
+                cv: !w.profile.cv.is_empty() || w.profile.cv_file.is_some(),
+                files: db.query_row("SELECT count(*) FROM files WHERE profile=?", [id], |r| {
+                    r.get(0)
+                })?,
             });
         }
         let attempts = locked(&db)?.len();

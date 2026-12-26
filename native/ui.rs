@@ -21,7 +21,7 @@ use crate::{
     model::*,
     search::{Event, Request},
     sources,
-    store::Store,
+    store::{Erase, Store},
 };
 use anyhow::{Result, anyhow, ensure};
 use eframe::egui::{self, Color32, Key, Modifiers, RichText, Ui, accesskit};
@@ -233,7 +233,8 @@ pub(super) struct App {
     token: String,
     include_cv: bool,
     answer: String,
-    contact: browser::Contact,
+    detail: details::State,
+    erase: Erase,
     approved: bool,
     confirm_delete: bool,
     undo: Option<Undo>,
@@ -326,7 +327,8 @@ impl App {
             token: String::new(),
             include_cv: false,
             answer: String::new(),
-            contact: Default::default(),
+            detail: Default::default(),
+            erase: Default::default(),
             approved: false,
             confirm_delete: false,
             undo: None,
@@ -394,7 +396,8 @@ impl App {
         self.undo = None;
         self.unsaved.clear();
         self.cv_skills = None;
-        self.contact = Default::default();
+        self.detail = Default::default();
+        self.erase = Default::default();
         self.late = None;
         self.schedule = Default::default();
         self.history = Default::default();
@@ -837,29 +840,41 @@ impl App {
 
     fn due(&mut self, ui: &mut Ui) {
         let today = chrono::Local::now().date_naive();
-        let mut due: Vec<_> = self
-            .w
-            .entries
-            .iter()
-            .filter(|(_, e)| e.status != "Ignoriert")
-            .filter_map(|(k, e)| {
-                let date = details::date(&e.follow_up).filter(|d| *d <= today)?;
-                Some((date, k, e))
-            })
-            .collect();
+        let week = today..=today + chrono::Days::new(7);
+        let mut due = Vec::new();
+        for (key, e) in &self.w.entries {
+            if e.status == "Ignoriert" {
+                continue;
+            }
+            if let Some(date) = details::date(&e.follow_up).filter(|d| *d <= today) {
+                due.push((date.to_string(), "Wiedervorlage", key, e));
+            }
+            if matches!(e.status.as_str(), "Absage" | "Zurückgezogen") {
+                continue;
+            }
+            for a in &e.appointments {
+                let time = a.time.trim();
+                let date = time.get(..10).and_then(details::date);
+                if date.is_some_and(|d| week.contains(&d)) {
+                    let title = a.title.trim();
+                    let title = if title.is_empty() { "Termin" } else { title };
+                    due.push((time.to_owned(), title, key, e));
+                }
+            }
+        }
         if due.is_empty() {
             return;
         }
-        due.sort_by_key(|(date, ..)| *date);
+        due.sort_by(|a, b| a.0.cmp(&b.0));
         let mut open = None;
         egui::Frame::group(ui.style())
             .fill(Color32::WHITE)
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.strong(format!("Fällige Wiedervorlagen: {}", due.len()));
-                for (date, key, e) in due.iter().take(5) {
+                ui.strong(format!("Fällige Wiedervorlagen und Termine: {}", due.len()));
+                for (time, what, key, e) in due.iter().take(5) {
                     let text = format!(
-                        "{date} · {} · {} · {}",
+                        "{time} · {what} · {} · {} · {}",
                         e.job.title, e.job.company, e.status
                     );
                     if as_link(ui.link(text)).clicked() {

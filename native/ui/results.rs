@@ -34,7 +34,7 @@ struct Listing {
     ignored: usize,
 }
 
-fn choice<'a>(
+pub(super) fn choice<'a>(
     ui: &mut Ui,
     name: &str,
     all: &str,

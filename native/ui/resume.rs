@@ -86,10 +86,18 @@ impl App {
             .show(ui, |ui| ui.label(&self.w.profile.cv));
         ui.checkbox(
             &mut self.confirm_delete,
-            "Lebenslauf, Bestätigungen, alle Entwürfe und exportierte oder übergebene Fassungen entfernen",
+            "Lebenslauf, Bestätigungen, alle Entwürfe und Anschreiben entfernen",
         );
         if self.confirm_delete {
-            ui.label("Entfernt auch die Originaldatei. Kontaktdaten und Anlagen bleiben und lassen sich einzeln löschen.");
+            ui.label("Entfernt auch die Originaldatei und gespeicherte KI-Antworten. Kontaktdaten bleiben.");
+            ui.checkbox(
+                &mut self.erase.versions,
+                "Auch exportierte und übergebene Fassungen entfernen",
+            );
+            ui.checkbox(
+                &mut self.erase.documents,
+                "Auch Zeugnisse und andere Anlagen des Profils entfernen",
+            );
             let folder = self.db.backups();
             ui.strong(if folder.is_dir() {
                 format!(
@@ -102,14 +110,11 @@ impl App {
             if ui.button("Endgültig löschen").clicked() {
                 // A running export would keep a copy of the text again.
                 self.task_free()?;
-                self.db.clear_cv(self.id, &mut self.w)?;
+                self.db.clear_cv(self.id, &mut self.w, self.erase)?;
                 self.cv_skills = None;
                 self.confirm_delete = false;
+                self.erase = Erase::default();
                 self.select(None);
-                if let Some(file) = self.w.profile.cv_file.take() {
-                    self.db.delete_file(file.id)?;
-                    self.db.save_profile(self.id, &self.w.profile)?;
-                }
             }
         }
         Ok(())
