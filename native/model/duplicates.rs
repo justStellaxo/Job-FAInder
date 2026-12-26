@@ -1,18 +1,16 @@
-//! Points out probable repeats of one vacancy. Nothing is merged, so status, notes and
+//! Groups probable repeats of one vacancy. Nothing is merged, so status, notes and
 //! drafts always stay with the entry they were written for.
 
 use super::matching::fold;
-use super::{Job, Workspace, target};
-use regex::Regex;
-use std::collections::{HashMap, HashSet};
-use std::sync::LazyLock;
+use super::professions::plain;
+use super::{Entry, Job, STAGES, Workspace, geo, target};
+use std::{
+    cell::{Ref, RefCell},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+    hash::{DefaultHasher, Hash, Hasher},
+    sync::Arc,
+};
 
-static MARKERS: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"(?i)\(?\b(?:[mwfdxi](?:\s?[/|,*]\s?(?:[mwfdxi]|gn|divers))+|all genders|gn)\b\)?|[*:_/]-?in(?:nen)?\b|\(in(?:nen)?\)",
-    )
-    .unwrap()
-});
 const LEGAL_FORMS: &[&str] = &[
     "ab",
     "ag",
@@ -43,6 +41,9 @@ const LEGAL_FORMS: &[&str] = &[
     "ug",
 ];
 const NO_PLACE: &[&str] = &["de", "deutschland", "germany", "hybrid", "remote"];
+const SMALL_WORDS: &[&str] = &[
+    "am", "at", "bei", "das", "der", "die", "for", "fur", "im", "in", "the", "und",
+];
 
 fn tokens(s: &str) -> Vec<String> {
     s.split(|c: char| !c.is_alphanumeric() && !matches!(c, '+' | '#'))
@@ -51,9 +52,9 @@ fn tokens(s: &str) -> Vec<String> {
         .collect()
 }
 
-/// Title, employer and place without spelling differences. `None` without title or employer.
+/// Title, employer and place without differences in spelling and order. `None` without title
+/// or employer.
 fn identity(job: &Job) -> Option<String> {
-    let title = tokens(&fold(&MARKERS.replace_all(&job.title, " "))).join(" ");
     let mut company = tokens(&fold(&job.company).replace("e.v.", " ").replace("e.k.", " "));
     let name = company
         .iter()
@@ -62,16 +63,25 @@ fn identity(job: &Job) -> Option<String> {
     // "GmbH & Co. KG" ends with several forms, "Co" inside a name stays.
     let mut place = tokens(&fold(&job.location));
     place.retain(|w| !NO_PLACE.contains(&w.as_str()));
+    // "Koch in Köln" and "Koch", both in Köln
+    let mut title = tokens(&fold(&plain(&job.title)));
+    title.retain(|w| !SMALL_WORDS.contains(&w.as_str()));
+    if title.iter().any(|w| !place.contains(w)) {
+        title.retain(|w| !place.contains(w));
+    }
+    title.sort();
+    title.dedup();
     place.sort();
     place.dedup();
-    (!title.is_empty()).then(|| format!("{title}|{}|{}", company.join(" "), place.join(" ")))
+    let place = geo::canonical(&job.location).unwrap_or_else(|| place.join(" "));
+    (!title.is_empty()).then(|| format!("{}|{}|{place}", title.join(" "), company.join(" ")))
 }
 
 /// The same page under another host or with "/apply". Addresses that need their query
 /// may hold different jobs.
 fn page(job: &Job) -> Option<String> {
     let page = target(&job.url);
-    (!page.is_empty() && !job.key().contains('?')).then_some(page)
+    (!page.is_empty() && !job.key().contains(['?', '#'])).then_some(page)
 }
 
 fn vocabulary(text: &str) -> HashSet<String> {
@@ -87,40 +97,141 @@ fn similar(a: &HashSet<String>, b: &HashSet<String>) -> bool {
     shorter < 20 || a.intersection(b).count() * 10 >= shorter * 6
 }
 
-impl Workspace {
-    /// Keys of probable repeats for every affected entry.
-    pub fn duplicates(&self) -> HashMap<String, Vec<String>> {
-        let mut groups: HashMap<String, Vec<&String>> = HashMap::new();
-        for (key, e) in &self.entries {
-            for identity in [identity(&e.job), page(&e.job)].into_iter().flatten() {
-                groups.entry(identity).or_default().push(key);
-            }
+/// The employer's own posting comes before portals and feeds, web hits come last.
+fn distance(e: &Entry) -> u8 {
+    if e.job.source == "SearXNG" {
+        2
+    } else if e.job.source == "Manuell" || e.board.as_ref().is_some_and(|b| !b.board.is_empty()) {
+        0
+    } else {
+        1
+    }
+}
+
+/// Two postings on the same employer board are two jobs, whatever their texts.
+fn same_board(a: &Entry, b: &Entry) -> bool {
+    distance(a) == 0 && a.board.is_some() && a.board == b.board && a.job.id != b.job.id
+}
+
+/// The most advanced decision counts for the whole group. "Ignoriert" only outranks "Neu".
+fn progress(status: &str) -> usize {
+    match status {
+        "Neu" => 0,
+        "Ignoriert" => 1,
+        _ => 2 + STAGES.iter().position(|s| *s == status).unwrap_or(0),
+    }
+}
+
+/// Entries by group, renewed when entries change.
+#[derive(Default)]
+pub struct Groups {
+    stamp: Option<u64>,
+    of: HashMap<String, Arc<Vec<String>>>,
+}
+
+fn stamp(entries: &BTreeMap<String, Entry>) -> u64 {
+    let mut hash = DefaultHasher::new();
+    entries.len().hash(&mut hash);
+    for e in entries.values() {
+        let j = &e.job;
+        (&j.title, &j.company, &j.location, &e.separate).hash(&mut hash);
+        // Reading every description would take longer than grouping saves.
+        (j.description.len(), j.url.len()).hash(&mut hash);
+    }
+    hash.finish()
+}
+
+fn build(entries: &BTreeMap<String, Entry>) -> HashMap<String, Arc<Vec<String>>> {
+    let mut candidates: HashMap<String, Vec<&String>> = HashMap::new();
+    for (key, e) in entries {
+        for identity in [identity(&e.job), page(&e.job)].into_iter().flatten() {
+            candidates.entry(identity).or_default().push(key);
         }
-        let mut found: HashMap<String, Vec<String>> = HashMap::new();
-        for keys in groups.values_mut().filter(|keys| keys.len() > 1) {
-            // Mass postings of one employer: a few links are enough.
-            keys.truncate(20);
-            let texts: Vec<_> = keys
-                .iter()
-                .map(|k| vocabulary(&self.entries[*k].job.description))
-                .collect();
-            for (i, a) in keys.iter().enumerate() {
-                for (j, b) in keys.iter().enumerate() {
-                    if i != j && similar(&texts[i], &texts[j]) {
-                        let links = found.entry((*a).clone()).or_default();
-                        if !links.contains(b) {
-                            links.push((*b).clone());
-                        }
-                    }
+    }
+    let mut links: HashMap<&String, HashSet<&String>> = HashMap::new();
+    for keys in candidates.values_mut().filter(|keys| keys.len() > 1) {
+        // Mass postings of one employer: comparing a few is enough.
+        keys.truncate(40);
+        let texts: Vec<_> = keys
+            .iter()
+            .map(|k| vocabulary(&entries[*k].job.description))
+            .collect();
+        for (i, a) in keys.iter().enumerate() {
+            for (j, b) in keys.iter().enumerate().skip(i + 1) {
+                let (x, y) = (&entries[*a], &entries[*b]);
+                if similar(&texts[i], &texts[j])
+                    && !same_board(x, y)
+                    && !x.separate.contains(b)
+                    && !y.separate.contains(a)
+                {
+                    links.entry(a).or_default().insert(b);
+                    links.entry(b).or_default().insert(a);
                 }
             }
         }
-        found
+    }
+    // The best source opens a group; others join when they match every member.
+    let mut order: Vec<_> = links.keys().copied().collect();
+    order.sort_by_key(|k| (distance(&entries[*k]), *k));
+    let mut groups: Vec<Vec<String>> = Vec::new();
+    let mut opened: HashMap<&String, usize> = HashMap::new();
+    for key in order {
+        let own = &links[key];
+        let open: BTreeSet<usize> = own.iter().filter_map(|k| opened.get(*k)).copied().collect();
+        let joined = open
+            .into_iter()
+            .find(|&n| groups[n].iter().all(|k| own.contains(k)));
+        let n = joined.unwrap_or_else(|| {
+            groups.push(Vec::new());
+            groups.len() - 1
+        });
+        groups[n].push(key.clone());
+        opened.insert(key, n);
+    }
+    let mut of = HashMap::new();
+    for group in groups.into_iter().filter(|g| g.len() > 1) {
+        let group = Arc::new(group);
+        for key in group.iter() {
+            of.insert(key.clone(), group.clone());
+        }
+    }
+    of
+}
+
+impl Workspace {
+    /// All groups with more than one entry, by the key of each member.
+    pub fn groups(&self) -> Ref<'_, HashMap<String, Arc<Vec<String>>>> {
+        let stamp = Some(stamp(&self.entries));
+        if self.groups.borrow().stamp != stamp {
+            let of = build(&self.entries);
+            *self.groups.borrow_mut() = Groups { stamp, of };
+        }
+        Ref::map(self.groups.borrow(), |g| &g.of)
+    }
+
+    /// Entries for the same job including `key`, the employer's own posting first.
+    pub fn group(&self, key: &str) -> Vec<String> {
+        let groups = self.groups();
+        groups
+            .get(key)
+            .map_or_else(|| vec![key.to_owned()], |g| g.to_vec())
+    }
+
+    /// The member that stands for the group: the one with the most advanced status. Its status
+    /// counts for the job, however many sources list it.
+    pub fn leading<'a>(&self, group: &'a [String]) -> Option<&'a String> {
+        group
+            .iter()
+            .filter_map(|k| Some((progress(&self.entries.get(k)?.status), k)))
+            .rev()
+            .max_by_key(|(n, _)| *n)
+            .map(|(_, k)| k)
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::Source;
     use super::*;
 
     fn job(source: &str, title: &str, company: &str, location: &str, text: &str) -> Job {
@@ -170,10 +281,8 @@ mod tests {
         ] {
             add(j);
         }
-        let found = w.duplicates();
-        assert_eq!(found.len(), 2, "{found:?}");
-        assert_eq!(found[&a], std::slice::from_ref(&b));
-        assert_eq!(found[&b], std::slice::from_ref(&a));
+        assert_eq!(w.groups().len(), 2, "{:?}", w.groups());
+        assert_eq!(w.group(&b), w.group(&a));
         assert_eq!(w.entries.len(), 7);
     }
 
@@ -194,7 +303,68 @@ mod tests {
             j.url = url.into();
             w.add(j, None);
         }
-        assert_eq!((w.entries.len(), w.duplicates().len()), (5, 2));
+        assert_eq!((w.entries.len(), w.groups().len()), (5, 2));
+    }
+
+    #[test]
+    fn a_group_shares_its_status_and_can_be_split() {
+        let mut w = Workspace::default();
+        let mut keys = Vec::new();
+        for (source, board, location) in [
+            ("SearXNG", "", "Cologne, Germany"),
+            ("Arbeitnow", "", "50667 Köln"),
+            ("Greenhouse", "nord", "Köln"),
+        ] {
+            let j = job(source, "Koch (m/w/d)", "Nord GmbH", location, "Kurz");
+            keys.push(w.add(j, Some(Source::new(source, board))).unwrap());
+        }
+        let [web, feed, own] = &keys[..] else {
+            panic!()
+        };
+        // The employer first, the web hit last.
+        let group = w.group(web);
+        assert_eq!(group, [own.clone(), feed.clone(), web.clone()]);
+        assert_eq!(w.leading(&group), Some(own));
+        w.entries.get_mut(web).unwrap().status = "Ignoriert".into();
+        assert_eq!(w.leading(&group), Some(web));
+        w.entries.get_mut(feed).unwrap().status = "Beworben".into();
+        assert_eq!(w.leading(&group), Some(feed));
+        w.entries.get_mut(own).unwrap().separate.push(feed.clone());
+        assert_eq!(w.group(feed), [feed.clone()]);
+        assert_eq!(w.group(own), [own.clone(), web.clone()]);
+        // Two openings on one board are two jobs.
+        let mut second = job("Greenhouse", "Koch", "Nord GmbH", "Köln", "Kurz");
+        second.id = "2".into();
+        let second = w
+            .add(second, Some(Source::new("Greenhouse", "nord")))
+            .unwrap();
+        assert!(!w.group(own).contains(&second));
+    }
+
+    #[test]
+    fn fragments_that_name_a_job_are_kept() {
+        let key = |url: &str| {
+            Job {
+                url: url.into(),
+                ..Default::default()
+            }
+            .key()
+        };
+        let page = "https://example.org/jobs";
+        for same in ["#apply", "#:~:text=Koch", "#section-2", "#utm_source=2026"] {
+            assert_eq!(key(&format!("{page}{same}")), key(page), "{same}");
+        }
+        for other in ["#/job/123", "#!/stellen/koch", "#job-4711"] {
+            assert_ne!(key(&format!("{page}{other}")), key(page), "{other}");
+        }
+        let mut w = Workspace::default();
+        for n in [101, 102] {
+            let mut j = job("Personio", "", "", "", "Kurz");
+            j.id = n.to_string();
+            j.url = format!("{page}#job-{n}");
+            w.add(j, None);
+        }
+        assert_eq!((w.entries.len(), w.groups().len()), (2, 0));
     }
 
     #[test]
@@ -207,11 +377,16 @@ mod tests {
             ("Entwickler*in (w/m/d)", "Müller AG"),
             ("Entwickler", "Mueller"),
         );
+        same(("Java Entwickler", "X"), ("Entwickler (gn) Java", "X"));
         same(("Koch / m/w/x", "Hilfe e.V."), ("Koch", "Hilfe"));
         same(("Koch (all genders)", "X Inc."), ("Koch:in", "X"));
         assert_ne!(
             identity(&job("", "C++ Entwickler", "X", "", "")),
             identity(&job("", "C# Entwickler", "X", "", ""))
+        );
+        assert_eq!(
+            identity(&job("", "Koch in Köln", "X", "Köln", "")),
+            identity(&job("", "Koch", "X", "Cologne", ""))
         );
     }
 }

@@ -262,7 +262,7 @@ impl App {
                 e.reasons.join("   ·   ")
             ),
         );
-        let summary = e.job.details.summary();
+        let summary = e.job.overview();
         if !summary.is_empty() {
             ui.label(summary);
         }
@@ -436,21 +436,7 @@ impl App {
             self.status = "Kalenderdatei gespeichert".into();
         }
         if advance {
-            let f = &self.filter;
-            let matcher = f.matcher();
-            let next = self
-                .w
-                .entries
-                .iter()
-                .filter(|(k, e)| {
-                    e.status == "Neu"
-                        && (f.stage.is_empty() || f.stage == e.status)
-                        && matcher.includes(&e.job)
-                        && f.run
-                            .is_none_or(|n| self.w.runs[n].keys.binary_search(k).is_ok())
-                })
-                .max_by_key(|(_, e)| e.score)
-                .map(|(k, _)| k.clone());
+            let next = self.next_new(key);
             self.select(next);
             return Ok(());
         }

@@ -1,7 +1,10 @@
 use super::filter::*;
 use super::*;
 use crate::model::salary::{CURRENCIES, Salary, amount};
-use std::{cmp::Reverse, collections::HashMap};
+use std::{
+    cmp::Reverse,
+    collections::{HashMap, HashSet},
+};
 
 const PER_PAGE: usize = 20;
 
@@ -11,12 +14,23 @@ const PER_PAGE: usize = 20;
 pub(super) struct View {
     basis: Option<(i64, bool, usize, usize, Filter)>,
     pass: u64,
+    list: Listing,
+    /// Jobs seen for the first time in the last run.
+    fresh: HashSet<String>,
+    /// Details and pay read from the texts of the jobs on screen.
+    read: HashMap<String, (String, String)>,
+    /// Filters of the lists that are not open.
+    saved: HashMap<Page, Filter>,
+}
+
+/// One key for each job, however many sources list it.
+#[derive(Default)]
+struct Listing {
     keys: Vec<String>,
     total: usize,
     /// Position from which all entries lack a publication date.
     undated: usize,
-    repeats: HashMap<String, Vec<String>>,
-    repeats_basis: (i64, usize, usize),
+    ignored: usize,
 }
 
 fn choice<'a>(
@@ -79,6 +93,13 @@ fn criteria(ui: &mut Ui, c: &mut Criteria) {
         ] {
             choice(ui, id, all, value, classes.iter().map(|(label, _)| *label));
         }
+        choice(
+            ui,
+            "Erfahrungsstufe",
+            "Jede Stufe",
+            &mut c.level,
+            LEVELS.iter().copied(),
+        );
     });
     ui.columns(2, |cols| {
         field(
@@ -102,54 +123,75 @@ fn criteria(ui: &mut Ui, c: &mut Criteria) {
             "Stellen ohne passende Angabe ausblenden",
         );
     });
-    ui.small("Fehlende oder nicht vergleichbare Angaben bleiben sonst in der Liste. Monatsgehälter zählen zwölfmal, Stundenlöhne mit 40 Stunden pro Woche.");
+    ui.small("Fehlt die Angabe der Quelle, zählt der Stellentext. Fehlende oder nicht vergleichbare Angaben bleiben sonst in der Liste. Monatsgehälter zählen zwölfmal, Stundenlöhne mit 40 Stunden pro Woche.");
 }
 
 impl App {
-    fn refresh_view(&mut self, pass: u64) {
+    /// Entries for the open list in its order. `keep` stays in, whatever the filter says.
+    fn list(&self, keep: Option<&str>) -> Listing {
         let applications = self.page == Page::Applications;
-        let w = &self.w;
-        let v = &mut self.view;
-        let repeats_basis = (self.id, w.entries.len(), w.runs.len());
-        if v.repeats_basis != repeats_basis {
-            v.repeats = w.duplicates();
-            v.repeats_basis = repeats_basis;
-        }
-        let filter = Filter {
-            page: 0,
-            ..self.filter.clone()
-        };
-        let basis = Some((self.id, applications, w.entries.len(), w.runs.len(), filter));
-        let continued = v.pass + 1 >= pass;
-        v.pass = pass;
-        if continued && v.basis == basis {
-            return;
-        }
-        v.basis = basis;
-        let f = &self.filter;
+        let (w, f) = (&self.w, &self.filter);
         let matcher = f.matcher();
-        v.total = 0;
+        let groups = w.groups();
+        let run = f.run.and_then(|n| w.runs.get(n));
+        let mut out = Listing::default();
         let mut found = Vec::new();
-        for (key, e) in &w.entries {
-            if (applications && matches!(e.status.as_str(), "Neu" | "Ignoriert"))
-                || f.run
-                    .is_some_and(|n| w.runs[n].keys.binary_search(key).is_err())
+        for key in w.entries.keys() {
+            let single = std::slice::from_ref(key);
+            let members = groups.get(key).map_or(single, |g| g.as_slice());
+            // The group is handled once, at its smallest key.
+            if members.iter().any(|k| k < key) {
+                continue;
+            }
+            let Some(lead) = w.leading(members) else {
+                continue;
+            };
+            let status = w.entries[lead].status.as_str();
+            let kept = keep.and_then(|k| members.iter().find(|m| *m == k));
+            if kept.is_none()
+                && (applications && matches!(status, "Neu" | "Ignoriert")
+                    || run.is_some_and(|run| {
+                        members.iter().all(|k| run.keys.binary_search(k).is_err())
+                    }))
             {
                 continue;
             }
-            v.total += 1;
-            if (f.stage.is_empty() || e.status == f.stage) && matcher.includes(&e.job) {
-                let date = parse_date(&e.job.details.published).filter(|_| f.criteria.newest);
-                let due = if applications && !e.follow_up.is_empty() {
-                    e.follow_up.as_str()
-                } else {
-                    "~"
-                };
-                found.push((due, Reverse(date), Reverse(e.score), key));
+            out.total += 1;
+            let fits = |k: &&String| {
+                let e = &w.entries[*k];
+                e.score >= f.criteria.min_score && matcher.includes(&e.job)
+            };
+            let shown = kept.or_else(|| {
+                Some(lead)
+                    .filter(|_| f.stage.is_empty() || status == f.stage)
+                    .and_then(|lead| {
+                        Some(lead)
+                            .filter(fits)
+                            .or_else(|| members.iter().find(fits))
+                    })
+            });
+            let Some(shown) = shown else {
+                continue;
+            };
+            if kept.is_none()
+                && status == "Ignoriert"
+                && f.stage.is_empty()
+                && !f.criteria.show_ignored
+            {
+                out.ignored += 1;
+                continue;
             }
+            let e = &w.entries[shown];
+            let date = parse_date(&e.job.details.published).filter(|_| f.criteria.newest);
+            let due = if applications && !e.follow_up.is_empty() {
+                e.follow_up.as_str()
+            } else {
+                "~"
+            };
+            found.push((due, Reverse(date), Reverse(e.score), shown));
         }
         found.sort();
-        v.undated = if f.criteria.newest {
+        out.undated = if f.criteria.newest {
             found
                 .iter()
                 .rposition(|(_, date, ..)| date.0.is_some())
@@ -157,7 +199,69 @@ impl App {
         } else {
             found.len()
         };
-        v.keys = found.into_iter().map(|(.., key)| key.clone()).collect();
+        out.keys = found.into_iter().map(|(.., key)| key.clone()).collect();
+        out
+    }
+
+    fn refresh_view(&mut self, pass: u64) {
+        let filter = Filter {
+            page: 0,
+            ..self.filter.clone()
+        };
+        let basis = Some((
+            self.id,
+            self.page == Page::Applications,
+            self.w.entries.len(),
+            self.w.runs.len(),
+            filter,
+        ));
+        let continued = self.view.pass + 1 >= pass;
+        self.view.pass = pass;
+        if continued && self.view.basis == basis {
+            return;
+        }
+        self.view.basis = basis;
+        self.view.list = self.list(None);
+        self.view.read.clear();
+        let last = self.w.runs.first();
+        self.view.fresh = last.map_or_else(HashSet::new, |r| r.fresh.iter().cloned().collect());
+    }
+
+    /// The undecided job after `key` in the order of the list, then from its beginning.
+    pub(super) fn next_new(&self, key: &str) -> Option<String> {
+        let keys = self.list(Some(key)).keys;
+        let at = keys.iter().position(|k| k == key)?;
+        let groups = self.w.groups();
+        let open = |k: &&String| {
+            let single = std::slice::from_ref(*k);
+            let members = groups.get(*k).map_or(single, |g| g.as_slice());
+            let lead = self.w.leading(members).and_then(|k| self.w.entries.get(k));
+            lead.is_some_and(|e| e.status == "Neu") && !self.w.entries[*k].job.details.expired()
+        };
+        let mut rest = keys[at + 1..].iter().chain(&keys[..at]);
+        rest.find(open).cloned()
+    }
+
+    /// Opens a list with the filter it had before.
+    pub(super) fn open_list(&mut self, page: Page) {
+        let filter = self.view.saved.get(&page).cloned().unwrap_or_default();
+        self.filter = Filter {
+            run: None,
+            page: 0,
+            ..filter
+        };
+    }
+
+    /// Saves the profile and rates all jobs with it.
+    pub(super) fn rate_again(&mut self) -> Result<()> {
+        self.db.save_profile(self.id, &self.w.profile)?;
+        let changed = self.w.rerank();
+        self.view.basis = None;
+        if let Err(err) = self.db.save_entries(self.id, &self.w, &changed) {
+            self.unsaved.extend(changed);
+            return Err(err);
+        }
+        Ok(())
     }
 
     pub(super) fn results(&mut self, ui: &mut Ui) -> Result<()> {
@@ -165,6 +269,8 @@ impl App {
         // Applications start unfiltered; a search filter must not hide them.
         if !applications {
             self.filter.criteria.clone_from(&self.w.profile.criteria);
+            self.filter.radius = self.w.profile.radius;
+            self.filter.region.clone_from(&self.w.profile.region);
         }
         ui.heading(if applications {
             "Bewerbungen"
@@ -201,8 +307,27 @@ impl App {
                 STAGES.iter().copied(),
             );
             ui.checkbox(&mut f.criteria.newest, "Neueste zuerst");
+            let label = SCORES
+                .iter()
+                .find(|(score, _)| *score == f.criteria.min_score)
+                .map_or("Eigene Mindestpassung", |(_, label)| label);
+            let combo = egui::ComboBox::from_id_salt("min_score")
+                .selected_text(label)
+                .show_ui(ui, |ui| {
+                    for &(score, label) in SCORES {
+                        ui.selectable_value(&mut f.criteria.min_score, score, label);
+                    }
+                    reveal_focus(ui);
+                });
+            describe_combo(&combo.response, "Mindestpassung", label);
+            if !applications {
+                ui.checkbox(&mut f.criteria.show_ignored, "Ignorierte zeigen");
+            }
         });
-        ui.collapsing("Quelle, Datum, Vertrag, Sprache und Gehalt", |ui| {
+        if !applications {
+            radius(ui, &mut f.region, &mut f.radius);
+        }
+        ui.collapsing("Quelle, Datum, Vertrag, Sprache, Stufe und Gehalt", |ui| {
             criteria(ui, &mut f.criteria)
         });
         for problem in f.problems() {
@@ -224,8 +349,10 @@ impl App {
                 if ui.small_button("Filter zurücksetzen").clicked() {
                     f = Filter {
                         run: f.run,
+                        region: f.region.clone(),
                         criteria: Criteria {
                             newest: f.criteria.newest,
+                            show_ignored: f.criteria.show_ignored,
                             ..Default::default()
                         },
                         ..Default::default()
@@ -239,20 +366,31 @@ impl App {
                 self.w.profile.criteria.clone_from(&f.criteria);
                 self.db.save_profile(self.id, &self.w.profile)?;
             }
+            let moved = !applications
+                && (f.radius != self.w.profile.radius || f.region != self.w.profile.region);
             self.filter = f;
+            if moved {
+                self.w.profile.radius = self.filter.radius;
+                self.w.profile.region.clone_from(&self.filter.region);
+                self.rate_again()?;
+            }
         }
         self.refresh_view(ui.ctx().cumulative_pass_nr());
 
-        let v = &self.view;
-        let count = v.keys.len();
+        let v = &mut self.view;
+        let count = v.list.keys.len();
         let page = &mut self.filter.page;
         *page = (*page).min(count.saturating_sub(1) / PER_PAGE);
-        ui.horizontal(|ui| {
-            ui.label(if count == v.total {
+        ui.horizontal_wrapped(|ui| {
+            let mut text = if count == v.list.total {
                 format!("{count} Stellen")
             } else {
-                format!("{count} von {} Stellen", v.total)
-            });
+                format!("{count} von {} Stellen", v.list.total)
+            };
+            if v.list.ignored > 0 {
+                text.push_str(&format!(" · {} ignoriert ausgeblendet", v.list.ignored));
+            }
+            ui.label(text);
             if count > PER_PAGE {
                 ui.label(format!(
                     "Seite {} von {}",
@@ -271,10 +409,14 @@ impl App {
             ui.label("Keine passenden Stellen. Filter oder Suchquellen prüfen.");
         }
         let first = *page * PER_PAGE;
+        if v.saved.get(&self.page) != Some(&self.filter) {
+            v.saved.insert(self.page, self.filter.clone());
+        }
+        let groups = self.w.groups();
         let c = &self.filter.criteria;
         let mut select = None;
-        for (n, key) in v.keys.iter().enumerate().skip(first).take(PER_PAGE) {
-            if n == v.undated.max(first) {
+        for (n, key) in v.list.keys.iter().enumerate().skip(first).take(PER_PAGE) {
+            if n == v.list.undated.max(first) {
                 ui.strong("Ohne Veröffentlichungsdatum");
             }
             // The list may be one frame older than the entries.
@@ -282,6 +424,17 @@ impl App {
                 continue;
             };
             let d = &e.job.details;
+            let (overview, pay) = v.read.entry(key.clone()).or_insert_with(|| {
+                let pay = if d.salary.trim().is_empty() {
+                    e.job.facts().salary
+                } else {
+                    d.salary.clone()
+                };
+                (e.job.overview(), pay)
+            });
+            let others = groups.get(key).map_or(&[][..], |g| g.as_slice());
+            let status = self.w.leading(others).unwrap_or(key);
+            let status = self.w.entries.get(status).map_or("", |e| &e.status);
             egui::Frame::group(ui.style())
                 .fill(Color32::WHITE)
                 .show(ui, |ui| {
@@ -292,9 +445,24 @@ impl App {
                         {
                             select = Some(key.clone());
                         }
-                        ui.label(&e.status);
+                        ui.label(status);
+                        if v.fresh.contains(key) {
+                            ui.colored_label(ACCENT, RichText::new("neu gefunden").strong());
+                        }
+                        if !e.changed_on.is_empty() {
+                            ui.strong(format!("geändert am {}", e.changed_on));
+                        }
+                        if !e.missing_since.is_empty() {
+                            ui.colored_label(
+                                Color32::DARK_RED,
+                                format!("nicht mehr gefunden seit {}", e.missing_since),
+                            );
+                        }
                         if d.expired() {
                             ui.colored_label(Color32::DARK_RED, "abgelaufen");
+                        }
+                        if e.job.source == "SearXNG" {
+                            ui.strong("Suchhinweis");
                         }
                     });
                     ui.colored_label(
@@ -315,17 +483,14 @@ impl App {
                     if !e.follow_up.is_empty() {
                         ui.strong(format!("Wiedervorlage: {}", e.follow_up));
                     }
-                    let summary = d.summary();
-                    if !summary.is_empty() {
-                        ui.small(summary);
-                    }
-                    let salary = Salary::parse(&d.salary);
+                    ui.small(overview.as_str());
+                    let salary = Salary::parse(pay);
                     if let Some(s) = &salary
                         && !s.converted().is_empty()
                     {
                         ui.small(s.converted());
                     }
-                    if !d.salary.is_empty()
+                    if !pay.is_empty()
                         && amount(&c.min_salary).is_some()
                         && salary.is_none_or(|s| s.currency != currency(c))
                     {
@@ -334,10 +499,10 @@ impl App {
                     if !e.reasons.is_empty() {
                         ui.small(e.reasons.join("   /   "));
                     }
-                    if let Some(repeats) = v.repeats.get(key) {
+                    if !others.is_empty() {
                         ui.horizontal_wrapped(|ui| {
-                            ui.small("Mögliche Dublette:");
-                            for other in repeats.iter().take(3) {
+                            ui.small("Vermutlich dieselbe Stelle, hier einmal gezählt:");
+                            for other in others.iter().filter(|k| *k != key).take(3) {
                                 if let Some(e) = self.w.entries.get(other)
                                     && as_link(ui.link(format!("{} · {}", e.job.source, e.status)))
                                         .clicked()
@@ -345,13 +510,14 @@ impl App {
                                     select = Some(other.clone());
                                 }
                             }
-                            if repeats.len() > 3 {
-                                ui.small(format!("und {} weitere", repeats.len() - 3));
+                            if others.len() > 4 {
+                                ui.small(format!("und {} weitere", others.len() - 4));
                             }
                         });
                     }
                 });
         }
+        drop(groups);
         if select.is_some() {
             self.select(select);
         }
@@ -468,6 +634,7 @@ mod tests {
         app.create()?;
         app.w.profile.criteria.newest = true;
         app.w.profile.query = "Ohne".into();
+        app.w.profile.criteria.show_ignored = true;
         add(&mut app, "Ohne Datum", "Lever", |_| ());
         add(&mut app, "Alt", "Lever", |j| {
             j.details.published = "2026-01-01".into()
@@ -481,7 +648,9 @@ mod tests {
         app.page = Page::Results;
         let items = frame(&mut app, &ctx, vec![]);
         let y = |label: &str| items.iter().find(|(s, _)| s == label).unwrap().1.y;
-        assert!(y("Neu A") < y("Neu A (m/w/d)") && y("Neu A (m/w/d)") < y("Alt"));
+        // Two sources of one job share a card.
+        assert!(!items.iter().any(|(s, _)| s == "Neu A (m/w/d)"));
+        assert!(y("Neu A") < y("Alt"));
         assert!(y("Alt") < y("Ohne Veröffentlichungsdatum"));
         assert!(y("Ohne Veröffentlichungsdatum") < y("Ohne Datum"));
         // A status change made outside the list shows up on return.
@@ -491,9 +660,127 @@ mod tests {
         app.w.entries.get_mut(&key).unwrap().status = "Ignoriert".into();
         app.filter.stage = "Neu".into();
         app.select(None);
-        assert!(sees(&mut app, &ctx, "3 von 4 Stellen"));
+        assert!(sees(&mut app, &ctx, "2 von 3 Stellen"));
         click(&mut app, &ctx, "Personio · Neu");
         assert_eq!(app.selected, Some(other));
+        Ok(())
+    }
+
+    #[test]
+    fn ignored_jobs_are_counted_and_the_review_follows_the_list() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let ctx = egui::Context::default();
+        let mut app = App::new(Store::open(dir.path())?, false)?;
+        app.new_name = "Test".into();
+        app.create()?;
+        app.w.profile.criteria.newest = true;
+        app.w.profile.query = "Koch".into();
+        let mut keys = Vec::new();
+        for (title, date, expires) in [
+            ("Koch A", "2026-12-04", ""),
+            ("Koch B", "2026-12-03", ""),
+            ("Koch C", "2026-12-02", "2020-01-01"),
+            ("Helfer", "2026-12-01", ""),
+        ] {
+            keys.push(add(&mut app, title, "Lever", |j| {
+                j.details.published = date.into();
+                j.details.expires = expires.into();
+            }));
+        }
+        app.page = Page::Results;
+        frame(&mut app, &ctx, vec![]);
+        app.w.entries.get_mut(&keys[1]).unwrap().status = "Ignoriert".into();
+        // Neither the expired job nor one that was already decided.
+        assert_eq!(app.next_new(&keys[0]).as_ref(), Some(&keys[3]));
+        assert_eq!(app.next_new(&keys[3]).as_ref(), Some(&keys[0]));
+        app.view.basis = None;
+        assert!(sees(
+            &mut app,
+            &ctx,
+            "3 von 4 Stellen · 1 ignoriert ausgeblendet"
+        ));
+        assert!(!sees(&mut app, &ctx, "Koch B"));
+        click(&mut app, &ctx, "Ignorierte zeigen");
+        assert!(sees(&mut app, &ctx, "4 Stellen") && sees(&mut app, &ctx, "Koch B"));
+        app.w.profile.criteria.min_score = 50;
+        assert!(sees(&mut app, &ctx, "3 von 4 Stellen") && !sees(&mut app, &ctx, "Helfer"));
+        Ok(())
+    }
+
+    #[test]
+    fn filters_stay_with_their_list_and_marks_are_shown() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let ctx = egui::Context::default();
+        let mut app = App::new(Store::open(dir.path())?, false)?;
+        app.new_name = "Test".into();
+        app.create()?;
+        let key = add(&mut app, "Koch", "SearXNG", |_| ());
+        add(&mut app, "Kellner", "Lever", |_| ());
+        app.w.runs.push(Run {
+            fresh: vec![key.clone()],
+            ..Default::default()
+        });
+        let e = app.w.entries.get_mut(&key).unwrap();
+        e.changed_on = "2026-12-24".into();
+        e.missing_since = "2026-12-25".into();
+        app.page = Page::Results;
+        for mark in [
+            "neu gefunden",
+            "geändert am 2026-12-24",
+            "nicht mehr gefunden seit 2026-12-25",
+            "Suchhinweis",
+        ] {
+            assert!(sees(&mut app, &ctx, mark), "{mark}");
+        }
+        app.filter.text = "Koch".into();
+        app.filter.stage = "Neu".into();
+        assert!(sees(&mut app, &ctx, "1 von 2 Stellen"));
+        click(&mut app, &ctx, "Bewerbungen");
+        assert!(app.filter.text.is_empty() && app.filter.stage.is_empty());
+        click(&mut app, &ctx, "Treffer");
+        assert_eq!(
+            (app.filter.text.as_str(), app.filter.stage.as_str()),
+            ("Koch", "Neu")
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn radius_filters_rates_and_asks_for_the_right_place() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let ctx = egui::Context::default();
+        let mut app = App::new(Store::open(dir.path())?, false)?;
+        app.new_name = "Test".into();
+        app.create()?;
+        app.w.profile.query = "Koch".into();
+        app.w.profile.region = "Köln".into();
+        app.w.profile.radius = 25;
+        let mut keys = Vec::new();
+        for place in ["Leverkusen", "Hürth", "Berlin"] {
+            keys.push(add(&mut app, &format!("Koch {place}"), "Lever", |j| {
+                j.location = place.into()
+            }));
+        }
+        app.page = Page::Results;
+        assert!(sees(&mut app, &ctx, "2 von 3 Stellen"));
+        assert!(sees(&mut app, &ctx, "Koch Hürth") && !sees(&mut app, &ctx, "Koch Berlin"));
+        assert_eq!(app.w.entries[&keys[0]].score, 100);
+        app.w.profile.region = "Neustadt".into();
+        assert!(sees(
+            &mut app,
+            &ctx,
+            "„Neustadt“ gibt es mehrfach. Gemeint ist:"
+        ));
+        click(
+            &mut app,
+            &ctx,
+            "Neustadt an der Weinstraße · 67433, Rheinland-Pfalz",
+        );
+        assert_eq!(app.w.profile.region, "Neustadt an der Weinstraße");
+        // Rated and saved with the new place.
+        let saved = app.db.load(app.id)?;
+        assert_eq!(saved.profile.region, "Neustadt an der Weinstraße");
+        assert!(saved.entries[&keys[0]].score < 100);
         Ok(())
     }
 }

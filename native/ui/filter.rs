@@ -1,9 +1,11 @@
+use super::{RichText, Ui, describe_combo, egui, reveal_focus};
 use crate::model::{
-    Criteria, Job, Mode, parse_date,
+    Criteria, Job, Mode, geo, parse_date,
     salary::{self, Salary},
 };
 use chrono::{Days, Local, NaiveDate};
 use regex::{Regex, RegexBuilder};
+use std::cell::LazyCell;
 
 type Classes = &'static [(&'static str, &'static [&'static str])];
 
@@ -16,23 +18,14 @@ pub(super) const CONTRACTS: Classes = &[
         "Unbefristet",
         &["unbefristet", "permanent", "festanstellung"],
     ),
-    (
-        "Befristet",
-        &["befristet", "temporary", "fixedterm", "contract"],
-    ),
+    ("Befristet", &["befristet", "temporary", "fixedterm"]),
     (
         "Praktikum oder Werkstudium",
         &["praktik", "internship", "werkstud", "workingstudent"],
     ),
     (
         "Ausbildung",
-        &[
-            "ausbildung",
-            "auszubildend",
-            "azubi",
-            "apprentice",
-            "trainee",
-        ],
+        &["ausbildung", "auszubildend", "azubi", "apprentice"],
     ),
     (
         "Freie Mitarbeit",
@@ -57,11 +50,98 @@ pub(super) const AGES: &[(u32, &str)] = &[
     (90, "Letzte 90 Tage"),
 ];
 
+pub(super) const SCORES: &[(u32, &str)] = &[
+    (0, "Jede Passung"),
+    (25, "Passung ab 25 %"),
+    (50, "Passung ab 50 %"),
+    (70, "Passung ab 70 %"),
+    (85, "Passung ab 85 %"),
+];
+const RADII: &[u32] = &[0, 10, 25, 50, 100, 200];
+
+fn radius_label(km: u32) -> String {
+    if km == 0 {
+        "Nur Ortsname".into()
+    } else {
+        format!("{km} km")
+    }
+}
+
+/// Radius around the places of `region`, with a choice where a name is ambiguous.
+/// Returns whether one of the two values changed.
+pub(super) fn radius(ui: &mut Ui, region: &mut String, km: &mut u32) -> bool {
+    let before = (region.clone(), *km);
+    ui.horizontal_wrapped(|ui| {
+        ui.label("Umkreis");
+        let combo = egui::ComboBox::from_id_salt("radius")
+            .selected_text(radius_label(*km))
+            .show_ui(ui, |ui| {
+                for &value in RADII {
+                    ui.selectable_value(km, value, radius_label(value));
+                }
+                reveal_focus(ui);
+            });
+        describe_combo(&combo.response, "Umkreis", &radius_label(*km));
+        ui.small("Ortsdaten: GeoNames (CC BY 4.0)");
+    });
+    if *km == 0 {
+        return before != (region.clone(), *km);
+    }
+    let targets = geo::targets(region);
+    if targets.is_empty() {
+        ui.label("Für den Umkreis fehlt ein Ort oder eine Postleitzahl unter „Ort oder Region“.");
+    }
+    let mut chosen = None;
+    for t in &targets {
+        match t.places[..] {
+            [] if t.is_area() => {
+                ui.small(format!(
+                    "„{}“ zählt als ganze Fläche, ohne Umkreis.",
+                    t.name
+                ));
+            }
+            [] => {
+                ui.small(format!(
+                    "„{}“ steht nicht in den Ortsdaten und wird nur als Text verglichen.",
+                    t.name
+                ));
+            }
+            [p] => {
+                ui.small(format!("{km} km Luftlinie um {}", p.describe()));
+            }
+            _ => {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(
+                        RichText::new(format!("„{}“ gibt es mehrfach. Gemeint ist:", t.name))
+                            .strong(),
+                    );
+                    for p in t.places.iter().take(8) {
+                        if ui.small_button(p.describe()).clicked() {
+                            chosen = Some((t.range.clone(), p.label()));
+                        }
+                    }
+                    if t.places.len() > 8 {
+                        ui.small("Sonst Postleitzahl oder Bundesland ergänzen.");
+                    }
+                });
+            }
+        }
+    }
+    if let Some((range, name)) = chosen {
+        region.replace_range(range, &name);
+    }
+    before != (region.clone(), *km)
+}
+
 /// Whether the source names the wanted class; `None` if it names none of them.
 fn classified(text: &str, wanted: &str, classes: Classes) -> Option<bool> {
     let intern = text
         .split(|c: char| !c.is_alphanumeric())
         .any(|w| w.eq_ignore_ascii_case("intern"));
+    // "Contract" alone is a temporary job, "permanent contract" is not.
+    let contract = text
+        .split([',', ';', '/', '|'])
+        .any(|s| s.trim().eq_ignore_ascii_case("contract"));
     let mut text: String = text
         .to_lowercase()
         .chars()
@@ -69,6 +149,9 @@ fn classified(text: &str, wanted: &str, classes: Classes) -> Option<bool> {
         .collect();
     if intern {
         text.push_str(" internship");
+    }
+    if contract {
+        text.push_str(" temporary");
     }
     let limited = text.replace("unbefristet", "");
     let mut known = false;
@@ -109,6 +192,9 @@ pub(super) struct Filter {
     pub run: Option<usize>,
     pub page: usize,
     pub criteria: Criteria,
+    /// Copies of the profile; 0 km does not filter.
+    pub radius: u32,
+    pub region: String,
 }
 
 /// A filter prepared for many jobs.
@@ -117,6 +203,7 @@ pub(super) struct Matcher<'a> {
     words: Vec<Regex>,
     cutoff: Option<NaiveDate>,
     minimum: Option<f64>,
+    region: Option<geo::Region>,
 }
 
 impl Filter {
@@ -139,6 +226,9 @@ impl Filter {
             words: words.flatten().collect(),
             cutoff: self.cutoff(),
             minimum: salary::amount(&self.criteria.min_salary),
+            region: (self.radius > 0)
+                .then(|| geo::Region::new(&self.region, self.radius))
+                .flatten(),
         }
     }
 
@@ -191,6 +281,19 @@ impl Filter {
         }
         if !self.stage.is_empty() {
             chip(format!("Status: {}", self.stage), |f| f.stage.clear());
+        }
+        if self.radius > 0 && !self.region.trim().is_empty() {
+            chip(format!("Umkreis: {}", radius_label(self.radius)), |f| {
+                f.radius = 0
+            });
+        }
+        if c.min_score > 0 {
+            chip(format!("Passung ab {} %", c.min_score), |f| {
+                f.criteria.min_score = 0
+            });
+        }
+        if !c.level.is_empty() {
+            chip(format!("Stufe: {}", c.level), |f| f.criteria.level.clear());
         }
         if c.remote {
             chip("Remote oder hybrid".into(), |f| f.criteria.remote = false);
@@ -253,9 +356,21 @@ impl Matcher<'_> {
     pub fn includes(&self, job: &Job) -> bool {
         let c = self.criteria;
         let d = &job.details;
+        // Scans the whole text, so only when the source says nothing.
+        let facts = LazyCell::new(|| job.facts());
+        let salary = || {
+            if d.salary.trim().is_empty() {
+                facts.salary.as_str()
+            } else {
+                &d.salary
+            }
+        };
+        let contract = |wanted: &str, classes| {
+            classified(&d.contract, wanted, classes)
+                .or_else(|| classified(&facts.contract, wanted, classes))
+        };
         let known = |value: Option<bool>| value.unwrap_or(!c.hide_missing);
         (c.source.is_empty() || job.source.eq_ignore_ascii_case(&c.source))
-            && (!c.with_salary || !d.salary.trim().is_empty())
             && (!c.remote
                 || known(match job.mode() {
                     Mode::Unknown => None,
@@ -264,11 +379,21 @@ impl Matcher<'_> {
             && self
                 .cutoff
                 .is_none_or(|cutoff| known(parse_date(&d.published).map(|date| date >= cutoff)))
-            && (c.hours.is_empty() || known(classified(&d.contract, &c.hours, HOURS)))
-            && (c.contract.is_empty() || known(classified(&d.contract, &c.contract, CONTRACTS)))
-            && (c.language.is_empty() || known(speaks(&d.language, &c.language)))
+            && self
+                .region
+                .as_ref()
+                .is_none_or(|r| job.mode() == Mode::Remote || known(r.fit(&job.location).inside))
+            && (c.level.is_empty() || known(job.level().map(|level| level == c.level)))
+            && (!c.with_salary || !salary().is_empty())
+            && (c.hours.is_empty() || known(contract(&c.hours, HOURS)))
+            && (c.contract.is_empty() || known(contract(&c.contract, CONTRACTS)))
+            && (c.language.is_empty()
+                || known(
+                    speaks(&d.language, &c.language)
+                        .or_else(|| speaks(&facts.language, &c.language)),
+                ))
             && self.minimum.is_none_or(|minimum| {
-                known(Salary::parse(&d.salary).and_then(|s| s.reaches(minimum, currency(c))))
+                known(Salary::parse(salary()).and_then(|s| s.reaches(minimum, currency(c))))
             })
             && self.words.iter().all(|w| {
                 [&job.title, &job.company, &job.location, &job.description]
@@ -336,6 +461,43 @@ mod tests {
     }
 
     #[test]
+    fn text_level_and_radius_fill_what_the_source_leaves_out() {
+        let j = job(|j| {
+            j.title = "Leitung Küche".into();
+            j.location = "Leverkusen".into();
+            j.description = "Vollzeit, unbefristet, 60.000 € pro Jahr".into();
+        });
+        let sets: [(fn(&mut Criteria), bool); 7] = [
+            (|c| c.hours = "Vollzeit".into(), true),
+            (|c| c.hours = "Teilzeit".into(), false),
+            (|c| c.contract = "Befristet".into(), false),
+            (|c| c.level = "Leitung".into(), true),
+            (|c| c.level = "Senior".into(), false),
+            (|c| c.with_salary = true, true),
+            (|c| c.min_salary = "70.000".into(), false),
+        ];
+        for (n, (set, hit)) in sets.into_iter().enumerate() {
+            assert_eq!(with(set).includes(&j), hit, "{n}");
+        }
+        let mut f = Filter {
+            region: "Köln".into(),
+            radius: 25,
+            ..Default::default()
+        };
+        assert!(f.includes(&j));
+        f.radius = 10;
+        assert!(!f.includes(&j) && f.active().len() == 1);
+        assert!(f.includes(&job(|j| j.work_mode = Some(Mode::Remote))));
+        // Unknown places stay until missing values are hidden.
+        let unknown = job(|j| j.location = "Musterhausen".into());
+        assert!(f.includes(&unknown));
+        f.criteria.hide_missing = true;
+        assert!(!f.includes(&unknown));
+        f.radius = 0;
+        assert!(f.includes(&unknown));
+    }
+
+    #[test]
     fn unreadable_input_is_reported_and_not_applied() {
         for since in ["2026-13-40", "gestern", "2026"] {
             let f = with(|c| c.since = since.into());
@@ -369,6 +531,10 @@ mod tests {
             ("FullTime", "Vollzeit", Some(true)),
             ("Intern", "Praktikum oder Werkstudium", Some(true)),
             ("International", "Praktikum oder Werkstudium", None),
+            ("Permanent contract", "Befristet", Some(false)),
+            ("Permanent contract", "Unbefristet", Some(true)),
+            ("Full-time, contract", "Befristet", Some(true)),
+            ("Trainee", "Ausbildung", None),
         ] {
             let table = if wanted == "Vollzeit" {
                 HOURS

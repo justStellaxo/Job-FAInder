@@ -123,6 +123,19 @@ impl Salary {
             })
     }
 
+    /// Narrower than `parse`: amounts in running text are often something else.
+    pub fn is_wage(&self) -> bool {
+        let range = match self.period {
+            Period::Year => 12_000. ..=400_000.,
+            Period::Month => 500. ..=25_000.,
+            Period::Hour => 8. ..=250.,
+        };
+        [self.low, self.high]
+            .iter()
+            .flatten()
+            .all(|v| range.contains(v))
+    }
+
     fn yearly_factor(&self) -> f64 {
         match self.period {
             Period::Year => 1.,

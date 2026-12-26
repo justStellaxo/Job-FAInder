@@ -590,7 +590,7 @@ impl App {
                     self.select(None);
                     self.confirm_delete = false;
                     if page == Page::Applications || page == Page::Results {
-                        self.filter = Filter::default();
+                        self.open_list(page);
                     }
                 }
                 self.page = page;

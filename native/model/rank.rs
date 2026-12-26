@@ -1,32 +1,15 @@
+use super::geo::Region;
 use super::matching::{Term, Text, fold};
-use super::{Job, Mode, Profile};
+use super::professions::{Profession, plain, words};
+use super::{Job, Mode, Profile, Workspace};
 
-const FILLER: &[&str] = &[
-    "und", "oder", "and", "or", "in", "im", "für", "for", "als", "mit", "the", "of", "m", "w", "d",
-    "f", "x",
-];
+/// Skills in one posting that already give full points, so a long list costs nothing.
+const ENOUGH: usize = 5;
 
 fn list(s: &str) -> impl Iterator<Item = &str> {
     s.split([',', ';', '\n'])
         .map(str::trim)
         .filter(|s| !s.is_empty())
-}
-
-fn words(role: &str) -> Vec<&str> {
-    let mut words: Vec<&str> = Vec::new();
-    for word in role.split(|c: char| c.is_whitespace() || c == '/') {
-        // "Entwickler*in" and "(Senior)"
-        let word = word.split(['*', ':', '(', ')']).find(|s| !s.is_empty());
-        let word = word.unwrap_or_default().trim_end_matches('.');
-        let lower = word.to_lowercase();
-        if word.chars().any(char::is_alphanumeric)
-            && !FILLER.contains(&lower.as_str())
-            && !words.iter().any(|w| w.to_lowercase() == lower)
-        {
-            words.push(word);
-        }
-    }
-    words
 }
 
 /// Names the wording in the posting when it differs from the term.
@@ -38,110 +21,219 @@ fn shown(term: &str, found: &str) -> String {
     }
 }
 
-impl Profile {
-    /// Match with the profile in percent plus its explanation; `None` if a firm filter excludes the job.
-    pub fn rank(&self, job: &Job) -> Option<(u32, Vec<String>)> {
-        let mode = job.mode();
-        let company = Text::heading(&job.company);
-        if (self.remote && mode == Mode::Onsite)
-            || list(&self.exclude).any(|s| company.find(&Term::new(s)).is_some())
-        {
-            return None;
+struct Role<'a> {
+    words: Vec<(&'a str, Term)>,
+    professions: Vec<Profession>,
+}
+
+#[derive(Clone, PartialEq)]
+enum Hit {
+    Title(String),
+    Text(String),
+    /// Covered by the profession named at an earlier word.
+    Joined(bool),
+    Missing,
+}
+
+/// A profile with all search terms prepared, for rating many jobs.
+pub(super) struct Rating<'a> {
+    profile: &'a Profile,
+    roles: Vec<Role<'a>>,
+    exclude: Vec<(&'a str, Term)>,
+    region: Option<Region>,
+    skills: Vec<(String, Term)>,
+}
+
+impl<'a> Rating<'a> {
+    pub fn new(profile: &'a Profile) -> Self {
+        let mut skills: Vec<(String, &str)> = list(&profile.skills)
+            .chain(profile.confirmed.iter().map(|s| s.trim()))
+            .filter(|s| !s.is_empty())
+            .map(|s| (fold(s), s))
+            .collect();
+        skills.sort();
+        skills.dedup_by(|a, b| a.0 == b.0);
+        Self {
+            profile,
+            roles: list(&profile.query)
+                .map(words)
+                .filter(|w| !w.is_empty())
+                .map(|w| Role {
+                    professions: Profession::all(&w),
+                    words: w.into_iter().map(|w| (w, Term::new(w))).collect(),
+                })
+                .collect(),
+            exclude: list(&profile.exclude).map(|s| (s, Term::new(s))).collect(),
+            region: Region::new(&profile.region, profile.radius),
+            skills: skills
+                .into_iter()
+                .map(|(_, s)| (s.to_lowercase(), Term::new(s)))
+                .collect(),
         }
-        let title = Text::heading(&job.title);
+    }
+
+    /// One result per word of the role, plus notes on professions known by another name.
+    fn role(role: &Role, title: &Text, body: &Text) -> (Vec<Hit>, Vec<String>) {
+        let mut notes = Vec::new();
+        let mut hits: Vec<Hit> = role
+            .words
+            .iter()
+            .map(|(word, term)| {
+                if let Some(found) = title.find(term) {
+                    Hit::Title(shown(word, found))
+                } else if let Some(found) = body.find(term) {
+                    Hit::Text(shown(word, found))
+                } else {
+                    Hit::Missing
+                }
+            })
+            .collect();
+        for p in &role.professions {
+            let own = &mut hits[p.words.clone()];
+            if own.iter().all(|h| matches!(h, Hit::Title(_))) {
+                continue;
+            }
+            let found = if let Some(found) = p.find(title) {
+                own.fill(Hit::Joined(true));
+                own[0] = Hit::Title(p.name.clone());
+                found
+            } else if let Some(first) = own.iter().position(|h| *h == Hit::Missing)
+                && let Some(found) = p.find(body)
+            {
+                for hit in own.iter_mut().filter(|h| **h == Hit::Missing) {
+                    *hit = Hit::Joined(false);
+                }
+                own[first] = Hit::Text(p.name.clone());
+                found
+            } else {
+                continue;
+            };
+            if fold(found) != fold(&p.name) {
+                notes.push(format!("„{found}“ als {} erkannt", p.name));
+            }
+        }
+        (hits, notes)
+    }
+
+    /// Match in percent with its explanation, or the reason why a firm filter excludes the job.
+    pub fn judge(&self, job: &Job) -> Result<(u32, Vec<String>), String> {
+        let p = self.profile;
+        let mode = job.mode();
+        if p.remote && mode == Mode::Onsite {
+            return Err("Reine Präsenzstelle".into());
+        }
+        if !self.exclude.is_empty() {
+            let company = Text::heading(&job.company);
+            if let Some((name, _)) = self.exclude.iter().find(|(_, t)| company.find(t).is_some()) {
+                return Err(format!("Firma ausgeschlossen: {name}"));
+            }
+        }
+        let heading = plain(&job.title);
+        let title = Text::heading(&heading);
         let body = Text::body(&job.description);
-        let anywhere = |term: &Term| {
-            title
-                .find(term)
-                .or_else(|| company.find(term))
-                .or_else(|| body.find(term))
-        };
         let mut score = 0.;
         let mut maximum = 0.;
         let mut reasons = Vec::new();
         let mut absent: Vec<String> = Vec::new();
 
         // Comma-separated roles are alternatives; the best one counts.
-        let mut best: Option<(f64, [Vec<String>; 3])> = None;
-        for role in list(&self.query).map(words).filter(|w| !w.is_empty()) {
-            let mut hits: [Vec<String>; 3] = Default::default();
-            for word in &role {
-                let term = Term::new(word);
-                if let Some(found) = title.find(&term) {
-                    hits[0].push(shown(word, found));
-                } else if let Some(found) = anywhere(&term) {
-                    hits[1].push(shown(word, found));
-                } else {
-                    hits[2].push((*word).into());
-                }
-            }
-            if self.require_title && hits[0].len() < role.len() {
+        let mut best: Option<(f64, &Role, Vec<Hit>, Vec<String>)> = None;
+        for role in &self.roles {
+            let (hits, notes) = Self::role(role, &title, &body);
+            let count = |f: fn(&Hit) -> bool| hits.iter().filter(|h| f(h)).count();
+            let in_title = count(|h| matches!(h, Hit::Title(_) | Hit::Joined(true)));
+            let in_text = count(|h| matches!(h, Hit::Text(_) | Hit::Joined(false)));
+            if p.require_title && in_title < hits.len() {
                 continue;
             }
-            let points = (50 * hits[0].len() + 10 * hits[1].len()) as f64 / role.len() as f64;
-            if best.as_ref().is_none_or(|(p, _)| points > *p) {
-                best = Some((points, hits));
+            let points = (50 * in_title + 10 * in_text) as f64 / hits.len() as f64;
+            if best.as_ref().is_none_or(|(old, ..)| points > *old) {
+                best = Some((points, role, hits, notes));
             }
         }
-        if let Some((points, [in_title, in_text, missing])) = best {
+        if let Some((points, role, hits, notes)) = best {
             score += points;
             maximum += 50.;
+            let mut in_title = Vec::new();
+            let mut in_text = Vec::new();
+            for (hit, (word, _)) in hits.into_iter().zip(&role.words) {
+                match hit {
+                    Hit::Title(s) => in_title.push(s),
+                    Hit::Text(s) => in_text.push(s),
+                    Hit::Joined(_) => (),
+                    Hit::Missing => absent.push((*word).into()),
+                }
+            }
             if !in_title.is_empty() {
                 reasons.push(format!("Im Titel: {}", in_title.join(", ")));
             }
             if !in_text.is_empty() {
                 reasons.push(format!("Nur im Text: {}", in_text.join(", ")));
             }
+            reasons.extend(notes);
             reasons.push(format!("Suchbegriffe {points:.0}/50"));
-            absent.extend(missing);
-        } else if self.require_title && list(&self.query).any(|r| !words(r).is_empty()) {
-            return None;
+        } else if !self.roles.is_empty() {
+            return Err("Suchwörter nicht vollständig im Titel".into());
         }
 
-        if list(&self.region).next().is_some() {
+        if let Some(region) = &self.region {
             maximum += 20.;
-            let place = Text::heading(&job.location);
-            if let Some(region) =
-                list(&self.region).find(|r| place.find(&Term::phrase(r)).is_some())
-            {
-                score += 20.;
-                reasons.push(format!("Zielregion {region} 20/20"));
-            } else if self.require_region {
-                return None;
-            } else if mode == Mode::Remote {
-                score += 10.;
-                reasons.push("Remote statt Zielregion 10/20".into());
-            } else if job.location.trim().is_empty() {
-                reasons.push("Ort nicht angegeben 0/20".into());
+            let fit = region.fit(&job.location);
+            let points = match fit.inside {
+                Some(true) => 20,
+                Some(false) if p.require_region => {
+                    return Err(format!("Außerhalb der Zielregion: {}", fit.text));
+                }
+                _ if mode == Mode::Remote => 10,
+                Some(false) => 0,
+                None => 10,
+            };
+            score += f64::from(points);
+            let text = if fit.inside != Some(true) && mode == Mode::Remote {
+                "Remote statt Zielregion".into()
             } else {
-                reasons.push("Zielregion nicht im Ort genannt 0/20".into());
-            }
+                fit.text
+            };
+            reasons.push(format!("{text} {points}/20"));
         }
 
-        let mut skills: Vec<(String, &str)> = list(&self.skills)
-            .chain(self.confirmed.iter().map(|s| s.trim()))
-            .filter(|s| !s.is_empty())
-            .map(|s| (fold(s), s))
-            .collect();
-        skills.sort();
-        skills.dedup_by(|a, b| a.0 == b.0);
-        if !skills.is_empty() {
+        if !self.skills.is_empty() {
             maximum += 30.;
-            let total = skills.len();
+            let employer = Term::phrase(&job.company);
             let mut found = Vec::new();
-            for (_, skill) in skills {
-                let name = skill.to_lowercase();
-                match anywhere(&Term::new(skill)) {
-                    Some(hit) => found.push(shown(&name, hit)),
-                    None => absent.push(name),
+            let mut missing = Vec::new();
+            for (name, term) in &self.skills {
+                match title.find(term).or_else(|| body.stated(term, &employer)) {
+                    Some(hit) => found.push(shown(name, hit)),
+                    None => missing.push(name.clone()),
                 }
             }
-            let points = 30. * found.len() as f64 / total as f64;
-            score += points;
+            let enough = self.skills.len().min(ENOUGH);
+            let points = 30. * found.len().min(enough) as f64 / enough as f64;
             if !found.is_empty() {
                 reasons.push(format!("In der Anzeige: {}", found.join(", ")));
             }
-            reasons.push(format!("Kenntnisse {points:.0}/30"));
+            // A missing text is no evidence against the job and none for it.
+            let gap = if job.description.trim().is_empty() {
+                Some("Stellentext fehlt")
+            } else if job.source == "SearXNG" {
+                Some("Nur Suchausschnitt")
+            } else {
+                None
+            };
+            if let Some(gap) = gap.filter(|_| points < 15.) {
+                score += 15.;
+                reasons.push(format!("{gap} · Kenntnisse offen 15/30"));
+            } else {
+                score += points;
+                absent.extend(missing);
+                let rule = if found.len() < enough {
+                    format!(" · {} gefunden, volle Punkte ab {enough}", found.len())
+                } else {
+                    String::new()
+                };
+                reasons.push(format!("Kenntnisse {points:.0}/30{rule}"));
+            }
         }
         if !absent.is_empty() {
             let mut seen = std::collections::HashSet::new();
@@ -156,7 +248,7 @@ impl Profile {
                 absent.join(", ")
             ));
         }
-        if self.remote && mode == Mode::Unknown {
+        if p.remote && mode == Mode::Unknown {
             reasons.push("Homeoffice unklar · in der Anzeige prüfen".into());
         }
         let percent = if maximum > 0. {
@@ -164,7 +256,37 @@ impl Profile {
         } else {
             0.
         };
-        Some((percent.round() as u32, reasons))
+        Ok((percent.round() as u32, reasons))
+    }
+}
+
+impl Profile {
+    /// Match with the profile in percent plus its explanation, or the reason for excluding the job.
+    pub fn judge(&self, job: &Job) -> Result<(u32, Vec<String>), String> {
+        Rating::new(self).judge(job)
+    }
+
+    pub fn rank(&self, job: &Job) -> Option<(u32, Vec<String>)> {
+        self.judge(job).ok()
+    }
+}
+
+impl Workspace {
+    /// Rates all jobs again after a change of the profile. Returns the changed keys, which still
+    /// have to be saved. Jobs that no longer fit stay, with 0 % and the reason.
+    pub fn rerank(&mut self) -> Vec<String> {
+        let rating = Rating::new(&self.profile);
+        let mut changed = Vec::new();
+        for (key, e) in &mut self.entries {
+            let (score, reasons) = rating
+                .judge(&e.job)
+                .unwrap_or_else(|why| (0, vec![format!("Passt nicht mehr zum Profil: {why}")]));
+            if (score, &reasons) != (e.score, &e.reasons) {
+                (e.score, e.reasons) = (score, reasons);
+                changed.push(key.clone());
+            }
+        }
+        changed
     }
 }
 
@@ -274,6 +396,126 @@ mod tests {
         assert!(p.rank(&j).is_some());
         j.company = "ALDI SÜD".into();
         assert!(p.rank(&j).is_none());
+    }
+
+    #[test]
+    fn professions_are_recognised_under_other_names() {
+        let mut p = profile("Software Developer", "");
+        p.require_title = true;
+        let (score, reasons) = p.judge(&job("Softwareentwicklerin (m/w/d)", "")).unwrap();
+        assert_eq!(score, 100);
+        assert_eq!(
+            reasons,
+            [
+                "Im Titel: Software Developer",
+                "„Softwareentwicklerin“ als Software Developer erkannt",
+                "Suchbegriffe 50/50"
+            ]
+        );
+        assert!(p.judge(&job("Software Manager", "")).is_err());
+        // The rest of the role still counts on its own.
+        let (score, _) = profile("Rust Developer", "")
+            .rank(&job("Softwareentwickler", ""))
+            .unwrap();
+        assert_eq!(score, 50);
+        // Several words of one name appear once.
+        let (_, reasons) = profile("Senior Software Developer", "")
+            .rank(&job("Koch", "Zusammenarbeit mit Programmierern"))
+            .unwrap();
+        assert_eq!(reasons[0], "Nur im Text: Software Developer");
+        assert_eq!(
+            reasons.last().unwrap(),
+            "Nicht in der Anzeige gefunden: Senior"
+        );
+    }
+
+    #[test]
+    fn skills_count_only_when_the_posting_asks_for_them() {
+        let rate = |skills: &str, job: &Job| profile("", skills).judge(job).unwrap();
+        let mut j = job(
+            "Koch",
+            "Keine Erfahrung mit SAP nötig. Python nicht erforderlich.",
+        );
+        assert_eq!(rate("SAP, Python", &j).0, 0);
+        j.company = "Rust Consulting".into();
+        j.description = "Die Rust Consulting sucht Köche.".into();
+        assert_eq!(rate("Rust", &j).0, 0);
+        // More entries than one posting ever names do not lower the match.
+        j.description = "Python, SQL, Git, Docker, Linux".into();
+        let many = "Python, SQL, Git, Docker, Linux, Java, Excel, SAP, Figma, Helm";
+        assert_eq!(rate(many, &j).0, 100);
+        j.description = "Python, SQL".into();
+        let (score, reasons) = rate(many, &j);
+        assert_eq!(score, 40);
+        assert!(
+            reasons.contains(&"Kenntnisse 12/30 · 2 gefunden, volle Punkte ab 5".to_owned()),
+            "{reasons:?}"
+        );
+        // Without a text nothing is known about the skills.
+        j.description.clear();
+        let (score, reasons) = rate(many, &j);
+        assert_eq!((score, reasons.len()), (50, 1));
+        assert_eq!(reasons[0], "Stellentext fehlt · Kenntnisse offen 15/30");
+        j.title = "Python SQL Git Docker Linux".into();
+        assert_eq!(rate(many, &j).0, 100);
+    }
+
+    #[test]
+    fn exclusions_name_their_reason() {
+        let p = Profile {
+            remote: true,
+            require_title: true,
+            require_region: true,
+            radius: 25,
+            region: "Köln".into(),
+            exclude: "Aldi".into(),
+            ..profile("Koch", "")
+        };
+        let mut j = job("Koch", "");
+        j.location = "Leverkusen".into();
+        assert!(p.judge(&j).is_ok());
+        let why = |change: fn(&mut Job)| {
+            let mut j = j.clone();
+            change(&mut j);
+            p.judge(&j).unwrap_err()
+        };
+        assert_eq!(
+            why(|j| j.company = "ALDI Süd".into()),
+            "Firma ausgeschlossen: Aldi"
+        );
+        assert_eq!(
+            why(|j| j.work_mode = Some(Mode::Onsite)),
+            "Reine Präsenzstelle"
+        );
+        assert!(why(|j| j.title = "Kellner".into()).starts_with("Suchwörter"));
+        assert!(why(|j| j.location = "Berlin".into()).contains("km von Köln"));
+        // An unknown place is no reason to drop a job.
+        j.location = "Musterhausen".into();
+        let (_, reasons) = p.judge(&j).unwrap();
+        assert!(reasons.contains(&"Ort nicht zugeordnet 10/20".to_owned()));
+    }
+
+    #[test]
+    fn a_changed_profile_rates_again_without_losing_jobs() {
+        let mut w = Workspace {
+            profile: profile("Koch", ""),
+            ..Default::default()
+        };
+        let mut add = |title: &str| {
+            let mut j = job(title, "");
+            j.id = title.into();
+            w.add(j, None).unwrap()
+        };
+        let (cook, baker) = (add("Koch"), add("Bäcker"));
+        w.entries.get_mut(&cook).unwrap().notes = "Anrufen".into();
+        assert!(w.rerank().is_empty());
+        w.profile.query = "Bäcker".into();
+        w.profile.require_title = true;
+        assert_eq!(w.rerank().len(), 2);
+        let e = &w.entries[&cook];
+        assert_eq!((e.score, e.notes.as_str()), (0, "Anrufen"));
+        assert!(e.reasons[0].starts_with("Passt nicht mehr zum Profil"));
+        assert_eq!(w.entries[&baker].score, 100);
     }
 
     #[test]

@@ -1,1 +1,910 @@
-//! Places in DE, AT, CH and LI for the radius search. Data: GeoNames, CC BY 4.0.
+//! Places, postal codes and distances in Germany, Austria, Switzerland and Liechtenstein.
+//! Data: GeoNames (CC BY 4.0), condensed by `packaging/places.py`.
+
+use super::matching::{Term, Text, fold};
+use std::{
+    cell::RefCell,
+    collections::HashMap,
+    io::{Cursor, Read},
+    sync::{Arc, LazyLock, Mutex},
+};
+
+pub struct Place {
+    country: &'static str,
+    pub name: &'static str,
+    state: &'static str,
+    at: (f64, f64),
+    codes: &'static str,
+    /// Number of postal codes, the only hint at the size of a place.
+    weight: usize,
+}
+
+/// A state, a country or, without a name, all covered countries.
+#[derive(Clone, Copy, PartialEq)]
+struct Area {
+    country: &'static str,
+    state: &'static str,
+}
+
+impl Area {
+    fn holds(&self, p: &Place) -> bool {
+        (self.country.is_empty() || self.country == p.country)
+            && (self.state.is_empty() || self.state == p.state)
+    }
+    fn covers(&self, other: &Area) -> bool {
+        (self.country.is_empty() || self.country == other.country)
+            && (self.state.is_empty() || self.state == other.state)
+    }
+}
+
+impl Place {
+    fn km(&self, other: &Place) -> f64 {
+        let [a, b] = [self.at, other.at].map(|(lat, lon)| (lat.to_radians(), lon.to_radians()));
+        let half = |x: f64| (x / 2.).sin().powi(2);
+        let h = half(a.0 - b.0) + a.0.cos() * b.0.cos() * half(a.1 - b.1);
+        12_742. * h.sqrt().asin()
+    }
+
+    /// The shortest wording that leads back to this place only.
+    pub fn label(&self) -> String {
+        let same = |text: &str| matches!(targets(text)[..], [ref t] if matches!(t.places[..], [p] if std::ptr::eq(p, self)));
+        let state = format!("{}, {}", self.name, self.state);
+        if same(self.name) {
+            self.name.into()
+        } else if same(&state) {
+            state
+        } else {
+            let code = self.codes.split(',').next().unwrap_or_default();
+            format!("{code} {}", self.name)
+        }
+    }
+
+    pub fn describe(&self) -> String {
+        let code = self.codes.split(',').next().unwrap_or_default();
+        format!("{} · {code}, {}", self.name, self.state)
+    }
+}
+
+/// Other spellings with the name used in the data.
+const EXONYMS: &[(&str, &str)] = &[
+    ("cologne", "köln"),
+    ("munich", "münchen"),
+    ("nuremberg", "nürnberg"),
+    ("hanover", "hannover"),
+    ("brunswick", "braunschweig"),
+    ("frankfort", "frankfurt"),
+    ("mayence", "mainz"),
+    ("treves", "trier"),
+    ("ratisbon", "regensburg"),
+    ("constance", "konstanz"),
+    ("coblenz", "koblenz"),
+    ("hamelin", "hameln"),
+    ("vienna", "wien"),
+    ("vienne", "wien"),
+    ("geneva", "genève"),
+    ("genf", "genève"),
+    ("ginevra", "genève"),
+    ("basle", "basel"),
+    ("bale", "basel"),
+    ("berne", "bern"),
+    ("berna", "bern"),
+    ("lucerne", "luzern"),
+    ("lucerna", "luzern"),
+    ("zurigo", "zürich"),
+    ("neuenburg", "neuchâtel"),
+    ("freiburg", "fribourg"),
+    ("sitten", "sion"),
+    ("delsberg", "delémont"),
+    ("sankt gall", "st. gallen"),
+    ("sankt gallo", "st. gallen"),
+    ("wittenberg", "lutherstadt wittenberg"),
+    ("eisleben", "lutherstadt eisleben"),
+];
+const COUNTRIES: &[(&str, &str)] = &[
+    (
+        "DE",
+        "de|deutschland|germany|allemagne|germania|bundesweit|deutschlandweit",
+    ),
+    ("AT", "at|österreich|austria|autriche|österreichweit"),
+    ("CH", "ch|schweiz|switzerland|suisse|svizzera|schweizweit"),
+    ("LI", "liechtenstein"),
+    ("", "dach"),
+];
+const STATES: &[(&str, &str)] = &[
+    ("Baden-Württemberg", "bw|bawü|baden wuerttemberg"),
+    ("Bayern", "bavaria|freistaat bayern"),
+    ("Hessen", "hesse"),
+    (
+        "Mecklenburg-Vorpommern",
+        "mv|meck pomm|mecklenburg western pomerania",
+    ),
+    ("Niedersachsen", "lower saxony"),
+    (
+        "Nordrhein-Westfalen",
+        "nrw|north rhine westphalia|westfalen|westphalia",
+    ),
+    ("Rheinland-Pfalz", "rlp|rhineland palatinate|pfalz"),
+    ("Sachsen", "saxony|freistaat sachsen"),
+    ("Sachsen-Anhalt", "saxony anhalt"),
+    ("Thüringen", "thuringia|freistaat thüringen"),
+    ("Kärnten", "carinthia"),
+    ("Niederösterreich", "nö|lower austria"),
+    ("Oberösterreich", "oö|upper austria"),
+    ("Steiermark", "styria"),
+    ("Tirol", "tyrol"),
+    ("Graubünden", "grisons|grigioni"),
+    ("Tessin", "ticino"),
+    ("Waadt", "vaud"),
+    ("Wallis", "valais"),
+];
+/// Outside the data. A place directly before one of these is abroad: "Vienna, VA, USA".
+const ABROAD: &str = "usa|us|united states|united states of america|vereinigte staaten|uk|united kingdom|england|scotland|\
+great britain|grossbritannien|frankreich|france|spanien|spain|italien|italy|niederlande|netherlands|belgien|belgium|\
+polen|poland|tschechien|czechia|czech republic|slowakei|slovakia|slowenien|slovenia|ungarn|hungary|kroatien|croatia|\
+serbien|serbia|rumänien|romania|bulgarien|bulgaria|griechenland|greece|türkei|turkey|portugal|schweden|sweden|\
+norwegen|norway|dänemark|denmark|finnland|finland|irland|ireland|estland|estonia|lettland|latvia|litauen|lithuania|\
+ukraine|zypern|cyprus|malta|israel|indien|india|china|japan|singapur|singapore|australien|australia|kanada|canada|\
+brasilien|brazil|mexiko|mexico|argentinien|argentina|kolumbien|colombia|chile|südafrika|south africa|ägypten|egypt|\
+united arab emirates|vereinigte arabische emirate|saudi arabia|philippines|philippinen|vietnam|thailand|malaysia|\
+indonesia|indonesien|south korea|südkorea|taiwan|new zealand|neuseeland";
+/// Large cities elsewhere, so that they are not reported as unknown.
+const FAR_CITIES: &str = "london|paris|new york|san francisco|madrid|\
+barcelona|milan|mailand|rom|warschau|warsaw|prag|prague|budapest|stockholm|kopenhagen|copenhagen|oslo|helsinki|\
+dublin|lissabon|lisbon|den haag|amsterdam|rotterdam|utrecht|toronto|sydney|melbourne|tokyo|bangalore|bengaluru";
+/// Dropped from names and texts: "Frankfurt a. M.", "Frankfurt am Main", "Frankfurt/Main".
+const LINKING: &[&str] = &[
+    "a", "am", "an", "auf", "b", "bei", "d", "der", "dem", "i", "im", "in", "o", "ob", "unter",
+    "v", "vor",
+];
+/// Real place names that are ordinary words in a job location.
+const WORDS: &[&str] = &[
+    "alle", "dorf", "elbe", "gross", "haus", "lahn", "markt", "ort", "see", "stadt", "weg", "land",
+    "main", "mitte", "nord", "ost", "sud", "west", "zentrum",
+];
+/// A place of this many postal codes is taken for the best known one of its name.
+const KNOWN: usize = 4;
+
+struct Atlas {
+    places: Vec<Place>,
+    names: HashMap<String, Vec<usize>>,
+    codes: HashMap<&'static str, Vec<usize>>,
+    exonyms: HashMap<String, String>,
+    areas: HashMap<String, Area>,
+    abroad: Vec<String>,
+    far_cities: Vec<String>,
+}
+
+struct Token {
+    text: String,
+    from: usize,
+    to: usize,
+    /// Texts between commas, slashes or brackets.
+    part: usize,
+}
+
+fn tokens(src: &str) -> Vec<Token> {
+    let mut out: Vec<Token> = Vec::new();
+    let mut part = 0;
+    let mut from = None;
+    for (i, c) in src.char_indices().chain([(src.len(), ',')]) {
+        // Combining marks and digits belong to the word.
+        if c.is_alphanumeric() {
+            from.get_or_insert(i);
+            continue;
+        }
+        if let Some(from) = from.take() {
+            let mut text = fold(&src[from..i]);
+            if matches!(text.as_str(), "st" | "skt" | "saint") {
+                text = "sankt".into();
+            } else if let Some(street) = text.strip_suffix("strasse") {
+                text = format!("{street}str");
+            }
+            if !LINKING.contains(&text.as_str()) {
+                out.push(Token {
+                    text,
+                    from,
+                    to: i,
+                    part,
+                });
+            }
+        }
+        part += usize::from(!matches!(c, ' ' | '-' | '.' | '\u{a0}'));
+    }
+    out
+}
+
+fn key(tokens: &[Token]) -> String {
+    let words: Vec<_> = tokens.iter().map(|t| t.text.as_str()).collect();
+    words.join(" ")
+}
+
+fn key_of(name: &str) -> String {
+    key(&tokens(name))
+}
+
+static ATLAS: LazyLock<Atlas> = LazyLock::new(|| {
+    let mut text = String::new();
+    zip::ZipArchive::new(Cursor::new(include_bytes!("../data/places.zip")))
+        .expect("place archive")
+        .by_index(0)
+        .expect("place list")
+        .read_to_string(&mut text)
+        .expect("place text");
+    let text: &'static str = text.leak();
+    let mut atlas = Atlas {
+        places: Vec::with_capacity(40_000),
+        names: HashMap::with_capacity(60_000),
+        codes: HashMap::with_capacity(20_000),
+        exonyms: EXONYMS
+            .iter()
+            .map(|(other, name)| ((*other).into(), key_of(name)))
+            .collect(),
+        areas: HashMap::new(),
+        abroad: ABROAD.split('|').map(key_of).collect(),
+        far_cities: FAR_CITIES.split('|').map(key_of).collect(),
+    };
+    for line in text.lines() {
+        let mut fields = line.split('|');
+        let mut next = || fields.next().unwrap_or_default();
+        let (country, name, state) = (next(), next(), next());
+        let at = (next().parse().unwrap_or(0.), next().parse().unwrap_or(0.));
+        let codes = next();
+        let id = atlas.places.len();
+        // "Frankfurt am Main", "Halle (Saale)", "Biel/Bienne"
+        let cut = [
+            "(", ",", "/", " am ", " an ", " a. ", " auf ", " b. ", " bei ", " i. ", " im ",
+            " in ", " ob ", " unter ", " v. ", " vor ",
+        ]
+        .iter()
+        .filter_map(|s| name.find(s))
+        .min();
+        let full = key_of(name);
+        let mut keys = vec![full];
+        if let Some(cut) = cut {
+            let short = key_of(&name[..cut]);
+            let rest = key_of(&name[cut..]);
+            if name[cut..].starts_with('/') && country != "DE" {
+                keys.push(rest.clone());
+            }
+            // "Frankfurt a. M.", "Freiburg i. Br."
+            let abbreviated = [1, 2].map(|n| rest.chars().take(n).collect::<String>());
+            keys.extend(abbreviated.map(|s| format!("{short} {s}")));
+            keys.push(short);
+        }
+        for key in keys.into_iter().filter(|k| !k.is_empty()) {
+            let list = atlas.names.entry(key).or_default();
+            if list.last() != Some(&id) {
+                list.push(id);
+            }
+        }
+        for code in codes.split(',') {
+            atlas.codes.entry(code).or_default().push(id);
+        }
+        if !state.is_empty() {
+            let area = Area { country, state };
+            atlas.areas.entry(key_of(state)).or_insert(area);
+        }
+        atlas.places.push(Place {
+            country,
+            name,
+            state,
+            at,
+            codes,
+            weight: codes.split(',').count(),
+        });
+    }
+    for (state, names) in STATES {
+        if let Some(area) = atlas.areas.get(&key_of(state)).copied() {
+            for name in names.split('|') {
+                atlas.areas.insert(key_of(name), area);
+            }
+        }
+    }
+    for (country, names) in COUNTRIES {
+        for name in names.split('|') {
+            atlas
+                .areas
+                .insert(key_of(name), Area { country, state: "" });
+        }
+    }
+    atlas
+});
+
+type Places = Vec<&'static Place>;
+
+fn named(key: &str) -> Places {
+    let other = ATLAS.exonyms.get(key).and_then(|k| ATLAS.names.get(k));
+    let mut ids: Vec<usize> = ATLAS
+        .names
+        .get(key)
+        .into_iter()
+        .chain(other)
+        .flatten()
+        .copied()
+        .collect();
+    ids.sort_unstable();
+    ids.dedup();
+    ids.into_iter().map(|id| &ATLAS.places[id]).collect()
+}
+
+/// Largest first. Districts and post offices of a larger place are dropped, and a place that
+/// is much larger than its namesakes is meant without asking.
+fn settle(mut found: Places) -> Places {
+    found.sort_by(|a, b| {
+        b.weight
+            .cmp(&a.weight)
+            .then(a.name.len().cmp(&b.name.len()))
+    });
+    let mut kept = Places::new();
+    for p in found {
+        if kept.iter().all(|k| k.km(p) > 20.) {
+            kept.push(p);
+        }
+    }
+    if let [first, second, ..] = kept[..]
+        && first.weight >= KNOWN
+        && first.weight >= 3 * second.weight
+    {
+        kept.truncate(1);
+    }
+    kept
+}
+
+enum Spot {
+    /// `Some`: the name also stands for a state, such as "Zürich".
+    Place(Places, Option<Area>),
+    Code(Places),
+    Area(Area),
+    Abroad,
+    FarCity,
+    Used,
+}
+
+struct Item {
+    spot: Spot,
+    first: usize,
+    last: usize,
+}
+
+fn capital(p: &Place, area: &Area, key: &str) -> bool {
+    !area.state.is_empty()
+        && area.holds(p)
+        && (key_of(p.name) == key || ATLAS.exonyms.contains_key(key))
+}
+
+fn spot(tokens: &[Token], starts: bool) -> Option<Spot> {
+    let word = tokens[0].text.as_str();
+    if tokens.len() == 1 && word.bytes().all(|b| b.is_ascii_digit()) {
+        // "1000 Berlin" may also be a number, so a short code must open its part.
+        let ids = ATLAS
+            .codes
+            .get(word)
+            .filter(|_| starts || word.len() == 5)?;
+        return Some(Spot::Code(ids.iter().map(|&i| &ATLAS.places[i]).collect()));
+    }
+    let key = key(tokens);
+    if tokens.len() == 1 && WORDS.contains(&word) {
+        return None;
+    }
+    if ATLAS.abroad.contains(&key) {
+        return Some(Spot::Abroad);
+    }
+    if ATLAS.far_cities.contains(&key) {
+        return Some(Spot::FarCity);
+    }
+    for prefix in ["kanton ", "canton ", "land ", "bundesland "] {
+        if let Some(area) = key.strip_prefix(prefix).and_then(|k| ATLAS.areas.get(k)) {
+            return Some(Spot::Area(*area));
+        }
+    }
+    let places = named(&key);
+    let area = ATLAS.areas.get(&key).copied();
+    match area {
+        // Berlin, Zürich, Salzburg: the city comes first. Hessen is also a village elsewhere,
+        // Brandenburg only the short name of a town.
+        Some(a) if !places.iter().any(|p| capital(p, &a, &key)) => Some(Spot::Area(a)),
+        _ if places.is_empty() => None,
+        _ => Some(Spot::Place(places, area)),
+    }
+}
+
+/// Everything recognised in a text, longest names first, with qualifiers applied:
+/// "Köln, DE" is one place, "Halle, NRW" is not the one in Sachsen-Anhalt.
+fn scan(src: &str, location: bool) -> (Vec<Token>, Vec<Item>) {
+    let tokens = tokens(&src.replace("D-A-CH", "DACH  "));
+    let mut items: Vec<Item> = Vec::new();
+    let mut i = 0;
+    'next: while i < tokens.len() {
+        for n in (1..=5.min(tokens.len() - i)).rev() {
+            let starts =
+                i == 0 || tokens[i - 1].part != tokens[i].part || tokens[i - 1].text.len() <= 2;
+            let Some(mut spot) = spot(&tokens[i..i + n], starts) else {
+                continue;
+            };
+            if let Spot::Place(places, _) = &mut spot
+                && let Some(Item {
+                    spot: before, last, ..
+                }) = items.last_mut()
+                && *last + 1 == i
+                && let Spot::Code(coded) = before
+            {
+                let both: Places = places
+                    .iter()
+                    .filter(|p| coded.iter().any(|c| std::ptr::eq(**p, *c)))
+                    .copied()
+                    .collect();
+                if !both.is_empty() {
+                    *places = both;
+                }
+                *before = Spot::Used;
+            }
+            items.push(Item {
+                spot,
+                first: i,
+                last: i + n - 1,
+            });
+            i += n;
+            continue 'next;
+        }
+        i += 1;
+    }
+    items.retain(|i| !matches!(i.spot, Spot::Used));
+
+    // "Winterthur, Zürich, Schweiz": the canton, not a second place.
+    for n in 1..items.len().saturating_sub(1) {
+        let [before, item, after] = &mut items[n - 1..=n + 1] else {
+            continue;
+        };
+        if location
+            && let (Spot::Place(places, _), Spot::Place(_, Some(area)), Spot::Area(country)) =
+                (&before.spot, &item.spot, &after.spot)
+            && country.state.is_empty()
+            && places.iter().any(|p| area.holds(p))
+        {
+            item.spot = Spot::Area(*area);
+        }
+    }
+    for n in 0..items.len() {
+        let (before, rest) = items.split_at_mut(n);
+        let (item, after) = rest.split_first_mut().expect("item");
+        match item.spot {
+            Spot::Area(area) => {
+                let mut used = false;
+                let part = tokens[item.last].part;
+                let after = after
+                    .iter_mut()
+                    .filter(|i| location || tokens[i.first].part == part);
+                for other in before.iter_mut().chain(after) {
+                    match &mut other.spot {
+                        Spot::Place(places, _) | Spot::Code(places) => {
+                            if places.iter().any(|p| area.holds(p)) {
+                                places.retain(|p| area.holds(p));
+                                used = true;
+                            }
+                        }
+                        Spot::Area(a) => used |= *a != area && area.covers(a),
+                        _ => (),
+                    }
+                }
+                if used {
+                    item.spot = Spot::Used;
+                }
+            }
+            // "Vienna, VA, USA"
+            Spot::Abroad => {
+                if let Some(other) = before.last_mut()
+                    && matches!(other.spot, Spot::Place(..))
+                    && tokens[other.last + 1..item.first]
+                        .iter()
+                        .all(|t| t.text.len() <= 2)
+                {
+                    other.spot = Spot::Used;
+                }
+            }
+            _ => (),
+        }
+    }
+    // Districts and ordinary words next to a city: "Köln Süd", "Raum Stuttgart Ort".
+    let heaviest = |item: &Item| match &item.spot {
+        Spot::Place(p, _) => p.iter().map(|p| p.weight).max().unwrap_or(0),
+        _ => 0,
+    };
+    let weights: Vec<_> = items
+        .iter()
+        .map(|i| (tokens[i.first].part, heaviest(i)))
+        .collect();
+    for (item, &(part, weight)) in items.iter_mut().zip(&weights) {
+        if matches!(item.spot, Spot::Place(..))
+            && weights.iter().any(|&(p, w)| p == part && w >= 10 * weight)
+        {
+            item.spot = Spot::Used;
+        }
+    }
+    items.retain(|i| !matches!(i.spot, Spot::Used));
+    (tokens, items)
+}
+
+#[derive(Default)]
+struct Located {
+    places: Vec<Places>,
+    areas: Vec<Area>,
+    abroad: bool,
+}
+
+static LOCATED: LazyLock<Mutex<HashMap<String, Arc<Located>>>> = LazyLock::new(Mutex::default);
+
+/// Job locations repeat a lot, so each text is read once.
+fn locate(text: &str) -> Arc<Located> {
+    let mut cache = LOCATED.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(found) = cache.get(text) {
+        return found.clone();
+    }
+    let mut found = Located::default();
+    for item in scan(text, true).1 {
+        match item.spot {
+            Spot::Place(p, _) | Spot::Code(p) => found.places.push(settle(p)),
+            Spot::Area(a) => found.areas.push(a),
+            Spot::Abroad | Spot::FarCity => found.abroad = true,
+            Spot::Used => (),
+        }
+    }
+    if cache.len() > 20_000 {
+        cache.clear();
+    }
+    let found = Arc::new(found);
+    cache.insert(text.into(), found.clone());
+    found
+}
+
+/// The same text for "Köln", "Cologne, Germany" and "50667 Koeln"; `None` without a clear place.
+pub fn canonical(location: &str) -> Option<String> {
+    let found = locate(location);
+    let mut names: Vec<_> = found
+        .places
+        .iter()
+        .map(|p| match p[..] {
+            [p] => Some(format!("{} {} {}", p.country, p.state, p.name)),
+            _ => None,
+        })
+        .collect::<Option<_>>()?;
+    names.sort();
+    names.dedup();
+    (!names.is_empty()).then(|| names.join("; "))
+}
+
+/// One alternative of the wanted region.
+pub struct Target {
+    pub name: String,
+    /// More than one: the name is ambiguous. None: an area or an unknown name.
+    pub places: Places,
+    area: Option<Area>,
+    /// Bytes of the name in the region text.
+    pub range: std::ops::Range<usize>,
+    phrase: Term,
+}
+
+impl Target {
+    pub fn is_area(&self) -> bool {
+        self.area.is_some()
+    }
+}
+
+/// Reads the region field. Comma-separated places are alternatives, countries and states
+/// behind a place belong to it.
+pub fn targets(region: &str) -> Vec<Target> {
+    let (tokens, items) = scan(region, false);
+    let target = |range: std::ops::Range<usize>, places, area| Target {
+        name: region[range.clone()].into(),
+        phrase: Term::phrase(&region[range.clone()]),
+        places,
+        area,
+        range,
+    };
+    let mut out: Vec<Target> = Vec::new();
+    for item in items {
+        let range = tokens[item.first].from..tokens[item.last].to;
+        match item.spot {
+            Spot::Place(p, _) | Spot::Code(p) => out.push(target(range, settle(p), None)),
+            Spot::Area(a) => out.push(target(range, vec![], Some(a))),
+            _ => (),
+        }
+    }
+    // Names missing in the data are still compared as text.
+    let known = |from: usize, to: usize| {
+        let overlaps = |t: &Token| t.from < to && t.to > from;
+        let words: Vec<_> = tokens.iter().filter(|t| overlaps(t)).collect();
+        let area = |t: &&Token| ATLAS.areas.contains_key(&t.text);
+        out.iter().any(|t| t.range.start < to && t.range.end > from)
+            || (!words.is_empty() && words.iter().all(area))
+            || ATLAS.areas.contains_key(&key_of(&region[from..to]))
+    };
+    let mut from = 0;
+    let mut unknown = Vec::new();
+    for part in region.split([',', ';', '\n']) {
+        let start = from + (part.len() - part.trim_start().len());
+        from += part.len() + 1;
+        let end = start + part.trim().len();
+        if end > start && !known(start, end) {
+            unknown.push(target(start..end, vec![], None));
+        }
+    }
+    out.extend(unknown);
+    out.sort_by_key(|t| t.range.start);
+    out
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Fit {
+    /// `None`: the location is missing, unknown or too vague. Such jobs are never excluded.
+    pub inside: Option<bool>,
+    pub text: String,
+}
+
+/// The wanted region, prepared for many jobs.
+pub struct Region {
+    targets: Vec<Target>,
+    km: u32,
+    seen: RefCell<HashMap<String, Fit>>,
+}
+
+impl Region {
+    /// `km` 0 compares names, states and countries only. `None` for an empty region.
+    pub fn new(region: &str, km: u32) -> Option<Self> {
+        let targets = targets(region);
+        (!targets.is_empty()).then(|| Self {
+            targets,
+            km,
+            seen: RefCell::default(),
+        })
+    }
+
+    pub fn fit(&self, location: &str) -> Fit {
+        if let Some(fit) = self.seen.borrow().get(location) {
+            return fit.clone();
+        }
+        let fit = self.compare(location);
+        self.seen.borrow_mut().insert(location.into(), fit.clone());
+        fit
+    }
+
+    fn compare(&self, location: &str) -> Fit {
+        let fit = |inside, text: String| Fit { inside, text };
+        if location.trim().is_empty() {
+            return fit(None, "Ort nicht angegeben".into());
+        }
+        let found = locate(location);
+        let text = Text::heading(location);
+        let mut unclear = false;
+        let mut inside: Option<(f64, String)> = None;
+        let mut nearest: Option<(f64, String)> = None;
+        let keep = |best: &mut Option<(f64, String)>, km: f64, text: String| {
+            if best.as_ref().is_none_or(|(old, _)| km < *old) {
+                *best = Some((km, text));
+            }
+        };
+        for target in &self.targets {
+            let phrase = text.find(&target.phrase).is_some();
+            let hit = format!("Zielregion {}", target.name);
+            if found.places.is_empty() && found.areas.is_empty() {
+                if phrase {
+                    keep(&mut inside, 0., hit);
+                }
+                continue;
+            }
+            for area in &found.areas {
+                match target.area {
+                    Some(wanted) if wanted.covers(area) => keep(&mut inside, 0., hit.clone()),
+                    Some(wanted) => unclear |= area.covers(&wanted),
+                    None if phrase => keep(&mut inside, 0., hit.clone()),
+                    None => {
+                        unclear |= target.places.iter().any(|t| {
+                            area.holds(t)
+                                || self.km > 0
+                                    && ATLAS
+                                        .places
+                                        .iter()
+                                        .any(|p| area.holds(p) && p.km(t) <= f64::from(self.km))
+                        })
+                    }
+                }
+            }
+            for places in &found.places {
+                let mut hits = 0;
+                let mut best = Some((0.5, hit.clone())).filter(|_| target.places.is_empty());
+                for p in places {
+                    let Some((km, center)) = target
+                        .places
+                        .iter()
+                        .map(|t| (t.km(p), t.name))
+                        .min_by(|a, b| a.0.total_cmp(&b.0))
+                    else {
+                        hits += usize::from(target.area.map_or(phrase, |a| a.holds(p)));
+                        continue;
+                    };
+                    let near = if self.km > 0 {
+                        km <= f64::from(self.km)
+                    } else {
+                        // Districts have their own coordinates.
+                        km < 0.1 || (phrase && km < 30.)
+                    };
+                    let distance = format!("{} · {km:.0} km von {center}", p.name);
+                    if !near {
+                        keep(&mut nearest, km, distance);
+                    } else {
+                        hits += 1;
+                        let text = if self.km > 0 && km >= 1. {
+                            distance
+                        } else {
+                            hit.clone()
+                        };
+                        keep(&mut best, km, text);
+                    }
+                }
+                // Of several namesakes only some fit.
+                match best {
+                    Some((km, text)) if hits == places.len() => keep(&mut inside, km, text),
+                    _ => unclear |= hits > 0,
+                }
+            }
+        }
+        match (inside, nearest) {
+            (Some((_, text)), _) => fit(Some(true), text),
+            _ if unclear => fit(None, "Ort nicht eindeutig zugeordnet".into()),
+            (_, Some((_, text))) if self.km > 0 => fit(Some(false), text),
+            _ if !found.places.is_empty() || !found.areas.is_empty() || found.abroad => {
+                fit(Some(false), "Zielregion nicht im Ort genannt".into())
+            }
+            _ if self.km > 0 => fit(None, "Ort nicht zugeordnet".into()),
+            _ => fit(Some(false), "Zielregion nicht im Ort genannt".into()),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn inside(region: &str, km: u32, location: &str) -> Option<bool> {
+        Region::new(region, km).unwrap().fit(location).inside
+    }
+
+    fn names(region: &str) -> Vec<String> {
+        targets(region)
+            .iter()
+            .map(|t| match t.places[..] {
+                [p] => p.describe(),
+                [] if t.is_area() => format!("Fläche {}", t.name),
+                _ => format!("{} {}", t.name, t.places.len()),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn radius_around_a_city() {
+        for (location, expected) in [
+            ("Leverkusen", Some(true)),
+            ("Hürth, NRW", Some(true)),
+            ("50354 Huerth", Some(true)),
+            ("Cologne, Germany", Some(true)),
+            ("Köln-Ehrenfeld", Some(true)),
+            ("Berlin oder Köln", Some(true)),
+            ("Berlin", Some(false)),
+            ("Hamburg, Deutschland", Some(false)),
+            ("Bayern", Some(false)),
+            ("Wien, Österreich", Some(false)),
+            ("London, UK", Some(false)),
+            ("Vienna, VA, USA", Some(false)),
+            // Too vague or unknown is not "outside".
+            ("NRW", None),
+            ("Deutschland", None),
+            ("Remote", None),
+            ("Musterhausen", None),
+            ("", None),
+        ] {
+            assert_eq!(inside("Köln", 25, location), expected, "{location}");
+        }
+        let region = Region::new("Köln", 25).unwrap();
+        assert_eq!(region.fit("Leverkusen").text, "Leverkusen · 13 km von Köln");
+        assert!(region.fit("Berlin").text.ends_with("km von Köln"));
+        assert_eq!(inside("Köln", 10, "Leverkusen"), Some(false));
+        assert_eq!(inside("50667", 25, "Leverkusen"), Some(true));
+        assert_eq!(inside("Basel", 25, "Lörrach"), Some(true));
+        assert_eq!(inside("Berlin, Köln", 25, "Leverkusen"), Some(true));
+    }
+
+    #[test]
+    fn countries_and_states_qualify_or_stand_alone() {
+        // The country belongs to Köln and is no second alternative.
+        for region in ["Köln, DE", "Köln, NRW, Deutschland", "DE-Köln"] {
+            assert_eq!(inside(region, 0, "Berlin, Deutschland"), Some(false));
+            assert_eq!(inside(region, 0, "50667 Koeln, Germany"), Some(true));
+        }
+        for (region, location, expected) in [
+            ("NRW", "Bonn", true),
+            ("Nordrhein-Westfalen", "Bonn, Deutschland", true),
+            ("NRW", "Mainz", false),
+            ("Sachsen", "Halle, Sachsen-Anhalt", false),
+            ("Sachsen", "Sachsen-Anhalt", false),
+            ("Bayern, Berlin", "Berlin", true),
+            ("Bayern, Berlin", "Nürnberg", true),
+            ("Deutschland", "Berlin", true),
+            ("Deutschland", "Bern", false),
+            ("Schweiz", "Winterthur, ZH", true),
+            ("DACH", "Graz", true),
+            ("D-A-CH", "Berlin", true),
+            ("Kanton Zürich", "Winterthur", true),
+            ("Zürich", "Winterthur, Zürich, Schweiz", false),
+            ("Brandenburg", "Potsdam", true),
+            ("Essen", "Hessen", false),
+            ("Halle, NRW", "Halle (Saale), Sachsen-Anhalt", false),
+            ("Paris", "Paris, France", true),
+            ("Paris", "Berlin", false),
+        ] {
+            assert_eq!(
+                inside(region, 0, location),
+                Some(expected),
+                "{region} {location}"
+            );
+        }
+        assert_eq!(inside("Köln", 0, "Deutschland"), None);
+    }
+
+    #[test]
+    fn both_languages_name_the_same_place() {
+        for (a, b) in [
+            ("Köln", "Cologne"),
+            ("München", "Munich, Germany"),
+            ("Wien", "Vienna"),
+            ("Zürich", "Zurich, Switzerland"),
+            ("Genf", "Geneva"),
+            ("Genève", "Genf"),
+            ("Nürnberg", "Nuremberg"),
+            ("Hannover", "Hanover"),
+            ("Braunschweig", "Brunswick"),
+            ("St. Gallen", "Sankt Gallen"),
+            ("Biel", "Bienne"),
+            ("Frankfurt", "Frankfurt a.M."),
+            ("Frankfurt am Main", "Frankfurt/Main"),
+            ("Freiburg i. Br.", "Freiburg im Breisgau"),
+        ] {
+            assert_eq!(inside(a, 0, b), Some(true), "{a} {b}");
+            assert_eq!(inside(b, 0, a), Some(true), "{b} {a}");
+            assert_eq!(canonical(a), canonical(b), "{a} {b}");
+        }
+        assert_eq!(inside("Frankfurt", 0, "Frankfurt (Oder)"), Some(false));
+        assert_eq!(canonical("Remote"), None);
+    }
+
+    #[test]
+    fn short_names_prefer_the_city_and_ask_when_unclear() {
+        for (region, expected) in [
+            ("Frankfurt", "Frankfurt am Main · 60306, Hessen"),
+            ("Frankfurt (Oder)", "Frankfurt (Oder) · 15230, Brandenburg"),
+            (
+                "Freiburg",
+                "Freiburg im Breisgau · 79098, Baden-Württemberg",
+            ),
+            ("Freiburg, Schweiz", "Fribourg · 1700, Freiburg"),
+            ("Halle (Westf.), NRW", "Halle · 33790, Nordrhein-Westfalen"),
+            ("Halle", "Halle · 06108, Sachsen-Anhalt"),
+            ("Bayern", "Fläche Bayern"),
+        ] {
+            assert_eq!(names(region), [expected], "{region}");
+        }
+        assert_eq!(names("Köln, Bonn").len(), 2);
+        let unclear = targets("Köln, Neustadt");
+        assert!(unclear[1].places.len() > 3);
+        assert_eq!(&"Köln, Neustadt"[unclear[1].range.clone()], "Neustadt");
+        // Every offered candidate leads back to itself.
+        for p in &unclear[1].places {
+            let found = targets(&p.label());
+            assert!(
+                matches!(found[0].places[..], [q] if std::ptr::eq(*p, q)),
+                "{}",
+                p.label()
+            );
+        }
+        // A job in an ambiguous place is neither in nor out.
+        assert_eq!(inside("Linz am Rhein", 50, "Neustadt"), None);
+    }
+}

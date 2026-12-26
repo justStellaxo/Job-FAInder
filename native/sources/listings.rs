@@ -268,7 +268,11 @@ fn work_mode(source: &str, row: &Value, title: &str, location: &str, description
         return Mode::Unknown;
     }
     if row["isRemote"] == false || row["remote"] == false || row["location"]["remote"] == false {
-        return Mode::Onsite;
+        // Often only "not flagged": a clear statement in the posting wins.
+        return match Mode::detect(&format!("{title} {location}\n{description}")) {
+            Mode::Unknown => Mode::Onsite,
+            mode => mode,
+        };
     }
     let mut clues = format!("{title} {location}");
     if matches!(source, "Greenhouse" | "Lever" | "SearXNG") {

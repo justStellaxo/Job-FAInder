@@ -1,5 +1,6 @@
 //! Local CV import, skill evidence and export. Nothing in here uses the network.
 
+use crate::model::negated;
 use anyhow::{Context, Result, bail};
 use quick_xml::{
     Reader, XmlVersion,
@@ -840,20 +841,6 @@ static LINKS: LazyLock<Regex> = LazyLock::new(|| {
     .expect("link pattern")
 });
 
-static NEGATED_BEFORE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"(?i)(?:^|[^\p{Alphabetic}])(?:kein(?:e[nrms]?)?|no|without|ohne|not|nicht|lack|lacking|lacks|fehlende[nr]?)\s+(?:(?:praktische[nr]?|berufliche[nr]?|tiefe[nr]?|tieferen?|fundierte[nr]?|vorherige[nr]?|relevante[nr]?|experience|experienced|knowledge|hands-on|professional|commercial|practical|prior|previous|erfahrung(?:en)?|kenntnisse[n]?|expertise|skills|vertraut|familiar|with|in|of|mit|von|im|bereich|any|yet|noch)\s+)*$",
-    )
-    .expect("negation pattern")
-});
-
-static NEGATED_AFTER: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"(?i)^(?:[\s-]*(?:kenntnisse|erfahrung|experience|skills|knowledge))?\s*(?:(?:is|are|ist|sind)\s+|[:(–-]\s*)?(?:(?:noch\s+)?(?:keine?|nicht|not|no)\s+(?:erforderlich|notwendig|nötig|required|needed|necessary|vorhanden|erfahrung|experience|kenntnisse)|(?:keine?|none)\s*(?:$|[\n,;)]))",
-    )
-    .expect("negation pattern")
-});
-
 static LIST_GAP: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)^(?:\s*[,/]\s*|\s+)(?:(?:und|oder|and|or|nor|noch)\s+)?$")
         .expect("list pattern")
@@ -925,9 +912,7 @@ fn mentions(text: &str) -> Vec<&'static str> {
         if !accepted(text, hit.start(), hit.end(), alias) {
             continue;
         }
-        let before = &text[..hit.start()];
-        let negated = NEGATED_BEFORE.is_match(tail(before, 120))
-            || NEGATED_AFTER.is_match(&text[hit.end()..])
+        let negated = negated(text, hit.start(), hit.end())
             || negated_end.is_some_and(|end: usize| LIST_GAP.is_match(&text[end..hit.start()]));
         if negated {
             negated_end = Some(hit.end());
@@ -936,14 +921,6 @@ fn mentions(text: &str) -> Vec<&'static str> {
         }
     }
     found
-}
-
-fn tail(text: &str, max: usize) -> &str {
-    let mut start = text.len().saturating_sub(max);
-    while !text.is_char_boundary(start) {
-        start += 1;
-    }
-    &text[start..]
 }
 
 fn accepted(text: &str, start: usize, end: usize, alias: &Alias) -> bool {
