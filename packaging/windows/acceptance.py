@@ -7,7 +7,7 @@ from pathlib import Path
 import time
 import urllib.request
 
-from PIL import ImageChops, ImageGrab
+from PIL import ImageGrab
 
 import smoke
 
@@ -18,6 +18,8 @@ SHA256 = "ff056d0abc9bfecd9a4afbbb493d725d6f4a17dd9e6f3cf1ab66496c707dc041"
 
 def inspect(handle, scheduled):
     user = ctypes.windll.user32
+    user.ShowWindow(handle, 3)  # SW_MAXIMIZE on the small test desktop
+    time.sleep(0.6)
 
     def capture(name):
         # The handle was checked against the process ID. Never capture the desktop.
@@ -33,17 +35,29 @@ def inspect(handle, scheduled):
         capture("profile")
         return
     initial = capture("scheduled")
-    # Open Treffer from the sidebar after the scheduled search.
+    # Locate the selected blue row in the light theme, then click the next
+    # row. The position of the profile selector depends on the window DPI.
     dpi = user.GetDpiForWindow(handle)
-    x, y = round(80 * dpi / 96), round(209 * dpi / 96)
+    x = round(80 * dpi / 96)
+    def selected(frame, y):
+        red, green, blue = frame.getpixel((x, y))
+        return blue - red > 70 and green - red > 35
+
+    active = [y for y in range(round(230 * dpi / 96)) if selected(initial, y)]
+    if not active:
+        raise RuntimeError("Could not locate selected Suche row")
+    current = (active[0] + active[-1]) // 2
+    y = current + round(39 * dpi / 96)
     for msg, buttons in [(0x0200, 0), (0x0201, 1), (0x0202, 0)]:
         if not user.PostMessageW(handle, msg, buttons, x | (y << 16)):
             raise RuntimeError("Could not click the sidebar")
         time.sleep(0.12)
-    time.sleep(0.65)
-    results = capture("results")
-    if ImageChops.difference(initial, results).getbbox() is None:
-        raise RuntimeError("Window did not change after clicking Treffer")
+    for _ in range(12):
+        time.sleep(0.25)
+        results = capture("results")
+        if selected(results, y) and not selected(results, current):
+            return
+    raise RuntimeError("Treffer did not become the selected row")
 
 
 if __name__ == "__main__":
