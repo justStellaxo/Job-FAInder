@@ -216,7 +216,7 @@ impl<'a> Rating<'a> {
             // A missing text is no evidence against the job and none for it.
             let gap = if job.description.trim().is_empty() {
                 Some("Stellentext fehlt")
-            } else if job.source == "SearXNG" {
+            } else if job.excerpt() {
                 Some("Nur Suchausschnitt")
             } else {
                 None

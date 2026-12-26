@@ -1,6 +1,7 @@
 use crate::{model::*, sources};
 use anyhow::{Context, Result, bail, ensure};
 use std::{
+    collections::BTreeMap,
     io::Read,
     net::TcpListener,
     path::{Path, PathBuf},
@@ -129,6 +130,9 @@ pub struct Request {
     pub region: String,
     pub local_url: String,
     pub feeds: Option<PathBuf>,
+    /// Employer names by source label, for boards that only deliver their id.
+    pub employers: BTreeMap<String, String>,
+    pub adzuna: Option<sources::adzuna::Key>,
 }
 
 /// Runs on the UI thread with the result of a background task.
@@ -244,9 +248,21 @@ impl Request {
             location: &self.region,
             searx_url: &base,
             feeds: self.feeds.as_deref(),
+            adzuna: self.adzuna.as_ref(),
             cancel,
         };
-        sources::fetch(&s.name, &s.board, &context)
+        let mut batch = sources::fetch(&s.name, &s.board, &context)?;
+        self.name_employer(s, &mut batch.jobs);
+        Ok(batch)
+    }
+
+    fn name_employer(&self, s: &Source, jobs: &mut [Job]) {
+        let name = self.employers.get(&s.label()).map(|name| name.trim());
+        if let Some(name) = name.filter(|name| !name.is_empty()) {
+            for job in jobs.iter_mut().filter(|job| job.company == s.board) {
+                job.company = name.into();
+            }
+        }
     }
 
     pub fn execute(self, tx: Sender<Event>, cancel: Arc<AtomicBool>) {
@@ -322,6 +338,8 @@ mod tests {
             region: String::new(),
             local_url: String::new(),
             feeds: None,
+            employers: BTreeMap::new(),
+            adzuna: None,
         };
         let (tx, rx) = std::sync::mpsc::channel();
         request.execute(tx, Arc::new(AtomicBool::new(true)));
@@ -352,11 +370,39 @@ mod tests {
             region: "Berlin".into(),
             local_url: String::new(),
             feeds: None,
+            employers: BTreeMap::new(),
+            adzuna: None,
         };
         let batch = request.fetch(&source, &AtomicBool::new(false))?;
-        println!("{}", batch.report(batch.jobs.len(), 0, Duration::ZERO));
-        assert!(!batch.jobs.is_empty() || batch.error.is_some());
+        let report = batch.report(batch.jobs.len(), 0, Duration::ZERO);
+        println!("{report}");
+        assert!(
+            !batch.jobs.is_empty(),
+            "Keine Suchmaschine hat geantwortet: {report}"
+        );
         Ok(())
+    }
+
+    #[test]
+    fn employer_name_replaces_only_the_board_id() {
+        let source = Source::new("Lever", "acme");
+        let request = Request {
+            sources: vec![],
+            query: String::new(),
+            region: String::new(),
+            local_url: String::new(),
+            feeds: None,
+            employers: [(source.label(), " Acme GmbH ".into())].into(),
+            adzuna: None,
+        };
+        let mut jobs = demo();
+        jobs[0].company = "acme".into();
+        let other = jobs[1].company.clone();
+        request.name_employer(&source, &mut jobs);
+        assert_eq!(
+            (jobs[0].company.as_str(), &jobs[1].company),
+            ("Acme GmbH", &other)
+        );
     }
 
     #[test]
@@ -369,6 +415,8 @@ mod tests {
             region: "Berlin".into(),
             local_url: fixture(200, reply),
             feeds: None,
+            employers: BTreeMap::new(),
+            adzuna: None,
         };
         let batch = request.fetch(&source, &AtomicBool::new(false))?;
         // The fixture answers once, so the second page fails.

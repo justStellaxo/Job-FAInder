@@ -385,6 +385,20 @@ fn names_job(fragment: &str) -> bool {
 }
 
 impl Job {
+    /// The source only delivers a part of the text, sometimes none.
+    pub fn excerpt(&self) -> bool {
+        matches!(self.source.as_str(), "SearXNG" | "Adzuna" | "Jobalarm")
+    }
+
+    /// Settles work mode and `remote` from the values of the source and the text.
+    pub fn settle_mode(&mut self) {
+        // Sources without structured data may not have looked at the description.
+        self.work_mode = self.work_mode.filter(|m| *m != Mode::Unknown);
+        let mode = self.mode();
+        self.work_mode = Some(mode);
+        self.remote = matches!(mode, Mode::Hybrid | Mode::Remote);
+    }
+
     pub fn mode(&self) -> Mode {
         if let Some(mode) = self.work_mode {
             return mode;
@@ -426,11 +440,7 @@ impl Job {
 
 impl Workspace {
     pub fn add(&mut self, mut job: Job, source: Option<Source>) -> Option<String> {
-        // Sources without structured data may not have looked at the description.
-        job.work_mode = job.work_mode.filter(|m| *m != Mode::Unknown);
-        let mode = job.mode();
-        job.work_mode = Some(mode);
-        job.remote = matches!(mode, Mode::Hybrid | Mode::Remote);
+        job.settle_mode();
         let mut key = job.key();
         let id = (job.source.clone(), job.id.clone());
         if self.ids.entries != self.entries.len() {
@@ -449,10 +459,10 @@ impl Workspace {
         }
         let rank = self.profile.judge(&job);
         let known = self.entries.get(&key);
-        // Neither a posting read from a source nor a web snippet may replace what
-        // the user typed, and a web snippet never replaces a posting.
+        // Neither a posting read from a source nor an excerpt may replace what
+        // the user typed, and an excerpt never replaces a posting.
         if known.is_some_and(|e| {
-            e.job.source != job.source && (e.job.source == "Manuell" || job.source == "SearXNG")
+            e.job.source != job.source && (e.job.source == "Manuell" || job.excerpt())
         }) {
             return rank.is_ok().then_some(key);
         }

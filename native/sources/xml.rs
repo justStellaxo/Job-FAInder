@@ -25,6 +25,7 @@ struct Position {
     subcompany: String,
     created_at: String,
     employment_type: String,
+    seniority: String,
     schedule: String,
     office: Vec<String>,
     additional_offices: Offices,
@@ -63,6 +64,7 @@ impl Position {
             "created_at":self.created_at,
             "employmentType":self.employment_type,
             "schedule":self.schedule,
+            "seniority":self.seniority,
             "location": self.office,
             "description": self.value.join(" "),
         })

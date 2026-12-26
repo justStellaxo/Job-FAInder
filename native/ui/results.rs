@@ -66,7 +66,7 @@ fn criteria(ui: &mut Ui, c: &mut Criteria) {
         let sources = sources::BOARDS
             .iter()
             .chain(sources::FEEDS)
-            .chain(&["SearXNG", "Demo", "Manuell"]);
+            .chain(&["SearXNG", "Adzuna", "Jobalarm", "Demo", "Manuell"]);
         choice(
             ui,
             "Quelle",
@@ -458,8 +458,15 @@ impl App {
                         if d.expired() {
                             ui.colored_label(Color32::DARK_RED, "abgelaufen");
                         }
-                        if e.job.source == "SearXNG" {
+                        if e.job.excerpt() {
                             ui.strong("Suchhinweis");
+                        }
+                        if e.job.source == "Adzuna" {
+                            // The provider asks for a link of this size with every job.
+                            ui.scope(|ui| {
+                                ui.set_min_size(egui::vec2(116., 23.));
+                                as_link(ui.hyperlink_to("Jobs by Adzuna", "https://www.adzuna.de"));
+                            });
                         }
                     });
                     ui.colored_label(

@@ -6,8 +6,18 @@ use egui::{Event as Input, Pos2, RawInput, Rect, Shape};
 use std::time::Instant;
 
 fn frame(app: &mut App, ctx: &egui::Context, events: Vec<Input>) -> Vec<(String, Pos2)> {
+    frame_of(800., app, ctx, events)
+}
+
+/// Texts below the window are not drawn, so long pages need more height.
+fn frame_of(
+    height: f32,
+    app: &mut App,
+    ctx: &egui::Context,
+    events: Vec<Input>,
+) -> Vec<(String, Pos2)> {
     let input = RawInput {
-        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, [1180., 800.].into())),
+        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, [1180., height].into())),
         events,
         ..Default::default()
     };
@@ -129,7 +139,7 @@ fn partial_results_do_not_disappear_on_error() -> Result<()> {
     style(&ctx);
     app.page = Page::Search;
     let shown = |app: &mut App, needle: &str| {
-        let items = frame(app, &ctx, vec![]);
+        let items = frame_of(3000., app, &ctx, vec![]);
         items.iter().any(|(s, _)| s.contains(needle))
     };
     assert!(!shown(&mut app, "zuletzt erfolgreich"));

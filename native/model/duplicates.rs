@@ -97,9 +97,9 @@ fn similar(a: &HashSet<String>, b: &HashSet<String>) -> bool {
     shorter < 20 || a.intersection(b).count() * 10 >= shorter * 6
 }
 
-/// The employer's own posting comes before portals and feeds, web hits come last.
+/// The employer's own posting comes before portals and feeds, excerpts come last.
 fn distance(e: &Entry) -> u8 {
-    if e.job.source == "SearXNG" {
+    if e.job.excerpt() {
         2
     } else if e.job.source == "Manuell" || e.board.as_ref().is_some_and(|b| !b.board.is_empty()) {
         0
@@ -311,7 +311,7 @@ mod tests {
         let mut w = Workspace::default();
         let mut keys = Vec::new();
         for (source, board, location) in [
-            ("SearXNG", "", "Cologne, Germany"),
+            ("Adzuna", "de", "Cologne, Germany"),
             ("Arbeitnow", "", "50667 Köln"),
             ("Greenhouse", "nord", "Köln"),
         ] {
@@ -321,7 +321,7 @@ mod tests {
         let [web, feed, own] = &keys[..] else {
             panic!()
         };
-        // The employer first, the web hit last.
+        // The employer first, the excerpt last.
         let group = w.group(web);
         assert_eq!(group, [own.clone(), feed.clone(), web.clone()]);
         assert_eq!(w.leading(&group), Some(own));

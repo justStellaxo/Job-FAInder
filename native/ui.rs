@@ -521,12 +521,15 @@ impl App {
             "Bitte Suchbegriff eintragen."
         );
         self.db.save_profile(self.id, p)?;
+        let adzuna = self.finder.access();
         let request = Request {
             sources: sources.clone(),
             query: p.query.clone(),
             region: p.region.clone(),
             local_url: self.local_url.clone(),
             feeds: self.feeds.clone(),
+            employers: p.employers.clone(),
+            adzuna,
         };
         self.run = Some(Run {
             time: chrono::Local::now().format("%d.%m.%Y %H:%M").to_string(),
