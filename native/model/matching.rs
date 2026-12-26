@@ -1,5 +1,8 @@
 //! Word-aware search for user terms in postings, with umlaut variants and German compounds.
 
+use regex::Regex;
+use std::sync::LazyLock;
+
 /// Names and English words that also start or end unrelated words
 /// (Java/JavaScript, Excel/Excellence, Spark/Sparkasse, Unity/Community).
 const NEVER_COMPOUND: &[&str] = &[
@@ -51,13 +54,60 @@ fn normalized(src: &str) -> (Vec<char>, Vec<usize>) {
     (chars, at)
 }
 
+static NEGATED_BEFORE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?i)(?:^|[^\p{Alphabetic}])(?:kein(?:e[nrms]?)?|no|without|ohne|not|nicht|lack|lacking|lacks|fehlende[nr]?)\s+(?:(?:praktische[nr]?|berufliche[nr]?|tiefe[nr]?|tieferen?|fundierte[nr]?|vorherige[nr]?|relevante[nr]?|experience|experienced|knowledge|hands-on|professional|commercial|practical|prior|previous|erfahrung(?:en)?|kenntnisse[n]?|expertise|skills|vertraut|familiar|with|in|of|mit|von|im|bereich|any|yet|noch)\s+)*$",
+    )
+    .expect("negation pattern")
+});
+
+static NEGATED_AFTER: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?i)^(?:[\s-]*(?:kenntnisse|erfahrung|experience|skills|knowledge))?\s*(?:(?:is|are|ist|sind)\s+|[:(–-]\s*)?(?:(?:noch\s+)?(?:keine?|nicht|not|no)\s+(?:erforderlich|notwendig|nötig|möglich|vorgesehen|required|possible|needed|necessary|vorhanden|erfahrung|experience|kenntnisse)|(?:keine?|none)\s*(?:$|[\n,;)]))",
+    )
+    .expect("negation pattern")
+});
+
+/// "keine Erfahrung mit Docker, Helm oder": everything listed after it is negated as well.
+static NEGATED_LIST: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?i)(?:^|[^\p{Alphabetic}])(?:kein(?:e[nrms]?)?|ohne|no|without)\s+(?:\p{Alphabetic}+\s+)?(?:erfahrung(?:en)?|kenntnisse|experience|knowledge)\s+(?:mit|in|with|of|im\s+bereich)\s+(?:[\w+#./-]+(?:\s*,\s*|\s+(?:und|oder|and|or|nor)\s+|\s*/\s*)){1,6}$",
+    )
+    .expect("negation pattern")
+});
+
+fn tail(text: &str, max: usize) -> &str {
+    let mut start = text.len().saturating_sub(max);
+    while !text.is_char_boundary(start) {
+        start += 1;
+    }
+    &text[start..]
+}
+
+/// Whether the words around `text[start..end]` say that it is not there or not needed.
+pub fn negated(text: &str, start: usize, end: usize) -> bool {
+    let before = tail(&text[..start], 120);
+    NEGATED_BEFORE.is_match(before)
+        || NEGATED_LIST.is_match(before)
+        || NEGATED_AFTER.is_match(&text[end..])
+}
+
 pub fn fold(s: &str) -> String {
     normalized(s.trim()).0.into_iter().collect()
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Compound {
+    No,
+    /// Any German compound with the term.
+    Free,
+    /// Only other endings of a profession; `true` also finds "Betriebselektriker".
+    Role(bool),
+}
+
 pub struct Term {
     chars: Vec<char>,
-    compound: bool,
+    compound: Compound,
 }
 
 impl Term {
@@ -68,11 +118,16 @@ impl Term {
             folded.truncate(folded.len() - 2);
         }
         let acronym = !raw.chars().any(char::is_lowercase);
+        let compound = folded.chars().count() >= 4
+            && folded.chars().all(char::is_alphabetic)
+            && !acronym
+            && !NEVER_COMPOUND.contains(&folded.as_str());
         Self {
-            compound: folded.chars().count() >= 4
-                && folded.chars().all(char::is_alphabetic)
-                && !acronym
-                && !NEVER_COMPOUND.contains(&folded.as_str()),
+            compound: if compound {
+                Compound::Free
+            } else {
+                Compound::No
+            },
             chars: folded.chars().collect(),
         }
     }
@@ -81,7 +136,21 @@ impl Term {
     pub fn phrase(raw: &str) -> Self {
         Self {
             chars: fold(raw).chars().collect(),
-            compound: false,
+            compound: Compound::No,
+        }
+    }
+
+    /// A profession in any gender or number, but never as part of another profession:
+    /// "Krankenpfleger" finds Krankenpflegerin, not Krankenpflegehelfer.
+    pub fn role(raw: &str, prefixed: bool) -> Self {
+        let mut chars: Vec<char> = fold(raw).chars().collect();
+        // Logopäde/Logopädin, Fachangestellte/Fachangestellter
+        if chars.len() > 5 && chars.last() == Some(&'e') {
+            chars.pop();
+        }
+        Self {
+            chars,
+            compound: Compound::Role(prefixed),
         }
     }
 }
@@ -115,6 +184,22 @@ impl<'a> Text<'a> {
 
     /// The word or phrase that matched, in its original spelling. Whole words win over compounds.
     pub fn find(&self, term: &Term) -> Option<&'a str> {
+        self.search(term, |_, _| true)
+    }
+
+    /// Like `find`, but skips negated mentions and those inside the employer's name.
+    pub fn stated(&self, term: &Term, employer: &Term) -> Option<&'a str> {
+        self.search(term, |start, end| {
+            !negated(self.src, self.at[start], self.at[end])
+                && (employer.chars.len() <= term.chars.len()
+                    || !(0..=start.min(employer.chars.len())).any(|n| {
+                        self.end(start - n, &employer.chars)
+                            .is_some_and(|last| last >= end)
+                    }))
+        })
+    }
+
+    fn search(&self, term: &Term, accept: impl Fn(usize, usize) -> bool) -> Option<&'a str> {
         let &first = term.chars.first()?;
         let mut compound = None;
         for start in 0..self.chars.len() {
@@ -125,10 +210,15 @@ impl<'a> Text<'a> {
                 continue;
             };
             if self.whole(start, end, term.chars.len()) {
+                if !accept(start, end) {
+                    continue;
+                }
                 return Some(&self.src[self.at[start]..self.at[end]]);
             }
-            if term.compound && compound.is_none() {
-                compound = self.compound(start, end);
+            if term.compound != Compound::No && compound.is_none() {
+                compound = self
+                    .compound(start, end, term.compound)
+                    .filter(|_| accept(start, end));
             }
         }
         compound
@@ -193,7 +283,7 @@ impl<'a> Text<'a> {
 
     /// "Pflege" finds Pflegefachkraft, Altenpflege and Pflegerin. In running text the
     /// compound must be capitalised like a noun, so "Recht" does not find "berechtigt".
-    fn compound(&self, start: usize, end: usize) -> Option<&'a str> {
+    fn compound(&self, start: usize, end: usize, kind: Compound) -> Option<&'a str> {
         let left = (0..start)
             .rev()
             .find(|&i| !self.letter(i))
@@ -208,6 +298,9 @@ impl<'a> Text<'a> {
         let noun = self.heading || word.starts_with(char::is_uppercase);
         let inflected = rest.is_empty() || INFLECTIONS.contains(&rest.as_str());
         let fits = match start - left {
+            _ if matches!(kind, Compound::Role(prefixed) if !inflected || (start > left && !prefixed)) => {
+                false
+            }
             0 => inflected || noun,
             1 => false,
             _ => noun && (inflected || end - start >= 6),
@@ -266,6 +359,42 @@ mod tests {
             ("SAP", "SAPERLOT"),
         ] {
             assert_eq!(body(term, text), None, "{term} in {text}");
+        }
+    }
+
+    #[test]
+    fn negated_mentions_and_employer_names_do_not_count() {
+        let employer = Term::phrase("Rust Consulting");
+        for (term, text, found) in [
+            ("Docker", "Keine Erfahrung mit Docker nötig", false),
+            (
+                "Helm",
+                "keine Erfahrung mit Docker, Kubernetes oder Helm",
+                false,
+            ),
+            ("SAP", "SAP-Kenntnisse sind nicht erforderlich", false),
+            ("Java", "Java nicht erforderlich. Gut: Java", true),
+            ("Java", "nicht nur Java", true),
+            ("Excel", "ohne Berufserfahrung, Excel erwünscht", true),
+            ("Rust", "Die Rust Consulting sucht Köche", false),
+            ("Rust", "Rust Consulting arbeitet mit Rust", true),
+        ] {
+            let hit = Text::body(text).stated(&Term::new(term), &employer);
+            assert_eq!(hit.is_some(), found, "{term} in {text}");
+        }
+    }
+
+    #[test]
+    fn professions_only_change_their_ending() {
+        for (term, prefixed, title, found) in [
+            ("Krankenpfleger", false, "Krankenpflegerinnen", true),
+            ("Krankenpfleger", false, "Krankenpflegehelfer", false),
+            ("Logopäde", false, "Logopädin", true),
+            ("Elektriker", true, "Betriebselektrikerin", true),
+            ("Lehrer", false, "Fahrlehrer", false),
+        ] {
+            let hit = Text::heading(title).find(&Term::role(term, prefixed));
+            assert_eq!(hit, found.then_some(title), "{term} in {title}");
         }
     }
 

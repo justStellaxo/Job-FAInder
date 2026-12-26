@@ -456,8 +456,8 @@ impl App {
             return Ok(());
         }
         self.w.profile.ranked = rules;
-        self.view = Default::default();
-        self.unsaved.extend(rerank(&mut self.w));
+        self.view.basis = None;
+        self.unsaved.extend(self.w.rerank());
         self.save_all()
     }
 
@@ -816,7 +816,7 @@ impl App {
             self.select(None);
             self.confirm_delete = false;
             if page == Page::Applications || page == Page::Results {
-                self.filter = Filter::default();
+                self.open_list(page);
             }
         }
         self.page = page;
@@ -1128,22 +1128,6 @@ fn rules(p: &Profile) -> u64 {
     )
         .hash(&mut out);
     out.finish()
-}
-
-/// Keys of the entries whose score or explanation changed.
-fn rerank(w: &mut Workspace) -> Vec<String> {
-    let mut changed = Vec::new();
-    for (key, e) in &mut w.entries {
-        let rank = w
-            .profile
-            .rank(&e.job)
-            .unwrap_or_else(|| excluded("Feste Vorgabe des Profils".into()));
-        if (e.score, &e.reasons) != (rank.0, &rank.1) {
-            (e.score, e.reasons) = rank;
-            changed.push(key.clone());
-        }
-    }
-    changed
 }
 
 impl eframe::App for App {

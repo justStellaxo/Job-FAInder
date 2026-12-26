@@ -1,13 +1,20 @@
 mod duplicates;
-mod geo;
+mod facts;
+pub mod geo;
 mod matching;
 mod mode;
+mod professions;
 mod rank;
 pub mod salary;
 
+pub use facts::LEVELS;
+pub use matching::negated;
 pub use mode::Mode;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::{
+    cell::RefCell,
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+};
 
 #[derive(Default, Clone, Debug, Serialize, Deserialize)]
 pub struct Job {
@@ -326,6 +333,8 @@ pub struct Workspace {
     pub runs: Vec<Run>,
     pub ids: Ids,
     pub changes: Changes,
+    /// Cache of `groups()`.
+    pub groups: RefCell<duplicates::Groups>,
 }
 
 /// What `add` and `compare` did since the last save.
@@ -366,6 +375,15 @@ pub fn target(s: &str) -> String {
     format!("{host}{path}").to_lowercase()
 }
 
+/// "#/job/123" or "#job-4711", but not "#apply", "#section-2" or a text marker.
+fn names_job(fragment: &str) -> bool {
+    let path = fragment.trim_start_matches('!');
+    let digits = path.chars().filter(char::is_ascii_digit).count();
+    !path.starts_with(":~:")
+        && !path.contains("utm_")
+        && (digits > 2 || path.starts_with('/') && path.trim_matches('/').contains('/'))
+}
+
 impl Job {
     pub fn mode(&self) -> Mode {
         if let Some(mode) = self.work_mode {
@@ -381,7 +399,10 @@ impl Job {
     }
     pub fn key(&self) -> String {
         if let Some(mut url) = web_url(&self.url) {
-            url.set_fragment(None);
+            // Some boards name the job only behind the "#".
+            if !url.fragment().is_some_and(names_job) {
+                url.set_fragment(None);
+            }
             let keep = url
                 .query_pairs()
                 .filter(|(k, _)| !k.starts_with("utm_") && k != "gh_src")
@@ -426,10 +447,7 @@ impl Workspace {
         {
             key = known.clone();
         }
-        let rank = self
-            .profile
-            .rank(&job)
-            .ok_or_else(|| "Feste Vorgabe des Profils".to_owned());
+        let rank = self.profile.judge(&job);
         let known = self.entries.get(&key);
         // Neither a posting read from a source nor a web snippet may replace what
         // the user typed, and a web snippet never replaces a posting.

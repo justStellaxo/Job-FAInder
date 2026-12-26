@@ -18,23 +18,38 @@ macro_rules! pattern {
 
 pattern!(
     LIMITED,
-    r"\b(?:(?:kein|nicht|not|no|non)(?:e|en|es|er|em)? (?:fully|100 ?%|ganz|voll|vollständig\w*|komplett\w*|rein\w*|ausschließlich|nur|only|just) (?:im |a )?(?:remote|home ?office))\b"
+    r"\b(?:(?:kein|nicht|not|no|non)(?:e|en|es|er|em)? (?:fully|100 ?%|ganz|voll|vollständig\w*|komplett\w*|rein\w*|ausschließlich|nur|only|just) (?:im |a )?(?:remote|home ?office)",
+    // "Vollständiges Homeoffice ist nicht möglich" leaves some of it open.
+    r"|(?:100 ?%|voll\w*|komplett\w*|rein\w*|ausschließlich\w*|fully|full) (?:home ?office|remote)(?: \w+){0,4} (?:nicht|not) (?:möglich|vorgesehen|possible|available))\b"
 );
 pattern!(
     NEGATED,
-    r"\b(?:(?:kein|nicht|no|not|ohne|without)(?:e|en|es|er|em)? (?:möglichkeit (?:zum|für|auf) |im |in |a |any )?(?:remote|home ?office|mobil\w* arbeit\w*|telework|telecommut\w*)",
+    r"\b(?:(?:kein|nicht|no|not|ohne|without)(?:e|en|es|er|em)? (?:möglichkeit (?:zum|zur|für|auf|von) |im |in |a |any )?(?:remote|home ?office|mobil\w* arbeit\w*|telearbeit|telework|telecommut\w*)",
+    // Up to a few words between, but never across a comma or a sentence.
+    r"|(?:home ?office\w*|remote|mobil\w* arbeit\w*|telearbeit)(?: \w+){0,7} (?:nicht|not) (?:möglich|vorgesehen|gestattet|erlaubt|angeboten|anbieten|umsetzbar|realisierbar|machbar|possible|available|allowed|offered|offer)",
+    r"|(?:home ?office\w*|telearbeit|mobil\w* arbeit\w*)(?: \w+){0,3} (?:besteht|gibt es) (?:leider |hier )?nicht",
     r"|(?:home ?office|remote|mobiles arbeiten)(?:[ -]?(?:work|arbeit))?(?: is| ist| option)?(?: leider| currently| derzeit| aktuell)? (?:not (?:possible|available|allowed|offered|an option)|nicht (?:möglich|vorgesehen|gestattet)|ausgeschlossen)|(?:home ?office|remote)(?: work)?: ?(?:nein|no))\b"
 );
 pattern!(
     HYBRID,
     r"\b(?:hybrid\w*(?: \w+)? (?:arbeit\w*|work\w*|model\w*|office|büro|remote|home ?office|role|position|policy|setup|schedule|team\w*|möglich)",
     r"|(?:teilweise|partly|partially|teils|gelegentlich|occasional\w*|anteilig) (?:im )?(?:remote|home ?office)",
-    r"|(?:[1-4]|ein(?:en|em)?|zwei|drei|vier|one|two|three|four) (?:tage?n?|days?)(?: ?(?:pro|die|per|a|in der|/) ?(?:woche|week))? (?:im |in |from |of |the |in the |working )?(?:home ?office|remote|mobil\w*|office|büro|vor ort|on ?site|in person)",
+    r"|(?:[1-4]|ein(?:en|em)?|zwei|drei|vier|one|two|three|four) (?:tage?n?|days?)(?: ?(?:pro|die|per|a|in der|/) ?(?:woche|week))? (?:im |in |from |of |the |in the |working )?(?:home ?office|remote|mobil\w*|office|büro|vor ort|on ?site|in person|von zu ?hause|from home)",
+    // "2 Homeoffice-Tage", "60 % Homeoffice", "alternierende Telearbeit"
+    r"|(?:[1-46-9]|1\d|zwei|drei|vier|two|three|four) (?:home ?office|remote) ?(?:tage?n?|days?)",
+    r"|[1-9]\d? ?(?:%|prozent|percent) (?:im |in |der arbeitszeit im )?(?:home ?office|remote|mobil\w*)",
+    r"|(?:home ?office|remote)(?: ?anteil\w*| quote)?(?: von)?(?: bis zu| up to)? \(?[1-9]\d? ?(?:prozent|percent)",
+    r"|alternierende telearbeit",
     r"|(?:home ?office|remote):? (?:an |bis zu |up to |for )?(?:[1-4]|ein(?:en|em)?|zwei|drei|vier|one|two|three|four) (?:tage?n?|days?))\b"
+);
+// A percent sign ends no word, so this needs its own pattern.
+pattern!(
+    SHARE,
+    r"\b(?:home ?office|remote)(?: ?anteil\w*| quote)?(?: von)?:? ?\(?(?:bis zu |up to |ca\.? )?[1-9]\d? ?%"
 );
 pattern!(
     REMOTE,
-    r"(?:\b(?:home ?office|mobil\w* arbeit\w*|work(?:ing)? from home|telecommut\w*|telework\w*|ortsunabhängig\w*",
+    r"(?:\b(?:home ?office|mobil\w* arbeit\w*|mobile ?office|mobile work\w*|telearbeit\w*|work(?:ing)? from home|telecommut\w*|telework\w*|ortsunabhängig\w*",
     r"|(?:fully|full|completely|voll(?:ständig)?|komplett|rein|ausschließlich|deutschlandweit|europaweit|auch|oder|or|gerne|work|working|arbeite\w*) remote(?:ly)?",
     r"|remote (?:möglich|arbeit\w*|work|working|first|only|role|job|jobs|position|option|options|stelle|oder|or|innerhalb|within|deutschlandweit|europaweit|friendly))\b",
     r"|100 ?% ?remote\b|\bremote (?:is |ist )(?:possible|möglich)\b|(?:location|ort) ?: ?remote\b|\b(?:role|position|job|stelle|tätigkeit) (?:is|will be|ist) remote\b|\barbeite\w* von überall\b)"
@@ -99,7 +114,10 @@ impl Mode {
         let text = NEGATED.replace_all(&text, " · ");
         let head = LIMITED.replace_all(&head, " · ");
         let head = NEGATED.replace_all(&head, " · ");
-        let hybrid = limited || HYBRID.is_match(&text) || BARE_HYBRID.is_match(&head);
+        let hybrid = limited
+            || HYBRID.is_match(&text)
+            || SHARE.is_match(&text)
+            || BARE_HYBRID.is_match(&head);
         let remote = REMOTE.is_match(&text) || BARE_REMOTE.is_match(&head);
         let office = OFFICE.is_match(&text) || BARE_OFFICE.is_match(&head);
         match (hybrid, remote, office, negated) {
@@ -201,6 +219,14 @@ mod tests {
                         "two days a week in the office",
                         "Homeoffice an zwei Tagen",
                         "einen Tag pro Woche im Homeoffice",
+                        "2 Homeoffice-Tage pro Woche",
+                        "60 % Homeoffice",
+                        "Homeoffice-Anteil von 60 %",
+                        "Homeoffice (bis zu 50%)",
+                        "bis zu 3 Tage mobil",
+                        "bis zu 3 Tage pro Woche mobil arbeiten",
+                        "alternierende Telearbeit",
+                        "Vollständiges Homeoffice ist nicht möglich",
                     ],
                 ),
                 (
@@ -214,6 +240,13 @@ mod tests {
                         "Remote: no",
                         "not a remote position",
                         "ausschließlich vor Ort",
+                        "Homeoffice kann nicht angeboten werden",
+                        "Homeoffice kann für diese Stelle leider nicht angeboten werden",
+                        "Homeoffice ist bei dieser Position nicht möglich",
+                        "Homeoffice können wir leider nicht anbieten",
+                        "Leider kein Homeoffice",
+                        "leider keine Möglichkeit zur Telearbeit",
+                        "Mobiles Arbeiten ist in dieser Rolle nicht vorgesehen",
                     ],
                 ),
                 (
@@ -259,6 +292,9 @@ mod tests {
                         "You can work remotely.",
                         "This role will be remote.",
                         "Arbeitsort: Remote, Start sofort.",
+                        "Telearbeit ist möglich.",
+                        "Wir bieten Telearbeit und mobiles Arbeiten.",
+                        "Homeoffice ist möglich, Reisen sind nicht vorgesehen.",
                         "Mobiles Arbeiten ist möglich, die Kantine vor Ort steht offen.",
                     ],
                 ),
