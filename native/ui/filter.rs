@@ -469,7 +469,8 @@ mod tests {
             j.location = "Leverkusen".into();
             j.description = "Vollzeit, unbefristet, 60.000 € pro Jahr".into();
         });
-        let sets: [(fn(&mut Criteria), bool); 7] = [
+        type Set = fn(&mut Criteria);
+        let sets: [(Set, bool); 7] = [
             (|c| c.hours = "Vollzeit".into(), true),
             (|c| c.hours = "Teilzeit".into(), false),
             (|c| c.contract = "Befristet".into(), false),

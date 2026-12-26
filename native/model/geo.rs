@@ -720,7 +720,7 @@ impl Region {
             }
             for places in &found.places {
                 let mut hits = 0;
-                let mut best = Some((0.5, hit.clone())).filter(|_| target.places.is_empty());
+                let mut best = target.places.is_empty().then(|| (0.5, hit.clone()));
                 for p in places {
                     let Some((km, center)) = target
                         .places

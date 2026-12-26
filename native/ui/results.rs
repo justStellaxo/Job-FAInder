@@ -161,8 +161,8 @@ impl App {
                 e.score >= f.criteria.min_score && matcher.includes(&e.job)
             };
             let shown = kept.or_else(|| {
-                Some(lead)
-                    .filter(|_| f.stage.is_empty() || status == f.stage)
+                (f.stage.is_empty() || status == f.stage)
+                    .then_some(lead)
                     .and_then(|lead| {
                         Some(lead)
                             .filter(fits)

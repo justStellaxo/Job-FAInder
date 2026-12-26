@@ -86,8 +86,8 @@ fn earlier_applications_and_lookalikes_are_shown() -> Result<()> {
     click(&mut app, &ctx, "Gehört nicht zusammen");
     assert!(!sees(&mut app, &ctx, "Mögliche Dublette"));
     let w = app.db.load(app.id)?;
-    assert_eq!(w.entries[&first].separate, [second.clone()]);
-    assert_eq!(w.entries[&second].separate, [first.clone()]);
+    assert_eq!(w.entries[&first].separate, std::slice::from_ref(&second));
+    assert_eq!(w.entries[&second].separate, std::slice::from_ref(&first));
     app.select(Some(first));
     assert!(!sees(&mut app, &ctx, "Mögliche Dublette"));
 

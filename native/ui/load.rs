@@ -91,6 +91,11 @@ fn large_workspace() -> Result<()> {
         }
         let update = start.elapsed().as_millis();
         assert_eq!(app.w.entries.len(), count);
+        app.w.profile.skills.push_str(", SQL");
+        app.w.profile.radius = 25;
+        let start = Instant::now();
+        app.w.rerank();
+        let rerank = start.elapsed().as_millis();
         let ctx = egui::Context::default();
         style(&ctx);
         app.page = Page::Results;
@@ -110,7 +115,7 @@ fn large_workspace() -> Result<()> {
             }
         }
         println!(
-            "{count} Stellen, Ø {} Byte: neu {insert} ms, erneut {update} ms, nach neuem Lauf {changed:.2} ms, Liste erstes Bild {:.2} ms, Folgebild {:.2} ms, Textfilter erstes Bild {:.2} ms, Folgebild {:.2} ms",
+            "{count} Stellen, Ø {} Byte: neu {insert} ms, erneut {update} ms, neu bewertet {rerank} ms, nach neuem Lauf {changed:.2} ms, Liste erstes Bild {:.2} ms, Folgebild {:.2} ms, Textfilter erstes Bild {:.2} ms, Folgebild {:.2} ms",
             bytes / count,
             best[0],
             best[1],

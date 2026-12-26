@@ -266,6 +266,7 @@ impl Profile {
         Rating::new(self).judge(job)
     }
 
+    #[cfg(test)]
     pub fn rank(&self, job: &Job) -> Option<(u32, Vec<String>)> {
         self.judge(job).ok()
     }

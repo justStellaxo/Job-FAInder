@@ -281,7 +281,10 @@ struct Group {
     not: Vec<Term>,
 }
 
-static TABLE: LazyLock<(Vec<Group>, HashMap<String, Vec<usize>>)> = LazyLock::new(|| {
+/// All groups, and their numbers by the key of each name.
+type Table = (Vec<Group>, HashMap<String, Vec<usize>>);
+
+static TABLE: LazyLock<Table> = LazyLock::new(|| {
     let mut keys: HashMap<String, Vec<usize>> = HashMap::new();
     let mut groups = Vec::new();
     for (id, line) in GROUPS.iter().enumerate() {

@@ -330,7 +330,7 @@ mod tests {
         w.entries.get_mut(feed).unwrap().status = "Beworben".into();
         assert_eq!(w.leading(&group), Some(feed));
         w.entries.get_mut(own).unwrap().separate.push(feed.clone());
-        assert_eq!(w.group(feed), [feed.clone()]);
+        assert_eq!(w.group(feed), std::slice::from_ref(feed));
         assert_eq!(w.group(own), [own.clone(), web.clone()]);
         // Two openings on one board are two jobs.
         let mut second = job("Greenhouse", "Koch", "Nord GmbH", "Köln", "Kurz");

@@ -84,10 +84,6 @@ pub(super) fn revert(e: &mut Entry, status: String, notes: String) -> Result<()>
 }
 
 /// Keep what left the app, later edits of the draft do not change it.
-pub(super) fn keep_version(e: &mut Entry, label: &str) {
-    keep_text(e, label, e.draft.clone());
-}
-
 pub(super) fn keep_text(e: &mut Entry, label: &str, text: String) {
     log(e, label.into());
     e.versions.push(Version {
