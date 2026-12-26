@@ -40,6 +40,9 @@ python packaging/bundle.py
 Archiv und Prüfsumme liegen danach unter `dist/`. Python ist nur zum Bauen
 nötig, nicht zum Starten.
 
+Laufen auf einem Windows-Rechner noch andere Programme mit Vorrang, baut
+[`quiet.ps1`](packaging/windows/quiet.ps1) mit niedrigster Priorität und zwei Jobs.
+
 ## Aufbau
 
 | Ordner | Inhalt |
@@ -50,7 +53,8 @@ nötig, nicht zum Starten.
 
 - [Bedienung, Daten und Sicherung](docs/rust-desktop.md)
 - [Bewerbungsassistenz und Grenzen](docs/rust-browser.md)
-- [Funktionsstand und offene Punkte](docs/rust-abnahme.md)
+- [Funktionsstand und bekannte Fehler](docs/rust-abnahme.md)
+- [Aufgabenliste](docs/aufgaben.md) und [Übergabe zum Fortsetzen](docs/uebergabe.md)
 - [Anforderungen und Marktvergleich](docs/anforderungsabgleich.md)
 
 ## Lizenz
@@ -62,7 +66,9 @@ JobFINDER ist freie Software unter der
 späteren Version (`AGPL-3.0-or-later`). Es gibt **keine Gewährleistung**.
 Wer eine veränderte Fassung weitergibt oder über ein Netzwerk anbietet, muss
 deren Quellcode bereitstellen. SearXNG und die Rust-Bibliotheken behalten ihre
-eigenen Lizenzen, die Texte liegen jedem Paket bei.
+eigenen Lizenzen, die Texte liegen jedem Paket bei. Die Ortsdaten in
+`native/data/places.zip` stammen von [GeoNames](https://www.geonames.org)
+([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)) und wurden gekürzt.
 
 ## Frühere Python-Version
 

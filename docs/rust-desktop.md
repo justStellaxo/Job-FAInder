@@ -17,9 +17,10 @@ und unter Linux ein Desktop mit Dateiauswahldienst (XDG-Portal) werden benötigt
    Feed-Quelle auswählen oder z. B. Greenhouse mit der Board-ID `contentful` hinzufügen.
    SearXNG startet nur bei Auswahl. Eine bereits laufende lokale Instanz mit
    aktiviertem JSON-Format lässt sich für die Sitzung hinterlegen.
-   Suchbegriffe und Ort verlassen den Rechner nur bei der Websuche, dann gehen
-   sie über SearXNG an Suchmaschinen. Andere Quellen liefern ihre Stellen
-   ungefiltert, bewertet wird lokal. Mehrere Rollen mit Komma trennen, die am
+   Suchbegriffe und Ort verlassen den Rechner bei der Websuche (über SearXNG an
+   Suchmaschinen) und beim Öffnen eines Portal-Links im Browser. Die
+   Firmenrecherche sendet den Firmennamen an Suchmaschinen. Andere Quellen
+   liefern ihre Stellen ungefiltert, bewertet wird lokal. Mehrere Rollen mit Komma trennen, die am
    besten passende zählt. Ein Webtreffer kann eine Übersichtsseite sein.
    Ohne die beiden Pflichtfilter beeinflussen Suchwörter und Region die
    Rangfolge. **Alle Suchwörter im Titel** fordert jeden Begriff im Titel,

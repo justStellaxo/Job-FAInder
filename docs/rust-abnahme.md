@@ -1,6 +1,6 @@
 # Funktionsstand und Abnahme der Rust-App
 
-Stand: 24.12.2026. Die Rust-App ersetzt die frühere Python-Version (Commit
+Stand: 26.12.2026, Commit `e22a672`. Die Rust-App ersetzt die frühere Python-Version (Commit
 `0267f08`), deren Code entfernt wurde. Die Kriterien stehen im
 [Anforderungsabgleich](anforderungsabgleich.md). Die Prüfberichte zu
 [UI](audit-ui.md) und [Standalone](audit-standalone.md) betreffen den alten Stand.
@@ -8,6 +8,19 @@ Stand: 24.12.2026. Die Rust-App ersetzt die frühere Python-Version (Commit
 **Einordnung:** Vorabversion für einen Einzelplatz. Einzige Komponente mit
 Python ist der mitgelieferte, getrennt laufende SearXNG-Dienst. Für die
 Formularassistenz wird ein installierter Chrome oder Chromium benötigt.
+
+## Bekannte Fehler dieses Stands
+
+Korrekturen sind geschrieben, aber noch nicht zusammengeführt. Einzelheiten stehen in der
+[Aufgabenliste](aufgaben.md) und der [Übergabe](uebergabe.md).
+
+- **Treffer gehen verloren**, wenn das Fenster während einer Suche geschlossen wird oder das Speichern
+  am Ende scheitert.
+- Eine neue Suche kann selbst erfasste Stellen mit demselben Link überschreiben.
+- Ein Lebenslauf lässt sich nur ersetzen, indem man ihn mit allen Entwürfen und Fassungen löscht.
+- „Homeoffice kann nicht angeboten werden“ gilt als Homeoffice.
+- „Köln, DE“ als Zielregion trifft jede Stelle mit der Angabe „DE“.
+- Gespeicherte Stellen werden nach einer Profiländerung nicht neu bewertet.
 
 ## Funktionen und Grenzen
 
@@ -26,7 +39,7 @@ Formularassistenz wird ein installierter Chrome oder Chromium benötigt.
 | Browserassistenz | Ausfüllen oder ein einzelner freigegebener Versand | [Grenzen](rust-browser.md). Der Status ist selbst zu bestätigen. |
 | Sicherung | Sichern, geprüftes Wiederherstellen, automatische Sicherung vor Formatänderungen, CSV-Export | Kein CSV-Import. Automatische Sicherungen werden nicht aufgeräumt. |
 | Alte Datenbank | Import von Profilen, aktivem CV-Text, Stellen, Status, Notizen, Sperren und Boards | [Umfang](rust-desktop.md). Keine Fakten, Entwürfe, inaktiven CVs oder PostgreSQL-Daten. |
-| Bedienbarkeit | Namen und Rollen für Bildschirmleser, Tastaturbedienung, Kontrast mindestens 6:1, Layout bei 200 % | Nur simuliert geprüft, nicht mit einem echten Bildschirmleser. |
+| Bedienbarkeit | Namen und Rollen für Bildschirmleser, Tastaturbedienung, Kontrast, Layout bei 200 % | Nur simuliert geprüft, nicht mit einem echten Bildschirmleser. |
 
 **Mit der Python-Version entfallen:** Web-API und Dashboard, Docker,
 PostgreSQL, Hintergrunddienst, mehrstufige KI-Vorschläge mit Planungsnotizen,
@@ -36,12 +49,12 @@ OCR, mehrere Lebenslaufversionen und Modell-Evaluation.
 
 | ID | Stand | Offen |
 | --- | --- | --- |
-| A-01 | Umgesetzt | – |
+| A-01 | Teilweise | Absagen („Homeoffice kann nicht angeboten werden“), Tage- und Prozentangaben. |
 | A-02 | Teilweise | „Aktualisiert“ und Erfahrungsstufe fehlen. Lever und Ashby liefern keinen Firmennamen. |
 | A-03 | Umgesetzt | – |
 | A-04 | Teilweise | Webhinweise noch deutlicher von geprüften Stellen trennen. |
 | A-05 | Teilweise | Bedingungen der meisten externen Portale prüfen. |
-| A-06/07 | Teilweise | Semantische Richtigkeit und alle Berufsfelder sind nicht abgedeckt. |
+| A-06/07 | Teilweise | Beim Bestätigen fehlt die Fundstelle. Verneinte Kenntnisse, Synonyme und alle Berufsfelder sind nicht abgedeckt. |
 | A-08 | Teilweise | Nur mit künstlichen Formularen geprüft. |
 | A-09 | Bewusst reduziert | Kein vollständiger Bestandsimport. |
 | B-01, B-03 | Offen | Umkreissuche, geplante Suchen. |
@@ -50,9 +63,13 @@ OCR, mehrere Lebenslaufversionen und Modell-Evaluation.
 | B-08 | Offen | Nachweis für Behörden. |
 | B-09, B-10 | Teilweise | Grund für ausgeschlossene Stellen anzeigen. |
 | B-11 | Umgesetzt | – |
-| B-12, C-01–C-06 | Offen | Hinweise auf unseriöse Anzeigen, Anschreiben, PDF-Ausgabe, Auswertungen. |
+| B-12, C-01–C-06 | Offen | Hinweise auf unseriöse Anzeigen, Anschreiben, PDF-Ausgabe, Auswertungen. Für echte Bewerbungen sind C-01 und C-02 wichtiger als ihre Einstufung P2. |
 
 ## Prüfungen
+
+**Zuletzt am 26.12.2026 unter Windows:** `cargo test` mit `e22a672`: 110 bestanden, 6 ignoriert. Die
+ignorierten Browser-, Live- und Lasttests, Clippy und der Fenstertest liefen zuletzt mit `c0de40d`, also vor
+der Aktualisierung der Bibliotheken, und bestanden dort.
 
 ```sh
 cargo fmt --check
@@ -70,7 +87,7 @@ Formulare. Die Tests mit `live` rufen öffentliche Schnittstellen ohne
 Bewerberdaten ab. `--smoke-test` arbeitet mit einer temporären Datenbank und
 beendet sich nach drei Bildern.
 
-**Last** (Windows, Release, Beschreibungen mit durchschnittlich 4 KB):
+**Last** (Windows, Release, Stand 24.12.2026, Beschreibungen mit durchschnittlich 4 KB):
 
 | | 1.500 Stellen | 10.000 Stellen |
 | --- | --- | --- |
@@ -84,6 +101,8 @@ und Wiederherstellung laufen im Oberflächenthread, bei sehr großen Beständen
 steht das Fenster kurz still.
 
 **Plattformen:** Die [CI](../.github/workflows/desktop.yml) baut und prüft
-Windows, Ubuntu 24.04 und macOS. Maßgeblich ist das jeweilige CI-Ergebnis.
+Windows, Ubuntu 24.04 und macOS. Maßgeblich ist das jeweilige CI-Ergebnis. Im letzten Lauf
+(`c0de40d`) waren Windows und Ubuntu grün. Unter macOS bestanden die Tests, der SearXNG-Job bekam
+keinen Rechner, deshalb entstand dort kein Paket.
 Offen sind Herausgebersignatur, Notarisierung und ein Test mit echtem
 Bildschirmleser. Die Assistenz wurde nie an echten Bewerbungsformularen getestet.

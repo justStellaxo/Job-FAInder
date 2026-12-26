@@ -1,6 +1,8 @@
 # Anforderungsabgleich mit vergleichbaren Jobfindern
 
-Stand: 24.12.2026. Verglichen wird mit dem Code von Commit `0267f08` (im Text „HEAD“).
+Stand: 24.12.2026. Verglichen wird mit der früheren Python-Version, Commit `0267f08`. **„HEAD“ meint
+in diesem Text immer diesen alten Stand**, nicht die Rust-App. Deren Stand steht in
+[rust-abnahme.md](rust-abnahme.md) und der [Aufgabenliste](aufgaben.md).
 
 ## Ergebnis
 
