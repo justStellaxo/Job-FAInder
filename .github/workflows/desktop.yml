@@ -6,6 +6,11 @@ on:
     branches: ['**']
   pull_request:
   workflow_dispatch:
+    inputs:
+      mac_only:
+        description: Build only macOS when Windows and Linux already run on push
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -19,8 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # macOS is not checked yet and only runs when started by hand.
-        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["windows-latest","ubuntu-24.04","macos-latest"]' || '["windows-latest","ubuntu-24.04"]') }}
+        os: ${{ fromJSON(inputs.mac_only && '["macos-latest"]' || github.event_name == 'workflow_dispatch' && '["windows-latest","ubuntu-24.04","macos-latest"]' || '["windows-latest","ubuntu-24.04"]') }}
     # Separate workflow: a failure on one system does not stop the package of another.
     uses: ./.github/workflows/desktop-platform.yml
     with:

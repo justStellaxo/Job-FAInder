@@ -16,6 +16,8 @@ pub const COUNTRIES: &[(&str, &str)] = &[
 ];
 const MINUTE: usize = 25;
 const DAY: usize = 250;
+// This prefix also identifies estimates in existing profiles and application snapshots.
+pub const ESTIMATE: &str = "geschätzt von Adzuna Jobsworth: ";
 
 #[derive(Clone)]
 pub struct Key {
@@ -164,7 +166,8 @@ pub(super) fn read(country: &str, body: &str) -> Result<Value> {
                 other => other,
             })
             .collect();
-        let predicted = job["salary_is_predicted"] == 1 || job["salary_is_predicted"] == "1";
+        let flag = &job["salary_is_predicted"];
+        let predicted = *flag == 1 || *flag == "1" || flag.as_bool() == Some(true);
         let bounds = ["salary_min", "salary_max"].map(|key| job[key].as_f64().filter(|n| *n > 0.));
         let salary = match bounds {
             [Some(min), Some(max)] if min < max => format!("{min:.0}–{max:.0}"),
@@ -173,7 +176,7 @@ pub(super) fn read(country: &str, body: &str) -> Result<Value> {
         };
         let salary = match (salary.is_empty(), predicted) {
             (true, _) => salary,
-            (_, true) => format!("geschätzt von Adzuna Jobsworth: {salary} {currency} / Jahr"),
+            (_, true) => format!("{ESTIMATE}{salary} {currency} / Jahr"),
             _ => format!("{salary} {currency} / Jahr"),
         };
         let link = job["redirect_url"].as_str().unwrap_or_default();
@@ -198,6 +201,25 @@ pub(super) fn read(country: &str, body: &str) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_estimates_with_an_amount_get_the_jobsworth_label() {
+        let data = read(
+            "ch",
+            r#"{"results":[
+            {"salary_min":65000,"salary_is_predicted":1},
+            {"salary_max":67000,"salary_is_predicted":true},
+            {"salary_min":68000,"salary_is_predicted":"0"},
+            {"salary_is_predicted":"1"}
+        ]}"#,
+        )
+        .unwrap();
+        let rows = &data["jobs"];
+        assert_eq!(rows[0]["salary"], format!("{ESTIMATE}65000 CHF / Jahr"));
+        assert_eq!(rows[1]["salary"], format!("{ESTIMATE}67000 CHF / Jahr"));
+        assert_eq!(rows[2]["salary"], "68000 CHF / Jahr");
+        assert_eq!(rows[3]["salary"], "");
+    }
 
     #[test]
     fn requests_stay_within_the_free_limits() {

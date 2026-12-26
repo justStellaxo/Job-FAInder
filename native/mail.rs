@@ -2,7 +2,7 @@
 //! Nothing else of a mail leaves this module: title, link, sender domain and date.
 
 use crate::Job;
-use crate::model::web_url;
+use crate::model::{names_job, web_url};
 use anyhow::{Context, Result, ensure};
 use base64::Engine;
 use scraper::{Html, Selector};
@@ -198,6 +198,14 @@ fn parameter(kind: &str, name: &str) -> Option<String> {
 }
 
 fn html(head: &[String], body: &[u8], depth: usize, out: &mut Vec<String>) {
+    // Linked files and forwarded content are not part of the alert body.
+    if header(head, "content-disposition")
+        .split(';')
+        .next()
+        .is_some_and(|kind| kind.trim().eq_ignore_ascii_case("attachment"))
+    {
+        return;
+    }
     let kind = header(head, "content-type");
     let lower = kind.to_ascii_lowercase();
     if lower.starts_with("multipart/") && depth < DEPTH {
@@ -339,7 +347,9 @@ fn tidy(link: &str) -> Option<String> {
             url.query_pairs_mut().clear().append_pair("jk", &id);
         }
     }
-    url.set_fragment(None);
+    if !url.fragment().is_some_and(names_job) {
+        url.set_fragment(None);
+    }
     Some(url.into())
 }
 
@@ -390,6 +400,29 @@ mod tests {
             job.contains("Suchhinweis") && !job.contains("eheim"),
             "{job}"
         );
+    }
+
+    #[test]
+    fn distinct_jobs_in_fragments_but_no_links_from_attachments() {
+        let mail = concat!(
+            "Content-Type: multipart/mixed; boundary=alert\r\n\r\n",
+            "--alert\r\nContent-Type: text/html\r\nContent-Disposition: inline\r\n\r\n",
+            "<a href='https://example.org/#/job/101'>Projektleitung</a>\r\n",
+            "<a href='https://example.org/#/job/102'>Assistenz</a>\r\n",
+            "<a href='https://example.org/3#apply'>Werkstudent</a>\r\n",
+            "<a href='https://example.org/3'>Werkstudent</a>\r\n",
+            "--alert\r\nContent-Type: text/html\r\n",
+            "Content-Disposition: ATTACHMENT; filename=sonstiges.html\r\n\r\n",
+            "<a href='https://example.org/4'>Anhang</a>\r\n--alert--\r\n",
+        );
+        let leads = parse(mail.as_bytes());
+        assert_eq!(
+            titles(&leads),
+            ["Projektleitung", "Assistenz", "Werkstudent"]
+        );
+        assert_eq!(leads[0].url, "https://example.org/#/job/101");
+        assert_ne!(leads[0].job().key(), leads[1].job().key());
+        assert_eq!(leads[2].url, "https://example.org/3");
     }
 
     #[test]

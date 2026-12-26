@@ -1,0 +1,101 @@
+# Prüfung öffentlicher Stellenquellen
+
+Am 26.12.2026 unter Linux lieferten alle zehn Board-Zugänge und sechs Feeds Treffer.
+Von 1.472 geladenen Einträgen blieben 1.460 nach dem Zusammenfassen wiederholter IDs
+innerhalb der jeweiligen Quelle. Arbeitnow lieferte elf Wiederholungen, We Work Remotely
+eine. Keine Antwort scheiterte beim Abruf oder beim Einlesen der Listen.
+
+Die Rust-Tests prüfen die öffentliche Schnittstelle, die Zuordnung der Adresse zum
+Board und die Zusammenfassung vor dem Speichern. Sie verwenden höchstens zwei Seiten
+pro Quelle, ohne Profilfilter, Bewerberdaten, Login oder Formularversand.
+Die Zahlen sind eine Momentaufnahme. Das gleiche Stellenangebot kann auf mehreren
+Plattformen erscheinen.
+
+## Treffer und Feldabdeckung
+
+Jede Zahl gibt an, bei wie vielen übernommenen Stellen das Feld gefüllt war.
+Alle hatten Titel, Link und Veröffentlichungsdatum. Bei Lever und Ashby diente
+die Board-ID als Firmenname. „Text“ zählt Beschreibungen, die über den Titel
+hinausgehen. „E-Mail“ umfasst auch aus dem Anzeigentext erkannte Adressen.
+„Geändert“ bezieht sich auf das Änderungsdatum laut Quelle.
+
+| Quelle und Board-ID | Treffer | Ort | Text | Frist | Vertrag | Sprache | Gehalt | Geändert | Stufe | E-Mail |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Greenhouse · contentful | 12 | 12 | 12 | 0 | 0 | 12 | 0 | 12 | 0 | 0 |
+| [Lever · netlight](https://jobs.lever.co/netlight/) | 42 | 42 | 42 | 0 | 42 | 0 | 0 | 0 | 0 | 0 |
+| Ashby · ashby | 57 | 57 | 57 | 0 | 57 | 0 | 57 | 0 | 0 | 0 |
+| SmartRecruiters · BoschGroup | 200 | 200 | 0 | 0 | 200 | 200 | 0 | 0 | 193 | 0 |
+| [Personio · personio](https://personio.jobs.personio.de/xml) | 68 | 68 | 0 | 0 | 68 | 0 | 0 | 0 | 68 | 0 |
+| Recruitee · channable | 8 | 8 | 8 | 0 | 8 | 0 | 4 | 8 | 8 | 8 |
+| Workable · huggingface | 7 | 5 | 7 | 0 | 7 | 0 | 0 | 0 | 4 | 0 |
+| [Teamtailor · career](https://career.teamtailor.com/jobs.rss) | 13 | 13 | 13 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| [Lever EU · unzer](https://jobs.eu.lever.co/unzer/) | 11 | 11 | 11 | 0 | 11 | 0 | 1 | 0 | 0 | 0 |
+| [softgarden · softgarden](https://softgarden.career.softgarden.de/jobs.feed.json) | 3 | 3 | 3 | 3 | 3 | 0 | 0 | 3 | 0 | 0 |
+| Arbeitnow | 589 | 568 | 589 | 0 | 471 | 0 | 0 | 0 | 0 | 0 |
+| Jobicy | 200 | 200 | 200 | 200 | 200 | 0 | 86 | 0 | 157 | 12 |
+| Remote OK | 100 | 97 | 100 | 0 | 0 | 0 | 18 | 0 | 0 | 14 |
+| Remotive | 11 | 11 | 11 | 0 | 11 | 0 | 9 | 0 | 0 | 3 |
+| We Work Remotely | 99 | 99 | 99 | 99 | 99 | 0 | 0 | 0 | 0 | 9 |
+| Himalayas | 40 | 35 | 40 | 40 | 40 | 0 | 16 | 0 | 40 | 0 |
+
+- Bei SmartRecruiters meldete der Anbieter 4.001 Stellen, bei Himalayas 125.824.
+  Arbeitnow und Jobicy boten ebenfalls weitere Seiten an. Für diese vier Quellen
+  brach der Test planmäßig nach Seite zwei ab. Die App kennzeichnet solche
+  Ergebnisse als gekürzt. Remote OK und We Work Remotely liefern die neuesten Stellen.
+- Die SmartRecruiters-Liste enthielt nur Eckdaten. Beim getesteten Personio-Board
+  waren alle 68 XML-Elemente `jobDescriptions` leer. Das Suchprotokoll weist jetzt
+  aus, wie viele Board-Treffer keinen eigenen Stellentext haben.
+- Die Board-Erkennung akzeptiert die von [Teamtailor dokumentierte eigene Karriereadresse](https://support.teamtailor.com/en/articles/11171756-rss-feed-how-to-guide).
+  Bei softgarden liest die App das Änderungsdatum auch vom umschließenden
+  `DataFeedItem` und vergleicht die Anzahl mit `numberOfItems`. Unvollständige
+  Antworten dürfen gespeicherte Anzeigen nicht als verschwunden markieren.
+
+## Einzelanzeige und Verfügbarkeit
+
+| Quelle | Anzeige | Vorschau und erneuter Abruf |
+| --- | --- | --- |
+| softgarden | [Senior Key Account Manager](https://softgarden.career.softgarden.de/jobs/63710444/Senior-Key-Account-Manager-m-w-d---Media-Job-Ad-Sales/) | Beim ersten Versuch fehlte der Firmenname. Nach der Korrektur stimmten Titel und Firma mit dem Board überein, der Stellentext war vorhanden. Dieselbe ID war beim zweiten vollständigen Abruf unter drei Stellen gelistet. |
+| Lever EU | [Enterprise Risk Manager](https://jobs.eu.lever.co/unzer/5f5eea30-bf44-4225-9cb6-56fd3397e1c8) | Titel und Firma stimmten bis auf Groß- und Kleinschreibung überein, der Stellentext war vorhanden. Dieselbe ID war beim zweiten vollständigen Abruf unter elf Stellen gelistet. |
+
+Bei softgarden nennt `hiringOrganization` die Organisation über eine `@id` im
+JSON-LD derselben Seite. Die Vorschau löst den Verweis lokal auf.
+Bei [Lever EU](https://jobs.eu.lever.co/robots.txt) wartete die Vorschau nach dem
+Abruf von `robots.txt` eine Sekunde vor dem Seitenabruf. Bei HTTP 403 oder 429
+für `robots.txt` unterbleibt der Seitenabruf. Diese Fehlerfälle sowie eine
+fehlende Stelle bei unvollständiger Liste werden mit Testdaten geprüft.
+
+Geprüft wurde die Datenverarbeitung der App. Die Fensterbedienung und das
+Verschwinden einer echten Anzeige zwischen zwei Abrufen waren kein Teil dieses Tests.
+
+## Externe Links für Deutschland, Österreich und die Schweiz
+
+Die automatischen Tests prüfen alle 31 Portale auf HTTPS, Zuordnung zur Hostliste
+und Ausschluss vom automatischen Abruf der App. Für die fünf offenen Adressen
+aus dem [Arbeitsplan](aufgaben.md) wurden die erzeugten Links mit öffentlichen
+Suchindex-Einträgen oder dem HTTP-Status einer HEAD-Anfrage verglichen.
+Die Suchbegriffe waren „Software Engineer“ und „Berlin“. Es wurden keine
+Portal-Stellenlisten automatisiert eingelesen.
+
+| Portal | Ergebnis |
+| --- | --- |
+| [StepStone](https://www.stepstone.de/jobs/software-engineer/in-berlin) | Die erzeugte Adresse entspricht dem öffentlichen Indexeintrag. Auch das Format für [Köln](https://www.stepstone.de/jobs/koch/in-k%C3%B6ln) stimmt. Kein Abruf der Portalseite. |
+| [English Jobs](https://www.englishjobs.de/search?q=Software+Engineer+in+Berlin) | HTTP 302 zum [Suchziel](https://www.englishjobs.de/in/berlin/Software_Engineer), dort HTTP 200. Ort und Titel blieben erhalten. |
+| [hokify](https://hokify.at/) | Startseite mit HTTP 200 erreichbar. Suche von Hand. |
+| [meinestadt.de](https://jobs.meinestadt.de/) | Startseite im öffentlichen Suchindex. HEAD mit HTTP 403 abgelehnt. Aufruf im normalen Browser bleibt zu prüfen. |
+| [Welcome to the Jungle](https://www.welcometothejungle.com/en/jobs?query=Software+Engineer&aroundQuery=Berlin) | HEAD mit HTTP 403 abgelehnt. Die Übernahme beider Suchfelder im normalen Browser bleibt zu prüfen. |
+
+Ein HTTP-Status bestätigt keine sichtbaren Suchergebnisse. Nach einer Ablehnung
+erfolgte kein weiterer automatischer Abruf des Portals.
+
+## Wiederholung
+
+Die Live-Tests sind im normalen Testlauf deaktiviert. Der Quellentest greift
+direkt auf die Schnittstellen zu. Wegen des Abrufabstands von Remotive vor
+einer Wiederholung des gesamten Quellentests mindestens sechs Stunden warten.
+
+```sh
+cargo test --locked sources::
+cargo test --locked live_sources -- --ignored --nocapture
+cargo test --locked live_job_page -- --ignored --nocapture
+cargo test --locked live_lever_eu_page -- --ignored --nocapture
+```

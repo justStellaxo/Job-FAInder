@@ -330,6 +330,29 @@ fn portals_search_the_first_title_in_the_first_place() {
 }
 
 #[test]
+fn portal_links_match_checked_dach_examples() {
+    let links = portals("Software Engineer", "Berlin");
+    for (name, expected) in [
+        (
+            "StepStone",
+            "https://www.stepstone.de/jobs/software-engineer/in-berlin",
+        ),
+        (
+            "English Jobs",
+            "https://www.englishjobs.de/search?q=Software+Engineer+in+Berlin",
+        ),
+        (
+            "Welcome to the Jungle",
+            "https://www.welcometothejungle.com/en/jobs?query=Software+Engineer&aroundQuery=Berlin",
+        ),
+        ("meinestadt.de", "https://jobs.meinestadt.de/"),
+        ("hokify", "https://hokify.at/"),
+    ] {
+        assert_eq!(links.iter().find(|p| p.name == name).unwrap().url, expected);
+    }
+}
+
+#[test]
 fn addresses_lead_to_their_board() {
     for (address, name, board) in [
         (
@@ -407,6 +430,7 @@ fn addresses_lead_to_their_board() {
             "acme",
         ),
         ("https://acme.workable.com/", "Workable", "acme"),
+        ("https://career.teamtailor.com/jobs", "Teamtailor", "career"),
         (
             "https://acme.teamtailor.com/jobs/1-koch",
             "Teamtailor",
@@ -473,7 +497,7 @@ fn board_check_names_an_example_and_doubts_empty_answers() {
 fn softgarden_feed_uses_schema_org() {
     let feed = |item: &str| {
         format!(
-            r#"{{"@type":"DataFeed","dataFeedElement":[{{"@type":"DataFeedItem","item":{item}}},{{"item":null}}]}}"#
+            r#"{{"@type":"DataFeed","dataFeedElement":[{{"@type":"DataFeedItem","dateModified":"2026-09-06T04:38:21.000Z","item":{item}}},{{"item":null}}]}}"#
         )
     };
     let body = feed(
@@ -494,6 +518,7 @@ fn softgarden_feed_uses_schema_org() {
     );
     assert!(job.remote);
     let d = &job.details;
+    assert_eq!(d.updated, "2026-09-06");
     assert_eq!(
         [&d.published, &d.expires, &d.contract, &d.salary],
         [
@@ -509,6 +534,12 @@ fn softgarden_feed_uses_schema_org() {
             .is_empty()
     );
     assert!(parse("softgarden", "demo", "{}").is_err());
+    let partial = pages("softgarden", &idle(), |_| {
+        Ok(r#"{"numberOfItems":2,"dataFeedElement":[]}"#.into())
+    })
+    .unwrap();
+    assert!(!partial.complete());
+    assert!(summary(&Source::new("softgarden", "acme"), &partial).is_err());
 }
 
 #[test]
@@ -976,6 +1007,7 @@ fn later_failure_and_cancel_keep_earlier_pages() {
     .unwrap();
     assert_eq!(batch.jobs.len(), 4);
     let log = batch.report(1, 3, Duration::ZERO);
+    assert!(log.contains("4 ohne Stellentext"));
     assert!(log.starts_with("4 geladen · 1 übernommen · 3 gefiltert · 0 verworfen · 2 Seiten"));
     assert!(log.ends_with("unvollständig: Seite 3: HTTP 500"), "{log}");
 
@@ -1190,14 +1222,14 @@ fn live_greenhouse_board() -> Result<()> {
 fn live_sources() {
     let boards = [
         ("Greenhouse", "contentful"),
-        ("Lever", "leverdemo"),
+        ("Lever", "netlight"),
         ("Ashby", "ashby"),
         ("SmartRecruiters", "BoschGroup"),
         ("Personio", "personio"),
         ("Recruitee", "channable"),
         ("Workable", "huggingface"),
         ("Teamtailor", "career"),
-        ("Lever EU", "leverdemo"),
+        ("Lever EU", "unzer"),
         ("softgarden", "softgarden"),
     ];
     let mut failed = Vec::new();
@@ -1221,7 +1253,23 @@ fn live_sources() {
             |url| download(rule, url, &cancel),
         );
         match result {
-            Ok(batch) if batch.error.is_none() && !batch.jobs.is_empty() => {
+            Ok(batch) => {
+                if batch.error.is_some() || batch.jobs.is_empty() {
+                    failed.push(format!(
+                        "{source}: {}",
+                        batch.report(batch.jobs.len(), 0, begin.elapsed())
+                    ));
+                }
+                if rule.access == Access::Api {
+                    let employer = Source::new(source, board);
+                    assert_eq!(
+                        detect(endpoint(source, board).unwrap().as_str()),
+                        Some(employer.clone())
+                    );
+                    if let Err(err) = summary(&employer, &batch) {
+                        failed.push(format!("{source}: {err}"));
+                    }
+                }
                 let filled = |get: fn(&crate::model::Metadata) -> &String| {
                     batch
                         .jobs
@@ -1230,7 +1278,7 @@ fn live_sources() {
                         .count()
                 };
                 println!(
-                    "{source}: {}\n    Datum {} · Frist {} · Vertrag {} · Sprache {} · Gehalt {} · geändert {} · Stufe {} · E-Mail {} · Firma {}",
+                    "{source}: {}\n    Datum {} · Frist {} · Vertrag {} · Sprache {} · Gehalt {} · geändert {} · Stufe {} · E-Mail {} · Ort {} · Text {} · Firma {}",
                     batch.report(batch.jobs.len(), 0, begin.elapsed()),
                     filled(|d| &d.published),
                     filled(|d| &d.expires),
@@ -1240,11 +1288,54 @@ fn live_sources() {
                     filled(|d| &d.updated),
                     filled(|d| &d.level),
                     filled(|d| &d.email),
-                    batch.jobs[0].company,
+                    batch.jobs.iter().filter(|j| !j.location.is_empty()).count(),
+                    batch
+                        .jobs
+                        .iter()
+                        .filter(|j| j.description != j.title)
+                        .count(),
+                    batch.jobs.first().map_or("–", |j| j.company.as_str()),
                 );
             }
-            other => failed.push(format!("{source}: {other:?}")),
+            Err(error) => failed.push(format!("{source}: {error}")),
         }
     }
     assert!(failed.is_empty(), "{failed:#?}");
+}
+
+#[test]
+#[ignore = "public employer board, robots.txt, one posting and one availability check"]
+fn live_job_page() -> Result<()> {
+    check_job_page("https://softgarden.career.softgarden.de/")
+}
+
+#[test]
+#[ignore = "public EU board, robots.txt, one posting and one availability check"]
+fn live_lever_eu_page() -> Result<()> {
+    check_job_page("https://jobs.eu.lever.co/unzer/")
+}
+
+fn check_job_page(address: &str) -> Result<()> {
+    let source = detect(address).unwrap();
+    let cancel = idle();
+    let cx = context(&cancel);
+    let jobs = fetch(&source.name, &source.board, &cx)?;
+    println!("{}", summary(&source, &jobs)?);
+    let first = jobs.jobs.first().ok_or_else(|| anyhow!("Board leer."))?;
+    assert_eq!(detect(&first.url), Some(source.clone()));
+    let preview = read_page(&first.url)?;
+    assert!(preview.iter().any(|job| {
+        job.title == first.title
+            && job.company.eq_ignore_ascii_case(&first.company)
+            && job.description != job.title
+    }));
+    println!(
+        "Vorschau: {} Stelle(n), Titel, Firma und Text vorhanden.",
+        preview.len()
+    );
+    let current = fetch(&source.name, &source.board, &cx)?;
+    assert!(current.complete());
+    assert!(current.jobs.iter().any(|job| job.id == first.id));
+    println!("Anzeige beim zweiten Abruf im vollständigen Board gefunden.");
+    Ok(())
 }

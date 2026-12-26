@@ -321,6 +321,7 @@ impl App {
         if !summary.is_empty() {
             ui.label(summary);
         }
+        adzuna::attribution(ui, &e.job, e.board.as_ref());
         let known: Vec<_> = [
             ("Erfasst am", &e.first_seen),
             ("Zuletzt geladen", &e.last_seen),
@@ -362,9 +363,6 @@ impl App {
         let e = self.w.entries.get_mut(key).unwrap();
         if e.job.excerpt() {
             ui.label("Suchhinweis · Der Text ist nur ein Ausschnitt. Ausschreibung und Arbeitgeber direkt auf der Zielseite prüfen.");
-        }
-        if e.job.source == "Adzuna" {
-            as_link(ui.hyperlink_to("Jobs by Adzuna", "https://www.adzuna.de"));
         }
         let mut decision = None;
         let mut advance = false;
@@ -501,6 +499,7 @@ impl App {
                     ui.strong(&old.title);
                     ui.label(format!("{}   /   {}", old.company, old.location));
                     ui.label(old.details.summary());
+                    adzuna::attribution(ui, old, e.board.as_ref());
                     ui.label(&old.description);
                 });
         }

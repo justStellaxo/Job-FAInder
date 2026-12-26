@@ -10,6 +10,7 @@ use scraper::{Html, Selector};
 use serde_json::Value;
 use std::net::{IpAddr, SocketAddr, ToSocketAddrs};
 use std::sync::atomic::AtomicBool;
+use std::time::Duration;
 use url::{Host, Url};
 
 const AGENT: &str = "job-fainder";
@@ -161,12 +162,13 @@ fn matches(pattern: &str, path: &str) -> bool {
 }
 
 /// RFC 9309: rules for this app, otherwise those for all; the longest match decides.
-fn permitted(robots: &str, url: &Url) -> bool {
+fn permitted(robots: &str, url: &Url) -> Result<Duration> {
     let path = match url.query() {
         Some(query) => format!("{}?{query}", url.path()),
         None => url.path().into(),
     };
     let (mut own, mut any) = (Vec::new(), Vec::new());
+    let (mut own_delay, mut any_delay) = (Duration::ZERO, Duration::ZERO);
     let mut agents: Vec<String> = Vec::new();
     let (mut named, mut in_rules) = (false, false);
     for line in robots.trim_start_matches('\u{feff}').lines() {
@@ -184,23 +186,45 @@ fn permitted(robots: &str, url: &Url) -> bool {
                 agents.push(value.to_ascii_lowercase());
                 named |= value.eq_ignore_ascii_case(AGENT);
             }
-            key @ ("allow" | "disallow") => {
+            key @ ("allow" | "disallow" | "crawl-delay") => {
                 in_rules = true;
-                if !value.is_empty() && matches(value, &path) {
-                    let rule = (value.len(), key == "allow");
-                    if agents.iter().any(|a| a == AGENT) {
-                        own.push(rule);
+                for (agent, rules, delay) in [
+                    (AGENT, &mut own, &mut own_delay),
+                    ("*", &mut any, &mut any_delay),
+                ] {
+                    if !agents.iter().any(|a| a == agent) {
+                        continue;
                     }
-                    if agents.iter().any(|a| a == "*") {
-                        any.push(rule);
+                    if key == "crawl-delay" {
+                        // Lever requests one second between requests.
+                        let requested = value
+                            .parse()
+                            .ok()
+                            .and_then(|secs| Duration::try_from_secs_f64(secs).ok())
+                            .unwrap_or(Duration::MAX);
+                        *delay = (*delay).max(requested);
+                    } else if !value.is_empty() && matches(value, &path) {
+                        rules.push((value.len(), key == "allow"));
                     }
                 }
             }
             _ => (),
         }
     }
-    let rules = if named { own } else { any };
-    rules.into_iter().max().is_none_or(|(_, allow)| allow)
+    let (rules, delay) = if named {
+        (own, own_delay)
+    } else {
+        (any, any_delay)
+    };
+    ensure!(
+        rules.into_iter().max().is_none_or(|(_, allow)| allow),
+        "Die Seite erlaubt keinen automatischen Abruf (robots.txt). Die Stelle bitte von Hand erfassen."
+    );
+    ensure!(
+        delay <= Duration::from_secs(20),
+        "Die Wartezeit in robots.txt ist zu lang oder unklar. Die Stelle bitte von Hand erfassen."
+    );
+    Ok(delay)
 }
 
 fn postings(url: &Url, html: &str) -> Vec<Job> {
@@ -238,16 +262,13 @@ fn visit(address: &str, mut get: impl FnMut(&Url) -> Result<Reply>) -> Result<Ve
     let robots = open(&url.join("/robots.txt")?, &mut get)?.1;
     let rules = match robots.status {
         200..=299 => robots.body,
-        400..=499 => String::new(),
+        404 | 410 => String::new(),
         code => bail!(
             "robots.txt der Seite ist nicht lesbar (HTTP {code}), deshalb kein Abruf. Später erneut versuchen oder von Hand erfassen."
         ),
     };
     let (url, page) = open(&url, &mut |url| {
-        ensure!(
-            permitted(&rules, url),
-            "Die Seite erlaubt keinen automatischen Abruf (robots.txt). Die Stelle bitte von Hand erfassen."
-        );
+        std::thread::sleep(permitted(&rules, url)?);
         get(url)
     })?;
     match page.status {
@@ -348,6 +369,20 @@ mod tests {
     }
 
     #[test]
+    fn employer_can_be_referenced_within_the_same_graph() {
+        let html = r##"<script type="application/ld+json">{"@graph":[
+            {"@type":"JobPosting","title":"A","hiringOrganization":{"@id":"#firma"}},
+            {"@type":"JobPosting","title":"B","hiringOrganization":{"@id":"#firma","name":"Andere GmbH"}},
+            {"@type":"JobPosting","title":"C","hiringOrganization":{"@id":"https://andere.de/#firma"}},
+            {"@type":"Organization","@id":"#firma","name":"Firma GmbH"}
+        ]}</script>"##;
+        let jobs = postings(&Url::parse("https://firma.de/jobs").unwrap(), html);
+        assert_eq!(jobs[0].company, "Firma GmbH");
+        assert_eq!(jobs[1].company, "Andere GmbH");
+        assert_eq!(jobs[2].company, "firma.de");
+    }
+
+    #[test]
     fn several_postings_keep_their_own_links() {
         let html = r#"<script type="application/ld+json">[{"@type":"JobPosting","title":"A","url":"/a"},
             {"@type":"JobPosting","title":"B","url":"http://firma.de/b","jobLocationType":"TELECOMMUTE"}]</script>"#;
@@ -413,14 +448,18 @@ mod tests {
                 rules,
                 &Url::parse("https://firma.de").unwrap().join(path).unwrap(),
             )
+            .is_ok()
         };
         assert!(ok("/") && ok("/jobs/open/1") && ok("/a.pdf?x=1"));
         assert!(!ok("/jobs/1") && !ok("/a.pdf"));
         let own = format!("{rules}User-Agent: Job-FAInder\nDisallow: /x\n");
-        assert!(permitted(
-            &own,
-            &Url::parse("https://firma.de/jobs/1").unwrap()
-        ));
+        let url = Url::parse("https://firma.de/jobs/1").unwrap();
+        assert!(permitted(&own, &url).is_ok());
+        let delayed = "User-agent: *\nAllow: /\nCrawl-delay: 1\n";
+        assert_eq!(permitted(delayed, &url).unwrap(), Duration::from_secs(1));
+        assert!(permitted(&format!("{delayed}Crawl-delay: 200"), &url).is_err());
+        let own = format!("{delayed}User-agent: Job-FAInder\nCrawl-delay: 0.5");
+        assert_eq!(permitted(&own, &url).unwrap(), Duration::from_millis(500));
 
         let error = |robots: u16, status: u16, location: &str| {
             let result = visit("https://firma.de/jobs/1", |url| match url.path() {
@@ -435,6 +474,8 @@ mod tests {
             result.err().map(|err| err.to_string()).unwrap_or_default()
         };
         assert!(error(503, 200, "").contains("robots.txt"));
+        assert!(error(429, 200, "").contains("HTTP 429"));
+        assert!(error(403, 200, "").contains("HTTP 403"));
         assert!(error(200, 200, "").contains("JobPosting"));
         assert!(error(200, 403, "").contains("HTTP 403"));
         assert!(error(200, 302, "https://andere.de/1").contains("andere.de"));

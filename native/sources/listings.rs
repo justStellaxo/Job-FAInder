@@ -30,8 +30,9 @@ pub(super) fn read(source: &str, board: &str, body: &str, batch: &mut Batch) -> 
         _ => serde_json::from_str(body).map_err(|_| anyhow!(CHANGED))?,
     };
     let entries = match source {
-        "Lever" | "Lever EU" | "Remote OK" | "Personio" | "Teamtailor" | "We Work Remotely"
-        | "softgarden" => &data,
+        "Lever" | "Lever EU" | "Remote OK" | "Personio" | "Teamtailor" | "We Work Remotely" => {
+            &data
+        }
         "SmartRecruiters" => &data["content"],
         "Recruitee" => &data["offers"],
         "Arbeitnow" => &data["data"],

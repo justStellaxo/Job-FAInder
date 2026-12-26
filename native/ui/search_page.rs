@@ -344,8 +344,9 @@ impl App {
         ui.collapsing("Adzuna mit eigenem Schlüssel durchsuchen", |ui| {
             ui.label("Adzuna sammelt Stellen vieler Portale in Deutschland, Österreich und der Schweiz. Bei einer Suche erhält Adzuna Titel, Ort und deine Zugangsdaten. Der Text ist nur ein Ausschnitt, geschätzte Gehälter sind gekennzeichnet.");
             ui.horizontal_wrapped(|ui| {
-                as_link(ui.hyperlink_to("Jobs by Adzuna", "https://www.adzuna.de"));
+                super::adzuna::logo(ui, "de");
                 as_link(ui.hyperlink_to("Schlüssel bei Adzuna", "https://developer.adzuna.com"));
+                as_link(ui.hyperlink_to("API-Bedingungen", "https://developer.adzuna.com/docs/terms_of_service"));
             });
             let state = &mut self.finder;
             if !access {

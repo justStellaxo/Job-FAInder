@@ -1,4 +1,5 @@
 mod about;
+mod adzuna;
 mod apply;
 mod assist;
 mod data;
@@ -948,8 +949,10 @@ impl App {
         }
         if self.live.is_some() || self.pending.is_some() {
             ctx.request_repaint_after(Duration::from_millis(100));
-        } else if self.w.profile.schedule.hours > 0 {
-            ctx.request_repaint_after(Duration::from_secs(60));
+        } else if let Some(delay) =
+            schedule::wake_after(&self.w.profile.schedule, chrono::Utc::now().timestamp())
+        {
+            ctx.request_repaint_after(delay);
         }
         if !self.closing {
             if shortcut(ctx, Modifiers::COMMAND, Key::Z)

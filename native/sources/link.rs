@@ -103,7 +103,9 @@ pub fn detect(address: &str) -> Option<Source> {
             ]
             .into_iter()
             .find_map(|(name, domain)| Some((name, host.strip_suffix(domain)?)))?;
-            (name, Some(id).filter(|id| !RESERVED.contains(id)))
+            // Teamtailor publishes its own positions on career.teamtailor.com.
+            let employer = !RESERVED.contains(&id) || (name == "Teamtailor" && id == "career");
+            (name, employer.then_some(id))
         }
     };
     let board = board?;

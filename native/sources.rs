@@ -424,6 +424,16 @@ fn collect(
     if !batch.engines.is_empty() && batch.loaded == 0 && batch.error.is_none() {
         batch.error = Some("Keine Antwort der Suchmaschinen. Später erneut versuchen.".into());
     }
+    if policy.access == Access::Api {
+        let missing = batch
+            .jobs
+            .iter()
+            .filter(|j| j.description == j.title)
+            .count();
+        if missing > 0 {
+            batch.notes.push(format!("{missing} ohne Stellentext"));
+        }
+    }
     Ok(batch)
 }
 
@@ -570,6 +580,10 @@ pub fn probe(source: &Source, cancel: &AtomicBool) -> Result<String> {
 fn summary(source: &Source, batch: &Batch) -> Result<String> {
     let label = source.label();
     let count = batch.total.unwrap_or_default().max(batch.loaded as i64);
+    ensure!(
+        !batch.jobs.is_empty() || batch.complete(),
+        "Keine verwendbare Anzeige in der Antwort. Die Stellenliste ist unvollständig. Karriereseite im Browser prüfen."
+    );
     ensure!(
         count > 0 || source.name != "SmartRecruiters",
         "Keine Stellen gefunden. SmartRecruiters antwortet auch bei einer falschen ID so; Schreibweise auf der Karriereseite prüfen."

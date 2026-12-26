@@ -64,7 +64,7 @@ jobs:
           rustup default stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo build --locked --release
-      # The window libraries are loaded at run time, the build does not need them.
+      # The window libraries are loaded at run time.
       - name: Open a native window on Linux
         if: runner.os == 'Linux'
         run: |
@@ -73,7 +73,7 @@ jobs:
             libx11-6 libx11-xcb1 libxcursor1 libxi6 libxkbcommon0 libxkbcommon-x11-0
           timeout 120 xvfb-run -a target/release/jobfinder --smoke-test
       # Informative until the hosted runner is known to offer OpenGL. The Windows
-      # runner has no usable OpenGL driver.
+      # package test below supplies a private software OpenGL driver.
       - name: Open a native window on macOS
         if: runner.os == 'macOS'
         continue-on-error: true
@@ -139,6 +139,12 @@ jobs:
       - run: tar -xf app.tar && tar -xf searxng.tar
       - name: Check SearXNG and assemble portable archive
         run: python packaging/bundle.py
+      - name: Open extracted Windows ZIP and run scheduled search while minimized
+        if: runner.os == 'Windows'
+        timeout-minutes: 4
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: python packaging/windows/smoke.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: JobFINDER-${{ runner.os }}-${{ runner.arch }}

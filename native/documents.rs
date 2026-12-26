@@ -160,6 +160,64 @@ pub fn open(path: &Path) -> Result<()> {
 mod tests {
     use super::*;
 
+    /// End-to-end check with an independent PDF renderer and MIME implementation.
+    #[test]
+    #[ignore = "requires Python with PyMuPDF, see docs/dokumentenpruefung.md"]
+    fn external_documents() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path();
+        let check = |step: &str| -> Result<()> {
+            let python = if cfg!(windows) { "python" } else { "python3" };
+            let status = Command::new(python)
+                .args(["packaging/check_documents.py", step])
+                .arg(path)
+                .status()?;
+            ensure!(status.success(), "check_documents.py {step}: {status}");
+            Ok(())
+        };
+        check("prepare")?;
+        let leads = crate::mail::read(&path.join("Jobalarm.eml"))?;
+        assert_eq!(leads.len(), 2);
+        assert_eq!(leads[0].title, "Prüftechnik in Köln");
+        assert_eq!(leads[0].sender, "jobs.example.org");
+        assert_eq!(leads[0].date, "2026-12-26");
+        assert_eq!(leads[1].url, "https://example.org/#/job/102");
+
+        let mut parts = Vec::new();
+        for (name, text) in [
+            (
+                "Anschreiben",
+                "Guten Tag,\n\nich bewerbe mich für die Prüftechnik.\n\nLea Müller",
+            ),
+            (
+                "Lebenslauf",
+                "Lea Müller\n\n**Kenntnisse**\n- Messtechnik\n- Qualitätssicherung",
+            ),
+        ] {
+            let filename = file_name(&[name], "pdf");
+            let bytes = pdf(name, text)?;
+            write(&path.join(&filename), &bytes)?;
+            parts.push((filename, bytes));
+        }
+        parts.push(attachment(&path.join("Zeugnis.pdf"))?);
+        let mappe = bundle("Bewerbung Müller", &parts)?;
+        assert_eq!(mappe.pages, 4);
+        let name = file_name(&["Bewerbung", "Müller"], "pdf");
+        write(&path.join(&name), &mappe.bytes)?;
+        let draft = Message {
+            to: "team@example.org",
+            subject: "Bewerbung für die Prüftechnik in Köln und Düsseldorf – Lea Müller",
+            body: "Guten Tag,\n\nanbei meine Unterlagen.\n\nViele Grüße\nLea Müller",
+            files: vec![(name, "application/pdf", mappe.bytes)],
+        };
+        write(&path.join("Bewerbung.eml"), &draft.eml()?)?;
+        check("verify")?;
+        if std::env::var_os("JOBFINDER_KEEP_DOCUMENTS").is_some() {
+            println!("Testdateien in {}", dir.keep().display());
+        }
+        Ok(())
+    }
+
     #[test]
     fn names_and_sizes() {
         assert_eq!(

@@ -385,7 +385,7 @@ pub fn target(s: &str) -> String {
 }
 
 /// "#/job/123" or "#job-4711", but not "#apply", "#section-2" or a text marker.
-fn names_job(fragment: &str) -> bool {
+pub(crate) fn names_job(fragment: &str) -> bool {
     let path = fragment.trim_start_matches('!');
     let digits = path.chars().filter(char::is_ascii_digit).count();
     !path.starts_with(":~:")

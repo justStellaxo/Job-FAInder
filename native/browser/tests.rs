@@ -227,6 +227,26 @@ fn offline_chrome() -> Result<()> {
     assert_eq!(outcome.open, ["Stellentitel prüfen: „Different vacancy“"]);
     assert_eq!(values, json!([0, "test@example.invalid"]));
     let captcha = "Sicherheitsabfrage (CAPTCHA), falls sie erscheint";
+    // Field mix seen on a public Lever page. There is a second upload for a
+    // different document and a security prompt. Never use live forms in this test.
+    let lever = FORM
+        .replace("name=resume", "id=resume-upload-input name=resume")
+        .replace(
+            "<button>",
+            r#"<input name=phone><input name=location>
+            <label>Land<select required><option></option></select></label>
+            <input id=other type=file><input type=hidden id=hcaptchaResponseInput>
+            <button id=hcaptchaSubmitBtn>"#,
+        );
+    let (outcome, values) = run(
+        &lever,
+        true,
+        "[count,document.querySelector('[name=resume]').files.length,other.files.length,hcaptchaResponseInput.value]",
+    )?;
+    assert_eq!(outcome.stage, Stage::Filled);
+    assert!(outcome.open.iter().any(|s| s == captcha));
+    assert!(outcome.open.iter().any(|s| s == "Land"));
+    assert_eq!(values, json!([0, 1, 0, ""]));
     for (extra, open) in [
         ("<div id=challenge-form></div>", captcha),
         ("<div data-sitekey=fake></div>", captcha),

@@ -64,8 +64,12 @@ fn check() -> Result<String> {
         403 | 429 => anyhow::bail!("GitHub nimmt gerade keine Anfragen an. Später erneut suchen."),
         code => anyhow::bail!("GitHub meldet HTTP {code}. Seite „Veröffentlichungen“ prüfen."),
     }
-    let releases = serde_json::from_reader(reply.take(5_000_000))
+    let releases: Value = serde_json::from_reader(reply.take(5_000_000))
         .context("Antwort von GitHub nicht lesbar.")?;
+    ensure!(
+        releases.is_array(),
+        "GitHub hat keine Versionsliste geliefert."
+    );
     Ok(verdict(&releases))
 }
 
@@ -125,6 +129,13 @@ impl App {
         }
         result
     }
+}
+
+#[test]
+#[ignore = "one anonymous request to the repository's public GitHub releases"]
+fn live_version_check() -> Result<()> {
+    println!("{}", check()?);
+    Ok(())
 }
 
 #[test]

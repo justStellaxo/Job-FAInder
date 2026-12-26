@@ -46,6 +46,14 @@ fn due(s: &Schedule, now: i64) -> bool {
     next(s).is_some_and(|time| now >= time || s.last > now + 3600)
 }
 
+/// Wake at the next deadline, and at least once a minute for clock changes.
+/// A due search can be blocked by another task or an incomplete profile.
+pub(super) fn wake_after(s: &Schedule, now: i64) -> Option<Duration> {
+    let remaining = next(s)?.saturating_sub(now);
+    let seconds = if remaining > 0 { remaining.min(60) } else { 60 };
+    Some(Duration::from_secs(seconds as u64))
+}
+
 fn day_and_time(stamp: i64) -> String {
     chrono::DateTime::from_timestamp(stamp, 0)
         .map(|t| t.with_timezone(&chrono::Local))
@@ -191,7 +199,11 @@ mod tests {
             ..Default::default()
         };
         assert!(!due(&s, i64::MAX), "aus");
+        assert_eq!(wake_after(&s, 0), None);
         s.hours = 6;
+        assert_eq!(wake_after(&s, 100 * hour), Some(Duration::from_secs(60)));
+        assert_eq!(wake_after(&s, 106 * hour - 4), Some(Duration::from_secs(4)));
+        assert_eq!(wake_after(&s, 106 * hour), Some(Duration::from_secs(60)));
         assert!(!due(&s, 106 * hour - 1));
         assert!(due(&s, 106 * hour));
         // Three days later one run settles everything.

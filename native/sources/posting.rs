@@ -4,10 +4,17 @@
 use super::listings::CHANGED;
 use anyhow::{Result, anyhow};
 use serde_json::{Value, json};
+use std::collections::HashMap;
+
+#[derive(Default)]
+struct Graph<'a> {
+    jobs: Vec<&'a Value>,
+    organizations: HashMap<&'a str, &'a Value>,
+}
 
 /// Every posting in a document, whether single, in a list, a graph or a feed.
-fn find<'a>(data: &'a Value, depth: usize, out: &mut Vec<&'a Value>) {
-    if depth > 8 || out.len() >= 1000 {
+fn find<'a>(data: &'a Value, depth: usize, out: &mut Graph<'a>) {
+    if depth > 8 || out.jobs.len() >= 1000 {
         return;
     }
     if let Some(list) = data.as_array() {
@@ -25,8 +32,13 @@ fn find<'a>(data: &'a Value, depth: usize, out: &mut Vec<&'a Value>) {
                 .is_some_and(|list| list.iter().any(|k| k == name))
     };
     if is("JobPosting") || is("https://schema.org/JobPosting") {
-        out.push(data);
+        out.jobs.push(data);
         return;
+    }
+    if (is("Organization") || is("https://schema.org/Organization"))
+        && let Some(id) = data["@id"].as_str().filter(|id| !id.is_empty())
+    {
+        out.organizations.insert(id, data);
     }
     for key in ["@graph", "mainEntity", "itemListElement", "item"] {
         find(&data[key], depth + 1, out);
@@ -34,9 +46,25 @@ fn find<'a>(data: &'a Value, depth: usize, out: &mut Vec<&'a Value>) {
 }
 
 pub(super) fn rows(data: &Value) -> Vec<Value> {
-    let mut found = Vec::new();
-    find(data, 0, &mut found);
-    found.into_iter().map(row).collect()
+    let mut graph = Graph::default();
+    find(data, 0, &mut graph);
+    graph
+        .jobs
+        .into_iter()
+        .map(|job| {
+            // A JSON-LD @id can refer to another node in the same graph.
+            // Never follow it as a URL.
+            let employer = &job["hiringOrganization"];
+            let mut company = name(employer);
+            if company.is_empty()
+                && let Some(id) = employer["@id"].as_str()
+                && let Some(org) = graph.organizations.get(id)
+            {
+                company = name(org);
+            }
+            row(job, company)
+        })
+        .collect()
 }
 
 /// A softgarden feed. Entries without a posting become `null` and count as rejected.
@@ -45,8 +73,19 @@ pub(super) fn feed(body: &str) -> Result<Value> {
     let entries = data["dataFeedElement"]
         .as_array()
         .ok_or_else(|| anyhow!(CHANGED))?;
-    let first = |entry| rows(entry).into_iter().next().unwrap_or_default();
-    Ok(entries.iter().map(first).collect())
+    let first = |entry: &Value| {
+        let Some(mut job) = rows(entry).into_iter().next() else {
+            return Value::Null;
+        };
+        // softgarden puts the timestamp on the DataFeedItem envelope.
+        if job["updated_at"].is_null() {
+            job["updated_at"] = entry["dateModified"].clone();
+        }
+        job
+    };
+    let mut feed = json!({"totalCount": data["numberOfItems"]});
+    feed["jobs"] = entries.iter().map(first).collect();
+    Ok(feed)
 }
 
 /// Text of a property that may be a string, a number, a named object or a list.
@@ -112,7 +151,7 @@ fn contract(kind: &str) -> &str {
     }
 }
 
-fn row(job: &Value) -> Value {
+fn row(job: &Value, company: String) -> Value {
     let salary = &job["baseSalary"];
     let amount = &salary["value"];
     let amount = if amount.is_object() { amount } else { salary };
@@ -142,7 +181,7 @@ fn row(job: &Value) -> Value {
     json!({
         "id": if id.is_empty() { name(&job["url"]) } else { id },
         "title": name(&job["title"]),
-        "company": name(&job["hiringOrganization"]),
+        "company": company,
         "url": name(&job["url"]),
         "description": name(&job["description"]),
         "location": location.join("; "),

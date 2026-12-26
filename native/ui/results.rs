@@ -466,13 +466,6 @@ impl App {
                         if e.job.excerpt() {
                             ui.strong("Suchhinweis");
                         }
-                        if e.job.source == "Adzuna" {
-                            // The provider asks for a link of this size with every job.
-                            ui.scope(|ui| {
-                                ui.set_min_size(egui::vec2(116., 23.));
-                                as_link(ui.hyperlink_to("Jobs by Adzuna", "https://www.adzuna.de"));
-                            });
-                        }
                     });
                     ui.colored_label(
                         ACCENT,
@@ -493,6 +486,7 @@ impl App {
                         ui.strong(format!("Wiedervorlage: {}", e.follow_up));
                     }
                     ui.small(overview.as_str());
+                    adzuna::attribution(ui, &e.job, e.board.as_ref());
                     let salary = Salary::parse(pay);
                     if let Some(s) = &salary
                         && !s.converted().is_empty()
