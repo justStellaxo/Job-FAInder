@@ -321,7 +321,7 @@ impl App {
         if !summary.is_empty() {
             ui.label(summary);
         }
-        adzuna::attribution(ui, &e.job, e.board.as_ref());
+        attribution(ui, &e.job, e.board.as_ref());
         let known: Vec<_> = [
             ("Erfasst am", &e.first_seen),
             ("Zuletzt geladen", &e.last_seen),
@@ -499,7 +499,7 @@ impl App {
                     ui.strong(&old.title);
                     ui.label(format!("{}   /   {}", old.company, old.location));
                     ui.label(old.details.summary());
-                    adzuna::attribution(ui, old, e.board.as_ref());
+                    attribution(ui, old, e.board.as_ref());
                     ui.label(&old.description);
                 });
         }

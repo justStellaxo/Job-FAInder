@@ -11,6 +11,7 @@ const RESERVED: &[&str] = &[
     "blog",
     "career",
     "developer",
+    "developers",
     "docs",
     "help",
     "jobs",
@@ -33,6 +34,7 @@ pub fn hint(source: &str) -> &'static str {
         "Workable" => "apply.workable.com/ID",
         "Teamtailor" => "ID.teamtailor.com",
         "softgarden" => "ID.career.softgarden.de",
+        "Pinpoint" => "ID.pinpointhq.com",
         _ => "",
     }
 }
@@ -97,6 +99,7 @@ pub fn detect(address: &str) -> Option<Source> {
                 ("Personio", ".jobs.personio.com"),
                 ("Recruitee", ".recruitee.com"),
                 ("Teamtailor", ".teamtailor.com"),
+                ("Pinpoint", ".pinpointhq.com"),
                 ("softgarden", ".career.softgarden.de"),
                 ("softgarden", ".softgarden.io"),
                 ("Workable", ".workable.com"),

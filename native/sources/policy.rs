@@ -207,6 +207,16 @@ pub const POLICIES: &[Policy] = &[
     Policy {
         checked: RECHECKED,
         ..api(
+            "Pinpoint",
+            "pinpointhq.com",
+            ONE,
+            "alle öffentlichen Ausschreibungen eines Boards in einer Antwort, mit Herkunftsangabe Job-FAInder",
+            "https://developers.pinpointhq.com/docs/jobs-json-endpoint",
+        )
+    },
+    Policy {
+        checked: RECHECKED,
+        ..api(
             "Adzuna",
             "api.adzuna.com",
             ONE,
@@ -262,6 +272,39 @@ pub const POLICIES: &[Policy] = &[
         "neueste 200 Stellen (10 Seiten), höchstens stündlich",
         "https://himalayas.app/api",
     ),
+    Policy {
+        checked: RECHECKED,
+        ..feed(
+            "Nomado24",
+            "api.nomado24.de",
+            ("page", 10),
+            60,
+            "bis 1.000 Remote- und Hybridstellen (10 Seiten), stündlich, nur Eckdaten",
+            "https://www.nomado24.de/en/developers",
+        )
+    },
+    Policy {
+        checked: RECHECKED,
+        ..feed(
+            "Euro Remote Talent",
+            "euroremotetalent.com",
+            ONE,
+            60,
+            "neueste 100 Stellen, 24 Stunden verzögert, nur Auszüge, höchstens stündlich",
+            "https://www.euroremotetalent.com/remote-jobs-api",
+        )
+    },
+    Policy {
+        checked: RECHECKED,
+        ..feed(
+            "Remote Backend Jobs",
+            "www.remotebackendjobs.com",
+            ("offset", 5),
+            60,
+            "bis 250 Stellen für Europa oder weltweit (5 Seiten), stündlich, nur Auszüge",
+            "https://www.remotebackendjobs.com/developers",
+        )
+    },
     external(
         "LinkedIn",
         "linkedin.com lnkd.in",
@@ -279,7 +322,7 @@ pub const POLICIES: &[Policy] = &[
     },
     external(
         "StepStone",
-        "stepstone.de stepstone.at",
+        "stepstone.de",
         "kein Scraping (geprüft: Fassung 2022); der Link führt zur aktuellen Fassung",
         "https://www.stepstone.de/e-recruiting/rechtliches/nutzungsbedingungen-bewerber/",
     ),
@@ -332,8 +375,126 @@ pub const POLICIES: &[Policy] = &[
     unchecked("AMS", "ams.at"),
     unchecked("karriere.at", "karriere.at"),
     unchecked("jobs.at", "jobs.at"),
-    unchecked("jobup.ch", "jobup.ch"),
     unchecked("JobScout24", "jobscout24.ch"),
+    Policy {
+        checked: RECHECKED,
+        ..external(
+            "jobup.ch",
+            "jobup.ch",
+            "keine Crawler, Scraper oder Datenextraktion (§ 7)",
+            "https://www.jobup.ch/en/terms/",
+        )
+    },
+    Policy {
+        checked: RECHECKED,
+        ..external(
+            "willhaben",
+            "willhaben.at",
+            "ab 18, keine Kopien per Robot oder Crawler ohne Zustimmung (§§ 1–2)",
+            "https://www.willhaben.at/iad/nutzungsbedingungen",
+        )
+    },
+    Policy {
+        checked: RECHECKED,
+        ..external(
+            "jobagent.ch",
+            "jobagent.ch",
+            "Inhalte nur mit Zustimmung kopieren oder verbreiten (§ 8.5)",
+            "https://www.jobagent.ch/ueber-jobagent/agb",
+        )
+    },
+    Policy {
+        checked: RECHECKED,
+        ..external(
+            "Working Nomads",
+            "workingnomads.com",
+            "einige Angebote nur mit kostenpflichtigem Abonnement",
+            "https://www.workingnomads.com/terms-and-conditions",
+        )
+    },
+    unchecked("StepStone AT", "stepstone.at"),
+    unchecked("Karriere Bund", "karriere.bund.de"),
+    unchecked("Make it in Germany", "make-it-in-germany.com"),
+    unchecked("Jobs beim Staat", "jobs-beim-staat.de"),
+    unchecked("Karriereportal Berlin", "berlin.de"),
+    unchecked("Jobs in Berlin", "jobsinberlin.eu"),
+    unchecked("Karriere Südwestfalen", "karriere-suedwestfalen.de"),
+    unchecked("jobstimme", "jobstimme.de"),
+    unchecked("Jobbörse-direkt", "jobboerse-direkt.de"),
+    unchecked("Ausbildung.de", "ausbildung.de"),
+    unchecked("Azubiyo", "azubiyo.de"),
+    unchecked("AUBI-plus", "aubi-plus.de"),
+    unchecked("Praktikum.info", "praktikum.info"),
+    unchecked("Absolventa", "absolventa.de"),
+    unchecked("StudentJob DE", "studentjob.de"),
+    unchecked("jobmensa", "jobmensa.de"),
+    unchecked("stellenwerk", "stellenwerk.de"),
+    unchecked("GermanTechJobs", "germantechjobs.de"),
+    unchecked("DEVjobs.de", "devjobs.de"),
+    unchecked("heise jobs", "jobs.heise.de"),
+    unchecked("Golem Jobs", "jobs.golem.de"),
+    unchecked("get in IT", "get-in-it.de"),
+    unchecked("get in Engineering", "get-in-engineering.de"),
+    unchecked("Berlin Startup Jobs", "berlinstartupjobs.com"),
+    unchecked("Ärztestellen", "aerztestellen.aerzteblatt.de"),
+    unchecked("praktischArzt", "praktischarzt.de"),
+    unchecked("Pflegia", "pflegia.de"),
+    unchecked("HandwerkerStellen", "handwerkerstellen.de"),
+    unchecked("HOGAPAGE", "hogapage.de"),
+    unchecked("TalentRocket", "talentrocket.de"),
+    unchecked("GoodJobs", "goodjobs.eu"),
+    unchecked("NachhaltigeJobs", "nachhaltigejobs.de"),
+    unchecked("JOBVERDE", "jobverde.de"),
+    unchecked("Jobbörse Republik Österreich", "jobboerse.gv.at"),
+    unchecked("Stadt Wien", "jobs.wien.gv.at"),
+    unchecked("DER STANDARD Jobs", "jobs.derstandard.at"),
+    unchecked("METAJob", "metajob.at"),
+    unchecked("jobswype", "jobswype.at"),
+    unchecked("DEVjobs.at", "devjobs.at"),
+    unchecked("itstellen.at", "itstellen.at"),
+    unchecked("English Jobs AT", "englishjobsearch.at"),
+    unchecked("Lehrberuf.info", "lehrberuf.info"),
+    unchecked("Lehrlingsportal", "lehrlingsportal.at"),
+    unchecked("StudentJob AT", "studentjob.at"),
+    unchecked("Unijobs", "unijobs.at"),
+    unchecked("jobwald.at", "jobwald.at"),
+    unchecked("salzburgerjobs.at", "salzburgerjobs.at"),
+    unchecked("tirolerjobs.at", "tirolerjobs.at"),
+    unchecked("steirerjobs.at", "steirerjobs.at"),
+    unchecked("wienerjobs.at", "wienerjobs.at"),
+    unchecked("ländlejob.at", "laendlejob.at"),
+    unchecked("Stellenportal Bund CH", "jobs.admin.ch"),
+    unchecked("publicjobs.ch", "publicjobs.ch"),
+    unchecked("Jobwinner", "jobwinner.ch"),
+    unchecked("SwissDevJobs", "swissdevjobs.ch"),
+    unchecked("English Jobs CH", "englishjobsearch.ch"),
+    unchecked("Yousty", "yousty.ch"),
+    unchecked("StudentJob CH", "studentjob.ch"),
+    unchecked("medicjobs.ch", "medicjobs.ch"),
+    unchecked("Gastrojob", "gastrojob.ch"),
+    unchecked("Job Watch", "jobwatch.ch"),
+    unchecked("ostjob.ch", "ostjob.ch"),
+    unchecked("zentraljob.ch", "zentraljob.ch"),
+    unchecked("Liechtensteinjobs", "liechtensteinjobs.li"),
+    unchecked("Job4You", "job4you.ch"),
+    unchecked("EURAXESS", "euraxess.ec.europa.eu"),
+    unchecked("EU Careers", "eu-careers.europa.eu"),
+    unchecked("EuroBrussels", "eurobrussels.com"),
+    unchecked("RemoteJobs.de", "remotejobs.de"),
+    unchecked("Remotely.de", "remotely.de"),
+    unchecked("EU Remote Jobs", "euremotejobs.com"),
+    unchecked("Euro Remote", "euroremotejobs.com"),
+    unchecked("NoDesk", "nodesk.co"),
+    unchecked("Remote.co", "remote.co"),
+    unchecked("Remote.io", "remote.io"),
+    unchecked("Remote.com", "remote.com"),
+    unchecked("Remote Rocketship", "remoterocketship.com"),
+    unchecked("RemoteFront", "remotefront.com"),
+    unchecked("Real Work From Anywhere", "realworkfromanywhere.com"),
+    unchecked("Jobgether", "jobgether.com"),
+    unchecked("RemoteJobs.org", "remotejobs.org"),
+    unchecked("FlexJobs", "flexjobs.com"),
+    // Match the more specific EU hosts above before their shared parent domain.
     unchecked("EURES", "europa.eu"),
     unchecked("Google Jobs", "google.com google.de"),
     unchecked("Welcome to the Jungle", "welcometothejungle.com"),
@@ -348,6 +509,8 @@ pub(super) fn policy(name: &str) -> Option<&'static Policy> {
 
 /// The external portal a host belongs to.
 pub(super) fn portal(host: &str) -> Option<&'static Policy> {
+    // A fully qualified DNS name with a final dot still names the same portal.
+    let host = host.trim_end_matches('.');
     POLICIES
         .iter()
         .find(|p| p.access == Access::External && p.covers(host))

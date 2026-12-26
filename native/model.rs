@@ -398,7 +398,15 @@ pub(crate) fn names_job(fragment: &str) -> bool {
 impl Job {
     /// The source only delivers a part of the text, sometimes none.
     pub fn excerpt(&self) -> bool {
-        matches!(self.source.as_str(), "SearXNG" | "Adzuna" | "Jobalarm")
+        matches!(
+            self.source.as_str(),
+            "SearXNG"
+                | "Adzuna"
+                | "Jobalarm"
+                | "Nomado24"
+                | "Euro Remote Talent"
+                | "Remote Backend Jobs"
+        )
     }
 
     pub fn has_description(&self) -> bool {

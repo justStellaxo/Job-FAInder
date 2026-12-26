@@ -19,6 +19,7 @@ pub(super) struct State {
     loaded: bool,
     app_id: String,
     app_key: String,
+    portal_filter: String,
 }
 
 impl State {
@@ -90,7 +91,7 @@ impl App {
         ui.heading("Live-Quellen");
         ui.label("Nur SearXNG und Adzuna erhalten Suchbegriffe und Region; SearXNG gibt sie an Suchmaschinen weiter, je Titel eine Anfrage, höchstens drei. Feeds und Arbeitgeberboards werden ohne Suchbegriffe geladen und lokal gefiltert. Der Lebenslauf bleibt lokal.");
         if p.sources.is_empty() {
-            ui.label("Noch keine Quelle gewählt. Für den Anfang eignen sich die lokale Websuche und sechs öffentliche Feeds, darunter viele internationale Remote-Stellen. Firmen aus der Region ergänzt du unten als Board.");
+            ui.label("Noch keine Quelle gewählt. Für den Anfang eignen sich die lokale Websuche und die öffentlichen Feeds, darunter viele internationale Remote-Stellen. Firmen aus der Region ergänzt du unten als Board.");
             if ui.button("Startquellen übernehmen").clicked() {
                 p.sources.extend(starters());
                 changed = true;
@@ -162,13 +163,31 @@ impl App {
         });
         ui.separator();
         ui.collapsing("Weitere Portale im Browser öffnen", |ui| {
-            ui.label("Gesucht wird mit dem ersten Titel und dem ersten Ort. Portale mit * öffnen nur ihre Startseite, dort bitte selbst suchen.");
-            ui.horizontal_wrapped(|ui| {
-                for portal in sources::portals(&p.query, &p.region) {
-                    let mark = if portal.filled { "" } else { " *" };
-                    as_link(ui.hyperlink_to(format!("{}{mark}", portal.name), portal.url));
+            ui.label("Links mit * öffnen die Portalseite zur manuellen Suche. Andere Links übernehmen je nach Anbieter den ersten Titel und gegebenenfalls den ersten Ort.");
+            let portals = sources::portals(&p.query, &p.region);
+            let filter = &mut self.finder.portal_filter;
+            field(ui, "Portale nach Name oder Gruppe filtern", filter);
+            let term = filter.trim().to_lowercase();
+            let mut shown = 0;
+            for group in portals.chunk_by(|a, b| a.group == b.group) {
+                let name = group[0].group;
+                let matching = group.iter().filter(|portal| {
+                    term.is_empty() || name.to_lowercase().contains(&term)
+                        || portal.name.to_lowercase().contains(&term)
+                }).collect::<Vec<_>>();
+                if matching.is_empty() {
+                    continue;
                 }
-            });
+                shown += matching.len();
+                ui.strong(name);
+                ui.horizontal_wrapped(|ui| {
+                    for portal in matching {
+                        let mark = if portal.filled { "" } else { " *" };
+                        as_link(ui.hyperlink_to(format!("{}{mark}", portal.name), &portal.url));
+                    }
+                });
+            }
+            ui.small(format!("{shown} von {} Portalen", portals.len()));
         });
         self.own_job(ui)?;
         self.alerts(ui)?;
@@ -212,13 +231,16 @@ impl App {
                 sources::hint(&self.platform)
             )),
         };
+        if let Some(source) = employers::choose(ui, &self.w.profile.sources) {
+            check = Some(Ok(source));
+        }
         if let Some((source, reason)) = &self.finder.rejected {
             let source = source.clone();
             ui.label(format!("{}: {reason}", source.label()));
             let mut dismissed = false;
             ui.horizontal_wrapped(|ui| {
                 if ui.button("Trotzdem hinzufügen").clicked() {
-                    self.w.profile.sources.push(source);
+                    employers::add(&mut self.w.profile, source);
                     self.board.clear();
                     dismissed = true;
                 }
@@ -267,7 +289,7 @@ impl App {
             ui.collapsing(
                 format!("Boards aus der Websuche · {}", hints.len()),
                 |ui| {
-                    ui.label("Diese Arbeitgeber kamen in Webtreffern vor. Ein Board liefert alle Stellen mit vollem Text.");
+                    ui.label("Diese Arbeitgeber kamen in Webtreffern vor. Je nach Board sind auch Anzeigen ohne Stellentext enthalten.");
                     for source in hints {
                         if ui
                             .button(format!("Prüfen und hinzufügen: {}", source.label()))
@@ -324,7 +346,7 @@ impl App {
     fn checked(&mut self, source: Source, result: Result<String>) -> Result<()> {
         match result {
             Ok(text) => {
-                self.w.profile.sources.push(source);
+                employers::add(&mut self.w.profile, source);
                 self.board.clear();
                 self.db.save_profile(self.id, &self.w.profile)?;
                 self.status = text;
@@ -699,7 +721,7 @@ mod tests {
         let dir = tempfile::tempdir()?;
         let (mut app, ctx) = start(dir.path())?;
         click(&mut app, &ctx, "Startquellen übernehmen");
-        assert_eq!(app.w.profile.sources.len(), 7);
+        assert_eq!(app.w.profile.sources.len(), sources::FEEDS.len() + 1);
         assert!(!sees(&mut app, &ctx, "Startquellen übernehmen"));
 
         assert!(board("Lever", "https://firma.de/karriere").is_err());
@@ -709,12 +731,12 @@ mod tests {
 
         web_hit(&mut app);
         assert!(sees(&mut app, &ctx, ALL[0]));
-        assert_eq!(app.w.profile.sources.len(), 7);
+        assert_eq!(app.w.profile.sources.len(), sources::FEEDS.len() + 1);
         app.checked(source.clone(), Err(anyhow!("HTTP 404")))?;
         assert!(sees(&mut app, &ctx, "Lever firma: HTTP 404"));
         click(&mut app, &ctx, "Nicht hinzufügen");
         assert!(!sees(&mut app, &ctx, "HTTP 404"));
-        assert_eq!(app.w.profile.sources.len(), 7);
+        assert_eq!(app.w.profile.sources.len(), sources::FEEDS.len() + 1);
         app.checked(source.clone(), Ok("12 Stellen gefunden".into()))?;
         assert!(sees(&mut app, &ctx, "12 Stellen gefunden"));
         assert!(!sees(&mut app, &ctx, ALL[0]));
@@ -725,6 +747,23 @@ mod tests {
         click(&mut app, &ctx, "Entfernen");
         let p = app.db.load(app.id)?.profile;
         assert!(!p.sources.contains(&source) && p.employers.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn filtering_portals_and_opening_suggestions_do_not_trigger_requests() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let (mut app, ctx) = start(dir.path())?;
+        click(&mut app, &ctx, ALL[2]);
+        app.finder.portal_filter = "stepstone".into();
+        assert!(sees(&mut app, &ctx, "StepStone"));
+        assert!(!sees(&mut app, &ctx, "hokify"));
+        app.finder.portal_filter = "ÖSTERREICH".into();
+        assert!(sees(&mut app, &ctx, "hokify"));
+        click(&mut app, &ctx, ALL[2]);
+        click(&mut app, &ctx, "Arbeitgeber auswählen · 20 Vorschläge");
+        assert!(sees(&mut app, &ctx, "Lingoda · Bildung"));
+        assert!(!app.busy() && app.w.profile.sources.is_empty());
         Ok(())
     }
 

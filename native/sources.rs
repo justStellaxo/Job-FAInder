@@ -23,6 +23,7 @@ use url::Url;
 
 pub mod adzuna;
 mod cache;
+mod feeds;
 mod link;
 mod listings;
 mod page;
@@ -50,10 +51,11 @@ pub const BOARDS: &[&str] = &[
     "Workable",
     "Teamtailor",
     "softgarden",
+    "Pinpoint",
 ];
 
 /// Boards that may deliver only their id instead of the employer's name.
-pub const NAMELESS: &[&str] = &["Lever", "Lever EU", "Ashby", "Personio"];
+pub const NAMELESS: &[&str] = &["Lever", "Lever EU", "Ashby", "Personio", "Pinpoint"];
 
 pub const FEEDS: &[&str] = &[
     "Arbeitnow",
@@ -62,6 +64,9 @@ pub const FEEDS: &[&str] = &[
     "Remotive",
     "We Work Remotely",
     "Himalayas",
+    "Nomado24",
+    "Euro Remote Talent",
+    "Remote Backend Jobs",
 ];
 
 /// Titles or places of a profile field, in the order of the user.
@@ -83,7 +88,7 @@ fn endpoint(source: &str, board: &str) -> Result<Url> {
         );
         if matches!(
             source,
-            "Personio" | "Recruitee" | "Teamtailor" | "softgarden"
+            "Personio" | "Recruitee" | "Teamtailor" | "softgarden" | "Pinpoint"
         ) {
             ensure!(
                 !board.contains('_') && !board.ends_with('-'),
@@ -110,12 +115,23 @@ fn endpoint(source: &str, board: &str) -> Result<Url> {
         }
         "Teamtailor" => format!("https://{board}.teamtailor.com/jobs.rss?per_page=100"),
         "softgarden" => format!("https://{board}.career.softgarden.de/jobs.feed.json"),
+        // A locale prefix returns 404 on boards that lack that translation.
+        "Pinpoint" => format!(
+            "https://{board}.pinpointhq.com/postings.json?utm_medium=job_board&utm_source=Job-FAInder"
+        ),
         "Arbeitnow" => "https://www.arbeitnow.com/api/job-board-api".into(),
         "Jobicy" => "https://jobicy.com/api/jobs?count=100".into(),
         "Remote OK" => "https://remoteok.com/api".into(),
         "Remotive" => "https://remotive.com/api/remote-jobs".into(),
         "We Work Remotely" => "https://weworkremotely.com/remote-jobs.rss".into(),
         "Himalayas" => "https://himalayas.app/jobs/api?limit=20".into(),
+        "Nomado24" => "https://api.nomado24.de/api/public/v1/jobs?per_page=100".into(),
+        "Euro Remote Talent" => {
+            "https://euroremotetalent.com/remote-jobs-api.json?limit=100".into()
+        }
+        "Remote Backend Jobs" => {
+            "https://www.remotebackendjobs.com/api/jobs?regions=europe,worldwide&limit=50".into()
+        }
         _ => bail!("Unbekannte Stellenquelle."),
     };
     Ok(Url::parse(&address)?)
@@ -158,19 +174,9 @@ const PAUSE: Duration = Duration::from_millis(500);
 /// Titles searched for in one run.
 const TITLES: usize = 3;
 
-/// The provider gave no usable answer, so its feed interval does not start.
-#[derive(Debug)]
-struct Offline(&'static str);
-impl std::fmt::Display for Offline {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(self.0)
-    }
-}
-impl std::error::Error for Offline {}
-
 fn check(cancel: &AtomicBool) -> Result<()> {
     if cancel.load(Ordering::Relaxed) {
-        bail!(Offline("Abgebrochen."));
+        bail!("Abgebrochen.");
     }
     Ok(())
 }
@@ -185,12 +191,11 @@ fn send(client: ClientBuilder, url: &Url) -> Result<Response> {
         .build()
         .and_then(|client| client.get(url.clone()).send())
         .map_err(|err| {
-            Offline(if err.is_timeout() {
+            anyhow!(if err.is_timeout() {
                 "Zeitüberschreitung beim Abruf. Später erneut versuchen."
             } else {
                 "Keine Verbindung. Internetzugang und Adresse prüfen, dann erneut versuchen."
             })
-            .into()
         })
 }
 
@@ -244,11 +249,11 @@ fn content(mut response: Response, cancel: &AtomicBool) -> Result<Vec<u8>> {
     loop {
         check(cancel)?;
         if Instant::now() > deadline {
-            bail!(Offline("Zeitüberschreitung beim Abruf."));
+            bail!("Zeitüberschreitung beim Abruf.");
         }
         let count = response
             .read(&mut chunk)
-            .map_err(|_| Offline("Antwort konnte nicht gelesen werden."))?;
+            .map_err(|_| anyhow!("Antwort konnte nicht gelesen werden."))?;
         if count == 0 {
             break;
         }
@@ -275,8 +280,6 @@ pub struct Batch {
     seen: HashSet<String>,
     /// Matching jobs according to the provider.
     total: Option<i64>,
-    /// The missing pages are not the provider's fault: never cache them.
-    offline: bool,
 }
 
 impl From<Vec<Job>> for Batch {
@@ -397,7 +400,6 @@ fn collect(
             Ok(page) => page,
             Err(err) if batch.pages == 0 => return Err(err),
             Err(err) => {
-                batch.offline = err.is::<Offline>();
                 batch.error = Some(format!("Seite {}: {err}", batch.pages + 1));
                 break;
             }
@@ -408,7 +410,10 @@ fn collect(
         let Some(next) = page.next.filter(|_| !page.repeated) else {
             if stalled || page.total.is_some_and(|total| total > batch.loaded as i64) {
                 batch.shorten(page.total);
-            } else if matches!(policy.name, "Remote OK" | "We Work Remotely") {
+            } else if matches!(
+                policy.name,
+                "Remote OK" | "We Work Remotely" | "Euro Remote Talent"
+            ) {
                 batch.notes.push("Feed enthält nur neueste Stellen".into());
             }
             break;
@@ -493,49 +498,51 @@ fn cached_feed(
     cancel: &AtomicBool,
     mut get: impl FnMut(&Url) -> Result<String>,
 ) -> Result<Batch> {
+    check(cancel)?;
     let now = chrono::Utc::now().timestamp();
     if let Some(entry) = cache::load(dir, policy.name, policy.ttl(), now) {
         let next = clock(entry.expires(policy.ttl()));
         let mut pages = entry.pages.into_iter();
-        let replay = collect(
-            policy,
-            "latest",
-            base,
-            Duration::ZERO,
-            &AtomicBool::new(false),
-            |_| pages.next().ok_or_else(|| anyhow!("Seite fehlt.")),
-        );
-        match (replay, entry.error) {
-            (Ok(mut batch), error) if error.is_some() || batch.error.is_none() => {
-                batch.error = error;
+        let replay = collect(policy, "latest", base, Duration::ZERO, cancel, |_| {
+            check(cancel)?;
+            pages.next().ok_or_else(|| anyhow!("Seite fehlt."))
+        });
+        return match replay {
+            Ok(mut batch) => {
+                batch.error = entry.error.or(batch.error);
                 batch.notes.push(format!(
                     "Zwischenspeicher vom {}, nächster Abruf ab {next}",
                     clock(entry.fetched)
                 ));
-                return Ok(batch);
+                Ok(batch)
             }
-            (Err(_), Some(error)) => bail!("{error} Nächster Abruf ab {next}."),
-            // Unusable content without a recorded provider error: fetch again.
-            _ => (),
-        }
+            Err(error) => {
+                let message = entry.error.unwrap_or_else(|| error.to_string());
+                bail!("{message} Nächster Abruf ab {next}.")
+            }
+        };
     }
-    let mut pages = Vec::new();
+    // Reserve the entire interval before the first GET. A crash or failed
+    // write after that must not make an immediate retry possible.
+    let mut entry = cache::Entry {
+        fetched: now,
+        pages: Vec::new(),
+        error: Some("Der letzte Abruf wurde unterbrochen.".into()),
+    };
+    cache::save(dir, policy.name, &entry).map_err(|_| {
+        anyhow!("Zwischenspeicher nicht beschreibbar. Kein Abruf möglich, da sich der Mindestabstand nicht speichern lässt.")
+    })?;
     let mut result = collect(policy, "latest", base, pause, cancel, |url| {
+        check(cancel)?;
         let body = get(url)?;
-        pages.push(body.clone());
+        entry.pages.push(body.clone());
         Ok(body)
     });
-    let error = match &result {
-        Ok(batch) if batch.offline => return result,
-        Err(err) if err.is::<Offline>() => return result,
+    entry.error = match &result {
         Ok(batch) => batch.error.clone(),
         Err(err) => Some(err.to_string()),
     };
-    let entry = cache::Entry {
-        fetched: now,
-        pages,
-        error,
-    };
+    entry.fetched = chrono::Utc::now().timestamp();
     if cache::save(dir, policy.name, &entry).is_err()
         && let Ok(batch) = &mut result
     {
@@ -551,7 +558,7 @@ pub struct Context<'a> {
     pub location: &'a str,
     /// Loopback base URL or `/search` endpoint with JSON enabled.
     pub searx_url: &'a str,
-    /// Directory for the feed cache; `None` disables it.
+    /// Required for public feeds. Boards and local searches do not use it.
     pub feeds: Option<&'a Path>,
     /// The user's own Adzuna access.
     pub adzuna: Option<&'a adzuna::Key>,
@@ -561,6 +568,10 @@ pub struct Context<'a> {
 /// One request before a board is saved. Names an example, because a wrong id may
 /// belong to another employer.
 pub fn probe(source: &Source, cancel: &AtomicBool) -> Result<String> {
+    ensure!(
+        BOARDS.contains(&source.name.as_str()),
+        "Kein Arbeitgeberboard."
+    );
     let base = endpoint(&source.name, &source.board)?;
     let policy = policy(&source.name).ok_or_else(|| anyhow!("Unbekannte Stellenquelle."))?;
     let rule = Policy {
@@ -642,17 +653,12 @@ pub fn fetch(source: &str, board: &str, cx: &Context) -> Result<Batch> {
         return Ok(batch);
     }
     let base = endpoint(source, board)?;
-    match cx.feeds {
-        Some(dir) if policy.access == Access::Feed => {
-            cached_feed(policy, &base, dir, PAUSE, cx.cancel, get)
-        }
-        _ => {
-            let board = if policy.access == Access::Feed {
-                "latest"
-            } else {
-                board
-            };
-            collect(policy, board, &base, PAUSE, cx.cancel, get)
-        }
+    if policy.access == Access::Feed {
+        let dir = cx
+            .feeds
+            .ok_or_else(|| anyhow!("Zwischenspeicher für Feeds fehlt."))?;
+        cached_feed(policy, &base, dir, PAUSE, cx.cancel, get)
+    } else {
+        collect(policy, board, &base, PAUSE, cx.cancel, get)
     }
 }

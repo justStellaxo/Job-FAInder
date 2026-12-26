@@ -13,16 +13,14 @@ pub(super) struct Entry {
     /// Unix time of the request.
     pub fetched: i64,
     pub pages: Vec<String>,
-    /// Provider error after the last page; blocks immediate retries.
+    /// Error or interruption after the last usable page.
     pub error: Option<String>,
 }
 
 impl Entry {
-    /// Failed requests pause for a sixth of the regular interval.
+    /// Every attempted request counts towards the provider's limit.
     pub fn expires(&self, ttl: Duration) -> i64 {
-        let ttl = ttl.as_secs() as i64;
-        let ttl = if self.error.is_some() { ttl / 6 } else { ttl };
-        self.fetched.saturating_add(ttl)
+        self.fetched.saturating_add(ttl.as_secs() as i64)
     }
 }
 

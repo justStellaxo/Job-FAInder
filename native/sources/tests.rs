@@ -31,13 +31,14 @@ fn one(source: &str, body: &str) -> Job {
 
 #[test]
 fn board_and_feed_endpoints_are_fixed() {
-    assert_eq!((BOARDS.len(), FEEDS.len()), (10, 6));
+    assert_eq!(BOARDS.len(), 11);
+    assert_eq!(FEEDS.len(), 9);
     let urls: HashSet<_> = BOARDS
         .iter()
         .chain(FEEDS)
         .map(|s| endpoint(s, "company-1").unwrap())
         .collect();
-    assert_eq!(urls.len(), 16);
+    assert_eq!(urls.len(), BOARDS.len() + FEEDS.len());
     assert!(urls.iter().all(|url| url.scheme() == "https"));
     for source in BOARDS {
         for board in [
@@ -53,7 +54,13 @@ fn board_and_feed_endpoints_are_fixed() {
             assert!(endpoint(source, board).is_err());
         }
     }
-    for source in ["Personio", "Recruitee", "Teamtailor", "softgarden"] {
+    for source in [
+        "Personio",
+        "Recruitee",
+        "Teamtailor",
+        "softgarden",
+        "Pinpoint",
+    ] {
         assert!(endpoint(source, "a_b").is_err());
     }
     for source in FEEDS {
@@ -305,7 +312,7 @@ fn searxng_parameters_results_and_redaction() {
 #[test]
 fn portals_search_the_first_title_in_the_first_place() {
     let links = portals("C++ / R&D, Koch", "Köln, Hamburg");
-    assert_eq!(links.len(), 31);
+    assert_eq!(links.len(), 116);
     assert!(links.iter().all(|p| {
         Url::parse(&p.url).unwrap().scheme() == "https"
             && !p.url.contains("Koch")
@@ -343,13 +350,51 @@ fn portal_links_match_checked_dach_examples() {
         ),
         (
             "Welcome to the Jungle",
-            "https://www.welcometothejungle.com/en/jobs?query=Software+Engineer&aroundQuery=Berlin",
+            "https://www.welcometothejungle.com/en/jobs",
         ),
         ("meinestadt.de", "https://jobs.meinestadt.de/"),
         ("hokify", "https://hokify.at/"),
     ] {
         assert_eq!(links.iter().find(|p| p.name == name).unwrap().url, expected);
     }
+}
+
+#[test]
+fn browser_directories_stay_grouped_and_never_receive_profile_fields() {
+    let links = portals("Software Engineer", "Wien");
+    let mut groups = HashSet::new();
+    let mut urls = HashSet::new();
+    let mut names = HashSet::new();
+    for group in links.chunk_by(|a, b| a.group == b.group) {
+        assert!(groups.insert(group[0].group));
+    }
+    assert_eq!(groups.len(), 7);
+    for (link, blank) in links.iter().zip(portals("", "")) {
+        assert!(
+            urls.insert(&link.url) && names.insert(link.name),
+            "{}",
+            link.name
+        );
+        assert_eq!(link.name, blank.name);
+        if !link.filled {
+            assert_eq!(link.url, blank.url, "{}", link.name);
+        }
+    }
+    let get = |name: &str| &links.iter().find(|p| p.name == name).unwrap().url;
+    assert_eq!(
+        get("StepStone AT"),
+        "https://www.stepstone.at/jobs/software-engineer/in-wien"
+    );
+    assert_eq!(get("EURAXESS"), "https://euraxess.ec.europa.eu/jobs/search");
+    assert_eq!(get("EU Remote Jobs"), "https://euremotejobs.com/");
+    assert_eq!(
+        get("Jobbörse Republik Österreich"),
+        "https://www.jobboerse.gv.at/"
+    );
+    assert_eq!(
+        get("Stellenportal Bund CH"),
+        "https://jobs.admin.ch/?lang=de"
+    );
 }
 
 #[test]
@@ -442,6 +487,12 @@ fn addresses_lead_to_their_board() {
             "acme",
         ),
         ("https://acme.softgarden.io/job/1", "softgarden", "acme"),
+        (
+            "https://acme.pinpointhq.com/de/postings/uuid",
+            "Pinpoint",
+            "acme",
+        ),
+        ("acme.pinpointhq.com/postings.json", "Pinpoint", "acme"),
     ] {
         assert_eq!(detect(address), Some(Source::new(name, board)), "{address}");
     }
@@ -453,6 +504,8 @@ fn addresses_lead_to_their_board() {
         "https://jobs.lever.co.example.org/acme",
         "https://evil-recruitee.com/acme",
         "https://www.teamtailor.com/de",
+        "https://developers.pinpointhq.com/docs",
+        "https://acme.pinpointhq.com.example.org/",
         "https://apply.workable.com/j/81B4",
         "https://boards.greenhouse.io/embed/job_app?token=1",
         "https://a.b.jobs.personio.de/",
@@ -491,6 +544,46 @@ fn board_check_names_an_example_and_doubts_empty_answers() {
     assert!(text("Ashby", 404).contains("Board-ID"));
     assert!(text("Jobicy", 503).contains("Später") && text("Jobicy", 503).contains("503"));
     assert!(text("SearXNG", 403).contains("search.formats"));
+}
+
+#[test]
+fn pinpoint_keeps_individual_postings_and_public_fields() {
+    assert_eq!(
+        endpoint("Pinpoint", "acme").unwrap().as_str(),
+        "https://acme.pinpointhq.com/postings.json?utm_medium=job_board&utm_source=Job-FAInder"
+    );
+    let data = r#"{"data":[
+        {"id":"11","job":{"id":"a"},"title":"Koch","location":{"name":"Köln"},
+        "url":"https://acme.pinpointhq.com/de/postings/11?utm_source=Job-FAInder",
+        "description":"<p>Hotel</p>","key_responsibilities_header":"Aufgaben","key_responsibilities":"<div>Kochen</div>",
+        "skills_knowledge_expertise":"Ausbildung","benefits":"<ul><li>Zuschuss</li></ul>",
+        "employment_type":"full_time","employment_type_text":"Vollzeit","workplace_type":"onsite",
+        "deadline_at":"2099-11-30T12:00:00+01:00","compensation_visible":true,"compensation":"3.000 EUR / Monat"},
+        {"id":"12","job":{"id":"a"},"title":"Koch","location":{"name":"Bonn"},
+        "url":"https://acme.pinpointhq.com/de/postings/12","workplace_type":"hybrid",
+        "compensation_visible":false,"compensation":"Vertraulich"},
+        {"id":"13","title":"Alt","deadline_at":"2020-01-01","url":"https://acme.pinpointhq.com/de/postings/13"}
+    ]}"#;
+    let batch = pages("Pinpoint", &idle(), |_| Ok(data.into())).unwrap();
+    assert_eq!((batch.pages, batch.inactive, batch.jobs.len()), (1, 1, 2));
+    let a = &batch.jobs[0];
+    assert_eq!(a.id, "Pinpoint:acme:11");
+    assert_eq!(a.location, "Köln");
+    assert!(a.url.ends_with("?utm_source=Job-FAInder"));
+    assert_eq!(a.description, "Hotel Aufgaben Kochen Ausbildung Zuschuss");
+    assert_eq!(a.work_mode, Some(Mode::Onsite));
+    assert_eq!(a.details.contract, "Vollzeit");
+    assert_eq!(a.details.expires, "2099-11-30");
+    assert_eq!(a.details.salary, "3.000 EUR / Monat");
+    let b = &batch.jobs[1];
+    assert_eq!(b.work_mode, Some(Mode::Hybrid));
+    assert!(b.details.salary.is_empty());
+    assert!(
+        parse("Pinpoint", "acme", r#"{"data":[]}"#)
+            .unwrap()
+            .is_empty()
+    );
+    assert!(parse("Pinpoint", "acme", r#"{"error":403}"#).is_err());
 }
 
 #[test]
@@ -862,7 +955,10 @@ fn deadline_day_is_open_and_further_sites_count() {
 fn every_source_has_a_rule_and_external_portals_are_never_fetched() {
     let names: HashSet<_> = POLICIES.iter().map(|p| p.name).collect();
     assert_eq!(names.len(), POLICIES.len());
-    assert_eq!(names.len(), 2 + BOARDS.len() + FEEDS.len() + 31);
+    assert_eq!(
+        names.len(),
+        2 + BOARDS.len() + FEEDS.len() + portals("", "").len()
+    );
     for source in BOARDS.iter().chain(FEEDS) {
         let rule = policy(source).unwrap();
         assert!(rule.permits(&endpoint(source, "acme").unwrap()), "{source}");
@@ -884,6 +980,7 @@ fn every_source_has_a_rule_and_external_portals_are_never_fetched() {
         let rule = policy(name).unwrap();
         let host = Url::parse(&url).unwrap().host_str().unwrap().to_owned();
         assert_eq!(policy::portal(&host).unwrap().name, name);
+        assert_eq!(policy::portal(&format!("{host}.")).unwrap().name, name);
         assert_eq!(rule.access, Access::External);
         assert_eq!(rule.rule.is_empty(), rule.checked.is_empty());
         assert!(!rule.permits(&Url::parse(&url).unwrap()));
@@ -911,10 +1008,16 @@ fn sample(source: &str, first: usize, count: usize, more: bool) -> String {
     let rows: Vec<_> = (first..first + count)
         .map(|n| {
             let url = format!("https://example.org/{n}");
-            serde_json::json!({"id": n, "guid": n.to_string(), "title": "Test", "name": "Test", "url": url, "applicationLink": url})
+            match source {
+                "Nomado24" => serde_json::json!({"slug": n.to_string(), "title": "Test", "url": format!("https://nomado24.de/jobs/{n}")}),
+                "Remote Backend Jobs" => serde_json::json!({"id": n.to_string(), "title": "Test"}),
+                _ => serde_json::json!({"id": n, "guid": n.to_string(), "title": "Test", "name": "Test", "url": url, "applicationLink": url}),
+            }
         })
         .collect();
     match source {
+        "Nomado24" => serde_json::json!({"data": rows}),
+        "Remote Backend Jobs" => serde_json::Value::Array(rows),
         "SmartRecruiters" => {
             let total = first + count + usize::from(more);
             serde_json::json!({"totalFound": total.to_string(), "content": rows})
@@ -958,10 +1061,14 @@ fn pages(
 #[test]
 fn paging_stops_at_the_end_or_at_the_visible_cap() {
     let paged: Vec<_> = POLICIES.iter().filter(|p| p.pages > 1).collect();
-    assert_eq!(paged.len(), 6);
+    assert_eq!(paged.len(), 8);
     for rule in paged {
         let source = rule.name;
-        let size = if source == "Teamtailor" { 100 } else { 2 };
+        let size = match source {
+            "Teamtailor" | "Nomado24" => 100,
+            "Remote Backend Jobs" => 50,
+            _ => 2,
+        };
         let mut urls = Vec::new();
         let batch = pages(source, &idle(), |url| {
             urls.push(url.clone());
@@ -977,7 +1084,8 @@ fn paging_stops_at_the_end_or_at_the_visible_cap() {
         let expected = match source {
             "SmartRecruiters" => "2",
             "Teamtailor" => "100",
-            "Arbeitnow" | "SearXNG" => "2",
+            "Arbeitnow" | "SearXNG" | "Nomado24" => "2",
+            "Remote Backend Jobs" => "50",
             _ => "c&2",
         };
         let query: Vec<_> = urls[1].query_pairs().collect();
@@ -1119,30 +1227,48 @@ fn feed_interval_survives_restart_and_damaged_files() -> Result<()> {
         })?;
         assert_eq!(calls, 1);
     }
-    // A cached page the current parser rejects does not block the source.
+    // A format change must not bypass a known request interval.
     std::fs::write(
         &file,
         format!(r#"{{"fetched":{now},"pages":["<html/>"],"error":null}}"#),
     )?;
-    feed(&dir, "Jobicy", |_| Ok(sample("Jobicy", 0, 1, false)))?;
+    assert!(feed(&dir, "Jobicy", never).is_err());
     std::fs::File::create(&file)?.set_len(70_000_000)?;
     feed(&dir, "Jobicy", |_| Ok(sample("Jobicy", 0, 1, false)))?;
     Ok(())
 }
 
 #[test]
-fn provider_errors_pause_feeds_but_connection_errors_do_not() -> Result<()> {
+fn failed_attempts_always_reserve_the_full_feed_interval() -> Result<()> {
     let tmp = tempfile::tempdir()?;
     let dir = tmp.path();
     let never = |_: &Url| -> Result<String> { panic!("unexpected request") };
-    assert!(feed(dir, "Remotive", |_| bail!(Offline("offline"))).is_err());
-    assert!(feed(dir, "Remotive", |_| bail!("HTTP 429.")).is_err());
-    let err = feed(dir, "Remotive", never).unwrap_err().to_string();
-    assert!(err.starts_with("HTTP 429. Nächster Abruf ab"), "{err}");
-    let ttl = policy("Remotive").unwrap().ttl();
-    let now = chrono::Utc::now().timestamp();
-    assert!(cache::load(dir, "Remotive", ttl, now + 3500).is_some());
-    assert!(cache::load(dir, "Remotive", ttl, now + 3700).is_none());
+    for (name, failure, seconds) in [
+        ("Remotive", "HTTP 429.", 21_600),
+        ("Euro Remote Talent", "Keine Verbindung.", 3_600),
+    ] {
+        let ttl = policy(name).unwrap().ttl();
+        assert!(
+            feed(dir, name, |_| {
+                let now = chrono::Utc::now().timestamp();
+                let pending = cache::load(dir, name, ttl, now).unwrap();
+                assert!(pending.pages.is_empty() && pending.error.is_some());
+                bail!("{failure}")
+            })
+            .is_err()
+        );
+        let err = feed(dir, name, never).unwrap_err().to_string();
+        assert!(
+            err.starts_with(&format!("{failure} Nächster Abruf ab")),
+            "{err}"
+        );
+        let now = chrono::Utc::now().timestamp();
+        let last = cache::load(dir, name, ttl, now).unwrap().fetched;
+        assert!(cache::load(dir, name, ttl, last + seconds - 1).is_some());
+        assert!(cache::load(dir, name, ttl, last + seconds).is_none());
+        assert!(fetch(name, "latest", &context(&idle())).is_err());
+        assert!(probe(&Source::new(name, "latest"), &idle()).is_err());
+    }
 
     let mut calls = 0;
     feed(dir, "Himalayas", |_| {
@@ -1153,20 +1279,48 @@ fn provider_errors_pause_feeds_but_connection_errors_do_not() -> Result<()> {
     let batch = feed(dir, "Himalayas", never)?;
     assert_eq!(batch.jobs.len(), 2);
     assert_eq!(batch.error.as_deref(), Some("Seite 2: HTTP 500."));
+    assert!(!batch.complete());
     Ok(())
 }
 
 #[test]
-fn unwritable_cache_is_reported_without_losing_jobs() -> Result<()> {
+fn interrupted_feed_replays_only_completed_pages() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let name = "Himalayas";
+    let rule = policy(name).unwrap();
+    let cancel = AtomicBool::new(true);
+    let run = |get: fn(&Url) -> Result<String>| {
+        cached_feed(rule, &base(name), tmp.path(), Duration::ZERO, &cancel, get)
+    };
+    let never = |_: &Url| -> Result<String> { panic!("unexpected request") };
+    assert!(run(never).is_err());
+    assert_eq!(std::fs::read_dir(tmp.path())?.count(), 0);
+    cancel.store(false, Ordering::Relaxed);
+    let batch = cached_feed(
+        rule,
+        &base(name),
+        tmp.path(),
+        Duration::ZERO,
+        &cancel,
+        |_| {
+            cancel.store(true, Ordering::Relaxed);
+            Ok(sample(name, 0, 2, true))
+        },
+    )?;
+    cancel.store(false, Ordering::Relaxed);
+    for result in [batch, run(never)?] {
+        assert_eq!(result.jobs.len(), 2);
+        assert!(!result.complete());
+        assert_eq!(result.error.as_deref(), Some("Seite 2: Abgebrochen."));
+    }
+    Ok(())
+}
+
+#[test]
+fn unwritable_cache_prevents_an_untracked_request() -> Result<()> {
     let tmp = tempfile::NamedTempFile::new()?;
-    let batch = feed(tmp.path(), "Remotive", |_| {
-        Ok(
-            r#"{"total-job-count":7,"jobs":[{"id":1,"title":"A","url":"https://remotive.com/1"}]}"#
-                .into(),
-        )
-    })?;
-    let log = batch.report(1, 0, Duration::ZERO);
-    assert!(log.contains("nicht beschreibbar") && log.contains("gekürzt (1 von 7)"));
+    let error = feed(tmp.path(), "Remotive", |_| panic!("unexpected request")).unwrap_err();
+    assert!(error.to_string().contains("nicht beschreibbar"));
     Ok(())
 }
 
@@ -1218,6 +1372,20 @@ fn live_greenhouse_board() -> Result<()> {
 }
 
 #[test]
+#[ignore = "one live GET to the public Pinpoint board; no applicant data"]
+fn live_pinpoint_board() -> Result<()> {
+    let source = detect("https://careersforyou.pinpointhq.com/").unwrap();
+    let batch = fetch(&source.name, &source.board, &context(&idle()))?;
+    assert!(batch.complete() && !batch.jobs.is_empty());
+    println!("{}", summary(&source, &batch)?);
+    for job in &batch.jobs {
+        assert!(job.url.contains("utm_source=Job-FAInder"));
+        assert_eq!(detect(&job.url), Some(source.clone()));
+    }
+    Ok(())
+}
+
+#[test]
 #[ignore = "one or two public GETs per provider; no search terms or applicant data"]
 fn live_sources() {
     let boards = [
@@ -1231,6 +1399,7 @@ fn live_sources() {
         ("Teamtailor", "career"),
         ("Lever EU", "unzer"),
         ("softgarden", "softgarden"),
+        ("Pinpoint", "careersforyou"),
     ];
     let mut failed = Vec::new();
     for (source, board) in boards

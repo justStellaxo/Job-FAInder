@@ -13,11 +13,17 @@ und unter Linux ein Desktop mit Dateiauswahldienst (XDG-Portal) werden benötigt
 1. **Profil anlegen.** Mit **Offline-Demo starten** drei fiktive Stellen laden. Der Demo-Modus ruft
    keine Dienste auf. Die Beispielstellen sind mit „Demo“ beschriftet und haben keinen Bewerbungslink.
 2. **Suche:** Titel und Ort eingeben, mehrere mit Komma trennen. Die am besten passende Rolle zählt.
-   **Startquellen übernehmen** wählt die Websuche und die öffentlichen Feeds.
+   **Startquellen übernehmen** wählt die Websuche und neun öffentliche Feeds.
+   Bestehende Profile behalten ihre Auswahl. Nomado24, Euro Remote Talent und
+   Remote Backend Jobs lassen sich dort einzeln aktivieren.
    - **Umkreis:** Luftlinie zwischen Ortsmittelpunkten in DE, AT, CH und LI, berechnet ohne Netzabfrage.
      Stellen ohne erkennbaren Ort bleiben sichtbar und sind gekennzeichnet.
-   - **Firmen:** Eine eingefügte Karriere- oder Stellenadresse genügt. Die App erkennt das Board und
-     prüft es mit einem Abruf.
+   - **Firmen** unter **Arbeitgeber auswählen** einzeln aktivieren oder eine
+     Karriere- oder Stellenadresse einfügen. Die App prüft das Board mit einem Abruf.
+     Bei großen Firmen kann die Liste gekürzt sein. Fehlt bei einem späteren Abruf
+     der Stellentext, kennzeichnet die App einen übernommenen früheren Text.
+   - **Weitere Portale im Browser öffnen** bietet 116 Links in sieben Gruppen.
+     Nach Name oder Gruppe filtern. Die App liest diese Portale nicht ein.
    - **Eigene Stelle erfassen:** von Hand, auch ohne Link und als Initiativbewerbung. **Stelle aus dem
      Link lesen** ruft `robots.txt` und die Seite einmal ab, gesperrte Portale und private Adressen nie.
    - **Jobalarm-Mails:** Aus `.eml`-Dateien werden nur Titel, Link, Absender-Domain und Datum

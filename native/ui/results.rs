@@ -486,7 +486,7 @@ impl App {
                         ui.strong(format!("Wiedervorlage: {}", e.follow_up));
                     }
                     ui.small(overview.as_str());
-                    adzuna::attribution(ui, &e.job, e.board.as_ref());
+                    attribution(ui, &e.job, e.board.as_ref());
                     let salary = Salary::parse(pay);
                     if let Some(s) = &salary
                         && !s.converted().is_empty()

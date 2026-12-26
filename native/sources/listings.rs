@@ -1,4 +1,4 @@
-use super::{Batch, adzuna, posting as schema, xml};
+use super::{Batch, adzuna, feeds, posting as schema, xml};
 use crate::Job;
 use crate::model::{Metadata, Mode};
 use anyhow::{Result, anyhow};
@@ -27,6 +27,7 @@ pub(super) fn read(source: &str, board: &str, body: &str, batch: &mut Batch) -> 
         "Personio" | "Teamtailor" | "We Work Remotely" => xml::read(source, body)?,
         "softgarden" => schema::feed(body)?,
         "Adzuna" => adzuna::read(board, body)?,
+        source if feeds::NAMES.contains(&source) => feeds::read(source, body)?,
         _ => serde_json::from_str(body).map_err(|_| anyhow!(CHANGED))?,
     };
     let entries = match source {
@@ -35,7 +36,7 @@ pub(super) fn read(source: &str, board: &str, body: &str, batch: &mut Batch) -> 
         }
         "SmartRecruiters" => &data["content"],
         "Recruitee" => &data["offers"],
-        "Arbeitnow" => &data["data"],
+        "Arbeitnow" | "Pinpoint" => &data["data"],
         "SearXNG" => &data["results"],
         _ => &data["jobs"],
     };
@@ -90,6 +91,7 @@ pub(super) fn read(source: &str, board: &str, body: &str, batch: &mut Batch) -> 
         "Teamtailor" => (count >= 100).then(|| batch.loaded.to_string()),
         "Arbeitnow" => cursor(&data["links"]["next"]).map(|_| (batch.pages + 2).to_string()),
         "Jobicy" | "Himalayas" => cursor(&data["nextCursor"]),
+        source if feeds::NAMES.contains(&source) => feeds::next(source, count, batch.loaded),
         "SearXNG" => (count > 0).then(|| (batch.pages + 2).to_string()),
         _ => None,
     };
@@ -154,6 +156,22 @@ fn plain(value: &str) -> String {
 }
 
 fn description(source: &str, row: &Value) -> String {
+    if source == "Pinpoint" {
+        let sections = [
+            "description",
+            "key_responsibilities_header",
+            "key_responsibilities",
+            "skills_knowledge_expertise_header",
+            "skills_knowledge_expertise",
+            "benefits_header",
+            "benefits",
+        ];
+        let parts: Vec<_> = sections
+            .iter()
+            .filter_map(|&key| row[key].as_str())
+            .collect();
+        return plain(&parts.join("\n"));
+    }
     if source.starts_with("Lever") {
         let mut parts = vec![
             text(row, &["openingPlain", "opening"]),
@@ -251,7 +269,7 @@ fn location(row: &Value) -> String {
 
 // Structured workplace data takes priority over keywords.
 fn work_mode(source: &str, row: &Value, title: &str, location: &str, description: &str) -> Mode {
-    let mode = text(row, &["workplaceType", "remoteStatus"]).to_lowercase();
+    let mode = text(row, &["workplaceType", "remoteStatus", "workplace_type"]).to_lowercase();
     if row["hybrid"] == true || row["location"]["hybrid"] == true || mode.contains("hybrid") {
         return Mode::Hybrid;
     }
@@ -434,6 +452,7 @@ fn details(row: &Value, description: &str) -> Metadata {
             &[
                 "employmentType",
                 "job_type",
+                "employment_type_text",
                 "employment_type",
                 "employment_type_code",
             ],
@@ -453,6 +472,9 @@ fn details(row: &Value, description: &str) -> Metadata {
     }
     contract.retain(|v| !v.trim().is_empty());
     let mut salary = plain(text(row, &["salary", "salaryRangePlain", "salaryRange"]));
+    if salary.is_empty() && row["compensation_visible"] == true {
+        salary = plain(text(row, &["compensation"]));
+    }
     if salary.is_empty() {
         salary = plain(text(
             &row["compensation"],
@@ -488,6 +510,7 @@ fn details(row: &Value, description: &str) -> Metadata {
             "expiryDate",
             "expires_at",
             "close_at",
+            "deadline_at",
             "application_deadline",
         ]),
         language: plain(language),

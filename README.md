@@ -40,6 +40,14 @@ python packaging/bundle.py
 Archiv und Prüfsumme liegen danach unter `dist/`. Python ist nur zum Bauen
 nötig, nicht zum Starten.
 
+Windows und Linux sind feste Testplattformen. GitHub Actions prüft sowohl
+die Rust-App als auch den Betrieb aus dem entpackten Archiv. Den
+[macOS-Bau](.github/workflows/desktop.yml) startet man separat.
+Die Option `create_draft` im selben Workflow erzeugt für Windows und Linux
+einen unveröffentlichten Vorabentwurf zur Version in `Cargo.toml`.
+Die Veröffentlichung bleibt manuell. Für den lokalen Paketbau gibt es eine
+[Anleitung zu Signierung und Notarisierung](docs/signierung.md).
+
 Laufen auf einem Windows-Rechner noch andere Programme mit Vorrang, baut
 [`quiet.ps1`](packaging/windows/quiet.ps1) mit niedrigster Priorität und zwei Jobs.
 
@@ -52,6 +60,8 @@ Laufen auf einem Windows-Rechner noch andere Programme mit Vorrang, baut
 | `docs/` | Bedienung, Abnahme, Prüfberichte |
 
 - [Bedienung, Daten und Sicherung](docs/rust-desktop.md)
+- [Arbeitgeber](docs/arbeitgeber.md), [Pinpoint](docs/boards.md), [weitere Feeds](docs/feeds.md), [Adzuna](docs/adzuna.md) und [externe Portale](docs/portale.md)
+- [Quellenprüfung](docs/quellenpruefung.md) und [Dokumentenprüfung](docs/dokumentenpruefung.md)
 - [Bewerbungsassistenz und Grenzen](docs/rust-browser.md)
 - [Funktionsstand und Prüfungen](docs/rust-abnahme.md)
 - [Aufgabenliste](docs/aufgaben.md) und [Änderungen](CHANGELOG.md)

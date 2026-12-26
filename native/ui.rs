@@ -4,6 +4,7 @@ mod apply;
 mod assist;
 mod data;
 mod details;
+mod employers;
 mod filter;
 mod history;
 #[cfg(test)]
@@ -40,6 +41,24 @@ use std::{
 
 const ACCENT: Color32 = Color32::from_rgb(16, 106, 91);
 const NAVY: Color32 = Color32::from_rgb(20, 42, 58);
+
+/// Keep credits with the listing, including snapshots saved for an application.
+fn attribution(ui: &mut Ui, job: &Job, board: Option<&Source>) {
+    if job.source == "Adzuna" {
+        adzuna::attribution(ui, job, board);
+    } else if sources::FEEDS.contains(&job.source.as_str()) && web_url(&job.url).is_some() {
+        ui.horizontal_wrapped(|ui| {
+            let label = match job.source.as_str() {
+                "Euro Remote Talent" => "Jobs by Euro Remote Talent".into(),
+                _ => format!("Stelle bei {}", job.source),
+            };
+            as_link(ui.hyperlink_to(label, &job.url));
+            if job.source == "Nomado24" {
+                as_link(ui.hyperlink_to("Powered by Nomado24", "https://www.nomado24.de"));
+            }
+        });
+    }
+}
 const UNDO_KEY: &str = if cfg!(target_os = "macos") {
     "⌘Z"
 } else {
