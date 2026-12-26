@@ -6,14 +6,18 @@ import platform
 import plistlib
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tarfile
 import tempfile
+import tomllib
 import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+ICONS = ROOT / "packaging" / "windows"
+VERSION = tomllib.loads((ROOT / "Cargo.toml").read_text("utf-8"))["package"]["version"]
 DIST = ROOT / "dist"
 WINDOWS = sys.platform == "win32"
 MAC = sys.platform == "darwin"
@@ -74,6 +78,19 @@ def rust_licenses(target: Path) -> None:
     shutil.copy2(std / "COPYRIGHT-library.html", target / "rust-standard-library.html")
 
 
+def icns(png: bytes) -> bytes:
+    """Apple's icon container around the 256 pixel image."""
+    return struct.pack(">4sI4sI", b"icns", len(png) + 16, b"ic08", len(png) + 8) + png
+
+
+def check_resources(exe: Path) -> None:
+    """The build only warns when icon and version information could not be embedded."""
+    content = exe.read_bytes()
+    for text in ("ProductName", VERSION):
+        if text.encode("utf-16-le") not in content:
+            raise RuntimeError(f"{exe.name} has no Windows resources: {text} is missing")
+
+
 def assemble(stage: Path) -> Path:
     product = stage / ("JobFINDER.app" if MAC else "JobFINDER")
     folder = product / "Contents" / "MacOS" if MAC else product
@@ -90,8 +107,9 @@ def assemble(stage: Path) -> Path:
                     "CFBundleExecutable": EXE,
                     "CFBundleIdentifier": "dev.jobfainder.desktop",
                     "CFBundlePackageType": "APPL",
-                    "CFBundleVersion": "1",
-                    "CFBundleShortVersionString": "0.1.0",
+                    "CFBundleIconFile": "jobfinder.icns",
+                    "CFBundleVersion": VERSION,
+                    "CFBundleShortVersionString": VERSION,
                     "NSHighResolutionCapable": True,
                 },
                 stream,
@@ -101,6 +119,14 @@ def assemble(stage: Path) -> Path:
     shutil.copy2(ROOT / "docs" / "rust-desktop.md", data / "README.md")
     shutil.copy2(ROOT / "LICENSE", data / "LICENSE")
     rust_licenses(data / "licenses")
+    shutil.copy2(ROOT / "packaging" / "geonames.txt", data / "licenses" / "geonames.txt")
+    if MAC:
+        (data / "jobfinder.icns").write_bytes(icns((ICONS / "jobfinder.png").read_bytes()))
+    elif WINDOWS:
+        check_resources(folder / EXE)
+        shutil.copy2(ICONS / "jobfinder.ico", data / "jobfinder.ico")
+    else:
+        shutil.copy2(ICONS / "jobfinder.png", data / "jobfinder.png")
     if MAC:
         # Ad hoc, without an identity: macOS reports a downloaded app with an
         # incomplete signature as damaged and offers no way to open it.
@@ -118,7 +144,7 @@ def anonymous(info: tarfile.TarInfo) -> tarfile.TarInfo:
 
 
 def main():
-    stem = f"JobFINDER-{platform.system()}-{platform.machine()}"
+    stem = f"JobFINDER-{VERSION}-{platform.system()}-{platform.machine()}"
     archive = DIST / (stem + (".zip" if WINDOWS else ".tar.gz"))
     with tempfile.TemporaryDirectory(prefix="jobfinder build ") as stage:
         product = assemble(Path(stage))
@@ -132,7 +158,7 @@ def main():
     with archive.open("rb") as stream:
         checksum = hashlib.file_digest(stream, "sha256").hexdigest()
     archive.with_name(archive.name + ".sha256").write_text(
-        f"{checksum}  {archive.name}\n", encoding="ascii"
+        f"{checksum}  {archive.name}\n", encoding="ascii", newline="\n"
     )
     print(archive)
 

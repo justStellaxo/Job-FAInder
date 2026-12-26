@@ -1,0 +1,11 @@
+Place names, postal codes and coordinates in JobFINDER come from GeoNames
+(https://www.geonames.org), postal code files of Germany, Austria, Switzerland
+and Liechtenstein: https://download.geonames.org/export/zip/
+
+License: Creative Commons Attribution 4.0 International (CC BY 4.0),
+https://creativecommons.org/licenses/by/4.0/
+
+Changes: postal codes grouped by place, names of states translated to German,
+entries of authorities and companies removed, coordinates reduced to a rounded
+median, other columns removed. The data is provided as is,
+without warranty.
