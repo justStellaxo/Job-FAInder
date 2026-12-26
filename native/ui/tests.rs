@@ -1,4 +1,5 @@
 mod background;
+mod papers;
 mod shell;
 
 use super::*;
@@ -158,7 +159,7 @@ fn resume_to_reviewed_draft_and_delete() -> Result<()> {
     let mut app = App::new(Store::open(dir.path())?, false)?;
     app.new_name = "Demo".into();
     app.create()?;
-    app.launch("Import", move || Event::Resume(cv::read(&file)));
+    app.import_cv(&file);
     finish(&mut app)?;
     let ctx = egui::Context::default();
     style(&ctx);
