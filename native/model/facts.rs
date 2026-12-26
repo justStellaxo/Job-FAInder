@@ -239,6 +239,11 @@ impl Job {
         }
         let mut read = Vec::new();
         let mut missing = Vec::new();
+        if d.retained_description {
+            lines.push("Stellentext aus einem früheren Abruf. Bitte im Original prüfen.".into());
+        } else if !self.has_description() {
+            missing.push("Stellentext");
+        }
         if d.published.is_empty() {
             missing.push("Veröffentlichungsdatum");
         }

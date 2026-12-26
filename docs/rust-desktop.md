@@ -13,7 +13,7 @@ und unter Linux ein Desktop mit Dateiauswahldienst (XDG-Portal) werden benötigt
 1. **Profil anlegen.** Mit **Offline-Demo starten** drei fiktive Stellen laden. Der Demo-Modus ruft
    keine Dienste auf. Die Beispielstellen sind mit „Demo“ beschriftet und haben keinen Bewerbungslink.
 2. **Suche:** Titel und Ort eingeben, mehrere mit Komma trennen. Die am besten passende Rolle zählt.
-   **Startquellen übernehmen** wählt die Websuche und sechs öffentliche Feeds.
+   **Startquellen übernehmen** wählt die Websuche und die öffentlichen Feeds.
    - **Umkreis:** Luftlinie zwischen Ortsmittelpunkten in DE, AT, CH und LI, berechnet ohne Netzabfrage.
      Stellen ohne erkennbaren Ort bleiben sichtbar und sind gekennzeichnet.
    - **Firmen:** Eine eingefügte Karriere- oder Stellenadresse genügt. Die App erkennt das Board und
@@ -22,8 +22,9 @@ und unter Linux ein Desktop mit Dateiauswahldienst (XDG-Portal) werden benötigt
      Link lesen** ruft `robots.txt` und die Seite einmal ab, gesperrte Portale und private Adressen nie.
    - **Jobalarm-Mails:** Aus `.eml`-Dateien werden nur Titel, Link, Absender-Domain und Datum
      übernommen. Links werden nicht geöffnet.
-   - **Adzuna** braucht einen eigenen Schlüssel. Er liegt nur in der
-     Windows-Anmeldeinformationsverwaltung. Adzuna erhält Titel, Ort und Zugangsdaten.
+   - [Adzuna](adzuna.md) braucht einen eigenen Schlüssel. Windows speichert ihn in der
+     Anmeldeinformationsverwaltung, auf anderen Systemen gilt er für die laufende Sitzung.
+     Adzuna erhält Titel, Ort und Zugangsdaten.
    - **Alle Suchwörter im Titel** und **Zielregion erforderlich** schließen Stellen aus, sonst
      beeinflussen Titel und Ort nur die Reihenfolge.
 3. **Live suchen:** Die App bleibt währenddessen bedienbar, Treffer werden nach jeder Quelle gespeichert.

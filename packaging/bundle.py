@@ -15,6 +15,8 @@ import tomllib
 import zipfile
 from pathlib import Path
 
+import signing
+
 ROOT = Path(__file__).resolve().parents[1]
 ICONS = ROOT / "packaging" / "windows"
 VERSION = tomllib.loads((ROOT / "Cargo.toml").read_text("utf-8"))["package"]["version"]
@@ -91,7 +93,7 @@ def check_resources(exe: Path) -> None:
             raise RuntimeError(f"{exe.name} has no Windows resources: {text} is missing")
 
 
-def assemble(stage: Path) -> Path:
+def assemble(stage: Path, config: signing.Signing) -> Path:
     product = stage / ("JobFINDER.app" if MAC else "JobFINDER")
     folder = product / "Contents" / "MacOS" if MAC else product
     folder.mkdir(parents=True)
@@ -118,6 +120,7 @@ def assemble(stage: Path) -> Path:
     shutil.copytree(DIST / "searxng", data / "searxng", symlinks=True)
     shutil.copy2(ROOT / "docs" / "rust-desktop.md", data / "README.md")
     shutil.copy2(ROOT / "docs" / "rust-browser.md", data / "rust-browser.md")
+    shutil.copy2(ROOT / "docs" / "adzuna.md", data / "adzuna.md")
     shutil.copy2(ROOT / "LICENSE", data / "LICENSE")
     rust_licenses(data / "licenses")
     shutil.copy2(ROOT / "packaging" / "geonames.txt", data / "licenses" / "geonames.txt")
@@ -128,14 +131,16 @@ def assemble(stage: Path) -> Path:
         shutil.copy2(ICONS / "jobfinder.ico", data / "jobfinder.ico")
     else:
         shutil.copy2(ICONS / "jobfinder.png", data / "jobfinder.png")
+    if config.windows:
+        signing.windows(product, config.windows)
     if MAC:
-        # Ad hoc, without an identity: macOS reports a downloaded app with an
-        # incomplete signature as damaged and offers no way to open it.
-        subprocess.run(["codesign", "--force", "--sign", "-", str(product)], check=True)
+        signing.sign_mac(product, config.mac)
     if not WINDOWS:
         check_search(folder / EXE, stage)
     if MAC:
-        subprocess.run(["codesign", "--verify", "--strict", str(product)], check=True)
+        signing.verify_mac(product, config.mac)
+        if config.profile:
+            signing.notarize(product, config.profile)
     return product
 
 
@@ -144,15 +149,17 @@ def check_search(executable: Path, cwd: Path) -> None:
     subprocess.run([str(executable), "--check-searxng"], cwd=cwd, check=True, timeout=90)
 
 
-def check_windows_zip(archive: Path) -> None:
+def check_windows_zip(archive: Path, config: signing.Signing) -> None:
     """Test the actual distribution after extracting it to a new location."""
     with tempfile.TemporaryDirectory(prefix="jobfinder test ") as folder:
         with zipfile.ZipFile(archive) as package:
             package.extractall(folder)
         product = Path(folder) / "JobFINDER"
-        for name in ("README.md", "rust-browser.md", "LICENSE", "licenses/rust-crates.txt"):
+        for name in ("README.md", "rust-browser.md", "adzuna.md", "LICENSE", "licenses/rust-crates.txt"):
             if not (product / name).is_file():
                 raise RuntimeError(f"{archive.name}: missing {name}")
+        if config.windows:
+            signing.windows(product, config.windows, verify_only=True)
         check_search(product / EXE, Path(folder))
 
 
@@ -163,25 +170,40 @@ def anonymous(info: tarfile.TarInfo) -> tarfile.TarInfo:
 
 
 def main():
+    config = signing.configuration()
     stem = f"JobFINDER-{VERSION}-{platform.system()}-{platform.machine()}"
-    archive = DIST / (stem + (".zip" if WINDOWS else ".tar.gz"))
-    with tempfile.TemporaryDirectory(prefix="jobfinder build ") as stage:
-        product = assemble(Path(stage))
+    if config.windows or config.mac:
+        stem += "-notarized" if config.profile else "-signed"
+    name = stem + (".zip" if WINDOWS or config.mac else ".tar.gz")
+    # Keep incomplete archives out of the release glob until all checks succeed.
+    with (
+        tempfile.TemporaryDirectory(prefix="jobfinder build ") as stage,
+        tempfile.TemporaryDirectory(prefix="archive-", dir=DIST) as output,
+    ):
+        archive = Path(output) / name
+        product = assemble(Path(stage), config)
         if WINDOWS:
             with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as out:
                 for item in sorted(product.rglob("*")):
                     out.write(item, item.relative_to(stage))
+            check_windows_zip(archive, config)
+        elif config.mac:
+            signing.mac_zip(product, archive)
+            extracted = Path(stage) / "check"
+            signing.run("Extract application", "ditto", "-x", "-k", archive, extracted)
+            signing.verify_mac(extracted / product.name, config.mac)
+            if config.profile:
+                signing.run("Verify archived ticket", "xcrun", "stapler", "validate", extracted / product.name)
         else:
             with tarfile.open(archive, "w:gz") as out:
                 out.add(product, arcname=product.name, filter=anonymous)
-    if WINDOWS:
-        check_windows_zip(archive)
-    with archive.open("rb") as stream:
-        checksum = hashlib.file_digest(stream, "sha256").hexdigest()
-    archive.with_name(archive.name + ".sha256").write_text(
-        f"{checksum}  {archive.name}\n", encoding="ascii", newline="\n"
-    )
-    print(archive)
+        with archive.open("rb") as stream:
+            checksum = hashlib.file_digest(stream, "sha256").hexdigest()
+        digest = archive.with_name(archive.name + ".sha256")
+        digest.write_text(f"{checksum}  {archive.name}\n", encoding="ascii", newline="\n")
+        archive.replace(DIST / name)
+        digest.replace(DIST / digest.name)
+    print(DIST / name)
 
 
 if __name__ == "__main__":

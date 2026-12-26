@@ -425,11 +425,7 @@ fn collect(
         batch.error = Some("Keine Antwort der Suchmaschinen. Später erneut versuchen.".into());
     }
     if policy.access == Access::Api {
-        let missing = batch
-            .jobs
-            .iter()
-            .filter(|j| j.description == j.title)
-            .count();
+        let missing = batch.jobs.iter().filter(|j| !j.has_description()).count();
         if missing > 0 {
             batch.notes.push(format!("{missing} ohne Stellentext"));
         }

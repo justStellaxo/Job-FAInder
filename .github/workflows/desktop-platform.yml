@@ -137,6 +137,8 @@ jobs:
           pattern: build-*-${{ runner.os }}-${{ runner.arch }}
           merge-multiple: true
       - run: tar -xf app.tar && tar -xf searxng.tar
+      - name: Check package signing paths without credentials
+        run: python packaging/test_signing.py
       - name: Check SearXNG and assemble portable archive
         run: python packaging/bundle.py
       - name: Open extracted Windows ZIP and run scheduled search while minimized

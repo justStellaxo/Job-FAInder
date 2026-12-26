@@ -36,3 +36,82 @@ Tabelle vergleichen. Das Fenster schließen, ohne „Senden“ oder „Später s
 
 Der reguläre Test `cargo test --locked mail::tests` benötigt keine Python-Umgebung.
 Er prüft zusätzlich Base64, ältere Zeichensätze, doppelte Links und beschädigte Eingaben.
+
+## Windows-Prüfung mit dem lokalen Entwurf
+
+Der [Windows-Prüfhelfer](../packaging/windows/check_mail.py) erzeugt bei jedem Lauf einen neuen
+Entwurf mit dem Rust-Test. Er akzeptiert keine vorhandene Maildatei. Ohne `--thunderbird`
+startet er kein Mailprogramm. Unter Linux wurden die Dateiprüfung, die manuelle Variante
+mit Eingabe im Terminal und die Bereinigung mit einem kompilierten Testprogramm ausgeführt.
+Der Windows-Aufruf von Thunderbird wurde nur mit einem simulierten Programmstart geprüft.
+
+### Vorbereitung
+
+Ein separates Windows-Testsystem mit dem Projektquelltext, eingerichteter Rust-Toolchain
+und Python 3.11 oder neuer verwenden. Für die einmalige Vorbereitung in PowerShell im
+Projektordner die Rust-Abhängigkeiten und [PyMuPDF 2.3 von PyPI](https://pypi.org/project/pymupdf/2.3/)
+laden. Die Python-Umgebung bleibt im Build-Ordner.
+
+```powershell
+cargo fetch --locked
+py -3 -m venv target\document-check
+$python = ".\target\document-check\Scripts\python.exe"
+& $python -m pip install PyMuPDF==2.3
+```
+
+Danach offline arbeiten. Der folgende Aufruf prüft die Dateien und räumt den Testordner
+wieder auf. Der Helfer nutzt Cargo im Offline-Modus. Mit `--test-binary` kann alternativ
+die selbst kompilierte Rust-Testdatei aus diesem Projekt angegeben werden.
+
+```powershell
+& $python packaging\windows\check_mail.py --check-only
+```
+
+### Thunderbird
+
+Den Pfad bei abweichendem Installationsort anpassen.
+
+```powershell
+& $python packaging\windows\check_mail.py --thunderbird "C:\Program Files\Mozilla Thunderbird\thunderbird.exe"
+```
+
+Der Helfer startet Thunderbird offline in einem leeren temporären Profil mit
+`-no-remote`. Keine Anmeldung durchführen, kein Konto anlegen und keine Änderung
+der Standardprogramme bestätigen. Falls sich ein Einrichtungsdialog nicht überspringen
+lässt, „durch Kontoeinrichtung blockiert“ protokollieren. Sonst die Prüfliste unten
+durchgehen. Alle Fenster des Testprofils schließen, damit der Helfer die Dateien
+einschließlich des Profils entfernen kann.
+
+### Klassisches Outlook, neues Outlook und Windows-Mail
+
+Nur in einer isolierten Testumgebung ohne private Postfächer prüfen. Den folgenden
+Aufruf für jedes vorhandene Programm wiederholen. Er zeigt den Pfad zur erzeugten
+`Bewerbung.eml` und wartet auf Eingabe.
+
+```powershell
+& $python packaging\windows\check_mail.py
+```
+
+1. Den ausgegebenen Ordner im Explorer öffnen. Die Datei `Bewerbung.eml` mit der rechten
+   Maustaste anklicken und „Öffnen mit“ wählen. Nur für diesen Öffnungsvorgang entscheiden.
+2. Je Lauf genau ein Programm wählen. Beim klassischen Outlook auf den Zusatz „klassisch“
+   achten. Beim [neuen Outlook](https://support.microsoft.com/de-de/outlook/mail/open-eml-msg-and-oft-files-in-new-outlook-and-outlook-on-the-web)
+   den Eintrag „Outlook (neu)“ wählen. Die Datei lokal öffnen. Keine Nachrichten importieren
+   oder ins Web ziehen. Anmelde- und Einrichtungsdialoge abbrechen.
+3. Windows-Mail nur prüfen, falls noch vorhanden. [Microsoft hat den Support eingestellt](https://support.microsoft.com/de-de/outlook/outlook-for-windows-the-future-of-mail-calendar-and-people-on-windows-11).
+   Eine Weiterleitung zum neuen Outlook gesondert vermerken.
+4. Nach der Prüfung das Fenster schließen, Änderungen verwerfen und erst danach im
+   Terminal Enter drücken. Dann entfernt der Helfer die temporären Dateien.
+
+### Prüfliste je Programm
+
+- Windows- und Programmversion sowie das tatsächlich geöffnete Programm festhalten.
+- Öffnet sich direkt ein bearbeitbarer Entwurf? Ein reines Lesefenster gesondert vermerken.
+- Ist `team@example.org` der einzige Empfänger? Sind CC und BCC leer?
+- Lautet der Betreff „Bewerbung für die Prüftechnik in Köln und Düsseldorf – Lea Müller“?
+- Sind „Guten Tag,“, „anbei meine Unterlagen.“ und „Viele Grüße“ mit „Lea Müller“ auf der
+  nächsten Zeile korrekt dargestellt?
+- Gibt es genau eine Anlage `Bewerbung_Mueller.pdf`? In der lokalen Vorschau die vier
+  Seiten mit den PNG-Dateien im Testordner vergleichen.
+- **Kein Versand.** Weder „Senden“ noch „Später senden“ wählen. Fehlende Programme,
+  Kontozwang und nicht verfügbare Vorschau ausdrücklich als ungeprüft festhalten.

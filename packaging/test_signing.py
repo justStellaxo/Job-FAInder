@@ -1,0 +1,157 @@
+"""Offline tests. No real signing tools, identities or network access."""
+
+import hashlib
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import bundle
+import signing
+
+CERT = "ab" * 20
+
+
+class SigningTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.dist = self.root / "dist"
+        self.dist.mkdir()
+        self.enterContext(patch.dict(os.environ, {}, clear=True))
+
+    def test_explicit_config_never_falls_back(self):
+        self.assertEqual(signing.configuration(), signing.Signing())
+        for platform, env in (
+            ("linux", {signing.WINDOWS: CERT}),
+            ("win32", {signing.WINDOWS: ""}),
+            ("win32", {signing.WINDOWS: "file.pfx"}),
+            ("darwin", {signing.MAC: "-"}),
+            ("darwin", {signing.NOTARY: "local"}),
+            ("darwin", {signing.MAC: CERT, signing.NOTARY: "--help"}),
+        ):
+            with patch.object(signing.sys, "platform", platform), patch.dict(os.environ, env):
+                with self.assertRaises(ValueError):
+                    signing.configuration()
+
+    def test_tool_error_does_not_log_command_or_output(self):
+        failure = subprocess.CompletedProcess([], 1, b"private", b"private")
+        with patch("subprocess.run", return_value=failure), self.assertRaises(RuntimeError) as err:
+            signing.run("Notarize", "xcrun", "private")
+        self.assertNotIn("private", str(err.exception))
+
+    def test_ad_hoc_without_upload(self):
+        with patch("signing.run") as run:
+            signing.sign_mac(self.root, None)
+            signing.verify_mac(self.root, None)
+        self.assertEqual(len(run.call_args_list), 2)
+        self.assertIn("-", run.call_args_list[0].args)
+        self.assertIn("--strict", run.call_args_list[1].args)
+
+    def test_notary_must_accept_before_stapling(self):
+        for result in (b'{"status":"Invalid"}', b'{"status":"In Progress"}', b"bad"):
+            with patch("signing.run", return_value=result) as run, self.assertRaises(RuntimeError):
+                signing.notarize(self.root, "local")
+            self.assertEqual(len(run.call_args_list), 2)
+
+    def prepare(self, windows):
+        exe = "jobfinder.exe" if windows else "jobfinder"
+        sidecar = "jobfinder-searxng.exe" if windows else "jobfinder-searxng"
+        for path in (self.root / "target/release" / exe, self.dist / "searxng" / sidecar):
+            path.parent.mkdir(parents=True)
+            path.write_bytes(bytes.fromhex("cffaedfe"))
+        for name in ("docs/rust-desktop.md", "docs/rust-browser.md", "docs/adzuna.md", "LICENSE", "packaging/geonames.txt"):
+            (self.root / name).parent.mkdir(exist_ok=True)
+            (self.root / name).touch()
+        self.enterContext(patch.multiple(
+            bundle, WINDOWS=windows, MAC=not windows, EXE=exe, DIST=self.dist, ROOT=self.root,
+        ))
+        self.enterContext(patch.object(bundle, "check_search"))
+        self.enterContext(patch.object(bundle, "check_resources"))
+        self.enterContext(patch.object(bundle.platform, "system", return_value="Windows" if windows else "Darwin"))
+        self.enterContext(patch.object(bundle.platform, "machine", return_value="Test"))
+
+        def licenses(path):
+            path.mkdir()
+            (path / "rust-crates.txt").touch()
+
+        self.enterContext(patch.object(bundle, "rust_licenses", licenses))
+        self.enterContext(patch.object(signing.sys, "platform", "win32" if windows else "darwin"))
+        os.environ[signing.WINDOWS if windows else signing.MAC] = CERT
+
+    def test_windows_verifies_both_executables_after_extraction(self):
+        self.prepare(True)
+        with patch("signing.run") as run:
+            bundle.main()
+        commands = [c.args for c in run.call_args_list]
+        self.assertEqual([c[2] for c in commands], ["sign", "verify"] * 2 + ["verify"] * 2)
+        self.assertEqual([c[-1].name for c in commands[-2:]], ["jobfinder.exe", "jobfinder-searxng.exe"])
+        self.assertNotEqual(commands[-1][-1], commands[3][-1])
+        archive, = self.dist.glob("*-signed.zip")
+        self.assertEqual(
+            Path(str(archive) + ".sha256").read_text().split()[0],
+            hashlib.sha256(archive.read_bytes()).hexdigest(),
+        )
+
+    def test_windows_without_configuration_stays_unsigned(self):
+        self.prepare(True)
+        del os.environ[signing.WINDOWS]
+        with patch("signing.run") as run:
+            bundle.main()
+        run.assert_not_called()
+        self.assertTrue(list(self.dist.glob("*-Windows-Test.zip")))
+
+    @unittest.skipIf(os.name == "nt", "macOS bundle needs symlinks")
+    def test_mac_without_configuration_keeps_tarball(self):
+        self.prepare(False)
+        del os.environ[signing.MAC]
+        with patch("signing.run") as run:
+            bundle.main()
+        self.assertTrue(list(self.dist.glob("*-Darwin-Test.tar.gz")))
+        self.assertEqual([c.args[1] for c in run.call_args_list], ["codesign", "codesign"])
+
+    def test_no_archive_after_verification_failure(self):
+        self.prepare(True)
+        with patch("signing.run", side_effect=[None] * 5 + [RuntimeError()]):
+            with self.assertRaises(RuntimeError):
+                bundle.main()
+        self.assertFalse(list(self.dist.glob("JobFINDER-*")))
+
+    @unittest.skipIf(os.name == "nt", "macOS bundle needs symlinks")
+    def test_nested_code_then_app_then_notary_then_final_archive(self):
+        self.prepare(False)
+        os.environ[signing.NOTARY] = "test-profile"
+        root = self.dist / "searxng"
+        lib = root / "_internal/Python.framework/Python"
+        lib.parent.mkdir(parents=True)
+        lib.write_bytes(bytes.fromhex("cafebabe"))
+        (root / "alias").symlink_to(lib.relative_to(root))
+        (root / "settings").write_text("data")
+
+        def fake(step, tool, *args):
+            if tool == "ditto" and "-c" in args:
+                args[-1].write_bytes(b"test")
+            elif tool == "ditto":
+                shutil.copytree(args[-1].parent / "JobFINDER.app", args[-1] / "JobFINDER.app", symlinks=True)
+            return b'{"status":"Accepted"}'
+
+        with patch("signing.run", side_effect=fake) as run:
+            bundle.main()
+        commands = [c.args for c in run.call_args_list]
+        signed = [c for c in commands if "--sign" in c]
+        self.assertEqual(
+            [c[-1].name for c in signed],
+            ["Python", "Python.framework", "jobfinder-searxng", "JobFINDER.app"],
+        )
+        self.assertTrue(all("--timestamp" in c and "runtime" in c and "--deep" not in c for c in signed))
+        self.assertEqual([c[3] for c in commands if c[1] == "xcrun"], ["submit", "staple", "validate", "validate"])
+        self.assertEqual(commands[-1][-1].parent.name, "check")
+        self.assertTrue(list(self.dist.glob("*-notarized.zip")))
+
+
+if __name__ == "__main__":
+    unittest.main()

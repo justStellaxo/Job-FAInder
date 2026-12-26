@@ -470,6 +470,7 @@ fn details(row: &Value, description: &str) -> Metadata {
         language = text(&row["language"], &["code"]);
     }
     Metadata {
+        retained_description: false,
         published: first_date(&[
             "first_published",
             "publishedAt",

@@ -28,7 +28,8 @@ def prepare(folder: Path) -> Path:
         if hashlib.file_digest(stream, "sha256").hexdigest() != SHA256:
             raise RuntimeError("Unexpected Mesa archive")
     subprocess.run(
-        ["7z", "e", str(driver), "x64/opengl32.dll", "x64/libgallium_wgl.dll"],
+        ["7z", "e", str(driver), "x64/opengl32.dll", "x64/libgallium_wgl.dll",
+         "x64/libEGL.dll", "x64/libGLESv2.dll"],
         cwd=product, check=True,
     )
     return product / "jobfinder.exe"
@@ -45,6 +46,13 @@ def window(process):
         if handle and user.IsWindowVisible(handle):
             user.GetWindowThreadProcessId(handle, ctypes.byref(pid))
             if pid.value == process.pid:
+                cls = ctypes.create_unicode_buffer(256)
+                user.GetClassNameW(handle, cls, len(cls))
+                print(f"Window class: {cls.value}", flush=True)
+                if cls.value == "#32770":
+                    message = ctypes.create_unicode_buffer(4096)
+                    user.GetDlgItemTextW(handle, 0xffff, message, len(message))
+                    raise RuntimeError(f"Unexpected dialog: {message.value}")
                 return handle
         time.sleep(0.1)
     raise RuntimeError("JobFINDER did not open a window")
@@ -52,7 +60,9 @@ def window(process):
 
 def exercise(exe: Path, database: Path, scheduled: bool) -> None:
     user = ctypes.windll.user32
-    with subprocess.Popen([exe], cwd=exe.parent.parent) as process:
+    env = dict(os.environ, GALLIUM_DRIVER="llvmpipe",
+               GLUTIN_WGL_OPENGL_DLL=str(exe.parent / "opengl32.dll"), RUST_BACKTRACE="1")
+    with subprocess.Popen([exe], cwd=exe.parent.parent, env=env, stderr=subprocess.STDOUT) as process:
         try:
             handle = window(process)
             time.sleep(0.6)
@@ -76,7 +86,7 @@ def exercise(exe: Path, database: Path, scheduled: bool) -> None:
                 time.sleep(0.6)
             user.PostMessageW(handle, 0x0010, 0, 0)  # WM_CLOSE
             if process.wait(timeout=12):
-                raise RuntimeError("Window closed with an error")
+                raise RuntimeError(f"Window closed with exit code {process.returncode:#x}")
         finally:
             if process.poll() is None:
                 process.kill()

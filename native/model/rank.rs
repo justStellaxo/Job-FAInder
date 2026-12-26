@@ -214,7 +214,7 @@ impl<'a> Rating<'a> {
                 reasons.push(format!("In der Anzeige: {}", found.join(", ")));
             }
             // A missing text is no evidence against the job and none for it.
-            let gap = if job.description.trim().is_empty() {
+            let gap = if !job.has_description() {
                 Some("Stellentext fehlt")
             } else if job.excerpt() {
                 Some("Nur Suchausschnitt")
@@ -455,6 +455,9 @@ mod tests {
         let (score, reasons) = rate(many, &j);
         assert_eq!((score, reasons.len()), (50, 1));
         assert_eq!(reasons[0], "Stellentext fehlt · Kenntnisse offen 15/30");
+        j.description.clone_from(&j.title);
+        assert_eq!(rate(many, &j), (score, reasons));
+        j.description.clear();
         j.title = "Python SQL Git Docker Linux".into();
         assert_eq!(rate(many, &j).0, 100);
     }

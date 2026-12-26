@@ -35,6 +35,8 @@ pub struct Job {
 #[derive(Default, Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Metadata {
+    /// The latest board response contained no text. Keep the last known one.
+    pub retained_description: bool,
     pub published: String,
     pub expires: String,
     pub contract: String,
@@ -399,6 +401,11 @@ impl Job {
         matches!(self.source.as_str(), "SearXNG" | "Adzuna" | "Jobalarm")
     }
 
+    pub fn has_description(&self) -> bool {
+        let text = self.description.trim();
+        !text.is_empty() && text != self.title.trim()
+    }
+
     /// Settles work mode and `remote` from the values of the source and the text.
     pub fn settle_mode(&mut self) {
         // Sources without structured data may not have looked at the description.
@@ -449,7 +456,6 @@ impl Job {
 
 impl Workspace {
     pub fn add(&mut self, mut job: Job, source: Option<Source>) -> Option<String> {
-        job.settle_mode();
         let mut key = job.key();
         let id = (job.source.clone(), job.id.clone());
         if self.ids.entries != self.entries.len() {
@@ -466,12 +472,31 @@ impl Workspace {
         {
             key = known.clone();
         }
-        let rank = self.profile.judge(&job);
         let known = self.entries.get(&key);
+        // A board can omit descriptions on a later fetch. Only carry text
+        // across an unambiguous match, never across a reused URL.
+        if let Some(old) = known
+            && source.is_some()
+            && old.board == source
+            && old.job.source == job.source
+            && !job.id.is_empty()
+            && old.job.id == job.id
+            && old.job.company == job.company
+            && old.job.has_description()
+            && !job.has_description()
+        {
+            job.description.clone_from(&old.job.description);
+            job.details.retained_description = true;
+        }
+        job.settle_mode();
+        let rank = self.profile.judge(&job);
         // Neither a posting read from a source nor an excerpt may replace what
         // the user typed, and an excerpt never replaces a posting.
         if known.is_some_and(|e| {
-            e.job.source != job.source && (e.job.source == "Manuell" || job.excerpt())
+            e.job.source != job.source
+                && (e.job.source == "Manuell"
+                    || job.excerpt()
+                    || (e.job.has_description() && !job.has_description()))
         }) {
             return rank.is_ok().then_some(key);
         }
@@ -720,6 +745,38 @@ mod tests {
             ("Eigener Titel", "Notiz")
         );
         assert!(e.board.is_none() && w.changes.touched.is_empty() && w.changes.fresh.is_empty());
+    }
+
+    #[test]
+    fn incomplete_board_refresh_preserves_only_the_same_postings_text() {
+        let board = Some(Source::new("Personio", "x"));
+        let mut w = Workspace::default();
+        let mut job = Job {
+            id: "Personio:x:3".into(),
+            source: "Personio".into(),
+            title: "Entwicklung".into(),
+            company: "Acme".into(),
+            url: "https://x.jobs.personio.de/job/3".into(),
+            description: "Rust und SQL".into(),
+            ..Default::default()
+        };
+        let key = w.add(job.clone(), board.clone()).unwrap();
+        job.description.clone_from(&job.title);
+        job.location = "Berlin".into();
+        w.add(job.clone(), board.clone());
+        let entry = &w.entries[&key];
+        assert_eq!(entry.job.description, "Rust und SQL");
+        assert!(entry.job.overview().contains("früheren Abruf"));
+        assert_eq!(entry.job.location, "Berlin");
+        assert!(entry.changed_on.is_empty());
+        job.description = "Neue Aufgaben".into();
+        w.add(job.clone(), board.clone());
+        assert!(!w.entries[&key].job.details.retained_description);
+        assert!(!w.entries[&key].changed_on.is_empty());
+        job.id = "Personio:x:4".into();
+        job.description.clear();
+        w.add(job, board);
+        assert!(!w.entries[&key].job.has_description());
     }
 
     #[test]

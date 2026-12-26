@@ -4,6 +4,11 @@ on:
   push:
     # Tags are built by the release workflow.
     branches: ['**']
+    paths-ignore:
+      - docs/aufgaben.md
+      - docs/rust-abnahme.md
+      - docs/*pruefung.md
+      - CHANGELOG.md
   pull_request:
   workflow_dispatch:
     inputs:
@@ -11,16 +16,21 @@ on:
         description: Build only macOS when Windows and Linux already run on push
         type: boolean
         default: false
+      create_draft:
+        description: Build Windows and Linux for an unpublished release draft (overrides mac_only)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: desktop-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: desktop-${{ github.event_name }}-${{ inputs.create_draft || false }}-${{ github.ref }}
+  cancel-in-progress: ${{ !inputs.create_draft }}
 
 jobs:
   platform:
+    if: ${{ !inputs.create_draft }}
     strategy:
       fail-fast: false
       matrix:
@@ -29,3 +39,9 @@ jobs:
     uses: ./.github/workflows/desktop-platform.yml
     with:
       os: ${{ matrix.os }}
+
+  release:
+    if: github.event_name == 'workflow_dispatch' && inputs.create_draft
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release.yml
