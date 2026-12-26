@@ -1,8 +1,53 @@
 use super::*;
+use crate::mail::{self, Lead};
+use sources::adzuna::{self, Key as Access};
 
 /// Inputs of the search page that are not part of the profile.
 #[derive(Default)]
-pub(super) struct State {}
+pub(super) struct State {
+    /// A board that did not answer the check, with the reason.
+    rejected: Option<(Source, String)>,
+    /// Boards seen in web results, with the state they were collected for.
+    seen: (Option<[usize; 3]>, i64, Vec<Source>),
+    /// Postings read from a pasted link, waiting for a decision.
+    found: Vec<Job>,
+    leads: Vec<(bool, Lead)>,
+    access: Option<Access>,
+    loaded: bool,
+    app_id: String,
+    app_key: String,
+}
+
+impl State {
+    /// The stored Adzuna access, read once per session.
+    pub(super) fn access(&mut self) -> Option<Access> {
+        if !self.loaded {
+            self.loaded = true;
+            self.access = adzuna::load();
+        }
+        self.access.clone()
+    }
+}
+
+/// A pasted address or, for the chosen platform, a plain id.
+fn board(platform: &str, input: &str) -> Result<Source> {
+    if let Some(source) = sources::detect(input) {
+        return Ok(source);
+    }
+    ensure!(
+        !input.contains(['/', '.', ':']),
+        "In dieser Adresse steckt kein bekanntes Board. Öffne auf der Karriereseite eine Stelle und füge deren Adresse ein. Unterstützt werden: {}.",
+        sources::BOARDS.join(", ")
+    );
+    Ok(Source::new(platform, input))
+}
+
+fn starters() -> impl Iterator<Item = Source> {
+    ["SearXNG"]
+        .iter()
+        .chain(sources::FEEDS)
+        .map(|name| Source::new(name, ""))
+}
 
 impl App {
     pub(super) fn search_page(&mut self, ui: &mut Ui) -> Result<()> {
@@ -39,12 +84,18 @@ impl App {
         });
         ui.separator();
         ui.heading("Live-Quellen");
-        ui.label("Nur SearXNG gibt Suchbegriffe und Region an Suchmaschinen weiter. Feeds und Arbeitgeberboards werden ohne Suchbegriffe geladen und lokal gefiltert. Der Lebenslauf bleibt lokal.");
+        ui.label("Nur SearXNG und Adzuna erhalten Suchbegriffe und Region; SearXNG gibt sie an Suchmaschinen weiter, je Titel eine Anfrage, höchstens drei. Feeds und Arbeitgeberboards werden ohne Suchbegriffe geladen und lokal gefiltert. Der Lebenslauf bleibt lokal.");
+        if p.sources.is_empty() {
+            ui.label("Noch keine Quelle gewählt. Für den Anfang eignen sich die lokale Websuche und sechs öffentliche Feeds, darunter viele internationale Remote-Stellen. Firmen aus der Region ergänzt du unten als Board.");
+            if ui.button("Startquellen übernehmen").clicked() {
+                p.sources.extend(starters());
+                changed = true;
+            }
+        }
         ui.horizontal_wrapped(|ui| {
-            for &name in ["SearXNG"].iter().chain(sources::FEEDS) {
-                let source = Source::new(name, "");
+            for source in starters() {
                 let mut on = p.sources.contains(&source);
-                if ui.checkbox(&mut on, name).changed() {
+                if ui.checkbox(&mut on, &source.name).changed() {
                     if on {
                         p.sources.push(source);
                     } else {
@@ -54,50 +105,23 @@ impl App {
                 }
             }
         });
-        ui.strong("Arbeitgeber hinzufügen");
-        ui.horizontal_wrapped(|ui| {
-            let combo = egui::ComboBox::from_id_salt("platform")
-                .selected_text(&self.platform)
-                .show_ui(ui, |ui| {
-                    for &name in sources::BOARDS {
-                        ui.selectable_value(&mut self.platform, name.into(), name);
-                    }
-                    reveal_focus(ui);
-                });
-            describe_combo(&combo.response, "Plattform", &self.platform);
-            let label = ui.label("Board-ID").id;
-            ui.add(egui::TextEdit::singleline(&mut self.board).hint_text("z. B. contentful"))
-                .labelled_by(label);
-            if ui.button("Hinzufügen").clicked() && !self.board.trim().is_empty() {
-                let source = Source::new(&self.platform, &self.board);
-                if !p.sources.contains(&source) {
-                    p.sources.push(source);
-                    changed = true;
-                }
-                self.board.clear();
-            }
-        });
-        p.sources.retain(|s| {
-            if s.board.is_empty() {
-                return true;
-            }
-            let remove = ui
-                .horizontal(|ui| {
-                    ui.label(s.label());
-                    ui.small_button("Entfernen").clicked()
-                })
-                .inner;
-            changed |= remove;
-            !remove
-        });
         if changed {
             self.db.save_profile(self.id, p)?;
         }
+        self.boards(ui)?;
+        self.adzuna(ui)?;
         ui.add_space(8.);
+        let access = self.finder.access().is_some();
+        let p = &self.w.profile;
+        let usable = |s: &&Source| access || s.name != "Adzuna";
+        let ready: Vec<Source> = p.sources.iter().filter(usable).cloned().collect();
+        if ready.len() < p.sources.len() {
+            ui.label("Adzuna wird ausgelassen, weil die Zugangsdaten fehlen.");
+        }
         let mut selected = None;
         ui.horizontal_wrapped(|ui| {
-            if primary(ui, &format!("Live suchen  ·  {} Quellen", p.sources.len())) {
-                selected = Some(p.sources.clone());
+            if primary(ui, &format!("Live suchen  ·  {} Quellen", ready.len())) {
+                selected = Some(ready);
             }
             if ui.button("Offline-Demo starten").clicked() {
                 selected = Some(vec![Source::new("Demo", "")]);
@@ -126,17 +150,323 @@ impl App {
         });
         ui.separator();
         ui.collapsing("Weitere Portale im Browser öffnen", |ui| {
+            ui.label("Gesucht wird mit dem ersten Titel und dem ersten Ort. Portale mit * öffnen nur ihre Startseite, dort bitte selbst suchen.");
             ui.horizontal_wrapped(|ui| {
-                for (label, url) in sources::portals(&p.query, &p.region) {
-                    if web_url(&url).is_some() {
-                        ui.hyperlink_to(label, url);
-                    }
+                for portal in sources::portals(&p.query, &p.region) {
+                    let mark = if portal.filled { "" } else { " *" };
+                    as_link(ui.hyperlink_to(format!("{}{mark}", portal.name), portal.url));
                 }
             });
         });
+        self.capture(ui)?;
+        self.alerts(ui)?;
+        if let Some(s) = selected {
+            self.search(s)?;
+        }
+        Ok(())
+    }
+
+    fn boards(&mut self, ui: &mut Ui) -> Result<()> {
+        let mut check = None;
+        ui.strong("Arbeitgeber hinzufügen");
+        ui.horizontal_wrapped(|ui| {
+            let label = ui
+                .label("Adresse der Karriereseite, einer Stelle oder Board-ID")
+                .id;
+            ui.add(
+                egui::TextEdit::singleline(&mut self.board)
+                    .hint_text("z. B. jobs.lever.co/firma")
+                    .desired_width(260.),
+            )
+            .labelled_by(label);
+            let combo = egui::ComboBox::from_id_salt("platform")
+                .selected_text(&self.platform)
+                .show_ui(ui, |ui| {
+                    for &name in sources::BOARDS {
+                        ui.selectable_value(&mut self.platform, name.into(), name);
+                    }
+                    reveal_focus(ui);
+                });
+            describe_combo(&combo.response, "Plattform", &self.platform);
+            if ui.button("Prüfen und hinzufügen").clicked() && !self.board.trim().is_empty() {
+                check = Some(board(&self.platform, self.board.trim()));
+            }
+        });
+        match sources::detect(&self.board) {
+            Some(source) => ui.label(format!("Erkannt: {}", source.label())),
+            None => ui.label(format!(
+                "Bei {} steht die ID in der Adresse: {}. Ist die Adresse vollständig, erkennt die App die Plattform selbst.",
+                self.platform,
+                sources::hint(&self.platform)
+            )),
+        };
+        if let Some((source, reason)) = &self.finder.rejected {
+            let source = source.clone();
+            ui.label(format!("{}: {reason}", source.label()));
+            let mut dismissed = false;
+            ui.horizontal_wrapped(|ui| {
+                if ui.button("Trotzdem hinzufügen").clicked() {
+                    self.w.profile.sources.push(source);
+                    self.board.clear();
+                    dismissed = true;
+                }
+                dismissed |= ui.button("Nicht hinzufügen").clicked();
+            });
+            if dismissed {
+                self.finder.rejected = None;
+                self.db.save_profile(self.id, &self.w.profile)?;
+            }
+        }
+        let Profile {
+            sources, employers, ..
+        } = &mut self.w.profile;
+        let mut changed = false;
+        sources.retain(|s| {
+            if s.board.is_empty() || s.name == "Adzuna" {
+                return true;
+            }
+            let label = s.label();
+            let remove = ui
+                .horizontal_wrapped(|ui| {
+                    if sources::NAMELESS.contains(&s.name.as_str()) {
+                        let name = employers.entry(label.clone()).or_default();
+                        let id = ui.label(format!("{label} · Name des Arbeitgebers")).id;
+                        changed |= ui
+                            .add(egui::TextEdit::singleline(name).desired_width(180.))
+                            .labelled_by(id)
+                            .changed();
+                    } else {
+                        ui.label(&label);
+                    }
+                    ui.small_button("Entfernen").clicked()
+                })
+                .inner;
+            if remove {
+                employers.remove(&label);
+            }
+            changed |= remove;
+            !remove
+        });
+        if changed {
+            self.db.save_profile(self.id, &self.w.profile)?;
+        }
+        let hints = self.seen_boards();
+        if !hints.is_empty() {
+            ui.collapsing(
+                format!("Boards aus der Websuche · {}", hints.len()),
+                |ui| {
+                    ui.label("Diese Arbeitgeber kamen in Webtreffern vor. Ein Board liefert alle Stellen mit vollem Text.");
+                    for source in hints {
+                        if ui
+                            .button(format!("Prüfen und hinzufügen: {}", source.label()))
+                            .clicked()
+                        {
+                            check = Some(Ok(source));
+                        }
+                    }
+                },
+            );
+        }
+        if let Some(source) = check {
+            self.check_board(source?)?;
+        }
+        Ok(())
+    }
+
+    /// Boards behind web results that are not in the profile yet.
+    fn seen_boards(&mut self) -> Vec<Source> {
+        let known = &self.w.profile.sources;
+        let state = [self.w.entries.len(), self.w.runs.len(), known.len()];
+        let seen = &mut self.finder.seen;
+        if (seen.0, seen.1) != (Some(state), self.id) {
+            let mut found: Vec<Source> = Vec::new();
+            let web = self
+                .w
+                .entries
+                .values()
+                .filter(|e| e.job.source == "SearXNG");
+            for source in web.filter_map(|e| sources::detect(&e.job.url)) {
+                if found.len() < 12 && !known.contains(&source) && !found.contains(&source) {
+                    found.push(source);
+                }
+            }
+            *seen = (Some(state), self.id, found);
+        }
+        seen.2.clone()
+    }
+
+    fn check_board(&mut self, source: Source) -> Result<()> {
+        self.finder.rejected = None;
+        ensure!(
+            !self.w.profile.sources.contains(&source),
+            "{} ist bereits gewählt.",
+            source.label()
+        );
+        self.launch(&format!("Prüfe {} …", source.label()), move || {
+            let result = sources::probe(&source, &AtomicBool::new(false));
+            Event::Done(Box::new(move |app| app.checked(source, result)))
+        });
+        Ok(())
+    }
+
+    fn checked(&mut self, source: Source, result: Result<String>) -> Result<()> {
+        match result {
+            Ok(text) => {
+                self.w.profile.sources.push(source);
+                self.board.clear();
+                self.db.save_profile(self.id, &self.w.profile)?;
+                self.status = text;
+            }
+            Err(err) => {
+                self.status = "Board nicht hinzugefügt".into();
+                self.finder.rejected = Some((source, err.to_string()));
+            }
+        }
+        Ok(())
+    }
+
+    fn adzuna(&mut self, ui: &mut Ui) -> Result<()> {
+        let access = self.finder.access().is_some();
+        let mut changed = false;
+        let mut result = Ok(());
+        ui.collapsing("Adzuna mit eigenem Schlüssel durchsuchen", |ui| {
+            ui.label("Adzuna sammelt Stellen vieler Portale in Deutschland, Österreich und der Schweiz. Bei einer Suche erhält Adzuna Titel, Ort und deine Zugangsdaten. Der Text ist nur ein Ausschnitt, geschätzte Gehälter sind gekennzeichnet.");
+            ui.horizontal_wrapped(|ui| {
+                as_link(ui.hyperlink_to("Jobs by Adzuna", "https://www.adzuna.de"));
+                as_link(ui.hyperlink_to("Schlüssel bei Adzuna", "https://developer.adzuna.com"));
+            });
+            let state = &mut self.finder;
+            if !access {
+                field(ui, "App-ID", &mut state.app_id);
+                let label = ui.label("App-Schlüssel").id;
+                ui.add(
+                    egui::TextEdit::singleline(&mut state.app_key)
+                        .password(true)
+                        .desired_width(f32::INFINITY),
+                )
+                .labelled_by(label);
+                ui.small(if cfg!(windows) {
+                    "Gespeichert wird in der Windows-Anmeldeinformationsverwaltung, nicht in den Profildaten oder Sicherungen."
+                } else {
+                    "Gilt nur für diese Sitzung und wird nicht gespeichert."
+                });
+                if ui.button("Zugangsdaten übernehmen").clicked() {
+                    result = Access::new(&state.app_id, &state.app_key).and_then(|key| {
+                        let kept = adzuna::save(&key);
+                        state.access = Some(key);
+                        state.app_id.clear();
+                        state.app_key.clear();
+                        self.status = if kept? {
+                            "Adzuna-Zugangsdaten gespeichert. Jetzt Länder wählen."
+                        } else {
+                            "Adzuna-Zugangsdaten gelten für diese Sitzung. Jetzt Länder wählen."
+                        }
+                        .into();
+                        Ok(())
+                    });
+                }
+                return;
+            }
+            let chosen = &mut self.w.profile.sources;
+            ui.horizontal_wrapped(|ui| {
+                for (code, country) in adzuna::COUNTRIES {
+                    let source = Source::new("Adzuna", code);
+                    let mut on = chosen.contains(&source);
+                    if ui.checkbox(&mut on, *country).changed() {
+                        changed = true;
+                        if on {
+                            chosen.push(source);
+                        } else {
+                            chosen.retain(|s| s != &source);
+                        }
+                    }
+                }
+            });
+            if ui.button("Zugangsdaten löschen").clicked() {
+                result = adzuna::delete();
+                if result.is_ok() {
+                    state.access = None;
+                    chosen.retain(|s| s.name != "Adzuna");
+                    changed = true;
+                    self.status = "Adzuna-Zugangsdaten gelöscht".into();
+                }
+            }
+        });
+        if changed {
+            self.db.save_profile(self.id, &self.w.profile)?;
+        }
+        result
+    }
+
+    /// Adds a job from outside the sources. `None` if its address is already known.
+    fn adopt(&mut self, mut job: Job, status: &str, origin: &str) -> Result<Option<String>> {
+        let key = job.key();
+        if self.w.entries.contains_key(&key) {
+            return Ok(None);
+        }
+        job.id = key.clone();
+        job.work_mode = job.work_mode.filter(|mode| *mode != Mode::Unknown);
+        let mode = job.mode();
+        job.work_mode = Some(mode);
+        job.remote = matches!(mode, Mode::Hybrid | Mode::Remote);
+        let (score, reasons) = self.w.profile.rank(&job).unwrap_or_default();
+        let today = chrono::Local::now().date_naive().to_string();
+        let e = Entry {
+            job,
+            status: status.into(),
+            score,
+            reasons,
+            first_seen: today.clone(),
+            last_seen: today,
+            activity: vec![Activity {
+                time: details::now(),
+                text: origin.into(),
+            }],
+            ..Default::default()
+        };
+        self.db.save_entry(self.id, &key, &e)?;
+        self.w.entries.insert(key.clone(), e);
+        Ok(Some(key))
+    }
+
+    fn keep(&mut self, job: Job, origin: &str) -> Result<()> {
+        let key = self.adopt(job, "Merkliste", origin)?;
+        ensure!(
+            key.is_some(),
+            "Diese Stelle ist bereits unter „Treffer“ gespeichert. Die Eingaben bleiben hier stehen."
+        );
+        self.manual = Job::default();
+        self.finder.found.clear();
+        self.page = Page::Results;
+        self.filter = Filter::default();
+        self.select(key);
+        Ok(())
+    }
+
+    fn capture(&mut self, ui: &mut Ui) -> Result<()> {
+        let mut read = false;
         let mut add = false;
-        ui.collapsing("Eigene Stelle aus einem Portal erfassen", |ui| {
+        let mut take = None;
+        ui.collapsing("Eigene Stelle erfassen: per Link oder von Hand", |ui| {
             field(ui, "Link zur Stelle", &mut self.manual.url);
+            ui.label("„Stelle aus dem Link lesen“ ruft die Seite einmal ab, sofern sie das erlaubt. Portale wie LinkedIn, StepStone oder Indeed werden nicht gelesen.");
+            read = ui.button("Stelle aus dem Link lesen").clicked();
+            for (i, job) in self.finder.found.iter().enumerate() {
+                egui::Frame::group(ui.style())
+                    .fill(Color32::WHITE)
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.strong(&job.title);
+                        ui.label(format!("{} · {}", job.company, job.location));
+                        ui.label(job.details.summary());
+                        let text: String = job.description.chars().take(400).collect();
+                        ui.label(format!("{text} …"));
+                        ui.small(format!("Fundort: {}", job.url));
+                        if ui.button("Diese Stelle auf die Merkliste setzen").clicked() {
+                            take = Some(i);
+                        }
+                    });
+            }
             ui.columns(2, |cols| {
                 field(&mut cols[0], "Stellentitel", &mut self.manual.title);
                 field(&mut cols[1], "Arbeitgeber", &mut self.manual.company);
@@ -146,6 +476,23 @@ impl App {
             text_area(ui, "Stellentext", &mut self.manual.description, 4);
             add = ui.button("Auf die Merkliste setzen").clicked();
         });
+        if read {
+            self.finder.found.clear();
+            let link = self.manual.url.clone();
+            self.launch("Lese die Seite …", move || {
+                let result = sources::read_page(&link);
+                Event::Done(Box::new(move |app| {
+                    app.finder.found = result?;
+                    app.status = "Stelle gelesen. Angaben prüfen, dann übernehmen.".into();
+                    Ok(())
+                }))
+            });
+        }
+        if let Some(i) = take {
+            let job = self.finder.found[i].clone();
+            let origin = format!("Aus der Seite übernommen: {}", job.url);
+            return self.keep(job, &origin);
+        }
         if add {
             ensure!(
                 web_url(&self.manual.url).is_some()
@@ -153,33 +500,308 @@ impl App {
                     && !self.manual.company.trim().is_empty(),
                 "Titel, Arbeitgeber und vollständigen HTTP(S)-Link eintragen."
             );
-            let k = self.manual.key();
-            ensure!(
-                !self.w.entries.contains_key(&k),
-                "Diese Stelle ist bereits unter „Treffer“ gespeichert. Die Eingaben bleiben hier stehen."
-            );
             let mut job = self.manual.clone();
             job.source = "Manuell".into();
-            job.id = k.clone();
-            let (score, reasons) = self.w.profile.rank(&job).unwrap_or_default();
-            let e = Entry {
-                job,
-                status: "Merkliste".into(),
-                score,
-                reasons,
-                ..Default::default()
-            };
-            self.db.save_entry(self.id, &k, &e)?;
-            self.w.entries.insert(k.clone(), e);
-            self.manual = Job::default();
-            self.page = Page::Results;
-            self.filter = Filter::default();
-            self.select(Some(k));
-            return Ok(());
+            return self.keep(job, "Von Hand erfasst");
         }
-        if let Some(s) = selected {
-            self.search(s)?;
+        Ok(())
+    }
+
+    fn alerts(&mut self, ui: &mut Ui) -> Result<()> {
+        let mut take = false;
+        ui.collapsing("Jobalarm-Mails einlesen (.eml)", |ui| {
+            ui.label("Speichere Jobalarme von Portalen im Mailprogramm als .eml-Datei. Die App liest daraus nur Titel, Link, Absender-Domain und Datum. Sie öffnet keinen Link; manche führen über eine Zählseite des Portals.");
+            if ui.button("Mails auswählen").clicked()
+                && let Some(paths) = rfd::FileDialog::new()
+                    .add_filter("E-Mail", &["eml"])
+                    .pick_files()
+            {
+                self.launch("Lese Mails …", move || {
+                    let results: Vec<_> = paths
+                        .iter()
+                        .map(|path| {
+                            let name = path.file_name().unwrap_or_default().to_string_lossy();
+                            mail::read(path).map_err(|err| anyhow!("{name}: {err}"))
+                        })
+                        .collect();
+                    Event::Done(Box::new(move |app| app.offer(results)))
+                });
+            }
+            if self.finder.leads.is_empty() {
+                return;
+            }
+            ui.label("Nicht jeder Link ist eine Stelle. Wähle aus, was du übernehmen möchtest.");
+            let leads = &mut self.finder.leads;
+            for (on, lead) in leads.iter_mut() {
+                ui.checkbox(on, &lead.title);
+                let host = web_url(&lead.url).and_then(|url| url.host_str().map(str::to_owned));
+                ui.small(format!(
+                    "Link zu {} · Mail von {} {}",
+                    host.unwrap_or_default(),
+                    lead.sender,
+                    lead.date
+                ));
+            }
+            let chosen = leads.iter().filter(|(on, _)| *on).count();
+            ui.horizontal_wrapped(|ui| {
+                if ui.button("Alle auswählen").clicked() {
+                    leads.iter_mut().for_each(|(on, _)| *on = true);
+                }
+                take = ui
+                    .add_enabled(
+                        chosen > 0,
+                        egui::Button::new(format!("{chosen} als Suchhinweise übernehmen")),
+                    )
+                    .clicked();
+                if ui.button("Liste verwerfen").clicked() {
+                    leads.clear();
+                }
+            });
+        });
+        if take {
+            self.take_leads()?;
         }
+        Ok(())
+    }
+
+    fn offer(&mut self, results: Vec<Result<Vec<Lead>>>) -> Result<()> {
+        let mut failed = Vec::new();
+        for result in results {
+            match result {
+                Ok(leads) => {
+                    for lead in leads {
+                        if !self.finder.leads.iter().any(|(_, l)| l.url == lead.url) {
+                            self.finder.leads.push((false, lead));
+                        }
+                    }
+                }
+                Err(err) => failed.push(err.to_string()),
+            }
+        }
+        self.status = format!("{} Links gefunden", self.finder.leads.len());
+        ensure!(failed.is_empty(), "{}", failed.join(" · "));
+        Ok(())
+    }
+
+    fn take_leads(&mut self) -> Result<()> {
+        let (mut added, mut known) = (0, 0);
+        for (_, lead) in self.finder.leads.clone().into_iter().filter(|(on, _)| *on) {
+            let origin = format!("Aus Jobalarm-Mail von {}", lead.sender);
+            match self.adopt(lead.job(), "Neu", &origin)? {
+                Some(_) => added += 1,
+                None => known += 1,
+            }
+        }
+        self.finder.leads.clear();
+        self.status = format!("{added} Suchhinweise übernommen, {known} schon vorhanden");
+        self.page = Page::Results;
+        self.filter = Filter::default();
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui::{Pos2, RawInput, Rect, Shape, Vec2};
+
+    const ALL: &[&str] = &[
+        "Boards aus der Websuche · 1",
+        "Adzuna mit eigenem Schlüssel durchsuchen",
+        "Weitere Portale im Browser öffnen",
+        "Eigene Stelle erfassen: per Link oder von Hand",
+        "Jobalarm-Mails einlesen (.eml)",
+    ];
+
+    /// Visible texts with their area and clip.
+    fn frame(
+        app: &mut App,
+        ctx: &egui::Context,
+        size: Vec2,
+        events: Vec<egui::Event>,
+    ) -> Vec<(String, Rect, Rect)> {
+        let input = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
+            events,
+            ..Default::default()
+        };
+        let out = ctx.run(input, |ctx| app.render(ctx));
+        let text = |s: egui::epaint::ClippedShape| match s.shape {
+            Shape::Text(t) => Some((
+                t.galley.text().to_string(),
+                t.visual_bounding_rect(),
+                s.clip_rect,
+            )),
+            _ => None,
+        };
+        out.shapes.into_iter().filter_map(text).collect()
+    }
+
+    const TALL: Vec2 = egui::vec2(1180., 6000.);
+
+    fn click(app: &mut App, ctx: &egui::Context, label: &str) {
+        let items = frame(app, ctx, TALL, vec![]);
+        let pos = items.iter().find(|(s, ..)| s == label);
+        let pos = pos
+            .unwrap_or_else(|| panic!("{label} missing: {items:?}"))
+            .1;
+        let button = |pressed| egui::Event::PointerButton {
+            pos: pos.center(),
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        let moved = egui::Event::PointerMoved(pos.center());
+        frame(app, ctx, TALL, vec![moved, button(true)]);
+        frame(app, ctx, TALL, vec![button(false)]);
+    }
+
+    fn sees(app: &mut App, ctx: &egui::Context, part: &str) -> bool {
+        let items = frame(app, ctx, TALL, vec![]);
+        items.iter().any(|(s, ..)| s.contains(part))
+    }
+
+    fn start(dir: &std::path::Path) -> Result<(App, egui::Context)> {
+        let mut app = App::new(Store::open(dir)?, false)?;
+        app.new_name = "Test".into();
+        app.create()?;
+        let ctx = egui::Context::default();
+        style(&ctx);
+        ctx.style_mut(|s| s.animation_time = 0.);
+        Ok((app, ctx))
+    }
+
+    fn web_hit(app: &mut App) {
+        let job = Job {
+            id: "web".into(),
+            source: "SearXNG".into(),
+            title: "Koch".into(),
+            company: "jobs.lever.co".into(),
+            url: "https://jobs.lever.co/firma/1".into(),
+            ..Default::default()
+        };
+        app.w.add(job, Some(Source::new("SearXNG", ""))).unwrap();
+    }
+
+    fn lead(url: &str) -> Lead {
+        Lead {
+            title: "Koch (m/w/d)".into(),
+            url: url.into(),
+            sender: "example.org".into(),
+            date: "2026-12-26".into(),
+        }
+    }
+
+    #[test]
+    fn starters_and_boards_are_saved_only_after_a_decision() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let (mut app, ctx) = start(dir.path())?;
+        click(&mut app, &ctx, "Startquellen übernehmen");
+        assert_eq!(app.w.profile.sources.len(), 7);
+        assert!(!sees(&mut app, &ctx, "Startquellen übernehmen"));
+
+        assert!(board("Lever", "https://firma.de/karriere").is_err());
+        assert_eq!(board("Ashby", "firma")?, Source::new("Ashby", "firma"));
+        let source = board("Ashby", "https://jobs.lever.co/firma/1")?;
+        assert_eq!(source, Source::new("Lever", "firma"));
+
+        web_hit(&mut app);
+        assert!(sees(&mut app, &ctx, ALL[0]));
+        assert_eq!(app.w.profile.sources.len(), 7);
+        app.checked(source.clone(), Err(anyhow!("HTTP 404")))?;
+        assert!(sees(&mut app, &ctx, "Lever firma: HTTP 404"));
+        click(&mut app, &ctx, "Nicht hinzufügen");
+        assert!(!sees(&mut app, &ctx, "HTTP 404"));
+        assert_eq!(app.w.profile.sources.len(), 7);
+        app.checked(source.clone(), Ok("12 Stellen gefunden".into()))?;
+        assert!(sees(&mut app, &ctx, "12 Stellen gefunden"));
+        assert!(!sees(&mut app, &ctx, ALL[0]));
+        assert!(app.check_board(source.clone()).is_err());
+
+        let names = &mut app.w.profile.employers;
+        names.insert(source.label(), "Firma GmbH".into());
+        click(&mut app, &ctx, "Entfernen");
+        let p = app.db.load(app.id)?.profile;
+        assert!(!p.sources.contains(&source) && p.employers.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn found_jobs_and_mail_links_need_a_click() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let (mut app, ctx) = start(dir.path())?;
+        app.finder.found = vec![Job {
+            source: "Manuell".into(),
+            title: "Köchin".into(),
+            company: "Firma GmbH".into(),
+            url: "https://firma.de/1".into(),
+            description: "Homeoffice möglich".into(),
+            work_mode: Some(Mode::Unknown),
+            ..Default::default()
+        }];
+        click(&mut app, &ctx, ALL[3]);
+        assert!(sees(&mut app, &ctx, "Fundort: https://firma.de/1"));
+        assert!(app.w.entries.is_empty());
+        click(&mut app, &ctx, "Diese Stelle auf die Merkliste setzen");
+        let e = &app.db.load(app.id)?.entries["https://firma.de/1"];
+        assert_eq!((e.status.as_str(), e.job.remote), ("Merkliste", true));
+        assert!(e.activity[0].text.ends_with("https://firma.de/1"));
+        assert!(app.selected.is_some());
+
+        app.select(None);
+        app.page = Page::Search;
+        app.offer(vec![Ok(vec![
+            lead("https://firma.de/1"),
+            lead("https://firma.de/2"),
+            lead("https://firma.de/3"),
+        ])])?;
+        app.finder.leads[0].0 = true;
+        app.finder.leads[1].0 = true;
+        click(&mut app, &ctx, ALL[4]);
+        click(&mut app, &ctx, "2 als Suchhinweise übernehmen");
+        assert_eq!(app.status, "1 Suchhinweise übernommen, 1 schon vorhanden");
+        let w = app.db.load(app.id)?;
+        assert_eq!(w.entries.len(), 2);
+        assert_eq!(w.entries["https://firma.de/1"].job.title, "Köchin");
+        assert_eq!(w.entries["https://firma.de/2"].job.source, "Jobalarm");
+        Ok(())
+    }
+
+    #[test]
+    fn adzuna_needs_access_and_opened_sections_fit() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let (mut app, ctx) = start(dir.path())?;
+        web_hit(&mut app);
+        app.w.profile.query = "Koch, Köchin".into();
+        app.w.profile.sources = vec![Source::new("Adzuna", "de"), Source::new("Lever", "a")];
+        app.finder.leads = vec![(false, lead("https://firma.de/2"))];
+        app.finder.rejected = Some((Source::new("Ashby", "b"), "HTTP 404".into()));
+        for label in ALL {
+            click(&mut app, &ctx, label);
+        }
+        assert!(sees(&mut app, &ctx, "Live suchen  ·  1 Quellen"));
+        assert!(sees(&mut app, &ctx, "Adzuna wird ausgelassen"));
+        for size in [egui::vec2(1180., 6000.), egui::vec2(425., 9000.)] {
+            frame(&mut app, &ctx, size, vec![]);
+            for (text, area, clip) in frame(&mut app, &ctx, size, vec![]) {
+                assert!(
+                    !area.is_positive()
+                        || area.left() >= clip.left() - 1. && area.right() <= clip.right() + 1.,
+                    "{size:?} {text}"
+                );
+            }
+        }
+        app.finder.app_id = "ab12".into();
+        app.finder.app_key = "geheim34".into();
+        click(&mut app, &ctx, "Zugangsdaten übernehmen");
+        assert!(app.finder.app_key.is_empty() && app.finder.access().is_some());
+        assert!(sees(&mut app, &ctx, "Live suchen  ·  2 Quellen"));
+        app.save_all()?;
+        click(&mut app, &ctx, "Zugangsdaten löschen");
+        assert!(app.finder.access().is_none());
+        let p = app.db.load(app.id)?.profile;
+        assert!(p.sources == [Source::new("Lever", "a")]);
+        assert!(!serde_json::to_string(&p)?.contains("geheim34"));
         Ok(())
     }
 }

@@ -13,7 +13,8 @@ pub(super) fn verified(e: &Entry) -> bool {
         "boards.greenhouse.io" | "job-boards.greenhouse.io" | "job-boards.eu.greenhouse.io" => {
             "greenhouse"
         }
-        "jobs.lever.co" | "jobs.eu.lever.co" => "lever",
+        "jobs.lever.co" => "lever",
+        "jobs.eu.lever.co" => "lever eu",
         "jobs.ashbyhq.com" => "ashby",
         _ => return false,
     };
@@ -43,6 +44,13 @@ fn form_must_match_the_board_and_its_posting() {
     e.job.id = "Greenhouse:example:124".into();
     assert!(!verified(&e));
     e.job.id = "Greenhouse:other:123".into();
+    assert!(!verified(&e));
+    let id = "33538a2f-d27d-4a96-8f05-fa4b0e4d940e";
+    e.board = Some(Source::new("Lever EU", "example"));
+    e.job.url = format!("https://jobs.eu.lever.co/example/{id}");
+    e.job.id = format!("Lever EU:example:{id}");
+    assert!(verified(&e));
+    e.job.url = format!("https://jobs.lever.co/example/{id}");
     assert!(!verified(&e));
 }
 
@@ -275,8 +283,11 @@ impl App {
         if web_url(&e.job.url).is_some() {
             as_link(ui.hyperlink_to("Originalanzeige öffnen", &e.job.url));
         }
-        if e.board.as_ref().is_some_and(|s| s.name == "SearXNG") {
-            ui.label("Webtreffer · Ausschreibung und Arbeitgeber direkt auf der Zielseite prüfen.");
+        if matches!(e.job.source.as_str(), "SearXNG" | "Adzuna" | "Jobalarm") {
+            ui.label("Suchhinweis · Der Text ist nur ein Ausschnitt. Ausschreibung und Arbeitgeber direkt auf der Zielseite prüfen.");
+        }
+        if e.job.source == "Adzuna" {
+            as_link(ui.hyperlink_to("Jobs by Adzuna", "https://www.adzuna.de"));
         }
         let mut decision = None;
         let mut advance = false;

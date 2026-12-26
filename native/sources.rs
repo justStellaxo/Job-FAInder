@@ -1,14 +1,19 @@
 //! Read-only public job sources. Employer boards and feeds never receive search
-//! terms, only SearXNG does; ranking happens locally. Several pages are read
+//! terms, only SearXNG and Adzuna do; ranking happens locally. Several pages are read
 //! where the provider documents paging, up to the cap in `policy`. Feeds are
 //! cached on disk (one hour, Remotive six hours). Personio needs public XML on
 //! the German host; Teamtailor and We Work Remotely need public RSS.
 //! SearXNG results are web leads; their hosts may differ from the employers.
-//! No detail-page requests, redirects or authenticated APIs.
+//! Only Adzuna uses a key, which belongs to the user. No detail-page requests and no
+//! redirects, except for the single page a user pastes (see `page`).
 
 use crate::Job;
+use crate::model::Source;
 use anyhow::{Result, anyhow, bail, ensure};
-use reqwest::{blocking::Client, redirect::Policy as Redirect};
+use reqwest::{
+    blocking::{Client, ClientBuilder, Response},
+    redirect::Policy as Redirect,
+};
 use std::collections::{BTreeMap, HashSet};
 use std::io::Read;
 use std::path::Path;
@@ -16,11 +21,17 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use url::Url;
 
+pub mod adzuna;
 mod cache;
+mod link;
 mod listings;
+mod page;
 mod policy;
 mod portals;
+mod posting;
 mod xml;
+pub use link::{detect, hint};
+pub use page::read as read_page;
 pub use policy::{Access, POLICIES};
 use policy::{Policy, policy};
 pub use portals::portals;
@@ -31,13 +42,18 @@ mod tests;
 pub const BOARDS: &[&str] = &[
     "Greenhouse",
     "Lever",
+    "Lever EU",
     "Ashby",
     "SmartRecruiters",
     "Personio",
     "Recruitee",
     "Workable",
     "Teamtailor",
+    "softgarden",
 ];
+
+/// Boards that may deliver only their id instead of the employer's name.
+pub const NAMELESS: &[&str] = &["Lever", "Lever EU", "Ashby", "Personio"];
 
 pub const FEEDS: &[&str] = &[
     "Arbeitnow",
@@ -47,6 +63,13 @@ pub const FEEDS: &[&str] = &[
     "We Work Remotely",
     "Himalayas",
 ];
+
+/// Titles or places of a profile field, in the order of the user.
+pub fn terms(text: &str) -> impl Iterator<Item = &str> {
+    text.split([',', ';', '\n'])
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+}
 
 fn endpoint(source: &str, board: &str) -> Result<Url> {
     if BOARDS.contains(&source) {
@@ -58,7 +81,10 @@ fn endpoint(source: &str, board: &str) -> Result<Url> {
                     .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_')),
             "Ungültige Arbeitgeber-ID."
         );
-        if matches!(source, "Personio" | "Recruitee" | "Teamtailor") {
+        if matches!(
+            source,
+            "Personio" | "Recruitee" | "Teamtailor" | "softgarden"
+        ) {
             ensure!(
                 !board.contains('_') && !board.ends_with('-'),
                 "Ungültige Subdomain."
@@ -70,6 +96,7 @@ fn endpoint(source: &str, board: &str) -> Result<Url> {
             format!("https://boards-api.greenhouse.io/v1/boards/{board}/jobs?content=true")
         }
         "Lever" => format!("https://api.lever.co/v0/postings/{board}?mode=json"),
+        "Lever EU" => format!("https://api.eu.lever.co/v0/postings/{board}?mode=json"),
         "Ashby" => format!(
             "https://api.ashbyhq.com/posting-api/job-board/{board}?includeCompensation=true"
         ),
@@ -82,6 +109,7 @@ fn endpoint(source: &str, board: &str) -> Result<Url> {
             format!("https://apply.workable.com/api/v1/widget/accounts/{board}?details=true")
         }
         "Teamtailor" => format!("https://{board}.teamtailor.com/jobs.rss?per_page=100"),
+        "softgarden" => format!("https://{board}.career.softgarden.de/jobs.feed.json"),
         "Arbeitnow" => "https://www.arbeitnow.com/api/job-board-api".into(),
         "Jobicy" => "https://jobicy.com/api/jobs?count=100".into(),
         "Remote OK" => "https://remoteok.com/api".into(),
@@ -120,12 +148,15 @@ fn search_url(base: &str, query: &str, location: &str) -> Result<Url> {
         .join(" ");
     url.query_pairs_mut()
         .append_pair("q", &terms)
-        .append_pair("format", "json");
+        .append_pair("format", "json")
+        .append_pair("language", "de");
     Ok(url)
 }
 
 const MAX_BYTES: u64 = 20_000_000;
 const PAUSE: Duration = Duration::from_millis(500);
+/// Titles searched for in one run.
+const TITLES: usize = 3;
 
 /// The provider gave no usable answer, so its feed interval does not start.
 #[derive(Debug)]
@@ -144,16 +175,9 @@ fn check(cancel: &AtomicBool) -> Result<()> {
     Ok(())
 }
 
-fn download(policy: &Policy, url: &Url, cancel: &AtomicBool) -> Result<String> {
-    check(cancel)?;
-    let mut client = Client::builder();
-    if policy.access == Access::Search && local(url) {
-        client = client.no_proxy();
-    } else {
-        ensure!(policy.permits(url), "Abruf für diese Quelle nicht erlaubt.");
-    }
+fn send(client: ClientBuilder, url: &Url) -> Result<Response> {
     // Never propagate reqwest errors: they can include the full URL and query.
-    let mut response = client
+    client
         .user_agent("Job-FAInder/0.1")
         .connect_timeout(Duration::from_secs(5))
         .timeout(Duration::from_secs(20))
@@ -162,21 +186,57 @@ fn download(policy: &Policy, url: &Url, cancel: &AtomicBool) -> Result<String> {
         .and_then(|client| client.get(url.clone()).send())
         .map_err(|err| {
             Offline(if err.is_timeout() {
-                "Zeitüberschreitung beim Abruf."
+                "Zeitüberschreitung beim Abruf. Später erneut versuchen."
             } else {
-                "Verbindung zur Stellenquelle fehlgeschlagen."
+                "Keine Verbindung. Internetzugang und Adresse prüfen, dann erneut versuchen."
             })
-        })?;
-    match response.status().as_u16() {
-        200..=299 => (),
-        403 if policy.access == Access::Search => {
-            bail!("JSON gesperrt. search.formats in SearXNG prüfen.")
+            .into()
+        })
+}
+
+/// What a refused request means and what the user can do about it.
+fn refusal(policy: &Policy, code: u16) -> String {
+    let text = match (code, policy.name) {
+        (403, "SearXNG") => return "JSON gesperrt. search.formats in SearXNG prüfen.".into(),
+        (401 | 403, "Recruitee") => {
+            "Recruitee gibt dieses Board nur noch mit einem Token des Arbeitgebers frei. Das gilt ab 10.02.2027 für alle Boards. Board entfernen und die Karriereseite im Browser verfolgen"
         }
-        404 => bail!("Stellenquelle nicht gefunden (HTTP 404)."),
-        429 => bail!("Zu viele Anfragen (HTTP 429). Später erneut versuchen."),
-        code @ 300..=399 => bail!("Weiterleitung blockiert (HTTP {code})."),
-        code => bail!("Stellenquelle meldet HTTP {code}."),
+        (401 | 403, "Adzuna") => {
+            "Adzuna lehnt die Zugangsdaten ab. App-ID und Schlüssel auf der Suchseite prüfen"
+        }
+        (401 | 403, _) => "Der Anbieter lehnt den Abruf ab. Stellen dort im Browser ansehen",
+        (404, "Lever") => {
+            "Board nicht gefunden. Board-ID prüfen; steht das Board unter jobs.eu.lever.co, „Lever EU“ wählen"
+        }
+        (404 | 410, _) if policy.access == Access::Api => {
+            "Board nicht gefunden. Board-ID auf der Karriereseite prüfen oder das Board entfernen"
+        }
+        (404 | 410, _) => "Stellenquelle nicht gefunden. Der Anbieter hat die Adresse geändert",
+        (429, _) => "Zu viele Anfragen. Später erneut versuchen",
+        (300..=399, _) => {
+            "Weiterleitung blockiert. Der Arbeitgeber nutzt vermutlich eine andere Adresse oder Plattform; Karriereseite im Browser prüfen"
+        }
+        (500..=599, _) => "Störung beim Anbieter. Später erneut versuchen",
+        _ => "Unerwartete Antwort. Später erneut versuchen",
+    };
+    format!("{text} (HTTP {code}).")
+}
+
+fn download(policy: &Policy, url: &Url, cancel: &AtomicBool) -> Result<String> {
+    check(cancel)?;
+    let mut client = Client::builder();
+    if policy.access == Access::Search && local(url) {
+        client = client.no_proxy();
+    } else {
+        ensure!(policy.permits(url), "Abruf für diese Quelle nicht erlaubt.");
     }
+    let response = send(client, url)?;
+    let code = response.status().as_u16();
+    ensure!((200..=299).contains(&code), refusal(policy, code));
+    String::from_utf8(content(response, cancel)?).map_err(|_| anyhow!("Antwort ist kein UTF-8."))
+}
+
+fn content(mut response: Response, cancel: &AtomicBool) -> Result<Vec<u8>> {
     // The client timeout restarts with every read, so bound the whole body here.
     let deadline = Instant::now() + Duration::from_secs(60);
     let mut body = Vec::new();
@@ -195,7 +255,7 @@ fn download(policy: &Policy, url: &Url, cancel: &AtomicBool) -> Result<String> {
         body.extend_from_slice(&chunk[..count]);
         ensure!(body.len() as u64 <= MAX_BYTES, "Antwort größer als 20 MB.");
     }
-    String::from_utf8(body).map_err(|_| anyhow!("Antwort ist kein UTF-8."))
+    Ok(body)
 }
 
 /// Everything one source delivered. `loaded` counts all received entries;
@@ -213,6 +273,8 @@ pub struct Batch {
     notes: Vec<String>,
     engines: BTreeMap<String, String>,
     seen: HashSet<String>,
+    /// Matching jobs according to the provider.
+    total: Option<i64>,
     /// The missing pages are not the provider's fault: never cache them.
     offline: bool,
 }
@@ -250,10 +312,43 @@ impl Batch {
         }
         parts.push(format!("{:.1} s", time.as_secs_f32()).replace('.', ","));
         parts.extend(self.notes.iter().cloned());
+        if !self.engines.is_empty() {
+            let engines = self.engines.iter();
+            let engines: Vec<_> = engines
+                .map(|(n, reason)| format!("{n} ({reason})"))
+                .collect();
+            parts.push(format!(
+                "ausgefallene Suchmaschinen: {}",
+                engines.join(", ")
+            ));
+        }
         if let Some(err) = &self.error {
             parts.push(format!("unvollständig: {err}"));
         }
         parts.join(" · ")
+    }
+
+    /// Adds the result of a further search.
+    fn absorb(&mut self, other: Batch) {
+        for job in other.jobs {
+            if self.seen.insert(job.id.clone()) {
+                self.jobs.push(job);
+            } else {
+                self.repeated += 1;
+            }
+        }
+        self.loaded += other.loaded;
+        self.inactive += other.inactive;
+        self.repeated += other.repeated;
+        self.rejected += other.rejected;
+        self.pages += other.pages;
+        self.engines.extend(other.engines);
+        self.error = self.error.take().or(other.error);
+        for note in other.notes {
+            if !self.notes.contains(&note) {
+                self.notes.push(note);
+            }
+        }
     }
 
     fn shorten(&mut self, total: Option<i64>) {
@@ -263,6 +358,13 @@ impl Batch {
             }
             _ => format!("gekürzt nach Seite {}", self.pages),
         });
+    }
+}
+
+fn wait(pause: Duration, cancel: &AtomicBool) {
+    let resume = Instant::now() + pause;
+    while Instant::now() < resume && !cancel.load(Ordering::Relaxed) {
+        std::thread::sleep(Duration::from_millis(25));
     }
 }
 
@@ -294,6 +396,7 @@ fn collect(
             }
         };
         batch.pages += 1;
+        batch.total = page.total;
         let stalled = page.repeated && policy.access != Access::Search;
         let Some(next) = page.next.filter(|_| !page.repeated) else {
             if stalled || page.total.is_some_and(|total| total > batch.loaded as i64) {
@@ -307,28 +410,54 @@ fn collect(
             batch.shorten(page.total);
             break;
         }
-        let resume = Instant::now() + pause;
-        while Instant::now() < resume && !cancel.load(Ordering::Relaxed) {
-            std::thread::sleep(Duration::from_millis(25));
-        }
+        wait(pause, cancel);
         url = base.clone();
         url.query_pairs_mut().append_pair(policy.param, &next);
     }
-    if !batch.engines.is_empty() {
-        let engines: Vec<_> = batch
-            .engines
-            .iter()
-            .map(|(name, reason)| format!("{name} ({reason})"))
-            .collect();
-        batch.notes.push(format!(
-            "ausgefallene Suchmaschinen: {}",
-            engines.join(", ")
-        ));
-        if batch.loaded == 0 && batch.error.is_none() {
-            batch.error = Some("keine Antwort der Suchmaschinen".into());
-        }
+    if !batch.engines.is_empty() && batch.loaded == 0 && batch.error.is_none() {
+        batch.error = Some("Keine Antwort der Suchmaschinen. Später erneut versuchen.".into());
     }
     Ok(batch)
+}
+
+/// One search per title. Several titles get one page each, a single one all pages.
+/// A failing search does not lose the others.
+fn searches(
+    policy: &Policy,
+    board: &str,
+    bases: &[Url],
+    pause: Duration,
+    cancel: &AtomicBool,
+    mut get: impl FnMut(&Url) -> Result<String>,
+) -> Result<Batch> {
+    let rule = Policy {
+        pages: if bases.len() > 1 { 1 } else { policy.pages },
+        ..*policy
+    };
+    let mut sum: Option<Batch> = None;
+    let mut failed = None;
+    for (i, base) in bases.iter().enumerate() {
+        if i > 0 {
+            wait(4 * pause, cancel);
+        }
+        match (
+            collect(&rule, board, base, pause, cancel, &mut get),
+            &mut sum,
+        ) {
+            (Ok(batch), Some(sum)) => sum.absorb(batch),
+            (Ok(batch), None) => sum = Some(batch),
+            (Err(err), _) => failed = failed.or(Some((i + 1, err))),
+        }
+    }
+    match (sum, failed) {
+        (Some(mut sum), Some((n, err))) => {
+            sum.error = Some(format!("Titel {n}: {err}"));
+            Ok(sum)
+        }
+        (Some(sum), None) => Ok(sum),
+        (None, Some((_, err))) => Err(err),
+        (None, None) => bail!("Bitte Suchbegriff eintragen."),
+    }
 }
 
 fn clock(stamp: i64) -> String {
@@ -411,7 +540,41 @@ pub struct Context<'a> {
     pub searx_url: &'a str,
     /// Directory for the feed cache; `None` disables it.
     pub feeds: Option<&'a Path>,
+    /// The user's own Adzuna access.
+    pub adzuna: Option<&'a adzuna::Key>,
     pub cancel: &'a AtomicBool,
+}
+
+/// One request before a board is saved. Names an example, because a wrong id may
+/// belong to another employer.
+pub fn probe(source: &Source, cancel: &AtomicBool) -> Result<String> {
+    let base = endpoint(&source.name, &source.board)?;
+    let policy = policy(&source.name).ok_or_else(|| anyhow!("Unbekannte Stellenquelle."))?;
+    let rule = Policy {
+        pages: 1,
+        ..*policy
+    };
+    let batch = collect(&rule, &source.board, &base, PAUSE, cancel, |url| {
+        download(policy, url, cancel)
+    })?;
+    summary(source, &batch)
+}
+
+fn summary(source: &Source, batch: &Batch) -> Result<String> {
+    let label = source.label();
+    let count = batch.total.unwrap_or_default().max(batch.loaded as i64);
+    ensure!(
+        count > 0 || source.name != "SmartRecruiters",
+        "Keine Stellen gefunden. SmartRecruiters antwortet auch bei einer falschen ID so; Schreibweise auf der Karriereseite prüfen."
+    );
+    Ok(match batch.jobs.first() {
+        Some(job) => format!(
+            "{label}: {count} Stellen gefunden, zum Beispiel „{}“ bei {}",
+            job.title, job.company
+        ),
+        None if count > 0 => format!("{label}: {count} Stellen gefunden, davon keine offen"),
+        None => format!("{label}: Board gefunden, zurzeit ohne offene Stellen"),
+    })
 }
 
 /// Blocking GETs. `board` is an employer slug; feeds always use "latest".
@@ -425,11 +588,43 @@ pub fn fetch(source: &str, board: &str, cx: &Context) -> Result<Batch> {
     );
     let get = |url: &Url| download(policy, url, cx.cancel);
     let board = board.trim();
-    let (board, base) = if policy.access == Access::Search {
-        ("", search_url(cx.searx_url, cx.query, cx.location)?)
-    } else {
-        (board, endpoint(source, board)?)
-    };
+    if matches!(source, "SearXNG" | "Adzuna") {
+        let titles = terms(cx.query).take(TITLES);
+        let mut batch = if source == "Adzuna" {
+            let key = cx.adzuna.ok_or_else(|| {
+                anyhow!(
+                    "Keine Zugangsdaten hinterlegt. Auf der Suchseite unter „Adzuna“ eintragen."
+                )
+            })?;
+            let place = terms(cx.location).next().unwrap_or_default();
+            let bases = titles
+                .map(|title| adzuna::url(board, key, title, place))
+                .collect::<Result<Vec<_>>>()?;
+            searches(policy, board, &bases, PAUSE, cx.cancel, |url| {
+                check(cx.cancel)?;
+                adzuna::spend(cx.feeds, chrono::Utc::now().timestamp())?;
+                get(url)
+            })?
+        } else {
+            let bases = titles
+                .map(|title| search_url(cx.searx_url, title, cx.location))
+                .collect::<Result<Vec<_>>>()?;
+            searches(policy, "", &bases, PAUSE, cx.cancel, get)?
+        };
+        batch
+            .notes
+            .push("Suchhinweise: Text ist nur ein Ausschnitt".into());
+        if terms(cx.query).count() > TITLES {
+            batch
+                .notes
+                .push(format!("nur die ersten {TITLES} Titel gesucht"));
+        }
+        if source == "Adzuna" && terms(cx.location).count() > 1 {
+            batch.notes.push("nur der erste Ort gesucht".into());
+        }
+        return Ok(batch);
+    }
+    let base = endpoint(source, board)?;
     match cx.feeds {
         Some(dir) if policy.access == Access::Feed => {
             cached_feed(policy, &base, dir, PAUSE, cx.cancel, get)

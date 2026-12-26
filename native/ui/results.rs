@@ -51,7 +51,7 @@ fn criteria(ui: &mut Ui, c: &mut Criteria) {
         let sources = sources::BOARDS
             .iter()
             .chain(sources::FEEDS)
-            .chain(&["SearXNG", "Demo", "Manuell"]);
+            .chain(&["SearXNG", "Adzuna", "Jobalarm", "Demo", "Manuell"]);
         choice(
             ui,
             "Quelle",

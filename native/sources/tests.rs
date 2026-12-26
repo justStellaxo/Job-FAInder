@@ -31,13 +31,13 @@ fn one(source: &str, body: &str) -> Job {
 
 #[test]
 fn board_and_feed_endpoints_are_fixed() {
-    assert_eq!((BOARDS.len(), FEEDS.len()), (8, 6));
+    assert_eq!((BOARDS.len(), FEEDS.len()), (10, 6));
     let urls: HashSet<_> = BOARDS
         .iter()
         .chain(FEEDS)
         .map(|s| endpoint(s, "company-1").unwrap())
         .collect();
-    assert_eq!(urls.len(), 14);
+    assert_eq!(urls.len(), 16);
     assert!(urls.iter().all(|url| url.scheme() == "https"));
     for source in BOARDS {
         for board in [
@@ -53,7 +53,7 @@ fn board_and_feed_endpoints_are_fixed() {
             assert!(endpoint(source, board).is_err());
         }
     }
-    for source in ["Personio", "Recruitee", "Teamtailor"] {
+    for source in ["Personio", "Recruitee", "Teamtailor", "softgarden"] {
         assert!(endpoint(source, "a_b").is_err());
     }
     for source in FEEDS {
@@ -279,7 +279,7 @@ fn searxng_parameters_results_and_redaction() {
         assert!(matches!(url.path(), "/search" | "/prefix/search"));
         assert_eq!(
             url.query().unwrap(),
-            "q=C%2B%2B+%26+Rust+K%C3%B6ln+jobs&format=json"
+            "q=C%2B%2B+%26+Rust+K%C3%B6ln+jobs&format=json&language=de"
         );
     }
     for base in [
@@ -303,24 +303,351 @@ fn searxng_parameters_results_and_redaction() {
 }
 
 #[test]
-fn all_portals_encode_terms_without_opening_links() {
-    let links = portals("C++ / R&D", "Köln, DE");
-    assert_eq!(links.len(), 28);
-    assert_eq!(links.iter().map(|p| &p.0).collect::<HashSet<_>>().len(), 28);
-    assert!(
-        links
-            .iter()
-            .all(|p| Url::parse(&p.1).unwrap().scheme() == "https")
-    );
-    let get = |name: &str| &links.iter().find(|p| p.0 == name).unwrap().1;
-    assert!(get("LinkedIn").ends_with("?keywords=C%2B%2B+%2F+R%26D&location=K%C3%B6ln%2C+DE"));
+fn portals_search_the_first_title_in_the_first_place() {
+    let links = portals("C++ / R&D, Koch", "Köln, Hamburg");
+    assert_eq!(links.len(), 31);
+    assert!(links.iter().all(|p| {
+        Url::parse(&p.url).unwrap().scheme() == "https"
+            && !p.url.contains("Koch")
+            && !p.url.contains("Hamburg")
+    }));
+    let get = |name: &str| &links.iter().find(|p| p.name == name).unwrap().url;
+    assert!(get("LinkedIn").ends_with("?keywords=C%2B%2B+%2F+R%26D&location=K%C3%B6ln"));
     assert!(get("Bundesagentur für Arbeit").ends_with("&wo=K%C3%B6ln"));
     assert!(get("Jobware").ends_with("/c%2B%2B-%2F-r%26d/k%C3%B6ln"));
-    assert!(
-        portals("", "Remote")[0]
-            .1
-            .ends_with("keywords=&location=Remote&f_WT=2")
+    assert!(get("AMS").ends_with("jobs?query=C%2B%2B+%2F+R%26D&location=K%C3%B6ln"));
+    assert!(get("Indeed").starts_with("https://de.indeed.com/jobs?q=C%2B%2B"));
+    for portal in &links {
+        let term = ["C%2B%2B", "c%2B%2B"]
+            .iter()
+            .any(|t| portal.url.contains(t));
+        assert_eq!(portal.filled, term, "{}", portal.name);
+    }
+    let remote = portals("", "Remote");
+    let get = |name: &str| &remote.iter().find(|p| p.name == name).unwrap().url;
+    assert!(get("LinkedIn").ends_with("/search/?location=Remote&f_WT=2"));
+    assert!(!get("jobs.ch").contains("Remote"));
+}
+
+#[test]
+fn addresses_lead_to_their_board() {
+    for (address, name, board) in [
+        (
+            "https://boards.greenhouse.io/acme/jobs/123?gh_src=x",
+            "Greenhouse",
+            "acme",
+        ),
+        ("job-boards.greenhouse.io/acme", "Greenhouse", "acme"),
+        (
+            "https://job-boards.eu.greenhouse.io/acme/jobs/1",
+            "Greenhouse",
+            "acme",
+        ),
+        (
+            "https://boards.greenhouse.io/embed/job_board?for=acme&b=x",
+            "Greenhouse",
+            "acme",
+        ),
+        (
+            "https://boards.eu.greenhouse.io/embed/job_board/js?for=acme",
+            "Greenhouse",
+            "acme",
+        ),
+        (
+            "https://boards-api.greenhouse.io/v1/boards/acme/jobs",
+            "Greenhouse",
+            "acme",
+        ),
+        (
+            " https://jobs.lever.co/acme/33538a2f/apply ",
+            "Lever",
+            "acme",
+        ),
+        ("https://jobs.eu.lever.co/acme", "Lever EU", "acme"),
+        (
+            "https://api.eu.lever.co/v0/postings/acme?mode=json",
+            "Lever EU",
+            "acme",
+        ),
+        (
+            "https://jobs.ashbyhq.com/Acme/7458/application",
+            "Ashby",
+            "Acme",
+        ),
+        (
+            "https://jobs.smartrecruiters.com/AcmeGroup/744-koch",
+            "SmartRecruiters",
+            "AcmeGroup",
+        ),
+        (
+            "https://careers.smartrecruiters.com/AcmeGroup",
+            "SmartRecruiters",
+            "AcmeGroup",
+        ),
+        (
+            "https://jobs.smartrecruiters.com/oneclick-ui/company/Acme/publication/1",
+            "SmartRecruiters",
+            "Acme",
+        ),
+        (
+            "https://acme.jobs.personio.de/job/1?language=de",
+            "Personio",
+            "acme",
+        ),
+        ("ACME.jobs.personio.com", "Personio", "acme"),
+        ("https://acme.recruitee.com/o/koch", "Recruitee", "acme"),
+        (
+            "https://apply.workable.com/acme/j/81B4/",
+            "Workable",
+            "acme",
+        ),
+        (
+            "https://apply.workable.com/api/v1/widget/accounts/acme",
+            "Workable",
+            "acme",
+        ),
+        ("https://acme.workable.com/", "Workable", "acme"),
+        (
+            "https://acme.teamtailor.com/jobs/1-koch",
+            "Teamtailor",
+            "acme",
+        ),
+        (
+            "https://acme.career.softgarden.de/jobs/1/Koch/",
+            "softgarden",
+            "acme",
+        ),
+        ("https://acme.softgarden.io/job/1", "softgarden", "acme"),
+    ] {
+        assert_eq!(detect(address), Some(Source::new(name, board)), "{address}");
+    }
+    for address in [
+        "",
+        "acme",
+        "https://example.org/acme",
+        "https://jobs.lever.co/",
+        "https://jobs.lever.co.example.org/acme",
+        "https://evil-recruitee.com/acme",
+        "https://www.teamtailor.com/de",
+        "https://apply.workable.com/j/81B4",
+        "https://boards.greenhouse.io/embed/job_app?token=1",
+        "https://a.b.jobs.personio.de/",
+        "https://jobs.ashbyhq.com/a%2Fb",
+        "https://user@jobs.lever.co/acme",
+    ] {
+        assert_eq!(detect(address), None, "{address}");
+    }
+    assert!(BOARDS.iter().all(|name| hint(name).contains("ID")));
+}
+
+#[test]
+fn board_check_names_an_example_and_doubts_empty_answers() {
+    let batch = |body: &str| {
+        let mut batch = Batch::default();
+        let page = listings::read("SmartRecruiters", "acme", body, &mut batch).unwrap();
+        batch.total = page.total;
+        batch
+    };
+    let smart = Source::new("SmartRecruiters", "acme");
+    let full = batch(
+        r#"{"totalFound":4001,"content":[{"id":1,"name":"Koch","company":{"name":"Acme GmbH"}}]}"#,
     );
+    let text = summary(&smart, &full).unwrap();
+    assert!(
+        text.contains("4001 Stellen") && text.contains("„Koch“ bei Acme GmbH"),
+        "{text}"
+    );
+    let empty = batch(r#"{"totalFound":0,"content":[]}"#);
+    assert!(summary(&smart, &empty).is_err());
+    let text = summary(&Source::new("Lever", "acme"), &empty).unwrap();
+    assert!(text.contains("ohne offene Stellen"));
+    let text = |source: &str, code| refusal(policy(source).unwrap(), code);
+    assert!(text("Recruitee", 401).contains("Token des Arbeitgebers"));
+    assert!(text("Lever", 404).contains("Lever EU"));
+    assert!(text("Ashby", 404).contains("Board-ID"));
+    assert!(text("Jobicy", 503).contains("Später") && text("Jobicy", 503).contains("503"));
+    assert!(text("SearXNG", 403).contains("search.formats"));
+}
+
+#[test]
+fn softgarden_feed_uses_schema_org() {
+    let feed = |item: &str| {
+        format!(
+            r#"{{"@type":"DataFeed","dataFeedElement":[{{"@type":"DataFeedItem","item":{item}}},{{"item":null}}]}}"#
+        )
+    };
+    let body = feed(
+        r#"{"@type":"JobPosting","title":"Architect (m/w/d)","datePosted":"2026-09-05T11:55:12.145+02:00","validThrough":"2099-09-05T11:55:12+02:00",
+        "identifier":{"name":"DEMO","value":32701543},"description":"<p>IT</p>","hiringOrganization":{"name":"Demo GmbH"},"jobLocationType":"TELECOMMUTE",
+        "url":"https://demo.career.softgarden.de/jobs/32701543/Architect/","employmentType":["PART_TIME","OTHER"],
+        "jobLocation":{"address":{"addressRegion":"Berlin","addressCountry":"DE","addressLocality":"Berlin"}},
+        "baseSalary":{"value":{"maxValue":85000,"minValue":65000,"unitText":"YEAR"},"currency":"EUR"}}"#,
+    );
+    let mut batch = Batch::default();
+    listings::read("softgarden", "demo", &body, &mut batch).unwrap();
+    assert_eq!((batch.loaded, batch.rejected, batch.jobs.len()), (2, 1, 1));
+    let job = &batch.jobs[0];
+    assert_eq!(job.id, "softgarden:demo:32701543");
+    assert_eq!(
+        (job.company.as_str(), job.location.as_str()),
+        ("Demo GmbH", "Berlin, DE")
+    );
+    assert!(job.remote);
+    let d = &job.details;
+    assert_eq!(
+        [&d.published, &d.expires, &d.contract, &d.salary],
+        [
+            "2026-09-05",
+            "2099-09-05",
+            "Teilzeit",
+            "65000–85000 EUR / YEAR"
+        ]
+    );
+    assert!(
+        parse("softgarden", "demo", r#"{"dataFeedElement":[]}"#)
+            .unwrap()
+            .is_empty()
+    );
+    assert!(parse("softgarden", "demo", "{}").is_err());
+}
+
+#[test]
+fn sources_fill_change_date_level_and_address() {
+    let recruitee = one(
+        "Recruitee",
+        r#"{"offers":[{"id":1,"title":"A","careers_url":"https://example.org/a","updated_at":"2026-12-24 12:48:00 UTC","experience_code":"senior_manager","mailbox_email":"job.1@acme.recruitee.com"}]}"#,
+    );
+    let smart = one(
+        "SmartRecruiters",
+        r#"{"content":[{"id":1,"name":"A","experienceLevel":{"id":"associate","label":"Associate"}}]}"#,
+    );
+    let himalayas = one(
+        "Himalayas",
+        r#"{"jobs":[{"guid":"g","title":"A","applicationLink":"https://himalayas.app/a","seniority":["Senior","Manager"]}]}"#,
+    );
+    let jobicy = one(
+        "Jobicy",
+        r#"{"jobs":[{"id":1,"url":"https://jobicy.com/1","jobTitle":"A","jobLevel":"Any"}]}"#,
+    );
+    let personio = one(
+        "Personio",
+        "<workzag-jobs><position><id>1</id><name>A</name><seniority>entry-level</seniority></position></workzag-jobs>",
+    );
+    assert_eq!(recruitee.details.updated, "2026-12-24");
+    assert_eq!(recruitee.details.email, "job.1@acme.recruitee.com");
+    let levels = [recruitee, smart, himalayas, jobicy, personio].map(|j| j.details.level);
+    assert_eq!(
+        levels,
+        [
+            "senior manager",
+            "Associate",
+            "Senior, Manager",
+            "",
+            "entry-level"
+        ]
+    );
+    for (text, email) in [
+        ("Bewerbung bitte an jobs@firma.de.", "jobs@firma.de"),
+        ("Bewirb dich: a@firma.de oder b@firma.de", ""),
+        ("Datenschutz: privacy@firma.de", ""),
+    ] {
+        let body = serde_json::json!({"jobs": [{"id": 1, "title": "A", "absolute_url": "https://example.org/1", "content": text}]});
+        assert_eq!(
+            one("Greenhouse", &body.to_string()).details.email,
+            email,
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn a_false_remote_flag_does_not_overrule_the_text() {
+    for (text, mode) in [
+        ("Homeoffice möglich", Mode::Remote),
+        ("2 Tage Homeoffice", Mode::Hybrid),
+        ("Vollzeit", Mode::Onsite),
+        ("Kein Homeoffice", Mode::Onsite),
+    ] {
+        let body = format!(
+            r#"{{"offers":[{{"id":1,"title":"A","careers_url":"https://example.org/a","remote":false,"description":"{text}"}}]}}"#
+        );
+        assert_eq!(one("Recruitee", &body).work_mode, Some(mode), "{text}");
+    }
+}
+
+#[test]
+fn every_title_is_searched_once() {
+    let rule = policy("SearXNG").unwrap();
+    let bases: Vec<_> = ["Koch", "Bäcker", "Kellner"]
+        .iter()
+        .map(|title| search_url("http://localhost", title, "Bonn").unwrap())
+        .collect();
+    let mut asked = 0;
+    let batch = searches(rule, "", &bases, Duration::ZERO, &idle(), |_| {
+        asked += 1;
+        ensure!(asked != 2, "HTTP 500");
+        Ok(sample("SearXNG", asked, 2, true))
+    })
+    .unwrap();
+    // Results 1, 2 and 3, 4: nothing repeated.
+    assert_eq!((asked, batch.jobs.len()), (3, 4));
+    assert_eq!(batch.error.as_deref(), Some("Titel 2: HTTP 500"));
+    let batch = searches(rule, "", &bases, Duration::ZERO, &idle(), |_| {
+        Ok(sample("SearXNG", 1, 2, true))
+    })
+    .unwrap();
+    assert_eq!((batch.jobs.len(), batch.repeated, batch.loaded), (2, 4, 6));
+    let mut asked = 0;
+    let one = searches(rule, "", &bases[..1], Duration::ZERO, &idle(), |_| {
+        asked += 1;
+        Ok(sample("SearXNG", asked * 2, 2, true))
+    });
+    assert_eq!((asked, one.unwrap().jobs.len()), (3, 6));
+    assert!(searches(rule, "", &bases, Duration::ZERO, &idle(), |_| bail!("aus")).is_err());
+}
+
+#[test]
+fn adzuna_marks_estimates_and_never_shows_the_key() {
+    let body = r#"{"count":120,"results":[
+        {"id":"1","title":"<strong>Koch</strong>","description":"Ausschnitt …","created":"2026-12-20T18:07:39Z","redirect_url":"http://www.adzuna.de/land/ad/1?se=x","salary_min":31000.4,"salary_max":35000,"salary_is_predicted":"1","contract_time":"full_time","contract_type":"permanent","location":{"display_name":"Köln, Nordrhein-Westfalen"},"company":{"display_name":"Firma GmbH"}},
+        {"id":2,"title":"Koch","redirect_url":"https://www.adzuna.de/land/ad/2","salary_min":40000,"salary_max":40000,"salary_is_predicted":0}]}"#;
+    let jobs = parse("Adzuna", "de", body).unwrap();
+    assert_eq!(
+        (
+            jobs[0].title.as_str(),
+            jobs[0].company.as_str(),
+            jobs[0].url.as_str()
+        ),
+        ("Koch", "Firma GmbH", "https://www.adzuna.de/land/ad/1?se=x")
+    );
+    let d = &jobs[0].details;
+    assert_eq!(
+        [&d.published, &d.contract, &d.salary],
+        [
+            "2026-12-20",
+            "Vollzeit, Unbefristet",
+            "geschätzt von Adzuna Jobsworth: 31000–35000 EUR / Jahr"
+        ]
+    );
+    assert!(crate::model::salary::Salary::parse(&d.salary).is_some());
+    assert_eq!(jobs[1].details.salary, "40000 EUR / Jahr");
+    assert_eq!(jobs[1].company, "Siehe Anzeige");
+
+    let key = adzuna::Key::new("ab12", "geheim34").unwrap();
+    let url = adzuna::url("de", &key, "Koch", "Bonn").unwrap();
+    let rule = policy("Adzuna").unwrap();
+    assert!(rule.permits(&url));
+    let missing = fetch("Adzuna", "de", &context(&idle())).unwrap_err();
+    assert!(missing.to_string().contains("Zugangsdaten"));
+    // The request fails before anything is sent.
+    let cancel = AtomicBool::new(true);
+    let cx = Context {
+        query: "Koch",
+        adzuna: Some(&key),
+        ..context(&cancel)
+    };
+    let err = format!("{:?}", fetch("Adzuna", "de", &cx).unwrap_err());
+    assert!(!err.contains("geheim34") && !refusal(rule, 401).contains("geheim34"));
 }
 
 /// Shortened copies of live or documented responses, checked on 24.12.2026.
@@ -504,7 +831,7 @@ fn deadline_day_is_open_and_further_sites_count() {
 fn every_source_has_a_rule_and_external_portals_are_never_fetched() {
     let names: HashSet<_> = POLICIES.iter().map(|p| p.name).collect();
     assert_eq!(names.len(), POLICIES.len());
-    assert_eq!(names.len(), 1 + BOARDS.len() + FEEDS.len() + 28);
+    assert_eq!(names.len(), 2 + BOARDS.len() + FEEDS.len() + 31);
     for source in BOARDS.iter().chain(FEEDS) {
         let rule = policy(source).unwrap();
         assert!(rule.permits(&endpoint(source, "acme").unwrap()), "{source}");
@@ -522,12 +849,14 @@ fn every_source_has_a_rule_and_external_portals_are_never_fetched() {
         }
     }
     let cancel = idle();
-    for (name, url) in portals("Rust", "Berlin") {
-        let rule = policy(&name).unwrap();
+    for portals::Portal { name, url, .. } in portals("Rust", "Berlin") {
+        let rule = policy(name).unwrap();
+        let host = Url::parse(&url).unwrap().host_str().unwrap().to_owned();
+        assert_eq!(policy::portal(&host).unwrap().name, name);
         assert_eq!(rule.access, Access::External);
         assert_eq!(rule.rule.is_empty(), rule.checked.is_empty());
         assert!(!rule.permits(&Url::parse(&url).unwrap()));
-        let err = fetch(&name, "", &context(&cancel)).unwrap_err().to_string();
+        let err = fetch(name, "", &context(&cancel)).unwrap_err().to_string();
         assert!(err.contains("nur extern"), "{err}");
     }
     let greenhouse = policy("Greenhouse").unwrap();
@@ -541,6 +870,7 @@ fn context(cancel: &AtomicBool) -> Context<'_> {
         location: "",
         searx_url: "",
         feeds: None,
+        adzuna: None,
         cancel,
     }
 }
@@ -833,7 +1163,10 @@ fn redirects_are_blocked_and_cancel_stops_a_slow_body() -> Result<()> {
     });
     let search = policy("SearXNG").unwrap();
     let err = download(search, &url, &cancel).unwrap_err().to_string();
-    assert_eq!(err, "Weiterleitung blockiert (HTTP 302).");
+    assert!(
+        err.starts_with("Weiterleitung blockiert") && err.ends_with("(HTTP 302)."),
+        "{err}"
+    );
     let begin = Instant::now();
     let err = download(search, &url, &cancel).unwrap_err();
     assert_eq!(err.to_string(), "Abgebrochen.");
@@ -863,6 +1196,8 @@ fn live_sources() {
         ("Recruitee", "channable"),
         ("Workable", "huggingface"),
         ("Teamtailor", "career"),
+        ("Lever EU", "leverdemo"),
+        ("softgarden", "softgarden"),
     ];
     let mut failed = Vec::new();
     for (source, board) in boards
@@ -894,13 +1229,16 @@ fn live_sources() {
                         .count()
                 };
                 println!(
-                    "{source}: {}\n    Datum {} · Frist {} · Vertrag {} · Sprache {} · Gehalt {} · Firma {}",
+                    "{source}: {}\n    Datum {} · Frist {} · Vertrag {} · Sprache {} · Gehalt {} · geändert {} · Stufe {} · E-Mail {} · Firma {}",
                     batch.report(batch.jobs.len(), 0, begin.elapsed()),
                     filled(|d| &d.published),
                     filled(|d| &d.expires),
                     filled(|d| &d.contract),
                     filled(|d| &d.language),
                     filled(|d| &d.salary),
+                    filled(|d| &d.updated),
+                    filled(|d| &d.level),
+                    filled(|d| &d.email),
                     batch.jobs[0].company,
                 );
             }

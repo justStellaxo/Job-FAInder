@@ -1,11 +1,15 @@
-use super::{Batch, xml};
+use super::{Batch, adzuna, posting as schema, xml};
 use crate::Job;
 use crate::model::{Metadata, Mode};
 use anyhow::{Result, anyhow};
 use chrono::{DateTime, NaiveDate, Utc};
+use regex::Regex;
 use scraper::Html;
 use serde_json::Value;
+use std::sync::LazyLock;
 use url::Url;
+
+pub(super) const CHANGED: &str = "Antwort nicht lesbar. Der Anbieter hat eine Störung oder sein Format geändert; später erneut versuchen.";
 
 pub(super) struct Page {
     /// Value of the provider's paging parameter for the next page.
@@ -21,19 +25,20 @@ pub(super) fn read(source: &str, board: &str, body: &str, batch: &mut Batch) -> 
     let body = body.trim_start_matches('\u{feff}');
     let data: Value = match source {
         "Personio" | "Teamtailor" | "We Work Remotely" => xml::read(source, body)?,
-        _ => serde_json::from_str(body).map_err(|_| anyhow!("Ungültige JSON-Antwort."))?,
+        "softgarden" => schema::feed(body)?,
+        "Adzuna" => adzuna::read(board, body)?,
+        _ => serde_json::from_str(body).map_err(|_| anyhow!(CHANGED))?,
     };
     let entries = match source {
-        "Lever" | "Remote OK" | "Personio" | "Teamtailor" | "We Work Remotely" => &data,
+        "Lever" | "Lever EU" | "Remote OK" | "Personio" | "Teamtailor" | "We Work Remotely"
+        | "softgarden" => &data,
         "SmartRecruiters" => &data["content"],
         "Recruitee" => &data["offers"],
         "Arbeitnow" => &data["data"],
         "SearXNG" => &data["results"],
         _ => &data["jobs"],
     };
-    let rows = entries
-        .as_array()
-        .ok_or_else(|| anyhow!("Stellenliste fehlt in der Antwort."))?;
+    let rows = entries.as_array().ok_or_else(|| anyhow!(CHANGED))?;
     let employer = text(&data, &["name"]);
     let today = Utc::now().date_naive().to_string();
     let before = batch.repeated;
@@ -148,7 +153,7 @@ fn plain(value: &str) -> String {
 }
 
 fn description(source: &str, row: &Value) -> String {
-    if source == "Lever" {
+    if source.starts_with("Lever") {
         let mut parts = vec![
             text(row, &["openingPlain", "opening"]),
             text(
@@ -267,11 +272,16 @@ fn work_mode(source: &str, row: &Value, title: &str, location: &str, description
     if source == "Arbeitnow" {
         return Mode::Unknown;
     }
+    // Often merely "not flagged", so a clear statement in the text wins.
     if row["isRemote"] == false || row["remote"] == false || row["location"]["remote"] == false {
-        return Mode::Onsite;
+        let head = format!("{title} {location}");
+        return match Mode::from_parts(&head, &format!("{head}\n{description}")) {
+            Mode::Unknown => Mode::Onsite,
+            mode => mode,
+        };
     }
     let mut clues = format!("{title} {location}");
-    if matches!(source, "Greenhouse" | "Lever" | "SearXNG") {
+    if matches!(source, "Greenhouse" | "Lever" | "Lever EU" | "SearXNG") {
         clues.push_str(&format!(
             " {} {description}",
             text(&row["categories"], &["commitment"])
@@ -366,7 +376,56 @@ fn pay(row: &Value) -> Option<String> {
     })
 }
 
-fn details(row: &Value) -> Metadata {
+/// Experience level in the words of the source.
+fn level(row: &Value) -> String {
+    let mut names = vec![
+        text(&row["experienceLevel"], &["label"]),
+        text(
+            row,
+            &["seniority", "experience", "experience_code", "jobLevel"],
+        ),
+    ];
+    let list = row["seniority"].as_array();
+    names.extend(list.into_iter().flatten().filter_map(Value::as_str));
+    names.retain(|s| {
+        !s.is_empty()
+            && !["any", "not applicable", "not_applicable"].contains(&s.to_lowercase().as_str())
+    });
+    plain(&names.join(", ").replace('_', " "))
+}
+
+/// The address from the source, or the only one the text names for applications.
+fn email(row: &Value, description: &str) -> String {
+    static ADDRESS: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)\b[a-z0-9._%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}\b").unwrap()
+    });
+    static PURPOSE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)bewirb|bewerb|lebenslauf|unterlagen|\bapply|\bapplication|\bresume|\bcv\b")
+            .unwrap()
+    });
+    let named = text(row, &["mailbox_email", "email"]);
+    if ADDRESS.find(named).is_some_and(|m| m.as_str() == named) {
+        return named.into();
+    }
+    let mut found: Vec<&str> = Vec::new();
+    for hit in ADDRESS.find_iter(description) {
+        let mut start = hit.start().saturating_sub(120);
+        while !description.is_char_boundary(start) {
+            start -= 1;
+        }
+        if PURPOSE.is_match(&description[start..hit.end()])
+            && !found.iter().any(|s| s.eq_ignore_ascii_case(hit.as_str()))
+        {
+            found.push(hit.as_str());
+        }
+    }
+    match found[..] {
+        [one] => one.into(),
+        _ => String::new(),
+    }
+}
+
+fn details(row: &Value, description: &str) -> Metadata {
     let first_date = |keys: &[&str]| keys.iter().find_map(|k| date(&row[*k])).unwrap_or_default();
     let mut contract = vec![
         text(
@@ -432,11 +491,13 @@ fn details(row: &Value) -> Metadata {
         language: plain(language),
         contract: plain(&contract.join(", ")),
         salary,
-        ..Default::default()
+        updated: first_date(&["updated_at", "updatedAt"]),
+        level: level(row),
+        email: email(row, description),
     }
 }
 
-fn posting(source: &str, board: &str, employer: &str, row: &Value) -> Option<Job> {
+pub(super) fn posting(source: &str, board: &str, employer: &str, row: &Value) -> Option<Job> {
     let key = external_id(row);
     let url = match source {
         "SmartRecruiters" | "Personio" => {
@@ -477,7 +538,7 @@ fn posting(source: &str, board: &str, employer: &str, row: &Value) -> Option<Job
         return None;
     }
     let host = parsed.host_str()?.trim_start_matches("www.");
-    let key = if source == "SearXNG" {
+    let key = if matches!(source, "SearXNG" | "Manuell") {
         parsed.to_string()
     } else {
         key?
@@ -503,7 +564,7 @@ fn posting(source: &str, board: &str, employer: &str, row: &Value) -> Option<Job
     let description = description(source, row);
     let mode = work_mode(source, row, &title, &location, &description);
     Some(Job {
-        details: details(row),
+        details: details(row, &description),
         // Neither the source names nor validated board IDs contain ':'.
         id: format!("{source}:{board}:{key}"),
         source: source.to_owned(),
