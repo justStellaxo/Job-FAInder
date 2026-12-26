@@ -1,6 +1,6 @@
 # Funktionsstand und Abnahme der Rust-App
 
-Stand: 26.12.2026, Zweig `rust/standalone-rework` mit allen zusammengeführten Arbeitszweigen. Die
+Stand: 26.12.2026. Die
 Rust-App ersetzt die frühere Python-Version (Commit `0267f08`), deren Code entfernt wurde. Die Kriterien
 stehen im [Anforderungsabgleich](anforderungsabgleich.md). Die Prüfberichte zu
 [UI](audit-ui.md) und [Standalone](audit-standalone.md) betreffen den alten Stand.

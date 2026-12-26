@@ -1,6 +1,6 @@
 # Aufgabenliste
 
-Stand: 26.12.2026. Alle fünf Arbeitszweige sind in `rust/standalone-rework` zusammengeführt.
+Stand: 26.12.2026. Die Rust-App liegt auf `master`.
 Umgesetzt und geprüft wird zuerst nur für Windows. Grundlage ist die Prüfung von Commit `c0de40d`
 gegen den [Anforderungsabgleich](anforderungsabgleich.md), dazu eine Marktrecherche.
 
@@ -89,7 +89,6 @@ nur simuliert bedient. Neue Quellen wurden nur mit gespeicherten Beispielantwort
 
 ## Entscheidungen und Schritte beim Nutzer
 
-- Übernahme nach `master` freigeben. Vorher wird dort nichts geändert.
 - Für Adzuna einen eigenen Schlüssel anlegen, falls die Quelle gewünscht ist.
 - Zertifikat für signierte Pakete, falls die App verteilt werden soll.
 - macOS-Lauf in GitHub Actions von Hand starten, sobald macOS an der Reihe ist.
