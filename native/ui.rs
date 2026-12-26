@@ -46,6 +46,14 @@ const UNDO_KEY: &str = if cfg!(target_os = "macos") {
 };
 
 pub fn style(ctx: &egui::Context) {
+    // The default proportional fonts lack the arrows in review controls and history.
+    let mut fonts = egui::FontDefinitions::default();
+    fonts
+        .families
+        .entry(egui::FontFamily::Proportional)
+        .or_default()
+        .push("Hack".into());
+    ctx.set_fonts(fonts);
     let mut v = egui::Visuals::light();
     v.panel_fill = Color32::from_rgb(244, 247, 248);
     v.override_text_color = Some(NAVY);
@@ -668,6 +676,10 @@ impl App {
             run.ok.push(source);
         } else {
             run.failed.push(source);
+        }
+        if !changes.touched.is_empty() {
+            self.view.basis = None;
+            self.detail.invalidate();
         }
         self.unsaved.extend(changes.touched);
         self.save_entries()

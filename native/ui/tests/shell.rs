@@ -114,6 +114,15 @@ pub(super) fn demo_app(dir: &std::path::Path) -> Result<(App, egui::Context)> {
     Ok((app, ctx))
 }
 
+#[test]
+fn arrows_in_controls_and_history_have_glyphs() {
+    let ctx = egui::Context::default();
+    style(&ctx);
+    let _ = ctx.run(Default::default(), |ctx| {
+        ctx.fonts(|fonts| assert!(fonts.has_glyphs(&egui::FontId::proportional(14.), "←→")));
+    });
+}
+
 type State = (String, Box<dyn Fn(&mut App)>);
 
 /// Every state of the shell, the job details and the resume page.

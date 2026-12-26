@@ -1,7 +1,7 @@
 use crate::{cv, model::*};
 use anyhow::{Result, ensure};
 
-const HEADER: [&str; 20] = [
+const HEADER: [&str; 22] = [
     "Status",
     "Titel",
     "Arbeitgeber",
@@ -22,6 +22,8 @@ const HEADER: [&str; 20] = [
     "Vergütung laut Quelle",
     "Erfasst am",
     "Zuletzt geladen",
+    "Aktualisiert laut Quelle",
+    "Textänderung erkannt am",
 ];
 
 /// Spreadsheets run cells starting with these characters as formulas, even inside quotes.
@@ -77,6 +79,8 @@ pub fn csv<'a>(entries: impl IntoIterator<Item = &'a Entry>) -> String {
             &d.salary,
             &e.first_seen,
             &e.last_seen,
+            &d.updated,
+            &e.changed_on,
         ];
         row.map(str::to_owned)
     });

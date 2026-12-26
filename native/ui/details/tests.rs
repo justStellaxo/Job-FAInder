@@ -99,6 +99,34 @@ fn earlier_applications_and_lookalikes_are_shown() -> Result<()> {
 }
 
 #[test]
+fn separating_two_postings_rolls_back_both_on_write_failure() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut app = App::new(Store::open(dir.path())?, false)?;
+    app.new_name = "Test".into();
+    app.create()?;
+    let a = "https://example.org/a";
+    let b = "https://example.org/b";
+    for url in [a, b] {
+        app.capture(job("Koch", url), "", false)?;
+    }
+    assert_eq!(app.w.group(a).len(), 2);
+    let db = rusqlite::Connection::open(dir.path().join("workspace.sqlite3"))?;
+    db.execute_batch(
+        "CREATE TRIGGER stop BEFORE INSERT ON entries WHEN NEW.key = 'https://example.org/b'
+         BEGIN SELECT RAISE(ABORT, 'voll'); END;",
+    )?;
+    assert!(app.separate(a, b).is_err());
+    assert_eq!(app.db.load(app.id)?.group(a).len(), 2);
+    assert_eq!(app.unsaved.len(), 2);
+    db.execute_batch("DROP TRIGGER stop")?;
+    app.save_entries()?;
+    let saved = app.db.load(app.id)?;
+    assert_eq!(saved.entries[a].separate, [b]);
+    assert_eq!(saved.entries[b].separate, [a]);
+    Ok(())
+}
+
+#[test]
 fn posting_is_frozen_when_the_application_is_sent() {
     let mut e = Entry {
         job: job("Gärtner", ""),

@@ -379,10 +379,15 @@ impl App {
         let page = &mut self.filter.page;
         *page = (*page).min(count.saturating_sub(1) / PER_PAGE);
         ui.horizontal_wrapped(|ui| {
-            let mut text = if count == v.list.total {
-                format!("{count} Stellen")
+            let noun = if v.list.total == 1 {
+                "Stelle"
             } else {
-                format!("{count} von {} Stellen", v.list.total)
+                "Stellen"
+            };
+            let mut text = if count == v.list.total {
+                format!("{count} {noun}")
+            } else {
+                format!("{count} von {} {noun}", v.list.total)
             };
             if v.list.ignored > 0 {
                 text.push_str(&format!(" · {} ignoriert ausgeblendet", v.list.ignored));
@@ -447,7 +452,7 @@ impl App {
                             ui.colored_label(ACCENT, RichText::new("neu gefunden").strong());
                         }
                         if !e.changed_on.is_empty() {
-                            ui.strong(format!("geändert am {}", e.changed_on));
+                            ui.strong(format!("Textänderung erkannt am {}", e.changed_on));
                         }
                         if !e.missing_since.is_empty() {
                             ui.colored_label(
@@ -726,16 +731,22 @@ mod tests {
         });
         let e = app.w.entries.get_mut(&key).unwrap();
         e.changed_on = "2026-12-24".into();
+        e.job.details.updated = "2026-12-23".into();
         e.missing_since = "2026-12-25".into();
         app.page = Page::Results;
         for mark in [
             "neu gefunden",
-            "geändert am 2026-12-24",
+            "Textänderung erkannt am 2026-12-24",
             "nicht mehr gefunden seit 2026-12-25",
             "Suchhinweis",
         ] {
             assert!(sees(&mut app, &ctx, mark), "{mark}");
         }
+        assert!(
+            frame(&mut app, &ctx, vec![])
+                .iter()
+                .any(|(s, _)| s.contains("Aktualisiert laut Quelle: 2026-12-23"))
+        );
         app.filter.text = "Koch".into();
         app.filter.stage = "Neu".into();
         assert!(sees(&mut app, &ctx, "1 von 2 Stellen"));

@@ -393,6 +393,25 @@ fn unusable_backups_and_failures_leave_the_workspace_alone() -> Result<()> {
 }
 
 #[test]
+fn csv_distinguishes_source_updates_from_observed_changes() -> Result<()> {
+    let mut entry = Entry::default();
+    entry.job.details.published = "2026-12-01".into();
+    entry.job.details.updated = "2026-12-11".into();
+    entry.changed_on = "2026-12-13".into();
+    let sheet = Sheet::read(csv([&entry, &Entry::default()]).as_bytes())?;
+    for (label, expected) in [
+        ("Veröffentlicht", "2026-12-01"),
+        ("Aktualisiert laut Quelle", "2026-12-11"),
+        ("Textänderung erkannt am", "2026-12-13"),
+    ] {
+        let col = sheet.header.iter().position(|name| name == label).unwrap();
+        assert_eq!(sheet.rows[0][col], expected);
+        assert!(sheet.rows[1][col].is_empty());
+    }
+    Ok(())
+}
+
+#[test]
 fn csv_is_safe_for_spreadsheets() {
     let mut e = Entry {
         status: "Beworben".into(),

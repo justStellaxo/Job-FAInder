@@ -19,6 +19,10 @@ Erste Fassung der Desktop-App in Rust. Sie ersetzt die frühere Python-Version.
 
 ### Geändert
 
+- Treffer und CSV zeigen das Aktualisierungsdatum der Quelle und den Tag, an dem JobFINDER eine
+  Textänderung erkannt hat, getrennt an.
+- Beim Windows-Paketbau startet die lokale SearXNG-Prüfung jetzt aus dem fertig entpackten ZIP.
+  Die Anleitung zur Browserassistenz liegt allen Paketen bei.
 - Stellen ohne erkennbaren Ort werden trotz „Zielregion erforderlich“ nicht mehr ausgeschlossen, sondern
   gekennzeichnet.
 - Der Firmenname zählt nicht mehr für Suchbegriffe und Kenntnisse.
@@ -29,6 +33,10 @@ Erste Fassung der Desktop-App in Rust. Sie ersetzt die frühere Python-Version.
 
 ### Behoben
 
+- Gleich lange Textänderungen konnten falsche Dublettengruppen bestehen lassen. Eine manuelle
+  Trennung wird jetzt für beide Stellen in einer Transaktion gespeichert.
+- Eine laufende Suche aktualisiert offene Treffer und Hinweise auch bei unveränderter Trefferzahl.
+- In der Stellenansicht fehlten Richtungspfeile. Bei einer einzelnen Stelle oder Quelle stand der Plural.
 - Treffer gingen verloren, wenn das Fenster während einer Suche geschlossen wurde.
 - Eine Suche konnte selbst erfasste Stellen überschreiben.
 - „Homeoffice kann nicht angeboten werden“ galt als Homeoffice.

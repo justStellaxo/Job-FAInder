@@ -117,6 +117,7 @@ def assemble(stage: Path) -> Path:
     shutil.copy2(ROOT / "target" / "release" / EXE, folder / EXE)
     shutil.copytree(DIST / "searxng", data / "searxng", symlinks=True)
     shutil.copy2(ROOT / "docs" / "rust-desktop.md", data / "README.md")
+    shutil.copy2(ROOT / "docs" / "rust-browser.md", data / "rust-browser.md")
     shutil.copy2(ROOT / "LICENSE", data / "LICENSE")
     rust_licenses(data / "licenses")
     shutil.copy2(ROOT / "packaging" / "geonames.txt", data / "licenses" / "geonames.txt")
@@ -131,10 +132,28 @@ def assemble(stage: Path) -> Path:
         # Ad hoc, without an identity: macOS reports a downloaded app with an
         # incomplete signature as damaged and offers no way to open it.
         subprocess.run(["codesign", "--force", "--sign", "-", str(product)], check=True)
-    subprocess.run([str(folder / EXE), "--check-searxng"], cwd=stage, check=True, timeout=90)
+    if not WINDOWS:
+        check_search(folder / EXE, stage)
     if MAC:
         subprocess.run(["codesign", "--verify", "--strict", str(product)], check=True)
     return product
+
+
+def check_search(executable: Path, cwd: Path) -> None:
+    # Start outside the program directory so paths must resolve relative to the executable.
+    subprocess.run([str(executable), "--check-searxng"], cwd=cwd, check=True, timeout=90)
+
+
+def check_windows_zip(archive: Path) -> None:
+    """Test the actual distribution after extracting it to a new location."""
+    with tempfile.TemporaryDirectory(prefix="jobfinder test ") as folder:
+        with zipfile.ZipFile(archive) as package:
+            package.extractall(folder)
+        product = Path(folder) / "JobFINDER"
+        for name in ("README.md", "rust-browser.md", "LICENSE", "licenses/rust-crates.txt"):
+            if not (product / name).is_file():
+                raise RuntimeError(f"{archive.name}: missing {name}")
+        check_search(product / EXE, Path(folder))
 
 
 def anonymous(info: tarfile.TarInfo) -> tarfile.TarInfo:
@@ -155,6 +174,8 @@ def main():
         else:
             with tarfile.open(archive, "w:gz") as out:
                 out.add(product, arcname=product.name, filter=anonymous)
+    if WINDOWS:
+        check_windows_zip(archive)
     with archive.open("rb") as stream:
         checksum = hashlib.file_digest(stream, "sha256").hexdigest()
     archive.with_name(archive.name + ".sha256").write_text(

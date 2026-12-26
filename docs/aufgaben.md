@@ -1,7 +1,7 @@
 # Aufgabenliste
 
-Stand: 26.12.2026. Die Rust-App liegt auf `master`.
-Umgesetzt und geprüft wird zuerst nur für Windows. Grundlage ist die Prüfung von Commit `c0de40d`
+Stand: 26.12.2026. Die Rust-App liegt auf `master`. Die folgenden Ergänzungen werden auf
+`rust/standalone-rework` geprüft. Windows hat Vorrang. Grundlage ist die Prüfung von Commit `c0de40d`
 gegen den [Anforderungsabgleich](anforderungsabgleich.md), dazu eine Marktrecherche.
 
 | Zeichen | Bedeutung |
@@ -10,8 +10,14 @@ gegen den [Anforderungsabgleich](anforderungsabgleich.md), dazu eine Marktrecher
 | 🟡 | umgesetzt, der genannte Teil ist ungeprüft |
 | ⬜ | offen |
 
-**Noch niemand hat die neuen Funktionen in der laufenden App durchgeklickt.** Die Oberfläche wird bisher
-nur simuliert bedient. Neue Quellen wurden nur mit gespeicherten Beispielantworten geprüft.
+## Nächste Schritte
+
+1. Das Windows-ZIP aus der CI auf einem Windows-Desktop öffnen. Mit einem Testprofil den
+   [Offline-Ablauf](rust-abnahme.md#prüfungen) wiederholen und die geplante Suche bei minimiertem Fenster prüfen.
+2. Echte Arbeitgeberboards, Stellenlinks und die lokale Websuche mit neutralen Suchbegriffen prüfen.
+   Für jeden Anbieter Treffer, fehlende Felder und Fehlermeldungen festhalten.
+3. Eine Bewerbungsmappe mit einer externen PDF-Anlage prüfen und den E-Mail-Entwurf in den
+   vorgesehenen Mailprogrammen öffnen. Keinen Versand auslösen.
 
 ## 1. Datenverlust und falsche Treffer
 
@@ -24,6 +30,7 @@ nur simuliert bedient. Neue Quellen wurden nur mit gespeicherten Beispielantwort
 | Homeoffice-Absagen, Tage und Prozentangaben richtig lesen | ✅ |
 | „Köln, DE“ nicht als „irgendwo in Deutschland“ werten, Orte zweisprachig | ✅ |
 | Links mit unterschiedlichem `#`-Teil getrennt halten | ✅ |
+| Dublettengruppen nach gleich langen Textänderungen neu prüfen und Trennungen gemeinsam speichern | ✅ |
 | Ignorierte ausblenden mit Anzahl, Mindestpassung, Filter merken, „Nächste“ in Sortierung | ✅ |
 
 ## 2. Stellen finden
@@ -42,13 +49,14 @@ nur simuliert bedient. Neue Quellen wurden nur mit gespeicherten Beispielantwort
 | Berufssynonyme DE/EN mit allen Geschlechterformen | ✅ |
 | Kenntnisse gerechter werten, Verneinungen nicht zählen | ✅ |
 | Erfahrungsstufe, Arbeitszeit, Vertrag, Sprache und Gehalt aus dem Text | ✅ |
+| Aktualisierung laut Quelle und selbst erkannte Textänderung in Trefferliste, Details und CSV unterscheiden | ✅ |
 
 ## 3. Bewerben
 
 | Aufgabe | Stand |
 | --- | --- |
 | Original-Lebenslauf unverändert aufbewahren | ✅ |
-| Lebenslauf, Anschreiben und Mappe als PDF | 🟡 Aussehen nicht angesehen |
+| Lebenslauf, Anschreiben und Mappe als PDF | ✅ Sichtprüfung mit zwei selbst erstellten Musterseiten unter Linux. Fremde Anlagen stehen noch aus |
 | E-Mail-Entwurf mit Anhängen | 🟡 Öffnen in Outlook, Thunderbird und der Windows-Mail-App |
 | Warnung bei Angaben, die nicht im Lebenslauf stehen | ✅ |
 | Kontaktdaten je Profil, Unterlagen-Checkliste, Gesprächsvorbereitung | ✅ |
@@ -82,8 +90,8 @@ nur simuliert bedient. Neue Quellen wurden nur mit gespeicherten Beispielantwort
 | Bedienungsanleitung, Funktionsstand und [CHANGELOG](../CHANGELOG.md) | ✅ |
 | Prüfung der Abhängigkeiten und Release-Entwurf in GitHub Actions | 🟡 Release-Entwurf nie ausgeführt |
 | Versionssuche auf Klick | 🟡 echter Abruf |
-| Paketbau für Windows mit dem neuen Stand | 🟡 in der CI gebaut, noch nicht entpackt und gestartet |
-| Durchklicken der App mit einem Testprofil | ⬜ |
+| Paketbau für Windows mit dem neuen Stand | 🟡 ZIP-Test mit lokaler SearXNG-Abfrage eingebaut. Windows-Lauf und Fensterprüfung stehen aus |
+| Durchklicken der App mit einem Testprofil | 🟡 Offline-Demo im nativen Linux-Fenster geprüft. Windows und weitere Abläufe stehen aus |
 | macOS-Paket | ⬜ später |
 | Signatur (Windows) und Notarisierung (macOS) | ⬜ braucht ein Zertifikat |
 

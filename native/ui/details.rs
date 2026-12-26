@@ -26,6 +26,11 @@ impl State {
         self.prior.iter().any(|p| p.same)
     }
 
+    /// Recompute hints and groups on the next frame, keeping the other profiles.
+    pub(super) fn invalidate(&mut self) {
+        self.key.clear();
+    }
+
     /// An application of another profile changed.
     pub(super) fn reload(&mut self) {
         *self = Self::default();
@@ -162,16 +167,11 @@ impl App {
 
     /// Two postings that look alike are different jobs. Remembered on both sides.
     fn separate(&mut self, key: &str, other: &str) -> Result<()> {
-        for (a, b) in [(key, other), (other, key)] {
-            if let Some(e) = self.w.entries.get_mut(a)
-                && !e.separate.iter().any(|k| k == b)
-            {
-                e.separate.push(b.into());
-                self.save(a)?;
-            }
-        }
-        self.detail.repeats.retain(|k| k != other);
-        Ok(())
+        self.w.separate(key, other);
+        self.unsaved.extend([key.to_owned(), other.to_owned()]);
+        self.detail.invalidate();
+        self.view.basis = None;
+        self.save_entries()
     }
 
     fn ask_listing(&mut self, key: &str, board: Source) {
@@ -226,7 +226,7 @@ impl App {
         let e = &self.w.entries[key];
         for (day, text) in [
             (&e.missing_since, "Seit diesem Tag nicht mehr gefunden"),
-            (&e.changed_on, "Anzeige geändert"),
+            (&e.changed_on, "Textänderung erkannt am"),
         ] {
             if !day.is_empty() {
                 ui.colored_label(Color32::DARK_RED, format!("{text}: {day}"));

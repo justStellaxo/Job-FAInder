@@ -239,6 +239,12 @@ impl Job {
         }
         let mut read = Vec::new();
         let mut missing = Vec::new();
+        if d.published.is_empty() {
+            missing.push("Veröffentlichungsdatum");
+        }
+        if d.updated.is_empty() {
+            missing.push("Aktualisierungsdatum");
+        }
         for (name, source, text) in [
             ("Vertrag", &d.contract, &facts.contract),
             ("Sprache", &d.language, &facts.language),
@@ -364,7 +370,10 @@ mod tests {
             text.contains("Aus Text erkannt: Vertrag: Vollzeit, Sprache: Deutsch"),
             "{text}"
         );
-        assert!(text.ends_with("Keine Angabe: Vergütung"), "{text}");
+        assert!(
+            text.ends_with("Keine Angabe: Veröffentlichungsdatum, Aktualisierungsdatum, Vergütung"),
+            "{text}"
+        );
         j.details.contract = "Teilzeit".into();
         assert!(j.overview().starts_with("Vertrag: Teilzeit"));
         assert!(!j.overview().contains("Vollzeit"));

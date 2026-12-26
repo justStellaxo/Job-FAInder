@@ -61,6 +61,7 @@ impl Metadata {
         };
         [
             ("Veröffentlicht", &self.published),
+            ("Aktualisiert laut Quelle", &self.updated),
             (deadline, &self.expires),
             ("Vertrag", &self.contract),
             ("Sprache", &self.language),
@@ -483,6 +484,8 @@ impl Workspace {
         }
         if known.is_none() {
             self.changes.fresh.push(key.clone());
+        } else {
+            self.invalidate_groups();
         }
         self.changes.touched.insert(key.clone());
         let entry = self.entries.entry(key.clone()).or_insert_with(|| Entry {

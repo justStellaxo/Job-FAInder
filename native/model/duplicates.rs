@@ -7,7 +7,6 @@ use super::{Entry, Job, STAGES, Workspace, geo, target};
 use std::{
     cell::Ref,
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
-    hash::{DefaultHasher, Hash, Hasher},
     sync::Arc,
 };
 
@@ -125,20 +124,8 @@ fn progress(status: &str) -> usize {
 /// Entries by group, renewed when entries change.
 #[derive(Default)]
 pub struct Groups {
-    stamp: Option<u64>,
+    entries: Option<usize>,
     of: HashMap<String, Arc<Vec<String>>>,
-}
-
-fn stamp(entries: &BTreeMap<String, Entry>) -> u64 {
-    let mut hash = DefaultHasher::new();
-    entries.len().hash(&mut hash);
-    for e in entries.values() {
-        let j = &e.job;
-        (&j.title, &j.company, &j.location, &e.separate).hash(&mut hash);
-        // Reading every description would take longer than grouping saves.
-        (j.description.len(), j.url.len()).hash(&mut hash);
-    }
-    hash.finish()
 }
 
 fn build(entries: &BTreeMap<String, Entry>) -> HashMap<String, Arc<Vec<String>>> {
@@ -199,12 +186,29 @@ fn build(entries: &BTreeMap<String, Entry>) -> HashMap<String, Arc<Vec<String>>>
 }
 
 impl Workspace {
+    /// Insertions change the count. Replacing a posting or splitting a group must
+    /// invalidate it explicitly, even when the new text has the same length.
+    pub(super) fn invalidate_groups(&mut self) {
+        self.groups.get_mut().entries = None;
+    }
+
+    pub fn separate(&mut self, key: &str, other: &str) {
+        self.invalidate_groups();
+        for (a, b) in [(key, other), (other, key)] {
+            if let Some(e) = self.entries.get_mut(a)
+                && !e.separate.iter().any(|k| k == b)
+            {
+                e.separate.push(b.into());
+            }
+        }
+    }
+
     /// All groups with more than one entry, by the key of each member.
     pub fn groups(&self) -> Ref<'_, HashMap<String, Arc<Vec<String>>>> {
-        let stamp = Some(stamp(&self.entries));
-        if self.groups.borrow().stamp != stamp {
+        let entries = Some(self.entries.len());
+        if self.groups.borrow().entries != entries {
             let of = build(&self.entries);
-            *self.groups.borrow_mut() = Groups { stamp, of };
+            *self.groups.borrow_mut() = Groups { entries, of };
         }
         Ref::map(self.groups.borrow(), |g| &g.of)
     }
@@ -287,6 +291,25 @@ mod tests {
     }
 
     #[test]
+    fn equally_long_rewrites_can_split_and_rejoin_a_group() {
+        let words = |prefix| (0..24).map(|i| format!("{prefix}{i} ")).collect::<String>();
+        let original = words("Küche");
+        let mut w = Workspace::default();
+        let make = |source| job(source, "Koch", "Nord", "Köln", &original);
+        let a = w.add(make("Personio"), None).unwrap();
+        let mut feed = make("Arbeitnow");
+        let b = w.add(feed.clone(), None).unwrap();
+        assert_eq!(w.group(&a).len(), 2);
+        feed.description = words("Garten");
+        assert_eq!(feed.description.len(), original.len());
+        assert_eq!(w.add(feed.clone(), None).unwrap(), b);
+        assert_eq!(w.group(&a), std::slice::from_ref(&a));
+        feed.description = original;
+        w.add(feed, None);
+        assert_eq!(w.group(&a).len(), 2);
+    }
+
+    #[test]
     fn web_hits_point_to_the_same_posting() {
         let mut w = Workspace::default();
         for (source, url) in [
@@ -329,7 +352,7 @@ mod tests {
         assert_eq!(w.leading(&group), Some(web));
         w.entries.get_mut(feed).unwrap().status = "Beworben".into();
         assert_eq!(w.leading(&group), Some(feed));
-        w.entries.get_mut(own).unwrap().separate.push(feed.clone());
+        w.separate(own, feed);
         assert_eq!(w.group(feed), std::slice::from_ref(feed));
         assert_eq!(w.group(own), [own.clone(), web.clone()]);
         // Two openings on one board are two jobs.

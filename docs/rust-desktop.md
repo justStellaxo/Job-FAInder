@@ -32,7 +32,10 @@ und unter Linux ein Desktop mit Dateiauswahldienst (XDG-Portal) werden benötigt
    Wischen sendet nie eine Bewerbung.
 4. **Treffer:** nach Status, Passung, Umkreis, Alter, Arbeitszeit, Vertrag, Sprache, Stufe, Quelle und
    Gehalt filtern. Dieselbe Stelle aus mehreren Quellen erscheint einmal, **Gehört nicht zusammen** trennt
-   sie. **Suchhinweis** heißt: Der Text ist nur ein Ausschnitt, die Anzeige also auf der Zielseite lesen.
+   sie. **Aktualisiert laut Quelle** nennt das vom Anbieter gemeldete Datum. **Textänderung erkannt am**
+   zeigt, wann JobFINDER einen geänderten Titel oder Anzeigentext bemerkt hat. Beide Angaben stehen
+   auch im CSV-Export. Für den Altersfilter zählt das Veröffentlichungsdatum.
+   **Suchhinweis** heißt: Der Text ist nur ein Ausschnitt, die Anzeige also auf der Zielseite lesen.
    „Nicht mehr gefunden“ gilt nur nach vollständigem Abruf eines Arbeitgeberboards. Ohne Angabe der Quelle
    liest die App Stufe, Arbeitszeit, Vertrag, Sprache und Gehalt aus dem Text. Das kann falsch sein.
 5. **Lebenslauf:** TXT, Markdown, DOCX oder PDF mit Textebene importieren. PDF und DOCX bis 10 MB bleiben

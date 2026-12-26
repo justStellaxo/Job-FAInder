@@ -218,6 +218,39 @@ fn scores_follow_the_profile() -> Result<()> {
 }
 
 #[test]
+fn open_results_refresh_before_the_search_finishes() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = app(dir.path())?;
+    let source = Source::new("Demo", "");
+    let mut job = demo().remove(0);
+    app.w.add(job.clone(), Some(source.clone()));
+    app.open_page(Page::Results);
+    let tx = running(&mut app, vec![source.clone()]);
+    let items = frame(&mut app, &ctx, vec![]);
+    assert!(items.iter().any(|(s, _)| s == "1 Stelle"));
+    job.details.updated = "2026-12-24".into();
+    tx.send(batch(&source, vec![job])).unwrap();
+    let items = frame(&mut app, &ctx, vec![]);
+    assert!(app.live.is_some());
+    assert!(
+        items
+            .iter()
+            .any(|(s, _)| s.contains("Aktualisiert laut Quelle: 2026-12-24"))
+    );
+    assert!(
+        !items
+            .iter()
+            .any(|(s, _)| s.contains("Textänderung erkannt"))
+    );
+    let w = app.db.load(app.id)?;
+    assert_eq!(
+        w.entries.values().next().unwrap().job.details.updated,
+        "2026-12-24"
+    );
+    Ok(())
+}
+
+#[test]
 fn a_complete_board_marks_missing_jobs() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let (mut app, ctx) = app(dir.path())?;

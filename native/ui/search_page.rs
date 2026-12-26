@@ -127,7 +127,12 @@ impl App {
             if self.run.is_some() {
                 ui.disable();
             }
-            if primary(ui, &format!("Live suchen  ·  {} Quellen", ready.len())) {
+            let noun = if ready.len() == 1 {
+                "Quelle"
+            } else {
+                "Quellen"
+            };
+            if primary(ui, &format!("Live suchen  ·  {} {noun}", ready.len())) {
                 selected = Some(ready);
             }
             if ui.button("Offline-Demo starten").clicked() {
@@ -775,7 +780,7 @@ mod tests {
         for label in ALL {
             click(&mut app, &ctx, label);
         }
-        assert!(sees(&mut app, &ctx, "Live suchen  ·  1 Quellen"));
+        assert!(sees(&mut app, &ctx, "Live suchen  ·  1 Quelle"));
         assert!(sees(&mut app, &ctx, "Adzuna wird ausgelassen"));
         for size in [egui::vec2(1180., 6000.), egui::vec2(425., 9000.)] {
             frame(&mut app, &ctx, size, vec![]);

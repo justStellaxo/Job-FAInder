@@ -289,7 +289,7 @@ mod tests {
 
     const PAGE: &str = r#"<html><script type="application/ld+json">{"@type":"WebSite","name":"x"}</script>
         <script type="application/LD+JSON; charset=utf-8">{"@context":"https://schema.org","@graph":[{"@type":"Organization"},
-        {"@type":["JobPosting"],"title":"Koch (m/w/d)","url":"https://other.example.org/","datePosted":"2026-12-01","validThrough":"2099-01-31T00:00",
+        {"@type":["JobPosting"],"title":"Koch (m/w/d)","url":"https://other.example.org/","datePosted":"2026-12-01","dateModified":"2026-12-08T22:30:00+01:00","validThrough":"2099-01-31T00:00",
         "description":"<p>Homeoffice nein.</p>
         <p>Bewerbung an jobs@firma.de</p>","hiringOrganization":{"name":"Firma GmbH"},"employmentType":["FULL_TIME","OTHER"],
         "jobLocation":[{"address":{"addressLocality":"Köln","addressCountry":{"name":"DE"}}},{"address":{"addressLocality":"Bonn"}}],
@@ -332,6 +332,8 @@ mod tests {
             ]
         );
         let d = &job.details;
+        assert_eq!(d.updated, "2026-12-08");
+        assert!(d.summary().contains("Aktualisiert laut Quelle: 2026-12-08"));
         assert_eq!(
             [&d.published, &d.expires, &d.contract, &d.salary, &d.email],
             [
