@@ -16,9 +16,9 @@ Was umgesetzt, aber noch nicht unter echten Bedingungen geprüft ist, steht in d
 
 | Bereich | Stand | Grenze |
 | --- | --- | --- |
-| Suche | 9 Arbeitgeberplattformen (Lever auch mit EU-Zugang), 6 Feeds, SearXNG, Adzuna mit eigenem Schlüssel, 31 externe Portale | Mehrseitig bis zu einer sichtbaren Obergrenze. Portale werden nur im Browser geöffnet. Recruitee verlangt laut Anbieter ab 10.02.2027 einen Token des Arbeitgebers. |
+| Suche | 10 Arbeitgeberplattformen mit 11 Zugängen, 20 Arbeitgeber zur Auswahl, 9 Feeds, SearXNG, Adzuna mit eigenem Schlüssel, 116 externe Portale | Mehrseitig bis zu einer sichtbaren Obergrenze. Portale werden nur im Browser geöffnet. Recruitee verlangt laut Anbieter ab 10.02.2027 einen Token des Arbeitgebers. |
 | Eigene Stellen | Von Hand, aus einem Link, aus Jobalarm-Mails, aus CSV-Tabellen | Gelesen werden nur Seiten mit `JobPosting`-Daten oder erkennbarem Board. |
-| Regeln je Quelle | Tabelle mit Zugriffsart, Obergrenze, Abrufabstand, Regel-Link und Prüfdatum; Abrufabstände gelten auch nach Neustart | Die Bedingungen von 24 externen Portalen sind nicht einzeln geprüft. |
+| Regeln je Quelle | Tabelle mit Zugriffsart, Obergrenze, Abrufabstand, Regel-Link und Prüfdatum; Abrufabstände gelten auch nach Neustart | Die Bedingungen von 105 externen Portalen sind nicht einzeln geprüft. |
 | Protokoll | Je Quelle geladen, übernommen, gefiltert mit Grund, verworfen, Dauer, Kürzung, ausgefallene Suchmaschinen | Ein Abbruch kann bis zu 20 Sekunden dauern, wenn ein Server nicht antwortet. |
 | Regelbetrieb | Geplante Suche, neue, geänderte und nicht mehr gefundene Stellen | Nur bei geöffneter App. „Nicht mehr gefunden“ nur nach vollständigem Abruf eines Arbeitgeberboards. |
 | Bewertung | „Passung zum Profil“ mit Punkten je Bereich, Berufe in Deutsch und Englisch, Umkreis, verneinte Kenntnisse zählen nicht, Neubewertung nach Profiländerung | Feste Regeln und Wortlisten, nicht jeder Beruf ist enthalten. Keine Erfolgswahrscheinlichkeit. |
@@ -29,7 +29,7 @@ Was umgesetzt, aber noch nicht unter echten Bedingungen geprüft ist, steht in d
 | Nachweis | Übersicht je Monat als CSV, PDF oder Word, Zahlen je Monat und Fundort | Kein amtliches Formular. |
 | Unterlagen | Original als PDF oder DOCX, Entwurf je Stelle, Anschreiben, Anlagen, Mappe als eine PDF, E-Mail-Entwurf, Checkliste | Keine OCR, ein aktiver Lebenslauf je Profil. PDFs nur mit westeuropäischen Zeichen. |
 | KI | Optionale Einzelanalyse und Gesprächsvorbereitung über die Responses API mit geprüften Zitaten | Keine KI-Vorschläge zum Umschreiben. Der Schlüssel gilt nur für die Sitzung. |
-| Browserassistenz | Ausfüllen oder ein einzelner freigegebener Versand | [Grenzen](rust-browser.md). Nie an echten Formularen getestet. |
+| Browserassistenz | Ausfüllen oder ein einzelner freigegebener Versand | [Grenzen](rust-browser.md). Die Feldstruktur eines öffentlichen Formulars wurde geprüft. Ausfüllen ausschließlich in lokalen Tests. |
 | Sicherung | Sichern, geprüftes Wiederherstellen, automatische Sicherung vor Formatänderungen und vor dem Löschen eines Profils, CSV-Export und -Import | Automatische Sicherungen werden nicht aufgeräumt. |
 | Alte Datenbank | Import von Profilen, aktivem CV-Text, Stellen, Status, Notizen, Sperren und Boards | [Umfang](rust-desktop.md). Keine Fakten, Entwürfe, inaktiven CVs oder PostgreSQL-Daten. |
 | Bedienbarkeit | Namen und Rollen für Bildschirmleser, Tastaturbedienung, Kontrast, Layout bei 200 % | Nur simuliert geprüft, nicht mit einem echten Bildschirmleser. |
@@ -43,21 +43,22 @@ OCR, mehrere Lebenslaufversionen und Modell-Evaluation.
 | ID | Stand | Offen |
 | --- | --- | --- |
 | A-01, A-03 | Umgesetzt | – |
-| A-02 | Teilweise | Aktualisierungsdatum der Quelle sichtbar und exportierbar. Bei Lever und Ashby kann die Board-ID stehen bleiben, wenn kein Arbeitgebername hinterlegt ist. |
-| A-04 | Umgesetzt | Echter Suchlauf mit dem neuen Stand. |
+| A-02 | Teilweise | Aktualisierungsdatum der Quelle sichtbar und exportierbar. Bei Lever, Ashby, Personio und Pinpoint kann die Board-ID stehen bleiben, wenn kein Arbeitgebername hinterlegt ist. |
+| A-04 | Umgesetzt | Einzelne Suchmaschinen können ausfallen. |
 | A-05 | Teilweise | Bedingungen der meisten externen Portale prüfen. |
 | A-06 | Umgesetzt | – |
 | A-07 | Teilweise | Die Berufsliste deckt nicht alle Felder ab. |
 | A-08 | Teilweise | Nur mit künstlichen Formularen geprüft. |
 | A-09 | Bewusst reduziert | Kein vollständiger Bestandsimport. |
-| B-01 bis B-12 | Umgesetzt | Abruf von `JobPosting`-Daten auf echten Seiten prüfen (B-06). |
-| C-01 bis C-04, C-06 | Umgesetzt | Muster-PDFs angesehen. Sichtprüfung mit externen Anlagen steht aus (C-02). |
+| B-01 bis B-12 | Umgesetzt | Vorschau und erneuter Abruf bei softgarden und Lever EU geprüft. |
+| C-01 bis C-04, C-06 | Umgesetzt | Externe PDF-Anlage geprüft. Mailprogramme unter Windows offen. |
 | C-05 | Teilweise | Nur ein Link zum Entgeltatlas. |
 
 ## Prüfungen
 
-**Linux, 26.12.2026, Branch `rust/standalone-rework`**. 211 Tests bestanden, sechs optionale
-Tests ausgelassen (Browser, Live-Quellen und Last). Formatierung, Clippy und Fenstertest bestanden.
+**Linux, 26.12.2026, Branch `rust/standalone-rework`**. Unter Ubuntu 26.04 bestanden
+226 reguläre Rust-Tests auf `e430454`, Formatierung und Clippy. Die zwölf optionalen
+Tests laufen einzeln, unter anderem für Chrome, Quellen, Dokumente und Last.
 
 - Offline-Ablauf im nativen Debug-Fenster mit Xvfb und xdotool, ohne Netzwerk und mit eigener
   Testdatenbank. Profil angelegt, „Rust“ und „Berlin“ eingegeben, Offline-Demo mit drei Treffern
@@ -67,31 +68,72 @@ Tests ausgelassen (Browser, Live-Quellen und Last). Formatierung, Clippy und Fen
 - Anschreiben und Lebenslauf mit fiktiven Daten, Umlauten, Fettdruck und Liste als PDF ausgegeben.
   Beide Seiten mit Poppler bei 83 dpi angesehen. Die einzeln gerenderten Seiten waren pixelgleich
   mit den jeweiligen Seiten der Mappe.
-- Windows-ZIP unter Linux mit Testdateien und simuliertem Programmstart geprüft. Ein unvollständiges
-  ZIP wurde abgewiesen. Der Windows-Paketbau startet die entpackte EXE mit `--check-searxng`.
-  Die Prüfung öffnet kein Fenster.
-
-**Zuletzt am 26.12.2026 unter Windows** mit dem zusammengeführten Stand: 206 Tests bestanden, Clippy
-ohne Befund, beide Browser-Tests in Chrome bestanden, Fenstertest der Release-Version bestanden. Die CI
-hat denselben Code unter Windows und Ubuntu geprüft und beide Pakete gebaut (`1b754ef`).
-**Nicht gelaufen** sind die Tests mit `live`, die echte Anbieter abrufen. Die gebauten Pakete hat noch
-niemand installiert.
+- Vierseitige Mappe einschließlich externer Anlage und Entwurf mit Thunderbird unter Linux
+  [geprüft](dokumentenpruefung.md). Öffentliche [Board- und Feedabrufe](quellenpruefung.md)
+  mit neutralen Daten, keine Bewerbung. Die lokale Websuche und der GitHub-Versionsvergleich
+  lieferten echte Antworten.
+- Der [Linux-Pakettest](../packaging/linux/smoke.py) entpackt das Archiv in einen frischen Ordner,
+  prüft SearXNG aus einem anderen Arbeitsverzeichnis und erstellt im X11-Fenster ein Profil per
+  Maus und Tastatur. Er hinterlegt einen Demo-Zeitplan in der Testdatenbank und prüft nach zwei
+  Neustarts genau einen Lauf mit drei gespeicherten Treffern. Der ältere Stand mit minütlicher
+  Prüfung verpasste das kurze Testfenster. `e430454` bestand unter Ubuntu 24.04 und 26.04
+  mit Xvfb und Softwaregrafik. Ein nativer Wayland-Test steht aus.
+- Im entpackten Linux-Paket zu `e430454` wurden zusätzlich „rust“ und „berlin“ eingegeben,
+  die Offline-Demo gestartet und anschließend die Startquellen aktiviert. Nach dem Neustart
+  blieben die drei Demo-Treffer, beide Eingaben, SearXNG und alle neun Feeds gespeichert.
+  Beim Aktivieren der Startquellen wurde keine Suche ausgelöst.
+- Unter Windows öffnet der [Pakettest](../packaging/windows/smoke.py) die entpackte EXE
+  mit einer für den Test bereitgestellten Mesa-Laufzeit. Der
+  [Lauf zu 7ce5d5c](https://github.com/justStellaxo/Job-FAInder/actions/runs/52019760242)
+  prüfte das minimierte Fenster und die gespeicherten Demo-Treffer. Die Grafikbibliotheken
+  des Testrechners sind kein Bestandteil des ZIP.
+- Im [Plattformlauf zu e430454](https://github.com/justStellaxo/Job-FAInder/actions/runs/52020820462)
+  bestanden unter Windows und Ubuntu jeweils 226 reguläre Tests und zwei zusätzliche
+  Chrome-Tests. Der Oberflächentest `click_through_offline_workflow` klickt in egui durch
+  die Profilanlage, die Demo, Merken, Ignorieren und Bewerbungen. Er prüft die Merkliste
+  nach dem Neustart und öffnet jede Hauptansicht.
+- Die Chrome-Tests prüfen ausschließlich lokale Formulare. Die Feldkombination aus einer
+  öffentlich aufrufbaren Lever-Stelle wurde lokal nachgebildet. Der zweite Upload und
+  die Sicherheitsabfrage blieben unangetastet. Externe Formulare erhielten keine Daten.
 
 ```sh
 cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 cargo test --locked browser:: -- --ignored
+# Mindestabstände vor Wiederholung beachten, insbesondere Remotive (6 Stunden).
 cargo test --locked live_sources -- --ignored --nocapture
+cargo test --locked live_employer_choices -- --ignored --nocapture
+cargo test --locked live_pinpoint_board -- --ignored --nocapture
+cargo test --locked live_version_check -- --ignored --nocapture
 cargo test --locked live_searxng_pages -- --ignored --nocapture
 cargo test --release --locked ui::load -- --ignored --nocapture
 cargo run --locked -- --smoke-test
+# Ubuntu 24.04 oder neuer mit Xvfb, xauth, python3-xlib und genau einem Linux-Archiv in dist/
+xvfb-run -a /usr/bin/python3 packaging/linux/smoke.py
 ```
 
 `browser::` braucht Chrome oder Chromium und nutzt nur lokale, künstliche
 Formulare. Die Tests mit `live` rufen öffentliche Schnittstellen ohne
 Bewerberdaten ab. `--smoke-test` arbeitet mit einer temporären Datenbank und
 beendet sich nach drei Bildern.
+
+## Paketprüfung und Entwurf
+
+Der [Abhängigkeitscheck](https://github.com/justStellaxo/Job-FAInder/actions/runs/52018979864)
+bestand mit den dokumentierten Ausnahmen für die Build-Abhängigkeit `quick-xml 0.30`.
+Der [Entwurf zu e430454](https://github.com/justStellaxo/Job-FAInder/actions/runs/52020846747)
+wurde als unveröffentlichte Vorabversion `v0.1.0` erstellt. Beide Archive ließen sich nach
+dem Hochladen mit den beigefügten SHA-256-Dateien verifizieren. Der entpackte Linux-Inhalt
+war bytegleich mit den Dateien aus dem separaten Plattformlauf. In der anonymen
+Versionsabfrage blieb der Entwurf unsichtbar. Es wurde kein öffentlicher Tag angelegt.
+
+Unter macOS auf Apple Silicon bestand der [Paketbau zu f3b1d7e](https://github.com/justStellaxo/Job-FAInder/actions/runs/52018977052)
+nach Wiederholung eines Jobs, dem GitHub zunächst keinen Runner zuordnen konnte.
+Die macOS-App nutzt eine Ad-hoc-Signatur. Die [Signierung mit Zertifikat](signierung.md)
+wurde mit simulierten Werkzeugen geprüft.
+
+## Lastmessungen
 
 **Last** (Windows, Release, Leerlauf-Priorität, Stand 26.12.2026, Beschreibungen mit durchschnittlich 4 KB):
 
@@ -103,9 +145,25 @@ beendet sich nach drei Bildern.
 | Trefferliste, Folgebilder | 1,3 ms | 7 ms |
 | Textfilter, erstes Bild | 6 ms | 42 ms |
 
+**Last unter Ubuntu 26.04, Stand e430454**. Wegen der Speichergrenzen lief die
+vorhandene Debug-Testdatei mit einem Testthread und niedrigster Priorität.
+Das Profil hatte fünf Kenntnisse und die Beschreibungen waren durchschnittlich 4 KB groß.
+Die Zeiten sind wegen der fehlenden Optimierung nicht mit dem Windows-Release vergleichbar.
+
+| Vorgang | 1.500 Stellen | 10.000 Stellen |
+| --- | ---: | ---: |
+| Aufnehmen und bewerten | 2,74 s | 15,56 s |
+| Erneut abrufen, aus lokalen Testdaten | 2,78 s | 18,30 s |
+| Nach Profiländerung neu bewerten | 0,79 s | 5,27 s |
+| Trefferliste, erstes Bild | 234 ms | 267 ms |
+| Trefferliste, Folgebild | 1,10 ms | 1,19 ms |
+| Textfilter, erstes Bild | 46 ms | 301 ms |
+
 Laden und Speichern der Datenbank sind darin nicht enthalten. Neubewertung, Import und
 Wiederherstellung laufen im Oberflächenthread. Bei sehr großen Beständen steht das Fenster dabei kurz
 still.
-**Plattformen:** Die [CI](../.github/workflows/desktop.yml) baut und prüft bei jedem Push Windows und
-Ubuntu 24.04. macOS läuft nur nach Start von Hand. Maßgeblich ist das jeweilige CI-Ergebnis.
+
+Die [CI](../.github/workflows/desktop.yml) baut und prüft Windows und Ubuntu 24.04
+bei Codeänderungen. Reine Änderungen der Abnahmeberichte lösen keinen Paketbau aus.
+macOS läuft nach Start von Hand. Maßgeblich ist das jeweilige CI-Ergebnis.
 Offen sind Herausgebersignatur, Notarisierung und ein Test mit echtem Bildschirmleser.

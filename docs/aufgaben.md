@@ -1,23 +1,23 @@
 # Aufgabenliste
 
-Stand: 26.12.2026. Die Rust-App liegt auf `master`. Die folgenden Ergänzungen werden auf
-`rust/standalone-rework` geprüft. Windows hat Vorrang. Grundlage ist die Prüfung von Commit `c0de40d`
-gegen den [Anforderungsabgleich](anforderungsabgleich.md), dazu eine Marktrecherche.
+Stand 26.12.2026. Die Rust-App liegt auf `master`. Dieser Prüfstand gehört zu
+`rust/standalone-rework`. Windows und Linux sind feste Testplattformen.
+Die [Abnahme](rust-abnahme.md) nennt die geprüften Abläufe und ihre Grenzen.
 
 | Zeichen | Bedeutung |
 | --- | --- |
 | ✅ | umgesetzt, automatische Tests bestehen |
 | 🟡 | umgesetzt, der genannte Teil ist ungeprüft |
-| ⬜ | offen |
 
-## Nächste Schritte
+## Stand der Abnahme
 
-1. Das Windows-ZIP aus der CI auf einem Windows-Desktop öffnen. Mit einem Testprofil den
-   [Offline-Ablauf](rust-abnahme.md#prüfungen) wiederholen und die geplante Suche bei minimiertem Fenster prüfen.
-2. Echte Arbeitgeberboards, Stellenlinks und die lokale Websuche mit neutralen Suchbegriffen prüfen.
-   Für jeden Anbieter Treffer, fehlende Felder und Fehlermeldungen festhalten.
-3. Eine Bewerbungsmappe mit einer externen PDF-Anlage prüfen und den E-Mail-Entwurf in den
-   vorgesehenen Mailprogrammen öffnen. Keinen Versand auslösen.
+- [20 Arbeitgeber](arbeitgeber.md), [Pinpoint](boards.md), [neun Feeds](feeds.md)
+  und die [Websuche](quellenpruefung.md) liefern Stellen oder Suchhinweise.
+  [116 weitere Portale](portale.md) lassen sich gezielt im Browser öffnen.
+- Windows und Linux prüfen die entpackten Pakete mit echter lokaler Suche und
+  getrennter Offline-Demo. Unter Windows läuft die Demo im minimierten Fenster.
+- [Bewerbungsmappe und Mailentwurf](dokumentenpruefung.md) wurden unter Linux
+  mit einer extern erzeugten Anlage und Thunderbird geprüft. Kein Versand.
 
 ## 1. Datenverlust und falsche Treffer
 
@@ -37,14 +37,14 @@ gegen den [Anforderungsabgleich](anforderungsabgleich.md), dazu eine Marktrecher
 
 | Aufgabe | Stand |
 | --- | --- |
-| Arbeitgeberboard aus einer Adresse erkennen und vor dem Speichern prüfen | 🟡 Abruf bei echten Anbietern |
-| softgarden als weitere Plattform, Lever mit EU-Zugang | 🟡 Abruf bei echten Anbietern |
-| Stelle über ihren Link übernehmen, mit Vorschau | 🟡 echte Karriereseiten |
-| Websuche auf Deutsch, je Zieltitel eine Anfrage, Treffer als „Suchhinweis“ | 🟡 echter Suchlauf |
-| Portalliste für Deutschland, Österreich und die Schweiz | 🟡 Suchadressen von StepStone, Welcome to the Jungle und englishjobs.de sind abgeleitet, Startseiten von meinestadt.de und hokify nicht aufgerufen |
+| Arbeitgeberboard aus einer Adresse erkennen und vor dem Speichern prüfen | ✅ Erkennung, Listen und Probeabrufe bei öffentlichen Boards |
+| softgarden als weitere Plattform, Lever mit EU-Zugang | ✅ Abrufe einschließlich [Einzelanzeigen](quellenpruefung.md) |
+| Stelle über ihren Link übernehmen, mit Vorschau | ✅ Vorschau mit Titel, Firma und Text bei softgarden und Lever EU |
+| Websuche auf Deutsch, je Zieltitel eine Anfrage, Treffer als „Suchhinweis“ | ✅ SearXNG lieferte zehn Suchhinweise für Rust in Berlin. Einzelne Suchmaschinen fielen aus. |
+| Portalliste für Deutschland, Österreich und die Schweiz | ✅ [116 Links in sieben Gruppen](portale.md). Bei 95 wird der Suchbegriff manuell eingegeben. Die Sichtprüfung jedes Ziels bleibt offen. |
 | Startquellen mit einem Klick, verständliche Fehlermeldungen | ✅ |
-| Adzuna mit eigenem Schlüssel | 🟡 Abruf mit echtem Schlüssel. Der Link „Jobs by Adzuna“ steht an jeder Anzeige; das Logo und das Symbol für Schätzgehälter fehlen noch |
-| Jobalarm-Mails (`.eml`) lokal einlesen | 🟡 echte Mails der Portale |
+| Adzuna mit eigenem Schlüssel | 🟡 [Quellenlogo, Symbol und Links](adzuna.md) geprüft. Es fehlt ein Abruf mit gültigem Schlüssel. |
+| Jobalarm-Mails (`.eml`) lokal einlesen | 🟡 Mehrteilige Testmails einschließlich Anhängen geprüft. Echte Portalnachrichten fehlen. |
 | Umkreissuche mit GeoNames für DE, AT, CH und LI | ✅ |
 | Berufssynonyme DE/EN mit allen Geschlechterformen | ✅ |
 | Kenntnisse gerechter werten, Verneinungen nicht zählen | ✅ |
@@ -56,11 +56,11 @@ gegen den [Anforderungsabgleich](anforderungsabgleich.md), dazu eine Marktrecher
 | Aufgabe | Stand |
 | --- | --- |
 | Original-Lebenslauf unverändert aufbewahren | ✅ |
-| Lebenslauf, Anschreiben und Mappe als PDF | ✅ Sichtprüfung mit zwei selbst erstellten Musterseiten unter Linux. Fremde Anlagen stehen noch aus |
-| E-Mail-Entwurf mit Anhängen | 🟡 Öffnen in Outlook, Thunderbird und der Windows-Mail-App |
+| Lebenslauf, Anschreiben und Mappe als PDF | ✅ Alle vier Seiten einschließlich zweier externer Anlagenseiten pixelgleich mit den Einzeldokumenten |
+| E-Mail-Entwurf mit Anhängen | 🟡 Thunderbird unter Linux geprüft. [Windows-Prüfhelfer](dokumentenpruefung.md) für den Test mit lokalen Mailprogrammen vorbereitet. |
 | Warnung bei Angaben, die nicht im Lebenslauf stehen | ✅ |
 | Kontaktdaten je Profil, Unterlagen-Checkliste, Gesprächsvorbereitung | ✅ |
-| Browserassistenz: Ausfüllen vom Absenden getrennt | 🟡 in Chrome mit künstlichen Formularen geprüft, nie mit echten |
+| Browserassistenz: Ausfüllen vom Absenden getrennt | 🟡 Echte Lever-Felder lesend geprüft. Lokale Chrome-Tests einschließlich Zusatzfragen und weiterer Uploads. Keine Eingabe in öffentliche Formulare. |
 | Warnung vor Doppelbewerbungen, auch profilübergreifend | ✅ |
 | Anzeigentext beim Bewerben festhalten | ✅ |
 | Kontakte und Termine mit Uhrzeit, Kalenderdatei, Termine der nächsten 7 Tage auf der Startseite | ✅ |
@@ -68,7 +68,7 @@ gegen den [Anforderungsabgleich](anforderungsabgleich.md), dazu eine Marktrecher
 | CSV mit Bewerbungsdatum und -weg, CSV-Import mit Vorschau | ✅ |
 | Nachweis der Eigenbemühungen je Monat als CSV, PDF und Word | ✅ |
 | Hinweise auf unseriöse Anzeigen | ✅ |
-| „Anzeige noch offen?“ vor der Bewerbung | 🟡 echter Abruf |
+| „Anzeige noch offen?“ vor der Bewerbung | ✅ Erneuter Abruf beider echten Boards. Verschwundene und unvollständige Anzeigen mit Testdaten geprüft. |
 | Sicherung vor dem Löschen eines Profils | ✅ |
 
 ## 4. Regelbetrieb
@@ -76,7 +76,7 @@ gegen den [Anforderungsabgleich](anforderungsabgleich.md), dazu eine Marktrecher
 | Aufgabe | Stand |
 | --- | --- |
 | App während einer Suche bedienbar, KI und Recherche abbrechbar | ✅ |
-| Geplante Suche, standardmäßig aus | 🟡 minimiertes Fenster |
+| Geplante Suche, standardmäßig aus | ✅ Drei gespeicherte Treffer bei minimiertem Windows-Fenster, kein zweiter Lauf nach Wiederherstellung |
 | „Neu“, „Geändert“ und „Nicht mehr gefunden“ | ✅ |
 | Firmen beobachten | ✅ |
 | Dublettengruppen mit gemeinsamem Status, trennbar | ✅ |
@@ -88,18 +88,20 @@ gegen den [Anforderungsabgleich](anforderungsabgleich.md), dazu eine Marktrecher
 | Bibliotheken mit gemeldeten Schwachstellen aktualisiert | ✅ `quick-xml 0.30` kommt nur unter Linux über egui herein und ist in `.cargo/audit.toml` begründet ausgenommen |
 | Programmsymbol, Versionsangaben und Version aus einer Quelle | ✅ |
 | Bedienungsanleitung, Funktionsstand und [CHANGELOG](../CHANGELOG.md) | ✅ |
-| Prüfung der Abhängigkeiten und Release-Entwurf in GitHub Actions | 🟡 Release-Entwurf nie ausgeführt |
-| Versionssuche auf Klick | 🟡 echter Abruf |
-| Paketbau für Windows mit dem neuen Stand | 🟡 ZIP-Test mit lokaler SearXNG-Abfrage eingebaut. Windows-Lauf und Fensterprüfung stehen aus |
-| Durchklicken der App mit einem Testprofil | 🟡 Offline-Demo im nativen Linux-Fenster geprüft. Windows und weitere Abläufe stehen aus |
-| macOS-Paket | ⬜ später |
-| Signatur (Windows) und Notarisierung (macOS) | ⬜ braucht ein Zertifikat |
+| Prüfung der Abhängigkeiten und Release-Entwurf in GitHub Actions | ✅ [Audit](https://github.com/justStellaxo/Job-FAInder/actions/runs/52018979864) und [Entwurf v0.1.0](https://github.com/justStellaxo/Job-FAInder/actions/runs/52020846747) mit geprüften Windows- und Linux-Archiven und SHA-256-Dateien. Keine Veröffentlichung. |
+| Versionssuche auf Klick | ✅ Öffentliche GitHub-API meldete keine veröffentlichte Version. |
+| Paketbau für Windows mit dem neuen Stand | ✅ Entpacktes ZIP mit lokaler SearXNG-Abfrage und echtem Fenster im Windows-Runner geprüft |
+| Durchklicken der App mit einem Testprofil | ✅ Offline-Ablauf in egui auf beiden Plattformen, echte Fenster mit Testprofil. Unter Windows fehlt noch die manuelle Sichtprüfung. |
+| Paketbau für Linux | ✅ Archiv mit SearXNG, grafischer Profilerstellung und Neustart unter Ubuntu 24.04 und 26.04 geprüft |
+| macOS-Paket | ✅ [Apple-Silicon-Archiv](https://github.com/justStellaxo/Job-FAInder/actions/runs/52018977052) mit nativem Fenster und lokaler Suche. Keine Herausgebersignatur. |
+| Signatur (Windows) und Notarisierung (macOS) | 🟡 [Optionale Signierung und Notarisierung](signierung.md) implementiert, neun Offline-Tests erfolgreich. Echte Zertifikate fehlen. |
 
-## Entscheidungen und Schritte beim Nutzer
+## Noch fehlende Prüfmittel
 
-- Für Adzuna einen eigenen Schlüssel anlegen, falls die Quelle gewünscht ist.
-- Zertifikat für signierte Pakete, falls die App verteilt werden soll.
-- macOS-Lauf in GitHub Actions von Hand starten, sobald macOS an der Reihe ist.
+- Ein eigener Adzuna-Zugang für eine echte Suchanfrage und anonymisierte Original-Jobalarme.
+- Eine lokale Windows-Sitzung mit Outlook, Thunderbird und gegebenenfalls der alten Mail-App.
+- Ein ausdrücklich freigegebenes Testformular für einen externen Ausfülltest.
+- Windows-Herausgeberzertifikat, Apple Developer ID und ein Schlüsselbundprofil für die Notarisierung.
 
 ## Bewusst nicht vorgesehen
 

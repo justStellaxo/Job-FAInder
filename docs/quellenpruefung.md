@@ -1,6 +1,9 @@
 # Prüfung öffentlicher Stellenquellen
 
-Am 26.12.2026 unter Linux lieferten alle zehn Board-Zugänge und sechs Feeds Treffer.
+Der erste Durchlauf unter Linux am 26.12.2026 umfasste zehn Board-Zugänge und sechs Feeds.
+Die anschließenden Ergänzungen sind separat erfasst. Sie umfassen
+[Pinpoint](boards.md), [drei weitere Feeds](feeds.md) und die
+[20 auswählbaren Arbeitgeber](arbeitgeber.md). Die Ergebnisse überschneiden sich.
 Von 1.472 geladenen Einträgen blieben 1.460 nach dem Zusammenfassen wiederholter IDs
 innerhalb der jeweiligen Quelle. Arbeitnow lieferte elf Wiederholungen, We Work Remotely
 eine. Keine Antwort scheiterte beim Abruf oder beim Einlesen der Listen.
@@ -67,10 +70,32 @@ fehlende Stelle bei unvollständiger Liste werden mit Testdaten geprüft.
 Geprüft wurde die Datenverarbeitung der App. Die Fensterbedienung und das
 Verschwinden einer echten Anzeige zwischen zwei Abrufen waren kein Teil dieses Tests.
 
+## Erweiterter Stellenpool im Linux-Paket
+
+Mit dem Archiv von `e430454` startete unter Ubuntu 26.04 ein separates Testprofil.
+Die bereits abgerufenen anonymen Antworten lagen im Testcache. Eine leere
+Abschlussseite begrenzte die beiden mehrseitigen Stichproben. So wurden keine
+zusätzlichen Anbieteranfragen benötigt. Die App speicherte alle 350 Datensätze
+aus der [Stichprobe](feeds.md), davon 200 von Nomado24, 100 von Remote Backend Jobs
+und 50 von Euro Remote Talent. Die Zahl beschreibt Einträge vor der Gruppierung
+ähnlicher Anzeigen, keine Garantie für die Zahl verschiedener Stellen.
+
+## Suche im Web und Versionsabfrage
+
+Eine Abfrage mit „Rust“ und „Berlin“ über den mitgelieferten Linux-Suchdienst
+lieferte zehn verwertbare Suchhinweise. Brave begrenzte den Zugriff, DuckDuckGo
+verlangte ein CAPTCHA. Diese Antworten wurden als Ausfälle erfasst. Die App
+umgeht solche Sperren nicht. Die Verteilung mehrerer Zieltitel auf einzelne
+Anfragen wird offline geprüft. Der unabhängige lokale Pakettest verwendet eine
+Rechenaufgabe mit Ergebnis 42 und benötigt keine antwortende Websuchmaschine.
+
+Der Versionsvergleich gegen die öffentliche GitHub-API meldete korrekt,
+dass noch keine veröffentlichte Version vorhanden war.
+
 ## Externe Links für Deutschland, Österreich und die Schweiz
 
-Die automatischen Tests prüfen alle 31 Portale auf HTTPS, Zuordnung zur Hostliste
-und Ausschluss vom automatischen Abruf der App. Für die fünf offenen Adressen
+Die automatischen Tests prüfen alle [116 Portale](portale.md) auf HTTPS, Zuordnung zur Hostliste
+und Ausschluss vom automatischen Abruf der App. Für die fünf damals offenen Adressen
 aus dem [Arbeitsplan](aufgaben.md) wurden die erzeugten Links mit öffentlichen
 Suchindex-Einträgen oder dem HTTP-Status einer HEAD-Anfrage verglichen.
 Die Suchbegriffe waren „Software Engineer“ und „Berlin“. Es wurden keine
@@ -82,7 +107,7 @@ Portal-Stellenlisten automatisiert eingelesen.
 | [English Jobs](https://www.englishjobs.de/search?q=Software+Engineer+in+Berlin) | HTTP 302 zum [Suchziel](https://www.englishjobs.de/in/berlin/Software_Engineer), dort HTTP 200. Ort und Titel blieben erhalten. |
 | [hokify](https://hokify.at/) | Startseite mit HTTP 200 erreichbar. Suche von Hand. |
 | [meinestadt.de](https://jobs.meinestadt.de/) | Startseite im öffentlichen Suchindex. HEAD mit HTTP 403 abgelehnt. Aufruf im normalen Browser bleibt zu prüfen. |
-| [Welcome to the Jungle](https://www.welcometothejungle.com/en/jobs?query=Software+Engineer&aroundQuery=Berlin) | HEAD mit HTTP 403 abgelehnt. Die Übernahme beider Suchfelder im normalen Browser bleibt zu prüfen. |
+| [Welcome to the Jungle](https://www.welcometothejungle.com/en/jobs?query=Software+Engineer&aroundQuery=Berlin) | HEAD mit HTTP 403 abgelehnt. Jetzt öffnet die App die [Stellensuche](https://www.welcometothejungle.com/en/jobs) zur manuellen Eingabe. |
 
 Ein HTTP-Status bestätigt keine sichtbaren Suchergebnisse. Nach einer Ablehnung
 erfolgte kein weiterer automatischer Abruf des Portals.
