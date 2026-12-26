@@ -2,7 +2,10 @@ use super::*;
 
 /// Inputs of the search page that are not part of the profile.
 #[derive(Default)]
-pub(super) struct State {}
+pub(super) struct State {
+    origin: String,
+    initiative: bool,
+}
 
 impl App {
     pub(super) fn search_page(&mut self, ui: &mut Ui) -> Result<()> {
@@ -135,8 +138,17 @@ impl App {
             });
         });
         let mut add = false;
-        ui.collapsing("Eigene Stelle aus einem Portal erfassen", |ui| {
-            field(ui, "Link zur Stelle", &mut self.manual.url);
+        ui.collapsing("Eigene Stelle erfassen", |ui| {
+            field(ui, "Link zur Stelle, falls vorhanden", &mut self.manual.url);
+            field(
+                ui,
+                "Fundort, z. B. Portal, Aushang oder Empfehlung",
+                &mut self.finder.origin,
+            );
+            ui.checkbox(
+                &mut self.finder.initiative,
+                "Initiativbewerbung ohne ausgeschriebene Stelle",
+            );
             ui.columns(2, |cols| {
                 field(&mut cols[0], "Stellentitel", &mut self.manual.title);
                 field(&mut cols[1], "Arbeitgeber", &mut self.manual.company);
@@ -147,34 +159,10 @@ impl App {
             add = ui.button("Auf die Merkliste setzen").clicked();
         });
         if add {
-            ensure!(
-                web_url(&self.manual.url).is_some()
-                    && !self.manual.title.trim().is_empty()
-                    && !self.manual.company.trim().is_empty(),
-                "Titel, Arbeitgeber und vollständigen HTTP(S)-Link eintragen."
-            );
-            let k = self.manual.key();
-            ensure!(
-                !self.w.entries.contains_key(&k),
-                "Diese Stelle ist bereits unter „Treffer“ gespeichert. Die Eingaben bleiben hier stehen."
-            );
-            let mut job = self.manual.clone();
-            job.source = "Manuell".into();
-            job.id = k.clone();
-            let (score, reasons) = self.w.profile.rank(&job).unwrap_or_default();
-            let e = Entry {
-                job,
-                status: "Merkliste".into(),
-                score,
-                reasons,
-                ..Default::default()
-            };
-            self.db.save_entry(self.id, &k, &e)?;
-            self.w.entries.insert(k.clone(), e);
+            let origin = self.finder.origin.clone();
+            self.capture(self.manual.clone(), &origin, self.finder.initiative)?;
             self.manual = Job::default();
-            self.page = Page::Results;
-            self.filter = Filter::default();
-            self.select(Some(k));
+            self.finder = State::default();
             return Ok(());
         }
         if let Some(s) = selected {

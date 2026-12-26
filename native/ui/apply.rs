@@ -101,8 +101,7 @@ impl App {
             keep_version(e, &format!("{name}-Export"));
             self.save(key)?;
             self.status = "Entwurf exportiert".into();
-            return Ok(());
         }
-        self.assist(ui, key)
+        Ok(())
     }
 }

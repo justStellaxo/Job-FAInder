@@ -77,7 +77,7 @@ fn extension(path: &Path) -> String {
         .to_lowercase()
 }
 
-fn decode_text(bytes: &[u8]) -> Result<String> {
+pub fn decode_text(bytes: &[u8]) -> Result<String> {
     let utf16 = |unit: fn([u8; 2]) -> u16| {
         let units: Vec<u16> = bytes[2..]
             .as_chunks::<2>()

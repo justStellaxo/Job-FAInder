@@ -1,0 +1,204 @@
+use super::*;
+use egui::{Pos2, RawInput, Rect, Shape};
+
+fn frame(app: &mut App, ctx: &egui::Context, events: Vec<egui::Event>) -> Vec<(String, Pos2)> {
+    let input = RawInput {
+        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, [1180., 1600.].into())),
+        events,
+        ..Default::default()
+    };
+    let out = ctx.run(input, |ctx| app.render(ctx));
+    assert!(app.error.is_empty(), "{}", app.error);
+    out.shapes
+        .into_iter()
+        .filter_map(|s| match s.shape {
+            Shape::Text(t) => Some((
+                t.galley.text().to_string(),
+                t.visual_bounding_rect().center(),
+            )),
+            _ => None,
+        })
+        .collect()
+}
+
+fn sees(app: &mut App, ctx: &egui::Context, part: &str) -> bool {
+    frame(app, ctx, vec![]);
+    let items = frame(app, ctx, vec![]);
+    items.iter().any(|(s, _)| s.contains(part))
+}
+
+fn click(app: &mut App, ctx: &egui::Context, label: &str) {
+    frame(app, ctx, vec![]);
+    let items = frame(app, ctx, vec![]);
+    let pos = items.iter().find(|(s, _)| s.contains(label));
+    let pos = pos
+        .unwrap_or_else(|| panic!("{label} missing: {items:?}"))
+        .1;
+    let button = |pressed| egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: Default::default(),
+    };
+    frame(app, ctx, vec![egui::Event::PointerMoved(pos), button(true)]);
+    frame(app, ctx, vec![button(false)]);
+}
+
+fn job(title: &str, url: &str) -> Job {
+    Job {
+        title: title.into(),
+        company: "Beispiel GmbH".into(),
+        description: "Arbeit im Garten.".into(),
+        url: url.into(),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn earlier_applications_and_lookalikes_are_shown() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut app = App::new(Store::open(dir.path())?, false)?;
+    let ctx = egui::Context::default();
+    style(&ctx);
+    app.new_name = "Erstes".into();
+    app.create()?;
+    app.capture(job("Gärtner (m/w/d)", ""), "Aushang", false)?;
+    let key = app.selected.clone().unwrap();
+    app.decide(&key, "Beworben")?;
+    app.new_name = "Zweites".into();
+    app.create()?;
+    app.capture(job("Koch", ""), "", false)?;
+    assert!(!sees(&mut app, &ctx, "Bewerbung bei diesem Arbeitgeber"));
+    app.capture(job("Gärtnerin", ""), "", false)?;
+    let today = Local::now().date_naive();
+    assert!(sees(
+        &mut app,
+        &ctx,
+        &format!("{today} · Beworben · Gärtner (m/w/d) · Beispiel GmbH · Profil „Erstes“")
+    ));
+    assert!(sees(&mut app, &ctx, "Ähnliche Bewerbung bei diesem"));
+    assert!(!app.detail.applied_before());
+
+    // The same posting twice: linked until the user says otherwise.
+    let first = app.selected.clone().unwrap();
+    app.capture(job("Gärtnerin", ""), "", false)?;
+    let second = app.selected.clone().unwrap();
+    click(&mut app, &ctx, "Gehört nicht zusammen");
+    assert!(!sees(&mut app, &ctx, "Mögliche Dublette"));
+    let w = app.db.load(app.id)?;
+    assert_eq!(w.entries[&first].separate, [second.clone()]);
+    assert_eq!(w.entries[&second].separate, [first.clone()]);
+    app.select(Some(first));
+    assert!(!sees(&mut app, &ctx, "Mögliche Dublette"));
+
+    // Applying in this profile shows up in the next job opened, without a restart.
+    app.decide(&second, "Beworben")?;
+    app.select(app.selected.clone());
+    assert!(sees(&mut app, &ctx, "Beworben · Gärtnerin"));
+    Ok(())
+}
+
+#[test]
+fn posting_is_frozen_when_the_application_is_sent() {
+    let mut e = Entry {
+        job: job("Gärtner", ""),
+        status: "Merkliste".into(),
+        ..Default::default()
+    };
+    set_status(&mut e, "In Arbeit");
+    assert!(e.applied_job.is_none());
+    set_status(&mut e, "Versand prüfen");
+    e.job.description = "Arbeit  im\nGarten.".into();
+    assert!(!differs(e.applied_job.as_ref().unwrap(), &e.job));
+    e.job.description = "Arbeit im Büro.".into();
+    set_status(&mut e, "Beworben");
+    set_status(&mut e, "Absage");
+    let old = e.applied_job.as_ref().unwrap();
+    assert_eq!(old.description, "Arbeit im Garten.");
+    assert!(differs(old, &e.job));
+    // A new application after a correction is about the current posting.
+    set_status(&mut e, "Merkliste");
+    set_status(&mut e, "Beworben");
+    assert!(!differs(e.applied_job.as_ref().unwrap(), &e.job));
+}
+
+#[test]
+fn details_name_origin_changes_and_suspicious_passages() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut app = App::new(Store::open(dir.path())?, false)?;
+    let ctx = egui::Context::default();
+    style(&ctx);
+    app.new_name = "Test".into();
+    app.create()?;
+    let mut posting = job("Koch", "");
+    posting.description = "Bitte senden Sie uns eine Ausweiskopie.".into();
+    app.capture(posting, "Aushang", false)?;
+    let key = app.selected.clone().unwrap();
+    app.listed(app.id, &key, false, false)?;
+    assert!(app.w.entries[&key].missing_since.is_empty());
+    app.listed(app.id, &key, false, true)?;
+    let today = Local::now().date_naive();
+    for part in [
+        "Fundort: Aushang".to_owned(),
+        format!("Geprüft: {today}: nicht mehr in der Stellenliste"),
+        format!("Seit diesem Tag nicht mehr gefunden: {today}"),
+        "„Bitte senden Sie uns eine Ausweiskopie.“".to_owned(),
+    ] {
+        assert!(sees(&mut app, &ctx, &part), "{part}");
+    }
+    app.listed(app.id, &key, true, true)?;
+    assert!(app.db.load(app.id)?.entries[&key].missing_since.is_empty());
+
+    click(&mut app, &ctx, "Kontakte und Termine · 0");
+    std::thread::sleep(Duration::from_millis(150));
+    click(&mut app, &ctx, "Termin hinzufügen");
+    click(&mut app, &ctx, "Kontakt hinzufügen");
+    assert!(sees(&mut app, &ctx, "Kontakte und Termine · 2"));
+    let e = &app.db.load(app.id)?.entries[&key];
+    assert_eq!((e.people.len(), e.appointments.len()), (1, 1));
+    click(&mut app, &ctx, "Kontakt entfernen");
+    assert!(app.db.load(app.id)?.entries[&key].people.is_empty());
+    Ok(())
+}
+
+#[test]
+fn tables_add_jobs_and_never_change_existing_ones() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut app = App::new(Store::open(dir.path())?, false)?;
+    let ctx = egui::Context::default();
+    style(&ctx);
+    app.new_name = "Test".into();
+    app.create()?;
+    let url = "https://example.org/1";
+    app.capture(job("Koch", url), "", false)?;
+    let table = dir.path().join("Liste.csv");
+    std::fs::write(
+        &table,
+        format!(
+            "Stelle;Firma;Datum;Link\nAnders;Anders;;{url}\nMaler;Beispiel;01.12.2026;\nMaler;Beispiel;01.12.2026;\n;;x;\n"
+        ),
+    )?;
+    for (added, skipped) in [(1, 3), (0, 4)] {
+        app.read_table(&table)?;
+        app.select(None);
+        app.page = Page::Settings;
+        assert!(sees(
+            &mut app,
+            &ctx,
+            "Maler · Beispiel · Beworben · 2026-12-01"
+        ));
+        click(&mut app, &ctx, "Zeilen übernehmen");
+        assert_eq!(
+            app.status,
+            format!("{added} Stellen übernommen · {skipped} Zeilen ausgelassen")
+        );
+    }
+    let w = app.db.load(app.id)?;
+    assert_eq!(
+        (w.entries.len(), w.entries[url].job.title.as_str()),
+        (2, "Koch")
+    );
+    let new = w.entries.values().find(|e| e.job.title == "Maler").unwrap();
+    assert!(new.applied_job.is_some() && new.job.source == "Manuell");
+    Ok(())
+}

@@ -43,10 +43,21 @@ impl App {
         });
         ui.checkbox(
             &mut self.confirm_delete,
-            "Lebenslauf, Bestätigungen, alle Entwürfe und exportierte oder übergebene Fassungen entfernen",
+            "Lebenslauf, Bestätigungen, alle Entwürfe und Anschreiben entfernen",
         );
+        if self.confirm_delete {
+            ui.checkbox(
+                &mut self.erase.versions,
+                "Auch exportierte und übergebene Fassungen entfernen",
+            );
+            ui.checkbox(
+                &mut self.erase.documents,
+                "Auch Zeugnisse und andere Anlagen des Profils entfernen",
+            );
+            ui.small("Sicherungen enthalten den Lebenslauf weiterhin.");
+        }
         if self.confirm_delete && ui.button("Endgültig löschen").clicked() {
-            self.db.clear_cv(self.id, &mut self.w)?;
+            self.db.clear_cv(self.id, &mut self.w, self.erase)?;
             self.cv_skills = None;
             self.confirm_delete = false;
             self.select(None);

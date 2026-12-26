@@ -2,7 +2,7 @@ mod csv;
 mod legacy;
 mod restore;
 
-pub use csv::csv;
+pub use csv::{FIELDS, Sheet, csv, table};
 pub use legacy::Count;
 pub use restore::Candidate;
 
@@ -27,6 +27,15 @@ pub struct Store {
     db: Connection,
     dir: PathBuf,
     _lock: File,
+}
+
+/// What goes together with the CV, its file and the texts written from it.
+#[derive(Clone, Copy, Default)]
+pub struct Erase {
+    /// Certificates and other documents of the profile.
+    pub documents: bool,
+    /// Copies of what was exported or handed over.
+    pub versions: bool,
 }
 
 /// Apply missing steps in one transaction. `dir` receives a backup before existing data changes.
@@ -115,9 +124,12 @@ impl Store {
         Ok(self.db.last_insert_rowid())
     }
 
-    pub fn delete(&self, id: i64) -> Result<()> {
+    /// Returns the automatic backup, which still contains the profile.
+    pub fn delete(&self, id: i64) -> Result<PathBuf> {
+        let saved = restore::rescue(&self.db, &self.dir, "vor-profil-loeschung")
+            .context("Sicherung vor dem Löschen fehlgeschlagen. Das Profil bleibt bestehen.")?;
         self.db.execute("DELETE FROM profiles WHERE id=?", [id])?;
-        Ok(())
+        Ok(saved)
     }
 
     pub fn backup(&self, path: &Path) -> Result<()> {
@@ -178,7 +190,7 @@ impl Store {
     pub fn file(&self, id: i64) -> Result<Vec<u8>> {
         self.db
             .query_row("SELECT data FROM files WHERE id=?", [id], |r| r.get(0))
-            .context("Gespeicherte Datei nicht gefunden.")
+            .context("Die Datei ist nicht mehr gespeichert, etwa nach einer Wiederherstellung. Bitte erneut hinzufügen.")
     }
 
     pub fn delete_file(&self, id: i64) -> Result<()> {
@@ -186,11 +198,65 @@ impl Store {
         Ok(())
     }
 
-    pub fn clear_cv(&mut self, id: i64, w: &mut Workspace) -> Result<()> {
+    /// Entries of the other profiles whose status passes `keep`, with the profile name.
+    pub fn elsewhere(&self, id: i64, keep: fn(&str) -> bool) -> Result<Vec<(String, Entry)>> {
+        let mut st = self.db.prepare(
+            "SELECT p.name, json_extract(e.data,'$.status'), e.data
+            FROM entries e JOIN profiles p ON p.id=e.profile WHERE e.profile<>?",
+        )?;
+        let mut rows = st.query([id])?;
+        let mut found = Vec::new();
+        while let Some(row) = rows.next()? {
+            if row.get::<_, Option<String>>(1)?.is_some_and(|s| keep(&s)) {
+                found.push((
+                    row.get(0)?,
+                    serde_json::from_str(&row.get::<_, String>(2)?)?,
+                ));
+            }
+        }
+        Ok(found)
+    }
+
+    /// Adds new entries only: nothing is stored if one of the keys exists.
+    pub fn add_entries(&mut self, id: i64, entries: &[(String, Entry)]) -> Result<()> {
+        let tx = self.db.transaction()?;
+        for (key, e) in entries {
+            tx.execute(
+                "INSERT INTO entries(profile,key,data) VALUES(?,?,?)",
+                params![id, key, serde_json::to_string(e)?],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn clear_cv(&mut self, id: i64, w: &mut Workspace, what: Erase) -> Result<()> {
         let tx = self.db.transaction()?;
         let mut p = w.profile.clone();
         p.cv.clear();
         p.confirmed.clear();
+        let mut files: Vec<_> = p.cv_file.take().into_iter().collect();
+        if what.documents {
+            files.append(&mut p.documents);
+        }
+        for file in files {
+            tx.execute(
+                "DELETE FROM files WHERE id=? AND profile=?",
+                params![file.id, id],
+            )?;
+        }
+        let clear = |e: &mut Entry| {
+            e.draft.clear();
+            e.letter.clear();
+            // The answer may quote the CV.
+            e.analysis.clear();
+            if what.versions {
+                e.versions.clear();
+            }
+            if what.documents {
+                e.documents.clear();
+            }
+        };
         tx.execute(
             "UPDATE profiles SET data=? WHERE id=?",
             params![serde_json::to_string(&p)?, id],
@@ -199,8 +265,7 @@ impl Store {
         let mut scores = Vec::with_capacity(w.entries.len());
         for (key, e) in &w.entries {
             let mut copy = e.clone();
-            copy.draft.clear();
-            copy.versions.clear();
+            clear(&mut copy);
             (copy.score, copy.reasons) = p.rank(&copy.job).unwrap_or_default();
             Self::write(&tx, id, key, &copy)?;
             scores.push((copy.score, copy.reasons));
@@ -208,15 +273,15 @@ impl Store {
         tx.commit()?;
         w.profile = p;
         for (e, score) in w.entries.values_mut().zip(scores) {
-            e.draft.clear();
-            e.versions.clear();
+            clear(e);
             (e.score, e.reasons) = score;
         }
         Ok(())
     }
 
-    pub fn reserve(&mut self, id: i64, key: &str, e: &mut Entry) -> Result<()> {
-        let target = target(&e.job.url);
+    /// Locks the form of `posting` before anything can be transmitted.
+    pub fn reserve(&mut self, id: i64, key: &str, e: &mut Entry, posting: &str) -> Result<()> {
+        let target = target(posting);
         ensure!(!target.is_empty(), "Ungültiges Ziel.");
         let tx = self.db.transaction()?;
         tx.execute("INSERT INTO attempts VALUES(?)", [target])
@@ -226,6 +291,20 @@ impl Store {
         Self::write(&tx, id, key, &copy)?;
         tx.commit()?;
         *e = copy;
+        Ok(())
+    }
+
+    pub fn locked(&self, posting: &str) -> Result<bool> {
+        Ok(self
+            .db
+            .prepare_cached("SELECT 1 FROM attempts WHERE target=?")?
+            .exists([target(posting)])?)
+    }
+
+    /// Only after nothing was transmitted or the user confirmed that.
+    pub fn unlock(&self, posting: &str) -> Result<()> {
+        self.db
+            .execute("DELETE FROM attempts WHERE target=?", [target(posting)])?;
         Ok(())
     }
 }

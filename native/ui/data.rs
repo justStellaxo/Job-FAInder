@@ -1,7 +1,8 @@
-//! Backup, restore, CSV export and import from the previous version.
+//! Backup, restore, CSV export and import, import from the previous version.
 
+use super::details::{capture::manual, log};
 use super::*;
-use crate::store::{Candidate, Count, csv};
+use crate::store::{Candidate, Count, FIELDS, Sheet, csv};
 use std::path::Path;
 
 #[derive(Default)]
@@ -9,9 +10,106 @@ pub(super) struct Data {
     report: Vec<Count>,
     backup: Option<Candidate>,
     confirmed: bool,
+    sheet: Option<Sheet>,
+}
+
+/// Rows of a table that are not in the profile yet, and the number of skipped ones.
+fn fresh(w: &Workspace, sheet: &Sheet) -> (Vec<(String, Entry)>, usize) {
+    // Without a link the same application is recognised by its details.
+    let identity = |e: &Entry| {
+        let job = &e.job;
+        [&job.title, &job.company, &job.location, &e.applied_on].map(|s| s.trim().to_lowercase())
+    };
+    let mut seen: BTreeSet<_> = w.entries.values().map(identity).collect();
+    let mut keys = BTreeSet::new();
+    let mut added = Vec::new();
+    for mut e in sheet.rows.iter().filter_map(|row| sheet.entry(row)) {
+        if web_url(&e.job.url).is_none() && !seen.insert(identity(&e)) {
+            continue;
+        }
+        log(&mut e, "Aus einer Tabelle übernommen".into());
+        let known = |k: &str| w.entries.contains_key(k) || keys.contains(k);
+        if let Some((key, e)) = manual(&w.profile, known, e) {
+            keys.insert(key.clone());
+            added.push((key, e));
+        }
+    }
+    let skipped = sheet.rows.len() - added.len();
+    (added, skipped)
 }
 
 impl App {
+    pub(super) fn read_table(&mut self, path: &Path) -> Result<()> {
+        self.data.sheet = None;
+        self.data.sheet = Some(Sheet::read(&std::fs::read(path)?)?);
+        Ok(())
+    }
+
+    fn import_table(&mut self) -> Result<()> {
+        let Some(sheet) = &self.data.sheet else {
+            return Ok(());
+        };
+        let (added, skipped) = fresh(&self.w, sheet);
+        self.db.add_entries(self.id, &added)?;
+        self.status = format!(
+            "{} Stellen übernommen · {skipped} Zeilen ausgelassen",
+            added.len()
+        );
+        self.w.entries.extend(added);
+        self.view = Default::default();
+        self.data.sheet = None;
+        Ok(())
+    }
+
+    /// Preview of a foreign table. Nothing is stored before the click.
+    fn table_import(&mut self, ui: &mut Ui) -> Result<()> {
+        let Some(sheet) = &mut self.data.sheet else {
+            return Ok(());
+        };
+        let (mut run, mut cancel) = (false, false);
+        ui.group(|ui| {
+            ui.strong(format!("Tabelle mit {} Zeilen", sheet.rows.len()));
+            ui.label("Spalten zuordnen. Titel oder Arbeitgeber ist nötig, der Rest ist freiwillig.");
+            for ((name, _), column) in FIELDS.iter().zip(&mut sheet.map) {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(*name);
+                    let columns = sheet.header.iter().map(String::as_str);
+                    results::choice(ui, name, "Nicht übernehmen", column, columns);
+                });
+            }
+            let preview = sheet.rows.iter().filter_map(|row| sheet.entry(row));
+            let preview: Vec<_> = preview.take(3).collect();
+            ui.strong("Vorschau");
+            for e in &preview {
+                let parts = [
+                    &e.job.title,
+                    &e.job.company,
+                    &e.job.location,
+                    &e.status,
+                    &e.applied_on,
+                    &e.channel,
+                    &e.origin,
+                ];
+                let parts: Vec<_> = parts.into_iter().filter(|s| !s.is_empty()).collect();
+                ui.label(parts.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(" · "));
+            }
+            ui.small("Bereits vorhandene Stellen werden ausgelassen und nicht verändert. Angaben, die nicht in ihr Feld passen, stehen danach in den Notizen.");
+            ui.horizontal_wrapped(|ui| {
+                run = ui
+                    .add_enabled(!preview.is_empty(), egui::Button::new("Zeilen übernehmen"))
+                    .clicked();
+                cancel = ui.button("Tabelle verwerfen").clicked();
+            });
+        });
+        if run {
+            self.import_table()?;
+        }
+        if cancel {
+            self.data.sheet = None;
+        }
+        Ok(())
+    }
+
     pub(super) fn import_file(&mut self, path: &Path) -> Result<()> {
         let current = (self.id != 0).then_some(self.id);
         let (id, report) = self.db.import(path, current)?;
@@ -79,11 +177,12 @@ impl App {
                 ui.label(backup.file.display().to_string());
                 for p in &backup.profiles {
                     ui.label(format!(
-                        "{}: {} Stellen, {} Suchläufe, {}",
+                        "{}: {} Stellen, {} Suchläufe, {}, {} Dateien",
                         p.name,
                         p.jobs,
                         p.runs,
-                        if p.cv { "mit Lebenslauf" } else { "ohne Lebenslauf" }
+                        if p.cv { "mit Lebenslauf" } else { "ohne Lebenslauf" },
+                        p.files
                     ));
                 }
                 ui.label(format!(
@@ -140,9 +239,17 @@ impl App {
                         self.status = "CSV exportiert · enthält Notizen und Bewerbungsstatus".into();
                     }
                 }
+                if ui.button("Tabelle (CSV) importieren").clicked()
+                    && let Some(path) = rfd::FileDialog::new()
+                        .add_filter("CSV-Tabelle", &["csv", "txt", "tsv"])
+                        .pick_file()
+                {
+                    self.read_table(&path)?;
+                }
                 Ok(())
             })
             .inner?;
+            self.table_import(ui)?;
         }
         ui.add_space(8.);
         ui.label("Daten der bisherigen Version: Programm beenden, die SQLite-Datenbank (Stand 0008) kopieren und die Kopie auswählen. Sie wird nur gelesen.");

@@ -21,8 +21,12 @@ impl App {
                 ),
             );
             if self.confirm_delete && ui.button("Endgültig löschen").clicked() {
-                self.db.delete(self.id)?;
+                let saved = self.db.delete(self.id)?;
                 self.switch(self.db.profiles()?.first().map_or(0, |p| p.0))?;
+                self.status = format!(
+                    "Profil gelöscht · Die Sicherung davor enthält es noch: {}",
+                    saved.display()
+                );
                 return Ok(());
             }
         }

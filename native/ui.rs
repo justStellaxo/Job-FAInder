@@ -20,7 +20,7 @@ use crate::{
     model::*,
     search::{Event, Request},
     sources,
-    store::Store,
+    store::{Erase, Store},
 };
 use anyhow::{Result, anyhow, ensure};
 use eframe::egui::{self, Color32, Key, Modifiers, RichText, Ui, accesskit};
@@ -213,7 +213,8 @@ pub(super) struct App {
     token: String,
     include_cv: bool,
     answer: String,
-    contact: browser::Contact,
+    detail: details::State,
+    erase: Erase,
     approved: bool,
     confirm_delete: bool,
     undo: Option<Undo>,
@@ -279,7 +280,8 @@ impl App {
             token: String::new(),
             include_cv: false,
             answer: String::new(),
-            contact: Default::default(),
+            detail: Default::default(),
+            erase: Default::default(),
             approved: false,
             confirm_delete: false,
             undo: None,
@@ -320,7 +322,7 @@ impl App {
         self.undo = None;
         self.unsaved.clear();
         self.cv_skills = None;
-        self.contact = Default::default();
+        self.detail = Default::default();
         Ok(())
     }
 

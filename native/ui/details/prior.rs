@@ -1,0 +1,160 @@
+//! Earlier applications for the same job or for a similar one at the same employer.
+
+use crate::model::{Entry, Job, target};
+
+pub struct Prior {
+    /// Set if the entry belongs to the open profile.
+    pub key: Option<String>,
+    pub profile: String,
+    /// The same posting, not just a similar title.
+    pub same: bool,
+    pub text: String,
+}
+
+const LEGAL_FORMS: &[&str] = &[
+    "ag", "co", "ev", "gbr", "ggmbh", "gmbh", "inc", "kg", "kgaa", "ltd", "mbh", "ohg", "se", "ug",
+];
+
+fn words(s: &str) -> Vec<String> {
+    s.to_lowercase()
+        .replace('ä', "ae")
+        .replace('ö', "oe")
+        .replace('ü', "ue")
+        .replace('ß', "ss")
+        .replace("e.v.", " ")
+        .split(|c: char| !c.is_alphanumeric() && !matches!(c, '+' | '#'))
+        .filter(|w| !w.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+fn company(job: &Job) -> Vec<String> {
+    let mut words = words(&job.company);
+    words.retain(|w| !LEGAL_FORMS.contains(&w.as_str()));
+    words
+}
+
+/// Words of the title without "(m/w/d)", "/in" and similar endings.
+fn title(job: &Job) -> Vec<String> {
+    let mut words = words(&job.title);
+    words.retain(|w| {
+        (w.len() > 1 || w.chars().all(|c| c.is_ascii_digit()))
+            && !matches!(w.as_str(), "in" | "innen" | "gn" | "all" | "genders")
+    });
+    words
+}
+
+/// "Entwickler" and "Entwicklerin"
+fn alike(a: &str, b: &str) -> bool {
+    let (short, long) = if a.len() < b.len() { (a, b) } else { (b, a) };
+    short == long || short.len() >= 5 && long.len() - short.len() <= 3 && long.starts_with(short)
+}
+
+fn same(a: &Job, b: &Job) -> bool {
+    let (x, y) = (a.key(), b.key());
+    x == y && !a.url.is_empty()
+        || !x.contains('?') && !y.contains('?') && {
+            let (x, y) = (target(&a.url), target(&b.url));
+            !x.is_empty() && x == y
+        }
+}
+
+fn similar(a: &Job, b: &Job) -> bool {
+    let (x, y) = (company(a), company(b));
+    if x.is_empty() || x != y {
+        return false;
+    }
+    let (x, y) = (title(a), title(b));
+    let shared = x.iter().filter(|w| y.iter().any(|v| alike(w, v))).count();
+    shared * 2 > x.len().max(y.len())
+}
+
+/// `sent` holds applications only: key in the open profile, profile name and entry.
+pub fn find<'a>(
+    job: &Job,
+    sent: impl Iterator<Item = (Option<&'a str>, &'a str, &'a Entry)>,
+) -> Vec<Prior> {
+    let mut found: Vec<_> = sent
+        .filter_map(|(key, profile, e)| {
+            let same = same(job, &e.job);
+            (same || similar(job, &e.job)).then(|| Prior {
+                key: key.map(str::to_owned),
+                profile: profile.into(),
+                same,
+                text: format!(
+                    "{} · {} · {} · {}",
+                    if e.applied_on.is_empty() {
+                        "ohne Datum"
+                    } else {
+                        &e.applied_on
+                    },
+                    e.status,
+                    e.job.title,
+                    e.job.company
+                ),
+            })
+        })
+        .collect();
+    found.sort_by_key(|p| !p.same);
+    found
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn entry(title: &str, company: &str, url: &str) -> Entry {
+        Entry {
+            job: Job {
+                title: title.into(),
+                company: company.into(),
+                url: url.into(),
+                ..Default::default()
+            },
+            status: "Beworben".into(),
+            applied_on: "2026-12-01".into(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn repeated_applications_are_found_across_spellings() {
+        let job = entry(
+            "Softwareentwickler (m/w/d) Rust",
+            "Müller GmbH",
+            "https://example.org/jobs/1",
+        )
+        .job;
+        let hits = |e: Entry| {
+            let found = find(&job, [(None, "Zweites", &e)].into_iter());
+            found.first().map(|p| (p.same, p.text.clone()))
+        };
+        let similar = hits(entry("Softwareentwicklerin Rust", "Mueller", "")).unwrap();
+        assert!(!similar.0 && similar.1.starts_with("2026-12-01 · Beworben"));
+        // The same page, whatever title and employer say.
+        let same = hits(entry("Dev", "", "https://example.org/jobs/1/?utm_source=x"));
+        assert!(same.unwrap().0);
+        for other in [
+            entry("Softwareentwickler Rust", "Meier GmbH", ""),
+            entry("Buchhalter", "Müller GmbH", ""),
+            entry("Softwareentwickler Rust", "", ""),
+            entry(
+                "Leitung Buchhaltung",
+                "Müller",
+                "https://example.org/jobs/2",
+            ),
+        ] {
+            assert!(hits(other.clone()).is_none(), "{:?}", other.job.title);
+        }
+        // Addresses that need their query may hold different jobs.
+        let a = entry("A", "", "https://example.org/jobs?id=1").job;
+        assert!(!super::same(
+            &a,
+            &entry("A", "", "https://example.org/jobs?id=2").job
+        ));
+        assert!(super::same(
+            &a,
+            &entry("B", "", "https://example.org/jobs?id=1").job
+        ));
+    }
+}

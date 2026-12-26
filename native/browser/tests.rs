@@ -1,5 +1,4 @@
 use super::*;
-use std::fs;
 
 const ID: &str = "11111111-2222-3333-4444-555555555555";
 
@@ -54,30 +53,57 @@ fn rejects_confusable_authorities_and_paths() {
         "https://jobs.ashbyhq.com/test/11111111-2222-3333-4444-555555555555/apply",
         "https://jobs.ashbyhq.com/test/11111111-2222-3333-4444-555555555555/settings",
     ] {
-        assert!(!supported(bad), "{bad}");
+        assert!(Target::posting(bad).is_none(), "{bad}");
     }
 }
 
 #[test]
-fn resume_limits_generic_names_and_private_errors() -> Result<()> {
-    let dir = tempfile::tempdir()?;
-    let path = dir.path().join("private-name.PDF");
-    let error = resume(&path).err().unwrap().to_string();
-    assert!(!error.contains("private-name"));
-    fs::write(&path, b"not a document")?;
-    assert!(resume(&path).is_err());
-    fs::write(&path, b"%PDF-synthetic")?;
-    assert_eq!(resume(&path)?.name, "resume.pdf");
-    File::options()
-        .write(true)
-        .open(&path)?
-        .set_len(LIMIT + 1)?;
-    assert!(resume(&path).is_err());
-    let word = dir.path().join("private-name.docx");
-    fs::write(&word, b"PK\x03\x04synthetic")?;
-    assert_eq!(resume(&word)?.name, "resume.docx");
-    assert!(assist("file:///invalid", &Contact::default(), &word, true).is_err());
-    Ok(())
+fn hosted_form_of_an_employer_page_is_never_submitted() {
+    let target = Target::greenhouse("example", "123").unwrap();
+    assert_eq!(
+        target.form,
+        "https://job-boards.greenhouse.io/embed/job_app?for=example&token=123"
+    );
+    assert!(!target.submits());
+    // The lock is the same as for the posting itself.
+    let direct = Target::posting(target.address()).unwrap();
+    assert!(direct.submits());
+    assert_eq!(direct.address(), target.address());
+    for (board, id) in [
+        ("example", "12a"),
+        ("example", ""),
+        ("", "1"),
+        ("a/b", "1"),
+        ("a&for=b", "1"),
+        ("example", "1&token=2"),
+        ("example", "1?x"),
+        ("example", "1/"),
+    ] {
+        assert!(Target::greenhouse(board, id).is_none(), "{board} {id}");
+    }
+}
+
+#[test]
+fn documents_keep_their_name_and_match_their_type() {
+    let pdf = |name: &str| Document::new(name, b"%PDF-synthetic".to_vec());
+    assert_eq!(
+        pdf("Lebenslauf Beispiel.PDF").unwrap().name,
+        "Lebenslauf Beispiel.PDF"
+    );
+    assert_eq!(pdf("C:\\privat\\cv\n.pdf").unwrap().name, "cv.pdf");
+    assert!(pdf("cv.docx").is_err() && pdf("cv").is_err());
+    assert!(Document::new("cv.docx", b"PK\x03\x04synthetic".to_vec()).is_ok());
+    assert!(Document::new("cv.pdf", b"not a document".to_vec()).is_err());
+    let mut large = b"%PDF-".to_vec();
+    large.resize(LIMIT + 1, 0);
+    assert!(Document::new("cv.pdf", large).is_err());
+}
+
+#[test]
+fn page_labels_are_bounded() {
+    let list = labels(vec!["a\u{7}b".into(), "x".repeat(500)]);
+    assert_eq!((list[0].as_str(), list[1].len()), ("ab", 160));
+    assert_eq!(labels(vec![String::new(); 90]).len(), 30);
 }
 
 // No network page, real employer, credentials or applicant files. Even if the
@@ -94,7 +120,7 @@ document.querySelector('form').onsubmit = function(event) {
   ++window.count;
   const cv = this.resume.files[0];
   window.correct = this.querySelector('[name=name]').value === "Demo O'Example"
-    && this.email.value === 'test@example.invalid' && cv.name === 'resume.pdf' && cv.size === 8;
+    && this.email.value === 'test@example.invalid' && cv.name === 'Lebenslauf Demo.pdf' && cv.size === 8;
   this.outerHTML = '<h2>Application submitted!</h2>';
 };
 </script>"#;
@@ -112,102 +138,137 @@ fn evaluate(page: &mut cdp::Page, expression: &str) -> Result<Value> {
     Ok(reply["result"]["value"].clone())
 }
 
+fn entered(page: &mut cdp::Page, url: &str, args: Value) -> Result<Report> {
+    ensure!(find_form(page, url)? == "ready");
+    match fill(page, args)? {
+        Entered::Known(report) => Ok(report),
+        _ => Err(anyhow!("nicht ausgefüllt")),
+    }
+}
+
 #[test]
 #[ignore = "requires installed Chrome/Chromium; local data: fixtures only"]
 fn offline_chrome() -> Result<()> {
     let contact = Contact {
-        expected_title: "Example vacancy".into(),
         first: "Demo".into(),
         last: "O'Example".into(),
         email: "test@example.invalid".into(),
-        phone: String::new(),
+        ..Default::default()
     };
-    let cv = Resume {
-        bytes: b"%PDF-\x00\xff\n".to_vec(),
-        name: "resume.pdf",
-        mime: "application/pdf",
-    };
+    let cv = Document::new("Lebenslauf Demo.pdf", b"%PDF-\x00\xff\n".to_vec())?;
+    let args = arguments("Example vacancy", &contact, &cv);
     let mut page = cdp::Page::launch()?;
     let url = local_page(FORM);
-    let another = local_page(&FORM.replace("Example vacancy", "Different vacancy"));
-    assert_eq!(
-        prepare(&mut page, &another, &contact, &cv)?,
-        Preparation::Manual
-    );
-    assert_eq!(
-        evaluate(&mut page, "document.querySelector('[type=email]').value")?,
-        ""
-    );
-    assert_eq!(
-        prepare(&mut page, &url, &contact, &cv)?,
-        Preparation::Filled
-    );
+
+    let report = entered(&mut page, &url, args.clone())?;
+    assert!(report.complete && report.open.is_empty(), "{report:?}");
+    assert_eq!(report.filled, ["Name", "E-Mail", "Lebenslauf"]);
     assert_eq!(evaluate(&mut page, "count")?, 0);
     assert_eq!(page.step("submit", Value::Null)?, "clicked");
     assert_eq!(page.step("receipt", Value::Null)?, "confirmed");
     assert_eq!(evaluate(&mut page, "[count,correct]")?, json!([1, true]));
     assert_eq!(page.step("submit", Value::Null)?, "manual");
     assert_eq!(evaluate(&mut page, "count")?, 1);
-    assert_eq!(drive(&mut page, &url, &contact, &cv, true), CONFIRMED);
-    assert_eq!(evaluate(&mut page, "count")?, 1);
+    let mut run = |html: &str, send: bool, values: &str| -> Result<(Outcome, Value)> {
+        let outcome = drive(&mut page, &local_page(html), args.clone(), send);
+        Ok((outcome, evaluate(&mut page, values)?))
+    };
+    let (outcome, count) = run(FORM, true, "count")?;
+    assert_eq!((outcome.stage, count), (Stage::Confirmed, json!(1)));
 
     let ashby = FORM
         .replace("name=name required", "id=_systemfield_name required")
         .replace("name=email type=email", "name=_systemfield_email")
         .replace("name=resume required", "id=_systemfield_resume required");
-    assert_eq!(
-        drive(&mut page, &local_page(&ashby), &contact, &cv, false),
-        FILLED
-    );
-    assert_eq!(
-        evaluate(
-            &mut page,
-            "[count,_systemfield_name.value,_systemfield_resume.files.length]"
-        )?,
-        json!([0, "Demo O'Example", 1])
-    );
+    let (outcome, values) = run(
+        &ashby,
+        false,
+        "[count,_systemfield_name.value,_systemfield_resume.files.length]",
+    )?;
+    assert_eq!(outcome.stage, Stage::Filled);
+    assert_eq!(values, json!([0, "Demo O'Example", 1]));
 
     let split = FORM.replace(
         "<input name=name required>",
         "<input id=first_name><input id=last_name>",
     );
-    assert_eq!(
-        drive(&mut page, &local_page(&split), &contact, &cv, false),
-        FILLED
-    );
-    assert_eq!(
-        evaluate(&mut page, "[count,first_name.value,last_name.value]")?,
-        json!([0, "Demo", "O'Example"])
-    );
+    let (outcome, values) = run(&split, false, "[count,first_name.value,last_name.value]")?;
+    assert_eq!(outcome.stage, Stage::Filled);
+    assert_eq!(values, json!([0, "Demo", "O'Example"]));
+
+    // An account, another recipient or a finished application: nothing is entered.
+    let email = "[count,document.querySelector('[name=email]').value]";
     for extra in [
         "<input type=password>",
         "<input autocomplete=one-time-code>",
         "<input autocomplete=username>",
-        "<div id=challenge-form></div>",
-        "<div data-sitekey=fake></div>",
-        "<input type=email>",
-        "<input name=resume type=file>",
         "<button formaction='https://example.invalid'>Other</button>",
         "<h2>Application submitted!</h2>",
     ] {
         let html = FORM.replace("<form method=post>", &format!("<form method=post>{extra}"));
+        let (outcome, values) = run(&html, true, email)?;
         assert_eq!(
-            drive(&mut page, &local_page(&html), &contact, &cv, true),
-            MANUAL,
+            (outcome.stage, values),
+            (Stage::Nothing, json!([0, ""])),
             "{extra}"
         );
-        assert_eq!(
-            evaluate(
-                &mut page,
-                "[count,document.querySelector('[name=email]').value]"
-            )?,
-            json!([0, ""])
-        );
     }
+    let html = FORM.replace(
+        "method=post",
+        "method=post action='https://example.invalid'",
+    );
+    let (outcome, values) = run(&html, true, email)?;
+    assert_eq!((outcome.stage, values), (Stage::Nothing, json!([0, ""])));
+
+    // Known fields are filled in, the rest is reported and nothing is submitted.
+    let title = FORM.replace("Example vacancy", "Different vacancy");
+    let (outcome, values) = run(&title, true, email)?;
+    assert_eq!(outcome.stage, Stage::Filled);
+    assert_eq!(outcome.open, ["Stellentitel prüfen: „Different vacancy“"]);
+    assert_eq!(values, json!([0, "test@example.invalid"]));
+    let captcha = "Sicherheitsabfrage (CAPTCHA), falls sie erscheint";
+    for (extra, open) in [
+        ("<div id=challenge-form></div>", captcha),
+        ("<div data-sitekey=fake></div>", captcha),
+        (
+            "<div class=g-recaptcha><input name=x required></div>",
+            captcha,
+        ),
+        (
+            "<input name=resume type=file>",
+            "Lebenslauf selbst auswählen",
+        ),
+        ("<input required>", "Pflichtfeld ohne Beschriftung"),
+        ("<label>Gehalt * <input></label>", "Gehalt"),
+        (
+            "<label>Land<select required><option></select></label>",
+            "Land",
+        ),
+        (
+            "<fieldset><legend>Erlaubnis?</legend><input type=radio name=r required><input type=radio name=r required></fieldset>",
+            "Erlaubnis?",
+        ),
+        (
+            "<div contenteditable aria-required=true aria-label=Motivation></div>",
+            "Motivation",
+        ),
+    ] {
+        let html = FORM.replace("<button>", &format!("{extra}<button>"));
+        let (outcome, values) = run(&html, true, email)?;
+        assert_eq!(outcome.stage, Stage::Filled, "{extra}");
+        assert_eq!(outcome.open, [open], "{extra}");
+        assert_eq!(values, json!([0, "test@example.invalid"]), "{extra}");
+    }
+    let (outcome, _) = run(
+        &FORM.replace("name=name required", "name=name value=Existing required"),
+        true,
+        email,
+    )?;
+    assert_eq!(outcome.open, ["Name prüfen"]);
+    assert_eq!(outcome.filled, ["E-Mail", "Lebenslauf"]);
     for variation in [
-        FORM.replace("<button>", "<input required><button>"),
+        FORM.replace("<form method=post>", "<form method=post><input type=email>"),
         FORM.replace("<button>", "<input type=checkbox><button>"),
-        FORM.replace("<button>", "<div contenteditable>Motivation?</div><button>"),
         FORM.replace("<button>", "<div role=textbox>Motivation?</div><button>"),
         FORM.replace("<button>", "<x-question>Motivation?</x-question><button>"),
         FORM.replace(
@@ -216,20 +277,25 @@ fn offline_chrome() -> Result<()> {
         ),
         FORM.replace("<button>", "<button>Submit application</button><button>"),
         FORM.replace("method=post", "method=get"),
-        FORM.replace(
-            "method=post",
-            "method=post action='https://example.invalid'",
-        ),
-        FORM.replace("name=name required", "name=name value=Existing required"),
         FORM.replace("<button>", "<button disabled>"),
     ] {
+        let (outcome, count) = run(&variation, true, "count")?;
         assert_eq!(
-            drive(&mut page, &local_page(&variation), &contact, &cv, true),
-            MANUAL,
+            (outcome.stage, count),
+            (Stage::Filled, json!(0)),
             "{variation}"
         );
-        assert_eq!(evaluate(&mut page, "count")?, 0);
     }
+    let manual_click = FORM.replace(
+        "window.count = 0;",
+        "window.count = 0; document.querySelector('[type=file]').onchange = () => document.querySelector('button').click();"
+    );
+    let uncertain = FORM.replace("Application submitted!", "Please wait");
+    for html in [manual_click, uncertain] {
+        let (outcome, count) = run(&html, true, "count")?;
+        assert_eq!((outcome.stage, count), (Stage::Unclear, json!(1)));
+    }
+
     for mutation in [
         "document.querySelector('form').action = 'https://example.invalid'",
         "document.querySelector('[name=email]').value = 'other@example.invalid'",
@@ -238,28 +304,10 @@ fn offline_chrome() -> Result<()> {
         "document.body.dispatchEvent(new Event('pointerdown'))",
         "document.querySelector('h1').textContent = 'Another vacancy'",
     ] {
-        assert_eq!(
-            prepare(&mut page, &url, &contact, &cv)?,
-            Preparation::Filled
-        );
+        assert!(entered(&mut page, &url, args.clone())?.complete);
         evaluate(&mut page, mutation)?;
         assert_eq!(page.step("submit", Value::Null)?, "manual", "{mutation}");
         assert_eq!(evaluate(&mut page, "count")?, 0);
     }
-    let manual_click = FORM.replace(
-        "window.count = 0;",
-        "window.count = 0; document.querySelector('[type=file]').onchange = () => document.querySelector('button').click();"
-    );
-    assert_eq!(
-        drive(&mut page, &local_page(&manual_click), &contact, &cv, true),
-        UNCLEAR
-    );
-    assert_eq!(evaluate(&mut page, "count")?, 1);
-    let uncertain = FORM.replace("Application submitted!", "Please wait");
-    assert_eq!(
-        drive(&mut page, &local_page(&uncertain), &contact, &cv, true),
-        UNCLEAR
-    );
-    assert_eq!(evaluate(&mut page, "count")?, 1);
     Ok(())
 }

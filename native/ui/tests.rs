@@ -169,7 +169,7 @@ fn resume_to_reviewed_draft_and_delete() -> Result<()> {
     click(
         &mut app,
         &ctx,
-        "Lebenslauf, Bestätigungen, alle Entwürfe und exportierte oder übergebene Fassungen entfernen",
+        "Lebenslauf, Bestätigungen, alle Entwürfe und Anschreiben entfernen",
     );
     click(&mut app, &ctx, "Endgültig löschen");
     let w = app.db.load(app.id)?;

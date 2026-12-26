@@ -3,25 +3,15 @@
 mod cdp;
 mod form;
 
-use anyhow::{Result, anyhow};
+use crate::model::Contact;
+use anyhow::{Result, anyhow, ensure};
+use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
-    fs::File,
-    io::Read,
-    path::Path,
     sync::Mutex,
     thread::sleep,
     time::{Duration, Instant},
 };
-
-#[derive(Clone, Default)]
-pub struct Contact {
-    pub expected_title: String,
-    pub first: String,
-    pub last: String,
-    pub email: String,
-    pub phone: String,
-}
 
 fn uuid(id: &str) -> bool {
     id.len() == 36
@@ -71,8 +61,63 @@ fn application_url(raw: &str) -> Option<String> {
     }
 }
 
-pub fn supported(url: &str) -> bool {
-    application_url(url).is_some()
+/// A form on a supported host. Built only from checked parts.
+#[derive(Clone, Debug)]
+pub struct Target {
+    posting: String,
+    form: String,
+    submits: bool,
+}
+
+impl Target {
+    /// The address of the posting itself.
+    pub fn posting(url: &str) -> Option<Self> {
+        let form = application_url(url)?;
+        Some(Self {
+            posting: form.clone(),
+            form,
+            submits: true,
+        })
+    }
+
+    /// The hosted form of a posting that is shown on the employer's own page. The app has not
+    /// seen that page, so this form is only ever filled in.
+    pub fn greenhouse(board: &str, id: &str) -> Option<Self> {
+        let host = "https://job-boards.greenhouse.io";
+        let posting = format!("{host}/{board}/jobs/{id}");
+        application_url(&posting).filter(|url| *url == posting)?;
+        Some(Self {
+            posting,
+            form: format!("{host}/embed/job_app?for={board}&token={id}"),
+            submits: false,
+        })
+    }
+
+    /// Identifies the posting for the lock and for display.
+    pub fn address(&self) -> &str {
+        &self.posting
+    }
+
+    /// Whether submitting may be offered at all.
+    pub fn submits(&self) -> bool {
+        self.submits
+    }
+
+    pub fn belongs(&self, provider: &str, board: &str, id: &str) -> bool {
+        let mut parts = self.posting.trim_start_matches("https://").split('/');
+        let host = parts.next().unwrap_or_default();
+        let hosted = match provider {
+            "Greenhouse" => host.ends_with("greenhouse.io"),
+            "Lever" => host.ends_with("lever.co"),
+            "Ashby" => host == "jobs.ashbyhq.com",
+            _ => false,
+        };
+        hosted
+            && parts.next().is_some_and(|s| s.eq_ignore_ascii_case(board))
+            && parts
+                .find(|s| *s != "jobs")
+                .is_some_and(|s| s.eq_ignore_ascii_case(id))
+    }
 }
 
 pub fn installed() -> bool {
@@ -86,141 +131,213 @@ pub fn cleanup() {
     cdp::cleanup();
 }
 
-const LIMIT: u64 = 10 * 1024 * 1024;
-const MANUAL: &str = "Kein automatischer Klick. Bitte im Browser manuell prüfen. Bei möglichem Versand nicht erneut absenden.";
-const FILLED: &str =
-    "Kontaktdaten und Lebenslauf eingefügt. Bitte im Browser prüfen und selbst absenden.";
+const LIMIT: usize = 10 * 1024 * 1024;
+const MANUAL: &str = "Nichts ausgefüllt: Formular nicht erkannt, Anmeldung nötig oder Seite nicht erreichbar. Bitte im Browser selbst bewerben.";
+const FILLED: &str = "Bekannte Felder ausgefüllt, nichts abgesendet. Bitte im Browser prüfen, ergänzen und selbst absenden.";
+const UNSENT: &str = "Ausgefüllt, aber nicht abgesendet: Das Formular enthält weitere Fragen oder weicht vom erwarteten Aufbau ab. Bitte im Browser prüfen und selbst absenden.";
 const UNCLEAR: &str = "Versand unklar. Bitte den Eingang direkt prüfen und nicht erneut absenden.";
 const CONFIRMED: &str = "Das Formular hat den Eingang der Bewerbung bestätigt.";
 
-struct Resume {
-    bytes: Vec<u8>,
-    name: &'static str,
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Stage {
+    /// No personal data reached the page.
+    Nothing,
+    /// Data is in the form, the app did not submit it.
+    Filled,
+    Unclear,
+    Confirmed,
+}
+
+#[derive(Clone, Debug)]
+pub struct Outcome {
+    pub stage: Stage,
+    pub text: String,
+    /// Names of the fields the app filled in.
+    pub filled: Vec<String>,
+    /// Required questions and checks that are left to the user, as labelled by the page.
+    pub open: Vec<String>,
+}
+
+impl Outcome {
+    fn new(stage: Stage, text: &str) -> Self {
+        Self {
+            stage,
+            text: text.into(),
+            filled: Vec::new(),
+            open: Vec::new(),
+        }
+    }
+
+    pub fn nothing(text: String) -> Self {
+        Self::new(Stage::Nothing, &text)
+    }
+}
+
+/// The file handed to the form, unchanged and under the name the employer will see.
+pub struct Document {
+    name: String,
     mime: &'static str,
+    bytes: Vec<u8>,
 }
 
-fn resume(path: &Path) -> Result<Resume> {
-    let invalid = || anyhow!("Bitte eine lesbare PDF- oder DOCX-Datei bis 10 MiB wählen.");
-    let file = File::open(path).map_err(|_| invalid())?;
-    let meta = file.metadata().map_err(|_| invalid())?;
-    if !meta.is_file() || meta.len() > LIMIT {
-        return Err(invalid());
+impl Document {
+    pub fn new(name: &str, bytes: Vec<u8>) -> Result<Self> {
+        let (ext, mime) = if bytes.starts_with(b"%PDF-") {
+            (".pdf", "application/pdf")
+        } else if bytes.starts_with(b"PK\x03\x04") {
+            (
+                ".docx",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            )
+        } else {
+            ("", "")
+        };
+        // Only the name: folders on this computer are nobody's business.
+        let name: String = name
+            .rsplit(['/', '\\'])
+            .next()
+            .unwrap_or_default()
+            .chars()
+            .filter(|c| !c.is_control())
+            .collect();
+        ensure!(
+            !ext.is_empty() && name.to_lowercase().ends_with(ext) && bytes.len() <= LIMIT,
+            "Für das Formular ist eine PDF- oder DOCX-Datei bis 10 MiB nötig."
+        );
+        Ok(Self { name, mime, bytes })
     }
-    let mut bytes = Vec::new();
-    file.take(LIMIT + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|_| invalid())?;
-    if bytes.len() as u64 != meta.len() {
-        return Err(invalid());
-    }
-    let ext = path
-        .extension()
-        .and_then(|s| s.to_str())
-        .ok_or_else(invalid)?;
-    let (name, mime) = if ext.eq_ignore_ascii_case("pdf") && bytes.starts_with(b"%PDF-") {
-        ("resume.pdf", "application/pdf")
-    } else if ext.eq_ignore_ascii_case("docx") && bytes.starts_with(b"PK\x03\x04") {
-        (
-            "resume.docx",
-            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        )
-    } else {
-        return Err(invalid());
-    };
-    Ok(Resume { bytes, name, mime })
 }
 
-/// Blocking: run on a worker thread. Never include protocol errors, paths,
-/// page text, or URL parameters in the status returned to the UI.
-pub fn assist(url: &str, contact: &Contact, cv: &Path, send: bool) -> Result<String> {
+/// Blocking: run on a worker thread. An error means that no form was opened. Never include
+/// protocol errors, paths, form values or URL parameters in the result; the only page text
+/// are the labels of open questions.
+pub fn assist(
+    target: &Target,
+    title: &str,
+    contact: &Contact,
+    cv: &Document,
+    send: bool,
+) -> Result<Outcome> {
     static ACTIVE: Mutex<()> = Mutex::new(());
     let _guard = ACTIVE
         .try_lock()
         .map_err(|_| anyhow!("Eine Formularassistenz ist bereits aktiv."))?;
-    let target = application_url(url)
-        .ok_or_else(|| anyhow!("Nur direkte unterstützte Stellenlinks sind zulässig."))?;
-    let cv = resume(cv)?;
     let mut page = cdp::Page::launch().map_err(|_| {
         anyhow!("Chrome/Chromium konnte nicht isoliert gestartet werden. Bitte manuell bewerben.")
     })?;
-    let result = drive(&mut page, &target, contact, &cv, send);
-    Ok(result.to_owned())
+    let args = arguments(title, contact, cv);
+    Ok(drive(&mut page, &target.form, args, send && target.submits))
 }
 
-fn drive(
-    page: &mut cdp::Page,
-    target: &str,
-    contact: &Contact,
-    cv: &Resume,
-    send: bool,
-) -> &'static str {
-    match prepare(page, target, contact, cv) {
-        Ok(Preparation::Filled) if send => (),
-        Ok(Preparation::Filled) => return FILLED,
-        Ok(Preparation::Unclear) => return UNCLEAR,
-        Ok(Preparation::Manual) | Err(_) => return MANUAL,
+fn arguments(title: &str, contact: &Contact, cv: &Document) -> Value {
+    // Transport each byte as one JS code unit. No local path or file permission
+    // is given to the browser or the web page.
+    let data: String = cv.bytes.iter().copied().map(char::from).collect();
+    json!({
+        "title":title,
+        "first":contact.first.trim(), "last":contact.last.trim(),
+        "email":contact.email.trim(), "phone":contact.phone.trim(),
+        "name":cv.name, "mime":cv.mime, "data":data
+    })
+}
+
+fn drive(page: &mut cdp::Page, url: &str, args: Value, send: bool) -> Outcome {
+    match find_form(page, url).as_deref() {
+        Ok("ready") => (),
+        Ok("unclear") => return Outcome::new(Stage::Unclear, UNCLEAR),
+        _ => return Outcome::new(Stage::Nothing, MANUAL),
+    }
+    // From here on the page may hold personal data, so a lost reply is unclear.
+    let Ok(entered) = fill(page, args) else {
+        return Outcome::new(Stage::Unclear, UNCLEAR);
+    };
+    let (complete, mut outcome) = match entered {
+        Entered::Nothing => return Outcome::new(Stage::Nothing, MANUAL),
+        Entered::Unclear => return Outcome::new(Stage::Unclear, UNCLEAR),
+        Entered::Known(report) => (
+            report.complete,
+            Outcome {
+                filled: labels(report.filled),
+                open: labels(report.open),
+                ..Outcome::new(Stage::Filled, if send { UNSENT } else { FILLED })
+            },
+        ),
+    };
+    if !send || !complete {
+        return outcome;
     }
     // From here on even a transport error could mean the click happened.
     // No retry, including after navigation, timeout or a lost reply.
     match page.step("submit", Value::Null).as_deref() {
-        Ok("manual") => return MANUAL,
+        Ok("manual") => return outcome,
         Ok("clicked") => (),
-        _ => return UNCLEAR,
+        _ => return Outcome::new(Stage::Unclear, UNCLEAR),
     }
+    (outcome.stage, outcome.text) = (Stage::Unclear, UNCLEAR.into());
     let until = Instant::now() + Duration::from_secs(8);
     while Instant::now() < until {
         match page.step("receipt", Value::Null).as_deref() {
-            Ok("confirmed") => return CONFIRMED,
+            Ok("confirmed") => {
+                (outcome.stage, outcome.text) = (Stage::Confirmed, CONFIRMED.into());
+                break;
+            }
             Ok("wait") => sleep(Duration::from_millis(250)),
             _ => break,
         }
     }
-    UNCLEAR
+    outcome
 }
 
-#[derive(Debug, PartialEq)]
-enum Preparation {
-    Manual,
-    Filled,
-    Unclear,
-}
-
-fn prepare(
-    page: &mut cdp::Page,
-    target: &str,
-    contact: &Contact,
-    cv: &Resume,
-) -> Result<Preparation> {
-    page.navigate(target)?;
+/// "ready", "manual" or "unclear". Nothing personal is in the page yet.
+fn find_form(page: &mut cdp::Page, url: &str) -> Result<String> {
+    page.navigate(url)?;
     let until = Instant::now() + Duration::from_secs(10);
     loop {
-        match page.step("inspect", Value::Null)?.as_str() {
-            "ready" => break,
-            "wait" if Instant::now() < until => sleep(Duration::from_millis(200)),
-            "unclear" => return Ok(Preparation::Unclear),
-            _ => return Ok(Preparation::Manual),
+        let state = page.step("inspect", Value::Null)?;
+        if state != "wait" {
+            return Ok(state);
         }
+        if Instant::now() > until {
+            return Ok("manual".into());
+        }
+        sleep(Duration::from_millis(200));
     }
-    // Transport each byte as one JS code unit. No local path, file permission
-    // or original filename is given to the browser or the web page.
-    let data: String = cv.bytes.iter().copied().map(char::from).collect();
-    let args = json!({
-        "title":contact.expected_title,
-        "first":contact.first.trim(), "last":contact.last.trim(),
-        "email":contact.email.trim(), "phone":contact.phone.trim(),
-        "name":cv.name, "mime":cv.mime, "data":data
-    });
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct Report {
+    /// Only the known fields exist and all of them hold the given values.
+    complete: bool,
+    filled: Vec<String>,
+    open: Vec<String>,
+}
+
+enum Entered {
+    Nothing,
+    Unclear,
+    Known(Report),
+}
+
+fn fill(page: &mut cdp::Page, args: Value) -> Result<Entered> {
     match page.step("fill", args)?.as_str() {
         "filled" => (),
-        "unclear" => return Ok(Preparation::Unclear),
-        _ => return Ok(Preparation::Manual),
+        "manual" => return Ok(Entered::Nothing),
+        _ => return Ok(Entered::Unclear),
     }
+    // Pages may check or reset the values.
     sleep(Duration::from_millis(850));
-    Ok(match page.step("check", Value::Null)?.as_str() {
-        "filled" => Preparation::Filled,
-        "unclear" => Preparation::Unclear,
-        _ => Preparation::Manual,
+    Ok(match page.step("report", Value::Null)?.as_str() {
+        "unclear" => Entered::Unclear,
+        text => Entered::Known(serde_json::from_str(text)?),
     })
+}
+
+/// Page text: bounded and without control characters.
+fn labels(list: Vec<String>) -> Vec<String> {
+    list.into_iter()
+        .take(30)
+        .map(|s| s.chars().filter(|c| !c.is_control()).take(160).collect())
+        .collect()
 }
 
 #[cfg(test)]

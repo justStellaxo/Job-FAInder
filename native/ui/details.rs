@@ -1,49 +1,35 @@
+mod calendar;
+pub(super) mod capture;
+mod caution;
+mod contacts;
+mod prior;
+
 use super::*;
+use anyhow::Context;
+use calendar::{Event as Meeting, When, ics};
 use chrono::{Local, NaiveDate, Utc};
 
-pub(super) fn verified(e: &Entry) -> bool {
-    let Some(source) = &e.board else { return false };
-    let Some(url) = web_url(&e.job.url) else {
-        return false;
-    };
-    let Some(tenant) = url.path_segments().and_then(|mut it| it.next()) else {
-        return false;
-    };
-    let provider = match url.host_str().unwrap_or_default() {
-        "boards.greenhouse.io" | "job-boards.greenhouse.io" | "job-boards.eu.greenhouse.io" => {
-            "greenhouse"
-        }
-        "jobs.lever.co" | "jobs.eu.lever.co" => "lever",
-        "jobs.ashbyhq.com" => "ashby",
-        _ => return false,
-    };
-    let Some(posting) = url
-        .path_segments()
-        .and_then(|mut segments| segments.nth(if provider == "greenhouse" { 2 } else { 1 }))
-    else {
-        return false;
-    };
-    let expected = format!("{}:{}:{}", source.name, source.board, posting);
-    browser::supported(&e.job.url)
-        && e.job.id.eq_ignore_ascii_case(&expected)
-        && source.name.eq_ignore_ascii_case(provider)
-        && !tenant.is_empty()
-        && tenant.eq_ignore_ascii_case(&source.board)
+/// What is known about the open job beyond its entry.
+#[derive(Default)]
+pub(super) struct State {
+    key: String,
+    /// Applications of the other profiles. They change only with the profile.
+    others: Option<Vec<(String, Entry)>>,
+    prior: Vec<prior::Prior>,
+    cautions: Vec<caution::Hint>,
+    repeats: Vec<String>,
 }
 
-#[test]
-fn form_must_match_the_board_and_its_posting() {
-    let mut e = Entry {
-        board: Some(Source::new("Greenhouse", "example")),
-        ..Default::default()
-    };
-    e.job.url = "https://job-boards.greenhouse.io/example/jobs/123".into();
-    e.job.id = "Greenhouse:example:123".into();
-    assert!(verified(&e));
-    e.job.id = "Greenhouse:example:124".into();
-    assert!(!verified(&e));
-    e.job.id = "Greenhouse:other:123".into();
-    assert!(!verified(&e));
+impl State {
+    /// The same posting was already applied for, here or in another profile.
+    pub(super) fn applied_before(&self) -> bool {
+        self.prior.iter().any(|p| p.same)
+    }
+
+    /// An application of another profile changed.
+    pub(super) fn reload(&mut self) {
+        *self = Self::default();
+    }
 }
 
 pub(super) fn sent(status: &str) -> bool {
@@ -73,6 +59,9 @@ pub(super) fn log(e: &mut Entry, text: String) {
 
 pub(super) fn set_status(e: &mut Entry, status: &str) {
     log(e, format!("{} → {status}", e.status));
+    if sent(status) && !sent(&e.status) || status == "Beworben" && e.applied_job.is_none() {
+        e.applied_job = Some(e.job.clone());
+    }
     e.status = status.into();
     if status == "Beworben" && e.applied_on.is_empty() {
         e.applied_on = Local::now().date_naive().to_string();
@@ -96,130 +85,42 @@ pub(super) fn revert(e: &mut Entry, status: String, notes: String) -> Result<()>
 
 /// Keep what left the app, later edits of the draft do not change it.
 pub(super) fn keep_version(e: &mut Entry, label: &str) {
+    keep_text(e, label, e.draft.clone());
+}
+
+pub(super) fn keep_text(e: &mut Entry, label: &str, text: String) {
     log(e, label.into());
     e.versions.push(Version {
         time: now(),
         label: label.into(),
-        text: e.draft.clone(),
+        text,
     });
 }
 
-fn ics(e: &Entry, key: &str, day: NaiveDate) -> String {
-    use std::hash::{DefaultHasher, Hash, Hasher};
-    let mut uid = DefaultHasher::new();
-    key.hash(&mut uid);
-    let text = |s: &str| {
-        s.replace('\\', "\\\\")
-            .replace(';', "\\;")
-            .replace(',', "\\,")
-            .replace("\r\n", "\\n")
-            .replace(['\r', '\n'], "\\n")
-    };
-    let mut out = String::new();
-    for line in [
-        "BEGIN:VCALENDAR".into(),
-        "VERSION:2.0".into(),
-        "PRODID:-//JobFINDER//DE".into(),
-        "BEGIN:VEVENT".into(),
-        format!("UID:{:016x}@jobfinder", uid.finish()),
-        format!("DTSTAMP:{}", Utc::now().format("%Y%m%dT%H%M%SZ")),
-        format!("DTSTART;VALUE=DATE:{}", day.format("%Y%m%d")),
-        format!(
-            "SUMMARY:{}",
-            text(&format!(
-                "Wiedervorlage: {} · {}",
-                e.job.title, e.job.company
-            ))
-        ),
-        format!(
-            "DESCRIPTION:{}",
-            text(&format!("Status: {}\n{}", e.status, e.job.url))
-        ),
-        "END:VEVENT".into(),
-        "END:VCALENDAR".into(),
-    ] {
-        // RFC 5545 limits a line to 75 octets, continuation lines start with a space.
-        let mut width = 0;
-        for c in str::chars(&line) {
-            if width + c.len_utf8() > 75 {
-                out.push_str("\r\n ");
-                width = 1;
-            }
-            out.push(c);
-            width += c.len_utf8();
-        }
-        out.push_str("\r\n");
-    }
-    out
+/// Line breaks and blanks differ between two downloads of the same posting.
+fn differs(old: &Job, new: &Job) -> bool {
+    let plain = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+    [
+        (&old.title, &new.title),
+        (&old.location, &new.location),
+        (&old.description, &new.description),
+        (&old.details.salary, &new.details.salary),
+        (&old.details.contract, &new.details.contract),
+    ]
+    .into_iter()
+    .any(|(a, b)| plain(a) != plain(b))
 }
 
-/// The browser result is unknown at this point, so neither label claims a submission.
-pub(super) fn hand_over(e: &mut Entry, send: bool) {
-    keep_version(
-        e,
-        if send {
-            "Für Browserassistenz bereitgestellt · Absenden freigegeben"
-        } else {
-            "Für Browserassistenz bereitgestellt · nur ausfüllen"
-        },
-    );
-    log(e, format!("{} → Versand prüfen", e.status));
-    if e.channel.is_empty() {
-        e.channel = "Browserassistenz".into();
+/// Answer of the source to the question whether the job is still listed.
+fn listing(found: bool, complete: bool) -> &'static str {
+    match (found, complete) {
+        (true, _) => "noch in der Stellenliste des Arbeitgebers",
+        (false, true) => "nicht mehr in der Stellenliste des Arbeitgebers",
+        (false, false) => "unklar, die Stellenliste war unvollständig",
     }
 }
 
-#[test]
-fn handed_over_version_is_unchanged_and_deleted_with_the_cv() -> Result<()> {
-    let dir = tempfile::tempdir()?;
-    let mut db = Store::open(dir.path())?;
-    let mut w = Workspace::default();
-    w.profile.name = "Test".into();
-    w.profile.cv = "Rust".into();
-    let id = db.create(&w.profile)?;
-    let key = w.add(demo().remove(0), None).unwrap();
-    let e = w.entries.get_mut(&key).unwrap();
-    e.job.url = "https://jobs.lever.co/test/1".into();
-    e.draft = "Fassung 1".into();
-    let mut copy = e.clone();
-    hand_over(&mut copy, false);
-    db.reserve(id, &key, &mut copy)?;
-    copy.draft = "Fassung 2".into();
-    *e = copy;
-    db.save_entry(id, &key, e)?;
-    let e = &db.load(id)?.entries[&key];
-    assert_eq!(e.versions[0].text, "Fassung 1");
-    assert_eq!(e.activity[1].text, "Neu → Versand prüfen");
-    assert_eq!(
-        (e.status.as_str(), e.applied_on.as_str()),
-        ("Versand prüfen", "")
-    );
-    db.clear_cv(id, &mut w)?;
-    let e = &db.load(id)?.entries[&key];
-    assert!(e.versions.is_empty() && w.entries[&key].versions.is_empty());
-    assert_eq!(e.activity.len(), 2);
-    Ok(())
-}
-
-#[test]
-fn calendar_file_is_escaped_and_folded() {
-    let mut e = Entry::default();
-    e.job.title =
-        "Pflege; Büro, Außendienst mit einem ausgesprochen langen Titel für Umlaute äöü".into();
-    e.job.url = "https://example.org/1".into();
-    e.status = "Beworben".into();
-    assert!(date("2027-02-30").is_none());
-    let text = ics(&e, "k", date("2027-01-15").unwrap());
-    assert!(
-        text.split("\r\n")
-            .all(|line| line.len() <= 75 && !line.contains('\n'))
-    );
-    let joined = text.replace("\r\n ", "");
-    assert!(joined.contains("\r\nDTSTART;VALUE=DATE:20270115\r\n"));
-    assert!(joined.contains("Pflege\\; Büro\\, Außendienst"));
-    assert!(joined.contains("Status: Beworben\\nhttps://example.org/1\r\n"));
-    assert!(text.ends_with("END:VEVENT\r\nEND:VCALENDAR\r\n"));
-}
+const SALARIES: &str = "https://web.arbeitsagentur.de/entgeltatlas/";
 
 impl App {
     pub(super) fn decide(&mut self, key: &str, status: &str) -> Result<()> {
@@ -237,7 +138,165 @@ impl App {
         self.save(key)
     }
 
+    fn look_up(&mut self, key: &str) {
+        if self.detail.others.is_none() {
+            let found = self.db.elsewhere(self.id, sent);
+            self.detail.others = Some(found.unwrap_or_else(|err| {
+                self.error = format!("Bewerbungen anderer Profile nicht lesbar: {err}");
+                Vec::new()
+            }));
+        }
+        let e = &self.w.entries[key];
+        let own = self
+            .w
+            .entries
+            .iter()
+            .filter(|(k, e)| *k != key && sent(&e.status))
+            .map(|(k, e)| (Some(k.as_str()), self.w.profile.name.as_str(), e));
+        let others = self.detail.others.iter().flatten();
+        let others = others.map(|(profile, e)| (None, profile.as_str(), e));
+        let prior = prior::find(&e.job, own.chain(others));
+        let mut repeats = self.w.duplicates().remove(key).unwrap_or_default();
+        repeats.retain(|k| !e.separate.contains(k));
+        self.detail.cautions = caution::hints(&e.job);
+        self.detail.repeats = repeats;
+        self.detail.prior = prior;
+        self.detail.key = key.into();
+    }
+
+    /// Two postings that look alike are different jobs. Remembered on both sides.
+    fn separate(&mut self, key: &str, other: &str) -> Result<()> {
+        for (a, b) in [(key, other), (other, key)] {
+            if let Some(e) = self.w.entries.get_mut(a)
+                && !e.separate.iter().any(|k| k == b)
+            {
+                e.separate.push(b.into());
+                self.save(a)?;
+            }
+        }
+        self.detail.repeats.retain(|k| k != other);
+        Ok(())
+    }
+
+    fn ask_listing(&mut self, key: &str, board: Source) {
+        let (id, key) = (self.id, key.to_owned());
+        let posting = self.w.entries[&key].job.id.clone();
+        self.launch(
+            "Frage die Stellenliste des Arbeitgebers ab …",
+            move || {
+                let cancel = AtomicBool::new(false);
+                let context = sources::Context {
+                    query: "",
+                    location: "",
+                    searx_url: "",
+                    feeds: None,
+                    cancel: &cancel,
+                };
+                let answer = sources::fetch(&board.name, &board.board, &context).map(|batch| {
+                    let short = batch.report(0, 0, Duration::ZERO).contains("gekürzt");
+                    (
+                        batch.jobs.iter().any(|job| job.id == posting),
+                        batch.error.is_none() && !short,
+                    )
+                });
+                Event::Done(Box::new(move |app| {
+                    let (found, complete) = answer?;
+                    app.listed(id, &key, found, complete)
+                }))
+            },
+        );
+    }
+
+    fn listed(&mut self, id: i64, key: &str, found: bool, complete: bool) -> Result<()> {
+        if id != self.id {
+            return Ok(());
+        }
+        let Some(e) = self.w.entries.get_mut(key) else {
+            return Ok(());
+        };
+        let today = Local::now().date_naive().to_string();
+        e.checked = format!("{today}: {}", listing(found, complete));
+        self.status = format!("{} · {}", e.job.title, listing(found, complete));
+        if found {
+            e.missing_since.clear();
+        } else if complete && e.missing_since.is_empty() {
+            e.missing_since = today;
+        }
+        self.save(key)
+    }
+
+    /// Everything that speaks for a second look before applying.
+    fn warnings(&mut self, ui: &mut Ui, key: &str) -> Result<()> {
+        let e = &self.w.entries[key];
+        for (day, text) in [
+            (&e.missing_since, "Seit diesem Tag nicht mehr gefunden"),
+            (&e.changed_on, "Anzeige geändert"),
+        ] {
+            if !day.is_empty() {
+                ui.colored_label(Color32::DARK_RED, format!("{text}: {day}"));
+            }
+        }
+        let mut open = None;
+        if !self.detail.prior.is_empty() {
+            ui.group(|ui| {
+                ui.strong(if self.detail.applied_before() {
+                    "Für diese Stelle gibt es schon eine Bewerbung"
+                } else {
+                    "Ähnliche Bewerbung bei diesem Arbeitgeber"
+                });
+                for p in self.detail.prior.iter().take(5) {
+                    if let Some(k) = &p.key {
+                        if as_link(ui.link(&p.text)).clicked() {
+                            open = Some(k.clone());
+                        }
+                    } else {
+                        ui.label(format!("{} · Profil „{}“", p.text, p.profile));
+                    }
+                }
+                if self.detail.prior.len() > 5 {
+                    ui.small(format!("und {} weitere", self.detail.prior.len() - 5));
+                }
+            });
+        }
+        let mut separate = None;
+        for other in self.detail.repeats.iter().take(3) {
+            let Some(o) = self.w.entries.get(other) else {
+                continue;
+            };
+            ui.horizontal_wrapped(|ui| {
+                ui.small("Mögliche Dublette:");
+                let text = format!("{} · {} · {}", o.job.title, o.job.source, o.status);
+                if as_link(ui.link(text)).clicked() {
+                    open = Some(other.clone());
+                }
+                if ui.small_button("Gehört nicht zusammen").clicked() {
+                    separate = Some(other.clone());
+                }
+            });
+        }
+        if !self.detail.cautions.is_empty() {
+            ui.group(|ui| {
+                ui.strong("Vor der Bewerbung genauer prüfen");
+                for hint in &self.detail.cautions {
+                    ui.label(format!("{}:", hint.label));
+                    ui.small(format!("„{}“", hint.passage));
+                }
+                ui.small("Automatische Textsuche. Ein Treffer beweist nichts, und ohne Treffer ist eine Anzeige nicht geprüft.");
+            });
+        }
+        if let Some(other) = separate {
+            self.separate(key, &other)?;
+        }
+        if open.is_some() {
+            self.select(open);
+        }
+        Ok(())
+    }
+
     pub(super) fn details(&mut self, ui: &mut Ui, key: &str) -> Result<()> {
+        if self.focus_details || self.detail.key != key {
+            self.look_up(key);
+        }
         let back = ui.button("← Zur Liste");
         if std::mem::take(&mut self.focus_details)
             && ui.input(|i| i.pointer.time_since_last_click() > 0.5)
@@ -266,15 +325,45 @@ impl App {
         if !summary.is_empty() {
             ui.label(summary);
         }
-        if !e.first_seen.is_empty() {
-            ui.small(format!(
-                "Hier erfasst: {}  ·  Zuletzt geladen: {}",
-                e.first_seen, e.last_seen
-            ));
+        let known: Vec<_> = [
+            ("Erfasst am", &e.first_seen),
+            ("Zuletzt geladen", &e.last_seen),
+            ("Fundort", &e.origin),
+            ("Geprüft", &e.checked),
+        ]
+        .into_iter()
+        .filter(|(_, s)| !s.is_empty())
+        .map(|(k, v)| format!("{k}: {v}"))
+        .collect();
+        if !known.is_empty() {
+            ui.small(known.join("  ·  "));
         }
-        if web_url(&e.job.url).is_some() {
-            as_link(ui.hyperlink_to("Originalanzeige öffnen", &e.job.url));
+        if e.initiative {
+            ui.label("Initiativbewerbung ohne ausgeschriebene Stelle");
         }
+        let mut ask = None;
+        ui.horizontal_wrapped(|ui| {
+            if web_url(&e.job.url).is_some() {
+                as_link(ui.hyperlink_to("Originalanzeige öffnen", &e.job.url));
+            }
+            as_link(ui.hyperlink_to("Gehälter im Entgeltatlas nachschlagen", SALARIES));
+            // Only complete lists of one employer can answer this.
+            if let Some(board) = &e.board
+                && sources::BOARDS.contains(&board.name.as_str())
+                && ui.button("Anzeige noch offen?").clicked()
+            {
+                ask = Some(board.clone());
+            }
+        });
+        if let Some(board) = ask {
+            self.ask_listing(key, board);
+            return Ok(());
+        }
+        self.warnings(ui, key)?;
+        if self.selected.as_deref() != Some(key) {
+            return Ok(());
+        }
+        let e = self.w.entries.get_mut(key).unwrap();
         if e.board.as_ref().is_some_and(|s| s.name == "SearXNG") {
             ui.label("Webtreffer · Ausschreibung und Arbeitgeber direkt auf der Zielseite prüfen.");
         }
@@ -367,7 +456,13 @@ impl App {
         if let Some(day) = follow_up
             && ui.button("Wiedervorlage als Kalenderdatei (ICS)").clicked()
         {
-            calendar = Some(ics(e, key, day));
+            calendar = Some(ics(&Meeting {
+                id: key,
+                when: When::Day(day),
+                title: format!("Wiedervorlage: {} · {}", e.job.title, e.job.company),
+                place: "",
+                text: format!("Status: {}\n{}", e.status, e.job.url),
+            }));
         }
         if sent(&e.status) {
             ui.columns(columns, |cols| {
@@ -390,6 +485,23 @@ impl App {
                 );
             }
         }
+        if let Some(old) = &e.applied_job {
+            let title = if differs(old, &e.job) {
+                "Anzeige bei der Bewerbung · weicht von der heutigen ab"
+            } else {
+                "Anzeige bei der Bewerbung · unverändert"
+            };
+            egui::CollapsingHeader::new(title)
+                .id_salt("applied_job")
+                .show(ui, |ui| {
+                    ui.strong(&old.title);
+                    ui.label(format!("{}   /   {}", old.company, old.location));
+                    ui.label(old.details.summary());
+                    ui.label(&old.description);
+                });
+        }
+        changed |= self.contacts(ui, key)?;
+        let e = self.w.entries.get_mut(key).unwrap();
         if !e.activity.is_empty() {
             egui::CollapsingHeader::new(format!("Verlauf · {}", e.activity.len()))
                 .id_salt("activity")
@@ -407,7 +519,7 @@ impl App {
             egui::CollapsingHeader::new(title)
                 .id_salt("versions")
                 .show(ui, |ui| {
-                    ui.small("Unveränderte Kopien. Sie werden mit dem Lebenslauf gelöscht.");
+                    ui.small("Unveränderte Kopien. Beim Löschen des Lebenslaufs fragt die App, ob sie bleiben sollen.");
                     for (i, item) in e.versions.iter().enumerate().rev() {
                         egui::CollapsingHeader::new(format!("{}  ·  {}", item.time, item.label))
                             .id_salt(i)
@@ -427,13 +539,8 @@ impl App {
         if let Some(status) = decision {
             self.decide(key, &status)?;
         }
-        if let Some(text) = calendar
-            && let Some(path) = rfd::FileDialog::new()
-                .set_file_name("Wiedervorlage.ics")
-                .save_file()
-        {
-            std::fs::write(path, text)?;
-            self.status = "Kalenderdatei gespeichert".into();
+        if let Some(text) = calendar {
+            self.save_calendar("Wiedervorlage.ics", &text)?;
         }
         if advance {
             let f = &self.filter;
@@ -504,6 +611,13 @@ impl App {
                 ui.label(&self.answer);
             });
         }
-        self.application(ui, key)
+        self.application(ui, key)?;
+        if self.selected.as_deref() == Some(key) {
+            self.assist(ui, key)?;
+        }
+        Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests;

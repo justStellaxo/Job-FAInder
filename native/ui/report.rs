@@ -1,13 +1,442 @@
 //! Proof of applications per month and simple figures. Nothing is sent.
 
+use super::details::sent;
 use super::*;
+use crate::store::table;
+use std::collections::BTreeMap;
 
 #[derive(Default)]
-pub(super) struct State {}
+pub(super) struct State {
+    /// "12/2026"; empty shows all months.
+    month: String,
+    /// The newest month is chosen once per profile.
+    basis: i64,
+}
+
+const HEADER: [&str; 7] = [
+    "Datum",
+    "Arbeitgeber",
+    "Stelle",
+    "Ort",
+    "Bewerbungsweg",
+    "Fundort",
+    "Ergebnis",
+];
+
+/// An unclear submission is no application yet.
+fn counts(e: &Entry) -> bool {
+    sent(&e.status) && e.status != "Versand prüfen"
+}
+
+fn month(e: &Entry) -> Option<String> {
+    Some(details::date(&e.applied_on)?.format("%m/%Y").to_string())
+}
+
+/// Where the job was found. Empty if the user has to add it.
+fn origin(e: &Entry) -> &str {
+    if !e.origin.is_empty() {
+        &e.origin
+    } else if e.initiative {
+        "Eigeninitiative"
+    } else if e.job.source == "Manuell" {
+        ""
+    } else {
+        &e.job.source
+    }
+}
+
+fn result(e: &Entry) -> &str {
+    match e.status.as_str() {
+        "Beworben" => "Noch keine Antwort",
+        status => status,
+    }
+}
+
+fn missing(e: &Entry) -> Vec<&'static str> {
+    [
+        ("Bewerbungsdatum", details::date(&e.applied_on).is_none()),
+        ("Arbeitgeber", e.job.company.trim().is_empty()),
+        ("Bewerbungsweg", e.channel.trim().is_empty()),
+        ("Fundort", origin(e).trim().is_empty()),
+    ]
+    .into_iter()
+    .filter_map(|(name, empty)| empty.then_some(name))
+    .collect()
+}
+
+/// Applications of a month in order of their date.
+fn chosen<'a>(w: &'a Workspace, wanted: &str) -> Vec<(&'a String, &'a Entry)> {
+    let mut list: Vec<_> = w
+        .entries
+        .iter()
+        .filter(|(_, e)| counts(e))
+        .filter(|(_, e)| wanted.is_empty() || month(e).as_deref() == Some(wanted))
+        .collect();
+    list.sort_by_key(|(_, e)| (details::date(&e.applied_on), &e.job.company));
+    list
+}
+
+fn cells(e: &Entry) -> [String; HEADER.len()] {
+    let date = details::date(&e.applied_on);
+    [
+        date.map_or(String::new(), |d| d.format("%d.%m.%Y").to_string()),
+        e.job.company.clone(),
+        e.job.title.clone(),
+        e.job.location.clone(),
+        e.channel.clone(),
+        origin(e).into(),
+        result(e).into(),
+    ]
+}
+
+/// Text for the document export: headings and bullets as `cv::export` reads them.
+fn document(name: &str, wanted: &str, list: &[(&String, &Entry)]) -> String {
+    let line = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+    let period = if wanted.is_empty() {
+        "alle Monate"
+    } else {
+        wanted
+    };
+    let mut out = format!("# Übersicht meiner Bewerbungen, {period}\n\n");
+    if !name.trim().is_empty() {
+        out.push_str(&format!("{}\n\n", line(name)));
+    }
+    out.push_str(&format!(
+        "Anzahl: {}\n\nStand: {}\n",
+        list.len(),
+        chrono::Local::now().format("%d.%m.%Y")
+    ));
+    for (_, e) in list {
+        let [date, company, title, rest @ ..] = cells(e);
+        let date = if date.is_empty() {
+            "Ohne Datum".into()
+        } else {
+            date
+        };
+        out.push_str(&format!("\n### {date}, {}\n\n", line(&title)));
+        out.push_str(&format!("- Arbeitgeber: {}\n", line(&company)));
+        for (label, value) in HEADER[3..].iter().zip(&rest) {
+            if !value.trim().is_empty() {
+                out.push_str(&format!("- {label}: {}\n", line(value)));
+            }
+        }
+    }
+    out
+}
+
+#[derive(Default, Debug, PartialEq)]
+struct Figures {
+    applications: usize,
+    answers: usize,
+    interviews: usize,
+}
+
+/// Later stages replace the status, so the history counts too, without decisions taken back.
+fn reached(e: &Entry, stage: &str) -> bool {
+    let (to, back) = (format!("→ {stage}"), format!("Rückgängig: {stage} →"));
+    let count = |f: &dyn Fn(&str) -> bool| e.activity.iter().filter(|a| f(&a.text)).count();
+    e.status == stage
+        || count(&|t| t.ends_with(&to) && !t.starts_with("Rückgängig"))
+            > count(&|t| t.starts_with(&back))
+}
+
+fn figures<'a>(list: impl Iterator<Item = (String, &'a Entry)>) -> BTreeMap<String, Figures> {
+    let mut all: BTreeMap<String, Figures> = BTreeMap::new();
+    for (group, e) in list {
+        let f = all.entry(group).or_default();
+        let interview = reached(e, "Gespräch");
+        let answer = interview || ["Angebot", "Absage"].iter().any(|s| reached(e, s));
+        f.applications += 1;
+        f.answers += usize::from(answer);
+        f.interviews += usize::from(interview);
+    }
+    all
+}
 
 impl App {
-    pub(super) fn report(&mut self, _ui: &mut Ui) -> Result<()> {
-        let _ = &self.report;
+    pub(super) fn report(&mut self, ui: &mut Ui) -> Result<()> {
+        ui.heading("Nachweis der Bewerbungen");
+        ui.label("Eigene Übersicht aus den Einträgen dieses Profils. Welche Form eine Behörde verlangt, bitte dort erfragen.");
+        let mut months: Vec<_> = self
+            .w
+            .entries
+            .values()
+            .filter(|e| counts(e))
+            .filter_map(|e| details::date(&e.applied_on))
+            .map(|d| d.format("%Y%m %m/%Y").to_string())
+            .collect();
+        months.sort();
+        months.dedup();
+        let months: Vec<_> = months.iter().rev().map(|s| &s[7..]).collect();
+        if self.report.basis != self.id {
+            self.report = State {
+                month: months.first().map_or(String::new(), |m| m.to_string()),
+                basis: self.id,
+            };
+        }
+        results::choice(
+            ui,
+            "Monat",
+            "Alle Monate",
+            &mut self.report.month,
+            months.into_iter(),
+        );
+        let wanted = &self.report.month;
+        let list = chosen(&self.w, wanted);
+        let mut open = None;
+        let unclear = self.w.entries.values();
+        let unclear = unclear.filter(|e| e.status == "Versand prüfen").count();
+        if unclear > 0 {
+            ui.label(format!(
+                "{unclear} Bewerbungen mit ungeklärtem Versand sind nicht enthalten. Unter Bewerbungen nach „Versand prüfen“ filtern."
+            ));
+        }
+        // Without a date an application belongs to no month and would go unnoticed.
+        let gaps: Vec<_> = self
+            .w
+            .entries
+            .iter()
+            .filter(|(_, e)| counts(e))
+            .filter(|(_, e)| wanted.is_empty() || month(e).is_none_or(|m| m == *wanted))
+            .map(|(k, e)| (k, e, missing(e)))
+            .filter(|(.., gaps)| !gaps.is_empty())
+            .collect();
+        if !gaps.is_empty() {
+            ui.group(|ui| {
+                ui.strong(format!("Angaben fehlen bei {}", gaps.len()));
+                for (key, e, gaps) in gaps.iter().take(20) {
+                    let text = format!("{} · {}: {}", e.job.title, e.job.company, gaps.join(", "));
+                    if as_link(ui.link(text)).clicked() {
+                        open = Some((*key).clone());
+                    }
+                }
+                if gaps.len() > 20 {
+                    ui.small(format!("und {} weitere", gaps.len() - 20));
+                }
+            });
+        }
+        ui.strong(format!("{} Bewerbungen", list.len()));
+        let mut message = None;
+        if !list.is_empty() {
+            let file = format!("Bewerbungen-{}", wanted.replace('/', "-"));
+            let file = file.trim_end_matches('-');
+            ui.horizontal_wrapped(|ui| -> Result<()> {
+                if ui.button("Als Tabelle (CSV) speichern").clicked()
+                    && let Some(path) = rfd::FileDialog::new()
+                        .set_file_name(format!("{file}.csv"))
+                        .save_file()
+                {
+                    std::fs::write(&path, table(HEADER, list.iter().map(|(_, e)| cells(e))))
+                        .map_err(|_| anyhow!("CSV konnte nicht gespeichert werden. Ist die Datei noch in Excel geöffnet?"))?;
+                    message = Some("Übersicht als CSV gespeichert");
+                }
+                if ui.button("Zum Drucken als Word-Datei speichern").clicked()
+                    && let Some(path) = rfd::FileDialog::new()
+                        .add_filter("Word", &["docx"])
+                        .set_file_name(format!("{file}.docx"))
+                        .save_file()
+                {
+                    let c = &self.w.profile.contact;
+                    let name = format!("{} {}", c.first, c.last);
+                    cv::export(&path, &document(&name, wanted, &list))?;
+                    message = Some("Übersicht als Word-Datei gespeichert");
+                }
+                Ok(())
+            })
+            .inner?;
+        }
+        for (key, e) in &list {
+            ui.separator();
+            let [date, company, title, rest @ ..] = cells(e);
+            let date = if date.is_empty() { "Ohne Datum" } else { &date };
+            if as_link(ui.link(format!("{date} · {title} · {company}"))).clicked() {
+                open = Some((*key).clone());
+            }
+            let rest: Vec<_> = HEADER[3..]
+                .iter()
+                .zip(&rest)
+                .filter(|(_, value)| !value.trim().is_empty())
+                .map(|(label, value)| format!("{label}: {value}"))
+                .collect();
+            ui.label(rest.join("  ·  "));
+        }
+        let all = chosen(&self.w, "");
+        if !all.is_empty() {
+            ui.separator();
+            ui.heading("Zahlen");
+            ui.small("Aus Status und Verlauf gezählt. Antworten sind Gespräch, Angebot oder Absage. Die Zahlen sagen nichts über künftige Bewerbungen aus.");
+            let months = figures(all.iter().map(|(_, e)| {
+                let day = details::date(&e.applied_on);
+                (
+                    day.map_or("ohne Datum".into(), |d| d.format("%Y-%m").to_string()),
+                    *e,
+                )
+            }));
+            let sources = figures(all.iter().map(|(_, e)| {
+                let origin = origin(e);
+                (
+                    if origin.is_empty() {
+                        "ohne Fundort"
+                    } else {
+                        origin
+                    }
+                    .into(),
+                    *e,
+                )
+            }));
+            for (title, groups) in [("Je Monat", months), ("Je Fundort", sources)] {
+                ui.strong(title);
+                for (group, f) in groups {
+                    ui.label(format!(
+                        "{group}: {} Bewerbungen · {} Antworten · {} Gespräche",
+                        f.applications, f.answers, f.interviews
+                    ));
+                }
+            }
+        }
+        if let Some(message) = message {
+            self.status = message.into();
+        }
+        if open.is_some() {
+            self.page = Page::Applications;
+            self.filter = Filter::default();
+            self.select(open);
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn entry(title: &str, status: &str, day: &str) -> Entry {
+        Entry {
+            job: Job {
+                title: title.into(),
+                company: "Beispiel GmbH".into(),
+                source: "Lever".into(),
+                ..Default::default()
+            },
+            status: status.into(),
+            applied_on: day.into(),
+            channel: "E-Mail".into(),
+            ..Default::default()
+        }
+    }
+
+    fn workspace() -> Workspace {
+        let mut w = Workspace::default();
+        let mut manual = entry("Koch", "Absage", "2026-12-03");
+        manual.job.source = "Manuell".into();
+        manual.channel.clear();
+        for text in ["Beworben → Gespräch", "Gespräch → Absage"] {
+            manual.activity.push(Activity {
+                time: "2026-12-10 10:00".into(),
+                text: text.into(),
+            });
+        }
+        let mut undone = entry("Gärtner", "Beworben", "2026-12-01");
+        undone.origin = "Aushang".into();
+        for text in ["Beworben → Gespräch", "Rückgängig: Gespräch → Beworben"] {
+            undone.activity.push(Activity {
+                time: "2026-12-10 10:00".into(),
+                text: text.into(),
+            });
+        }
+        for (key, e) in [
+            ("a", manual),
+            ("b", undone),
+            ("c", entry("Alt", "Keine Antwort", "2026-11-30")),
+            ("d", entry("Offen", "Versand prüfen", "2026-12-02")),
+            ("e", entry("Gemerkt", "Merkliste", "")),
+            ("f", entry("Ohne Tag", "Beworben", "")),
+        ] {
+            w.entries.insert(key.into(), e);
+        }
+        w
+    }
+
+    #[test]
+    fn a_month_lists_applications_and_missing_details() {
+        let w = workspace();
+        let list = chosen(&w, "12/2026");
+        let titles: Vec<_> = list.iter().map(|(_, e)| e.job.title.as_str()).collect();
+        assert_eq!(titles, ["Gärtner", "Koch"]);
+        assert_eq!(chosen(&w, "").len(), 4);
+        assert_eq!(missing(&w.entries["a"]), ["Bewerbungsweg", "Fundort"]);
+        assert_eq!(missing(&w.entries["f"]), ["Bewerbungsdatum"]);
+        assert!(missing(&w.entries["b"]).is_empty());
+
+        let text = document("Demo Beispiel", "12/2026", &list);
+        assert!(text.contains("### 01.12.2026, Gärtner\n\n- Arbeitgeber: Beispiel GmbH\n"));
+        assert!(text.contains("- Fundort: Aushang\n- Ergebnis: Noch keine Antwort\n"));
+        let csv = table(HEADER, list.iter().map(|(_, e)| cells(e)));
+        assert!(
+            csv.contains("\"03.12.2026\";\"Beispiel GmbH\";\"Koch\";\"\";\"\";\"\";\"Absage\"")
+        );
+    }
+
+    #[test]
+    fn figures_use_the_history_without_undone_steps() {
+        let w = workspace();
+        let all = figures(w.entries.values().filter(|e| counts(e)).map(|e| {
+            let day = details::date(&e.applied_on);
+            (
+                day.map_or(String::new(), |d| d.format("%Y-%m").to_string()),
+                e,
+            )
+        }));
+        let of = |applications, answers, interviews| Figures {
+            applications,
+            answers,
+            interviews,
+        };
+        assert_eq!(all["2026-12"], of(2, 1, 1));
+        assert_eq!(all["2026-11"], of(1, 0, 0));
+        assert_eq!(all[""], of(1, 0, 0));
+    }
+
+    #[test]
+    fn printable_document_is_readable_and_page_draws() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let mut app = App::new(Store::open(dir.path())?, false)?;
+        app.new_name = "Test".into();
+        app.create()?;
+        app.w.entries = workspace().entries;
+        let path = dir.path().join("Bewerbungen.docx");
+        cv::export(&path, &document("", "", &chosen(&app.w, "")))?;
+        let text = cv::read(&path)?;
+        assert!(text.contains("Ohne Datum, Ohne Tag") && text.contains("Bewerbungsweg: E-Mail"));
+
+        let ctx = egui::Context::default();
+        style(&ctx);
+        let mut shown = String::new();
+        for _ in 0..2 {
+            let out = ctx.run(egui::RawInput::default(), |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| app.report(ui).unwrap());
+            });
+            shown = out
+                .shapes
+                .iter()
+                .filter_map(|s| match &s.shape {
+                    egui::Shape::Text(t) => Some(t.galley.text().to_owned() + "\n"),
+                    _ => None,
+                })
+                .collect();
+        }
+        assert_eq!(app.report.month, "12/2026");
+        for part in [
+            "2 Bewerbungen\n",
+            "Angaben fehlen bei 2\n",
+            "1 Bewerbungen mit ungeklärtem Versand",
+            "01.12.2026 · Gärtner",
+            "2026-12: 2 Bewerbungen · 1 Antworten · 1 Gespräche",
+            "Aushang: 1 Bewerbungen",
+        ] {
+            assert!(shown.contains(part), "{part} {shown}");
+        }
+        assert!(!shown.contains("30.11.2026"));
         Ok(())
     }
 }

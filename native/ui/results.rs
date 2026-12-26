@@ -19,7 +19,7 @@ pub(super) struct View {
     repeats_basis: (i64, usize, usize),
 }
 
-fn choice<'a>(
+pub(super) fn choice<'a>(
     ui: &mut Ui,
     name: &str,
     all: &str,

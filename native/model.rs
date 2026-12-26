@@ -212,6 +212,10 @@ pub struct Entry {
     pub missing_since: String,
     /// Keys the user declared to be different jobs.
     pub separate: Vec<String>,
+    /// Where the user found a job entered by hand.
+    pub origin: String,
+    /// Day and answer of the last question whether the job is still listed.
+    pub checked: String,
 }
 
 #[derive(Default, Clone, Debug, PartialEq, Serialize, Deserialize)]
