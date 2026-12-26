@@ -58,7 +58,7 @@ def window(process):
     raise RuntimeError("JobFINDER did not open a window")
 
 
-def exercise(exe: Path, database: Path, scheduled: bool) -> None:
+def exercise(exe: Path, database: Path, scheduled: bool, inspect=None) -> None:
     user = ctypes.windll.user32
     env = dict(os.environ, GALLIUM_DRIVER="llvmpipe",
                GLUTIN_WGL_OPENGL_DLL=str(exe.parent / "opengl32.dll"), RUST_BACKTRACE="1")
@@ -84,6 +84,8 @@ def exercise(exe: Path, database: Path, scheduled: bool) -> None:
                     print("Three new demo jobs saved while minimized", flush=True)
                 user.ShowWindow(handle, 9)  # SW_RESTORE
                 time.sleep(0.6)
+            if inspect:
+                inspect(handle, scheduled)
             user.PostMessageW(handle, 0x0010, 0, 0)  # WM_CLOSE
             if process.wait(timeout=12):
                 raise RuntimeError(f"Window closed with exit code {process.returncode:#x}")
@@ -92,7 +94,7 @@ def exercise(exe: Path, database: Path, scheduled: bool) -> None:
                 process.kill()
 
 
-def main() -> None:
+def main(inspect=None) -> None:
     if os.name != "nt" or os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted":
         raise RuntimeError("Requires a clean GitHub-hosted Windows runner")
     workspace = Path(os.environ["LOCALAPPDATA"]) / "JobFAInder" / "JobFAInder" / "data"
@@ -101,7 +103,7 @@ def main() -> None:
     with tempfile.TemporaryDirectory(prefix="JobFINDER desktop ") as root:
         exe = prepare(Path(root))
         database = workspace / "workspace.sqlite3"
-        exercise(exe, database, False)
+        exercise(exe, database, False, inspect)
         # Reuse the schema created by the actual exe. No internet source can run.
         with sqlite3.connect(database, uri=False) as db:
             profile = {
@@ -110,7 +112,7 @@ def main() -> None:
                 "schedule": {"hours": 6, "last": int(time.time()) - 6 * 3600 + 10},
             }
             db.execute("INSERT INTO profiles(name,data) VALUES ('CI',?)", (json.dumps(profile),))
-        exercise(exe, database, True)
+        exercise(exe, database, True, inspect)
         with sqlite3.connect(database) as db:
             jobs = [json.loads(row[0]) for row in db.execute("SELECT data FROM entries")]
             if len(jobs) != 3 or any(e["job"]["source"] != "Demo" for e in jobs):

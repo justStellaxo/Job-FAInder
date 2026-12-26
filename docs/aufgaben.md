@@ -1,7 +1,7 @@
 # Aufgabenliste
 
-Stand 26.12.2026. Die Rust-App liegt auf `master`. Dieser Prüfstand gehört zu
-`rust/standalone-rework`. Windows und Linux sind feste Testplattformen.
+Stand 26.12.2026. Die Rust-App liegt auf `master`. Die [öffentliche Vorabversion 0.1.0](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.1.0)
+enthält den Programmstand `e430454`. Windows und Linux sind feste Testplattformen.
 Die [Abnahme](rust-abnahme.md) nennt die geprüften Abläufe und ihre Grenzen.
 
 | Zeichen | Bedeutung |
@@ -43,8 +43,8 @@ Die [Abnahme](rust-abnahme.md) nennt die geprüften Abläufe und ihre Grenzen.
 | Websuche auf Deutsch, je Zieltitel eine Anfrage, Treffer als „Suchhinweis“ | ✅ SearXNG lieferte zehn Suchhinweise für Rust in Berlin. Einzelne Suchmaschinen fielen aus. |
 | Portalliste für Deutschland, Österreich und die Schweiz | ✅ [116 Links in sieben Gruppen](portale.md). Bei 95 wird der Suchbegriff manuell eingegeben. Die Sichtprüfung jedes Ziels bleibt offen. |
 | Startquellen mit einem Klick, verständliche Fehlermeldungen | ✅ |
-| Adzuna mit eigenem Schlüssel | 🟡 [Quellenlogo, Symbol und Links](adzuna.md) geprüft. Es fehlt ein Abruf mit gültigem Schlüssel. |
-| Jobalarm-Mails (`.eml`) lokal einlesen | 🟡 Mehrteilige Testmails einschließlich Anhängen geprüft. Echte Portalnachrichten fehlen. |
+| Adzuna mit eigenem Schlüssel | 🟡 [Quellenlogo, Symbol und Links](adzuna.md) geprüft. Der [optionale Live-Test](lokale-abnahme.md) benötigt gültige Zugangsdaten. |
+| Jobalarm-Mails (`.eml`) lokal einlesen | 🟡 Mehrteilige Testmails einschließlich Anhängen geprüft. [Dateiprüfung mit erwarteter Trefferzahl](lokale-abnahme.md) vorhanden. Echte Portalnachrichten fehlen. |
 | Umkreissuche mit GeoNames für DE, AT, CH und LI | ✅ |
 | Berufssynonyme DE/EN mit allen Geschlechterformen | ✅ |
 | Kenntnisse gerechter werten, Verneinungen nicht zählen | ✅ |
@@ -88,8 +88,8 @@ Die [Abnahme](rust-abnahme.md) nennt die geprüften Abläufe und ihre Grenzen.
 | Bibliotheken mit gemeldeten Schwachstellen aktualisiert | ✅ `quick-xml 0.30` kommt nur unter Linux über egui herein und ist in `.cargo/audit.toml` begründet ausgenommen |
 | Programmsymbol, Versionsangaben und Version aus einer Quelle | ✅ |
 | Bedienungsanleitung, Funktionsstand und [CHANGELOG](../CHANGELOG.md) | ✅ |
-| Prüfung der Abhängigkeiten und Release-Entwurf in GitHub Actions | ✅ [Audit](https://github.com/justStellaxo/Job-FAInder/actions/runs/52018979864) und [Entwurf v0.1.0](https://github.com/justStellaxo/Job-FAInder/actions/runs/52020846747) mit geprüften Archiven und SHA-256-Dateien für alle drei Plattformen. Keine Veröffentlichung. |
-| Versionssuche auf Klick | ✅ Öffentliche GitHub-API meldete keine veröffentlichte Version. |
+| Prüfung der Abhängigkeiten und Release-Entwurf in GitHub Actions | ✅ [Audit](https://github.com/justStellaxo/Job-FAInder/actions/runs/52018979864) und [Entwurf v0.1.0](https://github.com/justStellaxo/Job-FAInder/actions/runs/52020846747) mit geprüften Archiven und SHA-256-Dateien für alle drei Plattformen. Als Vorabversion veröffentlicht. |
+| Versionssuche auf Klick | ✅ Nach Freigabe über die öffentliche GitHub-API geprüft. Die App meldet „Version 0.1.0 ist aktuell.“ |
 | Paketbau für Windows mit dem neuen Stand | ✅ Entpacktes ZIP mit lokaler SearXNG-Abfrage und echtem Fenster im Windows-Runner geprüft |
 | Durchklicken der App mit einem Testprofil | ✅ Offline-Ablauf in egui auf beiden Plattformen, echte Fenster mit Testprofil. Unter Windows fehlt noch die manuelle Sichtprüfung. |
 | Paketbau für Linux | ✅ Archiv mit SearXNG, grafischer Profilerstellung und Neustart unter Ubuntu 24.04 und 26.04 geprüft |

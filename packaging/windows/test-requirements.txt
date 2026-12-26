@@ -1,0 +1,3 @@
+# Only for the disposable Windows x64 CPython 3.12 desktop test.
+Pillow==13.0.0 --hash=sha256:ff3fe9eb621fbb9db4c4be33ab946f6bac5f98ab50ca8d3260503653656c961b
+PyMuPDF==2.3 --hash=sha256:d6c767516bfe00c9b36edbd6f699f8a49638a1504bfeb07b46e248de15513bec

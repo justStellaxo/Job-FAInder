@@ -1,6 +1,6 @@
 # Änderungen
 
-## Unveröffentlicht
+## [0.1.0](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.1.0) · Vorabversion vom 26.12.2026
 
 Erste Fassung der Desktop-App in Rust. Sie ersetzt die frühere Python-Version.
 

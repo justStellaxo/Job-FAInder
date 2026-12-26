@@ -37,6 +37,35 @@ Tabelle vergleichen. Das Fenster schließen, ohne „Senden“ oder „Später s
 Der reguläre Test `cargo test --locked mail::tests` benötigt keine Python-Umgebung.
 Er prüft zusätzlich Base64, ältere Zeichensätze, doppelte Links und beschädigte Eingaben.
 
+## Thunderbird auf dem Windows-Runner
+
+Der [CI-Test](../packaging/windows/thunderbird.py) läuft nur auf einem frischen
+Windows-Runner von GitHub. Nach `cargo test --locked` braucht er Python 3.12,
+7-Zip im Suchpfad und `RUNNER_ENVIRONMENT` aus dem GitHub-Kontext `runner.environment`.
+
+```powershell
+python -m pip install PyMuPDF==2.3
+python packaging/windows/thunderbird.py
+```
+
+Der Test erzeugt die Musterbewerbung mit dem Rust-Export. Er lädt die deutsche
+Windows-Ausgabe von Thunderbird 162.0 und vergleicht sie vor dem Entpacken mit
+dem fest hinterlegten SHA-512-Wert aus [Mozillas Prüfsummenliste](https://download-installer.cdn.mozilla.net/pub/thunderbird/releases/162.0/SHA512SUMS).
+7-Zip entpackt die Programmdateien im temporären Verzeichnis. Es erfolgt keine Installation.
+
+Thunderbird öffnet den Entwurf offline und ohne sichtbaren Desktop. Im temporären
+Profil stehen eine fiktive Absenderidentität und ein lokaler Posteingang ohne
+Abruf. Es gibt weder Zugangsdaten noch einen SMTP-Server. Mozillas Testschnittstelle
+Marionette ist über die lokale Loopback-Adresse mit dem Testprozess verbunden.
+Der Test prüft das Profil, den Offlinezustand und im Verfassen-Fenster den
+Empfänger, den vollständigen Betreff, den Nachrichtentext und den Namen der
+einzigen Anlage. Er speichert ausschließlich dieses Fenster als
+`target/thunderbird.png` und schließt Thunderbird ohne Versand.
+
+Die Fensterprüfung lief lokal mit Linux-Thunderbird 162.0 und dem Rust-Testexport
+erfolgreich. Die Prüfsumme und das Entpacken der Windows-Ausgabe wurden unter Linux
+geprüft. Für den Windows-Nachweis zählt der jeweilige CI-Lauf mit seinem Fensterbild.
+
 ## Windows-Prüfung mit dem lokalen Entwurf
 
 Der [Windows-Prüfhelfer](../packaging/windows/check_mail.py) erzeugt bei jedem Lauf einen neuen

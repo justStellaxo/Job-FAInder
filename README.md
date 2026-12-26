@@ -8,6 +8,21 @@ Die App braucht weder Webserver noch Docker oder API-Schlüssel. Nur die
 Websuche nutzt ein fremdes Programm: SearXNG liegt mit eigener Python-Laufzeit
 im Paket, läuft als getrennter Prozess auf `127.0.0.1` und startet nur bei Bedarf.
 
+## Vorabversion 0.1.0 herunterladen
+
+| System | Paket | Start nach dem vollständigen Entpacken |
+| --- | --- | --- |
+| Windows x64 | [ZIP](https://github.com/justStellaxo/Job-FAInder/releases/download/v0.1.0/JobFINDER-0.1.0-Windows-AMD64.zip) | `JobFINDER\jobfinder.exe` |
+| Linux x86_64 | [TAR.GZ](https://github.com/justStellaxo/Job-FAInder/releases/download/v0.1.0/JobFINDER-0.1.0-Linux-x86_64.tar.gz) | `./JobFINDER/jobfinder` |
+| macOS mit Apple Silicon | [TAR.GZ](https://github.com/justStellaxo/Job-FAInder/releases/download/v0.1.0/JobFINDER-0.1.0-Darwin-arm64.tar.gz) | `JobFINDER.app` |
+
+Die [Release-Seite](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.1.0)
+enthält die zugehörigen SHA-256-Dateien. Die Pakete haben keine Herausgebersignatur.
+macOS verwendet eine Ad-hoc-Signatur ohne Notarisierung. Beim Start sind
+Sicherheitswarnungen oder eine Blockierung möglich. Für den ersten Test ein
+Profil anlegen und **Offline-Demo starten** wählen. Bestehende Daten vor einem
+Wechsel [sichern](docs/rust-desktop.md).
+
 ## Entwickeln
 
 ```sh
@@ -62,6 +77,7 @@ Laufen auf einem Windows-Rechner noch andere Programme mit Vorrang, baut
 - [Bedienung, Daten und Sicherung](docs/rust-desktop.md)
 - [Arbeitgeber](docs/arbeitgeber.md), [Pinpoint](docs/boards.md), [weitere Feeds](docs/feeds.md), [Adzuna](docs/adzuna.md) und [externe Portale](docs/portale.md)
 - [Quellenprüfung](docs/quellenpruefung.md) und [Dokumentenprüfung](docs/dokumentenpruefung.md)
+- [Formularprüfung](docs/formularpruefung.md) und [lokale Abnahme mit eigenen Testdaten](docs/lokale-abnahme.md)
 - [Bewerbungsassistenz und Grenzen](docs/rust-browser.md)
 - [Funktionsstand und Prüfungen](docs/rust-abnahme.md)
 - [Aufgabenliste](docs/aufgaben.md) und [Änderungen](CHANGELOG.md)

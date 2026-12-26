@@ -1003,6 +1003,77 @@ fn context(cancel: &AtomicBool) -> Context<'_> {
     }
 }
 
+/// One neutral search. Read credentials only from a pipe, never from the app's keyring.
+#[test]
+#[ignore = "one API request with explicit opt-in, see docs/lokale-abnahme.md"]
+fn local_adzuna_acceptance() -> Result<()> {
+    use std::io::{IsTerminal, Read};
+
+    ensure!(
+        std::env::var("JOBFINDER_TEST_ADZUNA").as_deref() == Ok("1"),
+        "Adzuna-Test nicht freigegeben."
+    );
+    let input = std::io::stdin();
+    ensure!(
+        !input.is_terminal(),
+        "Nur verdeckte Eingabe über eine Pipe."
+    );
+    let mut credentials = String::new();
+    input
+        .take(256)
+        .read_to_string(&mut credentials)
+        .map_err(|_| anyhow!("Eingabe nicht lesbar."))?;
+    let mut lines = credentials.lines();
+    let key = adzuna::Key::new(
+        lines.next().unwrap_or_default(),
+        lines.next().unwrap_or_default(),
+    )?;
+    ensure!(lines.next().is_none(), "Genau zwei Eingabezeilen erwartet.");
+    drop(credentials);
+
+    // Share the application's request budget across runs without opening the database.
+    let dirs = directories::ProjectDirs::from("dev", "JobFAInder", "JobFAInder")
+        .ok_or_else(|| anyhow!("Kein lokales Datenverzeichnis."))?;
+    let dir = dirs.data_local_dir();
+    std::fs::create_dir_all(dir).map_err(|_| anyhow!("Datenverzeichnis nicht verfügbar."))?;
+    let lock = std::fs::File::options()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(dir.join("workspace.lock"))
+        .map_err(|_| anyhow!("Arbeitsbereich nicht verfügbar."))?;
+    fs2::FileExt::try_lock_exclusive(&lock)
+        .map_err(|_| anyhow!("JobFINDER vor der Prüfung schließen."))?;
+    let feeds = dir.join("feeds");
+    let cancel = idle();
+    let cx = Context {
+        query: "Software",
+        feeds: Some(&feeds),
+        adzuna: Some(&key),
+        ..context(&cancel)
+    };
+    let batch = fetch("Adzuna", "de", &cx).map_err(|_| {
+        anyhow!("Adzuna-Abruf fehlgeschlagen. Zugang, Limit und Verbindung prüfen.")
+    })?;
+    ensure!(
+        batch.pages == 1 && batch.error.is_none() && (1..=50).contains(&batch.jobs.len()),
+        "Keine verwendbare vollständige Adzuna-Antwort."
+    );
+    ensure!(
+        batch.jobs.iter().all(|job| {
+            job.source == "Adzuna"
+                && job.excerpt()
+                && !job.title.is_empty()
+                && !job.company.is_empty()
+                && job.url.starts_with("https://")
+                && crate::model::web_url(&job.url).is_some()
+        }),
+        "Ungültige Stellenangaben in der Adzuna-Antwort."
+    );
+    Ok(())
+}
+
 /// Response with `count` jobs starting at `first`; `more` announces a further page.
 fn sample(source: &str, first: usize, count: usize, more: bool) -> String {
     let rows: Vec<_> = (first..first + count)

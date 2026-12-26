@@ -146,6 +146,107 @@ fn entered(page: &mut cdp::Page, url: &str, args: Value) -> Result<Report> {
     }
 }
 
+// Field types from a public Greenhouse questions response, see docs/formularpruefung.md.
+// No provider markup, remote scripts or application target.
+const GREENHOUSE: &str = r#"<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<h1>Musterstelle</h1>
+<form method="post">
+  <input name="first_name" required><input name="last_name" required>
+  <input name="email" type="text" required><input name="phone">
+  <input name="resume" type="file"><textarea name="resume_text"></textarea>
+  <input name="cover_letter" type="file"><textarea name="cover_letter_text"></textarea>
+  <label for="permit">Arbeitserlaubnis</label><select id="permit" required><option></option><option>Ja</option></select>
+  <label for="origin">Fundort</label><select id="origin" required><option></option><option>Andere</option></select>
+  <input name="details"><input name="profile"><input name="website">
+  <input type="hidden" name="longitude"><input type="hidden" name="latitude">
+  <label>Wohnort <input name="location" required></label>
+  <button type="submit">Submit application</button>
+</form>
+<script>
+const form = document.forms[0];
+window.clicks = window.submissions = 0;
+form.addEventListener('submit', event => { event.preventDefault(); ++window.submissions });
+form.querySelector('button').addEventListener('click', () => ++window.clicks);
+</script>"#;
+
+#[test]
+#[ignore = "requires installed Chrome/Chromium; isolated data: form and fictional data only"]
+fn offline_greenhouse_questions() -> Result<()> {
+    let contact = Contact {
+        first: "Jörg".into(),
+        last: "Muster".into(),
+        email: "test@example.invalid".into(),
+        phone: "0000".into(),
+        city: "Testort".into(),
+        website: "https://example.invalid".into(),
+        ..Default::default()
+    };
+    let bytes = b"PK\x03\x04\x00\xff";
+    let cv = Document::new("lokal/Lebenslauf Ü.docx", bytes.to_vec())?;
+    let args = arguments("Musterstelle", &contact, &cv);
+    let mut page = cdp::Page::launch()?;
+    let result = drive(&mut page, &local_page(GREENHOUSE), args.clone(), true);
+    assert_eq!(result.stage, Stage::Filled);
+    assert_eq!(
+        result.filled,
+        ["Vorname", "Nachname", "E-Mail", "Telefon", "Lebenslauf"]
+    );
+    assert_eq!(result.open, ["Arbeitserlaubnis", "Fundort", "Wohnort"]);
+    // Count clicks as well as submit events: native validation could mask an attempted click.
+    let untouched = r#"[clicks, submissions, form.cover_letter.files.length,
+        form.resume_text.value, form.cover_letter_text.value, form.details.value,
+        form.profile.value, form.website.value, form.longitude.value, form.latitude.value,
+        form.location.value, ...Array.from(form.querySelectorAll('select'), el => el.selectedIndex)]"#;
+    let empty = json!([0, 0, 0, "", "", "", "", "", "", "", "", 0, 0]);
+    assert_eq!(evaluate(&mut page, untouched)?, empty);
+    let attachment = page.call(
+        "Runtime.evaluate",
+        json!({
+            "expression": r#"(async () => {
+                const file = form.resume.files[0];
+                return [file.name, file.type, Array.from(new Uint8Array(await file.arrayBuffer()))];
+            })()"#,
+            "awaitPromise":true, "returnByValue":true
+        }),
+    )?;
+    assert_eq!(
+        attachment["result"]["value"],
+        json!([
+            "Lebenslauf Ü.docx",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            bytes
+        ])
+    );
+
+    // A previous choice by the user must survive the second pass.
+    let previous = GREENHOUSE.replace(
+        "</script>",
+        r#"
+        const transfer = new DataTransfer();
+        transfer.items.add(new File(['vorher'], 'Vorhanden.pdf'));
+        form.resume.files = transfer.files;
+        form.phone.value = '1111';
+        </script>"#,
+    );
+    let result = drive(&mut page, &local_page(&previous), args, false);
+    assert_eq!(result.stage, Stage::Filled);
+    assert_eq!(result.filled, ["Vorname", "Nachname", "E-Mail"]);
+    assert!(result.open.iter().any(|s| s == "Telefon prüfen"));
+    assert!(
+        result
+            .open
+            .iter()
+            .any(|s| s == "Lebenslauf selbst auswählen")
+    );
+    assert_eq!(
+        evaluate(&mut page, "[form.phone.value, form.resume.files[0].name]")?,
+        json!(["1111", "Vorhanden.pdf"])
+    );
+    assert_eq!(evaluate(&mut page, untouched)?, empty);
+    Ok(())
+}
+
 #[test]
 #[ignore = "requires installed Chrome/Chromium; local data: fixtures only"]
 fn offline_chrome() -> Result<()> {

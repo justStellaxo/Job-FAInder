@@ -361,6 +361,51 @@ mod tests {
         leads.iter().map(|l| l.title.as_str()).collect()
     }
 
+    /// Only read the selected anonymous copy. Never print the path, mail or extracted links.
+    #[test]
+    #[ignore = "requires an anonymized local .eml and expected count, see docs/lokale-abnahme.md"]
+    fn local_alert_acceptance() -> Result<()> {
+        use anyhow::anyhow;
+
+        let file = std::env::var_os("JOBFINDER_TEST_EML")
+            .map(std::path::PathBuf::from)
+            .ok_or_else(|| anyhow!("Kein Testpfad angegeben."))?;
+        let expected = std::env::var("JOBFINDER_TEST_EML_COUNT")
+            .ok()
+            .and_then(|s| s.parse::<usize>().ok())
+            .filter(|n| *n > 0)
+            .ok_or_else(|| anyhow!("Positive Anzahl erwarteter Stellen angeben."))?;
+        ensure!(
+            file.is_absolute()
+                && file
+                    .extension()
+                    .and_then(|ext| ext.to_str())
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("eml"))
+                && file.symlink_metadata().is_ok_and(|m| m.is_file()),
+            "Absolute Adresse einer lokalen .eml-Datei ohne symbolischen Link erforderlich."
+        );
+        let leads = read(&file).map_err(|_| anyhow!("Testmail nicht als Jobalarm lesbar."))?;
+        ensure!(
+            leads.len() == expected,
+            "Anzahl der Suchhinweise weicht ab."
+        );
+        let mut urls = HashSet::new();
+        for lead in &leads {
+            let job = lead.job();
+            ensure!(
+                !lead.title.trim().is_empty()
+                    && web_url(&lead.url).is_some()
+                    && urls.insert(&lead.url)
+                    && job.source == "Jobalarm"
+                    && job.excerpt()
+                    && job.title == lead.title
+                    && job.url == lead.url,
+                "Ungültiger oder doppelter Suchhinweis."
+            );
+        }
+        Ok(())
+    }
+
     #[test]
     fn nested_quoted_printable_mail() {
         let mail = concat!(

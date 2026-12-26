@@ -118,7 +118,7 @@ Formulare. Die Tests mit `live` rufen öffentliche Schnittstellen ohne
 Bewerberdaten ab. `--smoke-test` arbeitet mit einer temporären Datenbank und
 beendet sich nach drei Bildern.
 
-## Paketprüfung und Entwurf
+## Paketprüfung und Freigabe
 
 Der [Abhängigkeitscheck](https://github.com/justStellaxo/Job-FAInder/actions/runs/52018979864)
 bestand mit den dokumentierten Ausnahmen für die Build-Abhängigkeit `quick-xml 0.30`.
@@ -126,7 +126,13 @@ Der [Entwurf zu e430454](https://github.com/justStellaxo/Job-FAInder/actions/run
 wurde als unveröffentlichte Vorabversion `v0.1.0` erstellt. Beide Archive ließen sich nach
 dem Hochladen mit den beigefügten SHA-256-Dateien verifizieren. Der entpackte Linux-Inhalt
 war bytegleich mit den Dateien aus dem separaten Plattformlauf. In der anonymen
-Versionsabfrage blieb der Entwurf unsichtbar. Es wurde kein öffentlicher Tag angelegt.
+Versionsabfrage blieb der Entwurf unsichtbar.
+
+Am 26.12.2026 wurde [v0.1.0](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.1.0)
+als öffentliche Vorabversion freigegeben. Die sechs Dateien und ihre SHA-256-Werte
+wurden vor der Freigabe abgeglichen. Der Tag verweist auf `e430454` und liegt in der
+Historie von `master`. Die anonyme API lieferte anschließend alle sechs Downloadlinks.
+Die Versionsprüfung meldete „Version 0.1.0 ist aktuell.“
 
 Unter macOS auf Apple Silicon bestand der [Paketbau zu f3b1d7e](https://github.com/justStellaxo/Job-FAInder/actions/runs/52018977052)
 nach Wiederholung eines Jobs, dem GitHub zunächst keinen Runner zuordnen konnte.

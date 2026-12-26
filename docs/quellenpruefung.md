@@ -90,7 +90,8 @@ Anfragen wird offline geprüft. Der unabhängige lokale Pakettest verwendet eine
 Rechenaufgabe mit Ergebnis 42 und benötigt keine antwortende Websuchmaschine.
 
 Der Versionsvergleich gegen die öffentliche GitHub-API meldete korrekt,
-dass noch keine veröffentlichte Version vorhanden war.
+dass noch keine veröffentlichte Version vorhanden war. Nach der Freigabe
+von v0.1.0 erkannte derselbe Test die Version als aktuell.
 
 ## Externe Links für Deutschland, Österreich und die Schweiz
 

@@ -1,0 +1,67 @@
+name: Windows release acceptance
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - .github/workflows/acceptance.yml
+      - packaging/windows/acceptance.py
+      - packaging/windows/thunderbird.py
+      - packaging/windows/check_mail.py
+      - packaging/check_documents.py
+      - packaging/windows/test-requirements.txt
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      CARGO_INCREMENTAL: 0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - run: 'python -m pip install --only-binary=:all: --no-deps --require-hashes -r packaging/windows/test-requirements.txt'
+      - name: Inspect mail applications on the disposable machine
+        run: |
+          if (Get-Command Get-AppxPackage -ErrorAction SilentlyContinue) {
+            $apps = Get-AppxPackage | Where-Object { $_.Name -in 'Microsoft.OutlookForWindows','microsoft.windowscommunicationsapps' }
+            Write-Host "Outlook and Mail packages:" @($apps).Count
+            $apps | Select-Object Name,Version
+          }
+          Write-Host "Classic Outlook installed:" (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\OUTLOOK.EXE')
+      - name: Check published Windows archive and capture test windows
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: python packaging/windows/acceptance.py
+      - name: Rust stable
+        if: ${{ !cancelled() }}
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: ${{ !cancelled() }}
+      - name: Compile Rust document export tests
+        if: ${{ !cancelled() }}
+        run: cargo test --locked --no-run
+      - name: Check the exported application in offline Thunderbird
+        if: ${{ !cancelled() }}
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: python packaging/windows/thunderbird.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: Windows-acceptance
+          path: |
+            target/jobfinder-*.png
+            target/thunderbird.png
+          if-no-files-found: warn
+          retention-days: 7
