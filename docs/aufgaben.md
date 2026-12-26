@@ -88,12 +88,12 @@ Die [Abnahme](rust-abnahme.md) nennt die geprüften Abläufe und ihre Grenzen.
 | Bibliotheken mit gemeldeten Schwachstellen aktualisiert | ✅ `quick-xml 0.30` kommt nur unter Linux über egui herein und ist in `.cargo/audit.toml` begründet ausgenommen |
 | Programmsymbol, Versionsangaben und Version aus einer Quelle | ✅ |
 | Bedienungsanleitung, Funktionsstand und [CHANGELOG](../CHANGELOG.md) | ✅ |
-| Prüfung der Abhängigkeiten und Release-Entwurf in GitHub Actions | ✅ [Audit](https://github.com/justStellaxo/Job-FAInder/actions/runs/52018979864) und [Entwurf v0.1.0](https://github.com/justStellaxo/Job-FAInder/actions/runs/52020846747) mit geprüften Windows- und Linux-Archiven und SHA-256-Dateien. Keine Veröffentlichung. |
+| Prüfung der Abhängigkeiten und Release-Entwurf in GitHub Actions | ✅ [Audit](https://github.com/justStellaxo/Job-FAInder/actions/runs/52018979864) und [Entwurf v0.1.0](https://github.com/justStellaxo/Job-FAInder/actions/runs/52020846747) mit geprüften Archiven und SHA-256-Dateien für alle drei Plattformen. Keine Veröffentlichung. |
 | Versionssuche auf Klick | ✅ Öffentliche GitHub-API meldete keine veröffentlichte Version. |
 | Paketbau für Windows mit dem neuen Stand | ✅ Entpacktes ZIP mit lokaler SearXNG-Abfrage und echtem Fenster im Windows-Runner geprüft |
 | Durchklicken der App mit einem Testprofil | ✅ Offline-Ablauf in egui auf beiden Plattformen, echte Fenster mit Testprofil. Unter Windows fehlt noch die manuelle Sichtprüfung. |
 | Paketbau für Linux | ✅ Archiv mit SearXNG, grafischer Profilerstellung und Neustart unter Ubuntu 24.04 und 26.04 geprüft |
-| macOS-Paket | ✅ [Apple-Silicon-Archiv](https://github.com/justStellaxo/Job-FAInder/actions/runs/52018977052) mit nativem Fenster und lokaler Suche. Keine Herausgebersignatur. |
+| macOS-Paket | ✅ [Apple-Silicon-Archiv](https://github.com/justStellaxo/Job-FAInder/actions/runs/52021234353) mit nativem Fenster und lokaler Suche. Keine Herausgebersignatur. |
 | Signatur (Windows) und Notarisierung (macOS) | 🟡 [Optionale Signierung und Notarisierung](signierung.md) implementiert, neun Offline-Tests erfolgreich. Echte Zertifikate fehlen. |
 
 ## Noch fehlende Prüfmittel

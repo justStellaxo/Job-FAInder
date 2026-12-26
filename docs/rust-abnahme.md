@@ -130,6 +130,12 @@ Versionsabfrage blieb der Entwurf unsichtbar. Es wurde kein öffentlicher Tag an
 
 Unter macOS auf Apple Silicon bestand der [Paketbau zu f3b1d7e](https://github.com/justStellaxo/Job-FAInder/actions/runs/52018977052)
 nach Wiederholung eines Jobs, dem GitHub zunächst keinen Runner zuordnen konnte.
+Der [aktuelle Lauf zu e430454](https://github.com/justStellaxo/Job-FAInder/actions/runs/52021234353)
+bestand ebenfalls mit 226 regulären Tests, beiden Chrome-Tests, Clippy, dem Fensterstart,
+SearXNG und dem Paketbau. Das Archiv für Apple Silicon wurde nach Prüfung der
+SHA-256-Datei, der Versionsangabe und der ausführbaren Programme separat demselben
+Entwurf hinzugefügt. Alle drei Pakete enthalten den gleichen Rust-Quellstand.
+
 Die macOS-App nutzt eine Ad-hoc-Signatur. Die [Signierung mit Zertifikat](signierung.md)
 wurde mit simulierten Werkzeugen geprüft.
 
