@@ -20,6 +20,9 @@ pub(super) struct State {
     app_id: String,
     app_key: String,
     portal_filter: String,
+    portal_title: String,
+    portal_place: String,
+    portal_profile: i64,
     employer_filter: String,
 }
 
@@ -66,6 +69,34 @@ fn starters() -> impl Iterator<Item = Source> {
         .iter()
         .chain(sources::FEEDS)
         .map(|name| Source::new(name, ""))
+}
+
+/// One selection per portal search. Revert to the first option when a term disappears.
+fn portal_choice(ui: &mut Ui, label: &str, text: &str, choice: &mut String) {
+    let mut seen = BTreeSet::new();
+    let options: Vec<_> = sources::terms(text)
+        .filter(|term| seen.insert(*term))
+        .collect();
+    if !options.contains(&choice.as_str()) {
+        *choice = options.first().copied().unwrap_or_default().into();
+    }
+    if options.len() > 1 {
+        ui.horizontal_wrapped(|ui| {
+            ui.strong(label);
+            for option in options {
+                ui.radio_value(choice, option.to_owned(), option);
+            }
+        });
+    }
+}
+
+/// Runs are newest first. A failed retry never displaces a previous successful fetch.
+fn last_success(source: &Source, runs: &[Run]) -> String {
+    let label = source.label();
+    match runs.iter().find(|run| run.ok.contains(source)) {
+        Some(run) => format!("{label} · zuletzt erfolgreich {}", run.time),
+        None => format!("{label} · noch kein erfolgreicher Abruf"),
+    }
 }
 
 impl App {
@@ -165,31 +196,52 @@ impl App {
             }
         });
         ui.collapsing("Regeln und Obergrenzen der Quellen", |ui| {
+            // Include earlier runs even for boards that are no longer in the profile.
+            let known: BTreeSet<_> = p
+                .sources
+                .iter()
+                .chain(
+                    self.w
+                        .runs
+                        .iter()
+                        .flat_map(|run| run.ok.iter().chain(&run.failed)),
+                )
+                .map(|s| (s.name.as_str(), s.board.as_str()))
+                .collect();
             for policy in sources::POLICIES {
                 ui.horizontal_wrapped(|ui| {
                     ui.strong(policy.name);
                     ui.label(format!("{} · {}", policy.access.label(), policy.limit));
                     if !policy.rule.is_empty() {
-                        ui.hyperlink_to(format!("Regel, geprüft {}", policy.checked), policy.rule);
-                    }
-                    if policy.access != sources::Access::External {
-                        let last = self
-                            .w
-                            .runs
-                            .iter()
-                            .find(|run| run.ok.iter().any(|s| s.name == policy.name));
-                        ui.label(last.map_or("noch kein erfolgreicher Abruf".into(), |run| {
-                            format!("zuletzt erfolgreich {}", run.time)
-                        }));
+                        let label = format!("Regel, geprüft {}", policy.checked);
+                        let link = as_link(ui.hyperlink_to(&label, policy.rule));
+                        ui.ctx().accesskit_node_builder(link.id, |node| {
+                            node.set_label(format!("{label}: {}", policy.name));
+                        });
                     }
                 });
+                if policy.access != sources::Access::External {
+                    for &(name, board) in &known {
+                        if name == policy.name {
+                            ui.small(last_success(&Source::new(name, board), &self.w.runs));
+                        }
+                    }
+                }
             }
         });
         ui.separator();
         ui.collapsing("Weitere Portale im Browser öffnen", |ui| {
-            ui.label("Links mit * öffnen die Portalseite zur manuellen Suche. Andere Links übernehmen je nach Anbieter den ersten Titel und gegebenenfalls den ersten Ort.");
-            let portals = sources::portals(&p.query, &p.region);
-            let filter = &mut self.finder.portal_filter;
+            ui.label("Links mit * öffnen die Portalseite zur manuellen Suche. Andere Links übernehmen je nach Anbieter den gewählten Titel und Ort.");
+            let state = &mut self.finder;
+            if state.portal_profile != self.id {
+                state.portal_profile = self.id;
+                state.portal_title.clear();
+                state.portal_place.clear();
+            }
+            portal_choice(ui, "Titel für Portale", &p.query, &mut state.portal_title);
+            portal_choice(ui, "Ort für Portale", &p.region, &mut state.portal_place);
+            let portals = sources::portals(&state.portal_title, &state.portal_place);
+            let filter = &mut state.portal_filter;
             field(ui, "Portale nach Name oder Gruppe filtern", filter);
             let term = filter.trim().to_lowercase();
             let mut shown = 0;
@@ -277,6 +329,7 @@ impl App {
                 self.persist_profile()?;
             }
         }
+        let runs = &self.w.runs;
         let Profile {
             sources, employers, ..
         } = &mut self.w.profile;
@@ -301,10 +354,13 @@ impl App {
                             )
                             .labelled_by(id)
                             .changed();
-                    } else {
-                        ui.label(&label);
                     }
-                    ui.small_button("Entfernen").clicked()
+                    ui.label(last_success(s, runs));
+                    let button = ui.small_button("Entfernen");
+                    ui.ctx().accesskit_node_builder(button.id, |node| {
+                        node.set_label(format!("Entfernen: {label}"));
+                    });
+                    button.clicked()
                 })
                 .inner;
             if remove {
@@ -465,14 +521,15 @@ impl App {
         result
     }
 
-    /// Takes over a job and empties the form. It stays filled if the job is already known.
-    fn keep(&mut self, job: Job, origin: &str, initiative: bool) -> Result<()> {
-        self.capture(job, origin, initiative)?;
-        self.manual = Job::default();
-        let state = &mut self.finder;
-        state.found.clear();
-        state.origin.clear();
-        state.initiative = false;
+    /// Keep a previous preview until a new page actually contains postings.
+    fn show_postings(&mut self, result: Result<Vec<Job>>) -> Result<()> {
+        let jobs = result?;
+        ensure!(
+            !jobs.is_empty(),
+            "Keine Stelle gefunden. Bitte den Link prüfen oder die Stelle von Hand erfassen."
+        );
+        self.finder.found = jobs;
+        self.status = "Stelle gelesen. Angaben prüfen, dann übernehmen.".into();
         Ok(())
     }
 
@@ -519,29 +576,45 @@ impl App {
             add = ui.button("Auf die Merkliste setzen").clicked();
         });
         if read {
-            self.finder.found.clear();
+            self.task_free()?;
             let link = self.manual.url.clone();
             self.launch("Lese die Seite …", move || {
                 let result = sources::read_page(&link);
-                Event::Done(Box::new(move |app| {
-                    app.finder.found = result?;
-                    app.status = "Stelle gelesen. Angaben prüfen, dann übernehmen.".into();
-                    Ok(())
-                }))
+                Event::Done(Box::new(move |app| app.show_postings(result)))
             });
         }
         if let Some(i) = take {
             let job = self.finder.found[i].clone();
-            let site = web_url(&job.url).and_then(|url| url.host_str().map(str::to_owned));
-            let origin = match self.finder.origin.trim() {
-                "" => site.unwrap_or_default(),
-                origin => origin.to_owned(),
+            let same_link = !job.url.is_empty() && job.url.trim() == self.manual.url.trim();
+            let origin = if same_link && !self.finder.origin.trim().is_empty() {
+                self.finder.origin.clone()
+            } else {
+                web_url(&job.url)
+                    .and_then(|url| url.host_str().map(str::to_owned))
+                    .unwrap_or_default()
             };
-            return self.keep(job, &origin, false);
+            self.capture(job, &origin, false)?;
+            self.finder.found.remove(i);
+            // A pasted address alone is consumed. Never split a partly entered manual job.
+            if same_link
+                && self.finder.found.is_empty()
+                && self.manual.title.is_empty()
+                && self.manual.company.is_empty()
+                && self.manual.description.is_empty()
+                && self.manual.location.is_empty()
+                && !self.manual.remote
+                && !self.finder.initiative
+                && self.finder.origin.is_empty()
+            {
+                self.manual.url.clear();
+            }
         }
         if add {
             let origin = self.finder.origin.clone();
-            return self.keep(self.manual.clone(), &origin, self.finder.initiative);
+            self.capture(self.manual.clone(), &origin, self.finder.initiative)?;
+            self.manual = Job::default();
+            self.finder.origin.clear();
+            self.finder.initiative = false;
         }
         Ok(())
     }
@@ -667,7 +740,8 @@ impl App {
             added.len()
         );
         self.w.entries.extend(added);
-        self.finder.leads.clear();
+        // The database write above must have succeeded before dismissing selected links.
+        self.finder.leads.retain(|(chosen, _)| !chosen);
         self.page = Page::Results;
         self.filter = Filter::default();
         Ok(())
@@ -907,6 +981,229 @@ mod tests {
             entry.activity[0].text,
             "Aus Jobalarm von example.org übernommen"
         );
+        Ok(())
+    }
+
+    #[test]
+    fn only_selected_alert_links_leave_the_preview_after_saving() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let (mut app, ctx) = start(dir.path())?;
+        assert!(!app.finder.has_input());
+        app.offer(vec![Ok(vec![
+            lead("https://example.org/1"),
+            Lead {
+                title: "Andere Stelle".into(),
+                ..lead("https://example.org/2")
+            },
+        ])])?;
+        assert!(app.finder.has_input());
+        click(&mut app, &ctx, ALL[4]);
+        click(&mut app, &ctx, "Koch (m/w/d)");
+        click(&mut app, &ctx, "1 als Suchhinweis übernehmen");
+        assert_eq!(app.db.load(app.id)?.entries.len(), 1);
+        assert!(app.finder.has_input());
+        assert_eq!(app.finder.leads.len(), 1);
+        assert_eq!(app.finder.leads[0].1.url, "https://example.org/2");
+        assert!(!app.finder.leads[0].0);
+        app.page = Page::Search;
+        assert!(sees(&mut app, &ctx, "Andere Stelle"));
+        click(&mut app, &ctx, "Andere Stelle");
+        click(&mut app, &ctx, "1 als Suchhinweis übernehmen");
+        assert_eq!(app.db.load(app.id)?.entries.len(), 2);
+        assert!(!app.finder.has_input());
+        Ok(())
+    }
+
+    fn preview_job(title: &str, url: &str) -> Job {
+        Job {
+            title: title.into(),
+            url: url.into(),
+            company: "Beispiel GmbH".into(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn preview_survives_busy_reader_and_failed_replacement() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let (mut app, ctx) = start(dir.path())?;
+        app.show_postings(Ok(vec![preview_job(
+            "Erste Stelle",
+            "https://example.org/1",
+        )]))?;
+        assert!(app.finder.has_input());
+        let (_sender, receiver) = mpsc::channel();
+        app.pending = Some(receiver);
+        app.task.label = "Andere Aufgabe".into();
+        click(&mut app, &ctx, ALL[3]);
+        click(&mut app, &ctx, "Stelle aus dem Link lesen");
+        assert!(app.pending.is_some());
+        assert!(sees(&mut app, &ctx, "Erste Stelle"));
+        app.pending = None;
+        assert!(app.show_postings(Err(anyhow!("Testfehler"))).is_err());
+        assert!(app.show_postings(Ok(Vec::new())).is_err());
+        assert!(sees(&mut app, &ctx, "Erste Stelle"));
+        app.show_postings(Ok(vec![preview_job(
+            "Zweite Stelle",
+            "https://example.org/2",
+        )]))?;
+        assert!(sees(&mut app, &ctx, "Zweite Stelle"));
+        assert!(!sees(&mut app, &ctx, "Erste Stelle"));
+        Ok(())
+    }
+
+    #[test]
+    fn accepting_a_preview_preserves_manual_work_and_other_postings() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let (mut app, ctx) = start(dir.path())?;
+        app.finder.initiative = true;
+        assert!(app.finder.has_input());
+        app.finder.initiative = false;
+        app.finder.origin = "Empfehlung".into();
+        assert!(app.finder.has_input());
+        app.finder.initiative = true;
+        app.manual = preview_job("Eigene Stelle", "https://example.org/eigen");
+        app.manual.description = "Mein langer Stellentext".into();
+        app.manual.location = "Köln".into();
+        app.manual.remote = true;
+        app.show_postings(Ok(vec![
+            preview_job("Gelesene Stelle", "https://example.org/1"),
+            preview_job("Weitere Stelle", "https://example.org/2"),
+        ]))?;
+        click(&mut app, &ctx, ALL[3]);
+        click(&mut app, &ctx, "Diese Stelle auf die Merkliste setzen");
+        let entry = &app.db.load(app.id)?.entries["https://example.org/1"];
+        assert_eq!(entry.origin, "example.org");
+        assert!(!entry.initiative);
+        assert_eq!(app.finder.found.len(), 1);
+        assert_eq!(app.finder.found[0].title, "Weitere Stelle");
+        assert_eq!(app.manual.url, "https://example.org/eigen");
+        assert_eq!(app.manual.title, "Eigene Stelle");
+        assert_eq!(app.manual.location, "Köln");
+        assert!(app.manual.remote);
+        assert_eq!(app.manual.description, "Mein langer Stellentext");
+        assert_eq!(app.finder.origin, "Empfehlung");
+        assert!(app.finder.initiative);
+        app.select(None);
+        app.page = Page::Search;
+        click(&mut app, &ctx, "Auf die Merkliste setzen");
+        assert!(app.manual.title.is_empty() && app.finder.origin.is_empty());
+        assert!(!app.finder.initiative);
+        assert_eq!(app.finder.found[0].title, "Weitere Stelle");
+        Ok(())
+    }
+
+    #[test]
+    fn board_dates_and_accessible_actions_belong_to_individual_sources() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let (mut app, ctx) = start(dir.path())?;
+        let [a, b, c] = ["alpha", "beta", "gamma"].map(|name| Source::new("Lever", name));
+        app.w.profile.sources = vec![a.clone(), b.clone(), c.clone()];
+        app.w.runs = vec![
+            Run {
+                time: "07.12.2026".into(),
+                ok: vec![a],
+                failed: vec![b.clone(), c],
+                ..Default::default()
+            },
+            Run {
+                time: "01.11.2026".into(),
+                ok: vec![b],
+                ..Default::default()
+            },
+        ];
+        for label in [
+            "Lever alpha · zuletzt erfolgreich 07.12.2026",
+            "Lever beta · zuletzt erfolgreich 01.11.2026",
+            "Lever gamma · noch kein erfolgreicher Abruf",
+        ] {
+            assert!(sees(&mut app, &ctx, label), "{label}");
+        }
+        ctx.enable_accesskit();
+        click(&mut app, &ctx, "Regeln und Obergrenzen der Quellen");
+        assert!(!sees(
+            &mut app,
+            &ctx,
+            "Lever beta · zuletzt erfolgreich 07.12.2026"
+        ));
+        let out = ctx.run(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, TALL)),
+                ..Default::default()
+            },
+            |ctx| app.render(ctx),
+        );
+        let nodes = out.platform_output.accesskit_update.unwrap().nodes;
+        for board in ["alpha", "beta", "gamma"] {
+            let name = format!("Entfernen: Lever {board}");
+            assert!(
+                nodes
+                    .iter()
+                    .any(|(_, n)| n.role() == accesskit::Role::Button
+                        && n.label() == Some(name.as_str()))
+            );
+        }
+        let rules: Vec<_> = nodes
+            .iter()
+            .filter(|(_, n)| n.label().is_some_and(|s| s.starts_with("Regel, geprüft")))
+            .collect();
+        assert!(!rules.is_empty());
+        assert!(rules.iter().all(|(_, n)| n.role() == accesskit::Role::Link));
+        assert!(
+            rules
+                .iter()
+                .any(|(_, n)| n.label().unwrap().ends_with(": Lever"))
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn external_portal_uses_selected_title_and_place_without_changing_the_profile() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let (mut app, ctx) = start(dir.path())?;
+        app.w.profile.query = "Pflege; Rust".into();
+        app.w.profile.region = "Bonn, Berlin".into();
+        app.finder.portal_filter = "stepstone".into();
+        click(&mut app, &ctx, ALL[2]);
+        click(&mut app, &ctx, "Rust");
+        click(&mut app, &ctx, "Berlin");
+        assert_eq!(app.w.profile.query, "Pflege; Rust");
+        assert_eq!(app.w.profile.region, "Bonn, Berlin");
+        let pos = frame(&mut app, &ctx, TALL, vec![])
+            .into_iter()
+            .find(|(text, ..)| text == "StepStone")
+            .unwrap()
+            .1
+            .center();
+        let pointer = |pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        // No platform integration runs here. Inspect the requested URL without opening it.
+        frame(
+            &mut app,
+            &ctx,
+            TALL,
+            vec![egui::Event::PointerMoved(pos), pointer(true)],
+        );
+        let out = ctx.run(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, TALL)),
+                events: vec![pointer(false)],
+                ..Default::default()
+            },
+            |ctx| app.render(ctx),
+        );
+        assert!(out.platform_output.commands.iter().any(|cmd| matches!(
+            cmd, egui::OutputCommand::OpenUrl(open) if open.url == "https://www.stepstone.de/jobs/rust/in-berlin"
+        )));
+        app.w.profile.query = "Redaktion".into();
+        app.w.profile.region.clear();
+        frame(&mut app, &ctx, TALL, vec![]);
+        assert_eq!(app.finder.portal_title, "Redaktion");
+        assert!(app.finder.portal_place.is_empty() && !app.busy());
         Ok(())
     }
 

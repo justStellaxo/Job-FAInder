@@ -7,7 +7,7 @@ die Auswahl für die eigene Recherche. Für automatische Treffer sind die
 [Suchquellen](quellenpruefung.md) zuständig.
 
 - 20 Links können Suchbegriffe übergeben. Je nach Portal enthält die Adresse den
-  ersten Zieltitel und gegebenenfalls den ersten Ort. Der Browser übermittelt diese
+  gewählten Zieltitel und gegebenenfalls den gewählten Ort. Der Browser übermittelt diese
   Angaben beim Öffnen.
 - 96 Links mit Stern führen zu einer festen Seite. Dort den Suchbegriff selbst
   eingeben. Bei Remote-Stellen auch den zulässigen Wohnort und die Zeitzone prüfen.

@@ -30,7 +30,8 @@ und unter Linux ein Desktop mit Dateiauswahldienst (XDG-Portal) werden benötigt
      Bei großen Firmen kann die Liste gekürzt sein. Fehlt bei einem späteren Abruf
      der Stellentext, kennzeichnet die App einen übernommenen früheren Text.
    - **Weitere Portale im Browser öffnen** bietet 116 Links in sieben Gruppen.
-     Nach Name oder Gruppe filtern. Die App liest diese Portale nicht ein.
+     Nach Name oder Gruppe filtern und bei mehreren Zieltiteln oder Orten
+     eine Auswahl treffen. Die App liest diese Portale nicht ein.
    - **Eigene Stelle erfassen:** von Hand, auch ohne Link und als Initiativbewerbung. **Stelle aus dem
      Link lesen** ruft `robots.txt` und die Seite einmal ab, gesperrte Portale und private Adressen nie.
    - **Jobalarm-Mails** liest Titel, Link, Absender-Domain und Datum aus `.eml`-Dateien.

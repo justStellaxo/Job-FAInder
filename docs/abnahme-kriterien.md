@@ -128,6 +128,14 @@ zusätzlich den jeweiligen Bericht.
 | B-09d | Die KI-Antwort steht getrennt neben der unveränderten Bewertung. | Erfüllt | `ai_assessment_and_rule_based_score_remain_separate` |
 | B-09e | Anzeige und Export heißen „Passung zum Profil“. | Erfüllt | `csv_is_safe_for_spreadsheets`, `ai_assessment_and_rule_based_score_remain_separate` |
 
+## B-10 · Quellen und Suchverlauf
+
+| Kennung | Prüfkriterium | Stand | Beleg |
+| --- | --- | --- | --- |
+| B-10a | Der Abruf folgt weiteren Seiten bis zur sichtbaren Obergrenze. | Erfüllt | `paging_stops_at_the_end_or_at_the_visible_cap`, `board_dates_and_accessible_actions_belong_to_individual_sources` |
+| B-10c | Eine Kürzung ist im Suchlauf kenntlich. | Erfüllt | `paging_stops_at_the_end_or_at_the_visible_cap`, `nrw_keeps_deadlines_and_marks_a_partial_list` |
+| B-10e | Abfrage bei Adzuna mit eigenem Konto. | Mittel fehlen | Kein Livezugang verfügbar. Lokale Prüfungen mit Beispieldaten, darunter `adzuna_needs_access_and_opened_sections_fit`. |
+
 ## B-12 · Auffällige Anzeigen
 
 | Kennung | Prüfkriterium | Stand | Beleg |
@@ -183,8 +191,9 @@ zusätzlich den jeweiligen Bericht.
 | Kennung | Prüfkriterium | Stand | Beleg |
 | --- | --- | --- | --- |
 | U-04 | Beim Wiedereinlesen mehrseitiger PDFs fügt die App keine Seitenmarken in den Text ein. | Erfüllt | `multilingual_lines_keep_their_text_and_font_subsets`, `mail_attachment_preserves_names_and_order` |
-| U-05 | Profil, Notiz und Mailentwurf bleiben erhalten. Vor dem Verwerfen einer angefangenen Stelle und offener Jobalarm-Links fragt die App nach. | Erfüllt | `an_unsaved_profile_survives_close_switch_and_retry`, `due_jobs_at_start_and_typed_text_survives`, `mail_edits_stay_with_their_job_across_restart_and_cv_erasure`, `closing_with_a_half_entered_job_requires_an_explicit_choice`, `uncommitted_mail_links_also_need_a_close_decision` |
+| U-05 | Offene Eingaben bleiben bei Aufgaben, Vorschau und Schließen erhalten oder verlangen eine ausdrückliche Entscheidung. | Erfüllt | `an_unsaved_profile_survives_close_switch_and_retry`, `due_jobs_at_start_and_typed_text_survives`, `mail_edits_stay_with_their_job_across_restart_and_cv_erasure`, `closing_with_a_half_entered_job_requires_an_explicit_choice`, `uncommitted_mail_links_also_need_a_close_decision`, `only_selected_alert_links_leave_the_preview_after_saving`, `preview_survives_busy_reader_and_failed_replacement`, `accepting_a_preview_preserves_manual_work_and_other_postings` |
 | U-08 | Bei „Nur ausfüllen“ bleibt das Formular ohne Versand zur manuellen Bearbeitung geöffnet. | Erfüllt | `offline_chrome`, `lock_and_status_follow_the_result` |
 | U-12 | Die Einordnung berücksichtigt Absagen, Hybrid und Angaben der Quelle. | Erfüllt | `denied_remote_and_hybrid_work_in_short_and_long_postings`, `a_false_remote_flag_does_not_overrule_the_text`, `a_provider_default_is_not_an_office_requirement_in_the_remote_search` |
+| U-15 | Für Portal-Links lassen sich Titel und Ort einzeln wählen. Suchbegriffe im Profil bleiben unverändert. | Erfüllt | `external_portal_uses_selected_title_and_place_without_changing_the_profile`, `portals_search_the_first_title_in_the_first_place` |
 | U-20 | Eindeutiger Eingang auch mit passendem Firmennamen. Nach Weiterleitung oder bei Zweifeln bleibt der Versand offen. | Erfüllt | `offline_chrome`, `lock_and_status_follow_the_result` |
 | U-24 | Späte Ergebnisse bleiben bei der richtigen Bewerbung. | Erfüllt | `the_app_stays_usable_during_a_search`, `tasks_run_one_at_a_time_and_answer_the_right_job`, `a_completed_mail_export_never_opens_for_another_job` |
