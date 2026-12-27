@@ -389,6 +389,18 @@ impl Workspace {
             .map_or_else(|| vec![key.to_owned()], |g| g.to_vec())
     }
 
+    /// One representative among the keys actually present in a sorted run.
+    /// The employer's posting may have been added only in a *later* search.
+    pub fn represented<'a>(&'a self, keys: &'a [String]) -> impl Iterator<Item = &'a String> {
+        let groups = self.groups();
+        keys.iter().filter(move |key| {
+            self.entries.contains_key(*key)
+                && groups.get(*key).is_none_or(|members| {
+                    members.iter().find(|m| keys.binary_search(m).is_ok()) == Some(*key)
+                })
+        })
+    }
+
     /// One first sighting per job, after the last source of this run was processed.
     /// The employer's posting represents a group only if *all* its members are new.
     /// Keep the sorted order for lookups and only inspect each group once.

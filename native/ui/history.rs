@@ -13,11 +13,7 @@ impl App {
     pub(super) fn show_run(&mut self, n: usize, fresh: bool) {
         self.select(None);
         self.page = Page::Results;
-        self.filter = Filter {
-            run: Some(n),
-            fresh,
-            ..Default::default()
-        };
+        self.filter = Filter::for_run(n, fresh, &self.w.profile);
     }
 
     pub(super) fn history(&mut self, ui: &mut Ui) -> Result<()> {
@@ -35,8 +31,8 @@ impl App {
             let excluded: usize = run.excluded.iter().map(|x| x.count).sum();
             ui.label(format!(
                 "{} Treffer · {} neu · {excluded} ausgeschlossen · {} Quellenfehler{}",
-                run.keys.len(),
-                run.fresh.len(),
+                self.w.represented(&run.keys).count(),
+                self.w.represented(&run.fresh).count(),
                 run.failed.len(),
                 if run.scheduled {
                     " · geplante Suche"

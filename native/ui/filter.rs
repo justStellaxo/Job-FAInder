@@ -184,6 +184,11 @@ pub(super) struct Filter {
     pub run: Option<usize>,
     /// Within `run`, only jobs it found for the first time.
     pub fresh: bool,
+    /// Reopened runs have their own filters. Editing these must not change the
+    /// search profile or hide the jobs promised by the notice.
+    pub temporary: bool,
+    /// Ignoring the radius for this list does not change the next search.
+    pub radius_paused: bool,
     pub page: usize,
     pub criteria: Criteria,
     /// Copies of the profile; 0 km does not filter.
@@ -281,7 +286,8 @@ impl Filter {
         }
         if self.radius > 0 && !self.region.trim().is_empty() {
             chip(format!("Umkreis: {}", radius_label(self.radius)), |f| {
-                f.radius = 0
+                f.radius = 0;
+                f.radius_paused = !f.temporary;
             });
         }
         if c.min_score > 0 {

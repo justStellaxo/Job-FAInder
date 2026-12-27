@@ -951,7 +951,7 @@ impl App {
         let short = run.logs.iter().filter(|s| s.contains("gekürzt")).count();
         self.status = format!(
             "{} Treffer · {} neu · {} Quellenfehler · {short} gekürzt{}",
-            run.keys.len(),
+            self.w.represented(&run.keys).count(),
             run.fresh.len(),
             run.failed.len(),
             if run.logs.last().is_some_and(|s| s == "Suche abgebrochen") {
@@ -964,6 +964,7 @@ impl App {
         self.run_notice = from.is_none() && !run.scheduled && self.page == Page::Search;
         // The open list and the notices count runs from the newest one.
         self.filter.run = self.filter.run.map(|n| n + 1);
+        self.view.prepend_run();
         if let Some(index) = expired {
             self.w.runs[index].unread = false;
         }

@@ -65,10 +65,22 @@ impl Notice {
         let mut all = Counts::default();
         let mut matching = Counts::default();
         // Opening the run shows all fresh results, even below the notice threshold.
-        for entry in run.fresh.iter().filter_map(|k| w.entries.get(k)) {
-            all.add(&entry.job);
-            if entry.score >= min_score {
-                matching.add(&entry.job);
+        let groups = w.groups();
+        for key in w.represented(&run.fresh) {
+            let best = groups
+                .get(key)
+                .and_then(|members| {
+                    members
+                        .iter()
+                        .rev()
+                        .filter(|m| run.lists(m, false))
+                        .filter_map(|m| w.entries.get(m))
+                        .max_by_key(|e| e.score)
+                })
+                .unwrap_or(&w.entries[key]);
+            all.add(&best.job);
+            if best.score >= min_score {
+                matching.add(&best.job);
             }
         }
         (matching.total > 0).then_some(Self {
@@ -146,20 +158,20 @@ impl App {
                 continue;
             };
             let text = notice.text();
+            let mut description = format!("{text} · geplante Suche vom {}", run.time);
+            if notice.matching.total < notice.all.total {
+                description.push_str(&format!(" · insgesamt {}", notice.all.new_items()));
+            }
             let mut line = |ui: &mut Ui| {
                 let compact = ui.max_rect().width() < 700.
                     && (self.page != Page::Search || self.selected.is_some());
                 if !compact {
-                    let label = ui.label(design::bold(
-                        ui,
-                        format!("{text} · geplante Suche vom {}", run.time),
-                        15.,
-                    ));
+                    let label = ui.label(design::bold(ui, &description, 15.));
                     announce(&label, accesskit::Live::Polite);
                 }
                 if ui
                     .button(format!("Neue {} ansehen", notice.all.plural()))
-                    .on_hover_text(format!("{text} · geplante Suche vom {}", run.time))
+                    .on_hover_text(&description)
                     .clicked()
                 {
                     open = Some(n);

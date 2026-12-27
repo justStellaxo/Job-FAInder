@@ -299,3 +299,86 @@ fn drawing_paging_and_filtering_results_issue_no_entry_reads() -> Result<()> {
     assert!(reads.load(Ordering::Relaxed) > 0);
     Ok(())
 }
+
+#[test]
+fn clearing_list_filters_leaves_the_search_radius_and_ranking_in_place() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    vacancies(dir.path())?;
+    let (mut app, ctx) = open(dir.path())?;
+    app.w.profile.radius = 25;
+    app.w.profile.region = "Köln".into();
+    app.w.profile.require_region = true;
+    app.persist_profile()?;
+    shown(&mut app, &ctx);
+    let scores = |app: &App| {
+        app.w
+            .entries
+            .iter()
+            .map(|(k, e)| (k.clone(), e.score))
+            .collect::<std::collections::BTreeMap<_, _>>()
+    };
+    let before = scores(&app);
+    press_at(&mut app, &ctx, TALL, "Filter zurücksetzen");
+    let labels = shown(&mut app, &ctx);
+    assert!(!labels.iter().any(|s| s == "Umkreis: 25 km ×"));
+    assert_eq!(app.w.profile.radius, 25);
+    assert_eq!(app.db.load(app.id)?.profile.radius, 25);
+    assert_eq!(scores(&app), before);
+    press_at(&mut app, &ctx, TALL, "Umkreis der Suche anwenden");
+    assert!(shown(&mut app, &ctx).contains(&"Umkreis: 25 km ×".to_owned()));
+    press_at(&mut app, &ctx, TALL, "Umkreis: 25 km ×");
+    assert!(
+        !shown(&mut app, &ctx)
+            .iter()
+            .any(|s| s == "Umkreis: 25 km ×")
+    );
+    assert_eq!(app.db.load(app.id)?.profile.radius, 25);
+    Ok(())
+}
+
+#[test]
+fn returning_to_a_list_keeps_its_page_and_original_run_after_a_scheduled_search() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut w = Workspace::default();
+    w.profile.name = "Läufe".into();
+    for index in 0..45 {
+        w.add(
+            Job {
+                id: index.to_string(),
+                source: "Manuell".into(),
+                title: format!("Pflege {index:02}"),
+                company: format!("Betrieb {index}"),
+                ..Default::default()
+            },
+            None,
+        )
+        .unwrap();
+    }
+    save(dir.path(), &w)?;
+    let (mut app, ctx) = open(dir.path())?;
+    let mut run = Run {
+        keys: app.w.entries.keys().cloned().collect(),
+        time: "Lauf A".into(),
+        ..Default::default()
+    };
+    run.keys.sort();
+    app.db.save_run(app.id, None, &run)?;
+    app.w.runs.push(run);
+    app.show_run(0, false);
+    press_at(&mut app, &ctx, TALL, "Weitere");
+    assert!(shown(&mut app, &ctx).contains(&"Seite 2 von 3".to_owned()));
+    app.open_page(Page::Search);
+    app.run = Some(Run {
+        time: "Lauf B".into(),
+        scheduled: true,
+        ..Default::default()
+    });
+    app.save_run(None)?;
+    app.open_page(Page::Results);
+    let list = shown(&mut app, &ctx);
+    assert_eq!((app.filter.run, app.filter.page), (Some(1), 1));
+    assert!(
+        list.contains(&"Lauf vom Lauf A".to_owned()) && list.contains(&"Seite 2 von 3".to_owned())
+    );
+    Ok(())
+}

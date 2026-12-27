@@ -488,3 +488,101 @@ fn two_already_sent_applications_keep_their_own_records_when_split() -> Result<(
     }
     Ok(())
 }
+
+#[test]
+fn the_same_vacancy_is_counted_once_in_the_summary_and_history() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = app(dir.path())?;
+    run(&mut app, &["Arbeitnow", "Personio"], false)?;
+    assert_eq!(
+        app.w.runs[0].keys.len(),
+        2,
+        "Beide Quellen bleiben gespeichert"
+    );
+    assert!(
+        app.status.starts_with("1 Treffer · 1 neu"),
+        "{}",
+        app.status
+    );
+    app.open_page(Page::History);
+    assert!(
+        shown(&mut app, &ctx)
+            .iter()
+            .any(|label| label.starts_with("1 Treffer · 1 neu"))
+    );
+    press_at(&mut app, &ctx, TALL, "Treffer anzeigen");
+    assert!(shown(&mut app, &ctx).contains(&"1 Stelle".to_owned()));
+    Ok(())
+}
+
+#[test]
+fn a_new_group_can_meet_the_notice_threshold_at_a_secondary_source() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = app(dir.path())?;
+    run(&mut app, &["Arbeitnow", "Personio"], true)?;
+    app.w.profile.schedule.min_score = 70;
+    app.update_scores()?;
+    app.w.entries.get_mut(&job("Personio").key()).unwrap().score = 20;
+    app.w
+        .entries
+        .get_mut(&job("Arbeitnow").key())
+        .unwrap()
+        .score = 90;
+    assert_eq!(app.w.runs[0].fresh, [job("Personio").key()]);
+    let mut schedule = schedule::State::default();
+    assert!(schedule.finished(&app.w.runs[0], &app.w).notify);
+    app.schedule = schedule;
+    assert!(
+        shown(&mut app, &ctx)
+            .iter()
+            .any(|s| s.starts_with("1 neue Stelle ab 70 %"))
+    );
+    press_at(&mut app, &ctx, TALL, "Neue Stellen ansehen");
+    let list = shown(&mut app, &ctx);
+    assert!(
+        list.contains(&"1 Stelle".into()) && list.contains(&"Passung zum Profil: 90 %".into()),
+        "{list:?}"
+    );
+    Ok(())
+}
+
+#[test]
+fn notice_and_older_run_restore_the_original_results_filter_without_hiding_new_jobs() -> Result<()>
+{
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = app(dir.path())?;
+    app.w.profile.schedule.min_score = 0;
+    run(&mut app, &["Arbeitnow"], true)?;
+    run(&mut app, &["Arbeitnow"], true)?;
+    assert!(!app.w.runs[1].fresh.is_empty() && app.w.runs[0].fresh.is_empty());
+    let p = &mut app.w.profile;
+    p.result_text = "Beratung".into();
+    p.result_stage = "In Arbeit".into();
+    p.region = "Berlin".into();
+    p.radius = 10;
+    p.criteria.source = "Personio".into();
+    app.persist_profile()?;
+    press_at(&mut app, &ctx, TALL, "Neue Stellen ansehen");
+    let list = shown(&mut app, &ctx);
+    assert!(list.contains(&"1 Stelle".into()), "{list:?}");
+    assert!(list.contains(&"neu gefunden".into()));
+    assert_eq!(app.filter.run, Some(1));
+    press_at(&mut app, &ctx, TALL, "Remote oder hybrid");
+    let saved = app.db.load(app.id)?.profile;
+    assert_eq!(saved.criteria.source, "Personio");
+    assert!(!saved.criteria.remote);
+    assert_eq!(saved.result_text, "Beratung");
+    assert_eq!(saved.result_stage, "In Arbeit");
+    assert_eq!(saved.radius, 10);
+    press_at(&mut app, &ctx, TALL, "Alle Läufe");
+    let list = shown(&mut app, &ctx);
+    for marker in [
+        "Text: Beratung ×",
+        "Status: In Arbeit ×",
+        "Umkreis: 10 km ×",
+        "Quelle: Personio ×",
+    ] {
+        assert!(list.contains(&marker.to_string()), "{marker} · {list:?}");
+    }
+    Ok(())
+}

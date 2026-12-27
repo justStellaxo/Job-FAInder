@@ -15,6 +15,7 @@ pub(super) struct View {
     /// `None` computes the list again.
     pub(super) basis: Option<(i64, bool, usize, usize, Filter)>,
     pass: u64,
+    day: Option<chrono::NaiveDate>,
     list: Listing,
     /// Jobs seen for the first time in the last run.
     fresh: HashSet<String>,
@@ -26,6 +27,14 @@ pub(super) struct View {
 }
 
 impl View {
+    /// The newest run is inserted at position zero, even when the previous
+    /// list is not visible at the time.
+    pub(super) fn prepend_run(&mut self) {
+        if let Some(filters) = self.saved.get_mut(&Page::Results) {
+            filters.run = filters.run.map(|n| n + 1);
+        }
+    }
+
     /// A loaded search replaces the results filter, never the applications view.
     pub(super) fn reset_results(&mut self) {
         self.saved.remove(&Page::Results);
@@ -222,6 +231,33 @@ fn criteria(ui: &mut Ui, c: &mut Criteria) {
     ui.small("Fehlt die Angabe der Quelle, zählt der Stellentext. Fehlende oder nicht vergleichbare Angaben bleiben sonst in der Liste. Monatsgehälter zählen zwölfmal, Stundenlöhne mit 40 Stunden pro Woche.");
 }
 
+impl Filter {
+    pub(super) fn for_run(n: usize, fresh: bool, p: &Profile) -> Self {
+        Self {
+            run: Some(n),
+            fresh,
+            temporary: true,
+            criteria: Criteria {
+                show_ignored: true,
+                ..Default::default()
+            },
+            region: p.region.clone(),
+            ..Default::default()
+        }
+    }
+
+    fn from_profile(p: &Profile) -> Self {
+        Self {
+            text: p.result_text.clone(),
+            stage: p.result_stage.clone(),
+            criteria: p.criteria.clone(),
+            region: p.region.clone(),
+            radius: p.radius,
+            ..Default::default()
+        }
+    }
+}
+
 impl App {
     /// Entries for the open list in its order. `keep` stays in, whatever the filter says.
     fn list(&self, keep: Option<&str>) -> Listing {
@@ -259,10 +295,21 @@ impl App {
                 e.score >= f.criteria.min_score && matcher.includes(e)
             };
             let shown = kept.or_else(|| {
-                if f.stage.is_empty() || status == f.stage {
-                    members.iter().find(fits)
+                if !f.stage.is_empty() && status != f.stage {
+                    return None;
+                }
+                if f.temporary
+                    && let Some(run) = run
+                {
+                    // A notice can be triggered by a higher-scoring second
+                    // source. Prefer that entry, keeping the employer on ties.
+                    members
+                        .iter()
+                        .rev()
+                        .filter(|k| run.lists(k, false) && fits(k))
+                        .max_by_key(|k| w.entries[*k].score)
                 } else {
-                    None
+                    members.iter().find(fits)
                 }
             });
             // The denominator includes filtered groups. Count the displayed source
@@ -324,14 +371,16 @@ impl App {
         ));
         let continued = self.view.pass + 1 >= pass;
         self.view.pass = pass;
-        if continued && self.view.basis == basis {
+        let today = chrono::Local::now().date_naive();
+        if continued && self.view.day == Some(today) && self.view.basis == basis {
             return;
         }
+        self.view.day = Some(today);
         self.view.basis = basis;
         self.view.list = self.list(None);
         self.view.read.clear();
-        let last = self.w.runs.first();
-        self.view.fresh = last.map_or_else(HashSet::new, |r| r.fresh.iter().cloned().collect());
+        let run = self.w.runs.get(self.filter.run.unwrap_or(0));
+        self.view.fresh = run.map_or_else(HashSet::new, |r| r.fresh.iter().cloned().collect());
     }
 
     /// The undecided job after `key` in the order of the list, then from its beginning.
@@ -352,27 +401,24 @@ impl App {
 
     /// Opens a list with the filter it had before.
     pub(super) fn open_list(&mut self, page: Page) {
-        let filter = self.view.saved.get(&page).cloned().unwrap_or_else(|| {
-            if page == Page::Results {
-                Filter {
-                    text: self.w.profile.result_text.clone(),
-                    stage: self.w.profile.result_stage.clone(),
-                    ..Default::default()
+        self.filter = self
+            .view
+            .saved
+            .get(&page)
+            .cloned()
+            .filter(|f| f.run.is_none_or(|n| n < self.w.runs.len()))
+            .unwrap_or_else(|| {
+                if page == Page::Results {
+                    Filter::from_profile(&self.w.profile)
+                } else {
+                    Filter::default()
                 }
-            } else {
-                Filter::default()
-            }
-        });
-        self.filter = Filter {
-            run: None,
-            page: 0,
-            ..filter
-        };
+            });
     }
 
     pub(super) fn apply_filter(&mut self, next: Filter) -> Result<()> {
         self.filter = next;
-        if self.page != Page::Results {
+        if self.page != Page::Results || self.filter.temporary {
             return Ok(());
         }
         let f = &self.filter;
@@ -384,7 +430,7 @@ impl App {
             p.result_text.clone_from(&f.text);
             p.result_stage.clone_from(&f.stage);
         }
-        if f.radius != p.radius || f.region != p.region {
+        if !f.radius_paused && (f.radius != p.radius || f.region != p.region) {
             p.radius = f.radius;
             p.region.clone_from(&f.region);
             self.update_scores()?;
@@ -397,9 +443,11 @@ impl App {
     pub(super) fn results(&mut self, ui: &mut Ui) -> Result<()> {
         let applications = self.page == Page::Applications;
         // Applications start unfiltered; a search filter must not hide them.
-        if !applications {
+        if !applications && !self.filter.temporary {
             self.filter.criteria.clone_from(&self.w.profile.criteria);
-            self.filter.radius = self.w.profile.radius;
+            if !self.filter.radius_paused {
+                self.filter.radius = self.w.profile.radius;
+            }
             self.filter.region.clone_from(&self.w.profile.region);
         }
         ui.spacing_mut().item_spacing = egui::vec2(10., 4.);
@@ -417,8 +465,12 @@ impl App {
             if let Some(run) = f.run.and_then(|n| self.w.runs.get(n)) {
                 design::hint(ui, format!("Lauf vom {}", run.time));
                 if ui.button("Alle Läufe").clicked() {
-                    f.run = None;
-                    f.fresh = false;
+                    if f.temporary {
+                        f = Filter::from_profile(&self.w.profile);
+                    } else {
+                        f.run = None;
+                        f.fresh = false;
+                    }
                 }
                 ui.checkbox(&mut f.fresh, "Nur neu in diesem Lauf");
                 history = !run.failed.is_empty()
@@ -429,8 +481,7 @@ impl App {
                     .button(format!("Neu seit dem letzten Lauf: {}", run.fresh.len()))
                     .clicked()
             {
-                f.run = Some(0);
-                f.fresh = true;
+                f = Filter::for_run(0, true, &self.w.profile);
             }
         });
         if history {
@@ -501,8 +552,16 @@ impl App {
                 || crate::model::geo::targets(&f.region)
                     .iter()
                     .any(|t| t.places.len() > 1))
+            && radius(ui, &mut f.region, &mut f.radius)
         {
-            radius(ui, &mut f.region, &mut f.radius);
+            f.radius_paused = false;
+        }
+        if f.radius_paused
+            && self.w.profile.radius > 0
+            && ui.button("Umkreis der Suche anwenden").clicked()
+        {
+            f.radius_paused = false;
+            f.radius = self.w.profile.radius;
         }
         if expanded {
             criteria(ui, &mut f.criteria);
@@ -526,6 +585,8 @@ impl App {
                 if ui.small_button("Filter zurücksetzen").clicked() {
                     f = Filter {
                         run: f.run,
+                        temporary: f.temporary,
+                        radius_paused: !applications && !f.temporary && self.w.profile.radius > 0,
                         region: f.region.clone(),
                         criteria: Criteria {
                             newest: f.criteria.newest,
