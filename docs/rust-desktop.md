@@ -235,8 +235,8 @@ die letzte Entscheidung zurück. Wischen verschickt keine Bewerbung.
 
 Im Entwicklungsstand nach dem Entwurf von 0.3.0 kannst du eine lokale
 KI wählen. Die App startet bei der Anmeldung kein Modell. Für Glimmer
-brauchst du einen separat eingerichteten, vertrauenswürdigen Dienst auf
-deinem Rechner mit dem Modell `glimmer-local` und einem eigenen lokalen
+brauchst du einen [separat eingerichteten Dienst](../tools/glimmer/README.md)
+auf deinem Rechner mit dem Modell `glimmer-local` und einem eigenen lokalen
 Zugang für JobFINDER. Das Modell ist kein Bestandteil der Downloads.
 
 1. Wähle **Einstellungen** → **KI** → **Glimmer auf diesem Rechner**.

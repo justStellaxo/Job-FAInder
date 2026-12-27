@@ -117,7 +117,7 @@ class ServiceTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.calls, ["Prüfung"])
 
     async def test_no_shared_tokens_or_cloud_keys(self):
-        for invalid in ("", "sk-fake", "a\nb", "ä", " "):
+        for invalid in ("", "sk-fake", "sk-" + "x" * 30, "short", "a\nb", "ä", " "):
             with self.assertRaises(ValueError):
                 service.application({"jobfainder": invalid}, None)
         with self.assertRaises(ValueError):
@@ -255,8 +255,8 @@ class ServiceTest(unittest.IsolatedAsyncioTestCase):
         ready = asyncio.Event()
         validate = service._validate
 
-        def observed(body):
-            spec = validate(body)
+        def observed(body, context):
+            spec = validate(body, context)
             ready.set()
             return spec
 

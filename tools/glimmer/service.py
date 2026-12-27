@@ -107,7 +107,7 @@ def _schema(node, depth=0):
     )
 
 
-def _validate(body):
+def _validate(body, context=CONTEXT):
     fields = {"model", "stream", "n", "messages", "max_tokens", "response_format"}
     if (
         not isinstance(body, dict)
@@ -123,7 +123,7 @@ def _validate(body):
     budget = body["max_tokens"]
     if type(budget) is not int or budget < 1:
         raise Failure(400, "invalid_request")
-    if budget >= CONTEXT:
+    if budget >= context:
         raise Failure(413, "context_length_exceeded")
     msgs = body["messages"]
     if (
@@ -208,13 +208,15 @@ def _reply(content, schema):
     return web.Response(body=data, content_type="application/json")
 
 
-def application(tokens: dict[str, str], generate) -> web.Application:
+def application(tokens: dict[str, str], generate, *, context=CONTEXT) -> web.Application:
+    if context not in (CONTEXT, 524288):
+        raise ValueError("Invalid context")
     tokens = dict(tokens)
     if (
         not tokens
         or not tokens.keys() <= PROJECTS
         or any(
-            not isinstance(t, str) or not re.fullmatch("[!-~]{1,512}", t) or t.startswith("sk-")
+            not isinstance(t, str) or not re.fullmatch("[!-~]{24,512}", t) or t.startswith("sk-")
             for t in tokens.values()
         )
         or len(set(tokens.values())) != len(tokens)
@@ -244,7 +246,7 @@ def application(tokens: dict[str, str], generate) -> web.Application:
             except UnicodeDecodeError:
                 raise Failure(400, "invalid_request") from None
             body = _parse(text, Failure(400, "invalid_request"))
-            spec = _validate(body)
+            spec = _validate(body, context)
             if spec["name"] == "probe":
                 timer.reschedule(start + PROBE_SECONDS)
             if project in waiting or active == (project, rid):
@@ -293,7 +295,7 @@ def application(tokens: dict[str, str], generate) -> web.Application:
                     {
                         "model": MODEL,
                         "model_id": CHECKPOINT,
-                        "max_model_len": CONTEXT,
+                        "max_model_len": context,
                         "input_modalities": ["text"],
                         "json_schema": True,
                         "streaming": False,

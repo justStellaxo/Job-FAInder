@@ -39,8 +39,11 @@ automatisierte Prüfungen und tatsächliche Modellantworten.
 Bedienprüfungen, die 30 vorgegebenen Musterantworten und alle zwölf
 Schutzfälle. Zwei der Schutzfälle prüfen die Bedienung. Alle Eingaben
 sind erfunden. Der Textdienst und der Rust-Client sind zusammen mit
-vorgegebenen Antworten geprüft. Als Nächstes folgen die Modellanbindung,
-die Messung auf dem Gerät und die fachliche Bewertung der Ausgaben.
+vorgegebenen Antworten geprüft. Der [zeitlich begrenzte Dienst](../tools/glimmer/README.md)
+und die Modellanbindung sind implementiert. Die 23 lokalen Dienstprüfungen
+verwenden eine simulierte Inferenz. Der echte Tokenizer hat die 40 für
+das Modell vorgesehenen Anfragen vollständig verarbeitet. Als Nächstes
+folgen die Messung auf dem Gerät und die fachliche Bewertung der Ausgaben.
 
 ## Was noch offen ist
 

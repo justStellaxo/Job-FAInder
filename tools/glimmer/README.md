@@ -1,0 +1,105 @@
+# Glimmer auf dem eigenen Rechner
+
+Dieser optionale Textdienst gehört zum [Entwicklungsstand von JobFINDER](../../docs/rust-desktop.md#glimmer-auf-diesem-rechner).
+Er ist für einen vertrauenswürdigen Linux-Rechner mit geeigneter
+NVIDIA-Grafikkarte vorgesehen. Die Modellgewichte sind separat erhältlich.
+[Prüfstand und offene Gerätenachweise](../../docs/lokale-kipruefung.md)
+vor der Verwendung beachten. Zuerst mit erfundenen Daten arbeiten.
+Modell und vorgeschlagene Änderungen können fehlerhaft sein.
+
+## Voraussetzungen
+
+- Linux x86-64, Python 3.12 und `uv`. Der ausgewählte vLLM-Build verwendet
+  Torch 2.14.0 mit CUDA 13.2. Die [NVIDIA-Versionshinweise](https://docs.nvidia.com/cuda/archive/13.2.0/cuda-toolkit-release-notes/)
+  nennen die passenden Treiber. Der Dienst prüft die CUDA-Fähigkeit und den
+  freien Speicher beim Start. Auf einem Rechner ohne passende GPU bleibt
+  JobFINDER ohne KI nutzbar.
+- [Muse Glimmer 1.5 NVFP4](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-NVFP4/tree/10be8b0abc62ea899ac715f7d9ad29517b203604)
+  und [DFlash-2-Assistent](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant/tree/29586efd3008f8df8f0c6fd573ec283e3cd85e43)
+  belegen zusammen rund 19,3 GB auf dem Datenträger. Die Laufzeit, ihr
+  Zwischenspeicher und Arbeitsdateien benötigen weiteren Platz.
+  [Nutzungsbedingungen](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-NVFP4/blob/main/USAGE_POLICY.md)
+  beachten. Glimmer ist für Erwachsene vorgesehen. Nur eigene oder zur
+  Verarbeitung freigegebene Texte eingeben. Die Funktion dient der
+  eigenen Bewerbung. Sie trifft keine Personalentscheidungen.
+
+## Einmalige Einrichtung
+
+Die folgenden Befehle im Projektordner laden Pakete und Modellgewichte.
+Der [ausgewählte vLLM-Stand](https://github.com/vllm-project/vllm/pull/75696)
+enthält Anpassungen für Glimmer 1.5. Die Installation verwendet das
+[offizielle Paket](https://wheels.vllm.ai/96f243f7f58e699c4436ebfd12fb717364585951/vllm/)
+mit fester Prüfsumme. Die Einmalinstallation benötigt Internetzugriff.
+
+```sh
+uv venv --seed --python 3.12 .venv
+. .venv/bin/activate
+wheel='https://wheels.vllm.ai/96f243f7f58e699c4436ebfd12fb717364585951/vllm-0.36.0rc1.dev912%2Bg96f243f7f-cp311-abi3-manylinux_2_28_x86_64.whl#sha256=60df92aad21edb530d2a1a37ac36c61cd11e88e0fdf34c526659fcdb7c874dd0'
+uv pip install --torch-backend=cu132 "$wheel" transformers==5.27.0 aiohttp==3.14.5 jsonschema==4.26.0
+uv pip check
+vllm download-kernels
+python tools/glimmer/prepare.py --download
+```
+
+`prepare.py` ruft genau die festgelegten öffentlichen Stände ohne
+Anmeldung ab. Ohne `--download` prüft es nur vorhandene Dateien.
+Die Integritätsprüfung umfasst die sechs Gewichtsdateien und den Tokenizer.
+
+## Für eine Sitzung starten
+
+```sh
+. .venv/bin/activate
+python tools/glimmer/serve.py --project jobfainder --minutes 15
+```
+
+Einen zufälligen lokalen Zugang mit 24 bis 512 druckbaren ASCII-Zeichen
+ohne Leerzeichen aus dem Passwortmanager verwenden. Das Terminal fragt
+verdeckt danach. In JobFINDER unter **Einstellungen** → **Glimmer auf
+diesem Rechner** denselben Zugang eingeben. Über **Glimmer testen**
+erst die Verbindung prüfen. Weder der lokale Dienst noch die App
+speichern das Zugangswort in einer Datei. Keinen OpenAI-Schlüssel
+verwenden. Bei jedem neuen Start erneut eingeben.
+
+- Der Dienst hört ausschließlich an `127.0.0.1:8000`. Nach 15 Minuten
+  Bereitschaft oder mit Strg+C endet er. Der einstellbare Zeitraum
+  beträgt 1 bis 60 Minuten. Eine laufende Anfrage kann am Ende abbrechen.
+- Weitere erlaubte Projekte lassen sich durch wiederholtes `--project`
+  ergänzen. Jedes Projekt braucht einen eigenen Zugang. Es läuft immer
+  höchstens eine Anfrage. Pro Projekt darf eine weitere auf ihren Platz
+  warten. Die Wartezeit zählt zur Frist von 45 Sekunden für die Probe
+  und 180 Sekunden für eine Auswertung.
+- Der Dienst unterstützt Text über `POST /v1/chat/completions`, die
+  Modellkennung `glimmer-local`, ein geschlossenes JSON-Schema und jeweils
+  eine vollständige Antwort. `GET /v1/models` und `GET /v1/capabilities`
+  melden die tatsächlichen Textfunktionen. Jede Anfrage benötigt
+  `Authorization: Bearer` mit dem Projektzugang, `X-Project` und eine frische
+  UUID der Version 4 in `X-Request-ID`. Bilder, Werkzeuge, Streaming und
+  gespeicherte Dialoge sind in dieser Ausführung deaktiviert.
+- Das Standardprofil umfasst 32.768 Token einschließlich Vorlage und
+  Antwort. Die App reserviert 4.096 für Text und 64 für die Probe.
+  Für einen gesonderten Versuch auf geeigneter Hardware steht die
+  Startoption `--long-context` mit 524.288 Token bereit. Der Start prüft
+  die freie Kapazität für Gewichte, Assistent und Cache mit Reserve für
+  die Berechnung. Nach dem Laden prüft er die von vLLM gemessene Kapazität
+  und den verbleibenden Speicher. Der Speicherbedarf kann während der
+  Verarbeitung weiter steigen. Die lange Variante ist experimentell.
+  Die Grenze von 60.000 Zeichen pro Eingabetext in JobFINDER bleibt bestehen.
+- Bei Überlast, Speicherfehler, fehlendem Schema oder Abbruch wird keine
+  Ersatzanfrage versendet. Im Zweifel die bisherigen Unterlagen in der App
+  von Hand bearbeiten. Erst nach Ende aller Aufträge einen anderen Dienst
+  auf derselben GPU starten.
+
+## Ohne Grafikkarte prüfen
+
+Mit Python 3.12, aiohttp 3.14.5 und jsonschema 4.26.0 genügen für die
+folgenden Prüfungen erfundene Texte. Der zweite Befehl benötigt dazu
+die lokal verfügbaren Rust-Abhängigkeiten von JobFINDER.
+
+```sh
+python -B -m unittest discover -s tools/glimmer
+python -B tools/glimmer/check_client.py
+```
+
+Der zweite Lauf verbindet den Rust-Client mit dem echten Dienst auf einem
+freien lokalen Anschluss. Ein Testprogramm beantwortet die Modellaufrufe.
+Die Überprüfung des Sprachmodells erfolgt getrennt.

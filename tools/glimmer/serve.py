@@ -1,0 +1,152 @@
+"""Start a private, time-limited, loopback-only Glimmer text service."""
+
+import argparse
+import asyncio
+import getpass
+import os
+import signal
+import sys
+from contextlib import contextmanager
+
+import inference
+import service
+from aiohttp import web
+
+
+def credentials(projects):
+    if not sys.stdin.isatty():
+        raise SystemExit("Den lokalen Zugang bitte direkt am Terminal eingeben.")
+    tokens = {}
+    for project in projects:
+        token = getpass.getpass(f"Lokaler Zugang für {project} (24 bis 512 Zeichen, verdeckt) ")
+        if (
+            not 24 <= len(token) <= 512
+            or not token.isascii()
+            or not token.isprintable()
+            or " " in token
+            or token.startswith("sk-")
+            or token in tokens.values()
+        ):
+            raise SystemExit(
+                "Für jedes Projekt einen eigenen lokalen Zugang ohne Leerzeichen verwenden."
+            )
+        tokens[project] = token
+    return tokens
+
+
+@contextmanager
+def private_output():
+    # Keep one private handle for fixed status messages. Library exceptions
+    # (including stderr from subprocesses) must not print prompts or replies.
+    with (
+        os.fdopen(os.dup(2), "w", encoding="utf-8", buffering=1) as status,
+        open(os.devnull, "wb") as silent,
+    ):
+        saved = [os.dup(1), os.dup(2)]
+        try:
+            for fd in (1, 2):
+                os.dup2(silent.fileno(), fd)
+            yield lambda text: print(text, file=status, flush=True)
+        finally:
+            sys.stdout.flush()
+            sys.stderr.flush()
+            for fd, original in enumerate(saved, 1):
+                os.dup2(original, fd)
+                os.close(original)
+
+
+async def handle(engine, body):
+    try:
+        text, _, _ = await inference.generate(engine, body)
+        return text
+    except inference.InferenceError as error:
+        status = {
+            "invalid_response": 502,
+            "context_length_exceeded": 413,
+            "insufficient_vram": 503,
+        }.get(str(error), 503)
+        raise service.Failure(status, str(error)) from None
+
+
+async def serve(tokens, minutes, long_context, notify):
+    if "GPU_GLIMMER_CONFIG" in os.environ:
+        raise inference.InferenceError("local_only")
+    if service.CHECKPOINT != inference.MODEL:
+        raise inference.InferenceError("unsupported_profile")
+    stop = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    loop.add_signal_handler(signal.SIGTERM, stop.set)
+    try:
+        notify("Glimmer wird mit den vorhandenen Modelldateien auf diesem Rechner geladen.")
+        async with inference.worker(
+            inference.standard_profile(), local_long=long_context
+        ) as engine:
+            context = engine.vllm_config.model_config.max_model_len
+            app = service.application(tokens, lambda body: handle(engine, body), context=context)
+            runner = web.AppRunner(
+                app,
+                access_log=None,
+                handler_cancellation=True,
+                auto_decompress=False,
+                shutdown_timeout=3,
+            )
+            await runner.setup()
+            try:
+                site = web.TCPSite(runner, "127.0.0.1", 8000)
+                await site.start()
+                notify(
+                    f"Glimmer ist für {minutes} Minuten bereit. Kontext inklusive Antwort {context} Token. Beenden mit Strg+C."
+                )
+                try:
+                    await asyncio.wait_for(stop.wait(), timeout=minutes * 60)
+                except TimeoutError:
+                    pass
+            finally:
+                await runner.cleanup()
+    finally:
+        loop.remove_signal_handler(signal.SIGTERM)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--project",
+        action="append",
+        choices=sorted(service.PROJECTS),
+        help="Erlaubtes Projekt. Für mehrere Anwendungen wiederholen.",
+    )
+    parser.add_argument("--minutes", default=15, type=int, choices=range(1, 61), metavar="1..60")
+    parser.add_argument(
+        "--long-context",
+        action="store_true",
+        help="524288 statt 32768 Token. Erfordert eine eigene Speicherprüfung.",
+    )
+    options = parser.parse_args()
+    tokens = credentials(dict.fromkeys(options.project or ["jobfainder"]))
+    with private_output() as notify:
+        try:
+            asyncio.run(serve(tokens, options.minutes, options.long_context, notify))
+        except KeyboardInterrupt:
+            pass
+        except inference.InferenceError as error:
+            notify(
+                {
+                    "unsupported_device": "Eine geeignete lokale NVIDIA-Grafikkarte fehlt.",
+                    "unsupported_runtime": "Bitte die Versionen der Laufzeit prüfen.",
+                    "unsupported_profile": "Modell oder Speicherprofil stimmt nicht.",
+                    "insufficient_vram": "Zu wenig freier Grafikspeicher für dieses Profil.",
+                    "local_only": "Der Dienst darf nur auf dem lokalen Zielrechner gestartet werden.",
+                }.get(str(error), "Glimmer konnte nicht geladen werden.")
+            )
+            return 1
+        except Exception:  # noqa: BLE001 - prevent tracebacks containing user text or credentials
+            notify(
+                "Glimmer ist nicht verfügbar. Bitte lokale Dateien, Laufzeit und freien Anschluss prüfen."
+            )
+            return 1
+        notify("Der lokale Glimmer-Dienst wurde beendet.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

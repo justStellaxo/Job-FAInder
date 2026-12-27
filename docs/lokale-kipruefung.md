@@ -108,8 +108,17 @@ Die Prüfung braucht weder die Modellgewichte noch ein Kundenkonto.
 Mit dem Tokenizer von Muse Glimmer 1.5 und der Chatvorlage benötigten
 die 40 vorbereiteten Anfragen jeweils 596 bis 735 Eingabetoken
 (insgesamt 26.131). Mit 4.096 reservierten Ausgabetoken blieb jede
-Anfrage unter 32.768. Diese Messung sagt nichts über den tatsächlichen
+Anfrage unter 32.768. Eine absichtlich zu lange Eingabe wurde vor der
+Verarbeitung abgelehnt. Diese Messung sagt nichts über den tatsächlichen
 Grafikspeicherbedarf oder die inhaltliche Qualität aus.
+
+Zehn weitere Prüfungen in [test_inference.py](../tools/glimmer/test_inference.py)
+verwenden eine simulierte Laufzeit. Sie prüfen unter anderem das Ende
+der Sitzung samt Freigabe des Anschlusses, Abbruch, Speichergrenzen
+für 32.768 und 524.288 Token, eine veränderte Testdatei, die Modellwahl
+und den Schutz vor stiller Kürzung. Die [Anleitung zum Start](../tools/glimmer/README.md)
+trennt die Installation vom lokalen Betrieb. Insgesamt sind 23 Prüfungen
+des Dienstes bestanden. Die Modellgewichte wurden dabei nicht geladen.
 
 ## Auswertung
 
