@@ -9,7 +9,7 @@ und unter Linux einen Dateiauswahldienst (XDG-Portal). Die Vorabversion
 hat keine Herausgebersignatur. macOS kann die App beim ersten Start
 blockieren, weil sie nicht notarisiert ist. Die Lizenzen liegen in `licenses`.
 
-**Beim Wechsel von 0.1.x** sichere zuerst deine Daten. [Nach der Umstellung](#daten-und-wechsel)
+**Beim Wechsel von 0.1.x oder 0.2.0** sichere zuerst deine Daten. [Nach der Umstellung](#daten-und-wechsel)
 kann die frühere Version den neuen Arbeitsbereich nicht mehr öffnen.
 
 **Zum Ausprobieren** legst du ein Profil an und wählst **Offline-Demo starten**.
@@ -407,11 +407,12 @@ privaten Ort und hole fachkundige Hilfe zur Wiederherstellung. Lass die
 Originaldateien unverändert. Auch eine beschädigte Datenbank kann noch
 Einträge und Versandsperren enthalten, die in älteren Sicherungen fehlen.
 
-**Wechsel von 0.1.x auf 0.2.0.** Beim ersten Start
-sichert die App den alten Arbeitsbereich, bevor sie das Datenformat auf Stand 3
+**Wechsel von 0.1.x oder 0.2.0 auf 0.3.0.** Beim ersten Start
+sichert die App den alten Arbeitsbereich, bevor sie das Datenformat auf Stand 4
 anhebt. Ist die Sicherung nicht möglich, bleibt der alte Stand erhalten.
-Versionen bis einschließlich 0.1.2 öffnen den aktualisierten Arbeitsbereich
-danach nicht mehr. So können sie beim Speichern keine neuen Felder verlieren.
+Versionen bis einschließlich 0.2.0 öffnen den aktualisierten Arbeitsbereich
+danach nicht mehr. Das schützt unter anderem die neuen Suchregeln in deinem
+Profil und in gespeicherten Suchen. Beim Wechsel bleiben bisherige Suchen erhalten.
 Eine Rückkehr zum alten Programm erfordert eine getrennte Kopie der vorherigen
 Sicherung und enthält keine späteren Änderungen.
 

@@ -462,6 +462,59 @@ fn json_upgrade_backs_up_version_two_and_blocks_older_writers() -> Result<()> {
 }
 
 #[test]
+fn targeted_search_upgrade_protects_profile_and_named_search_from_version_three() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let dir = root.path();
+    let path = dir.join("workspace.sqlite3");
+    let previous = &SCHEMA[..3];
+    sql_file(&path, V1)?;
+    let mut old = Connection::open(&path)?;
+    migrate(&mut old, previous, None)?;
+    drop(old);
+
+    let db = Store::open(dir)?;
+    let mut profile = db.load(3)?.profile;
+    assert!(!profile.targeted);
+    assert_eq!(profile.query, "Rust");
+    profile.region = "Berlin".into();
+    profile.focus_search(true);
+    let search = SavedSearch::capture(&profile);
+    profile
+        .saved_searches
+        .insert("Berlin".into(), search.clone());
+    db.save_profile(3, &profile)?;
+    drop(db);
+
+    // A client from 0.2.0 cannot round-trip the new fields on save.
+    let upgraded = std::fs::read(&path)?;
+    let mut old = Connection::open(&path)?;
+    assert!(message(migrate(&mut old, previous, Some(dir))).contains("Neuere"));
+    drop(old);
+    assert_eq!(std::fs::read(&path)?, upgraded);
+    let db = Store::open(dir)?;
+    let active = db.load(3)?;
+    assert!(active.profile.targeted && active.profile.require_region);
+    assert_eq!(active.profile.saved_searches["Berlin"], search);
+    assert!(search.targeted && search.require_region);
+    assert_eq!(active.entries.values().next().unwrap().notes, "Ü");
+
+    let mut backups = std::fs::read_dir(db.backups())?;
+    let saved = backups.next().unwrap()?.path();
+    assert!(backups.next().is_none());
+    let preview = Candidate::open(&saved)?;
+    assert_eq!((preview.profiles[0].jobs, preview.attempts), (1, 1));
+    let backup = Connection::open(&saved)?;
+    let version: usize = backup.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    assert_eq!(version, 3);
+    let original: String =
+        backup.query_row("SELECT data FROM profiles WHERE id=3", [], |row| row.get(0))?;
+    let original: Profile = serde_json::from_str(&original)?;
+    assert!(original.saved_searches.is_empty() && original.region.is_empty());
+    assert_eq!(original.query, "Rust");
+    Ok(())
+}
+
+#[test]
 fn existing_data_is_saved_before_a_schema_upgrade() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let file = dir.path().join("workspace.sqlite3");

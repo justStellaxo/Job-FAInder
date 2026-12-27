@@ -1,4 +1,4 @@
-"""Exercise an upgrade from schema 2 and verify rejection by the older executable."""
+"""Exercise an upgrade from schema 2 or 3 and verify rejection by the older executable."""
 
 import argparse
 from contextlib import closing
@@ -25,6 +25,10 @@ def seed(db):
                             (profile, name, content)).lastrowid
     data.update(cv="Muster-Lebenslauf", confirmed=["Rust", "Linux"],
                 documents=[dict(id=attachment, name=name, bytes=len(content))])
+    if db.execute("PRAGMA user_version").fetchone() == (3,):
+        data["saved_searches"] = {"Köln und Umgebung": dict(
+            query="Python, Rust", region="Köln", require_region=True, radius=25,
+            sources=[dict(name="Demo", board="")], result_text="Entwicklung")}
     db.execute("UPDATE profiles SET data=? WHERE id=?", (json.dumps(data), profile))
     rows = db.execute("SELECT key,data FROM entries ORDER BY key").fetchall()
     for i, (key, raw) in enumerate(rows):
@@ -87,17 +91,21 @@ def check_old_writer(root, old, path):
         raise RuntimeError("The old app changed the upgraded database")
 
 
-def upgrade(d, root, old, new):
+def upgrade(d, root, old, new, previous_schema):
     # Keep one connection open across exercise() so Xvfb does not reset
     # between closing its last client and starting the next version.
-    exercise(root, old, legacy=True)
+    exercise(root, old, legacy=previous_schema == 2)
     path = root / "data" / "jobfainder" / "workspace.sqlite3"
     with closing(sqlite3.connect(path)) as db:
-        if db.execute("PRAGMA user_version").fetchone() != (2,):
-            raise RuntimeError("Expected a previous release with database version 2")
+        if db.execute("PRAGMA user_version").fetchone() != (previous_schema,):
+            raise RuntimeError(f"Expected a previous release with database version {previous_schema}")
         seed(db)
         applications(d, old, root)
         before = snapshot(db)
+        if previous_schema == 3:
+            saved = before[0]["saved_searches"]["Köln und Umgebung"]
+            if saved["radius"] != 25 or not saved["require_region"] or saved.get("targeted"):
+                raise RuntimeError("Missing or altered original saved search")
         for phase in ("upgrade", "restart"):
             # Require the new app to actually read, rerank and save the old profile.
             db.execute("UPDATE profiles SET data=json_set(data,'$.ranked',0)")
@@ -109,11 +117,12 @@ def upgrade(d, root, old, new):
             if snapshot(db) != before:
                 raise RuntimeError(f"Stored user data changed during {phase}")
         version, = db.execute("PRAGMA user_version").fetchone()
-        if version < 3:
+        if version < 4:
             raise RuntimeError("The new app left the old database version in place")
         saved, = (path.parent / "backups").glob(f"workspace-*-vor-schema-{version}.sqlite3")
         with closing(sqlite3.connect(saved.as_uri() + "?mode=ro", uri=True)) as backup:
-            if backup.execute("PRAGMA user_version").fetchone() != (2,) or snapshot(backup) != before:
+            if (backup.execute("PRAGMA user_version").fetchone() != (previous_schema,)
+                    or snapshot(backup) != before):
                 raise RuntimeError("Incorrect pre-upgrade backup")
         db.execute("UPDATE entries SET data=json_set(data,'$.next_task','Test',"
                    "'$.mail_draft',json_object('body','Entwurf')) WHERE json_extract(data,'$.status')='Beworben'")
@@ -128,9 +137,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("previous", type=Path)
     parser.add_argument("candidate", type=Path)
+    parser.add_argument("--previous-schema", type=int, choices=(2, 3), default=2)
     args = parser.parse_args()
     previous, candidate = args.previous.resolve(strict=True), args.candidate.resolve(strict=True)
     if previous.samefile(candidate):
         parser.error("Provide the old and new executables")
     with tempfile.TemporaryDirectory(prefix="JobFINDER Prüfung ") as tmp, closing(display.Display()) as x11:
-        upgrade(x11, Path(tmp), previous, candidate)
+        upgrade(x11, Path(tmp), previous, candidate, args.previous_schema)

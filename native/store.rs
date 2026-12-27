@@ -33,6 +33,9 @@ const SCHEMA: &[&str] = &[
     // Version 3 protects the JSON fields added since 0.1.0. No row rewrite is
     // needed. Older programs must refuse to overwrite drafts and archived file IDs.
     "",
+    // Version 4 protects targeted searches in profiles and saved searches.
+    // 0.2.0 would silently discard their new matching rule on the next save.
+    "",
 ];
 
 pub struct Store {
