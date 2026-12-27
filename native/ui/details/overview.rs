@@ -1,7 +1,34 @@
 //! Put the work being considered above the fields used to track it.
 use super::*;
 
-pub(super) fn heading(ui: &mut Ui, e: &Entry) {
+pub(super) fn heading(ui: &mut Ui, e: &Entry, original: &Job, board: Option<&Source>) {
+    // The title clicked in Applications can differ from today's listing,
+    // including when the original application belongs to a related source.
+    let original_employer = original.employer_name(board);
+    if original.title != e.job.title
+        || original_employer != e.employer()
+        || original.location != e.job.location
+    {
+        let role = if original.title.trim().is_empty() {
+            "Stelle ohne Titel"
+        } else {
+            original.title.as_str()
+        };
+        let employer = original_employer.unwrap_or("Arbeitgeber nicht angegeben");
+        let place = if original.location.trim().is_empty() {
+            "Ort nicht angegeben"
+        } else {
+            original.location.as_str()
+        };
+        design::hint(ui, "Bei der Bewerbung");
+        ui.label(design::bold(
+            ui,
+            format!("{role} · {employer} · {place}"),
+            20.,
+        ));
+        ui.add_space(5.);
+        design::hint(ui, "Aktuelle Anzeige");
+    }
     let title = if !e.job.title.trim().is_empty() {
         &e.job.title
     } else if e.initiative {

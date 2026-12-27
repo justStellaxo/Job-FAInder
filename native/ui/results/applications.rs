@@ -4,8 +4,17 @@ use super::*;
 
 pub(super) const DRAFT: &str = "Entwurf";
 
-fn has_draft(e: &Entry) -> bool {
-    !e.documents.is_empty() || apply::draft_section(e).is_some()
+/// An enclosure is work worth returning to, but has no editable draft.
+fn preparation(e: &Entry) -> Option<&'static str> {
+    if apply::draft_section(e).is_some() {
+        Some(DRAFT)
+    } else {
+        match e.documents.len() {
+            0 => None,
+            1 => Some("Anlage ausgewählt"),
+            _ => Some("Anlagen ausgewählt"),
+        }
+    }
 }
 
 /// Re-imported listings may have changed since the application was sent.
@@ -58,7 +67,7 @@ impl App {
             // shared tasks can already be reached through another row.
             let work = |k: &String| {
                 let e = &w.entries[k];
-                has_draft(e)
+                preparation(e).is_some()
                     || has_appointment(e)
                     || (separate || status == "Neu") && w.task_visible(k)
             };
@@ -76,7 +85,7 @@ impl App {
                 out.counts.add(job);
                 let matches_status = f.stage.is_empty()
                     || f.stage == actual
-                    || f.stage == DRAFT && !details::sent(actual) && has_draft(e);
+                    || f.stage == DRAFT && !details::sent(actual) && preparation(e) == Some(DRAFT);
                 if !kept && !matches_status {
                     continue;
                 }
@@ -140,10 +149,11 @@ impl App {
             let job = posting(e);
             let owner = &self.w.entries[&self.w.status_key(key)];
             let status = stage(e, &owner.status);
+            let prepared = preparation(e);
             let label = if status != "Neu" {
                 status
-            } else if has_draft(e) {
-                DRAFT
+            } else if let Some(text) = prepared {
+                text
             } else if has_appointment(e) {
                 "Termin"
             } else {
@@ -178,8 +188,11 @@ impl App {
                     ACCENT
                 };
                 ui.label(design::bold(ui, label, 16.).color(color));
-                if !details::sent(status) && label != DRAFT && has_draft(e) {
-                    design::hint(ui, "Entwurf");
+                if !details::sent(status)
+                    && let Some(text) = prepared
+                    && label != text
+                {
+                    design::hint(ui, text);
                 }
             });
             ui.horizontal_wrapped(|ui| {

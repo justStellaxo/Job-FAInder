@@ -529,7 +529,8 @@ impl App {
         if self.posting_navigation(ui) {
             return Ok(());
         }
-        overview::heading(ui, &self.w.entries[key]);
+        let (original, board) = self.w.task_posting(key);
+        overview::heading(ui, &self.w.entries[key], original, board);
         let proof_at_top = self.proof_fields(ui, key)?;
         self.original_link(ui, key)?;
         self.cautions(ui, key)?;

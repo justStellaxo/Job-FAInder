@@ -127,6 +127,8 @@ die letzte Entscheidung zurück. Wischen verschickt keine Bewerbung.
    ändern. Zuerst wird der Lebenslaufentwurf berücksichtigt, dann das
    Anschreiben und zuletzt die Nachricht über **Zum E-Mail-Entwurf**.
    Achte bei mehreren Fundorten auf die Kennzeichnung **Entwurf**.
+   Eine allein ausgewählte Anlage bleibt unter **Bewerbungen** sichtbar.
+   Der Filter **Entwurf** zeigt nur Stellen mit bearbeitbarem Text.
 2. Unter **Lebenslauf** kannst du TXT, Markdown, DOCX oder PDF mit Textebene
    importieren. Die Grenze liegt bei 20 MB für die Datei und 2 MB für den Text.
    PDF und DOCX bis 10 MB bleiben auch als Original erhalten. Ergänze
@@ -175,6 +177,10 @@ dass eine Anzeige echt ist.
   Rückmeldungen. Pflege Status, Bewerbungsdatum, Weg, Kontakte und Termine
   an der Stelle. Eine Statuskorrektur kann Datum und Weg in den Verlauf
   verschieben. Sie zieht keine versandte Bewerbung zurück.
+- Weichen Titel, Arbeitgeber oder Ort später ab, nennt die Detailansicht
+  zuerst die Angaben **Bei der Bewerbung** und danach die **Aktuelle
+  Anzeige**. Ungültige Wiedervorlagedaten sind in beiden Listen mit
+  **Wiedervorlage prüfen** gekennzeichnet.
 - **Aufgaben und Termine** zeigt auch Aufgaben ohne Datum und Fristen für
   gemerkte oder in Arbeit befindliche Stellen. Die Übersicht ist unabhängig
   von den Listenfiltern. **Erledigt** schließt eine Aufgabe ab. **Auf morgen**

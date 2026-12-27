@@ -949,7 +949,14 @@ impl App {
                         select = Some(key.clone());
                     }
                     if !tracker.follow_up.is_empty() {
-                        ui.strong(format!("Wiedervorlage: {}", tracker.follow_up));
+                        if details::date(&tracker.follow_up).is_some() {
+                            ui.strong(format!("Wiedervorlage: {}", tracker.follow_up));
+                        } else {
+                            ui.colored_label(
+                                ui.visuals().warn_fg_color,
+                                format!("Wiedervorlage prüfen: {}", tracker.follow_up),
+                            );
+                        }
                     }
                     if !tracker.next_task.is_empty() {
                         ui.label(format!("Nächste Aufgabe: {}", tracker.next_task));

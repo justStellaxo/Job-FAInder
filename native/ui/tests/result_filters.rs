@@ -794,3 +794,136 @@ fn browsing_across_page_boundaries_returns_to_the_exact_row_without_changing_sta
     }
     Ok(())
 }
+
+fn saved_job_for_review(path: &Path) -> Result<()> {
+    let mut w = Workspace::default();
+    w.profile.name = "Original".into();
+    let e = Entry {
+        job: Job {
+            company: "Nord".into(),
+            title: "Bauzeichnerin".into(),
+            location: "Essen".into(),
+            source: "Manuell".into(),
+            ..Default::default()
+        },
+        status: "Neu".into(),
+        ..Default::default()
+    };
+    w.entries.insert("Nord".into(), e);
+    save(path, &w)
+}
+
+#[test]
+fn refreshed_postings_show_the_original_application_before_the_current_heading() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    saved_job_for_review(dir.path())?;
+    let (mut app, ctx) = open(dir.path())?;
+    let entry = app.w.entries.get_mut("Nord").unwrap();
+    details::set_status(entry, "Beworben");
+    entry.job.company = "Büro Mitte".into();
+    entry.job.title = "Bauleitung".into();
+    entry.job.location = "Koblenz".into();
+    app.save("Nord")?;
+    app.open_page(Page::Applications);
+    press_at(&mut app, &ctx, TALL, "Bauzeichnerin");
+    let view = shown(&mut app, &ctx);
+    let pos = |text: &str| {
+        view.iter()
+            .position(|s| s == text)
+            .unwrap_or_else(|| panic!("Fehlt: {text}"))
+    };
+    let then = pos("Bei der Bewerbung");
+    let now = pos("Aktuelle Anzeige");
+    assert!(then < now && now < pos("Bauleitung"));
+    assert!(
+        view[then..now]
+            .iter()
+            .any(|s| s == "Bauzeichnerin · Nord · Essen")
+    );
+    assert!(
+        view[now..]
+            .iter()
+            .any(|s| s.contains("Büro Mitte") && s.contains("Koblenz"))
+    );
+    // A correction restores the current role in both views.
+    let entry = app.w.entries.get_mut("Nord").unwrap();
+    details::set_status(entry, "In Arbeit");
+    app.save("Nord")?;
+    let corrected = shown(&mut app, &ctx);
+    assert!(!corrected.iter().any(|s| s == "Bei der Bewerbung"));
+    assert!(corrected.iter().any(|s| s == "Bauleitung"));
+    Ok(())
+}
+
+#[test]
+fn invalid_follow_up_dates_are_flagged_on_both_lists() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    saved_job_for_review(dir.path())?;
+    let (mut app, ctx) = open(dir.path())?;
+    let e = app.w.entries.get_mut("Nord").unwrap();
+    e.status = "Merkliste".into();
+    e.follow_up = "2000-02-31".into();
+    app.save("Nord")?;
+    for page in [Page::Results, Page::Applications] {
+        app.open_page(page);
+        let rows = shown(&mut app, &ctx);
+        assert!(
+            rows.iter().any(|s| s == "Wiedervorlage prüfen: 2000-02-31"),
+            "{page:?}"
+        );
+        assert!(!rows.iter().any(|s| s == "Wiedervorlage: 2000-02-31"));
+    }
+    Ok(())
+}
+
+#[test]
+fn a_selected_attachment_stays_visible_but_only_editable_text_counts_as_a_draft() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    saved_job_for_review(dir.path())?;
+    let (mut app, _) = open(dir.path())?;
+    let file = app.db.add_file(
+        app.id,
+        "Anlage.pdf",
+        &documents::pdf("Zeugnis", "Beispiel")?,
+    )?;
+    app.w
+        .entries
+        .get_mut("Nord")
+        .unwrap()
+        .documents
+        .push(file.id);
+    app.w.profile.documents.push(file);
+    app.save("Nord")?;
+    app.save_all()?;
+    drop(app);
+    let (mut app, ctx) = open(dir.path())?;
+    app.open_page(Page::Applications);
+    let rows = shown(&mut app, &ctx);
+    assert!(rows.iter().any(|s| s == "Bauzeichnerin"));
+    assert!(rows.iter().any(|s| s == "Anlage ausgewählt"), "{rows:?}");
+    assert!(!rows.iter().any(|s| s == "Entwurf"));
+    press_at(&mut app, &ctx, TALL, "Bauzeichnerin");
+    assert!(
+        shown(&mut app, &ctx)
+            .iter()
+            .any(|s| s == "Bewerbung vorbereiten")
+    );
+    app.select(None);
+    press_at(&mut app, &ctx, TALL, "Statusfilter");
+    press_at(&mut app, &ctx, TALL, "Entwurf");
+    assert!(ordered_titles(&mut app, &ctx).is_empty());
+    app.select(Some("Nord".into()));
+    shown(&mut app, &ctx);
+    app.w.entries.get_mut("Nord").unwrap().letter = "Guten Tag".into();
+    app.save("Nord")?;
+    app.select(None);
+    assert_eq!(ordered_titles(&mut app, &ctx), ["Bauzeichnerin"]);
+    press_at(&mut app, &ctx, TALL, "Bauzeichnerin");
+    assert!(
+        shown(&mut app, &ctx)
+            .iter()
+            .any(|s| s == "Entwurf weiterbearbeiten")
+    );
+    assert_eq!(app.db.load(app.id)?.entries["Nord"].status, "Neu");
+    Ok(())
+}
