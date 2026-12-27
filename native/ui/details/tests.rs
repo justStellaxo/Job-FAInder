@@ -308,6 +308,8 @@ fn tables_add_jobs_and_never_change_existing_ones() -> Result<()> {
         "0 Stellen übernommen · 4 Zeilen ausgelassen",
     ] {
         app.read_table(&table)?;
+        assert!(app.pending.is_some());
+        crate::ui::tests::finish(&mut app)?;
         app.select(None);
         app.page = Page::Settings;
         assert!(sees(
@@ -316,6 +318,8 @@ fn tables_add_jobs_and_never_change_existing_ones() -> Result<()> {
             "Maler · Beispiel · Beworben · 2026-12-01"
         ));
         click(&mut app, &ctx, "Zeilen übernehmen");
+        assert!(app.pending.is_some());
+        crate::ui::tests::finish(&mut app)?;
         assert_eq!(app.status, expected);
     }
     let w = app.db.load(app.id)?;

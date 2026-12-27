@@ -64,7 +64,7 @@ fn click(app: &mut App, ctx: &egui::Context, label: &str) {
     frame(app, ctx, vec![button(false)]);
 }
 
-fn finish(app: &mut App) -> Result<()> {
+pub(super) fn finish(app: &mut App) -> Result<()> {
     let deadline = Instant::now() + Duration::from_secs(5);
     while app.pending.is_some() || app.live.is_some() {
         app.receive()?;

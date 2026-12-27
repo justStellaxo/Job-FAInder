@@ -28,6 +28,12 @@ pub const LARGE: usize = 5_000_000;
 
 /// Writes a file. An existing one is replaced only after the new one was written completely.
 pub fn write(path: &Path, bytes: &[u8]) -> Result<()> {
+    write_when(path, bytes, || Ok(()))
+}
+
+/// The last cancellable moment is after the temporary file has reached disk
+/// but before the replacement becomes visible.
+pub fn write_when(path: &Path, bytes: &[u8], publish: impl FnOnce() -> Result<()>) -> Result<()> {
     let mut name = path
         .file_name()
         .context("Der Dateiname fehlt.")?
@@ -41,6 +47,12 @@ pub fn write(path: &Path, bytes: &[u8]) -> Result<()> {
         .context("Im Zielordner kann nicht geschrieben werden. Bitte einen anderen Ordner mit Schreibzugriff wählen.")?;
     let written = file.write_all(bytes).and_then(|()| file.sync_all());
     drop(file);
+    if written.is_ok()
+        && let Err(error) = publish()
+    {
+        let _ = fs::remove_file(&temporary);
+        return Err(error);
+    }
     if let Err(error) = written.and_then(|()| fs::rename(&temporary, path)) {
         let _ = fs::remove_file(&temporary);
         return Err(error).context(

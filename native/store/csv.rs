@@ -1,5 +1,6 @@
+use super::Transfer;
 use crate::{cv, model::*};
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
 
 const HEADER: [&str; 24] = [
     "Status",
@@ -181,7 +182,7 @@ impl Sheet {
         self.records.push((line, index));
     }
 
-    fn split(&mut self, text: &str, separator: char) -> Result<()> {
+    fn split(&mut self, text: &str, separator: char, transfer: &Transfer) -> Result<()> {
         let (mut row, mut value) = (Vec::new(), String::new());
         let (mut line, mut start) = (1, 1);
         let mut quoted = false;
@@ -201,6 +202,7 @@ impl Sheet {
                     if c == '\r' && chars.peek() == Some(&'\n') {
                         chars.next();
                     }
+                    transfer.check()?;
                     line += 1;
                     if quoted {
                         value.push('\n');
@@ -230,7 +232,32 @@ impl Sheet {
         Ok(())
     }
 
+    #[cfg(test)]
     pub fn read(data: &[u8]) -> Result<Self> {
+        Self::parse(data, &Transfer::default())
+    }
+
+    pub fn open(path: &std::path::Path, transfer: &Transfer) -> Result<Self> {
+        use std::io::Read;
+        const IO: &str = "CSV konnte nicht gelesen werden. Bitte prüfen, ob die Datei noch vorhanden ist und geöffnet werden darf, oder eine andere Datei wählen.";
+        let mut file = std::fs::File::open(path)
+            .context(IO)?
+            .take(MAX_BYTES as u64 + 1);
+        let mut bytes = Vec::new();
+        let mut block = [0; 32 * 1024];
+        loop {
+            transfer.check()?;
+            let n = file.read(&mut block).context(IO)?;
+            if n == 0 {
+                break;
+            }
+            bytes.extend_from_slice(&block[..n]);
+        }
+        Self::parse(&bytes, transfer)
+    }
+
+    fn parse(data: &[u8], transfer: &Transfer) -> Result<Self> {
+        transfer.check()?;
         ensure!(data.len() <= MAX_BYTES, "Die Tabelle ist größer als 10 MB.");
         let text = cv::decode_text(data)?;
         let text = text.trim_start_matches('\u{feff}');
@@ -244,12 +271,13 @@ impl Sheet {
             .max_by_key(|c| first.matches(*c).count())
             .unwrap_or(';');
         let mut sheet = Self::default();
-        sheet.split(text, separator)?;
+        sheet.split(text, separator, transfer)?;
         ensure!(
             !sheet.records.is_empty() && sheet.header.len() > 1,
             "Keine Tabelle erkannt. Erwartet werden Überschriften in der ersten Zeile und mindestens zwei Spalten."
         );
         for (i, name) in sheet.header.iter_mut().enumerate() {
+            transfer.check()?;
             // The assignment refers to headings, so each needs its own.
             if name.is_empty() || sheet.columns.contains_key(name.as_str()) {
                 *name = format!("{name} (Spalte {})", i + 1).trim().into();

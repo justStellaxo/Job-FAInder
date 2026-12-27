@@ -238,6 +238,7 @@ zusätzlich den jeweiligen Bericht.
 | Kennung | Prüfkriterium | Stand | Beleg |
 | --- | --- | --- | --- |
 | N-3 | Kontrast und Bedienbarkeit bei 200 % bleiben auch bei langen Fehlermeldungen erhalten. | Erfüllt | `contrast_and_layout_in_every_state`, `sixty_file_errors_leave_close_and_retry_visible_at_double_zoom` |
+| N-5 | Suche, Import, Tabellen, Sicherung und KI lassen sich abbrechen. Beim endgültigen Speichern weist die App aufs Warten hin. | Erfüllt | `the_app_stays_usable_during_a_search`, `five_thousand_jobs_are_saved_in_chunks_and_never_rewritten_at_the_end`, `tasks_run_one_at_a_time_and_answer_the_right_job`, `data_transfer_keeps_cancel_accessible_until_commit_and_blocks_edits_and_close`, `cancelled_import_and_csv_insert_rollback_rows_already_written`, `cancelled_csv_preview_is_not_applied_or_restarted_by_the_next_frame`, `cancellation_before_csv_publication_preserves_the_existing_file` |
 | N-7 | Fehler nennen Ursache und nächsten Schritt. Vertrauliche Inhalte bleiben geschützt. | Erfüllt | `csv_file_failures_explain_recovery_and_a_successful_retry_clears_the_error`, `calendar_write_failure_names_a_remedy_without_personal_details`, `an_unsaved_profile_survives_close_switch_and_retry`, `a_run_stays_until_it_is_saved`, `disconnected_task_offers_recovery_and_frees_the_task_slot`, `http_errors_are_clear_and_sanitized`, `adzuna_marks_estimates_and_never_shows_the_key` |
 
 ## S · Datenhaltung und Abfragen

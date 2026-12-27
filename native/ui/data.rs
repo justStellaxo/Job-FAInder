@@ -21,10 +21,16 @@ struct Table {
     sheet: Sheet,
     preview: Preview,
     page: usize,
-    last_pass: u64,
-    // Returning from another page, switching profiles, or finishing a search
-    // can change which jobs are already saved.
-    basis: Option<(i64, usize, usize, [String; FIELDS.len()])>,
+    // If a remap is cancelled, keep the chosen columns but never apply the
+    // obsolete preview or restart the cancelled work on the next frame.
+    paused: bool,
+    basis: Basis,
+}
+
+type Basis = (i64, usize, usize, [String; FIELDS.len()]);
+
+fn basis(id: i64, w: &Workspace, sheet: &Sheet) -> Basis {
+    (id, w.entries.len(), w.runs.len(), sheet.map.clone())
 }
 
 #[derive(Default, PartialEq)]
@@ -65,7 +71,7 @@ fn summary(e: &Entry) -> String {
 }
 
 impl Preview {
-    fn new(w: &Workspace, sheet: &Sheet) -> Self {
+    fn new(w: &Workspace, sheet: &Sheet, transfer: &Transfer) -> Result<Self> {
         use std::collections::HashMap;
         // Without a link the same application is recognised by its details.
         let identity = |e: &Entry| {
@@ -73,14 +79,15 @@ impl Preview {
             [&job.title, &job.company, &job.location, &e.applied_on]
                 .map(|s| s.trim().to_lowercase())
         };
-        let mut seen: HashMap<_, _> = w
-            .entries
-            .values()
-            .map(|e| (identity(e), Problem::Existing))
-            .collect();
+        let mut seen = HashMap::with_capacity(w.entries.len());
+        for entry in w.entries.values() {
+            transfer.check()?;
+            seen.insert(identity(entry), Problem::Existing);
+        }
         let mut links = HashMap::new();
         let mut preview = Self::default();
         for (record, &(line, index)) in sheet.records.iter().enumerate() {
+            transfer.check()?;
             let Some(index) = index else {
                 preview.issues.push((record, Problem::Empty));
                 continue;
@@ -120,7 +127,7 @@ impl Preview {
             }
             preview.accepted.push(index);
         }
-        preview
+        Ok(preview)
     }
 
     fn counts(&self, sheet: &Sheet) -> String {
@@ -163,76 +170,130 @@ impl Preview {
     }
 }
 
-pub(super) fn write_csv(path: &Path, text: &str) -> Result<()> {
-    documents::write(path, text.as_bytes()).context(
+fn publish_csv(path: &Path, text: &str, transfer: &Transfer) -> Result<()> {
+    transfer.check()?;
+    documents::write_when(path, text.as_bytes(), || transfer.commit()).context(
         "CSV konnte nicht gespeichert werden. Datei in Excel schließen oder einen anderen Ordner mit Schreibzugriff wählen."
     )
 }
 
+pub(super) fn write_csv(path: &Path, text: &str) -> Result<()> {
+    publish_csv(path, text, &Transfer::default())
+}
+
 impl App {
     pub(super) fn export_csv(&mut self, path: &Path, all: bool) -> Result<()> {
-        let entries = self
-            .w
-            .entries
-            .values()
-            .filter(|e| all || !matches!(e.status.as_str(), "Neu" | "Ignoriert"));
-        write_csv(path, &csv(entries))?;
-        self.saved("CSV exportiert · enthält Notizen und Bewerbungsstatus");
-        Ok(())
+        let path = path.to_owned();
+        self.run_transfer(
+            "CSV-Tabelle wird gespeichert …",
+            move |_, transfer, w, _| {
+                let entries = w
+                    .entries
+                    .values()
+                    .take_while(|_| !transfer.cancelled())
+                    .filter(|e| all || !matches!(e.status.as_str(), "Neu" | "Ignoriert"));
+                publish_csv(&path, &csv(entries), transfer)?;
+                Ok(Box::new(|app| {
+                    app.saved("CSV exportiert · enthält Notizen und Bewerbungsstatus");
+                    Ok(())
+                }))
+            },
+        )
     }
 
     pub(super) fn read_table(&mut self, path: &Path) -> Result<()> {
-        self.data.table = None;
-        let bytes = std::fs::read(path).context(
-            "CSV konnte nicht gelesen werden. Bitte prüfen, ob die Datei noch vorhanden ist und geöffnet werden darf, oder eine andere Datei wählen.",
-        )?;
-        self.data.table = Some(Table {
-            sheet: Sheet::read(&bytes)?,
-            preview: Preview::default(),
-            page: 0,
-            last_pass: 0,
-            basis: None,
-        });
-        self.saved("Tabelle gelesen · Spalten und Vorschau prüfen");
-        Ok(())
+        let path = path.to_owned();
+        let id = self.id;
+        self.run_transfer(
+            "CSV lesen und Vorschau vorbereiten …",
+            move |_, transfer, w, _| {
+                let sheet = Sheet::open(&path, transfer)?;
+                let table = Table {
+                    preview: Preview::new(w, &sheet, transfer)?,
+                    page: 0,
+                    paused: false,
+                    basis: basis(id, w, &sheet),
+                    sheet,
+                };
+                Ok(Box::new(move |app| {
+                    app.data.table = Some(table);
+                    app.saved("Tabelle gelesen · Spalten und Vorschau prüfen");
+                    Ok(())
+                }))
+            },
+        )
+    }
+
+    fn refresh_table(&mut self) -> Result<()> {
+        let id = self.id;
+        if let Some(table) = self.data.table.as_mut() {
+            table.paused = true;
+        }
+        self.run_transfer(
+            "Spaltenzuordnung prüfen …",
+            move |_, transfer, w, data| {
+                let table = data.table.as_ref().context("Bitte Tabelle auswählen.")?;
+                let preview = Preview::new(w, &table.sheet, transfer)?;
+                let basis = basis(id, w, &table.sheet);
+                Ok(Box::new(move |app| {
+                    if let Some(table) = &mut app.data.table {
+                        table.preview = preview;
+                        table.page = 0;
+                        table.basis = basis;
+                        table.paused = false;
+                    }
+                    app.saved("Vorschau aktualisiert");
+                    Ok(())
+                }))
+            },
+        )
     }
 
     fn import_table(&mut self) -> Result<()> {
-        let Some(table) = &mut self.data.table else {
-            return Ok(());
-        };
-        let sheet = &table.sheet;
-        // A change in the profile must never silently alter the previewed list.
-        let checked = Preview::new(&self.w, sheet);
-        if checked != table.preview {
-            table.preview = checked;
-            table.page = 0;
-            self.status = "Profil geändert · Vorschau bitte erneut prüfen".into();
-            return Ok(());
-        }
-        let mut keys = BTreeSet::new();
-        let mut added = Vec::with_capacity(checked.accepted.len());
-        for &index in &checked.accepted {
-            let Some(mut e) = sheet.entry(&sheet.rows[index]) else {
-                return Err(anyhow!("Spaltenzuordnung bitte erneut prüfen."));
-            };
-            log(&mut e, "Aus einer Tabelle übernommen".into());
-            let known = |k: &str| self.w.entries.contains_key(k) || keys.contains(k);
-            let Some((key, e)) = outside(&self.w.profile, known, e) else {
-                return Err(anyhow!(
-                    "Stelle bereits vorhanden. Vorschau bitte erneut prüfen."
-                ));
-            };
-            keys.insert(key.clone());
-            added.push((key, e));
-        }
-        self.db.add_entries(self.id, &added)?;
-        let message = checked.counts(sheet);
-        self.saved(&message);
-        self.w.entries.extend(added);
-        self.view = Default::default();
-        self.data.table = None;
-        Ok(())
+        let id = self.id;
+        self.run_transfer("Tabelle prüfen und Stellen übernehmen …", move |db, transfer, w, data| {
+            let table = data.table.as_ref().context("Bitte Tabelle auswählen.")?;
+            let sheet = &table.sheet;
+            // A change in the profile must never silently alter the previewed list.
+            let checked = Preview::new(w, sheet, transfer)?;
+            let basis = basis(id, w, sheet);
+            if checked != table.preview || basis != table.basis {
+                return Ok(Box::new(move |app| {
+                    if let Some(table) = &mut app.data.table {
+                        table.preview = checked;
+                        table.basis = basis;
+                        table.page = 0;
+                        table.paused = false;
+                    }
+                    app.status = "Profil geändert · Vorschau bitte erneut prüfen".into();
+                    Ok(())
+                }));
+            }
+            let mut keys = BTreeSet::new();
+            let mut added = Vec::with_capacity(checked.accepted.len());
+            for &index in &checked.accepted {
+                transfer.check()?;
+                let Some(mut e) = sheet.entry(&sheet.rows[index]) else {
+                    return Err(anyhow!("Spaltenzuordnung bitte erneut prüfen."));
+                };
+                log(&mut e, "Aus einer Tabelle übernommen".into());
+                let known = |k: &str| w.entries.contains_key(k) || keys.contains(k);
+                let Some((key, e)) = outside(&w.profile, known, e) else {
+                    return Err(anyhow!("Stelle bereits vorhanden. Vorschau bitte erneut prüfen."));
+                };
+                keys.insert(key.clone());
+                added.push((key, e));
+            }
+            db.add_entries(id, &added).context("Tabelle konnte nicht übernommen werden. Bitte freien Speicher und Schreibrechte prüfen und erneut versuchen.")?;
+            let message = checked.counts(sheet);
+            w.entries.extend(added);
+            data.table = None;
+            Ok(Box::new(move |app| {
+                app.saved(&message);
+                app.view = Default::default();
+                Ok(())
+            }))
+        })
     }
 
     /// Preview of a foreign table. Nothing is stored before the click.
@@ -241,7 +302,7 @@ impl App {
             return Ok(());
         };
         let sheet = &mut table.sheet;
-        let (mut run, mut cancel) = (false, false);
+        let (mut run, mut cancel, mut refresh) = (false, false, false);
         ui.group(|ui| {
             ui.strong(format!("Tabelle mit {}", counted(sheet.records.len(), "Datenzeile", "Datenzeilen")));
             ui.label("Spalten zuordnen. Titel oder Arbeitgeber ist nötig, der Rest ist freiwillig.");
@@ -252,14 +313,12 @@ impl App {
                     results::choice(ui, name, "Nicht übernehmen", column, columns);
                 });
             }
-            let pass = ui.ctx().cumulative_pass_nr();
-            let basis = (self.id, self.w.entries.len(), self.w.runs.len(), sheet.map.clone());
-            if table.last_pass + 1 < pass || table.basis.as_ref() != Some(&basis) {
-                table.preview = Preview::new(&self.w, sheet);
-                table.basis = Some(basis);
-                table.page = 0;
+            if basis(self.id, &self.w, sheet) != table.basis {
+                ui.label("Die Vorschau passt noch nicht zu den gewählten Spalten oder zum Profil.");
+                refresh = !table.paused || ui.button("Vorschau aktualisieren").clicked();
+                cancel = ui.button("Tabelle verwerfen").clicked();
+                return;
             }
-            table.last_pass = pass;
             let preview = &table.preview;
             ui.strong(format!("Vorschau · {}", preview.counts(sheet)));
             for sample in &preview.samples {
@@ -293,7 +352,9 @@ impl App {
                 cancel = ui.button("Tabelle verwerfen").clicked();
             });
         });
-        if run {
+        if refresh && !cancel && !self.busy() {
+            self.refresh_table()?;
+        } else if run {
             self.import_table()?;
         }
         if cancel {
@@ -409,7 +470,13 @@ impl App {
                 Ok(())
             })
             .inner?;
+            if self.data.transfer.is_some() {
+                return Ok(true);
+            }
             self.table_import(ui)?;
+            if self.data.transfer.is_some() {
+                return Ok(true);
+            }
         }
         ui.add_space(8.);
         ui.label("Daten der bisherigen Version: Programm beenden, die SQLite-Datenbank (Stand 0008) kopieren und die Kopie auswählen. Sie wird nur gelesen.");
@@ -438,6 +505,7 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ui::tests::finish;
 
     fn screen(app: &mut App, ctx: &egui::Context) -> String {
         let input = egui::RawInput {
@@ -479,6 +547,8 @@ mod tests {
             Andere Stelle;Meyer;;;https://example.org/1;;\r\n",
         )?;
         app.read_table(&path)?;
+        assert!(app.pending.is_some());
+        finish(&mut app)?;
         let ctx = egui::Context::default();
         let preview = screen(&mut app, &ctx);
         for expected in [
@@ -493,6 +563,8 @@ mod tests {
         }
         assert!(app.db.load(app.id)?.entries.is_empty());
         app.import_table()?;
+        assert!(app.pending.is_some());
+        finish(&mut app)?;
         assert_eq!(app.status, "3 Stellen übernommen · 4 Zeilen ausgelassen");
         let w = app.db.load(app.id)?;
         assert_eq!(w.entries.len(), 3);
@@ -504,6 +576,8 @@ mod tests {
             "Original\nBeworben am laut Import: Dez 2026\nWiedervorlage laut Import: morgen\nLink laut Import: www.example.org\nStatus laut Import: Offen"
         );
         app.read_table(&path)?;
+        assert!(app.pending.is_some());
+        finish(&mut app)?;
         let again = screen(&mut app, &ctx);
         assert!(again.contains("Zeile 2 · ausgelassen · bereits im Profil"));
         assert!(again.contains("Zeile 8 · ausgelassen · bereits im Profil"));
@@ -521,6 +595,8 @@ mod tests {
             format!("Stelle;Firma\n{}", "Koch;Meyer\n".repeat(5_002)),
         )?;
         app.read_table(&path)?;
+        assert!(app.pending.is_some());
+        finish(&mut app)?;
         let ctx = egui::Context::default();
         let first = screen(&mut app, &ctx);
         assert!(first.contains("Seite 1 von 501"));
@@ -529,6 +605,9 @@ mod tests {
         app.data.table.as_mut().unwrap().page = 500;
         assert!(screen(&mut app, &ctx).contains("Zeile 5003 · ausgelassen · doppelt mit Zeile 2"));
         app.data.table.as_mut().unwrap().sheet.map[1].clear();
+        screen(&mut app, &ctx);
+        assert!(app.pending.is_some());
+        finish(&mut app)?;
         assert!(screen(&mut app, &ctx).contains("Seite 1 von 501"));
         Ok(())
     }
@@ -545,13 +624,20 @@ mod tests {
             "Stelle;Firma;Datum;Korrektur\nKoch;Meier;Dez 2026;07.12.2026\n",
         )?;
         app.read_table(&path)?;
+        assert!(app.pending.is_some());
+        finish(&mut app)?;
         let ctx = egui::Context::default();
         assert!(screen(&mut app, &ctx).contains("Ungültig: Beworben am „Dez 2026“"));
         app.data.table.as_mut().unwrap().sheet.map[5] = "Korrektur".into();
+        screen(&mut app, &ctx);
+        assert!(app.pending.is_some());
+        finish(&mut app)?;
         let preview = screen(&mut app, &ctx);
         assert!(preview.contains("Koch · Meier · Beworben · 2026-12-07"));
         assert!(!preview.contains("Ungültig"));
         app.import_table()?;
+        assert!(app.pending.is_some());
+        finish(&mut app)?;
         let w = app.db.load(app.id)?;
         let saved = w.entries.values().next().unwrap();
         assert!(saved.notes.is_empty());
@@ -559,6 +645,8 @@ mod tests {
         assert_eq!(saved.status, "Beworben");
 
         app.read_table(&path)?;
+        assert!(app.pending.is_some());
+        finish(&mut app)?;
         assert!(screen(&mut app, &ctx).contains("1 Stelle übernommen"));
         app.w
             .entries
@@ -568,9 +656,71 @@ mod tests {
             .applied_on
             .clear();
         app.import_table()?;
+        assert!(app.pending.is_some());
+        finish(&mut app)?;
         assert!(app.status.contains("erneut prüfen"));
         assert!(screen(&mut app, &ctx).contains("Zeile 2 · ausgelassen · bereits im Profil"));
         assert_eq!(app.db.load(app.id)?.entries.len(), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn cancelled_csv_preview_is_not_applied_or_restarted_by_the_next_frame() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let mut app = App::new(Store::open(dir.path())?, false)?;
+        app.new_name = "Test".into();
+        app.create()?;
+        let path = dir.path().join("Liste.csv");
+        std::fs::write(
+            &path,
+            "Stelle;Firma;Datum;Korrektur\nKoch;Meyer;Dez 2026;07.12.2026\n",
+        )?;
+        app.read_table(&path)?;
+        assert!(app.data.transfer.as_ref().unwrap().cancel());
+        finish(&mut app)?;
+        assert!(app.data.table.is_none());
+        assert!(app.status.contains("abgebrochen"));
+        app.read_table(&path)?;
+        finish(&mut app)?;
+        let ctx = egui::Context::default();
+        assert!(screen(&mut app, &ctx).contains("Ungültig"));
+        app.data.table.as_mut().unwrap().sheet.map[5] = "Korrektur".into();
+        screen(&mut app, &ctx);
+        assert!(app.data.transfer.as_ref().unwrap().cancel());
+        finish(&mut app)?;
+        let frozen = screen(&mut app, &ctx);
+        assert!(!frozen.contains("Zeilen übernehmen"));
+        assert!(frozen.contains("Vorschau aktualisieren"));
+        assert!(app.pending.is_none());
+        assert!(app.db.load(app.id)?.entries.is_empty());
+        app.refresh_table()?;
+        finish(&mut app)?;
+        assert!(screen(&mut app, &ctx).contains("2026-12-07"));
+        app.import_table()?;
+        finish(&mut app)?;
+        assert_eq!(app.db.load(app.id)?.entries.len(), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn cancellation_before_csv_publication_preserves_the_existing_file() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("Liste.csv");
+        std::fs::write(&path, "Vorher")?;
+        let token = Transfer::default();
+        let write = documents::write_when(&path, b"Neu", || {
+            assert!(token.cancel());
+            token.commit()
+        });
+        assert!(write.is_err());
+        assert_eq!(std::fs::read_to_string(&path)?, "Vorher");
+        assert_eq!(std::fs::read_dir(dir.path())?.count(), 1);
+        assert!(publish_csv(&path, "Neu", &token).is_err());
+        assert_eq!(std::fs::read_to_string(&path)?, "Vorher");
+        let done = Transfer::default();
+        publish_csv(&path, "Neu", &done)?;
+        assert!(!done.cancel());
+        assert_eq!(std::fs::read_to_string(path)?, "Neu");
         Ok(())
     }
 }

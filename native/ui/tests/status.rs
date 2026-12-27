@@ -20,14 +20,20 @@ fn csv_file_failures_explain_recovery_and_a_successful_retry_clears_the_error() 
     );
     let missing = dir.path().join("fehlt").join("Tabelle.csv");
     let file = dir.path().join("Tabelle.csv");
-    app.error = app.export_csv(&missing, true).unwrap_err().to_string();
+    app.export_csv(&missing, true)?;
+    assert!(app.pending.is_some());
+    app.error = finish(&mut app).unwrap_err().to_string();
     assert!(app.error.contains("anderen Ordner"));
     app.export_csv(&file, true)?;
+    assert!(app.pending.is_some());
+    finish(&mut app)?;
     assert!(app.error.is_empty() && app.status.starts_with("CSV exportiert"));
     assert!(std::fs::read_to_string(&file)?.contains("Rust Developer"));
     app.profile_unsaved = true;
     app.error = "Profil konnte nicht gespeichert werden".into();
     app.export_csv(&dir.path().join("Andere.csv"), true)?;
+    assert!(app.pending.is_some());
+    finish(&mut app)?;
     assert_eq!(app.error, "Profil konnte nicht gespeichert werden");
     app.persist_profile()?;
     app.error = app
