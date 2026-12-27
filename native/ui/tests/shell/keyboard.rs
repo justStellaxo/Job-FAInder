@@ -669,3 +669,5 @@ fn a_long_note_stays_complete_in_details_but_not_in_the_results_preview() -> Res
 }
 
 mod proof;
+
+mod resume_navigation;

@@ -18,6 +18,8 @@ pub(super) struct Origin {
 
 #[derive(Default)]
 pub(super) struct State {
+    /// The shell remembers each profile's scroll offset, even after leaving.
+    opened: bool,
     replace: bool,
     skill: String,
     passage: Option<String>,
@@ -27,9 +29,45 @@ pub(super) struct State {
 
 impl State {
     pub(super) fn cancel_confirmations(&mut self) {
+        self.opened = false;
         self.replace = false;
         self.remove = None;
     }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Action {
+    None,
+    Load,
+    Replace,
+    Contact,
+    Documents,
+}
+
+/// Transfer focus only after rendering the target. An Enter used to jump
+/// must neither submit an editor nor open the file dialog in the same pass.
+fn focus_group<T>(ui: &mut Ui, requested: bool, top: f32, render: impl FnOnce(&mut Ui) -> T) -> T {
+    if !requested {
+        return render(ui);
+    }
+    let layer = ui.layer_id();
+    let start = ui
+        .ctx()
+        .viewport(|v| v.this_pass.widgets.get_layer(layer).count());
+    let result = render(ui);
+    focus_first(ui, start);
+    if let Some(control) = ui
+        .memory(|m| m.focused())
+        .and_then(|id| ui.ctx().read_response(id))
+    {
+        // Keep the heading and guidance in view where possible. With very
+        // little height left below notices, give the editor priority.
+        let mut target = control.rect;
+        target.min.y =
+            top.max(target.bottom() - ui.clip_rect().height() + 2. * ui.spacing().item_spacing.y);
+        ui.scroll_to_rect(target, Some(egui::Align::TOP));
+    }
+    result
 }
 
 /// Buttons repeated per document need their own name for screen readers.
@@ -91,6 +129,15 @@ impl App {
     }
 
     pub(super) fn resume(&mut self, ui: &mut Ui) -> Result<()> {
+        if !self.apply.resume.opened {
+            self.apply.resume.opened = true;
+            if ui.cursor().top() < ui.clip_rect().top() {
+                ui.scroll_to_cursor_animation(
+                    Some(egui::Align::TOP),
+                    egui::style::ScrollAnimation::none(),
+                );
+            }
+        }
         if let Some(origin) = self.detail.returning.take()
             && origin.profile == self.id
             && let Some(entry) = self.w.entries.get(&origin.key)
@@ -111,27 +158,54 @@ impl App {
             }
             self.detail.returning = Some(origin);
         }
-        self.cv_section(ui)?;
-        ui.separator();
-        self.contact_section(ui)?;
-        ui.separator();
-        self.documents_section(ui)
-    }
-
-    fn cv_section(&mut self, ui: &mut Ui) -> Result<()> {
-        let known = !self.w.profile.cv.is_empty();
-        let state = &mut self.apply.resume;
-        let mut choose = false;
+        let mut action = Action::None;
         ui.horizontal_wrapped(|ui| {
             design::title(ui, "Lebenslauf");
-            if !known {
-                choose = primary(ui, "Lebenslauf laden");
-            } else if !state.replace && primary(ui, "Lebenslauf ersetzen") {
-                state.replace = true;
-                self.confirm_delete = false;
-                self.erase = Erase::default();
+            if self.w.profile.cv.is_empty() {
+                if primary(ui, "Lebenslauf laden") {
+                    action = Action::Load;
+                }
+            } else if !self.apply.resume.replace && primary(ui, "Lebenslauf ersetzen") {
+                action = Action::Replace;
+            }
+            if ui.button("Zum Kontakt").clicked() {
+                action = Action::Contact;
+            }
+            let count = self.w.profile.documents.len();
+            if ui.button(format!("Anlagen ({count})")).clicked() {
+                action = Action::Documents;
             }
         });
+        if action != Action::None {
+            self.cancel_resume_actions();
+            self.apply.resume.replace = action == Action::Replace;
+        }
+        self.cv_section(ui, action)?;
+        ui.separator();
+        self.contact_section(ui, action == Action::Contact)?;
+        ui.separator();
+        self.documents_section(ui, action == Action::Documents)
+    }
+
+    fn cancel_resume_actions(&mut self) {
+        self.confirm_delete = false;
+        self.erase = Erase::default();
+        self.apply.resume.replace = false;
+        self.apply.resume.remove = None;
+    }
+
+    fn resume_top(&mut self, ui: &mut Ui) {
+        if ui.button("Zum Anfang").clicked() {
+            self.cancel_resume_actions();
+            self.focus_content = Some(PageFocus::First);
+        }
+    }
+
+    fn cv_section(&mut self, ui: &mut Ui, action: Action) -> Result<()> {
+        let top = ui.cursor().top();
+        let mut choose = action == Action::Load;
+        let known = !self.w.profile.cv.is_empty();
+        let state = &mut self.apply.resume;
         if !known || state.replace {
             design::hint(
                 ui,
@@ -140,11 +214,14 @@ impl App {
         }
         if state.replace {
             ui.label("Text und Originaldatei werden ersetzt. Bestätigte Kenntnisse, Entwürfe, Anschreiben und festgehaltene Fassungen bleiben.");
-            ui.horizontal_wrapped(|ui| {
-                choose = primary(ui, "Neue Datei wählen");
-                if ui.button("Nicht ersetzen").clicked() {
-                    state.replace = false;
-                }
+            focus_group(ui, action == Action::Replace, top, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    choose = primary(ui, "Neue Datei wählen");
+                    if ui.button("Nicht ersetzen").clicked() {
+                        state.replace = false;
+                        self.focus_content = Some(PageFocus::First);
+                    }
+                });
             });
         }
         if choose
@@ -201,7 +278,7 @@ impl App {
             .show(ui, |ui| ui.label(&self.w.profile.cv));
         design::hint(
             ui,
-            "Der Text gilt für deine Unterlagen als bestätigt. Deine Auswahl für die Stellensuche ändert den Lebenslauf nicht.",
+            "Der Lebenslauftext ist bereits bestätigt. Die Auswahl für die Suche ändert ihn nicht.",
         );
         ui.separator();
         self.skills_section(ui)?;
@@ -440,14 +517,20 @@ impl App {
         });
     }
 
-    fn contact_section(&mut self, ui: &mut Ui) -> Result<()> {
-        ui.heading("Kontaktdaten");
+    fn contact_section(&mut self, ui: &mut Ui, requested: bool) -> Result<()> {
+        let top = ui.cursor().top();
+        ui.horizontal_wrapped(|ui| {
+            ui.heading("Kontaktdaten");
+            self.resume_top(ui);
+        });
         design::hint(
             ui,
-            "Für Anschreiben, Dateinamen, E-Mail-Entwürfe und Formulare. Lokal in diesem Profil gespeichert. Beim Ausfüllen eines Online-Formulars können die Angaben bereits vor dem Absenden übertragen werden.",
+            "Lokal im Profil für Anschreiben, Dateinamen, E-Mails und Formulare. Online-Formulare können Daten schon vor dem Absenden übertragen.",
         );
         let c = &mut self.w.profile.contact;
-        let mut changed = design::fields(ui, ("Vorname", &mut c.first), ("Nachname", &mut c.last));
+        let mut changed = focus_group(ui, requested, top, |ui| {
+            design::fields(ui, ("Vorname", &mut c.first), ("Nachname", &mut c.last))
+        });
         changed |= design::fields(
             ui,
             ("Straße und Hausnummer", &mut c.street),
@@ -463,18 +546,25 @@ impl App {
         Ok(())
     }
 
-    fn documents_section(&mut self, ui: &mut Ui) -> Result<()> {
+    fn documents_section(&mut self, ui: &mut Ui, requested: bool) -> Result<()> {
         let add = ui
             .horizontal_wrapped(|ui| {
-                ui.heading("Zeugnisse und weitere Anlagen");
-                ui.button("Anlage hinzufügen").clicked()
+                ui.heading("Anlagen");
+                self.resume_top(ui);
+                ui.button("Anlage hinzufügen")
             })
             .inner;
+        if requested {
+            add.request_focus();
+            add.scroll_to_me(Some(egui::Align::TOP));
+        }
         design::hint(
             ui,
-            "PDF-Dateien bis 10 MB stehen bei jeder Stelle in dieser Reihenfolge zur Auswahl. Fotos und Scans vorher als PDF speichern.",
+            "Zeugnisse, Fotos und Scans als PDF bis 10 MB je Datei. Die Reihenfolge gilt für jede Bewerbung.",
         );
-        if add && let Some(paths) = self.dialog.clone().add_filter("PDF", &["pdf"]).pick_files() {
+        if add.clicked()
+            && let Some(paths) = self.dialog.clone().add_filter("PDF", &["pdf"]).pick_files()
+        {
             self.add_documents(paths);
             return Ok(());
         }
