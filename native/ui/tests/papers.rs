@@ -1850,3 +1850,4 @@ fn opening_a_notice_disarms_the_previous_backup_replacement() -> Result<()> {
 }
 
 mod formats;
+mod selection;

@@ -612,3 +612,32 @@ fn the_hosted_form_displays_its_actual_destination_and_keeps_the_shared_lock() -
     assert!(!allowed(&mut app, &ctx));
     Ok(())
 }
+
+#[test]
+fn an_original_pdf_approval_never_unlocks_an_excluded_word_draft_for_the_browser() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    let key = show_form(&mut app, dir.path())?;
+    app.w.entries.get_mut(&key).unwrap().draft = "Alex Beispiel".into();
+    press_at(&mut app, &ctx, TALL, "In der Mappe das Original-PDF");
+    press_at(&mut app, &ctx, TALL, "Ich habe die Unterlagen");
+    let out = output(&mut app, &ctx, TALL, vec![]);
+    assert!(app.approved);
+    assert!(
+        find(&out, "Entwurf für diese Stelle als Word-Datei")
+            .unwrap()
+            .is_disabled()
+    );
+    assert!(!app.busy() && !app.db.locked(ADDRESS)?);
+    press_at(&mut app, &ctx, TALL, "In der Mappe das Original-PDF");
+    assert!(!app.approved);
+    press_at(&mut app, &ctx, TALL, "Ich habe die Unterlagen");
+    let out = output(&mut app, &ctx, TALL, vec![]);
+    assert!(
+        !find(&out, "Entwurf für diese Stelle als Word-Datei")
+            .unwrap()
+            .is_disabled()
+    );
+    assert!(!app.busy() && !app.db.locked(ADDRESS)?);
+    Ok(())
+}

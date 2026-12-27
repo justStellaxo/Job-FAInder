@@ -136,7 +136,7 @@ fn missing_skills(text: &str, cv: &str) -> Vec<String> {
 }
 
 mod evidence;
-pub use evidence::{Evidence, evidence};
+pub use evidence::{Evidence, evidence, evidence_for};
 
 /// What the posting asks for, with the passage. Whether it is mandatory is for the reader.
 pub fn requirements(job: &str) -> Vec<(&'static str, String)> {

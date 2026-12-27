@@ -328,7 +328,7 @@ impl App {
 
         let p = &self.w.profile;
         let e = &self.w.entries[key];
-        let ready = self.approved && !e.draft.trim().is_empty();
+        let ready = self.approved && self.selected_draft(e);
         let mut draft = match &p.cv_file {
             Some(_) => ready && self.assist.draft.unwrap_or_default(),
             None => true,
@@ -348,7 +348,9 @@ impl App {
         if !ready {
             design::hint(
                 ui,
-                if p.cv_file.is_none() {
+                if !e.draft.trim().is_empty() && !self.selected_draft(e) {
+                    "Für die Word-Datei oben das Original-PDF abwählen und den Entwurf prüfen."
+                } else if p.cv_file.is_none() {
                     "Importiere einen Lebenslauf als PDF oder Word-Datei oder erstelle und bestätige oben den Entwurf."
                 } else {
                     "Für eine angepasste Fassung erstelle und bestätige oben den Entwurf."
@@ -519,7 +521,7 @@ impl App {
                 "Neu" | "Merkliste" | "In Arbeit"
             ) && self.assist.checked
                 && self.assist.reviewed.as_ref() == Some(&self.review_form(key, &target, draft))
-                && (!draft || self.approved)
+                && (!draft || self.approved && self.selected_draft(&self.w.entries[key]))
                 && (!send || target.submits() && !self.detail.restrict_submission()),
             "Bitte die Stelle, Kontaktdaten und Datei erneut prüfen."
         );

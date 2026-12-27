@@ -145,6 +145,18 @@ fn only_skill_list(text: &str, known: &[(String, String)], pending: &[(String, b
 }
 
 pub fn evidence(e: &Entry, p: &Profile, today: NaiveDate) -> Evidence {
+    evidence_for(e, p, today, &e.draft, e.mail_draft.as_ref())
+}
+
+/// Review only the text selected for this output. Keep the actual addressee
+/// for validating the cover letter even when the message is set aside.
+pub fn evidence_for(
+    e: &Entry,
+    p: &Profile,
+    today: NaiveDate,
+    draft: &str,
+    message: Option<&crate::model::MailDraft>,
+) -> Evidence {
     // Sender, recipient, subject and salutation are correspondence, not personal claims.
     // Exempt only entire lines of the generated frame, never words inside a new sentence.
     let frame = crate::documents::letter(&p.contact, e, today);
@@ -164,8 +176,8 @@ pub fn evidence(e: &Entry, p: &Profile, today: NaiveDate) -> Evidence {
     let mut texts = String::new();
     let template = crate::documents::mail_text(&p.contact, e);
     let subject = crate::documents::subject(e);
-    let mut documents = vec![("Anschreiben", &e.letter), ("Lebenslauf", &e.draft)];
-    if let Some(mail) = &e.mail_draft {
+    let mut documents = vec![("Anschreiben", e.letter.as_str()), ("Lebenslauf", draft)];
+    if let Some(mail) = message {
         if mail.subject.trim() != subject && mail.subject.trim() != "Bewerbung" {
             documents.push(("E-Mail-Betreff", &mail.subject));
         }

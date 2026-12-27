@@ -139,6 +139,13 @@ die letzte Entscheidung zurück. Wischen verschickt keine Bewerbung.
    die Passung. Verwende für die Stelle passende Passagen, die Vorlage
    für das Anschreiben, die Checkliste und die Gesprächsfragen.
 4. Unter **Zur Prüfung und Ausgabe** siehst du die ausgewählten Unterlagen.
+   Wenn du **In der Mappe das Original-PDF statt des Entwurfs verwenden**
+   wählst, bleibt ein unfertiger Lebenslaufentwurf gespeichert. Für den
+   separaten Export oder das Ausfüllen eines Formulars mit diesem Entwurf
+   musst du ihn wieder auswählen und prüfen. Mit **E-Mail später prüfen**
+   kannst du die fertigen Unterlagen ohne die Nachricht speichern. Wähle
+   das Feld wieder ab, um den E-Mail-Entwurf mit der Mappe zu prüfen.
+   Ein Wechsel der Auswahl hebt die bisherige Freigabe auf.
    Prüfe zusätzliche persönliche Angaben einzeln oder ändere den Entwurf.
    Die Anzeige belegt nur Firma, Stellentitel und Ansprechperson.
    Prüfe Dateien, Reihenfolge, Adressat und Inhalt, bevor du die Unterlagen

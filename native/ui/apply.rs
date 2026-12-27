@@ -36,6 +36,8 @@ pub(super) struct State {
     owner: (i64, String),
     /// Use the original PDF although there is a draft.
     original: bool,
+    /// Separate permission for preparing a packet without its unfinished message.
+    defer_mail: bool,
     pub(super) saved_mail: Option<PathBuf>,
     mail_proof: Option<MailProof>,
     open_mail: bool,
@@ -77,6 +79,7 @@ impl State {
 
     pub(super) fn leave_entry(&mut self) {
         self.open_mail = false;
+        self.defer_mail = false;
         self.discard_mail = false;
         self.saved_mail = None;
         self.mail_proof = None;
@@ -112,11 +115,23 @@ struct Review {
 }
 
 impl Review {
-    fn new(e: &Entry, p: &Profile, today: chrono::NaiveDate) -> Self {
+    fn new(
+        e: &Entry,
+        p: &Profile,
+        today: chrono::NaiveDate,
+        original: bool,
+        defer_mail: bool,
+    ) -> Self {
         let posting = e.job.with_employer(e.board.as_ref());
         let job = posting.text();
-        let texts = format!("{}\n\n{}", e.letter, e.draft);
-        let mut evidence = documents::evidence(e, p, today);
+        let draft = if original { "" } else { &e.draft };
+        let texts = format!("{}\n\n{draft}", e.letter);
+        let mut evidence = if original || defer_mail {
+            let message = e.mail_draft.as_ref().filter(|_| !defer_mail);
+            documents::evidence_for(e, p, today, draft, message)
+        } else {
+            documents::evidence(e, p, today)
+        };
         for statement in &mut evidence.statements {
             compact_notes(&mut statement.notes);
         }
@@ -295,20 +310,28 @@ impl App {
         ui.separator();
         ui.heading("Prüfen und ausgeben");
         let jump = request == Some(Section::Review);
-        let ready = self.text_hints(ui, jump);
-        if draft
-            && self.original_pdf().is_some()
-            && ui
+        let mut changed = false;
+        if draft && self.original_pdf().is_some() {
+            changed |= ui
                 .checkbox(
                     &mut self.apply.original,
                     "In der Mappe das Original-PDF statt des Entwurfs verwenden",
                 )
-                .changed()
-        {
-            self.approved = false;
-            self.apply.saved_mail = None;
-            self.apply.mail_proof = None;
+                .changed();
         }
+        if self.w.entries[key].mail_draft.is_some() {
+            changed |= ui
+                .checkbox(
+                    &mut self.apply.defer_mail,
+                    "E-Mail später prüfen · Entwurf vorerst auslassen",
+                )
+                .changed();
+        }
+        if changed {
+            self.assist.invalidate();
+            self.refresh_review(key);
+        }
+        let ready = self.text_hints(ui, jump);
         self.packet_summary(ui, &self.w.entries[key]);
         if ready {
             let to = documents::recipient(&self.w.entries[key]);
@@ -579,6 +602,7 @@ impl App {
         let (e, p) = (&self.w.entries[key], &self.w.profile);
         let mut hash = DefaultHasher::new();
         (&e.draft, &e.letter, today, e.initiative).hash(&mut hash);
+        (self.uses_original(e), self.apply.defer_mail).hash(&mut hash);
         // The recipient controls which name is part of the unedited frame.
         e.job.details.email.hash(&mut hash);
         if !e.people.is_empty() {
@@ -636,7 +660,11 @@ impl App {
             self.approved = false;
             self.apply.saved_mail = None;
             self.apply.mail_proof = None;
-            self.apply.review = Some((hash, Review::new(e, p, today)));
+            self.apply.approved_to = None;
+            self.apply.review = Some((
+                hash,
+                Review::new(e, p, today, self.uses_original(e), self.apply.defer_mail),
+            ));
         }
     }
 
@@ -822,10 +850,14 @@ impl App {
         self.original_pdf().is_some() && (self.apply.original || e.draft.trim().is_empty())
     }
 
+    pub(super) fn selected_draft(&self, e: &Entry) -> bool {
+        !self.uses_original(e) && !e.draft.trim().is_empty()
+    }
+
     fn outputs(&self, ui: &mut Ui, key: &str) -> Option<Export> {
         let mut export = None;
         let e = &self.w.entries[key];
-        let (draft, letter) = (!e.draft.trim().is_empty(), !e.letter.trim().is_empty());
+        let (draft, letter) = (self.selected_draft(e), !e.letter.trim().is_empty());
         if primary(ui, "Bewerbungsmappe als eine PDF") {
             export = Some(Export::Bundle);
         }
@@ -917,6 +949,13 @@ impl App {
                 self.apply.discard_mail = true;
                 return;
             }
+            if self.apply.defer_mail && with_documents {
+                design::hint(
+                    ui,
+                    "Zum Speichern der E-Mail oben „E-Mail später prüfen“ abwählen und die Nachricht mit der Mappe prüfen.",
+                );
+                return;
+            }
             if documents::conflicting_addressee(e) {
                 ui.colored_label(ui.visuals().error_fg_color, WRONG_PERSON);
                 return;
@@ -1006,6 +1045,7 @@ impl App {
                     .review
                     .as_ref()
                     .is_some_and(|(id, review)| *id == proof.bundle.review && review.ready())
+                && !self.apply.defer_mail
                 && self.apply.saved_mail.as_ref() == Some(&proof.path)
                 && e.mail_draft.as_ref() == Some(&proof.draft)
                 && !documents::conflicting_addressee(e)
@@ -1094,6 +1134,14 @@ impl App {
                     .is_some_and(|(_, review)| review.ready()),
             "Bitte zuerst die Aussagen und Unterlagen für diese Stelle prüfen und bestätigen."
         );
+        ensure!(
+            !matches!(export, Export::Draft(_)) || self.selected_draft(e),
+            "Für den Entwurf bitte das Original-PDF abwählen und den Entwurf prüfen."
+        );
+        ensure!(
+            !matches!(export, Export::Mail) || !self.apply.defer_mail,
+            "Bitte zuerst die E-Mail zusammen mit der Mappe prüfen."
+        );
         let output = documents::Output::for_format(&path, export.extension())?;
         let mail = match export {
             Export::Draft(format) => {
@@ -1159,7 +1207,7 @@ impl App {
         if !e.letter.trim().is_empty() {
             text.push(e.letter.clone());
         }
-        if !self.uses_original(e) && !e.draft.trim().is_empty() {
+        if self.selected_draft(e) {
             text.push(e.draft.clone());
         }
         let text = text.join("\n\n---\n\n");

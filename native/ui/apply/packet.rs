@@ -122,14 +122,16 @@ impl App {
             }
             ui.add_space(3.);
             let to = documents::recipient(e);
-            if !to.is_empty() {
+            if self.apply.defer_mail {
+                design::hint(ui, "Die E-Mail bleibt als Entwurf gespeichert. Die Freigabe gilt nur für die ausgewählten Unterlagen.");
+            } else if !to.is_empty() {
                 ui.label(format!("E-Mail an {to}"));
             } else if e.mail_draft.as_ref().is_some_and(|mail| !mail.to.trim().is_empty()) {
                 ui.colored_label(ui.visuals().error_fg_color, "Bitte eine einzelne gültige E-Mail-Adresse eintragen oder das Feld leer lassen.");
             } else {
                 ui.label("Keine E-Mail-Adresse gewählt");
             }
-            if e.mail_draft.is_some() {
+            if e.mail_draft.is_some() && !self.apply.defer_mail {
                 design::hint(ui, format!("{} · Entwurf mit PDF-Mappe als Anhang", self.output_name(e, &Export::Mail)));
             }
             design::hint(ui, "Die Freigabe erlaubt das Speichern auf diesem Gerät. JobFINDER versendet keine E-Mail.");
