@@ -167,13 +167,22 @@ impl Job {
     }
 
     /// A page heading or the link itself is not a job title.
-    fn generic_heading(&self) -> bool {
+    pub(crate) fn generic_heading(&self) -> bool {
         matches!(self.source.as_str(), "SearXNG" | "Websuche" | "Jobalarm")
             && (self.title.trim() == self.url.trim()
                 || matches!(
                     fold(self.title.trim()).as_str(),
                     "suche" | "stellenangebote" | "ausschnitt" | "suchhinweis"
                 ))
+    }
+
+    /// Search previews vary with the search term. A less specific preview
+    /// must never erase the evidence needed to recognise a reused address.
+    pub(super) fn loses_hint_details(&self, previous: &Job) -> bool {
+        matches!(self.source.as_str(), "SearXNG" | "Websuche" | "Jobalarm")
+            && (self.generic_heading() && !previous.generic_heading()
+                || self.location.trim().is_empty() && !previous.location.trim().is_empty()
+                || self.employer_name(None).is_none() && previous.employer_name(None).is_some())
     }
 
     /// Even a partial posting can contradict another one. A manually edited
@@ -204,6 +213,30 @@ impl Job {
                 (self.employer_name(None).and_then(employer), other.employer_name(None).and_then(employer)),
                 (Some(a), Some(b)) if a != b
             )
+    }
+}
+
+impl Entry {
+    /// A generic page heading cannot establish which concrete posting an
+    /// existing application, decision or work in progress belongs to.
+    pub(super) fn unresolved_heading(&self, other: &Job) -> bool {
+        self.job.generic_heading()
+            && !other.generic_heading()
+            && (self.status != "Neu"
+                || has_tracking(self)
+                || !self.draft.is_empty()
+                || !self.letter.is_empty()
+                || self.mail_draft.is_some()
+                || !self.documents.is_empty()
+                || !self.versions.is_empty()
+                || !self.people.is_empty()
+                || !self.appointments.is_empty()
+                || !self.analysis.is_empty()
+                || !self.interview.is_empty()
+                || !self.ready.is_empty()
+                || !self.research.is_empty()
+                || !self.form_address.is_empty()
+                || self.applied_job.is_some())
     }
 }
 
@@ -333,6 +366,8 @@ fn build(entries: &BTreeMap<String, Entry>) -> HashMap<String, Arc<Vec<String>>>
                 let (x, y) = (&entries[*a], &entries[*b]);
                 if !distinct_board_jobs(x, y)
                     && !(by_url && x.job.link_conflicts(&y.job))
+                    && !x.unresolved_heading(&y.job)
+                    && !y.unresolved_heading(&x.job)
                     && !matches!((&details[i], &details[j]), (Some(a), Some(b)) if a != b)
                     && similar(&texts[i], &texts[j])
                     && !x.separate.contains(b)

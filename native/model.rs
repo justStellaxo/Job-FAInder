@@ -595,6 +595,17 @@ impl Ids {
                 .iter()
                 .map(|(key, e)| (PostingId::new(&e.job, e.board.as_ref()), key.clone()))
                 .collect();
+            // Completing a web result preserves its original identity.
+            // Its storage key may already be a secondary one at the URL.
+            for (key, entry) in entries {
+                if entry.job.source == "Manuell"
+                    && let Some(hint) = entry.original_hint.as_deref()
+                {
+                    self.keys
+                        .entry(PostingId::new(hint, None))
+                        .or_insert_with(|| key.clone());
+                }
+            }
             self.entries = entries.len();
         }
         // A posting can move to a URL already held by a different vacancy.
@@ -611,13 +622,7 @@ impl Ids {
         // Manual entries and web hints follow their existing protection and
         // completion rules. Independent listings keep both origins or IDs.
         let independent = job.independent_listing() && old.job.independent_listing();
-        let completed = old.job.source == "Manuell"
-            && old.original_hint.as_deref().is_some_and(|hint| {
-                hint.source == job.source
-                    && hint.listing_id() == job.listing_id()
-                    && !hint.link_conflicts(job)
-            });
-        if completed || !independent && !old.job.link_conflicts(job) {
+        if !independent && !old.job.link_conflicts(job) && !old.unresolved_heading(job) {
             return key;
         }
         let base = format!("posting:{}:{}:{}", id.provider, id.board, id.external);
@@ -916,10 +921,11 @@ impl Workspace {
         // Neither a posting read from a source nor an excerpt may replace what
         // the user typed, and an excerpt never replaces a posting.
         if known.is_some_and(|e| {
-            e.job.source != job.source
-                && (e.job.source == "Manuell"
-                    || job.excerpt()
-                    || (e.job.has_description() && !job.has_description()))
+            job.loses_hint_details(&e.job)
+                || e.job.source != job.source
+                    && (e.job.source == "Manuell"
+                        || job.excerpt()
+                        || (e.job.has_description() && !job.has_description()))
         }) {
             return rank.is_ok().then_some(key);
         }
@@ -932,10 +938,9 @@ impl Workspace {
         }
         if let Some(old) = known {
             // Completing a web hint changes the provider and its index key.
-            if old.job.source != job.source || old.job.id != job.id || old.board != source {
-                self.ids
-                    .keys
-                    .remove(&PostingId::new(&old.job, old.board.as_ref()));
+            let previous = PostingId::new(&old.job, old.board.as_ref());
+            if previous != id {
+                self.ids.keys.remove(&previous);
             }
             self.invalidate_groups();
         } else {
@@ -1089,6 +1094,7 @@ pub fn demo() -> Vec<Job> {
 
 #[cfg(test)]
 mod tests {
+    mod generic;
     use super::*;
     #[test]
     fn optional_hard_filters_exclude_wrong_city_or_title() {

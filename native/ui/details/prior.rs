@@ -51,6 +51,9 @@ fn alike(a: &str, b: &str) -> bool {
 }
 
 fn same(a: &Job, b: &Job) -> bool {
+    if a.generic_heading() != b.generic_heading() {
+        return false;
+    }
     if a.page_item() && b.page_item() {
         return a.id == b.id;
     }
@@ -155,6 +158,17 @@ mod tests {
         b.id = "page:def:2".into();
         assert!(!same(&a, &b));
         assert!(similar(&a, &b, "Küche"));
+    }
+
+    #[test]
+    fn a_previous_page_heading_is_not_evidence_of_an_application_for_a_specific_role() {
+        let url = "https://example.org/stelle";
+        let mut old = entry("Stellenangebote", "example.org", url);
+        old.job.source = "SearXNG".into();
+        let mut current = entry("Koch", "Nord", url).job;
+        current.source = "Lever".into();
+        current.id = "Lever:test:1".into();
+        assert!(find(&current, [(None, "Zweites", &old)].into_iter()).is_empty());
     }
 
     #[test]
