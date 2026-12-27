@@ -171,7 +171,7 @@ fn search_url(base: &str, query: &str, location: &str) -> Result<Url> {
         path.push_str("/search");
     }
     url.set_path(&path);
-    let terms = [query.trim(), location.trim(), "jobs"]
+    let terms = ["Stellenangebote", query.trim(), location.trim()]
         .into_iter()
         .filter(|s| !s.is_empty())
         .collect::<Vec<_>>()
@@ -278,7 +278,7 @@ fn content(mut response: Response, cancel: &AtomicBool) -> Result<Vec<u8>> {
 }
 
 /// Everything one source delivered. `loaded` counts all received entries;
-/// `jobs`, `inactive`, `repeated` and `rejected` add up to it.
+/// `jobs`, `inactive`, `repeated`, `guides` and `rejected` add up to it.
 #[derive(Default, Debug)]
 pub struct Batch {
     pub jobs: Vec<Job>,
@@ -287,6 +287,8 @@ pub struct Batch {
     loaded: usize,
     inactive: usize,
     repeated: usize,
+    /// Valid web results that describe a profession instead of a vacancy.
+    guides: usize,
     rejected: usize,
     pages: usize,
     notes: Vec<String>,
@@ -319,6 +321,14 @@ impl Batch {
         for (count, label) in [
             (self.inactive, "abgelaufen oder geschlossen"),
             (self.repeated, "doppelt"),
+            (
+                self.guides,
+                if self.guides == 1 {
+                    "Infoseite ausgelassen"
+                } else {
+                    "Infoseiten ausgelassen"
+                },
+            ),
         ] {
             if count > 0 {
                 parts.push(format!("{count} {label}"));
@@ -364,6 +374,7 @@ impl Batch {
         self.loaded += other.loaded;
         self.inactive += other.inactive;
         self.repeated += other.repeated;
+        self.guides += other.guides;
         self.rejected += other.rejected;
         self.pages += other.pages;
         self.engines.extend(other.engines);

@@ -306,7 +306,7 @@ fn searxng_parameters_results_and_redaction() {
         assert!(matches!(url.path(), "/search" | "/prefix/search"));
         assert_eq!(
             url.query().unwrap(),
-            "q=C%2B%2B+%26+Rust+K%C3%B6ln+jobs&format=json&language=de"
+            "q=Stellenangebote+C%2B%2B+%26+Rust+K%C3%B6ln&format=json&language=de"
         );
     }
     for base in [
@@ -731,6 +731,69 @@ fn a_false_remote_flag_does_not_overrule_the_text() {
         );
         assert_eq!(one("Recruitee", &body).work_mode, Some(mode), "{text}");
     }
+}
+
+#[test]
+fn web_guides_are_counted_separately_and_leave_vacancies_intact() {
+    let response = serde_json::json!({"results": [
+        {"title":"Pflegefachfrau – Wikipedia","url":"https://de.m.wikipedia.org/wiki/Pflegefachfrau"},
+        {"title":"Pflege – BERUFENET","url":"https://web.arbeitsagentur.de/berufenet/?dkz=1"},
+        {"title":"Pflegefachkraft: Aufgaben, Ausbildung, Gehalt + Bewerbung","url":"https://example.org/beruf"},
+        {"title":"Aufgaben einer Pflegefachkraft: Was macht man in der Pflege?","url":"https://example.org/ratgeber"},
+        {"title":"Pflegefachkraft (m/w/d)","content":"Aufgaben, Gehalt und Ausbildung","url":"https://web.arbeitsagentur.de/jobsuche/jobdetail/1"},
+        {"title":"Ausbildung zur Pflegefachfrau","url":"https://beispielwikipedia.org/angebot"},
+        {"title":"Pflegefachkraft (m/w/d) – Berufsbild und Aufgaben","url":"https://example.org/3"},
+        {"title":"Stellenangebote Pflegefachkraft Köln","url":"https://example.org/suche"},
+        {"title":"Berufsbild: Pflege","url":"file:///invalid"}
+    ]}).to_string();
+    let mut batch = Batch::default();
+    let first = listings::read("SearXNG", "", &response, &mut batch).unwrap();
+    assert!(first.next.is_some() && !first.repeated);
+    assert_eq!((batch.loaded, batch.guides, batch.rejected), (9, 4, 1));
+    assert_eq!(batch.jobs.len(), 4);
+    assert_eq!(batch.jobs[0].title, "Pflegefachkraft (m/w/d)");
+    assert!(
+        batch
+            .report(4, 0, Duration::ZERO)
+            .contains("4 Infoseiten ausgelassen")
+    );
+    let jobs = parse(
+        "Ashby",
+        "demo",
+        r#"{"jobs":[{"id":"1","title":"Berufsbild Pflege","url":"https://example.org/1"}]}"#,
+    )
+    .unwrap();
+    assert_eq!(jobs.len(), 1);
+}
+
+#[test]
+fn web_guides_across_pages_and_titles_do_not_trigger_false_errors() {
+    let response =
+        r#"{"results":[{"title":"Pflege","url":"https://berufenet.arbeitsagentur.de/a"}]}"#;
+    let first = pages("SearXNG", &idle(), |_| Ok(response.into())).unwrap();
+    assert_eq!(
+        (first.pages, first.loaded, first.guides, first.repeated),
+        (2, 2, 1, 1)
+    );
+    assert!(first.jobs.is_empty() && first.complete());
+    assert!(
+        first
+            .report(0, 0, Duration::ZERO)
+            .contains("1 Infoseite ausgelassen")
+    );
+    let bases =
+        ["Pflege", "Sanitäter"].map(|role| search_url("http://localhost", role, "").unwrap());
+    let sum = searches(
+        policy("SearXNG").unwrap(),
+        "",
+        &bases,
+        Duration::ZERO,
+        &idle(),
+        |_| Ok(response.into()),
+    )
+    .unwrap();
+    assert_eq!((sum.loaded, sum.guides, sum.jobs.len()), (2, 2, 0));
+    assert!(sum.error.is_none());
 }
 
 #[test]
@@ -1302,7 +1365,7 @@ fn counts_add_up_and_repeated_pages_end_the_loop() {
     assert_eq!(batch.jobs.len(), 2);
     assert_eq!(
         batch.loaded,
-        batch.jobs.len() + batch.inactive + batch.repeated + batch.rejected
+        batch.jobs.len() + batch.inactive + batch.repeated + batch.guides + batch.rejected
     );
     let log = batch.report(2, 0, Duration::ZERO);
     assert!(log.contains("4 verworfen") && log.contains("1 abgelaufen oder geschlossen"));

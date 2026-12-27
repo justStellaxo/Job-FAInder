@@ -54,6 +54,8 @@ pub(super) fn read(source: &str, board: &str, body: &str, batch: &mut Batch) -> 
         };
         if !batch.seen.insert(job.id.clone()) {
             batch.repeated += 1;
+        } else if source == "SearXNG" && career_guide(&job) {
+            batch.guides += 1;
         } else if !active(row, &job.details.expires, &today) {
             batch.inactive += 1;
         } else {
@@ -100,6 +102,41 @@ pub(super) fn read(source: &str, board: &str, body: &str, batch: &mut Batch) -> 
         total,
         repeated: count > 0 && batch.repeated - before == count,
     })
+}
+
+/// Skip reference pages only in web search. A real job can mention pay,
+/// training and duties in the snippet, so only inspect the URL and headline.
+fn career_guide(job: &Job) -> bool {
+    let Ok(url) = Url::parse(&job.url) else {
+        return false;
+    };
+    let host = url.host_str().unwrap_or_default().trim_end_matches('.');
+    let domain =
+        |name: &str| host == name || host.strip_suffix(name).is_some_and(|s| s.ends_with('.'));
+    if domain("wikipedia.org")
+        || domain("wiktionary.org")
+        || domain("berufenet.arbeitsagentur.de")
+        || domain("arbeitsagentur.de")
+            && url
+                .path()
+                .split('/')
+                .any(|p| p.eq_ignore_ascii_case("berufenet"))
+    {
+        return true;
+    }
+
+    static VACANCY: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"\b(?:stellenangebot\w*|stellenausschreibung\w*|jobs?|jetzt bewerben|gesucht|[mwdfx]\s*[/|:]\s*[mwdfx])\b").unwrap()
+    });
+    static GUIDE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"\b(?:was macht (?:ein|eine|man)|was verdient (?:ein|eine|man)|wie wird man|berufsbild|berufslexikon)\b").unwrap()
+    });
+    let title = job.title.to_lowercase();
+    (GUIDE.is_match(&title)
+        || title.contains("aufgaben")
+            && title.contains("gehalt")
+            && (title.contains("ausbildung") || title.contains("bewerbung")))
+        && !VACANCY.is_match(&title)
 }
 
 fn text<'a>(row: &'a Value, keys: &[&str]) -> &'a str {

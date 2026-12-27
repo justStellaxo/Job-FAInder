@@ -16,6 +16,12 @@ und unter Linux ein Desktop mit Dateiauswahldienst (XDG-Portal) werden benötigt
    **Startquellen übernehmen** wählt die Websuche und zehn öffentliche Feeds.
    Bestehende Profile behalten ihre Auswahl. [Karriere.NRW](feeds.md) lässt sich
    dort einzeln aktivieren und liefert die erste Seite ohne Suchbegriffe.
+   - Die **Websuche mit SearXNG** ergänzt Titel und Ort um „Stellenangebote“.
+     Sie lässt Wikipedia, Wiktionary, BERUFENET und einige an der Überschrift
+     erkennbare Berufsratgeber aus. Im Suchverlauf steht die Anzahl der
+     ausgelassenen Infoseiten. Die übrigen Webtreffer sind Suchhinweise.
+     Prüfe auf der Zielseite, ob es eine konkrete Ausschreibung gibt.
+     Bereits gespeicherte Hinweise bleiben erhalten.
    - **Umkreis:** Luftlinie zwischen Ortsmittelpunkten in DE, AT, CH und LI, berechnet ohne Netzabfrage.
      Stellen ohne erkennbaren Ort bleiben sichtbar und sind gekennzeichnet.
    - Unter **Arbeitgeber auswählen** die [50 Vorschläge](arbeitgeber.md) nach Name
