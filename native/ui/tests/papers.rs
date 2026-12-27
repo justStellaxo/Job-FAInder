@@ -243,6 +243,12 @@ fn letter_bundle_and_mail_draft() -> Result<()> {
     assert!(mail.starts_with("X-Unsent: 1\r\nTo: jobs@example.org\r\n"));
     assert!(mail.contains("filename=\"Bewerbung_Mueller_Nordlicht-Beispiel-GmbH.pdf\""));
     assert_eq!(app.apply.saved_mail.as_ref(), Some(&path));
+    let saved = app.db.load(app.id)?;
+    let v = saved.entries[&key].versions.last().unwrap();
+    assert_eq!(
+        app.db.version_file(app.id, v.file.as_ref().unwrap())?,
+        mail.as_bytes()
+    );
 
     // Everything is open now: names for screen readers, nothing cut at the smallest size.
     app.apply.saved_mail = Some(path);
@@ -607,5 +613,163 @@ fn mail_edits_stay_with_their_job_across_restart_and_cv_erasure() -> Result<()> 
     app.db.clear_cv(id, &mut app.w, Erase::default())?;
     assert!(app.w.entries[&key].mail_draft.is_none());
     assert!(app.db.load(id)?.entries[&key].mail_draft.is_none());
+    Ok(())
+}
+
+#[test]
+fn bundle_survives_replacement_deletion_and_restore_byte_for_byte() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    let [cv, proof, output] =
+        ["Original.pdf", "Bescheinigung.pdf", "Ganze Mappe.pdf"].map(|n| dir.path().join(n));
+    std::fs::write(&cv, pdf("Original", "Alex Beispiel\nErste Fassung")?)?;
+    std::fs::write(&proof, pdf("Anlage", "Prüfung bestanden")?)?;
+    app.import_cv(&cv);
+    finish(&mut app)?;
+    let old = app.w.profile.cv_file.as_ref().unwrap().id;
+    app.add_documents(vec![proof]);
+    finish(&mut app)?;
+    let certificate = app.w.profile.documents[0].id;
+    click(&mut app, &ctx, "Rust Developer");
+    let key = app.selected.clone().unwrap();
+    app.w
+        .entries
+        .get_mut(&key)
+        .unwrap()
+        .documents
+        .push(certificate);
+    press_named(&mut app, &ctx, "Ich habe die Unterlagen");
+    app.export_to(&key, Export::Bundle, output.clone())?;
+    finish(&mut app)?;
+    let bytes = std::fs::read(&output)?;
+    for line in ["Erste Fassung", "Prüfung bestanden"] {
+        assert!(text(&bytes).contains(line));
+    }
+    let id = app.id;
+    let version = &app.db.load(id)?.entries[&key].versions[0];
+    let file = version.file.clone().unwrap();
+    assert_ne!(file.id, old);
+    assert_ne!(file.id, certificate);
+    open(&mut app, &ctx, "Exportierte und übergebene Fassungen");
+    open(&mut app, &ctx, &version.time);
+    assert!(
+        shown(&mut app, &ctx)
+            .iter()
+            .any(|s| s.contains("Fassung speichern unter · Ganze Mappe.pdf"))
+    );
+    app.select(None);
+    app.page = Page::Resume;
+    std::fs::write(&cv, pdf("Original", "Alex Beispiel\nZweite Fassung")?)?;
+    app.import_cv(&cv);
+    finish(&mut app)?;
+    press_named(&mut app, &ctx, "Löschen: Bescheinigung.pdf");
+    press_named(&mut app, &ctx, "Endgültig löschen: Bescheinigung.pdf");
+    assert!(app.db.file(old).is_err() && app.db.file(certificate).is_err());
+    std::fs::write(&output, b"manuell ersetzt")?;
+    drop(app);
+    let db = Store::open(dir.path())?;
+    let saved = db.load(id)?;
+    let retained = saved.entries[&key].versions[0].file.as_ref().unwrap();
+    assert_eq!(db.version_file(id, retained)?, bytes);
+    let backup = dir.path().join("Kopie.sqlite3");
+    db.backup(&backup)?;
+    let other = tempfile::tempdir()?;
+    let mut fresh = Store::open(other.path())?;
+    fresh.restore(&crate::store::Candidate::open(&backup)?)?;
+    let mut w = fresh.load(id)?;
+    assert_eq!(
+        fresh.version_file(id, w.entries[&key].versions[0].file.as_ref().unwrap())?,
+        bytes
+    );
+    fresh.clear_cv(
+        id,
+        &mut w,
+        Erase {
+            versions: true,
+            ..Default::default()
+        },
+    )?;
+    assert!(fresh.file(file.id).is_err());
+    assert!(fresh.load(id)?.entries[&key].versions.is_empty());
+    Ok(())
+}
+
+#[test]
+fn cancelling_a_bundle_or_mail_leaves_existing_files_and_history_untouched() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    click(&mut app, &ctx, "Rust Developer");
+    let key = app.selected.clone().unwrap();
+    let job = app.w.entries.get_mut(&key).unwrap();
+    job.letter = "Mit freundlichen Grüßen".into();
+    job.mail_draft = Some(MailDraft {
+        to: "team@example.org".into(),
+        subject: "Bewerbung".into(),
+        body: "Guten Tag".into(),
+    });
+    press_named(&mut app, &ctx, "Ich habe die Unterlagen");
+    for (export, filename) in [(Export::Mail, "Mail.eml"), (Export::Bundle, "Mappe.pdf")] {
+        let path = dir.path().join(filename);
+        std::fs::write(&path, "vorher")?;
+        app.export_to(&key, export, path.clone())?;
+        let rx = app.pending.take().unwrap();
+        drop(rx.recv_timeout(Duration::from_secs(10))?);
+        assert_eq!(std::fs::read_to_string(path)?, "vorher");
+        assert!(app.db.load(app.id)?.entries[&key].versions.is_empty());
+        assert!(app.apply.saved_mail.is_none());
+    }
+    Ok(())
+}
+
+#[test]
+fn a_completed_mail_export_never_opens_for_another_job() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    click(&mut app, &ctx, "Rust Developer");
+    let key = app.selected.clone().unwrap();
+    let other = app.w.entries.keys().find(|k| **k != key).unwrap().clone();
+    for entry in app.w.entries.values_mut() {
+        entry.letter = "Mit freundlichen Grüßen".into();
+        entry.mail_draft = Some(MailDraft {
+            to: "team@example.org".into(),
+            subject: "Bewerbung".into(),
+            body: "Guten Tag".into(),
+        });
+    }
+    press_named(&mut app, &ctx, "Ich habe die Unterlagen");
+    let path = dir.path().join("Mail.eml");
+    app.export_to(&key, Export::Mail, path.clone())?;
+    let rx = app.pending.take().unwrap();
+    app.select(Some(other.clone()));
+    press_named(&mut app, &ctx, "Ich habe die Unterlagen");
+    open(&mut app, &ctx, "E-Mail-Entwurf");
+    app.pending = Some(rx);
+    finish(&mut app)?;
+    assert!(path.exists());
+    assert!(app.apply.saved_mail.is_none());
+    assert!(app.w.entries[&other].versions.is_empty());
+    assert_eq!(app.db.load(app.id)?.entries[&key].versions.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn cv_deletion_waits_for_a_search_still_using_its_skills() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    app.page = Page::Resume;
+    app.confirm_delete = true;
+    let tx = super::background::running(&mut app, vec![Source::new("Demo", "")]);
+    let out = screen(&mut app, &ctx);
+    assert!(find(&out, "Endgültig löschen").unwrap().is_disabled());
+    press_named(&mut app, &ctx, "Endgültig löschen");
+    assert!(!app.w.profile.cv.is_empty());
+    drop(tx);
+    finish(&mut app)?;
+    app.page = Page::Resume;
+    assert!(
+        !find(&screen(&mut app, &ctx), "Endgültig löschen")
+            .unwrap()
+            .is_disabled()
+    );
     Ok(())
 }

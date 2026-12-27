@@ -153,3 +153,21 @@ Copyright (C) 2026 justStellaxo. Freie Software unter der GNU AGPL, Version 3
 oder später, ohne Gewährleistung. Der Text liegt als `LICENSE` bei, der Quellcode
 unter <https://github.com/justStellaxo/Job-FAInder>. Der Quellcode des
 mitgelieferten SearXNG-Dienstes liegt im Ordner `searxng/sources`.
+
+## Aufbewahrte Bewerbungen
+
+Unter **Exportierte und übergebene Fassungen** lässt sich bei der jeweiligen
+Stelle die fertige Datei erneut speichern. Dazu gehört auch der vollständige
+Mailentwurf mit seiner Anlage. Änderungen am Lebenslauf und das Löschen
+eines Zeugnisses ändern frühere Fassungen nicht. Bei älteren Einträgen ist
+unter Umständen nur der Text vorhanden.
+
+Die Browserassistenz hält ihre bereitgestellte Datei fest und nennt die
+von ihr ausgefüllten Kontaktdaten. Antworten, die du selbst im Browser
+eingibst, sieht die App nicht. Bei unklarem Versand bitte im Browser und
+im Postfach nachsehen. Keine neue Bewerbung starten, solange das offen ist.
+
+Eine Fassung kann persönliche Daten enthalten und vergrößert auch eine
+Sicherung. Unter **Lebenslauf** kannst du beim Löschen entscheiden, ob
+die Fassungen mit entfernt werden. Frühere Sicherungen und separat
+gespeicherte Ausgaben bleiben auf dem Datenträger.

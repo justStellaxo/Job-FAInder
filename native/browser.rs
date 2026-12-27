@@ -125,8 +125,6 @@ pub fn installed() -> bool {
     cdp::executable().is_ok()
 }
 
-pub const PROFILE: &str = cdp::PROFILE;
-
 /// Deletes browser profiles and CV copies left behind when the app ended before the browser.
 pub fn cleanup() {
     cdp::cleanup();
@@ -182,6 +180,10 @@ pub struct Document {
 }
 
 impl Document {
+    pub fn file(&self) -> (&str, &[u8]) {
+        (&self.name, &self.bytes)
+    }
+
     pub fn new(name: &str, bytes: Vec<u8>) -> Result<Self> {
         let (ext, mime) = if bytes.starts_with(b"%PDF-") {
             (".pdf", "application/pdf")

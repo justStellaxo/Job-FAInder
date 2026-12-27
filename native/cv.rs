@@ -1225,6 +1225,11 @@ pub fn runs(text: &str) -> Vec<(&str, bool)> {
 
 /// Writes a draft as PDF, DOCX, Markdown or plain text, depending on the extension.
 pub fn export(path: &Path, text: &str) -> Result<()> {
+    documents::write(path, &render(path, text)?)
+}
+
+/// Build the file once so that an archive and its export are identical.
+pub fn render(path: &Path, text: &str) -> Result<Vec<u8>> {
     if text.trim().is_empty() {
         bail!("Der Text ist leer.");
     }
@@ -1237,7 +1242,7 @@ pub fn export(path: &Path, text: &str) -> Result<()> {
         "md" | "markdown" | "txt" | "text" => format!("{}\n", text.trim_end()).into_bytes(),
         _ => bail!("Nicht unterstütztes Exportformat. Möglich sind PDF, DOCX, MD und TXT."),
     };
-    documents::write(path, &bytes)
+    Ok(bytes)
 }
 
 const CONTENT_TYPES: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>

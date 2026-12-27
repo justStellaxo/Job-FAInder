@@ -271,6 +271,9 @@ pub struct Activity {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Version {
+    /// A separate copy of the exact output. Older versions only have the text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<Attachment>,
     pub time: String,
     pub label: String,
     pub text: String,

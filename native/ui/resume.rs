@@ -91,7 +91,7 @@ impl App {
             "Lebenslauf, Bestätigungen, alle Entwürfe und Anschreiben entfernen",
         );
         if self.confirm_delete {
-            ui.label("Entfernt auch die Originaldatei und gespeicherte KI-Antworten. Kontaktdaten bleiben.");
+            ui.label("Entfernt auch die Originaldatei, Mailentwürfe und gespeicherte KI-Antworten. Kontaktdaten bleiben. Aufbewahrte Fassungen können diese Dateien und Angaben weiterhin enthalten.");
             ui.checkbox(
                 &mut self.erase.versions,
                 "Auch exportierte und übergebene Fassungen entfernen",
@@ -109,9 +109,15 @@ impl App {
             } else {
                 "Selbst erstellte Sicherungen enthalten den Lebenslauf weiter.".into()
             });
-            if ui.button("Endgültig löschen").clicked() {
-                // A running export would keep a copy of the text again.
-                self.task_free()?;
+            if self.busy() {
+                ui.small("Vor dem Löschen bitte die laufende Suche oder Aufgabe abschließen oder abbrechen.");
+            }
+            if ui
+                .add_enabled(!self.busy(), egui::Button::new("Endgültig löschen"))
+                .clicked()
+            {
+                // A running search may still hold scores based on the old CV.
+                self.settled()?;
                 self.db.clear_cv(self.id, &mut self.w, self.erase)?;
                 self.cv_skills = None;
                 self.confirm_delete = false;
@@ -301,7 +307,9 @@ impl App {
             self.w.profile = p;
             self.apply.resume.remove = None;
             self.db.delete_file(file.id)?;
-            self.status = "Anlage gelöscht · Sicherungen enthalten sie weiter".into();
+            self.status =
+                "Anlage gelöscht · Sicherungen und frühere Fassungen können sie weiter enthalten"
+                    .into();
         } else if changed {
             self.db.save_profile(self.id, &self.w.profile)?;
         }

@@ -1,0 +1,77 @@
+//! Keep immutable output files separate from the profile's replaceable input files.
+
+use super::*;
+use crate::documents;
+
+impl Store {
+    pub(super) fn attach(
+        db: &Connection,
+        id: i64,
+        entry: &mut Entry,
+        name: &str,
+        bytes: &[u8],
+    ) -> Result<()> {
+        let v = entry.versions.last_mut().context("Die Fassung fehlt.")?;
+        ensure!(
+            v.file.is_none(),
+            "Zu dieser Fassung gibt es schon eine Datei."
+        );
+        v.file = Some(Self::insert_file(db, id, name, bytes)?);
+        Ok(())
+    }
+
+    /// Stage the archive before replacing the output. A write failure rolls it all back.
+    pub fn export_version(
+        &mut self,
+        id: i64,
+        key: &str,
+        e: &mut Entry,
+        path: &Path,
+        bytes: &[u8],
+    ) -> Result<()> {
+        let name = path
+            .file_name()
+            .context("Der Dateiname fehlt.")?
+            .to_string_lossy();
+        let tx = self.db.transaction()?;
+        Self::attach(&tx, id, e, &name, bytes)?;
+        Self::write(&tx, id, key, e)?;
+        documents::write(path, bytes)?;
+        tx.commit().context(
+            "Die Datei wurde geschrieben, die Kopie in der App konnte nicht gespeichert werden. Bitte freien Speicher prüfen und den Export wiederholen."
+        )?;
+        Ok(())
+    }
+
+    pub fn version_file(&self, id: i64, file: &Attachment) -> Result<Vec<u8>> {
+        self.db
+            .query_row(
+                "SELECT data FROM files WHERE id=? AND profile=? AND name=? AND length(data)=?",
+                params![file.id, id, file.name, file.bytes],
+                |row| row.get(0),
+            )
+            .context("Die gespeicherte Datei zu dieser Fassung fehlt. Bitte eine Sicherung prüfen.")
+    }
+
+    /// Nothing reached the form. Remove only this attempt, retaining all other versions.
+    pub fn withdraw_form(
+        &mut self,
+        id: i64,
+        key: &str,
+        entry: &Entry,
+        file: Option<&Attachment>,
+        address: &str,
+    ) -> Result<()> {
+        let tx = self.db.transaction()?;
+        Self::write(&tx, id, key, entry)?;
+        if let Some(file) = file {
+            tx.execute(
+                "DELETE FROM files WHERE profile=? AND id=?",
+                params![id, file.id],
+            )?;
+        }
+        tx.execute("DELETE FROM attempts WHERE target=?", [target(address)])?;
+        tx.commit()?;
+        Ok(())
+    }
+}

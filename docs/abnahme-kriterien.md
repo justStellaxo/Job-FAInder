@@ -25,6 +25,12 @@ zusätzlich den jeweiligen Bericht.
 | A-08.3 | Wischen merkt eine Stelle vor oder verwirft sie. | Erfüllt | `click_through_offline_workflow` |
 | A-08.5 | Ungewisser Versand bleibt gesperrt, auch nach einem Neustart. | Erfüllt | `lock_and_status_follow_the_result`, `workflow_survives_restart_and_isolates_profiles` |
 
+## B-05 · Bewerbungen nachverfolgen
+
+| Kennung | Prüfkriterium | Stand | Beleg |
+| --- | --- | --- | --- |
+| B-05.2 | Jede neue Ausgabe bleibt als unveränderte Datei abrufbar. Die Browserassistenz hält ihre eigenen bestätigten Feldwerte fest. | Erfüllt | `bundle_survives_replacement_deletion_and_restore_byte_for_byte`, `browser_archive_keeps_the_file_and_only_the_answers_actually_filled`, `letter_bundle_and_mail_draft` |
+
 ## B-08 · Monatlicher Nachweis
 
 | Kennung | Prüfkriterium | Stand | Beleg |
@@ -68,3 +74,11 @@ zusätzlich den jeweiligen Bericht.
 | C-06b | Bestätigte Kenntnisse fließen ein. | Erfüllt | `interview_never_assumes_unconfirmed_experience`, `ai_consent_is_optional_and_interview_uses_live_local_sources` |
 | C-06c | Firmensuche erscheint mit Quellen neben der Vorbereitung. | Erfüllt | `ai_consent_is_optional_and_interview_uses_live_local_sources` |
 | C-06d | Vermutungen und ungeprüfte Angaben sind gekennzeichnet. | Erfüllt | `interview_never_assumes_unconfirmed_experience`, `ai_assessment_and_rule_based_score_remain_separate` |
+
+## S · Datenhaltung und Abfragen
+
+| Kennung | Prüfkriterium | Stand | Beleg |
+| --- | --- | --- | --- |
+| S-01 | Das Entfernen einer Kopie lässt andere Dokumente unberührt. | Erfüllt | `files_are_deleted_with_the_cv_and_lost_ones_are_tolerated`, `bundle_survives_replacement_deletion_and_restore_byte_for_byte` |
+| S-02 | Lebenslauf, Entwürfe und abgeleitete Angaben werden gemeinsam gelöscht. Eine laufende Suche hält die Löschung zurück. | Erfüllt | `cv_deletion_waits_for_a_search_still_using_its_skills`, `mail_edits_stay_with_their_job_across_restart_and_cv_erasure`, `workflow_survives_restart_and_isolates_profiles` |
+| S-03 | KI-Text wird getrennt angezeigt. Unbelegte Aussagen brauchen Einzelbestätigungen. | Erfüllt | `analysis_with_cv_keeps_only_verified_quotes`, `new_figure_and_degree_are_blocked_even_if_the_general_box_was_checked`, `ai_assessment_and_rule_based_score_remain_separate` |

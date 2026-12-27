@@ -98,6 +98,7 @@ pub(super) fn revert(e: &mut Entry, status: String, notes: String) -> Result<()>
 pub(super) fn keep_text(e: &mut Entry, label: &str, text: String) {
     log(e, label.into());
     e.versions.push(Version {
+        file: None,
         time: now(),
         label: label.into(),
         text,
@@ -526,6 +527,7 @@ impl App {
                     }
                 });
         }
+        let mut retrieve = None;
         if !e.versions.is_empty() {
             let title = format!(
                 "Exportierte und übergebene Fassungen · {}",
@@ -539,6 +541,14 @@ impl App {
                         egui::CollapsingHeader::new(format!("{}  ·  {}", item.time, item.label))
                             .id_salt(i)
                             .show(ui, |ui| {
+                                if let Some(file) = &item.file {
+                                    let label = format!("Fassung speichern unter · {} · {}", file.name, documents::size(file.bytes as usize));
+                                    if ui.button(label).clicked() {
+                                        retrieve = Some(file.clone());
+                                    }
+                                } else {
+                                    ui.small("Ältere Fassung · nur Text gespeichert.");
+                                }
                                 if ui.button("Text kopieren").clicked() {
                                     ui.ctx().copy_text(item.text.clone());
                                 }
@@ -550,6 +560,24 @@ impl App {
         if changed {
             self.approved = false;
             self.save(key)?;
+        }
+        if let Some(file) = retrieve {
+            let suffix = file
+                .name
+                .rsplit('.')
+                .next()
+                .unwrap_or_default()
+                .to_ascii_lowercase();
+            let safe = match suffix.as_str() {
+                "pdf" | "docx" | "eml" | "txt" | "md" | "markdown" | "text" => &suffix,
+                _ => "bin",
+            };
+            let name = documents::file_name(&["Fassung"], safe);
+            if let Some(path) = self.dialog.clone().set_file_name(name).save_file() {
+                let bytes = self.db.version_file(self.id, &file)?;
+                documents::write(&path, &bytes)?;
+                self.status = "Unveränderte Fassung gespeichert".into();
+            }
         }
         if let Some(status) = decision {
             self.decide(key, &status)?;

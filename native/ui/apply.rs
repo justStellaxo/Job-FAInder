@@ -765,9 +765,15 @@ impl App {
         );
         let mail = match export {
             Export::Draft(format) => {
-                cv::export(&path, &e.draft)?;
+                let bytes = cv::render(&path, &e.draft)?;
                 let text = e.draft.clone();
-                self.record(key, &format!("Lebenslauf als {format} exportiert"), text)?;
+                self.record(
+                    key,
+                    &format!("Lebenslauf als {format} exportiert"),
+                    text,
+                    &path,
+                    &bytes,
+                )?;
                 self.status = "Lebenslauf exportiert".into();
                 return Ok(());
             }
@@ -775,8 +781,14 @@ impl App {
                 // Plain text has no bold type.
                 let plain = e.letter.replace("**", "");
                 let text = if format == "Text" { &plain } else { &e.letter };
-                cv::export(&path, text)?;
-                self.record(key, &format!("Anschreiben als {format} exportiert"), plain)?;
+                let bytes = cv::render(&path, text)?;
+                self.record(
+                    key,
+                    &format!("Anschreiben als {format} exportiert"),
+                    plain,
+                    &path,
+                    &bytes,
+                )?;
                 self.status = "Anschreiben exportiert".into();
                 return Ok(());
             }
@@ -808,7 +820,7 @@ impl App {
             ],
             "pdf",
         );
-        // Texts in full, stored files by name: this is what left the app.
+        // The text preview supplements the exact file saved below.
         let mut text = Vec::new();
         if let Some((to, subject, body)) = &mail {
             text.push(format!("An: {to}\nBetreff: {subject}\n\n{body}"));
@@ -834,27 +846,29 @@ impl App {
         self.launch("Stelle Bewerbungsmappe zusammen …", move || {
             let made = documents::bundle(&title, &parts).and_then(|bundle| {
                 let (pages, size) = (bundle.pages, bundle.bytes.len());
-                match &mail {
+                let bytes = match &mail {
                     Some((to, subject, body)) => {
                         let files = vec![(name, "application/pdf", bundle.bytes)];
-                        let message = Message {
+                        Message {
                             to,
                             subject,
                             body,
                             files,
                         }
-                        .eml()?;
-                        documents::write(&path, &message)?;
+                        .eml()?
                     }
-                    None => documents::write(&path, &bundle.bytes)?,
-                }
-                Ok((pages, size))
+                    None => bundle.bytes,
+                };
+                Ok((pages, size, bytes))
             });
             Event::Done(Box::new(move |app| {
-                let (pages, size) = made?;
-                if app.id == id && app.w.entries.contains_key(&key) {
-                    app.record(&key, label, text)?;
-                }
+                // Dropping a cancelled task's result must never write the target file.
+                let (pages, size, bytes) = made?;
+                ensure!(
+                    app.id == id && app.w.entries.contains_key(&key),
+                    "Die Stelle ist nicht mehr geöffnet. Der Export wurde abgebrochen."
+                );
+                app.record(&key, label, text, &path, &bytes)?;
                 if app.apply.owner.0 == id
                     && app.apply.owner.1 == key
                     && let Some((to, subject, body)) = &mail
@@ -880,8 +894,20 @@ impl App {
     }
 
     /// Keeps an unchanged copy of what was exported; later edits do not touch it.
-    fn record(&mut self, key: &str, label: &str, text: String) -> Result<()> {
-        keep_text(self.w.entries.get_mut(key).unwrap(), label, text);
-        self.save(key)
+    fn record(
+        &mut self,
+        key: &str,
+        label: &str,
+        text: String,
+        path: &std::path::Path,
+        bytes: &[u8],
+    ) -> Result<()> {
+        let mut copy = self.w.entries[key].clone();
+        keep_text(&mut copy, label, text);
+        self.db
+            .export_version(self.id, key, &mut copy, path, bytes)?;
+        self.w.entries.insert(key.into(), copy);
+        self.unsaved.remove(key);
+        Ok(())
     }
 }

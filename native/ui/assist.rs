@@ -101,7 +101,31 @@ fn hand_over(e: &mut Entry, file: &str, text: String, send: bool) {
 }
 
 /// Takes over the result. Notes and decisions made in the meantime stay.
-fn settle(e: &mut Entry, before: &Entry, outcome: &Outcome) {
+fn settle(e: &mut Entry, before: &Entry, contact: &Contact, outcome: &Outcome) {
+    // Capture only known answers the form confirmed. Nothing the user typed in
+    // the browser belongs here. Use the submitted contact, never the current profile.
+    if outcome.stage != Stage::Nothing
+        && let Some(v) = e.versions.get_mut(before.versions.len())
+    {
+        let full = format!("{} {}", contact.first.trim(), contact.last.trim());
+        let mut answers = vec![];
+        for (label, value) in [
+            ("Vorname", contact.first.trim()),
+            ("Nachname", contact.last.trim()),
+            ("Name", &full),
+            ("E-Mail", contact.email.trim()),
+            ("Telefon", contact.phone.trim()),
+        ] {
+            if !value.is_empty() && outcome.filled.iter().any(|name| label == name) {
+                answers.push(format!("{label}: {value}"));
+            }
+        }
+        if !answers.is_empty() {
+            v.text.push_str("\n\nVon der App ausgefüllt\n");
+            v.text.push_str(&answers.join("\n"));
+        }
+    }
+
     let mut text = format!("Browserassistenz: {}", outcome.text);
     for (label, list) in [("Ausgefüllt", &outcome.filled), ("Offen", &outcome.open)] {
         if !list.is_empty() {
@@ -350,19 +374,11 @@ impl App {
         let e = &self.w.entries[key];
         let (name, bytes, text) = match &p.cv_file {
             Some(file) if !draft => (file.name.clone(), self.db.file(file.id)?, p.cv.clone()),
-            _ => {
-                // The prefix lets the next start delete the copy if the app ends early.
-                let temp = tempfile::Builder::new()
-                    .prefix(browser::PROFILE)
-                    .tempdir()?;
-                let file = temp.path().join("Lebenslauf.docx");
-                cv::export(&file, &e.draft)?;
-                (
-                    "Lebenslauf.docx".into(),
-                    std::fs::read(&file)?,
-                    e.draft.clone(),
-                )
-            }
+            _ => (
+                "Lebenslauf.docx".into(),
+                cv::render(std::path::Path::new("Lebenslauf.docx"), &e.draft)?,
+                e.draft.clone(),
+            ),
         };
         let document = Document::new(&name, bytes)?;
         // The reservation below must not happen without a start.
@@ -370,7 +386,13 @@ impl App {
         let before = e.clone();
         let mut copy = e.clone();
         hand_over(&mut copy, &name, text, send);
-        self.db.reserve(self.id, key, &mut copy, target.address())?;
+        self.db.reserve_form(
+            self.id,
+            key,
+            &mut copy,
+            target.address(),
+            Some(document.file()),
+        )?;
         self.w.entries.insert(key.into(), copy);
         self.undo = None;
         self.approved = false;
@@ -385,7 +407,7 @@ impl App {
                 let outcome = browser::assist(&target, title, &contact, &document, send)
                     .unwrap_or_else(|err| Outcome::nothing(err.to_string()));
                 Event::Done(Box::new(move |app| {
-                    app.assisted(id, &key, &before, target.address(), outcome)
+                    app.assisted(id, &key, &before, target.address(), &contact, outcome)
                 }))
             },
         );
@@ -398,33 +420,45 @@ impl App {
         key: &str,
         before: &Entry,
         address: &str,
+        contact: &Contact,
         outcome: Outcome,
     ) -> Result<()> {
         self.assist.running = false;
         self.status.clone_from(&outcome.text);
-        let release = outcome.stage == Stage::Nothing;
-        if id == self.id {
-            let Some(e) = self.w.entries.get_mut(key) else {
-                return Ok(());
-            };
-            settle(e, before, &outcome);
-            if self.assist.key == key {
-                self.assist.last = Some(outcome);
-            }
-            self.save(key)?;
+        let mut loaded;
+        let entries = if id == self.id {
+            &mut self.w.entries
         } else {
-            let mut w = self.db.load(id)?;
-            let Some(e) = w.entries.get_mut(key) else {
-                return Ok(());
-            };
-            settle(e, before, &outcome);
-            self.db.save_entry(id, key, e)?;
-            self.detail.reload();
+            loaded = self.db.load(id)?;
+            &mut loaded.entries
+        };
+        let Some(entry) = entries.get_mut(key) else {
+            return Ok(());
+        };
+        if outcome.stage == Stage::Nothing {
+            let file = entry
+                .versions
+                .get(before.versions.len())
+                .and_then(|v| v.file.as_ref());
+            let mut copy = entry.clone();
+            settle(&mut copy, before, contact, &outcome);
+            self.db.withdraw_form(id, key, &copy, file, address)?;
+            *entry = copy;
+            if id == self.id {
+                self.unsaved.remove(key);
+            }
+        } else {
+            settle(entry, before, contact, &outcome);
+            if id == self.id {
+                self.save(key)?;
+            } else {
+                self.db.save_entry(id, key, entry)?;
+            }
         }
-        // After the entry: should this fail, the user can still release the lock.
-        if release {
-            self.db.unlock(address)?;
+        if id == self.id && self.assist.key == key {
+            self.assist.last = Some(outcome);
         }
+        self.detail.reload();
         Ok(())
     }
 }
@@ -500,7 +534,13 @@ mod tests {
         let before = entry("Greenhouse", "Greenhouse:example:123", hosted);
         let mut e = before.clone();
         hand_over(&mut e, "Lebenslauf.docx", before.draft.clone(), true);
-        app.db.reserve(app.id, hosted, &mut e, hosted)?;
+        app.db.reserve_form(
+            app.id,
+            hosted,
+            &mut e,
+            hosted,
+            Some(("Lebenslauf.docx", b"PK\x03\x04Test")),
+        )?;
         app.w.entries.insert(hosted.into(), e);
         Ok((app, hosted.into(), before, hosted.into()))
     }
@@ -517,7 +557,14 @@ mod tests {
             let (mut app, key, before, address) = app(dir.path())?;
             // Typed while the browser was open.
             app.w.entries.get_mut(&key).unwrap().notes = "Notiz".into();
-            app.assisted(app.id, &key, &before, &address, outcome(stage))?;
+            app.assisted(
+                app.id,
+                &key,
+                &before,
+                &address,
+                &Contact::default(),
+                outcome(stage),
+            )?;
             let e = &app.db.load(app.id)?.entries[&key];
             assert_eq!((e.status.as_str(), e.versions.len()), (status, versions));
             assert_eq!(app.db.locked(&address)?, locked, "{stage:?}");
@@ -531,13 +578,70 @@ mod tests {
     }
 
     #[test]
+    fn browser_archive_keeps_the_file_and_only_the_answers_actually_filled() -> Result<()> {
+        for stage in [
+            Stage::Nothing,
+            Stage::Filled,
+            Stage::Unclear,
+            Stage::Confirmed,
+        ] {
+            let dir = tempfile::tempdir()?;
+            let (mut app, key, before, address) = app(dir.path())?;
+            let sent = Contact {
+                email: "  demo@example.org  ".into(),
+                phone: "999999".into(),
+                ..Default::default()
+            };
+            let file = app.db.load(app.id)?.entries[&key].versions[0]
+                .file
+                .clone()
+                .unwrap();
+            app.w.profile.contact.email = "changed@example.org".into();
+            app.assisted(app.id, &key, &before, &address, &sent, outcome(stage))?;
+            let mut w = app.db.load(app.id)?;
+            if stage == Stage::Nothing {
+                assert!(w.entries[&key].versions.is_empty());
+                assert!(app.db.file(file.id).is_err());
+                continue;
+            }
+            let v = &w.entries[&key].versions[0];
+            assert_eq!(
+                app.db.version_file(app.id, v.file.as_ref().unwrap())?,
+                b"PK\x03\x04Test"
+            );
+            assert!(app.db.version_file(app.id + 1, &file).is_err());
+            assert!(v.text.contains("E-Mail: demo@example.org"));
+            assert!(!v.text.contains("changed") && !v.text.contains("999999"));
+            app.db.clear_cv(app.id, &mut w, Erase::default())?;
+            assert!(app.db.file(file.id).is_ok());
+            app.db.clear_cv(
+                app.id,
+                &mut w,
+                Erase {
+                    versions: true,
+                    ..Erase::default()
+                },
+            )?;
+            assert!(app.db.file(file.id).is_err());
+        }
+        Ok(())
+    }
+
+    #[test]
     fn result_reaches_the_profile_that_started_it() -> Result<()> {
         let dir = tempfile::tempdir()?;
         let (mut app, key, before, address) = app(dir.path())?;
         let first = app.id;
         app.new_name = "Zweites".into();
         app.create()?;
-        app.assisted(first, &key, &before, &address, outcome(Stage::Confirmed))?;
+        app.assisted(
+            first,
+            &key,
+            &before,
+            &address,
+            &Contact::default(),
+            outcome(Stage::Confirmed),
+        )?;
         assert_eq!(app.db.load(first)?.entries[&key].status, "Beworben");
         assert!(app.w.entries.is_empty());
         Ok(())

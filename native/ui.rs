@@ -1152,7 +1152,7 @@ impl App {
             announce(&ui.label(&self.task.label), accesskit::Live::Polite);
             if !self.task.firm && ui.button("Aufgabe abbrechen").clicked() {
                 self.pending = None;
-                self.status = "Aufgabe abgebrochen. Eine schon gesendete Anfrage kann beim Anbieter trotzdem zählen.".into();
+                self.status = "Aufgabe abgebrochen. Eine angefangene Mappe oder Maildatei wird nicht gespeichert. Bereits gesendete Anfragen können beim Anbieter zählen.".into();
             }
         }
     }

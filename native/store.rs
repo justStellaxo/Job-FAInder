@@ -1,3 +1,4 @@
+mod archive;
 mod csv;
 mod legacy;
 mod restore;
@@ -219,12 +220,16 @@ impl Store {
     }
 
     pub fn add_file(&self, id: i64, name: &str, data: &[u8]) -> Result<Attachment> {
-        self.db.execute(
+        Self::insert_file(&self.db, id, name, data)
+    }
+
+    fn insert_file(db: &Connection, id: i64, name: &str, data: &[u8]) -> Result<Attachment> {
+        db.execute(
             "INSERT INTO files(profile,name,data) VALUES(?,?,?)",
             params![id, name, data],
         )?;
         Ok(Attachment {
-            id: self.db.last_insert_rowid(),
+            id: db.last_insert_rowid(),
             name: name.into(),
             bytes: data.len() as u64,
         })
@@ -282,6 +287,13 @@ impl Store {
         if what.documents {
             files.append(&mut p.documents);
         }
+        if what.versions {
+            for e in w.entries.values() {
+                files.extend(e.versions.iter().filter_map(|v| v.file.clone()));
+            }
+        }
+        // A restored reference must not remove a retained profile document.
+        files.retain(|file| !p.documents.iter().any(|d| d.id == file.id));
         for file in files {
             tx.execute(
                 "DELETE FROM files WHERE id=? AND profile=?",
@@ -324,8 +336,21 @@ impl Store {
         Ok(())
     }
 
-    /// Locks the form of `posting` before anything can be transmitted.
+    /// Legacy test fixtures have no document attached to the attempt.
+    #[cfg(test)]
     pub fn reserve(&mut self, id: i64, key: &str, e: &mut Entry, posting: &str) -> Result<()> {
+        self.reserve_form(id, key, e, posting, None)
+    }
+
+    /// The file, the form lock and the version become durable together, before launch.
+    pub fn reserve_form(
+        &mut self,
+        id: i64,
+        key: &str,
+        e: &mut Entry,
+        posting: &str,
+        file: Option<(&str, &[u8])>,
+    ) -> Result<()> {
         let target = target(posting);
         ensure!(!target.is_empty(), "Ungültiges Ziel.");
         let tx = self.db.transaction()?;
@@ -333,6 +358,9 @@ impl Store {
             .context("Formular bereits geöffnet. Versand manuell prüfen.")?;
         let mut copy = e.clone();
         copy.status = "Versand prüfen".into();
+        if let Some((name, bytes)) = file {
+            Self::attach(&tx, id, &mut copy, name, bytes)?;
+        }
         Self::write(&tx, id, key, &copy)?;
         tx.commit()?;
         *e = copy;

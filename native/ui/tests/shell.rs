@@ -147,6 +147,7 @@ fn states(app: &mut App) -> Vec<State> {
         text: "Neu → Merkliste".into(),
     });
     e.versions.push(Version {
+        file: None,
         time: "2026-01-01 10:00".into(),
         label: "Word-Export".into(),
         text: "Rust".into(),
