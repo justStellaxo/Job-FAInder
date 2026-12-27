@@ -325,7 +325,7 @@ impl App {
             self.w.entries.contains_key(&key),
             "Stelle nicht mehr vorhanden. Bitte die Übersicht erneut öffnen."
         );
-        self.page = Page::Applications;
+        self.open_page(Page::Applications);
         self.filter = Filter::default();
         self.select(Some(key));
         Ok(true)

@@ -931,7 +931,7 @@ impl App {
         self.w.entries.extend(added);
         // The database write above must have succeeded before dismissing selected links.
         self.finder.leads.retain(|(chosen, _)| !chosen);
-        self.page = Page::Results;
+        self.open_page(Page::Results);
         self.filter = Filter::default();
         Ok(())
     }

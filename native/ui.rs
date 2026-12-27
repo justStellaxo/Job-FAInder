@@ -993,8 +993,14 @@ impl App {
         self.schedule = schedule;
         self.w.runs.extend(self.run.take());
         self.w.runs.rotate_right(1);
-        if from == Some(self.page) && self.selected.is_none() {
-            self.page = if empty { Page::History } else { Page::Results };
+        // Do not navigate away automatically while a destructive choice
+        // is on screen. Explicit navigation cancels it in open_page.
+        if from == Some(self.page)
+            && self.selected.is_none()
+            && !self.confirm_delete
+            && !self.data.confirmed
+        {
+            self.open_page(if empty { Page::History } else { Page::Results });
             self.filter = Filter {
                 run: Some(0),
                 ..Default::default()
@@ -1187,7 +1193,7 @@ impl App {
             self.unsaved.insert(undo.tracker);
         }
         if !matches!(self.page, Page::Results | Page::Applications) {
-            self.page = Page::Results;
+            self.open_page(Page::Results);
         }
         let opened = if group.contains(&undo.opened) {
             undo.opened
@@ -1472,7 +1478,9 @@ impl App {
         }
         if self.error.is_empty() {
             let idle = self.live.is_none() && self.pending.is_none();
-            if idle || !self.status.is_empty() {
+            let notice_here = self.schedule.has_notice()
+                && (self.page != Page::Search || self.selected.is_some());
+            if !self.status.is_empty() || idle && !notice_here {
                 let label = ui.label(if self.status.is_empty() {
                     "Bereit"
                 } else {

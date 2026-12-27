@@ -29,6 +29,10 @@ struct Notice {
 }
 
 impl State {
+    pub(super) fn has_notice(&self) -> bool {
+        !self.unseen.is_empty()
+    }
+
     pub(super) fn load(w: &Workspace) -> Self {
         let unseen = w
             .runs

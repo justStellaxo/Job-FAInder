@@ -415,7 +415,7 @@ impl App {
                 .pick_file()
         {
             self.check_backup(&path)?;
-            self.page = Page::Settings;
+            self.open_page(Page::Settings);
         }
         Ok(())
     }
@@ -429,7 +429,7 @@ impl App {
                 .pick_file()
         {
             self.import_file(&path)?;
-            self.page = Page::Settings;
+            self.open_page(Page::Settings);
             return Ok(true);
         }
         Ok(false)

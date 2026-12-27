@@ -492,3 +492,31 @@ fn exploring_sections_and_reading_the_complete_description_is_not_a_decision() -
     assert!(!app.approved && !app.busy());
     Ok(())
 }
+
+#[test]
+fn the_footer_gives_a_new_search_notice_priority_over_ready() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    app.status.clear();
+    app.w.runs[0].scheduled = true;
+    app.w.runs[0].unread = true;
+    app.schedule = schedule::State::load(&app.w);
+    for size in [ZOOMED, MINIMUM] {
+        let out = settled(&mut app, &ctx, size);
+        assert!(find(&out, "Neue Stellen ansehen").is_some());
+        assert!(
+            !nodes(&out)
+                .values()
+                .any(|n| n.role() == Role::Label && n.value() == Some("Bereit"))
+        );
+    }
+    app.status = "Eingaben gespeichert".into();
+    let out = settled(&mut app, &ctx, MINIMUM);
+    assert!(
+        nodes(&out)
+            .values()
+            .any(|n| n.value() == Some("Eingaben gespeichert"))
+    );
+    assert!(find(&out, "Neue Stellen ansehen").is_some());
+    Ok(())
+}

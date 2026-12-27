@@ -182,7 +182,7 @@ impl App {
         self.view.basis = None;
         self.error.clear();
         self.status = "Stelle gespeichert".into();
-        self.page = Page::Results;
+        self.open_page(Page::Results);
         self.filter = Filter::default();
         self.select(Some(key));
         Ok(())

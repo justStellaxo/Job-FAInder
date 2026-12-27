@@ -11,8 +11,7 @@ pub(super) struct State {
 
 impl App {
     pub(super) fn show_run(&mut self, n: usize, fresh: bool) {
-        self.select(None);
-        self.page = Page::Results;
+        self.open_page(Page::Results);
         self.filter = Filter::for_run(n, fresh, &self.w.profile);
     }
 

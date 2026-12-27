@@ -1785,3 +1785,66 @@ fn discarding_mail_clears_the_undo_buffer_of_the_next_message() -> Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn indirect_navigation_cancels_destructive_controls_in_the_resume() -> Result<()> {
+    for from_notice in [true, false] {
+        let dir = tempfile::tempdir()?;
+        let (mut app, ctx) = demo_app(dir.path())?;
+        let key = app.w.entries.keys().next().unwrap().clone();
+        app.decide(&key, "Merkliste")?;
+        app.w.runs[0].scheduled = true;
+        app.w.runs[0].unread = true;
+        app.schedule = schedule::State::load(&app.w);
+        app.db
+            .add_document(app.id, &mut app.w.profile, "Anlage.pdf", b"A")?;
+        app.open_page(Page::Resume);
+        press_named(&mut app, &ctx, "Löschen: Anlage.pdf");
+        assert!(find(&screen(&mut app, &ctx), "Endgültig löschen: Anlage.pdf").is_some());
+        if from_notice {
+            press_named(&mut app, &ctx, "Neue Stellen ansehen");
+        } else {
+            app.undo()?;
+        }
+        assert_eq!(app.page, Page::Results);
+        app.open_page(Page::Resume);
+        assert!(find(&screen(&mut app, &ctx), "Endgültig löschen: Anlage.pdf").is_none());
+        assert_eq!(app.db.load(app.id)?.profile.documents.len(), 1);
+    }
+    Ok(())
+}
+
+#[test]
+fn opening_a_notice_disarms_the_previous_backup_replacement() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    app.w.runs[0].scheduled = true;
+    app.w.runs[0].unread = true;
+    app.schedule = schedule::State::load(&app.w);
+    let path = dir.path().join("Sicherung.sqlite3");
+    app.db.backup(&path)?;
+    app.open_page(Page::Settings);
+    app.check_backup(&path)?;
+    finish(&mut app)?;
+    press_named(
+        &mut app,
+        &ctx,
+        "Aktuelle Daten durch diese Sicherung ersetzen",
+    );
+    assert!(
+        !find(&screen(&mut app, &ctx), "Jetzt wiederherstellen")
+            .unwrap()
+            .is_disabled()
+    );
+    press_named(&mut app, &ctx, "Neue Stellen ansehen");
+    assert_eq!(app.page, Page::Results);
+    assert!(!app.data.confirmed);
+    app.open_page(Page::Settings);
+    assert!(
+        find(&screen(&mut app, &ctx), "Jetzt wiederherstellen")
+            .unwrap()
+            .is_disabled()
+    );
+    assert!(!app.db.backups().exists());
+    Ok(())
+}
