@@ -58,6 +58,13 @@ noch E-Mails verschickt.
 
 ## Veröffentlichung
 
+Der Entwicklungsstand 0.3.0 umfasst die [Änderungen an Suche, Profil und Lebenslauf](../CHANGELOG.md).
+Vor dem Start der neuen Version die bisherige App schließen und den
+[gesamten Datenordner sichern](rust-desktop.md#daten-und-wechsel). Nach dem
+Wechsel ist ein Start mit 0.2.0 nur mit einer getrennten alten Kopie möglich.
+Für 0.3.0 ist ein Entwurf vorgesehen. Die Entscheidung über die öffentliche
+Freigabe steht aus.
+
 Die [Vorabversion 0.2.0](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.2.0)
 ist seit dem 27.12.2026 öffentlich. Die [Downloadprüfung](rust-abnahme.md#020-als-öffentliche-vorabversion)
 bestätigte alle drei Pakete und ihre Prüfsummen ohne Anmeldung.

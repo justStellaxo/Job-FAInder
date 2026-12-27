@@ -1,5 +1,58 @@
 # Änderungen
 
+## 0.3.0 · In Vorbereitung
+
+**Vor dem Umstieg** die App schließen und den [gesamten Datenordner sichern](docs/rust-desktop.md#daten-und-wechsel).
+JobFINDER sichert beim ersten Start den bisherigen Stand und aktualisiert das
+Datenformat. Ältere Programme bis einschließlich 0.2.0 können diesen
+Arbeitsbereich anschließend nicht mehr öffnen.
+
+### Suche und Treffer
+
+- Die Suche beginnt mit zwei Eingabefeldern. Für jede Rolle und jedes
+  Stichwort entsteht mit Enter, Komma oder beim Einfügen einer Liste eine
+  kleine Schaltfläche mit ×. Die Rücktaste holt den letzten Begriff zur Bearbeitung
+  zurück. **Suchoptionen** und **Weitere Filter** zeigen bei Bedarf die
+  weiteren Eingaben.
+- Für einen Treffer muss eine der eingegebenen Rollen vollständig passen.
+  Bei „Rust Developer, Python“ reicht „Developer“ allein nicht. SearXNG
+  und Adzuna erhalten bis zu drei verschiedene Rollen, auch wenn ein älteres
+  Profil doppelte Begriffe enthält.
+- Wer einen Ort eingibt, grenzt die Ergebnisse auf die Zielregion ein.
+  Das gilt auch ohne Umkreis und für Remote-Angebote. Unklare Orte werden
+  bei verbindlicher Region ausgeschlossen. Bei älteren Suchprofilen greifen
+  die neuen Regeln nach einer Änderung von Rolle oder Ort oder beim Start
+  einer Live-Suche. Für bestehende Bewerbungen bleibt die eigene Liste erhalten.
+- SearXNG sucht gezielter nach Einzelanzeigen. Erkannte Übersichtsseiten
+  und Indeed-Links werden aussortiert. Die Websuche bleibt auf Ausschnitte
+  beschränkt. Einzeltreffer können dadurch fehlen.
+- Die Trefferzahl nennt den betrachteten Suchlauf oder verweist auf die
+  gespeicherten Stellen. Unterstrichene Titel führen zur Anzeige. Die
+  Tastatur kehrt zur geöffneten Zeile zurück. Bleibt ein Lauf leer, nennt
+  die App den häufigsten Ausschlussgrund oder ausgefallene Quellen.
+- Hinweise zu geplanten Suchen behalten die damalige Mindestpassung auch
+  nach einer Profiländerung oder einem Neustart.
+
+### Profil und Bewerbungsunterlagen
+
+- Über **Profil einfügen** lässt sich der kopierte Text des eigenen Profils
+  aus LinkedIn, XING oder MyGreenhouse lokal übernehmen. Die bearbeitbare
+  Vorschau erhält Überschriften und Listen. Die App ruft das Profil nicht ab.
+  Kontaktdaten, Suchrolle und Ort ergänzt sie nur auf Wunsch.
+- Kontakt, Anlagen und Kenntnisse lassen sich einzeln öffnen. Auch nach
+  einem langen Lebenslauf führt **Zum Anfang** zu den Aktionen zurück.
+  Verneinungen über mehreren Listenpunkten bleiben beim Abgleich erhalten.
+- **Lebenslauf mit KI anpassen** erstellt Vorschläge zur geöffneten Anzeige,
+  auch mit eigenem Anzeigentext. Der kostenpflichtige Aufruf benötigt einen
+  eigenen OpenAI-Schlüssel und eine ausdrückliche Zustimmung. Die Vorschau
+  zeigt den Bezug zur Anzeige und jede Änderung zur Auswahl. Die App
+  überspringt unter anderem erkannte Berufswünsche und mehrdeutige Zitate.
+  Prüfe die Bedeutung selbst.
+- Nur die gewählten Formulierungen gelangen in die bearbeitbare Vorschau.
+  Die Übernahme speichert einen eigenen Stellenentwurf. Das Original bleibt
+  erhalten. Zusätzliche Angaben brauchen vor der Ausgabe eine Prüfung.
+  Eine Bewerbung wird dabei nicht versendet.
+
 ## [0.2.0](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.2.0) · Vorabversion vom 27.12.2026
 
 **Vor dem ersten Start** bitte die bisherige Version schließen und den

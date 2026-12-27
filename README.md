@@ -22,6 +22,23 @@ findest du die drei Pakete und die zugehörigen SHA-256-Prüfsummen.
 Die Pakete haben keine Herausgebersignatur. macOS kann den Start wegen
 fehlender Notarisierung blockieren.
 
+## Änderungen im Entwicklungsstand 0.3.0
+
+Die Downloads oben enthalten 0.2.0. In 0.3.0 beginnt die Suche mit Rolle
+und Ort. Enter oder Komma legt einzelne Begriffe an, das × entfernt sie.
+Die Zielregion gilt auch für Remote-Stellen. SearXNG filtert erkannte
+Trefferlisten und Indeed-Links aus.
+
+Du kannst dein [eigenes Profil einfügen](docs/rust-desktop.md#eigenes-profil-einfügen)
+und den Text vor der Übernahme bearbeiten. Bei einer Stelle lassen sich
+[Änderungen am Lebenslauf](docs/rust-desktop.md#lebenslauf-mit-ki-anpassen)
+einzeln prüfen und als separater Entwurf übernehmen. Die KI-Funktion
+benötigt einen eigenen OpenAI-Schlüssel und ist kostenpflichtig.
+
+**Vor dem ersten Start von 0.3.0** die bisherige App schließen und den
+[Datenordner sichern](docs/rust-desktop.md#daten-und-wechsel). 0.2.0 kann den
+aktualisierten Arbeitsbereich nicht mehr öffnen.
+
 ## Neu in 0.2.0
 
 Die weiße Oberfläche ordnet die Suche, die Anzeige und die nächsten Schritte
@@ -36,7 +53,7 @@ Zur Auswahl stehen [88 Arbeitgeber](docs/arbeitgeber.md),
 Zum Ausprobieren reicht ein Profil und **Offline-Demo starten**. Für die App
 brauchst du keinen Webserver, kein Docker und keinen Zugangsschlüssel.
 Für die Websuche liegt SearXNG mit eigener Python-Laufzeit im Paket.
-Der Dienst startet bei Bedarf auf `127.0.0.1`. Die [Anleitung](docs/rust-desktop.md)
+Der Dienst startet bei Bedarf auf `127.0.0.1`. Die [Anleitung für 0.2.0](https://github.com/justStellaxo/Job-FAInder/blob/v0.2.0/docs/rust-desktop.md)
 erklärt, welche Suchangaben an welche Dienste gehen.
 
 Der [Ablauf vom Einstieg zum Nachweis](docs/weiterentwicklung.md) und
