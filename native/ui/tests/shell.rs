@@ -417,19 +417,26 @@ fn contrast_and_layout_in_every_state() -> Result<()> {
             }),
         ));
     }
+    let keep_alive = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let work = keep_alive.clone();
     views.push((
         "Laufende Arbeiten".into(),
-        Box::new(|app: &mut App| {
+        Box::new(move |app: &mut App| {
             app.page = Page::History;
-            background::running(app, vec![Source::new("Lever", "acme")]);
-            app.pending = Some(mpsc::channel().1);
+            work.borrow_mut()
+                .push(background::running(app, vec![Source::new("Lever", "acme")]));
+            let (tx, rx) = mpsc::channel();
+            work.borrow_mut().push(tx);
+            app.pending = Some(rx);
             app.task.label = "Lange Aufgabe mit einer ausführlichen Beschriftung …".into();
         }),
     ));
     views.push((
         "Schließen".into(),
-        Box::new(|app: &mut App| {
-            background::running(app, vec![Source::new("Lever", "acme")]);
+        Box::new(move |app: &mut App| {
+            keep_alive
+                .borrow_mut()
+                .push(background::running(app, vec![Source::new("Lever", "acme")]));
             assert!(!app.may_close());
         }),
     ));
@@ -459,6 +466,13 @@ fn contrast_and_layout_in_every_state() -> Result<()> {
             apply(&mut app);
             output(&mut app, &ctx, size, vec![]);
             let out = output(&mut app, &ctx, size, vec![]);
+            if state == "Laufende Arbeiten" {
+                assert!(find(&out, "Aufgabe abbrechen").is_some());
+                assert!(app.live.is_some());
+            } else if state == "Schließen" {
+                assert!(find(&out, "Geöffnet lassen").is_some() && app.closing);
+                assert!(find(&out, "Beenden und schließen").is_some());
+            }
             assert_nothing_cut(&out, &format!("{size:?} {state}"));
             let found = lowest_contrast(&out);
             if found.0 < lowest.0 {
@@ -558,6 +572,45 @@ fn focusable(out: &FullOutput) -> Vec<(NodeId, String)> {
         .filter(|(_, n)| n.supports_action(accesskit::Action::Focus) && !n.is_disabled())
         .map(|(id, n)| (*id, name(&tree, n)))
         .collect()
+}
+
+#[test]
+fn closing_cannot_discard_a_required_task_or_decide_in_the_background() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    click(&mut app, &ctx, "Rust Developer");
+    let key = app.selected.clone().unwrap();
+    let (tx, rx) = mpsc::channel::<()>();
+    app.launch_firm("Browser läuft", move || {
+        let _ = rx.recv();
+        Event::Message(Ok("Versand prüfen".into()))
+    });
+
+    let db = rusqlite::Connection::open(dir.path().join("workspace.sqlite3"))?;
+    db.execute_batch(
+        "CREATE TRIGGER full BEFORE INSERT ON entries BEGIN SELECT RAISE(ABORT,'voll'); END;",
+    )?;
+    app.w.entries.get_mut(&key).unwrap().notes = "Änderung".into();
+    assert!(app.save(&key).is_err());
+    assert!(!app.may_close());
+    let out = screen(&mut app, &ctx);
+    assert!(find(&out, "Geöffnet lassen").is_some());
+    assert!(find(&out, "Beenden und schließen").is_none());
+    for key in [Key::I, Key::M] {
+        press(&mut app, &ctx, NORMAL, Modifiers::ALT, key);
+    }
+    assert_eq!(app.w.entries[&key].status, "Neu");
+    assert!(app.pending.is_some() && app.closing);
+    press(&mut app, &ctx, NORMAL, Modifiers::NONE, Key::Escape);
+    assert!(!app.closing && app.pending.is_some());
+    tx.send(())?;
+    finish(&mut app)?;
+    assert_eq!(app.answer, "Versand prüfen");
+    assert!(!app.may_close());
+    db.execute_batch("DROP TRIGGER full;")?;
+    app.save_all()?;
+    assert_eq!(app.db.load(app.id)?.entries[&key].notes, "Änderung");
+    Ok(())
 }
 
 #[test]

@@ -1290,6 +1290,9 @@ impl App {
             self.closing = false;
             return;
         }
+        // The receiver owns the only result of a handover to the browser or a
+        // protected write. A subsequent save error must never leave it detached.
+        let must_wait = self.pending.is_some() && self.task.firm;
         let answer = egui::Modal::new("closing".into()).show(ctx, |ui| {
             ui.set_max_width(ctx.screen_rect().width().min(460.) - 40.);
             ui.heading("JobFINDER schließen?");
@@ -1299,7 +1302,10 @@ impl App {
             if self.live.is_some() {
                 ui.label("Die Suche läuft noch. Alle bisherigen Treffer bleiben gespeichert. Offene Quellen lassen sich im Verlauf wiederholen.");
             }
-            if self.pending.is_some() {
+            if must_wait {
+                ui.label(&self.task.label);
+                ui.label("Bitte den Abschluss abwarten. Danach können Sie das Fenster schließen.");
+            } else if self.pending.is_some() {
                 ui.label(format!(
                     "Noch nicht fertig: {} Das Ergebnis geht verloren.",
                     self.task.label
@@ -1312,7 +1318,7 @@ impl App {
                 }
                 if stay.clicked() {
                     Some(false)
-                } else if ui.button("Beenden und schließen").clicked() {
+                } else if !must_wait && ui.button("Beenden und schließen").clicked() {
                     Some(true)
                 } else {
                     None

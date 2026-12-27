@@ -454,7 +454,9 @@ impl App {
                     ("Merken →", "Merkliste", Key::M),
                 ] {
                     if ui.button(label).clicked()
-                        || ui.is_enabled() && shortcut(ui.ctx(), Modifiers::ALT, key)
+                        || !self.closing
+                            && ui.is_enabled()
+                            && shortcut(ui.ctx(), Modifiers::ALT, key)
                     {
                         decision = Some(status.into());
                         advance = true;
