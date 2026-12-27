@@ -60,7 +60,7 @@ zusätzlich den jeweiligen Bericht.
 | A-08.2 | Eine Änderung an Profil, Anzeige, Ziel, Kontaktdaten oder Lebenslauf hebt die Freigabe auf. | Erfüllt | `consent_expires_after_contact_cv_posting_and_profile_changes`, `form_must_match_the_board_and_its_posting` |
 | A-08.3 | Wischen merkt eine Stelle vor oder verwirft sie. | Erfüllt | `click_through_offline_workflow` |
 | A-08.4 | Login, Sicherheitsabfragen, Zusatzfragen und Einwilligungen bleiben manuell. | Erfüllt | `offline_chrome`, `offline_greenhouse_questions` |
-| A-08.5 | Ungewisser Versand bleibt gesperrt, auch nach einem Neustart. | Erfüllt | `lock_and_status_follow_the_result`, `workflow_survives_restart_and_isolates_profiles` |
+| A-08.5 | Ungewisser Versand bleibt gesperrt, auch nach einem Neustart. | Erfüllt | `lock_and_status_follow_the_result`, `workflow_survives_restart_and_isolates_profiles`, `releasing_a_moved_form_only_unlocks_the_original_attempt` |
 
 ## B-01 · Orte und Entfernungen
 
@@ -105,7 +105,7 @@ zusätzlich den jeweiligen Bericht.
 | Kennung | Prüfkriterium | Stand | Beleg |
 | --- | --- | --- | --- |
 | B-05.1 | Nächste Aufgabe, Datum, Weg, Kontakte und Termine ergänzen einen Notizverlauf. | Erfüllt | `previous_notes_and_next_task_survive_restart`, `both_final_statuses_can_be_chosen_with_application_details`, `deleting_appointments_preserves_old_calendar_ids_and_never_reuses_them` |
-| B-05.2 | Jede neue Ausgabe bleibt als unveränderte Datei abrufbar. Die Browserassistenz hält ihre eigenen bestätigten Feldwerte fest. | Erfüllt | `bundle_survives_replacement_deletion_and_restore_byte_for_byte`, `browser_archive_keeps_the_file_and_only_the_answers_actually_filled`, `letter_bundle_and_mail_draft` |
+| B-05.2 | Jede neue Ausgabe bleibt als unveränderte Datei abrufbar. Die Browserassistenz hält ihre eigenen bestätigten Feldwerte fest. | Erfüllt | `bundle_survives_replacement_deletion_and_restore_byte_for_byte`, `browser_archive_keeps_the_file_and_only_the_answers_actually_filled`, `lost_submit_reply_keeps_confirmed_fields_and_lock_after_restart`, `letter_bundle_and_mail_draft` |
 | B-05.3 | „Zurückgezogen“ und „Keine Antwort“ sind auswählbar und bleiben gespeichert. | Erfüllt | `both_final_statuses_can_be_chosen_with_application_details` |
 | B-05.4 | Beim Start sind Fälligkeiten aller Profile sichtbar und öffnen die richtige Stelle. Das zuletzt verwendete Profil wird wieder geöffnet. | Erfüllt | `startup_opens_last_profile_and_links_due_tasks_to_their_owners`, `startup_pages_reach_other_profiles_and_filter_appointments`, `startup_falls_back_after_deletion_and_refreshes_on_import_and_restore` |
 | B-05.5 | Termine lassen sich mit dauerhafter Kennung in den Kalender übernehmen. | Erfüllt | `calendar_files_are_escaped_and_folded`, `deleting_appointments_preserves_old_calendar_ids_and_never_reuses_them`, `calendar_write_failure_names_a_remedy_without_personal_details` |

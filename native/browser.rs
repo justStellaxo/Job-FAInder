@@ -158,6 +158,16 @@ pub struct Outcome {
 }
 
 impl Outcome {
+    /// Only a confirmed click warrants checking for a receipt. A lost reply
+    /// leaves the attempt locked and retains the fields already reported by fill.
+    pub(crate) fn check_submit_reply(&mut self, reply: Option<&str>) -> bool {
+        if reply == Some("manual") {
+            return false;
+        }
+        (self.stage, self.text) = (Stage::Unclear, UNCLEAR.into());
+        reply == Some("clicked")
+    }
+
     fn new(stage: Stage, text: &str) -> Self {
         Self {
             stage,
@@ -272,12 +282,9 @@ fn drive(page: &mut cdp::Page, url: &str, args: Value, send: bool) -> Outcome {
     }
     // From here on even a transport error could mean the click happened.
     // No retry, including after navigation, timeout or a lost reply.
-    match page.step("submit", Value::Null).as_deref() {
-        Ok("manual") => return outcome,
-        Ok("clicked") => (),
-        _ => return Outcome::new(Stage::Unclear, UNCLEAR),
+    if !outcome.check_submit_reply(page.step("submit", Value::Null).as_deref().ok()) {
+        return outcome;
     }
-    (outcome.stage, outcome.text) = (Stage::Unclear, UNCLEAR.into());
     let until = Instant::now() + Duration::from_secs(8);
     while Instant::now() < until {
         match page.step("receipt", Value::Null).as_deref() {

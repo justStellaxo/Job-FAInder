@@ -16,6 +16,8 @@ pub(super) struct State {
     reviewed: Option<Review>,
     offer: Option<(bool, Checked)>,
     unsent: bool,
+    /// Bind the answer to both the original attempt and the current destination.
+    release: Option<(String, Option<Target>)>,
     last: Option<Outcome>,
     /// The browser was started. No lock may be released before its result is known.
     running: bool,
@@ -49,6 +51,7 @@ impl State {
         self.reviewed = None;
         self.offer = None;
         self.unsent = false;
+        self.release = None;
     }
 
     fn show(&mut self, current: Review) {
@@ -62,21 +65,34 @@ impl State {
 /// The form must belong to the board and the posting that were loaded.
 fn target(e: &Entry) -> Option<Target> {
     let board = e.board.as_ref()?;
+    posting_target(board, &e.job)
+}
+
+fn posting_target(board: &Source, job: &Job) -> Option<Target> {
     let prefix = format!("{}:{}:", board.name, board.board);
-    let posting = e
-        .job
+    let posting = job
         .id
         .get(..prefix.len())
         .filter(|s| s.eq_ignore_ascii_case(&prefix))
-        .map(|_| &e.job.id[prefix.len()..])?;
-    Target::posting(&e.job.url)
+        .map(|_| &job.id[prefix.len()..])?;
+    Target::posting(&job.url)
         .filter(|t| t.belongs(&board.name, &board.board, posting))
         .or_else(|| {
             // Employers often link to their own page, the form is hosted all the same.
-            let known = web_url(&e.job.url)?.host_str()?.ends_with("greenhouse.io");
+            let known = web_url(&job.url)?.host_str()?.ends_with("greenhouse.io");
             (board.name == "Greenhouse" && !known)
                 .then(|| Target::greenhouse(&board.board, posting))?
         })
+}
+
+/// Older workspaces stored the original posting but no separate form address.
+/// In that case recover the target from that snapshot, not from a newer listing.
+fn reserved_address(e: &Entry) -> Option<String> {
+    if !e.form_address.is_empty() {
+        return Some(e.form_address.clone());
+    }
+    let old = e.applied_job.as_ref()?;
+    posting_target(e.board.as_ref()?, old).map(|t| t.address().to_owned())
 }
 
 /// The browser result is unknown at this point, so the label claims no submission.
@@ -134,6 +150,7 @@ fn settle(e: &mut Entry, before: &Entry, contact: &Contact, outcome: &Outcome) {
     let waiting = e.status == "Versand prüfen";
     match outcome.stage {
         Stage::Nothing => {
+            e.form_address.clone_from(&before.form_address);
             if e.versions.len() > before.versions.len() {
                 e.versions.remove(before.versions.len());
             }
@@ -187,13 +204,17 @@ impl App {
             return Ok(());
         }
         let open = matches!(status.as_str(), "Neu" | "Merkliste" | "In Arbeit");
-        let Some(target) = target(e) else {
+        let current = target(e);
+        let reservation = (e.status == "Versand prüfen")
+            .then(|| reserved_address(e))
+            .flatten();
+        if current.is_none() && reservation.is_none() {
             self.assist.invalidate();
             if open {
                 ui.small("Bewerbung über die Originalanzeige abschließen. Danach den Status hier aktualisieren.");
             }
             return Ok(());
-        };
+        }
         ui.separator();
         ui.strong("Einzelbewerbung im sichtbaren Browser");
         if self.assist.running {
@@ -212,10 +233,17 @@ impl App {
                 }
             }
         }
-        if e.status == "Versand prüfen" || open && self.db.locked(target.address())? {
-            self.assist.checked = false;
-            return self.unresolved(ui, key, &target);
+        if let Some(address) = reservation {
+            return self.unresolved(ui, key, address, current);
         }
+        let Some(target) = current else { return Ok(()) };
+        if (e.status == "Versand prüfen" && e.applied_job.is_none() || open)
+            && self.db.locked(target.address())?
+        {
+            return self.unresolved(ui, key, target.address().to_owned(), Some(target));
+        }
+        self.assist.release = None;
+        self.assist.unsent = false;
         if !open {
             self.assist.invalidate();
             ui.small(
@@ -333,7 +361,20 @@ impl App {
     }
 
     /// The form was open, but the app cannot see what happened in the browser afterwards.
-    fn unresolved(&mut self, ui: &mut Ui, key: &str, target: &Target) -> Result<()> {
+    fn unresolved(
+        &mut self,
+        ui: &mut Ui,
+        key: &str,
+        address: String,
+        current: Option<Target>,
+    ) -> Result<()> {
+        self.assist.checked = false;
+        let release = (address.clone(), current);
+        if self.assist.release.as_ref() != Some(&release) {
+            self.assist.invalidate();
+            self.assist.release = Some(release);
+        }
+        ui.label(format!("Bisheriges Formular: {address}"));
         ui.label("Das Formular war bereits geöffnet. Ob eine Bewerbung abgesendet wurde, kann die App nicht erkennen. Bitte Browser und Postfach prüfen.");
         if ui.button("Ich habe die Bewerbung abgesendet").clicked() {
             return self.decide(key, "Beworben");
@@ -347,19 +388,24 @@ impl App {
             .add_enabled(self.assist.unsent, egui::Button::new("Sperre aufheben"))
             .clicked()
         {
-            self.assist.unsent = false;
-            self.assist.last = None;
-            let e = self.w.entries.get_mut(key).unwrap();
+            let mut e = self.w.entries[key].clone();
             log(
-                e,
+                &mut e,
                 "Versandsperre aufgehoben · laut Nutzer nichts abgesendet".into(),
             );
             if e.status == "Versand prüfen" {
-                set_status(e, "In Arbeit");
+                set_status(&mut e, "In Arbeit");
             }
+            e.form_address.clear();
+            self.db.withdraw_form(self.id, key, &e, None, &address)
+                .map_err(|err| err.context("Sperre bleibt erhalten. Bitte Schreibrechte und Speicherplatz prüfen und erneut versuchen."))?;
+            self.assist.invalidate();
+            self.assist.last = None;
+            self.w.entries.insert(key.to_owned(), e);
+            self.unsaved.remove(key);
             self.undo = None;
-            self.save(key)?;
-            self.db.unlock(target.address())?;
+            self.view.basis = None;
+            self.detail.invalidate();
         }
         Ok(())
     }
@@ -665,6 +711,34 @@ mod tests {
                 },
             )?;
             assert!(app.db.file(file.id).is_err());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn lost_submit_reply_keeps_confirmed_fields_and_lock_after_restart() -> Result<()> {
+        for reply in [None, Some("unknown")] {
+            let dir = tempfile::tempdir()?;
+            let (mut app, key, before, address) = app(dir.path())?;
+            let contact = Contact {
+                email: "known@example.invalid".into(),
+                phone: "999999".into(),
+                ..Default::default()
+            };
+            let mut answer = outcome(Stage::Filled);
+            assert!(!answer.check_submit_reply(reply));
+            assert_eq!(answer.stage, Stage::Unclear);
+            app.assisted(app.id, &key, &before, &address, &contact, answer)?;
+            drop(app);
+            let reopened = App::new(Store::open(dir.path())?, false)?;
+            let e = &reopened.w.entries[&key];
+            assert_eq!(e.status, "Versand prüfen");
+            assert!(reopened.db.locked(&address)?);
+            assert_eq!(e.form_address, address);
+            assert!(e.applied_on.is_empty());
+            assert!(e.versions[0].text.contains("E-Mail: known@example.invalid"));
+            assert!(!e.versions[0].text.contains("999999"));
+            assert!(e.activity.last().unwrap().text.contains("Versand unklar"));
         }
         Ok(())
     }

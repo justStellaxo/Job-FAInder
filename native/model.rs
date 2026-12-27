@@ -227,6 +227,9 @@ pub struct Entry {
     pub appointments: Vec<Appointment>,
     /// The posting as it was when the application left the app.
     pub applied_job: Option<Job>,
+    /// Exact form used for the last reservation. A listing may move afterwards.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub form_address: String,
     /// Application without an advertised job.
     pub initiative: bool,
     /// Last answer of the optional analysis.

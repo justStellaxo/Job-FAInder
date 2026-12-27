@@ -383,6 +383,7 @@ impl Store {
             .context("Formular bereits geöffnet. Versand manuell prüfen.")?;
         let mut copy = e.clone();
         copy.status = "Versand prüfen".into();
+        posting.clone_into(&mut copy.form_address);
         if let Some((name, bytes)) = file {
             Self::attach(&tx, id, &mut copy, name, bytes)?;
         }
@@ -400,6 +401,7 @@ impl Store {
     }
 
     /// Only after nothing was transmitted or the user confirmed that.
+    #[cfg(test)]
     pub fn unlock(&self, posting: &str) -> Result<()> {
         self.db
             .execute("DELETE FROM attempts WHERE target=?", [target(posting)])?;

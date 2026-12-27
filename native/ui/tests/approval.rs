@@ -294,3 +294,52 @@ fn the_form_uses_the_group_decision_and_keeps_the_selected_target() -> Result<()
     assert!(!app.db.locked(ADDRESS)?);
     Ok(())
 }
+
+#[test]
+fn releasing_a_moved_form_only_unlocks_the_original_attempt() -> Result<()> {
+    for old_format in [false, true] {
+        let dir = tempfile::tempdir()?;
+        let (mut app, ctx) = demo_app(dir.path())?;
+        let key = show_form(&mut app, dir.path())?;
+        let moved = "https://job-boards.eu.greenhouse.io/example/jobs/123";
+        let e = app.w.entries.get_mut(&key).unwrap();
+        e.applied_job = Some(e.job.clone());
+        app.db.reserve(app.id, &key, e, ADDRESS)?;
+        if old_format {
+            e.form_address.clear();
+        }
+        let mut other = e.clone();
+        other.job.url = moved.into();
+        let second = app.db.create(&Profile {
+            name: "Zweites Profil".into(),
+            ..Default::default()
+        })?;
+        app.db.reserve(second, "separate", &mut other, moved)?;
+        let check = "Geprüft: Es wurde keine Bewerbung abgesendet";
+        let release = "Sperre aufheben";
+        press_at(&mut app, &ctx, TALL, check);
+        assert!(
+            !find(&output(&mut app, &ctx, TALL, vec![]), release)
+                .unwrap()
+                .is_disabled()
+        );
+        app.w.entries.get_mut(&key).unwrap().job.url = moved.into();
+        app.save(&key)?;
+        let tree = output(&mut app, &ctx, TALL, vec![]);
+        assert!(find(&tree, release).unwrap().is_disabled());
+        assert!(app.db.locked(ADDRESS)? && app.db.locked(moved)?);
+        drop(app);
+        let mut app = App::new(Store::open(dir.path())?, false)?;
+        app.page = Page::Results;
+        app.select(Some(key.clone()));
+        let ctx = egui::Context::default();
+        style(&ctx);
+        press_at(&mut app, &ctx, TALL, check);
+        press_at(&mut app, &ctx, TALL, release);
+        assert!(!app.db.locked(ADDRESS)? && app.db.locked(moved)?);
+        assert_eq!(app.db.load(app.id)?.entries[&key].status, "In Arbeit");
+        let tree = output(&mut app, &ctx, TALL, vec![]);
+        assert!(find(&tree, release).unwrap().is_disabled());
+    }
+    Ok(())
+}
