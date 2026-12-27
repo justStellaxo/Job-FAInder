@@ -51,7 +51,9 @@ pub(super) fn filters(
     let term = ui.horizontal_wrapped(|ui| {
         let label = ui.label(design::bold(ui, "Filtern nach", 16.)).id;
         let width = if narrow {
-            (ui.available_size_before_wrap().x - 24.).max(125.)
+            // The status fits beside the term at 200 %. The second row
+            // then has space for both the number of jobs and their origin.
+            (ui.max_rect().width() - 260.).max(125.)
         } else {
             // Reserve room for the label, status and disclosure on the same row.
             (ui.max_rect().width() - 416.).clamp(160., 390.)
@@ -61,7 +63,7 @@ pub(super) fn filters(
                 .id_salt("filter-term")
                 .margin(egui::Margin::symmetric(10, 6))
                 .desired_width(width)
-                .hint_text(RichText::new("Rolle, Firma oder Ort").color(design::MUTED)),
+                .hint_text(RichText::new("Rolle, Firma, Ort").color(design::MUTED)),
         )
         .labelled_by(label);
         choice(

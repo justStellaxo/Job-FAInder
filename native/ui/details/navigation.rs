@@ -53,9 +53,9 @@ impl App {
                 if !ui.clip_rect().contains_rect(back.rect) {
                     back.scroll_to_me(Some(egui::Align::TOP));
                 }
-                if ui.input(|i| i.pointer.time_since_last_click() > 0.5) {
-                    back.request_focus();
-                }
+                // Mouse users can continue with the keyboard immediately. A
+                // recent pointer event is unrelated to the new page's focus.
+                back.request_focus();
             }
             leave = back.clicked();
             if let Some(first) = &self.detail.related

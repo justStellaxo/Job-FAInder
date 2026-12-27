@@ -200,3 +200,65 @@ fn the_date_is_shown_once_and_unparsed_deadline_text_survives() -> Result<()> {
     assert_eq!(verbal.matches("bis zur Besetzung").count(), 1);
     Ok(())
 }
+
+#[test]
+fn results_identify_the_saved_list_and_the_actual_run_beside_the_count() -> Result<()> {
+    for size in [NORMAL, MINIMUM, ZOOMED] {
+        let dir = tempfile::tempdir()?;
+        let (mut app, ctx) = demo_app(dir.path())?;
+        app.w.runs[0].query = "Rust · Berlin".into();
+        app.w.runs[0].scheduled = true;
+        app.w.runs[0].unread = true;
+        app.schedule = schedule::State::load(&app.w);
+        app.w.profile.query = "Rust, Vertrieb".into();
+        app.w.profile.region = "Hamburg".into();
+        app.open_profile_results(Some(0));
+        let out = settled(&mut app, &ctx, size);
+        let same_row = |out: &FullOutput, scope: &str| {
+            let count = drawn(out, "3 Stellen").visual_bounding_rect();
+            let label = drawn(out, scope).visual_bounding_rect();
+            assert!(
+                count.y_range().intersects(label.y_range()),
+                "{size:?} {count:?} {label:?}"
+            );
+            assert!(count.right() < label.left());
+            visible_link(out, "Rust Developer");
+        };
+        same_row(&out, "Suchlauf · Rust · Berlin");
+        press_at(&mut app, &ctx, size, "Alle Läufe");
+        let out = settled(&mut app, &ctx, size);
+        assert!(app.filter.run.is_none());
+        same_row(&out, "Gespeicherte Stellen");
+        assert!(!out.shapes.iter().any(|s| matches!(&s.shape, Shape::Text(t)
+            if t.galley.text().starts_with("Suchlauf · "))));
+    }
+    Ok(())
+}
+
+#[test]
+fn opening_a_recognisable_posting_link_by_mouse_and_keyboard_returns_to_it() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    let key = current(&app);
+    let title = "Rust Developer";
+    let out = settled(&mut app, &ctx, MINIMUM);
+    visible_link(&out, title);
+    assert_eq!(
+        find(&out, title).unwrap().description(),
+        Some("Stelle und Bewerbungsdetails öffnen")
+    );
+    press_at(&mut app, &ctx, MINIMUM, title);
+    for pass in 0..2 {
+        assert_eq!(app.selected.as_ref(), Some(&key));
+        let out = settled(&mut app, &ctx, MINIMUM);
+        assert_eq!(focused(&ctx, &out).2, "← Zur Liste");
+        press(&mut app, &ctx, MINIMUM, Modifiers::NONE, Key::Enter);
+        let out = settled(&mut app, &ctx, MINIMUM);
+        assert!(app.selected.is_none());
+        assert_eq!(focused(&ctx, &out).2, title);
+        if pass == 0 {
+            press(&mut app, &ctx, MINIMUM, Modifiers::NONE, Key::Enter);
+        }
+    }
+    Ok(())
+}

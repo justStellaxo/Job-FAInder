@@ -150,7 +150,10 @@ legt eine eigene Stelle mit getrennten Notizen und Entwürfen an.
 
 ## Treffer auswählen
 
-Öffne eine Stelle und blättere mit **Vorherige Stelle** und **Nächste Stelle**.
+Neben der Trefferzahl siehst du, ob du die **gespeicherten Stellen** oder
+einen einzelnen **Suchlauf** mit seinen damaligen Suchbegriffen ansiehst.
+Klicke auf den unterstrichenen Stellentitel oder wähle ihn mit der Tabulatortaste
+und drücke Enter. Blättere mit **Vorherige Stelle** und **Nächste Stelle**.
 Dabei bleibt ihr Status gleich. **Zur Liste** führt zur markierten Zeile.
 **Merken** und **Ignorieren** wechseln zur nächsten neuen Stelle. Dafür
 kannst du auch das Wischfeld, `Alt+M` oder `Alt+I` verwenden. `Strg+Z` nimmt

@@ -27,6 +27,16 @@ fn employer_line(ui: &mut Ui, text: String) -> bool {
     line.clicked()
 }
 
+/// A stored run keeps its query even when the profile has changed since.
+fn list_scope(run: Option<&Run>) -> String {
+    let Some(run) = run else {
+        return "Gespeicherte Stellen".into();
+    };
+    let query = run.query.trim_matches([' ', '·']);
+    let label = if query.is_empty() { &run.time } else { query };
+    format!("Suchlauf · {label}")
+}
+
 fn note_preview(ui: &mut Ui, notes: &str) {
     if !notes.trim().is_empty() {
         let mut chars = notes.trim().chars();
@@ -795,22 +805,39 @@ impl App {
         if v.list.ignored > 0 {
             text.push_str(&format!(" · {} ignoriert ausgeblendet", v.list.ignored));
         }
+        let scope =
+            (!applications).then(|| list_scope(self.filter.run.and_then(|n| self.w.runs.get(n))));
+        let caption = |ui: &mut Ui| {
+            if let Some(scope) = &scope {
+                ui.add(
+                    egui::Label::new(RichText::new(scope).small().color(design::MUTED)).truncate(),
+                );
+            }
+        };
         let width = |ui: &Ui| {
-            ui.painter()
-                .layout_no_wrap(text.clone(), design::weight(ui, 16.), design::MUTED)
-                .size()
-                .x
+            let measure = |label: &str, font| {
+                ui.painter()
+                    .layout_no_wrap(label.to_owned(), font, design::MUTED)
+                    .size()
+                    .x
+            };
+            measure(&text, design::weight(ui, 16.))
+                + scope.as_ref().map_or(0., |s| {
+                    ui.spacing().item_spacing.x
+                        + measure(s, egui::TextStyle::Small.resolve(ui.style()))
+                })
         };
         if let Some(area) = count_area
             && count <= PER_PAGE
             && width(ui).ceil() <= area.width()
         {
-            ui.new_child(
+            let mut row = ui.new_child(
                 egui::UiBuilder::new()
                     .max_rect(area)
                     .layout(egui::Layout::right_to_left(egui::Align::Center)),
-            )
-            .label(design::bold(ui, text, 16.).color(design::MUTED));
+            );
+            caption(&mut row);
+            row.label(design::bold(ui, text, 16.).color(design::MUTED));
         } else {
             ui.horizontal_wrapped(|ui| {
                 ui.label(design::bold(ui, text, 16.).color(design::MUTED));
@@ -818,6 +845,7 @@ impl App {
                     self.focus_content =
                         Some(PageFocus::Posting(v.list.keys[*page * PER_PAGE].clone()));
                 }
+                caption(ui);
             });
         }
         let mut go = None;
@@ -911,8 +939,17 @@ impl App {
                     ui.set_width(ui.available_width());
                     ui.spacing_mut().item_spacing.y = 4.;
                     ui.horizontal_wrapped(|ui| {
-                        let title =
-                            as_link(ui.link(design::bold(ui, &e.job.title, 21.).color(NAVY)));
+                        let help = "Stelle und Bewerbungsdetails öffnen";
+                        let title = as_link(
+                            ui.link(
+                                design::bold(ui, &e.job.title, 21.)
+                                    .color(ACCENT)
+                                    .underline(),
+                            ),
+                        )
+                        .on_hover_text(help);
+                        ui.ctx()
+                            .accesskit_node_builder(title.id, |node| node.set_description(help));
                         if matches!(&self.focus_content, Some(PageFocus::Posting(old))
                             if old == key || others.contains(old))
                         {
