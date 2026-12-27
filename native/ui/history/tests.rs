@@ -213,3 +213,64 @@ fn expanded_history_log_stays_with_its_run_after_a_scheduled_search() -> Result<
     assert!(!app.busy());
     Ok(())
 }
+
+#[test]
+fn empty_history_summary_distinguishes_exclusions_failures_and_cancellation() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = history(dir.path())?;
+    let run = Run {
+        query: "Pflege · Bonn".into(),
+        ..Default::default()
+    };
+    let expected = |app: &mut App, label: &str| {
+        let text = visible(app, &ctx, SMALL);
+        assert!(text.iter().any(|s| s == label), "{label} · {text:?}");
+        assert!(!text.iter().any(|s| s.contains("Beispielstelle")));
+        assert!(text.iter().any(|s| s == "Suche anpassen"));
+    };
+    app.w.runs.push(run);
+    expected(
+        &mut app,
+        "Keine passenden Stellen gefunden. Versuche ein anderes Stichwort.",
+    );
+    for (reason, hint) in [
+        (
+            "Arbeitsort ungeklärt: Ort nicht angegeben",
+            "1 Stelle ohne eindeutigen Arbeitsort. Prüfe die Zielregion in den Suchoptionen.",
+        ),
+        (
+            "Keine gesuchte Rolle vollständig im Titel oder Text",
+            "1 Stelle ohne passende Rolle. Versuche weniger Suchwörter.",
+        ),
+        (
+            "Suchwörter nicht vollständig im Titel",
+            "1 Stelle ohne passenden Titel. Prüfe die Titelvorgabe in den Suchoptionen.",
+        ),
+        (
+            "Reine Präsenzstelle",
+            "1 Stelle nur vor Ort. Prüfe die Suchoptionen.",
+        ),
+        (
+            "Firma ausgeschlossen: Beispiel",
+            "1 Stelle wegen der Firma ausgeschlossen. Prüfe die Suchoptionen.",
+        ),
+    ] {
+        let run = &mut app.w.runs[0];
+        run.excluded.clear();
+        run.exclude(reason.into(), "Beispielstelle".into());
+        expected(&mut app, hint);
+    }
+    app.w.runs[0].failed.push(Source::new("Arbeitnow", ""));
+    expected(
+        &mut app,
+        "Keine Quelle hat vollständig geantwortet. Wiederhole die Abfrage.",
+    );
+    assert!(visible(&mut app, &ctx, SMALL).iter().any(|s| s == RETRY));
+    app.w.runs[0].logs.push("Suche abgebrochen".into());
+    expected(
+        &mut app,
+        "Die Suche blieb unvollständig. Du kannst sie erneut starten.",
+    );
+    assert!(!app.busy());
+    Ok(())
+}

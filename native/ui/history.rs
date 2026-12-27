@@ -88,6 +88,12 @@ impl App {
         self.focus_content = Some(origin.map_or(PageFocus::First, PageFocus::Run));
     }
 
+    /// An empty manual search leaves the previous list and its filters intact.
+    pub(super) fn open_empty_run(&mut self) {
+        self.open_page(Page::History);
+        self.focus_content = Some(PageFocus::Run(Origin::new(&self.w.runs, 0, false)));
+    }
+
     pub(super) fn history(&mut self, ui: &mut Ui) -> Result<()> {
         ui.spacing_mut().item_spacing.y = 6.;
         let target = if let Some(PageFocus::Run(origin)) = self.focus_content {
@@ -144,7 +150,14 @@ impl App {
             // when a scheduled search finishes while its report is open.
             ui.push_id(("history", self.id, runs.len() - index), |ui| {
                 let excluded: usize = run.excluded.iter().map(|x| x.count).sum();
-                let context = summary(ui, &self.w, run, excluded);
+                let mut context = summary(ui, &self.w, run, excluded);
+                let empty = index == 0 && run.keys.is_empty();
+                if empty {
+                    let reason = empty_hint(run);
+                    design::hint(ui, &reason);
+                    context.push_str(" · ");
+                    context.push_str(&reason);
+                }
                 ui.horizontal_wrapped(|ui| {
                     let action = |button: egui::Response, fresh| {
                         button.ctx.accesskit_node_builder(button.id, |node| {
@@ -152,12 +165,18 @@ impl App {
                         });
                         if target == Some((index, fresh)) {
                             button.request_focus();
-                            button.scroll_to_me(None);
+                            // Leave room for the reason above the focused button.
+                            button.scroll_to_me(empty.then_some(egui::Align::BOTTOM));
                         }
                         button.clicked()
                     };
                     if run.keys.is_empty() {
-                        adjust |= action(ui.button("Suche anpassen"), false);
+                        let button = if empty {
+                            design::primary_response(ui, "Suche anpassen")
+                        } else {
+                            ui.button("Suche anpassen")
+                        };
+                        adjust |= action(button, false);
                     } else {
                         let button = if index == 0 {
                             design::primary_response(ui, "Treffer anzeigen")
@@ -298,6 +317,65 @@ impl App {
             }
         }
         again
+    }
+}
+
+/// A separate exclusion can be recorded for each city, distance or employer.
+/// Combine them before choosing one suggestion. Use only this run's reasons,
+/// since the person may already have changed the current search.
+fn empty_hint(run: &Run) -> String {
+    if run.logs.last().is_some_and(|s| s == "Suche abgebrochen") {
+        return "Die Suche blieb unvollständig. Du kannst sie erneut starten.".into();
+    }
+    if !run.failed.is_empty() && run.ok.is_empty() {
+        return "Keine Quelle hat vollständig geantwortet. Wiederhole die Abfrage.".into();
+    }
+    let reasons = [
+        (
+            "Außerhalb der Zielregion",
+            "außerhalb der Zielregion. Prüfe Ort und Umkreis.",
+        ),
+        (
+            "Arbeitsort ungeklärt",
+            "ohne eindeutigen Arbeitsort. Prüfe die Zielregion in den Suchoptionen.",
+        ),
+        (
+            "Keine gesuchte Rolle vollständig",
+            "ohne passende Rolle. Versuche weniger Suchwörter.",
+        ),
+        (
+            "Suchwörter nicht vollständig im Titel",
+            "ohne passenden Titel. Prüfe die Titelvorgabe in den Suchoptionen.",
+        ),
+        (
+            "Reine Präsenzstelle",
+            "nur vor Ort. Prüfe die Suchoptionen.",
+        ),
+        (
+            "Firma ausgeschlossen",
+            "wegen der Firma ausgeschlossen. Prüfe die Suchoptionen.",
+        ),
+    ];
+    let mut most = 0;
+    let mut suggestion = "";
+    for (prefix, hint) in reasons {
+        let count = run
+            .excluded
+            .iter()
+            .filter(|e| e.reason.starts_with(prefix))
+            .map(|e| e.count)
+            .sum::<usize>();
+        if count > most {
+            most = count;
+            suggestion = hint;
+        }
+    }
+    if most > 0 {
+        format!("{} {suggestion}", counted(most, "Stelle", "Stellen"))
+    } else if !run.failed.is_empty() {
+        "Einige Quellen fehlen. Wiederhole die Abfrage.".into()
+    } else {
+        "Keine passenden Stellen gefunden. Versuche ein anderes Stichwort.".into()
     }
 }
 

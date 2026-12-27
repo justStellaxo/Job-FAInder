@@ -169,3 +169,87 @@ fn a_removed_run_never_reveals_other_jobs_and_a_profile_switch_forgets_the_targe
     assert!(find(&out, "Treffer anzeigen").is_none());
     Ok(())
 }
+
+#[test]
+fn an_empty_search_reveals_its_reason_after_reading_an_old_run() -> Result<()> {
+    for size in [ZOOMED, MINIMUM] {
+        let dir = tempfile::tempdir()?;
+        let (mut app, ctx) = demo_app(dir.path())?;
+        ctx.style_mut(|s| s.scroll_animation = egui::style::ScrollAnimation::none());
+        save_run(&mut app, "Technik", "Rust Developer", false)?;
+        for _ in 0..15 {
+            save_run(&mut app, "Analyse", "Data Analyst", false)?;
+        }
+        app.show_run(15, false);
+        app.return_to_run();
+        action(&mut app, &ctx, size, "Treffer anzeigen", "Technik");
+
+        app.open_page(Page::Search);
+        app.w.profile.query = "Pflege".into();
+        app.w.profile.region = "Bonn".into();
+        let mut run = Run {
+            query: "Pflege · Bonn".into(),
+            time: "27.12.2026 10:00".into(),
+            ..Default::default()
+        };
+        // Group the different distances before selecting the most common reason.
+        for city in ["Köln", "Düsseldorf", "Berlin"] {
+            run.exclude(
+                format!("Außerhalb der Zielregion: {city}"),
+                "Beispiel".into(),
+            );
+        }
+        for _ in 0..2 {
+            run.exclude(
+                "Suchwörter nicht vollständig im Titel".into(),
+                "Beispiel".into(),
+            );
+        }
+        app.run = Some(run);
+        app.save_run(Some(Page::Search))?;
+        let id = action(&mut app, &ctx, size, "Suche anpassen", "Pflege");
+        let out = settled(&mut app, &ctx, size);
+        let reason = "3 Stellen außerhalb der Zielregion. Prüfe Ort und Umkreis.";
+        assert!(nodes(&out)[&id].description().unwrap().contains(reason));
+        assert!(out.shapes.iter().any(|s| matches!(&s.shape, Shape::Text(t)
+            if t.galley.text() == reason && s.clip_rect.contains_rect(t.visual_bounding_rect()))));
+        assert_eq!(app.filter.run, Some(16));
+        let count = app.w.runs.len();
+        press(&mut app, &ctx, size, Modifiers::NONE, Key::Enter);
+        assert_eq!(app.page, Page::Search);
+        assert_eq!(
+            focused(&ctx, &settled(&mut app, &ctx, size)).2,
+            "Rolle oder Stichwörter"
+        );
+        assert_eq!(app.w.profile.query, "Pflege");
+        assert_eq!(app.w.profile.region, "Bonn");
+        assert_eq!(app.w.runs.len(), count);
+        assert!(!app.busy());
+    }
+    Ok(())
+}
+
+#[test]
+fn an_empty_search_waits_for_an_explicit_jump_while_typing() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    ctx.style_mut(|s| s.scroll_animation = egui::style::ScrollAnimation::none());
+    app.navigate(Page::Search, true);
+    let original = focused(&ctx, &settled(&mut app, &ctx, NORMAL));
+    assert_eq!(original.2, "Rolle oder Stichwörter");
+    let tx = crate::ui::tests::background::running(&mut app, vec![]);
+    let run = app.run.as_mut().unwrap();
+    run.time = "27.12.2026 10:00".into();
+    run.query = "Rust · Bonn".into();
+    tx.send(crate::ui::Event::Finished(false)).unwrap();
+    output(&mut app, &ctx, NORMAL, vec![Input::Text("Pflege".into())]);
+    assert_eq!(app.page, Page::Search);
+    assert_eq!(focused(&ctx, &settled(&mut app, &ctx, NORMAL)), original);
+    let query = app.w.profile.query.clone();
+    assert!(query.contains("Pflege"));
+    press_at(&mut app, &ctx, NORMAL, "Suchverlauf ansehen");
+    action(&mut app, &ctx, NORMAL, "Suche anpassen", "Rust · Bonn");
+    assert_eq!(app.w.profile.query, query);
+    assert!(!app.busy());
+    Ok(())
+}

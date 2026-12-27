@@ -1069,7 +1069,7 @@ impl App {
             && !self.data.confirmed
         {
             if empty {
-                self.open_page(Page::History);
+                self.open_empty_run();
             } else {
                 self.open_profile_results(Some(0));
             }
@@ -1554,9 +1554,12 @@ impl App {
                         egui::Sense::focusable_noninteractive(),
                     );
                 }
-                // A progress dialog or a collapsed preview can leave the old
-                // offset outside the new content. Jump directly to its target.
-                let returning = matches!(self.focus_content, Some(PageFocus::Data(_)));
+                // A data preview or a previously read history page can leave
+                // the offset far from the target. Honor its explicit scroll.
+                let returning = matches!(
+                    self.focus_content,
+                    Some(PageFocus::Data(_) | PageFocus::Run(_))
+                );
                 let content = egui::ScrollArea::vertical()
                     .animated(!returning)
                     .drag_to_scroll(touch)
@@ -1676,7 +1679,7 @@ impl App {
         {
             if run.keys.is_empty() {
                 if ui.button("Suchverlauf ansehen").clicked() {
-                    self.open_page(Page::History);
+                    self.open_empty_run();
                 }
             } else if ui.button("Treffer ansehen").clicked() {
                 self.run_notice = false;
@@ -1753,7 +1756,12 @@ impl App {
         // The receiver owns the only result of a handover to the browser or a
         // protected write. A subsequent save error must never leave it detached.
         let must_wait = self.pending.is_some() && self.task.firm;
-        let answer = egui::Modal::new("closing".into()).show(ctx, |ui| {
+        // The confirmation must be legible from the first frame, even
+        // over a dark action on the underlying page.
+        let closing = egui::Id::new("closing");
+        let dialog =
+            egui::Modal::new(closing).area(egui::Modal::default_area(closing).fade_in(false));
+        let answer = dialog.show(ctx, |ui| {
             ui.set_max_width(ctx.screen_rect().width().min(460.) - 40.);
             ui.heading("JobFINDER schließen?");
             if self.unfinished_input() {

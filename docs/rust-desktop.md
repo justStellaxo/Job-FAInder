@@ -312,6 +312,12 @@ beobachteten Firmen. **Treffer anzeigen** oder **Nur neue Treffer anzeigen**
 schränkt die Ansicht auf einen Lauf ein. **Alle Läufe** hebt diese Auswahl
 auf. Die Filter deines Profils bleiben für die normale Suche erhalten.
 
+Bleibt der jüngste Suchlauf leer, siehst du den häufigsten erkannten
+Ausschlussgrund oder einen Hinweis zu ausgefallenen Quellen. Mit
+**Suche anpassen** kehrst du zu deinen Eingaben zurück. Wenn du noch
+tippst, bleibt deine Eingabe im Vordergrund. **Suchverlauf ansehen**
+führt dich in diesem Fall zum gerade abgeschlossenen Lauf.
+
 **Fehlende Quellen mit aktuellem Profil wiederholen** verwendet deine
 heutigen Suchangaben für die früheren Fehlerquellen. Prüfe Titel, Ort und
 Empfänger. Hast du die Websuche oder das betreffende Adzuna-Land inzwischen
