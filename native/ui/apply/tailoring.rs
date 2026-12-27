@@ -78,7 +78,7 @@ impl Panel {
                 && app.ai_running.upgrade().is_none(),
             "Für den Vorschlag bitte die aktuelle Stelle und die Freigabe prüfen."
         );
-        let token = app.token.clone();
+        let provider = app.ai_provider();
         let source = self.source.clone();
         self.phase = Phase::Waiting;
         app.include_cv = false;
@@ -86,9 +86,7 @@ impl Panel {
         let endpoint = app.tailor_endpoint.clone();
         app.launch_ai("Erstelle Lebenslaufvorschläge …", move |cancel| {
             let job = source.job.with_employer(source.board.as_ref()).text();
-            let result = ai::tailor(
-                &token,
-                &source.model,
+            let result = provider.tailor(
                 &job,
                 &source.cv,
                 cancel,
@@ -153,7 +151,7 @@ impl Panel {
                         *allow = false;
                     }
                 }
-                let ready = !app.token.trim().is_empty() && !app.model.trim().is_empty();
+                let ready = app.ai_ready();
                 ui.add_enabled(
                     ready,
                     egui::Checkbox::new(allow, "Für diese Anfrage beide Texte an OpenAI senden"),

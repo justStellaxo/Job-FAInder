@@ -120,13 +120,19 @@ fn tailor_at(
     crate::sources::check(cancel)?;
     let key = check_key(key)?;
     let model = check_model(model)?;
+    let body = body(model, job, cv)?;
+    let text = request(endpoint, key, &body, ANALYZE_TIMEOUT, cancel)?;
+    checked(&text, job, cv, cancel)
+}
+
+pub(super) fn body(model: &str, job: &str, cv: &str) -> Result<Value> {
     let job = check_text(job, "Die Stellenanzeige")?;
     // The request is bounded and trimmed. Apply edits to the exact local copy.
     let request_cv = check_text(cv, "Der Lebenslauf")?;
     if !job.chars().any(char::is_alphabetic) || !cv.chars().any(char::is_alphabetic) {
         bail!("Bitte eine lesbare Stellenanzeige und einen Lebenslauf auswählen.");
     }
-    let body = json!({
+    Ok(json!({
         "model": model,
         "instructions": format!("{INSTRUCTION} Höchstens {MAX_EDITS} Änderungen mit jeweils höchstens {MAX_STATEMENT_CHARS} Zeichen in rewrite."),
         "input": json!({"job": job, "cv": request_cv}).to_string(),
@@ -155,10 +161,12 @@ fn tailor_at(
                 "additionalProperties": false
             }
         }}
-    });
-    let text = request(endpoint, key, &body, ANALYZE_TIMEOUT, cancel)?;
+    }))
+}
+
+pub(super) fn checked(text: &str, job: &str, cv: &str, cancel: &AtomicBool) -> Result<Proposal> {
     crate::sources::check(cancel)?;
-    let plan: Plan = serde_json::from_str(&text)
+    let plan: Plan = serde_json::from_str(text)
         .map_err(|_| anyhow!("Die KI-Antwort hat nicht das erwartete Format."))?;
     let proposal = apply(plan, job, cv)?;
     crate::sources::check(cancel)?;
@@ -187,7 +195,7 @@ fn tentative(text: &str) -> bool {
 
 // Treat punctuation as a sentence boundary only at the end of a word.
 // A period in ".NET", "Node.js", "z. B." or "e.g." must not cut off a denial.
-fn sentence_end(text: &str, at: usize) -> bool {
+pub(super) fn sentence_end(text: &str, at: usize) -> bool {
     if !text[at + 1..].starts_with(' ') {
         return false;
     }

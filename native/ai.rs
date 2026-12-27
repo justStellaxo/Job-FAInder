@@ -1,11 +1,14 @@
-//! Opt-in adapter for the OpenAI Responses API.
+//! Opt-in local Glimmer Chat Completions and OpenAI Responses adapters.
 //!
 //! Requests run in a worker only after an explicit user action. Analysis is
 //! read-only. Tailoring returns local draft changes for review and never approves
 //! documents or writes into the profile.
 
+pub(crate) mod glimmer;
+mod grounded;
 mod tailor;
-pub use tailor::{Proposal, tailor};
+pub use glimmer::Glimmer;
+pub use tailor::Proposal;
 
 use anyhow::{Result, anyhow, bail};
 use reqwest::{StatusCode, blocking::Client, redirect::Policy};
@@ -34,6 +37,7 @@ und bewerte nicht die Person.";
 
 /// One kind of request. Only the wording differs, input and checks are the same.
 pub struct Task {
+    interview: bool,
     goal: &'static str,
     categories: &'static str,
     with_cv: &'static str,
@@ -41,6 +45,7 @@ pub struct Task {
 }
 
 pub const ANALYSIS: Task = Task {
+    interview: false,
     goal: "Du hilfst einer bewerbenden Person, eine Stellenanzeige zu verstehen.",
     categories: "Kategorien: company = was die Anzeige über Firma, Branche, Produkte, Kultur oder \
 Größe sagt; task = wichtige Aufgabe; requirement = wichtige Anforderung; question = was laut \
@@ -58,6 +63,7 @@ cv_quote; gap = Anforderung, für die cv keinen Beleg enthält, mit cv_quote nul
 };
 
 pub const INTERVIEW: Task = Task {
+    interview: true,
     goal: "Du hilfst einer bewerbenden Person, sich auf ein Vorstellungsgespräch vorzubereiten. \
 Jede Aussage in requirement, task und question ist eine ausformulierte Frage. \
 Unterstelle keine Erfahrung. Angaben aus cv sind unbestätigte Textstellen.",
@@ -98,6 +104,7 @@ struct Hint {
     category: Category,
     statement: String,
     job_quote: String,
+    #[serde(deserialize_with = "Option::deserialize")]
     cv_quote: Option<String>,
 }
 
@@ -113,29 +120,68 @@ struct ProbeReply {
     ok: bool,
 }
 
-/// Checks key, model and structured output with a small paid request without personal data.
-pub fn probe(key: &str, model: &str, cancel: &AtomicBool) -> Result<String> {
-    probe_at(ENDPOINT, key, model, cancel)
+/// Capture exactly one destination and its own session credential. Local
+/// requests never see a cloud key and never enter the Responses transport.
+#[derive(Clone, PartialEq, Eq)]
+pub enum Provider {
+    OpenAI { key: String, model: String },
+    Glimmer(Glimmer),
 }
 
-/// Returns readable hints on a posting and an optional CV, each with verified quotes.
-///
-/// Pass `cv` only after the user has approved sending it; it is transmitted unredacted.
-pub fn analyze(
-    task: &Task,
-    key: &str,
-    model: &str,
-    job: &str,
-    cv: Option<&str>,
-    cancel: &AtomicBool,
-) -> Result<String> {
-    analyze_at(ENDPOINT, task, key, model, job, cv, cancel)
+impl Provider {
+    pub fn probe(&self, cancel: &AtomicBool) -> Result<String> {
+        match self {
+            Self::OpenAI { key, model } => probe_at(ENDPOINT, key, model, cancel),
+            Self::Glimmer(local) => local.probe(cancel),
+        }
+    }
+
+    /// Pass the full CV only after consent for this request.
+    pub fn analyze(
+        &self,
+        task: &Task,
+        job: &str,
+        cv: Option<&str>,
+        cancel: &AtomicBool,
+    ) -> Result<String> {
+        match self {
+            Self::OpenAI { key, model } => analyze_at(ENDPOINT, task, key, model, job, cv, cancel),
+            Self::Glimmer(local) => local.analyze(task, job, cv, cancel),
+        }
+    }
+
+    pub fn tailor(
+        &self,
+        job: &str,
+        cv: &str,
+        cancel: &AtomicBool,
+        #[cfg(test)] endpoint: &str,
+    ) -> Result<Proposal> {
+        match self {
+            Self::OpenAI { key, model } => tailor::tailor(
+                key,
+                model,
+                job,
+                cv,
+                cancel,
+                #[cfg(test)]
+                endpoint,
+            ),
+            Self::Glimmer(local) => local.tailor(job, cv, cancel),
+        }
+    }
 }
 
 fn probe_at(endpoint: &str, key: &str, model: &str, cancel: &AtomicBool) -> Result<String> {
     let key = check_key(key)?;
     let model = check_model(model)?;
-    let body = json!({
+    let body = probe_body(model);
+    let text = request(endpoint, key, &body, PROBE_TIMEOUT, cancel)?;
+    probe_result(model, &text)
+}
+
+fn probe_body(model: &str) -> Value {
+    json!({
         "model": model,
         "instructions": "Antworte nur im vorgegebenen Format.",
         "input": "Verbindungstest: Setze ok auf true.",
@@ -152,9 +198,11 @@ fn probe_at(endpoint: &str, key: &str, model: &str, cancel: &AtomicBool) -> Resu
                 "additionalProperties": false
             }
         }}
-    });
-    let text = request(endpoint, key, &body, PROBE_TIMEOUT, cancel)?;
-    match serde_json::from_str::<ProbeReply>(&text) {
+    })
+}
+
+fn probe_result(model: &str, text: &str) -> Result<String> {
+    match serde_json::from_str::<ProbeReply>(text) {
         Ok(ProbeReply { ok: true }) => Ok(format!(
             "Modell „{model}“ ist erreichbar und liefert strukturierte Antworten."
         )),
@@ -479,7 +527,7 @@ pub(crate) mod tests {
         pub(crate) body: Value,
     }
 
-    fn read_request(stream: &TcpStream) -> Captured {
+    pub(super) fn read_request(stream: &TcpStream) -> Captured {
         let mut reader = BufReader::new(stream);
         let mut head = String::new();
         loop {

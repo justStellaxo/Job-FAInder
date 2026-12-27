@@ -390,6 +390,7 @@ pub(super) struct App {
     error: String,
     model: String,
     token: String,
+    glimmer: Option<ai::Glimmer>,
     include_cv: bool,
     answer: String,
     /// The last connection test belongs to Settings, never to the selected job.
@@ -517,6 +518,7 @@ impl App {
             error,
             model: "gpt-6.2-sol".into(),
             token: String::new(),
+            glimmer: None,
             include_cv: false,
             answer: String::new(),
             probe_result: String::new(),
@@ -795,6 +797,23 @@ impl App {
         f: impl FnOnce(&AtomicBool) -> Event + Send + 'static,
     ) {
         self.start_task(label, false, f);
+    }
+
+    fn ai_provider(&self) -> ai::Provider {
+        match &self.glimmer {
+            Some(local) => ai::Provider::Glimmer(local.clone()),
+            None => ai::Provider::OpenAI {
+                key: self.token.clone(),
+                model: self.model.clone(),
+            },
+        }
+    }
+
+    fn ai_ready(&self) -> bool {
+        match &self.glimmer {
+            Some(local) => local.verified,
+            None => !self.token.trim().is_empty() && !self.model.trim().is_empty(),
+        }
     }
 
     fn launch_ai(&mut self, label: &str, f: impl FnOnce(&AtomicBool) -> Event + Send + 'static) {

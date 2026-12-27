@@ -18,6 +18,34 @@ zuständig. Die lokale Belegprüfung kontrolliert die Fundstellen und
 den Zusammenhang. Die Oberfläche schützt Zustimmung und Datenstand.
 Die fachliche Abnahme umfasst alle drei Teile.
 
+### Verbindung und Belege unter Linux
+
+Am 27.12.2026 bestanden 48 Tests mit `cargo test --locked ai::` auf Linux.
+Sieben neue Gegenproben scheiterten zunächst an der bisherigen Prüfung.
+Weitere fünf scheiterten an der ersten Fassung des lokalen Filters. Alle
+zwölf bestanden anschließend. Die sieben Transportprüfungen verwenden
+ausschließlich einen lokalen Testdienst mit festgelegten Antworten.
+
+- KI-01 wird durch `glimmer_probe_is_small_stateless_and_uses_a_fresh_local_id`,
+  `glimmer_interview_and_analysis_send_only_approved_inputs_and_use_source_quotes`
+  und `glimmer_tailoring_preserves_the_original_and_requires_evidence` geprüft.
+  Die Probe verwendet keine Eingaben der Person. Die Antworten sind
+  an eine Modellkennung und eine zufällige Auftragskennung gebunden.
+- Zu KI-02 gehören `local_report_preserves_denials_across_abbreviations_and_line_breaks`,
+  `local_match_requires_positive_aligned_evidence_in_the_actual_passage`,
+  `local_gap_is_only_a_missing_text_reference_and_checks_the_entire_resume`,
+  `local_report_uses_original_typography_and_complete_technical_terms`
+  und `local_interview_questions_name_the_actual_task_and_skill`.
+  Der lokale Bericht verwendet die Auswahl des Modells, den tatsächlichen
+  Text und lokal gebildete Fragen. Persönliche Vergleiche beschränken sich
+  auf bekannte Begriffe mit eindeutigem Zusammenhang.
+- KI-03 umfasst `glimmer_rejects_mismatched_truncated_or_ambiguous_chat_replies`,
+  `glimmer_errors_never_echo_bodies_or_follow_redirects`,
+  `glimmer_checks_consent_preconditions_and_size_before_connecting`
+  und `cancelling_glimmer_closes_a_waiting_socket_before_the_timeout`.
+  Beim Abbruch schließt der Client die Verbindung schon während des
+  Wartens auf die ersten Daten und auch bei teilweise gelieferter Antwort.
+
 ## Auswertung
 
 Jede Zeile ist ein neuer, unabhängiger Auftrag. Ausschließlich die Texte aus den Eingabespalten gelangen an das Modell. Die IDs und Sollwerte bleiben in der lokalen Auswertung. `∅` bedeutet JSON-null. `\n` und `\r\n` stehen für echte Zeilenumbrüche. Für A und G ist der ganze Anzeigensatz das Referenzzitat. Bei `match` ist der Lebenslaufsatz das zweite Referenzzitat. Bei allen anderen Kategorien muss `cv_quote` als null vorhanden sein. Ein kürzerer wortgetreuer Beleg genügt nur, wenn der vollständige lokale Zusammenhang einschließlich Einschränkungen die Aussage stützt. Körperlich zusammengehörige Zeichen wie C++ dürfen nicht abgeschnitten werden.

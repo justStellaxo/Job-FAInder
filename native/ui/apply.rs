@@ -447,9 +447,8 @@ impl App {
             self.save(key)?;
         }
         if let Some(interview) = task {
-            let (token, model, job, cv) = (
-                self.token.clone(),
-                self.model.clone(),
+            let (provider, job, cv) = (
+                self.ai_provider(),
                 self.w.entries[key].job.text(),
                 (self.include_cv && !self.w.profile.cv.is_empty())
                     .then(|| self.w.profile.cv.clone()),
@@ -462,7 +461,7 @@ impl App {
                 } else {
                     &ai::ANALYSIS
                 };
-                let result = ai::analyze(task, &token, &model, &job, cv.as_deref(), cancel);
+                let result = provider.analyze(task, &job, cv.as_deref(), cancel);
                 Event::Done(Box::new(move |app| {
                     app.keep_answer(id, &key, interview, result?)
                 }))

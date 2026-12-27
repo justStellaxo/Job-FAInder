@@ -35,10 +35,11 @@ automatisierte Prüfungen und tatsächliche Modellantworten.
   Nachweise fortschreiben. Modell, Hardware, Zeit, Speicher und Freigabe
   getrennt vom Funktionstest dokumentieren.
 
-**Nächster Schritt** ist der Vergleich der bisherigen Zitatprüfung mit
-den Gegenbeispielen. Danach folgen der lokale Transport, die Bedienung und
-die Prüfung mit echten Modellantworten auf erfundene Texte. Der bisherige
-OpenAI-Test mit Beispielantworten belegt keine lokale Inferenz.
+**Zwischenstand am 27.12.2026** Die lokale Verbindung und Belegprüfung
+sind unter Linux mit Antworten eines Testdienstes geprüft. Alle 48
+KI-Tests bestanden. Als Nächstes folgen die Auswahl in der Oberfläche,
+die Prüfung veralteter Antworten und der Einsatz des Modells mit erfundenen
+Texten. Eine erfolgreiche Verbindung allein belegt keine Modellqualität.
 
 ## Was noch offen ist
 

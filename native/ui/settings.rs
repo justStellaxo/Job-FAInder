@@ -122,9 +122,9 @@ impl App {
         ui.horizontal_wrapped(|ui| {
             if ui.button("Verbindung testen").clicked() {
                 self.clear_probe();
-                let (key, model) = (self.token.clone(), self.model.clone());
+                let provider = self.ai_provider();
                 self.launch_ai("Teste OpenAI …", move |cancel| {
-                    Event::Message(ai::probe(&key, &model, cancel))
+                    Event::Message(provider.probe(cancel))
                 });
             }
             if ui.button("Schlüssel entfernen").clicked() {
