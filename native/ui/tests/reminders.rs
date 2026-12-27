@@ -273,3 +273,255 @@ fn pending_notices_are_profile_local_and_never_resurrect_after_retry_or_dismissa
     assert!(find(&screen(&mut app, &ctx), "Hinweis ausblenden").is_none());
     Ok(())
 }
+
+/// Two independently tracked postings which a later search can bring together.
+fn two_sources(app: &mut App) -> Result<[String; 2]> {
+    let mut keys = [String::new(), String::new()];
+    for (i, source) in ["Personio", "Arbeitnow"].into_iter().enumerate() {
+        let job = Job {
+            id: format!("{source}:test:8"),
+            source: source.into(),
+            title: "Assistenz".into(),
+            company: "Beispiel GmbH".into(),
+            location: "Bonn".into(),
+            url: format!("https://example.invalid/{source}/8"),
+            ..Default::default()
+        };
+        let key = app.w.add(job, None).unwrap();
+        let e = app.w.entries.get_mut(&key).unwrap();
+        e.status = "Merkliste".into();
+        e.tracking_revision = [10, 4][i];
+        e.notes = format!("Notiz {source}");
+        e.next_task = ["Rückruf", "Unterlagen"][i].into();
+        e.follow_up = ["2020-03-01", "2020-03-02"][i].into();
+        app.save(&key)?;
+        keys[i] = key;
+    }
+    assert_eq!(app.w.group(&keys[0]).len(), 2);
+    assert_eq!(app.w.tracker(&keys[1]), keys[0]);
+    Ok(keys)
+}
+
+fn replace_field(app: &mut App, ctx: &egui::Context, label: &str, value: &str) {
+    use super::shell::output;
+    let size = egui::vec2(1180., 4400.);
+    press_at(app, ctx, size, label);
+    let mut keystrokes = vec![(Key::A, Modifiers::COMMAND)];
+    if value.is_empty() {
+        keystrokes.push((Key::Backspace, Modifiers::default()));
+    }
+    for (key, modifiers) in keystrokes {
+        for pressed in [true, false] {
+            output(
+                app,
+                ctx,
+                size,
+                vec![Input::Key {
+                    key,
+                    modifiers,
+                    pressed,
+                    physical_key: None,
+                    repeat: false,
+                }],
+            );
+        }
+    }
+    if !value.is_empty() {
+        output(app, ctx, size, vec![Input::Text(value.into())]);
+    }
+}
+
+#[test]
+fn independent_tasks_survive_notes_but_shared_deletion_applies_in_every_profile() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let ctx = egui::Context::default();
+    style(&ctx);
+    let mut app = start(dir.path())?;
+    let south = create(&mut app, "Süd")?;
+    let north = create(&mut app, "Nord")?;
+    let [a, b] = two_sources(&mut app)?;
+    let first = "2020-03-01 · Rückruf · Profil „Nord“";
+    let second = "2020-03-02 · Unterlagen · Profil „Nord“";
+    let out = screen(&mut app, &ctx);
+    assert!(find(&out, first).is_some() && find(&out, second).is_some());
+    press_at(&mut app, &ctx, WINDOW, second);
+    assert_eq!(app.selected.as_ref(), Some(&b));
+    replace_field(&mut app, &ctx, "Notizen", "Gemeinsame Notiz");
+    assert_eq!(app.w.entries[&a].notes, "Gemeinsame Notiz");
+    app.switch(south)?;
+    let out = screen(&mut app, &ctx);
+    assert!(find(&out, first).is_some() && find(&out, second).is_some());
+    press_at(&mut app, &ctx, WINDOW, second);
+    assert_eq!(app.id, north);
+    assert_eq!(app.selected.as_ref(), Some(&b));
+    assert!(
+        frame_of(4400., &mut app, &ctx, vec![])
+            .iter()
+            .any(|(s, _)| s.contains("Weitere Wiedervorlage bei Arbeitnow")
+                && s.contains("Unterlagen"))
+    );
+    replace_field(&mut app, &ctx, "Wiedervorlage (", "");
+    assert!(app.w.entries[&a].follow_up.is_empty());
+    assert_eq!(app.w.entries[&b].follow_up, "2020-03-02");
+    app.open_page(Page::Search);
+    assert!(find(&screen(&mut app, &ctx), "2020-03-").is_none());
+    app.switch(south)?;
+    drop(app);
+    let mut app = start(dir.path())?;
+    assert_eq!(app.id, south);
+    assert!(find(&screen(&mut app, &ctx), "2020-03-").is_none());
+    assert!(app.db.other_reminders(south)?.is_empty());
+    app.switch(north)?;
+    app.page = Page::Results;
+    app.select(Some(b.clone()));
+    press_at(
+        &mut app,
+        &ctx,
+        egui::vec2(1180., 4400.),
+        "Gehört nicht zusammen",
+    );
+    app.switch(south)?;
+    let out = screen(&mut app, &ctx);
+    assert!(find(&out, first).is_none() && find(&out, second).is_some());
+    press_at(&mut app, &ctx, WINDOW, second);
+    assert_eq!(app.selected.as_ref(), Some(&b));
+    assert_eq!(app.w.entries[&b].notes, "Notiz Arbeitnow");
+    assert_eq!(app.w.entries[&b].next_task, "Unterlagen");
+    Ok(())
+}
+
+#[test]
+fn a_new_independent_task_survives_regrouping_after_a_shared_edit() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let ctx = egui::Context::default();
+    style(&ctx);
+    let mut app = start(dir.path())?;
+    let south = create(&mut app, "Süd")?;
+    create(&mut app, "Nord")?;
+    let [a, b] = two_sources(&mut app)?;
+    app.page = Page::Results;
+    app.select(Some(b.clone()));
+    replace_field(&mut app, &ctx, "Nächste Aufgabe", "Anruf");
+    assert_eq!(app.w.entries[&a].next_task, "Anruf");
+    assert!(!app.w.follow_up_visible(&b));
+    let original = app.w.entries[&b].job.clone();
+    let mut changed = original.clone();
+    changed.title = "Buchhaltung".into();
+    app.w.add(changed.clone(), None);
+    assert_eq!(app.w.tracker(&b), b);
+    assert!(app.w.follow_up_visible(&b));
+    // While separated the second posting receives many note edits.
+    app.w.entries.get_mut(&b).unwrap().tracking_revision = 30;
+    app.select(Some(b.clone()));
+    replace_field(&mut app, &ctx, "Notizen", "Neuer Kontakt");
+    app.w.add(original.clone(), None);
+    assert_eq!(app.w.tracker(&b), a);
+    assert!(!app.w.follow_up_visible(&b));
+    app.w.add(changed, None);
+    app.select(Some(b.clone()));
+    replace_field(&mut app, &ctx, "Nächste Aufgabe", "Nachricht");
+    app.w.add(original, None);
+    app.save(&b)?;
+    assert_eq!(app.w.tracker(&b), b);
+    assert_eq!(app.w.entries[&b].notes, "Neuer Kontakt");
+    let first = "2020-03-01 · Anruf";
+    let second = "2020-03-02 · Nachricht";
+    app.open_page(Page::Search);
+    let out = screen(&mut app, &ctx);
+    assert!(find(&out, first).is_some() && find(&out, second).is_some());
+    app.switch(south)?;
+    let out = screen(&mut app, &ctx);
+    assert!(find(&out, first).is_some() && find(&out, second).is_some());
+    Ok(())
+}
+
+#[test]
+fn grouped_appointments_keep_each_applications_own_status_across_profiles() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let ctx = egui::Context::default();
+    style(&ctx);
+    let mut app = start(dir.path())?;
+    let south = create(&mut app, "Süd")?;
+    let north = create(&mut app, "Nord")?;
+    let [a, b] = two_sources(&mut app)?;
+    let time = format!("{} 12:00", chrono::Local::now().date_naive());
+    for (key, status, title, revision) in [
+        (&a, "Gespräch", "Erstgespräch", 1),
+        (&b, "Absage", "Zweitgespräch", 2),
+    ] {
+        let e = app.w.entries.get_mut(key).unwrap();
+        e.follow_up.clear();
+        details::set_status(e, status);
+        e.decision_revision = revision;
+        e.appointments.push(Appointment {
+            title: title.into(),
+            time: time.clone(),
+            place: "Privater Einwahllink".into(),
+            ..Default::default()
+        });
+        app.save(key)?;
+    }
+    let first =
+        format!("{time} · Erstgespräch · Profil „Nord“ · Assistenz · Beispiel GmbH · Gespräch");
+    let second = format!("{time} · Zweitgespräch");
+    for id in [north, south] {
+        app.switch(id)?;
+        let out = screen(&mut app, &ctx);
+        assert!(find(&out, &first).is_some() && find(&out, &second).is_none());
+    }
+    let reminders = app.db.other_reminders(south)?;
+    assert!(
+        reminders
+            .iter()
+            .flat_map(|r| &r.appointments)
+            .all(|a| a.place.is_empty())
+    );
+    press_at(&mut app, &ctx, WINDOW, &first);
+    assert_eq!(app.id, north);
+    assert_eq!(app.selected.as_ref(), Some(&a));
+    app.decide(&b, "Gespräch")?;
+    for id in [north, south] {
+        app.switch(id)?;
+        let out = screen(&mut app, &ctx);
+        assert!(find(&out, &first).is_some() && find(&out, &second).is_some());
+    }
+    press_at(&mut app, &ctx, WINDOW, &second);
+    assert_eq!(app.selected.as_ref(), Some(&b));
+    Ok(())
+}
+
+#[test]
+fn inactive_profile_checks_the_group_status_and_distinct_job_descriptions() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let ctx = egui::Context::default();
+    style(&ctx);
+    let mut app = start(dir.path())?;
+    let south = create(&mut app, "Süd")?;
+    let north = create(&mut app, "Nord")?;
+    let [a, b] = two_sources(&mut app)?;
+    let e = app.w.entries.get_mut(&b).unwrap();
+    e.status = "Ignoriert".into();
+    e.decision_revision = 2;
+    e.follow_up.clear();
+    app.save(&b)?;
+    let first = "2020-03-01 · Rückruf";
+    for id in [north, south] {
+        app.switch(id)?;
+        assert!(find(&screen(&mut app, &ctx), first).is_none());
+    }
+    app.switch(north)?;
+    for (key, prefix) in [(&a, "Anforderung"), (&b, "Aufgabenfeld")] {
+        let mut job = app.w.entries[key].job.clone();
+        job.description = (0..25)
+            .map(|i| format!("{prefix}{i}"))
+            .collect::<Vec<_>>()
+            .join(" ");
+        app.w.add(job, None);
+        app.save(key)?;
+    }
+    for id in [north, south] {
+        app.switch(id)?;
+        assert!(find(&screen(&mut app, &ctx), first).is_some());
+    }
+    Ok(())
+}

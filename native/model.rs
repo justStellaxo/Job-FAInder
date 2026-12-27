@@ -201,6 +201,12 @@ pub struct Entry {
     /// The two may be on different postings when an application used another source.
     pub decision_revision: u64,
     pub tracking_revision: u64,
+    /// Edits to the date or task only. Editing a note must never revive an old date.
+    pub follow_up_revision: u64,
+    /// Follow-ups superseded by this shared edit, by source key and revision.
+    /// They remain available if the jobs are split or edited independently.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub shared_follow_up: BTreeMap<String, u64>,
     pub draft: String,
     pub follow_up: String,
     /// What to do on the follow-up date. Can also be recorded before a date is known.

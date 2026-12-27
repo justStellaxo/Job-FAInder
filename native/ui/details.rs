@@ -461,12 +461,25 @@ impl App {
                 }
             });
         }
+        // A newly discovered duplicate may already have its own task. Preserve
+        // both until the person edits the shared task, even if they edit notes.
+        for other in self.w.group(key).iter().filter(|k| **k != tracker) {
+            let item = &self.w.entries[other];
+            if !item.follow_up.is_empty() && self.w.follow_up_visible(other) {
+                ui.small(format!(
+                    "Weitere Wiedervorlage bei {} · {} · {}",
+                    item.job.source, item.follow_up, item.next_task
+                ));
+                ui.small("Änderst du Datum oder Aufgabe, gilt die neue Wiedervorlage für alle Fundorte. Mit „Gehört nicht zusammen“ kannst du die bisherigen Aufgaben wieder einzeln bearbeiten.");
+            }
+        }
         let e = self.w.entries.get_mut(&tracker).unwrap();
-        let mut changed = notes(ui, e, &mut self.detail.editing_notes, (self.id, &tracker));
+        let note_changed = notes(ui, e, &mut self.detail.editing_notes, (self.id, &tracker));
+        let mut task_changed = false;
         let columns = if ui.available_width() < 420. { 1 } else { 2 };
         ui.columns(columns, |cols| {
-            changed |= field(&mut cols[0], "Wiedervorlage (JJJJ-MM-TT)", &mut e.follow_up);
-            changed |= field(&mut cols[columns - 1], "Nächste Aufgabe", &mut e.next_task);
+            task_changed |= field(&mut cols[0], "Wiedervorlage (JJJJ-MM-TT)", &mut e.follow_up);
+            task_changed |= field(&mut cols[columns - 1], "Nächste Aufgabe", &mut e.next_task);
         });
         let follow_up = date(&e.follow_up);
         let mut calendar = None;
@@ -481,8 +494,11 @@ impl App {
                 "Wiedervorlage: Datum prüfen, z. B. 2027-01-15.",
             );
         }
-        if changed {
+        if note_changed || task_changed {
             e.tracking_revision = e.tracking_revision.saturating_add(1);
+            if task_changed {
+                self.w.edited_follow_up(&tracker);
+            }
             self.view.basis = None;
             self.approved = false;
             self.save(&tracker)?;

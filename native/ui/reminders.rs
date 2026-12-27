@@ -103,27 +103,14 @@ impl App {
     pub(super) fn due(&mut self, ui: &mut Ui) -> Result<bool> {
         let today = Local::now().date_naive();
         let mut due = Vec::new();
-        for (key, e) in &self.w.entries {
-            if e.follow_up.is_empty() && e.appointments.is_empty() {
-                continue;
-            }
-            let groups = self.w.groups();
-            let group = groups.get(key);
-            let lead = group.and_then(|g| self.w.leading(g)).unwrap_or(key);
-            // Appointments belong to the individual posting, even for a shared follow-up.
-            let tracker = group.and_then(|g| self.w.tracking(g)).unwrap_or(key);
-            let follow_up = if tracker == key {
-                e.follow_up.as_str()
-            } else {
-                ""
-            };
+        for (key, e, status, follow_up) in self.w.reminder_entries() {
             Posting {
                 profile: self.id,
                 name: &self.w.profile.name,
                 key,
                 title: &e.job.title,
                 company: &e.job.company,
-                status: &self.w.entries[lead].status,
+                status,
             }
             .collect(&mut due, today, follow_up, &e.next_task, &e.appointments);
         }

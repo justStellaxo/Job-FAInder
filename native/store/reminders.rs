@@ -38,36 +38,106 @@ impl Store {
         stored().unwrap_or_else(|| available.first().map_or(0, |p| p.0))
     }
 
-    /// Read only fields used by the reminders, without CVs, drafts or job descriptions.
-    pub fn other_reminders(&self, id: i64) -> Result<Vec<Reminder>> {
-        let mut st = self.db.prepare(
-            "SELECT e.profile, p.name, e.key,
+    /// Rebuild the same groups without reading profile data, drafts, contact
+    /// details, calendar locations, or the actual text of a note. A posting
+    /// without its own reminder can still control the group's status or date.
+    fn reminder_workspace(&self, id: i64) -> Result<Workspace> {
+        let mut st = self.db.prepare_cached(
+            "SELECT e.key, json_extract(e.data,'$.job.id'), json_extract(e.data,'$.job.source'),
                 json_extract(e.data,'$.job.title'), json_extract(e.data,'$.job.company'),
+                json_extract(e.data,'$.job.location'), json_extract(e.data,'$.job.url'),
                 json_extract(e.data,'$.status'), json_extract(e.data,'$.follow_up'),
-                json_extract(e.data,'$.next_task'), json_extract(e.data,'$.appointments')
-            FROM entries e JOIN profiles p ON p.id=e.profile
-            WHERE e.profile<>? AND (json_extract(e.data,'$.follow_up')<>''
-                OR json_array_length(e.data,'$.appointments')>0)",
+                json_extract(e.data,'$.next_task'),
+                CASE WHEN json_extract(e.data,'$.notes')<>'' THEN 'x' ELSE '' END,
+                coalesce(json_extract(e.data,'$.board'),'null'),
+                coalesce(json_extract(e.data,'$.separate'),'[]'),
+                coalesce(json_extract(e.data,'$.decision_revision'),0),
+                coalesce(json_extract(e.data,'$.follow_up_revision'),0),
+                coalesce(json_extract(e.data,'$.shared_follow_up'),'{}'),
+                CASE WHEN json_array_length(e.data,'$.appointments')>0 THEN (
+                    SELECT json_group_array(json_object(
+                        'time', coalesce(json_extract(a.value,'$.time'),''),
+                        'title', coalesce(json_extract(a.value,'$.title'),'')
+                    )) FROM json_each(e.data, '$.appointments') a
+                ) ELSE '[]' END
+            FROM entries e WHERE e.profile=?",
         )?;
         let mut rows = st.query([id])?;
-        let mut out = Vec::new();
+        let mut w = Workspace::default();
         while let Some(row) = rows.next()? {
             let text = |index: usize| {
                 row.get::<_, Option<String>>(index)
                     .map(Option::unwrap_or_default)
             };
-            let appointments = row.get::<_, Option<String>>(8)?;
-            out.push(Reminder {
-                profile: row.get(0)?,
-                name: row.get(1)?,
-                key: row.get(2)?,
-                title: text(3)?,
-                company: text(4)?,
-                status: text(5)?,
-                follow_up: text(6)?,
-                next_task: text(7)?,
-                appointments: serde_json::from_str(appointments.as_deref().unwrap_or("[]"))?,
-            });
+            let entry = Entry {
+                job: Job {
+                    id: text(1)?,
+                    source: text(2)?,
+                    title: text(3)?,
+                    company: text(4)?,
+                    location: text(5)?,
+                    url: text(6)?,
+                    ..Default::default()
+                },
+                status: text(7)?,
+                follow_up: text(8)?,
+                next_task: text(9)?,
+                notes: text(10)?,
+                board: serde_json::from_str(row.get_ref(11)?.as_str()?)?,
+                separate: serde_json::from_str(row.get_ref(12)?.as_str()?)?,
+                decision_revision: row.get(13)?,
+                follow_up_revision: row.get(14)?,
+                shared_follow_up: serde_json::from_str(row.get_ref(15)?.as_str()?)?,
+                appointments: serde_json::from_str(row.get_ref(16)?.as_str()?)?,
+                ..Default::default()
+            };
+            w.entries.insert(row.get(0)?, entry);
+        }
+        // A single query also works for more keys than SQLite's parameter limit.
+        let candidates = w.duplicate_candidates();
+        if !candidates.is_empty() {
+            let mut descriptions = self.db.prepare_cached(
+                "SELECT e.key, json_extract(e.data,'$.job.description')
+                 FROM json_each(?) keys JOIN entries e ON e.profile=? AND e.key=keys.value",
+            )?;
+            let mut selected =
+                descriptions.query(params![serde_json::to_string(&candidates)?, id])?;
+            while let Some(row) = selected.next()? {
+                let key = row.get_ref(0)?.as_str()?;
+                if let Some(e) = w.entries.get_mut(key) {
+                    e.job.description = row.get::<_, Option<String>>(1)?.unwrap_or_default();
+                }
+            }
+        }
+        Ok(w)
+    }
+
+    pub fn other_reminders(&self, id: i64) -> Result<Vec<Reminder>> {
+        let mut st = self.db.prepare(
+            "SELECT p.id, p.name FROM profiles p WHERE p.id<>? AND EXISTS (
+                SELECT 1 FROM entries e WHERE e.profile=p.id AND (
+                    json_extract(e.data,'$.follow_up')<>''
+                    OR json_array_length(e.data,'$.appointments')>0))",
+        )?;
+        let mut rows = st.query([id])?;
+        let mut out = Vec::new();
+        while let Some(row) = rows.next()? {
+            let profile = row.get(0)?;
+            let name: String = row.get(1)?;
+            let w = self.reminder_workspace(profile)?;
+            for (key, e, status, follow_up) in w.reminder_entries() {
+                out.push(Reminder {
+                    profile,
+                    name: name.clone(),
+                    key: key.to_owned(),
+                    title: e.job.title.clone(),
+                    company: e.job.company.clone(),
+                    status: status.to_owned(),
+                    follow_up: follow_up.to_owned(),
+                    next_task: e.next_task.clone(),
+                    appointments: e.appointments.clone(),
+                });
+            }
         }
         Ok(out)
     }

@@ -179,7 +179,7 @@ pub struct Groups {
     of: HashMap<String, Arc<Vec<String>>>,
 }
 
-fn build(entries: &BTreeMap<String, Entry>) -> HashMap<String, Arc<Vec<String>>> {
+fn candidates(entries: &BTreeMap<String, Entry>) -> HashMap<(bool, String), Vec<&String>> {
     let mut candidates: HashMap<_, Vec<&String>> = HashMap::new();
     for (key, e) in entries {
         if let Some(details) = identity(&e.job) {
@@ -189,17 +189,24 @@ fn build(entries: &BTreeMap<String, Entry>) -> HashMap<String, Arc<Vec<String>>>
             candidates.entry((true, url)).or_default().push(key);
         }
     }
-    let mut links: HashMap<&String, HashSet<&String>> = HashMap::new();
-    for ((by_url, _), keys) in candidates.iter_mut().filter(|(_, keys)| keys.len() > 1) {
+    candidates.retain(|_, keys| {
         // Mass postings of one employer: comparing a few is enough.
         keys.truncate(40);
+        keys.len() > 1
+    });
+    candidates
+}
+
+fn build(entries: &BTreeMap<String, Entry>) -> HashMap<String, Arc<Vec<String>>> {
+    let mut links: HashMap<&String, HashSet<&String>> = HashMap::new();
+    for ((by_url, _), keys) in candidates(entries) {
         // A shared link cannot resolve contradictory titles, employers or
         // places. Web hints may contain only a headline and the website name.
         let details = keys
             .iter()
             .map(|k| {
                 let job = &entries[*k].job;
-                if *by_url && job.independent_listing() {
+                if by_url && job.independent_listing() {
                     identity(job)
                 } else {
                     None
@@ -254,6 +261,65 @@ fn build(entries: &BTreeMap<String, Entry>) -> HashMap<String, Arc<Vec<String>>>
 }
 
 impl Workspace {
+    /// Only these job descriptions can affect duplicate detection in another profile.
+    pub(crate) fn duplicate_candidates(&self) -> BTreeSet<String> {
+        candidates(&self.entries)
+            .into_values()
+            .flatten()
+            .cloned()
+            .collect()
+    }
+
+    /// Independent tasks remain visible until someone edits the group's follow-up.
+    /// No peer entry is overwritten. A split or a later independent edit restores
+    /// that source's own reminder without touching any other source.
+    pub(crate) fn edited_follow_up(&mut self, tracker: &str) {
+        let peers = self
+            .group(tracker)
+            .into_iter()
+            .filter(|key| key != tracker && !self.entries[key].follow_up.is_empty())
+            .map(|key| {
+                let revision = self.entries[&key].follow_up_revision;
+                (key, revision)
+            })
+            .collect::<Vec<_>>();
+        let owner = self.entries.get_mut(tracker).unwrap();
+        owner.follow_up_revision = owner.follow_up_revision.saturating_add(1);
+        owner.shared_follow_up.extend(peers);
+    }
+
+    pub(crate) fn follow_up_visible(&self, key: &str) -> bool {
+        let e = &self.entries[key];
+        !e.follow_up.is_empty()
+            && self.groups().get(key).is_none_or(|group| {
+                !group.iter().any(|other| {
+                    other != key
+                        && self.entries[other].shared_follow_up.get(key)
+                            == Some(&e.follow_up_revision)
+                })
+            })
+    }
+
+    /// Identical view for the active workspace and the reduced startup projection.
+    /// A real application keeps its own status, including for its appointments.
+    pub(crate) fn reminder_entries(&self) -> impl Iterator<Item = (&str, &Entry, &str, &str)> {
+        self.entries.iter().filter_map(move |(key, e)| {
+            if e.follow_up.is_empty() && e.appointments.is_empty() {
+                return None;
+            }
+            let follow_up = if self.follow_up_visible(key) {
+                e.follow_up.as_str()
+            } else {
+                ""
+            };
+            if follow_up.is_empty() && e.appointments.is_empty() {
+                return None;
+            }
+            let status = &self.entries[&self.status_key(key)].status;
+            Some((key.as_str(), e, status.as_str(), follow_up))
+        })
+    }
+
     /// Insertions change the count. Replacing a posting or splitting a group must
     /// invalidate it explicitly, even when the new text has the same length.
     pub(super) fn invalidate_groups(&mut self) {
@@ -327,11 +393,18 @@ impl Workspace {
             .iter()
             .rev()
             .filter_map(|key| self.entries.get(key).map(|e| (key, e)))
-            .max_by_key(|(_, e)| {
+            .max_by_key(|(key, e)| {
+                // A note edited while apart cannot reintroduce a superseded date.
+                let current = e.follow_up.is_empty() || self.follow_up_visible(key);
                 let used = has_tracking(e);
                 // Between two existing notes a later change of status must
                 // never switch which text is being edited.
-                (e.tracking_revision, used, (!used).then(|| decision(e)))
+                (
+                    current,
+                    e.tracking_revision,
+                    used,
+                    (!used).then(|| decision(e)),
+                )
             })
             .map(|(key, _)| key)
     }
