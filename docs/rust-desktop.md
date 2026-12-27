@@ -26,7 +26,11 @@ mit `Strg+Ende` zum Schluss. Auf dem Mac gehen auch `⌘+↑` und `⌘+↓`.
 ## Stellen finden
 
 1. Trage unter **Suche** eine Rolle und einen Ort ein. Trenne mehrere
-   Einträge mit Kommas. Eine Rolle muss vollständig im Titel oder Text
+   Rollen mit Enter oder Komma. Du kannst auch eine ganze Liste einfügen.
+   Für jede Rolle erscheint eine kleine Schaltfläche. Das × entfernt sie.
+   Mit der Rücktaste im leeren Feld bearbeitest du die letzte Rolle.
+   Mehrere Orte trennst du mit Kommas.
+   Eine Rolle muss vollständig im Titel oder Text
    vorkommen. „Rust Developer, Python“ findet eine Entwicklerstelle mit Rust
    oder eine Stelle mit Python. Nur „Developer“ genügt hier nicht. Bei
    mehreren passenden Rollen zählt die beste. **Alle Suchwörter im Titel**

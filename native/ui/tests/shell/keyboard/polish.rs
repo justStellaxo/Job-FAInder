@@ -195,3 +195,130 @@ fn search_fields_keep_focus_and_local_undo_across_column_changes() -> Result<()>
     }
     Ok(())
 }
+
+#[test]
+fn roles_are_removable_chips_with_enter_paste_and_keyboard_focus() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    ctx.style_mut(|s| s.scroll_animation = egui::style::ScrollAnimation::none());
+    press(&mut app, &ctx, NORMAL, Modifiers::COMMAND, Key::Num1);
+    let role = "Rolle oder Stichwörter";
+    let out = settled(&mut app, &ctx, NORMAL);
+    assert_eq!(focused(&ctx, &out).2, role);
+    let chip = find(&out, "Rust entfernen").expect("bestehende Rolle als Schaltfläche");
+    assert_eq!(chip.role(), Role::Button);
+    painted(&out, "Rust  ×");
+    output(
+        &mut app,
+        &ctx,
+        NORMAL,
+        vec![Input::Text("Data Analyst".into())],
+    );
+    press(&mut app, &ctx, NORMAL, Modifiers::NONE, Key::Enter);
+    let out = settled(&mut app, &ctx, NORMAL);
+    assert_eq!(focused(&ctx, &out).2, role);
+    assert!(find(&out, "Data Analyst entfernen").is_some());
+    output(
+        &mut app,
+        &ctx,
+        NORMAL,
+        vec![Input::Paste("C++; C#\r\nRust, rust, Pflege".into())],
+    );
+    let out = settled(&mut app, &ctx, NORMAL);
+    assert_eq!(
+        app.db.load(app.id)?.profile.query,
+        "Rust, Data Analyst, C++, C#, Pflege"
+    );
+    for term in ["C++", "C#", "Pflege"] {
+        assert!(find(&out, &format!("{term} entfernen")).is_some());
+    }
+    press_at(&mut app, &ctx, NORMAL, "C++ entfernen");
+    assert_eq!(app.w.profile.query, "Rust, Data Analyst, C#, Pflege");
+    tab_to(&mut app, &ctx, NORMAL, "Data Analyst entfernen");
+    press(&mut app, &ctx, NORMAL, Modifiers::NONE, Key::Enter);
+    let out = settled(&mut app, &ctx, NORMAL);
+    assert_eq!(focused(&ctx, &out).2, role);
+    assert_eq!(app.w.profile.query, "Rust, C#, Pflege");
+    assert!(find(&out, "Data Analyst entfernen").is_none());
+    assert_eq!(app.w.runs.len(), 1);
+    assert!(!app.busy());
+    press(&mut app, &ctx, NORMAL, Modifiers::NONE, Key::Backspace);
+    output(
+        &mut app,
+        &ctx,
+        NORMAL,
+        vec![Input::Text("fachkraft,".into())],
+    );
+    let out = settled(&mut app, &ctx, NORMAL);
+    assert!(find(&out, "Pflegefachkraft entfernen").is_some());
+    assert_eq!(app.w.profile.query, "Rust, C#, Pflegefachkraft");
+    drop(app);
+    let mut app = App::new(Store::open(dir.path())?, false)?;
+    app.open_page(Page::Search);
+    let out = settled(&mut app, &ctx, ZOOMED);
+    assert_nothing_cut(&out, "Suchbegriffe");
+    for word in ["Rust", "C#", "Pflegefachkraft"] {
+        assert!(find(&out, &format!("{word} entfernen")).is_some());
+    }
+    Ok(())
+}
+
+#[test]
+fn a_pending_role_is_included_on_the_first_click_and_never_moves_the_button() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    app.w.profile.query.clear();
+    press(&mut app, &ctx, NORMAL, Modifiers::COMMAND, Key::Num1);
+    output(
+        &mut app,
+        &ctx,
+        NORMAL,
+        vec![Input::Text("Data Analyst".into())],
+    );
+    press_at(&mut app, &ctx, NORMAL, "Offline-Demo starten");
+    finish(&mut app)?;
+    let saved = app.db.load(app.id)?;
+    assert_eq!(saved.runs.len(), 2);
+    assert_eq!(saved.runs[0].keys.len(), 1);
+    assert_eq!(
+        saved.entries[&saved.runs[0].keys[0]].job.title,
+        "Data Analyst"
+    );
+    app.open_page(Page::Search);
+    let out = settled(&mut app, &ctx, NORMAL);
+    assert!(find(&out, "Data Analyst entfernen").is_some());
+    Ok(())
+}
+
+#[test]
+fn replacing_all_roles_or_switching_profiles_never_leaves_old_chips() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    let id = app.id;
+    app.w.profile.query = "Rust, C++".into();
+    press(&mut app, &ctx, NORMAL, Modifiers::COMMAND, Key::Num1);
+    settled(&mut app, &ctx, NORMAL);
+    press(&mut app, &ctx, NORMAL, Modifiers::COMMAND, Key::A);
+    output(
+        &mut app,
+        &ctx,
+        NORMAL,
+        vec![Input::Paste("Koch, Küchenhilfe".into())],
+    );
+    assert_eq!(app.db.load(app.id)?.profile.query, "Koch, Küchenhilfe");
+    let other = app.db.create(&Profile {
+        name: "Andere Suche".into(),
+        query: "Entwicklung".into(),
+        ..Default::default()
+    })?;
+    for (profile, present, absent) in [(other, "Entwicklung", "Koch"), (id, "Koch", "Entwicklung")]
+    {
+        app.switch(profile)?;
+        app.open_page(Page::Search);
+        let out = settled(&mut app, &ctx, NORMAL);
+        assert!(find(&out, &format!("{present} entfernen")).is_some());
+        assert!(find(&out, &format!("{absent} entfernen")).is_none());
+        assert!(find(&out, "Rust entfernen").is_none());
+    }
+    Ok(())
+}

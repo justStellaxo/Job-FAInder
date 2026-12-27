@@ -1,5 +1,6 @@
 mod compare;
 mod portals;
+mod roles;
 mod saved;
 
 use super::*;
@@ -12,6 +13,7 @@ type BoardProbe = fn(&Source, &AtomicBool) -> Result<String>;
 /// Inputs of the search page that are not part of the profile.
 #[derive(Default)]
 pub(super) struct State {
+    roles: roles::Editor,
     saved: saved::Editor,
     /// The name belongs only to the board being added. Store it with the
     /// profile once the check succeeds or the user accepts a failed check.
@@ -251,14 +253,11 @@ impl App {
         let p = &mut self.w.profile;
         let was_complete = self.finder.complete(p);
         let previous_place = p.region.clone();
-        let mut changed = design::fields(
-            ui,
-            ("Rolle oder Stichwörter", &mut p.query),
-            ("Ort oder Region", &mut p.region),
-        );
+        let mut changed = self.finder.roles.fields(ui, &mut p.query, &mut p.region);
         // Choosing between places edits the region sent to providers. Changing
         // the distance alone only affects the local filter.
-        let radius_changed = filter::radius(ui, &mut p.region, &mut p.radius);
+        let radius_changed = (p.radius > 0 || !p.region.trim().is_empty())
+            && filter::radius(ui, &mut p.region, &mut p.radius);
         if p.schedule.hours > 0 {
             self.schedule.term_input(
                 ui.ctx(),
