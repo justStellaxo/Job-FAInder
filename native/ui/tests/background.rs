@@ -1,5 +1,7 @@
 //! Searches and tasks beside each other, saving, closing and the schedule.
 
+mod stream;
+
 use super::*;
 use std::sync::mpsc::Sender;
 
@@ -19,7 +21,8 @@ pub(super) fn running(app: &mut App, sources: Vec<Source>) -> Sender<Event> {
     app.run = Some(Run::default());
     app.live = Some(Search {
         events,
-        cancel: Arc::default(),
+        cancel: Arc::new(Cancellation::new(&sources)),
+        batch: None,
         profile: app.w.profile.clone(),
         open: sources,
         label: "Suche läuft".into(),

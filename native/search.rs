@@ -124,6 +124,58 @@ pub fn smoke() -> Result<()> {
     Ok(())
 }
 
+/// One flag per source, shared by the reader and the UI while it applies
+/// that source. Never reset a flag between sources: a queued stop must stick.
+#[derive(Default)]
+pub struct Cancellation {
+    all: AtomicBool,
+    sources: Vec<(Source, AtomicBool)>,
+}
+
+impl Cancellation {
+    pub fn new(sources: &[Source]) -> Self {
+        Self {
+            sources: sources
+                .iter()
+                .cloned()
+                .map(|s| (s, AtomicBool::new(false)))
+                .collect(),
+            ..Default::default()
+        }
+    }
+
+    fn flag(&self, source: &Source) -> Option<&AtomicBool> {
+        self.sources
+            .iter()
+            .find(|(s, _)| s == source)
+            .map(|(_, flag)| flag)
+    }
+
+    pub fn stop(&self, source: &Source) {
+        if let Some(flag) = self.flag(source) {
+            flag.store(true, Ordering::Relaxed);
+        }
+    }
+
+    pub fn stop_all(&self) {
+        self.all.store(true, Ordering::Relaxed);
+        for (_, flag) in &self.sources {
+            flag.store(true, Ordering::Relaxed);
+        }
+    }
+
+    pub fn all(&self) -> bool {
+        self.all.load(Ordering::Relaxed)
+    }
+
+    pub fn stopped(&self, source: &Source) -> bool {
+        self.all()
+            || self
+                .flag(source)
+                .is_some_and(|flag| flag.load(Ordering::Relaxed))
+    }
+}
+
 pub struct Request {
     pub sources: Vec<Source>,
     pub query: String,
@@ -269,22 +321,33 @@ impl Request {
         }
     }
 
-    pub fn execute(self, tx: Sender<Event>, cancel: Arc<AtomicBool>) {
+    pub fn execute(self, tx: Sender<Event>, cancel: Arc<Cancellation>) {
+        self.execute_with(tx, &cancel, Self::fetch);
+    }
+
+    fn execute_with(
+        &self,
+        tx: Sender<Event>,
+        cancel: &Cancellation,
+        mut fetch: impl FnMut(&Self, &Source, &AtomicBool) -> Result<sources::Batch>,
+    ) {
         for s in &self.sources {
             let begin = Instant::now();
             // Report skipped sources too, so that they can be repeated.
-            let result = if cancel.load(Ordering::Relaxed) {
-                Err(anyhow::anyhow!("nicht abgefragt"))
+            let result = if cancel.stopped(s) {
+                Err(anyhow::anyhow!("abgebrochen, nicht abgefragt"))
             } else {
-                let _ = tx.send(Event::Progress(s.label()));
-                self.fetch(s, &cancel).map(Box::new)
+                if tx.send(Event::Progress(s.label())).is_err() {
+                    return;
+                }
+                fetch(self, s, cancel.flag(s).unwrap_or(&cancel.all)).map(Box::new)
             };
             let event = Event::Batch(s.clone(), result, begin.elapsed());
             if tx.send(event).is_err() {
                 return;
             }
         }
-        let _ = tx.send(Event::Finished(cancel.load(Ordering::Relaxed)));
+        let _ = tx.send(Event::Finished(cancel.all()));
     }
 }
 
@@ -346,13 +409,60 @@ mod tests {
             adzuna: None,
         };
         let (tx, rx) = std::sync::mpsc::channel();
-        request.execute(tx, Arc::new(AtomicBool::new(true)));
+        let cancel = Arc::new(Cancellation::new(&sources));
+        cancel.stop_all();
+        request.execute(tx, cancel);
         let events: Vec<_> = rx.iter().collect();
         assert_eq!(events.len(), 3);
         for (event, source) in events.iter().zip(&sources) {
             assert!(matches!(event, Event::Batch(s, Err(_), _) if s == source));
         }
         assert!(matches!(events[2], Event::Finished(true)));
+    }
+
+    #[test]
+    fn stopping_active_and_waiting_sources_leaves_the_next_source_running() {
+        let active = Source::new("SmartRecruiters", "acme");
+        let waiting = Source::new("SmartRecruiters", "other");
+        let next = Source::new("Demo", "");
+        let request = Request {
+            sources: vec![active.clone(), waiting.clone(), next.clone()],
+            query: "Rust".into(),
+            region: String::new(),
+            local_url: String::new(),
+            feeds: None,
+            employers: BTreeMap::new(),
+            adzuna: None,
+        };
+        let cancel = Cancellation::new(&request.sources);
+        let (tx, rx) = std::sync::mpsc::channel();
+        let mut calls = Vec::new();
+        request.execute_with(tx, &cancel, |_, source, flag| {
+            assert!(!flag.load(Ordering::Relaxed));
+            calls.push(source.clone());
+            if source == &active {
+                sources::sample_pages("SmartRecruiters", flag, |_| {
+                    ensure!(!flag.load(Ordering::Relaxed), "Abgebrochen.");
+                    cancel.stop(&active);
+                    cancel.stop(&waiting);
+                    assert!(flag.load(Ordering::Relaxed));
+                    Ok(r#"{"totalFound":2,"content":[{"id":1,"name":"Rust"}]}"#.into())
+                })
+            } else {
+                assert_eq!(source, &next);
+                Ok(demo().into())
+            }
+        });
+        assert_eq!(calls, [active, next]);
+        let events: Vec<_> = rx.iter().collect();
+        assert_eq!(events.len(), 6);
+        assert!(
+            matches!(&events[1], Event::Batch(_, Ok(b), _) if b.jobs.len() == 1
+            && b.error.as_deref() == Some("Seite 2: Abgebrochen."))
+        );
+        assert!(matches!(&events[2], Event::Batch(s, Err(_), _) if s == &waiting));
+        assert!(matches!(&events[4], Event::Batch(_, Ok(b), _) if b.jobs.len() == 3));
+        assert!(matches!(events[5], Event::Finished(false)));
     }
 
     #[test]

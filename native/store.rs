@@ -212,10 +212,19 @@ impl Store {
         Ok(())
     }
 
-    pub fn save_run(&mut self, id: i64, w: &Workspace, run: &Run) -> Result<()> {
+    /// Passing a workspace also commits its results atomically. Searches
+    /// already committed them in small batches, so they only need the log.
+    pub fn save_run<'a>(
+        &mut self,
+        id: i64,
+        workspace: impl Into<Option<&'a Workspace>>,
+        run: &Run,
+    ) -> Result<()> {
         let tx = self.db.transaction()?;
-        for k in &run.keys {
-            Self::write(&tx, id, k, &w.entries[k])?;
+        if let Some(w) = workspace.into() {
+            for k in &run.keys {
+                Self::write(&tx, id, k, &w.entries[k])?;
+            }
         }
         tx.execute(
             "INSERT INTO runs(profile,data) VALUES(?,?)",

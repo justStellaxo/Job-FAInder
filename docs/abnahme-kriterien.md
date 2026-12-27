@@ -143,7 +143,9 @@ zusätzlich den jeweiligen Bericht.
 | Kennung | Prüfkriterium | Stand | Beleg |
 | --- | --- | --- | --- |
 | B-10a | Der Abruf folgt weiteren Seiten bis zur sichtbaren Obergrenze. | Erfüllt | `paging_stops_at_the_end_or_at_the_visible_cap`, `board_dates_and_accessible_actions_belong_to_individual_sources` |
+| B-10b | Je Quelle sind Mengen, Dauer auch bei einem Ausfall und letzter Erfolg getrennt ersichtlich. | Erfüllt | `counts_add_up_and_repeated_pages_end_the_loop`, `a_source_error_reports_zero_counts_and_measured_time`, `board_dates_and_accessible_actions_belong_to_individual_sources` |
 | B-10c | Eine Kürzung ist im Suchlauf kenntlich. | Erfüllt | `paging_stops_at_the_end_or_at_the_visible_cap`, `nrw_keeps_deadlines_and_marks_a_partial_list` |
+| B-10d | Laufende und wartende Quellen einzeln stoppen und aus dem Verlauf wiederholen. Bereits übernommene Stellen bleiben erhalten. | Erfüllt | `stop_a_waiting_source_and_repeat_only_it_from_history`, `stopping_active_and_waiting_sources_leaves_the_next_source_running`, `stopping_a_partial_board_keeps_saved_entries_and_continues_other_sources` |
 | B-10e | Abfrage bei Adzuna mit eigenem Konto. | Mittel fehlen | Kein Livezugang verfügbar. Lokale Prüfungen mit Beispieldaten, darunter `adzuna_needs_access_and_opened_sections_fit`. |
 
 ## B-11 · Entscheidungen korrigieren
@@ -211,6 +213,7 @@ zusätzlich den jeweiligen Bericht.
 | S-03 | KI-Text wird getrennt angezeigt. Unbelegte Aussagen brauchen Einzelbestätigungen. | Erfüllt | `analysis_with_cv_keeps_only_verified_quotes`, `new_figure_and_degree_are_blocked_even_if_the_general_box_was_checked`, `ai_assessment_and_rule_based_score_remain_separate` |
 | S-07 | Notizen ohne Statuswechsel bleiben nach erneutem Fund und Neustart erhalten. | Erfüllt | `rank_filter_and_repeat`, `tracker_follows_the_group_after_a_new_board_restart_undo_and_split` |
 | S-08c | Auch verneinte Hybridarbeit zählt als Absage. | Erfüllt | `denied_remote_and_hybrid_work_in_short_and_long_postings` |
+| S-08d | Obergrenzen, Wartezeiten und Teilfehler erhalten bereits abgerufene Seiten. | Erfüllt | `paging_stops_at_the_end_or_at_the_visible_cap`, `later_failure_and_cancel_keep_earlier_pages`, `feed_interval_survives_restart_and_damaged_files` |
 
 ## U · Bedienung und Schutz vor Datenverlust
 
@@ -219,6 +222,7 @@ zusätzlich den jeweiligen Bericht.
 | U-03 | Auch eigene Kenntnisse außerhalb der Wortliste lassen sich mit Fundstelle bestätigen und wirken auf die Passung. | Erfüllt | `manual_skill_is_confirmed_individually_reranked_and_sourced_after_restart`, `professions_match_with_an_explanation` |
 | U-04 | Beim Wiedereinlesen mehrseitiger PDFs fügt die App keine Seitenmarken in den Text ein. | Erfüllt | `multilingual_lines_keep_their_text_and_font_subsets`, `mail_attachment_preserves_names_and_order` |
 | U-05 | Offene Eingaben bleiben bei Aufgaben, Vorschau und Schließen erhalten oder verlangen eine ausdrückliche Entscheidung. | Erfüllt | `an_unsaved_profile_survives_close_switch_and_retry`, `due_jobs_at_start_and_typed_text_survives`, `mail_edits_stay_with_their_job_across_restart_and_cv_erasure`, `closing_with_a_half_entered_job_requires_an_explicit_choice`, `uncommitted_mail_links_also_need_a_close_decision`, `only_selected_alert_links_leave_the_preview_after_saving`, `preview_survives_busy_reader_and_failed_replacement`, `accepting_a_preview_preserves_manual_work_and_other_postings` |
+| U-07 | Auch große Stellenlisten werden in kleinen Abschnitten gespeichert. Bedienen und Abbrechen bleiben möglich. | Erfüllt | `five_thousand_jobs_are_saved_in_chunks_and_never_rewritten_at_the_end`, `a_failed_chunk_is_retried_before_the_next_jobs_without_double_counting`, `the_app_stays_usable_during_a_search` |
 | U-08 | Bei „Nur ausfüllen“ bleibt das Formular ohne Versand zur manuellen Bearbeitung geöffnet. | Erfüllt | `offline_chrome`, `lock_and_status_follow_the_result` |
 | U-12 | Die Einordnung berücksichtigt Absagen, Hybrid und Angaben der Quelle. | Erfüllt | `denied_remote_and_hybrid_work_in_short_and_long_postings`, `a_false_remote_flag_does_not_overrule_the_text`, `a_provider_default_is_not_an_office_requirement_in_the_remote_search` |
 | U-13 | Wortteile und verneinte Kenntnisse zählen nicht als eigener Beleg. | Erfüllt | `ignores_lookalikes`, `negated_skills_are_no_evidence`, `own_skill_requires_a_positive_whole_mention`, `negation_of_a_following_skill_does_not_consume_the_previous_one` |

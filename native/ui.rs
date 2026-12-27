@@ -7,6 +7,7 @@ mod details;
 mod employers;
 mod filter;
 mod history;
+mod incoming;
 #[cfg(test)]
 mod load;
 mod reminders;
@@ -22,7 +23,7 @@ mod tests;
 use crate::{
     ai, browser, cv, documents,
     model::*,
-    search::{Event, Request},
+    search::{Cancellation, Event, Request},
     sources,
     store::{Erase, Store},
 };
@@ -34,7 +35,7 @@ use std::{
     path::PathBuf,
     sync::{
         Arc,
-        atomic::{AtomicBool, Ordering},
+        atomic::AtomicBool,
         mpsc::{self, Receiver},
     },
     time::Duration,
@@ -349,7 +350,8 @@ struct Task {
 
 struct Search {
     events: Receiver<Event>,
-    cancel: Arc<AtomicBool>,
+    cancel: Arc<Cancellation>,
+    batch: Option<incoming::Incoming>,
     /// Rules of this run. The user may edit the profile meanwhile.
     profile: Profile,
     /// Sources without an answer so far.
@@ -661,10 +663,11 @@ impl App {
             ..Default::default()
         });
         let (tx, events) = mpsc::channel();
-        let cancel = Arc::new(AtomicBool::new(false));
+        let cancel = Arc::new(Cancellation::new(&sources));
         self.live = Some(Search {
             events,
             cancel: cancel.clone(),
+            batch: None,
             profile: p.clone(),
             open: sources,
             label: "Suche startet …".into(),
@@ -679,13 +682,7 @@ impl App {
     }
 
     fn receive(&mut self) -> Result<()> {
-        while let Some(live) = &self.live {
-            match live.events.try_recv() {
-                Ok(event) => self.handle(event)?,
-                Err(mpsc::TryRecvError::Empty) => break,
-                Err(_) => self.end_search(true)?,
-            }
-        }
+        let search = self.receive_search();
         while let Some(rx) = &self.pending {
             let event = match rx.try_recv() {
                 Ok(event) => event,
@@ -701,7 +698,7 @@ impl App {
             self.status.clear();
             self.handle(event)?;
         }
-        Ok(())
+        search
     }
 
     fn handle(&mut self, event: Event) -> Result<()> {
@@ -711,7 +708,7 @@ impl App {
                     live.label = format!("Suche bei {name} …");
                 }
             }
-            Event::Batch(source, result, time) => self.add_batch(source, result, time)?,
+            Event::Batch(source, result, time) => self.add_batch(source, result, time),
             Event::Finished(cancelled) => self.end_search(cancelled)?,
             Event::Done(apply) => apply(self)?,
             Event::Message(result) => {
@@ -742,67 +739,15 @@ impl App {
         Ok(())
     }
 
-    /// Saves the jobs of one source at once, so that nothing depends on the end of the run.
-    fn add_batch(
-        &mut self,
-        source: Source,
-        result: Result<Box<sources::Batch>>,
-        time: Duration,
-    ) -> Result<()> {
-        let (Some(live), Some(run)) = (&mut self.live, &mut self.run) else {
-            return Ok(());
-        };
-        if let Some(at) = live.open.iter().position(|s| *s == source) {
-            live.open.remove(at);
-        }
-        let mut batch = match result {
-            Ok(batch) => batch,
-            Err(err) => {
-                run.logs.push(format!("{}: Fehler: {err}", source.label()));
-                run.failed.push(source);
-                return Ok(());
-            }
-        };
-        self.w.changes = Changes::default();
-        let jobs = std::mem::take(&mut batch.jobs);
-        let count = jobs.len();
-        let before = run.keys.len();
-        std::mem::swap(&mut self.w.profile, &mut live.profile);
-        for job in jobs {
-            run.keys.extend(self.w.add(job, Some(source.clone())));
-        }
-        std::mem::swap(&mut self.w.profile, &mut live.profile);
-        if sources::BOARDS.contains(&source.name.as_str()) {
-            self.w.compare(&source, |id| batch.listing(&source, id));
-        }
-        let accepted = run.keys.len() - before;
-        run.logs.push(format!(
-            "{}: {}",
-            source.label(),
-            batch.report(accepted, count - accepted, time)
-        ));
-        let changes = std::mem::take(&mut self.w.changes);
-        run.fresh.extend(changes.fresh);
-        for (reason, title) in changes.excluded {
-            run.exclude(reason, title);
-        }
-        if batch.error.is_none() {
-            run.ok.push(source);
-        } else {
-            run.failed.push(source);
-        }
-        if !changes.touched.is_empty() {
-            self.view.basis = None;
-            self.detail.invalidate();
-        }
-        self.unsaved.extend(changes.touched);
-        self.save_entries()
-    }
-
     fn end_search(&mut self, cancelled: bool) -> Result<()> {
-        let (Some(live), Some(run)) = (self.live.take(), &mut self.run) else {
+        let (Some(mut live), Some(run)) = (self.live.take(), &mut self.run) else {
             return Ok(());
         };
+        let cancelled = cancelled || live.cancel.all();
+        if cancelled {
+            live.cancel.stop_all();
+            live.interrupt_batch(run);
+        }
         for source in live.open {
             run.logs
                 .push(format!("{}: Fehler: nicht abgefragt", source.label()));
@@ -824,6 +769,7 @@ impl App {
     }
 
     fn save_run(&mut self, from: Option<Page>) -> Result<()> {
+        self.save_entries()?;
         let Some(run) = &mut self.run else {
             return Ok(());
         };
@@ -832,11 +778,8 @@ impl App {
         let schedule::Update { notify, expired } = schedule.finished(run, &self.w);
         run.unread = notify;
         self.db
-            .save_run(self.id, &self.w, run)
+            .save_run(self.id, None, run)
             .map_err(|err| anyhow!("Suchlauf noch nicht gespeichert: {err}"))?;
-        for key in &run.keys {
-            self.unsaved.remove(key);
-        }
         let short = run.logs.iter().filter(|s| s.contains("gekürzt")).count();
         self.status = format!(
             "{} Treffer · {} neu · {} Quellenfehler · {short} gekürzt{}",
@@ -1032,7 +975,9 @@ impl App {
         {
             self.error = err.to_string();
         }
-        if self.live.is_some() || self.pending.is_some() {
+        if self.live.as_ref().is_some_and(|s| s.batch.is_some()) && self.unsaved.is_empty() {
+            ctx.request_repaint();
+        } else if self.live.is_some() || self.pending.is_some() {
             ctx.request_repaint_after(Duration::from_millis(100));
         } else if let Some(delay) =
             schedule::wake_after(&self.w.profile.schedule, chrono::Utc::now().timestamp())
@@ -1155,11 +1100,7 @@ impl App {
         if let Some(live) = &self.live {
             ui.spinner();
             announce(&ui.label(&live.label), accesskit::Live::Polite);
-            if live.cancel.load(Ordering::Relaxed) {
-                ui.label("Endet nach dieser Seite.");
-            } else if ui.button("Nach dieser Seite abbrechen").clicked() {
-                live.cancel.store(true, Ordering::Relaxed);
-            }
+            live.stop_controls(ui);
         }
         if self.pending.is_some() {
             ui.spinner();

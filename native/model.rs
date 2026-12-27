@@ -662,18 +662,43 @@ impl Workspace {
         accepted.then_some(key)
     }
 
-    /// Reconcile only the employer's own saved postings, including filtered ones.
-    pub fn compare(&mut self, source: &Source, listing: impl Fn(&str) -> Listing) {
+    #[cfg(test)]
+    fn compare(&mut self, source: &Source, listing: impl Fn(&str) -> Listing) {
+        self.compare_part(source, listing, None, usize::MAX);
+    }
+
+    /// Reconcile saved postings of one employer, including filtered ones.
+    /// Resume by key, not by position: the user may edit the workspace between frames.
+    pub fn compare_part(
+        &mut self,
+        source: &Source,
+        listing: impl Fn(&str) -> Listing,
+        after: Option<String>,
+        limit: usize,
+    ) -> (usize, Option<String>) {
+        use std::ops::Bound::{Excluded, Unbounded};
+        debug_assert!(limit > 0);
         let today = chrono::Local::now().date_naive().to_string();
-        for (key, e) in &mut self.entries {
-            if e.board.as_ref() != Some(source) || e.job.source != source.name {
-                continue;
-            }
-            let status = listing(&e.job.id);
-            if e.record_listing(&status, &today) {
+        let start = after.map_or(Unbounded, Excluded);
+        let mut entries = self
+            .entries
+            .range_mut((start, Unbounded))
+            .filter(|(_, e)| e.board.as_ref() == Some(source) && e.job.source == source.name);
+        let mut last = None;
+        let mut count = 0;
+        for (key, e) in entries.by_ref().take(limit) {
+            last = Some(key);
+            count += 1;
+            if e.record_listing(&listing(&e.job.id), &today) {
                 self.changes.touched.insert(key.clone());
             }
         }
+        let next = if entries.next().is_some() {
+            last.cloned()
+        } else {
+            None
+        };
+        (count, next)
     }
 }
 

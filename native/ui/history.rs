@@ -82,6 +82,17 @@ impl App {
                 {
                     again = Some(run.failed.clone());
                 }
+                if run.failed.len() > 1 {
+                    for source in &run.failed {
+                        let label = format!("Nur {} wiederholen", source.label());
+                        if ui
+                            .add_enabled(idle, egui::Button::new(label).wrap())
+                            .clicked()
+                        {
+                            again = Some(vec![source.clone()]);
+                        }
+                    }
+                }
             });
         }
         if self.w.runs.len() > shown && ui.button("Ältere Läufe zeigen").clicked() {
