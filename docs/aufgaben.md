@@ -24,6 +24,8 @@ noch E-Mails verschickt.
 
 ## Weitere Prüfprotokolle
 
+- Der [Bedienversuch mit 0.3.0](bedienpruefung.md) führt vom Einfügen eines
+  eigenen Profils über die Suche am gewünschten Ort zum Stellenentwurf.
 - Die [88 Arbeitgeber](arbeitgeber.md), [zehn Feeds](feeds.md) und
   [Websuche](quellenpruefung.md) liefern Stellen oder Suchhinweise.
   [116 weitere Portale](portale.md) öffnen sich auf Wunsch im Browser.

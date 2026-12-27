@@ -1,5 +1,40 @@
 # Bewerbungsmappe und E-Mail prüfen
 
+## Stand 0.3.0 vom 27.12.2026
+
+Mit [Quellstand `1f89100`](https://github.com/justStellaxo/Job-FAInder/commit/1f89100)
+bestand `external_documents` unter Linux und
+[unter Windows](https://github.com/justStellaxo/Job-FAInder/actions/runs/52174646944/job/161337640919).
+Die [Gegenprüfung](../packaging/check_documents.py) verglich alle vier
+Seiten der PDF-Mappe mit den einzelnen Vorlagen bei 96 dpi und den einzigen
+Anhang der Nachricht mit dieser Mappe. Beides stimmte überein. Aus dem
+erfundenen Jobalarm las die Linux-App genau die beiden vorgesehenen Stellen.
+
+Thunderbird 162.0 öffnete den Entwurf auf beiden Systemen offline.
+Empfänger, Betreff, vollständiger Text und Name der Anlage stimmten.
+Beide Testprofile hatten keinen Postausgangsserver. Die zusätzliche
+Prüfung des öffentlichen Windows-Archivs im Mailtest bezog sich auf
+0.1.2. Das [neue Windows-Paket](https://github.com/justStellaxo/Job-FAInder/actions/runs/52174632261/job/161340035270)
+wurde separat geprüft. Auf dem Testrechner fehlten Outlook und Windows Mail.
+
+### November mit 45 Bewerbungen
+
+Im entpackten Linux-Paket wurden aus 48 erfundenen Einträgen über die
+Dateiauswahl von GTK eine CSV-Tabelle, eine PDF- und eine Word-Datei
+gespeichert. Die Testdaten entsprechen dem unten beschriebenen Versuch
+mit 0.2.0. Die 45 Datenzeilen der Tabelle stimmten in allen zehn Spalten.
+In beiden Dokumenten standen bei jeder Bewerbung Datum, ursprünglicher
+Titel, Arbeitgeber, Ort, Weg, Fundort, Ergebnis, Quelle und ursprüngliche
+Adresse zusammen auf einer Seite.
+
+Die Word-Datei verwendete 45 Gruppen zu je acht Absätzen. Die ersten
+sieben Absätze jeder Gruppe blieben mit dem jeweils folgenden verbunden.
+LibreOffice Writer 26.2.7.3 öffnete sie ohne Netzwerkverbindung. Der
+Ausdruck und die PDF-Datei aus JobFINDER hatten je zehn Seiten. Ein
+eigener Vergleich prüfte die Angaben und Abstände in beiden Ausgaben.
+Die Datenbank enthielt weiter 48 Einträge und keinen Versandversuch.
+Die Ansicht in Microsoft Word selbst bleibt ungeprüft.
+
 ## Stand 0.2.0 vom 27.12.2026
 
 Der Test `external_documents` mit [Quellstand `2beacd9`](https://github.com/justStellaxo/Job-FAInder/commit/2beacd9)
