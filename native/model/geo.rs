@@ -138,15 +138,17 @@ const STATES: &[(&str, &str)] = &[
     ("Wallis", "valais"),
 ];
 /// Outside the data. A place directly before one of these is abroad: "Vienna, VA, USA".
-const ABROAD: &str = "usa|us|united states|united states of america|vereinigte staaten|uk|united kingdom|england|scotland|\
-great britain|grossbritannien|frankreich|france|spanien|spain|italien|italy|niederlande|netherlands|belgien|belgium|\
-polen|poland|tschechien|czechia|czech republic|slowakei|slovakia|slowenien|slovenia|ungarn|hungary|kroatien|croatia|\
-serbien|serbia|rumänien|romania|bulgarien|bulgaria|griechenland|greece|türkei|turkey|portugal|schweden|sweden|\
-norwegen|norway|dänemark|denmark|finnland|finland|irland|ireland|estland|estonia|lettland|latvia|litauen|lithuania|\
-ukraine|zypern|cyprus|malta|israel|indien|india|china|japan|singapur|singapore|australien|australia|kanada|canada|\
-brasilien|brazil|mexiko|mexico|argentinien|argentina|kolumbien|colombia|chile|südafrika|south africa|ägypten|egypt|\
-united arab emirates|vereinigte arabische emirate|saudi arabia|philippines|philippinen|vietnam|thailand|malaysia|\
-indonesia|indonesien|south korea|südkorea|taiwan|new zealand|neuseeland";
+// A semicolon starts another country. Names separated by a bar are
+// equivalent in a copied address, e.g. "Paris, France" and "Paris, Frankreich".
+const ABROAD: &str = "usa|us|united states|united states of america|vereinigte staaten;uk|united kingdom|england|scotland|\
+great britain|grossbritannien;frankreich|france;spanien|spain;italien|italy|italia;niederlande|netherlands|nederland;belgien|belgium|belgique;\
+polen|poland;tschechien|czechia|czech republic;slowakei|slovakia;slowenien|slovenia;ungarn|hungary;kroatien|croatia;\
+serbien|serbia;rumänien|romania;bulgarien|bulgaria;griechenland|greece;türkei|turkey;portugal;schweden|sweden;\
+norwegen|norway;dänemark|denmark;finnland|finland;irland|ireland;estland|estonia;lettland|latvia;litauen|lithuania;\
+ukraine;zypern|cyprus;malta;israel;indien|india;china;japan;singapur|singapore;australien|australia;kanada|canada;\
+brasilien|brazil;mexiko|mexico;argentinien|argentina;kolumbien|colombia;chile;südafrika|south africa;ägypten|egypt;\
+united arab emirates|vereinigte arabische emirate;saudi arabia;philippines|philippinen;vietnam;thailand;malaysia;\
+indonesia|indonesien;south korea|südkorea;taiwan;new zealand|neuseeland";
 /// Large cities elsewhere, so that they are not reported as unknown.
 const FAR_CITIES: &str = "london|paris|new york|san francisco|madrid|\
 barcelona|milan|mailand|rom|warschau|warsaw|prag|prague|budapest|stockholm|kopenhagen|copenhagen|oslo|helsinki|\
@@ -177,7 +179,7 @@ struct Atlas {
     codes: HashMap<&'static str, Vec<usize>>,
     exonyms: HashMap<String, String>,
     areas: HashMap<String, Area>,
-    abroad: Vec<String>,
+    abroad: HashMap<String, usize>,
     far_cities: Vec<String>,
 }
 
@@ -264,7 +266,11 @@ static ATLAS: LazyLock<Atlas> = LazyLock::new(|| {
             .map(|(other, name)| ((*other).into(), key_of(name)))
             .collect(),
         areas: HashMap::new(),
-        abroad: ABROAD.split('|').map(key_of).collect(),
+        abroad: ABROAD
+            .split(';')
+            .enumerate()
+            .flat_map(|(id, names)| names.split('|').map(move |name| (key_of(name), id)))
+            .collect(),
         far_cities: FAR_CITIES.split('|').map(key_of).collect(),
     };
     for line in text.lines() {
@@ -411,7 +417,7 @@ fn capital(p: &Place, area: &Area, key: &str) -> bool {
 }
 
 fn spot(tokens: &[Token], starts: bool) -> Option<Spot> {
-    let word = tokens[0].text.as_str();
+    let word = tokens.first()?.text.as_str();
     if tokens.len() == 1 && word.bytes().all(|b| b.is_ascii_digit()) {
         // "1000 Berlin" may also be a number, so a short code must open its part.
         let ids = ATLAS
@@ -424,7 +430,7 @@ fn spot(tokens: &[Token], starts: bool) -> Option<Spot> {
     if tokens.len() == 1 && WORDS.contains(&word) {
         return None;
     }
-    if ATLAS.abroad.contains(&key) {
+    if ATLAS.abroad.contains_key(&key) {
         return Some(Spot::Abroad);
     }
     if ATLAS.far_cities.contains(&key) {
@@ -562,6 +568,26 @@ fn scan(src: &str, location: bool) -> (Vec<Token>, Vec<Item>, Vec<Area>) {
     }
     items.retain(|i| !matches!(i.spot, Spot::Used));
 
+    // Exclude the complete foreign address before a state abbreviation
+    // or ZIP can be interpreted as a second place in the local atlas.
+    for index in 0..items.len() {
+        let (before, tail) = items.split_at_mut(index);
+        let country = &tail[0];
+        if matches!(country.spot, Spot::Abroad)
+            && let Some((range, _)) =
+                foreign_address(src, tokens[country.first].from..tokens[country.last].to)
+        {
+            for other in before
+                .iter_mut()
+                .rev()
+                .take_while(|i| tokens[i.first].from >= range.start)
+            {
+                other.spot = Spot::Used;
+            }
+        }
+    }
+    items.retain(|i| !matches!(i.spot, Spot::Used));
+
     // "Winterthur, Zürich, Schweiz": the canton, not a second place.
     let mut cantons = Vec::new();
     for n in 1..items.len().saturating_sub(1) {
@@ -650,6 +676,141 @@ fn scan(src: &str, location: bool) -> (Vec<Token>, Vec<Item>, Vec<Area>) {
     (tokens, items, cantons)
 }
 
+/// Outside the atlas only match the supplied address as text. Never
+/// treat a country or an intervening state code as another search term.
+struct Foreign {
+    city: String,
+    state: Option<String>,
+    country: usize,
+}
+
+impl Foreign {
+    fn accepts(&self, address: &Self) -> bool {
+        self.city == address.city
+            && self.country == address.country
+            && (self.state.is_none() || self.state == address.state)
+    }
+}
+
+/// Bind a US state and its optional ZIP to the preceding city. In particular
+/// "Virginia" and "VA 22180" identify the same state for a text comparison.
+fn us_state(field: &str) -> Option<String> {
+    let name = field
+        .split_once(|c: char| c.is_ascii_digit())
+        .map_or(field, |(s, _)| s.trim_end());
+    let name = fold(name);
+    let code = match name.as_str() {
+        "alabama" => "al",
+        "alaska" => "ak",
+        "arizona" => "az",
+        "arkansas" => "ar",
+        "california" => "ca",
+        "colorado" => "co",
+        "connecticut" => "ct",
+        "delaware" => "de",
+        "district of columbia" => "dc",
+        "florida" => "fl",
+        "georgia" => "ga",
+        "hawaii" => "hi",
+        "idaho" => "id",
+        "illinois" => "il",
+        "indiana" => "in",
+        "iowa" => "ia",
+        "kansas" => "ks",
+        "kentucky" => "ky",
+        "louisiana" => "la",
+        "maine" => "me",
+        "maryland" => "md",
+        "massachusetts" => "ma",
+        "michigan" => "mi",
+        "minnesota" => "mn",
+        "mississippi" => "ms",
+        "missouri" => "mo",
+        "montana" => "mt",
+        "nebraska" => "ne",
+        "nevada" => "nv",
+        "new hampshire" => "nh",
+        "new jersey" => "nj",
+        "new mexico" => "nm",
+        "new york" => "ny",
+        "north carolina" => "nc",
+        "north dakota" => "nd",
+        "ohio" => "oh",
+        "oklahoma" => "ok",
+        "oregon" => "or",
+        "pennsylvania" => "pa",
+        "rhode island" => "ri",
+        "south carolina" => "sc",
+        "south dakota" => "sd",
+        "tennessee" => "tn",
+        "texas" => "tx",
+        "utah" => "ut",
+        "vermont" => "vt",
+        "virginia" => "va",
+        "washington" => "wa",
+        "west virginia" => "wv",
+        "wisconsin" => "wi",
+        "wyoming" => "wy",
+        _ if name.len() == 2 && name.bytes().all(|b| b.is_ascii_alphabetic()) => return Some(name),
+        _ => return None,
+    };
+    Some(code.into())
+}
+
+/// Keep offsets into the original string for the search URL and the UI.
+/// Only a comma binds a trailing country. "Berlin; USA" is still a list.
+fn foreign_address(
+    text: &str,
+    country: std::ops::Range<usize>,
+) -> Option<(std::ops::Range<usize>, Foreign)> {
+    let code = *ATLAS.abroad.get(&key_of(&text[country.clone()]))?;
+    let previous = |end: usize| {
+        let head = text[..end].trim_end().strip_suffix(',')?.trim_end();
+        let value = head
+            .rsplit([',', ';', '\n', '|', '/', '–', '—'])
+            .next()?
+            .trim_start();
+        (!value.is_empty()).then_some((head.len() - value.len(), value))
+    };
+    let (mut start, mut city) = previous(country.start)?;
+    let mut state = None;
+    if let Some((at, before)) = previous(start) {
+        let candidate = if Some(&code) == ATLAS.abroad.get("usa") {
+            us_state(city)
+        } else {
+            (city.len() == 2 && city.bytes().all(|b| b.is_ascii_alphabetic())).then(|| fold(city))
+        };
+        if candidate.is_some()
+            && !matches!(
+                spot(&tokens(before), true),
+                Some(Spot::Area(_) | Spot::Abroad)
+            )
+        {
+            state = candidate;
+            (start, city) = (at, before);
+        }
+    }
+    let words = tokens(city);
+    // Keep an earlier alternative such as "Berlin oder Paris, France".
+    let address = words.last()?.address;
+    let first = words
+        .iter()
+        .position(|w| w.address == address && !joins_places(&w.text))?;
+    let words = &words[first..];
+    if matches!(spot(words, true), Some(Spot::Area(_) | Spot::Abroad)) {
+        return None;
+    }
+    start += words[0].from;
+    Some((
+        start..country.end,
+        Foreign {
+            city: key(words),
+            state,
+            country: code,
+        },
+    ))
+}
+
 #[derive(Default)]
 struct Located {
     places: Vec<Places>,
@@ -657,6 +818,7 @@ struct Located {
     /// Named like their capital, but only meant as the state of another place.
     cantons: Vec<Area>,
     abroad: bool,
+    foreign: Vec<Foreign>,
 }
 
 static LOCATED: LazyLock<Mutex<HashMap<String, Arc<Located>>>> = LazyLock::new(Mutex::default);
@@ -667,7 +829,7 @@ fn locate(text: &str) -> Arc<Located> {
     if let Some(found) = cache.get(text) {
         return found.clone();
     }
-    let (_, items, cantons) = scan(text, true);
+    let (tokens, items, cantons) = scan(text, true);
     let mut found = Located {
         cantons,
         ..Default::default()
@@ -677,7 +839,14 @@ fn locate(text: &str) -> Arc<Located> {
             Spot::Place(p, _) => found.places.push(settle(p, false)),
             Spot::Code(p) => found.places.push(settle(p, true)),
             Spot::Area(a) => found.areas.push(a),
-            Spot::Abroad | Spot::FarCity => found.abroad = true,
+            Spot::Abroad => {
+                found.abroad = true;
+                let range = tokens[item.first].from..tokens[item.last].to;
+                if let Some((_, address)) = foreign_address(text, range) {
+                    found.foreign.push(address);
+                }
+            }
+            Spot::FarCity => found.abroad = true,
             Spot::Used => (),
         }
     }
@@ -687,6 +856,15 @@ fn locate(text: &str) -> Arc<Located> {
     let found = Arc::new(found);
     cache.insert(text.into(), found.clone());
     found
+}
+
+/// An explicit location field can rule out a local namesake even where
+/// the atlas cannot supply coordinates. Ignore incidental words in prose.
+pub(crate) fn explicit_foreign(value: &str) -> bool {
+    let words = key_of(value);
+    ATLAS.abroad.contains_key(&words)
+        || ATLAS.far_cities.contains(&words)
+        || value.contains(',') && !locate(value).foreign.is_empty()
 }
 
 /// The same text for "Köln", "Cologne, Germany" and "50667 Koeln"; `None` without a clear place.
@@ -739,6 +917,7 @@ pub struct Target {
     /// Bytes of the name in the region text.
     pub range: std::ops::Range<usize>,
     phrase: Term,
+    foreign: Option<Foreign>,
 }
 
 impl Target {
@@ -778,6 +957,7 @@ pub fn targets(region: &str) -> Vec<Target> {
     let target = |range: std::ops::Range<usize>, places, area| Target {
         name: region[range.clone()].into(),
         phrase: Term::phrase(&region[range.clone()]),
+        foreign: None,
         places,
         area,
         range,
@@ -789,6 +969,14 @@ pub fn targets(region: &str) -> Vec<Target> {
             Spot::Place(p, _) => out.push(target(range, settle(p, false), None)),
             Spot::Code(p) => out.push(target(range, settle(p, true), None)),
             Spot::Area(a) => out.push(target(range, vec![], Some(a))),
+            Spot::Abroad => {
+                if let Some((range, address)) = foreign_address(region, range) {
+                    out.push(Target {
+                        foreign: Some(address),
+                        ..target(range, vec![], None)
+                    });
+                }
+            }
             _ => (),
         }
     }
@@ -866,6 +1054,12 @@ impl Region {
             }
         };
         for target in &self.targets {
+            if let Some(wanted) = &target.foreign {
+                if found.foreign.iter().any(|address| wanted.accepts(address)) {
+                    keep(&mut inside, 0., format!("Zielregion {}", target.name));
+                }
+                continue;
+            }
             let canton = ATLAS.areas.get(&key_of(&target.name));
             // A foreign qualifier can rule out a known namesake. Do not
             // restore it via the spelling fallback for unlisted locations.
@@ -1010,6 +1204,110 @@ mod tests {
         for location in ["Berlin / USA", "Berlin; USA", "Berlin oder USA"] {
             assert_eq!(inside("Potsdam", 50, location), Some(true), "{location}");
         }
+    }
+
+    #[test]
+    fn a_foreign_country_qualifies_its_city_instead_of_widening_the_search() {
+        for (wanted, included, excluded) in [
+            ("Paris, France", "Paris, Frankreich", "Lyon, France"),
+            (
+                "Amsterdam, Niederlande",
+                "Amsterdam, Netherlands",
+                "Rotterdam, Niederlande",
+            ),
+            (
+                "Berlin, USA",
+                "Berlin, NH, United States",
+                "Berlin, Deutschland",
+            ),
+            (
+                "Vienna, VA, USA",
+                "Vienna, VA, Vereinigte Staaten",
+                "Vienna, WV, USA",
+            ),
+            ("Vienna, VA, USA", "Vienna, VA, US", "Vienna, Austria"),
+            ("London, Kanada", "London, Canada", "London, UK"),
+        ] {
+            let places = targets(wanted);
+            assert_eq!(places.len(), 1, "{wanted}");
+            assert_eq!(&wanted[places[0].range.clone()], wanted);
+            for km in [0, 25] {
+                assert_eq!(
+                    inside(wanted, km, included),
+                    Some(true),
+                    "{wanted}: {included}"
+                );
+                assert_eq!(
+                    inside(wanted, km, excluded),
+                    Some(false),
+                    "{wanted}: {excluded}"
+                );
+            }
+        }
+        // The country must qualify the same address, not just another site.
+        assert_eq!(
+            inside("Berlin, USA", 0, "Berlin, DE; Boston, USA"),
+            Some(false)
+        );
+        assert_eq!(inside("Berlin, USA", 0, "Berlin"), Some(false));
+        assert_eq!(
+            inside("Paris, France", 0, "Paris, USA; Lyon, France"),
+            Some(false)
+        );
+    }
+
+    #[test]
+    fn empty_city_tokens_before_state_and_country_are_harmless() {
+        for malformed in ["..., VA, USA", "-, NY, US", "🗺, NH, USA"] {
+            assert_ne!(inside("Wien", 0, malformed), Some(true));
+            let _ = targets(malformed);
+        }
+    }
+
+    #[test]
+    fn full_foreign_state_names_and_postcodes_do_not_resurrect_domestic_cities() {
+        for (domestic, foreign, abbreviation) in [
+            ("Wien", "Vienna, Virginia, USA", "Vienna, VA, US"),
+            (
+                "Berlin",
+                "Berlin, New Hampshire, United States",
+                "Berlin, NH, USA",
+            ),
+            ("Hamburg", "Hamburg, New York, USA", "Hamburg, NY, USA"),
+            ("Wien", "Vienna, VA 22180, USA", "Vienna, VA, USA"),
+            ("Berlin", "Berlin, NJ, USA", "Berlin, New Jersey, US"),
+        ] {
+            assert_ne!(inside(domestic, 0, foreign), Some(true), "{foreign}");
+            assert!(canonical(foreign).is_none(), "{foreign}");
+            assert_eq!(inside(foreign, 0, abbreviation), Some(true), "{foreign}");
+            assert_eq!(targets(foreign).len(), 1);
+            let mixed = format!("Köln, Deutschland; {foreign}");
+            assert_eq!(inside("Köln", 0, &mixed), Some(true), "{mixed}");
+            assert_eq!(inside(abbreviation, 0, &mixed), Some(true), "{mixed}");
+        }
+    }
+
+    #[test]
+    fn foreign_addresses_keep_their_own_boundaries_in_a_list() {
+        let region = "Köln, NRW; Paris, Frankreich, Vienna, VA, USA; Basel, Schweiz";
+        let places = targets(region);
+        let names = places
+            .iter()
+            .map(|t| &region[t.range.clone()])
+            .collect::<Vec<_>>();
+        assert_eq!(
+            names,
+            ["Köln", "Paris, Frankreich", "Vienna, VA, USA", "Basel"]
+        );
+        for name in ["Köln", "Paris, France", "Vienna, VA, USA", "Basel, CH"] {
+            assert_eq!(inside(region, 0, name), Some(true), "{name}");
+        }
+        for name in ["Bonn", "Lyon, Frankreich", "Wien", "Boston, USA", "Zürich"] {
+            assert_eq!(inside(region, 0, name), Some(false), "{name}");
+        }
+        assert_eq!(inside("Berlin; USA", 0, "Berlin"), Some(true));
+        assert_eq!(inside("Köln, Berlin", 0, "Berlin"), Some(true));
+        assert_eq!(inside("Paris", 0, "Paris, France"), Some(true));
     }
 
     #[test]

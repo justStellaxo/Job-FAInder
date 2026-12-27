@@ -81,7 +81,10 @@ mit `Strg+Ende` zum Schluss. Auf dem Mac gehen auch `⌘+↑` und `⌘+↓`.
    Entfernungen zu. Die App berechnet
    die Luftlinie zwischen Ortsmittelpunkten in Deutschland, Österreich,
    der Schweiz und Liechtenstein auf diesem Rechner. Wähle bei mehrdeutigen
-   Ortsnamen den passenden Ort aus.
+   Ortsnamen den passenden Ort aus. Eine Angabe wie „Paris, Frankreich“
+   bleibt bei der Websuche eine Ortsangabe. Außerhalb der eingebetteten
+   Ortsdaten vergleicht die App Stadt und Land im Text. Sie schätzt dort
+   keine Entfernung. Trenne ganze Adressen am besten mit einem Semikolon.
 3. Über **Live-Quellen wählen** legst du fest, wo gesucht wird. **Startquellen
    übernehmen** wählt bei einem leeren Profil die Websuche und zehn öffentliche
    Stellenlisten. Prüfe den Hinweis direkt über **Live suchen**. Er nennt die

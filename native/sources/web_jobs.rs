@@ -177,16 +177,27 @@ fn city(value: &str) -> Option<&str> {
     };
     let prefix = value[..target.range.start].trim();
     if !prefix.is_empty() {
-        if !(4..=5).contains(&prefix.len()) || !prefix.bytes().all(|b| b.is_ascii_digit()) {
-            return None;
-        }
-        let town = *target.places.first()?;
-        if !geo::targets(prefix)
-            .iter()
-            .flat_map(|t| &t.places)
-            .any(|p| std::ptr::eq(*p, town))
-        {
-            return None;
+        // A shared postal code such as 1010 must keep its country. The
+        // atlas leaves only one target if the prefix agrees with the city.
+        let code = match prefix.split_once('-') {
+            Some(("DE" | "CH" | "AT" | "LI", code)) => code,
+            _ => prefix,
+        };
+        let digits = |s: &str| (4..=5).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_digit());
+        if code.is_empty() {
+            if !digits(&target.name) {
+                return None;
+            }
+        } else {
+            let town = *target.places.first()?;
+            if !digits(code)
+                || !geo::targets(prefix)
+                    .iter()
+                    .flat_map(|t| &t.places)
+                    .any(|p| std::ptr::eq(*p, town))
+            {
+                return None;
+            }
         }
     }
     let rest = value[target.range.end..].trim_start_matches(')').trim();
@@ -209,8 +220,13 @@ pub(crate) fn place(title: &str, body: &str) -> Option<String> {
     static END: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"(?i)[\n;|·•…]|\s+[-–—]\s+|\.\s+|\s+\([mwdxf]/[mwdxf]/[mwdxf]\)").unwrap()
     });
-    let mut result = None;
-    for (pattern, text) in [(&*LABEL, body), (&*LABEL, title), (&*TITLE, title)] {
+    let mut result: Option<&str> = None;
+    let mut constraints = Vec::new();
+    for (pattern, text, labeled) in [
+        (&*LABEL, body, true),
+        (&*LABEL, title, true),
+        (&*TITLE, title, false),
+    ] {
         for marker in pattern.find_iter(text).take(8) {
             let tail = &text[marker.end()..];
             // The period in "St. Gallen" or "Freiburg i. Br." belongs
@@ -223,15 +239,49 @@ pub(crate) fn place(title: &str, body: &str) -> Option<String> {
                     )
             });
             let field = &tail[..boundary.map_or(tail.len(), |m| m.start())];
-            if let Some(name) = city(field) {
-                if let Some(previous) = result {
-                    if geo::canonical(previous) != geo::canonical(name) {
+            let Some(name) = city(field) else {
+                // Don't infer Vienna, Austria from a short heading when
+                // the job itself names Vienna, VA. A bare ambiguous name
+                // can still agree with a more precise heading (Frankfurt).
+                if field.len() <= 96
+                    && (labeled
+                        || marker.as_str().trim().eq_ignore_ascii_case("in")
+                        || field.contains(','))
+                {
+                    if geo::explicit_foreign(field) {
                         return None;
                     }
-                } else {
-                    result = Some(name);
+                    if let [target] = geo::targets(field).as_slice()
+                        && (target.places.len() > 1 || target.is_area())
+                    {
+                        constraints.push(field);
+                    }
                 }
+                continue;
+            };
+            if let Some(previous) = result {
+                // "Halle, NRW" is more precise than "Halle", whose usual
+                // default is the namesake in Sachsen-Anhalt.
+                let qualifies = |full: &str, short: &str| {
+                    full.split_once(',').is_some_and(|(first, _)| {
+                        crate::model::fold(first.trim()) == crate::model::fold(short)
+                    })
+                };
+                if qualifies(name, previous) {
+                    result = Some(name);
+                } else if !qualifies(previous, name)
+                    && geo::canonical(previous) != geo::canonical(name)
+                {
+                    return None;
+                }
+            } else {
+                result = Some(name);
             }
+        }
+    }
+    for field in constraints {
+        if geo::Region::new(field, 0)?.fit(result?).inside != Some(true) {
+            return None;
         }
     }
     result.map(str::to_owned)
@@ -249,6 +299,114 @@ mod tests {
         );
         assert!(query("Koch", "Halle, NRW").contains("Koch Halle, NRW ("));
         assert!(query("Koch", "").contains("Koch ("));
+    }
+
+    #[test]
+    fn foreign_country_suffixes_are_never_separate_web_searches() {
+        for name in [
+            "Paris, France",
+            "Vienna, VA, USA",
+            "Berlin, Vereinigte Staaten",
+        ] {
+            assert_eq!(super::super::places(name), [name]);
+            assert!(query("Koch", name).contains(&format!("Koch {name} (")));
+        }
+        let region = "Köln, NRW; Paris, Frankreich, Vienna, VA, USA; Basel, Schweiz";
+        assert!(query("Koch", region).contains(
+            "Koch (Köln, NRW OR Paris, Frankreich OR Vienna, VA, USA OR Basel, Schweiz)"
+        ));
+    }
+
+    #[test]
+    fn an_explicit_foreign_location_never_falls_back_to_a_domestic_namesake() {
+        for (title, body) in [
+            ("Software Engineer in Vienna", "Location: Vienna, VA, USA"),
+            (
+                "Software Engineer in Vienna",
+                "Job location: Vienna, VA, United States · Full time",
+            ),
+            ("Koch in Berlin", "Arbeitsort: Berlin, USA"),
+            ("Koch – Berlin", "Dienstort: Berlin, Vereinigte Staaten"),
+            ("Koch in Berlin", "Arbeitsort: Paris, Frankreich"),
+            ("Cook in Vienna, VA, USA", "Location: Wien"),
+            ("Koch in Berlin", "Arbeitsort: Frankfurt"),
+        ] {
+            assert_eq!(place(title, body), None, "{title} / {body}");
+        }
+        for (title, body, expected) in [
+            (
+                "Cook in Vienna",
+                "Location: Vienna, Austria",
+                "Vienna, Austria",
+            ),
+            (
+                "Koch in Wien",
+                "Location: Vienna, Österreich",
+                "Vienna, Österreich",
+            ),
+            (
+                "Koch in Frankfurt am Main",
+                "Standort: Frankfurt",
+                "Frankfurt am Main",
+            ),
+            (
+                "Koch in Frankfurt",
+                "Arbeitsort: Frankfurt (Oder)",
+                "Frankfurt (Oder)",
+            ),
+            (
+                "Koch in Berlin",
+                "Wir beliefern Kunden in den USA.",
+                "Berlin",
+            ),
+            (
+                "Koch in Köln",
+                "Arbeitsort: Cologne, Germany",
+                "Cologne, Germany",
+            ),
+            ("Koch in Halle", "Arbeitsort: Halle, NRW", "Halle, NRW"),
+            (
+                "Koch in Freiburg",
+                "Arbeitsort: Freiburg, Schweiz",
+                "Freiburg, Schweiz",
+            ),
+        ] {
+            assert_eq!(
+                place(title, body).as_deref(),
+                Some(expected),
+                "{title} / {body}"
+            );
+        }
+    }
+
+    #[test]
+    fn web_postcodes_must_agree_with_the_country_and_city() {
+        for (field, city) in [
+            ("AT-1010 Wien", "Wien"),
+            ("CH-1010 Lausanne", "Lausanne"),
+            ("DE-50667 Köln", "Köln"),
+            ("AT-1010", "Wien"),
+        ] {
+            let actual = place("Koch", &format!("Arbeitsort: {field}"));
+            assert_eq!(actual.as_deref(), Some(field), "{field}");
+            assert_eq!(
+                geo::Region::new(city, 0).unwrap().fit(field).inside,
+                Some(true),
+                "{field}"
+            );
+        }
+        for field in [
+            "AT-1010 Lausanne",
+            "CH-1010 Wien",
+            "DE-50667 Berlin",
+            "1010",
+        ] {
+            assert_eq!(
+                place("Koch", &format!("Arbeitsort: {field}")),
+                None,
+                "{field}"
+            );
+        }
     }
 
     #[test]
