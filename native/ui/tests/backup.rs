@@ -385,6 +385,111 @@ fn recovery_keeps_the_damaged_copy_and_pauses_restored_schedules_across_restart(
     Ok(())
 }
 
+fn scheduled_backup(path: &Path, other_first: bool) -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let db = Store::open(dir.path())?;
+    if other_first {
+        db.create(&Profile {
+            name: "Manuell".into(),
+            ..Default::default()
+        })?;
+    }
+    db.create(&Profile {
+        name: "Geplant".into(),
+        query: "Rust".into(),
+        sources: vec![Source::new("Demo", "")],
+        schedule: Schedule {
+            hours: 6,
+            last: 1,
+            min_score: 0,
+        },
+        ..Default::default()
+    })?;
+    db.backup(path)
+}
+
+#[test]
+fn restoring_a_due_schedule_waits_for_a_profile_even_after_restart() -> Result<()> {
+    for empty in [true, false] {
+        let dir = tempfile::tempdir()?;
+        let backup = dir.path().join("Geplant.sqlite3");
+        scheduled_backup(&backup, false)?;
+        let mut app = App::new(Store::open(dir.path())?, false)?;
+        if !empty {
+            app.new_name = "Bisher".into();
+            app.create()?;
+        }
+        app.check_backup(&backup)?;
+        finish(&mut app)?;
+        app.restore_backup()?;
+        finish(&mut app)?;
+        let ctx = egui::Context::default();
+        style(&ctx);
+        shell::screen(&mut app, &ctx);
+        assert!(app.choosing_profile() && !app.busy() && app.live.is_none());
+        assert!(app.may_close());
+        drop(app);
+        let mut app = App::new(Store::open(dir.path())?, false)?;
+        shell::screen(&mut app, &ctx);
+        assert!(app.choosing_profile() && !app.busy() && app.live.is_none());
+        assert_eq!(
+            records(&dir.path().join("workspace.sqlite3"))?,
+            records(&backup)?
+        );
+        click(&mut app, &ctx, "Profil öffnen · Geplant");
+        assert_eq!(app.w.profile.schedule.hours, 6);
+        app.scheduled()?;
+        finish(&mut app)?;
+        assert_eq!(app.w.runs.len(), 1);
+        assert!(app.w.runs[0].scheduled);
+    }
+    Ok(())
+}
+
+#[test]
+fn restore_comparison_warns_about_a_schedule_in_a_later_profile() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let backup = dir.path().join("Geplant.sqlite3");
+    scheduled_backup(&backup, true)?;
+    let mut app = App::new(Store::open(dir.path())?, false)?;
+    app.page = Page::Settings;
+    app.check_backup(&backup)?;
+    finish(&mut app)?;
+    let ctx = egui::Context::default();
+    style(&ctx);
+    let view = frame_of(1600., &mut app, &ctx, vec![]);
+    let row = |name: &str| &view.iter().find(|(s, _)| s.starts_with(name)).unwrap().0;
+    assert!(row("Geplant:").contains("geplante Suche aktiv"));
+    assert!(!row("Manuell:").contains("geplante Suche aktiv"));
+    let y = |part: &str| view.iter().find(|(s, _)| s.contains(part)).unwrap().1.y;
+    assert!(y("sofort online starten") < y("Aktuelle Daten durch diese Sicherung ersetzen"));
+    app.restore_backup()?;
+    finish(&mut app)?;
+    assert!(app.choosing_profile());
+    click(&mut app, &ctx, "Profil öffnen · Manuell");
+    shell::screen(&mut app, &ctx);
+    assert_eq!(app.w.profile.name, "Manuell");
+    assert!(app.live.is_none() && !app.busy());
+    Ok(())
+}
+
+#[test]
+fn lost_restore_result_respects_the_saved_pause_even_when_profile_ids_match() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let backup = dir.path().join("Geplant.sqlite3");
+    scheduled_backup(&backup, false)?;
+    let mut app = App::new(Store::open(dir.path())?, false)?;
+    app.new_name = "Bisher".into();
+    app.create()?;
+    app.db.remember_profile(0)?;
+    app.db.restore(&crate::store::Candidate::open(&backup)?)?;
+    assert_eq!(app.db.profiles()?[0].0, app.id);
+    app.recover_transfer();
+    assert!(app.choosing_profile());
+    assert_eq!(app.db.last_profile(&app.profiles), 0);
+    Ok(())
+}
+
 #[test]
 fn recovery_requires_a_persistent_pause_before_replacing_profiles() -> Result<()> {
     let dir = tempfile::tempdir()?;

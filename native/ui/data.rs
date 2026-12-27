@@ -437,7 +437,7 @@ impl App {
 
     pub(super) fn recovery(&mut self, ui: &mut Ui) -> Result<()> {
         design::title(ui, "Profil öffnen");
-        ui.label("Geplante Suchen bleiben aus, bis du ein Profil öffnest. Dann können fällige Suchen sofort starten.");
+        ui.label("Geplante Suchen bleiben aus, bis du ein Profil öffnest. Dann können fällige Suchen sofort online starten.");
         ui.add_space(8.);
         if self.backup_options(ui)? {
             return Ok(());
@@ -525,7 +525,7 @@ impl App {
                 ));
                 for p in profiles {
                     ui.label(format!(
-                        "{}: {}, {}, {}, {}",
+                        "{}: {}, {}, {}, {}{}",
                         p.name,
                         counted(p.jobs, "Stelle", "Stellen"),
                         counted(p.runs, "Suchlauf", "Suchläufe"),
@@ -536,7 +536,12 @@ impl App {
                         } else {
                             "ohne Lebenslauf"
                         },
-                        counted(p.files, "Datei", "Dateien")
+                        counted(p.files, "Datei", "Dateien"),
+                        if p.scheduled {
+                            ", geplante Suche aktiv"
+                        } else {
+                            ""
+                        }
                     ));
                 }
             };
@@ -553,6 +558,9 @@ impl App {
             }
             ui.separator();
             ui.label("Alle lokalen Profile mit Stellen, Bewerbungen, Suchläufen und Unterlagen werden ersetzt. Die Versandsperren beider Seiten bleiben erhalten.");
+            if !recovery && backup.has_schedule() {
+                ui.label("Wähle nach der Wiederherstellung ein Profil. Beim Öffnen können fällige Suchen sofort online starten.");
+            }
             design::hint(
                 ui,
                 format!(
@@ -679,6 +687,52 @@ impl App {
 mod tests {
     use super::*;
     use crate::ui::tests::finish;
+
+    #[test]
+    fn legacy_import_keeps_the_custom_csv_mapping_with_its_profile() -> Result<()> {
+        for sources_only in [false, true] {
+            let dir = tempfile::tempdir()?;
+            let old = dir.path().join("Alt.db");
+            let db = rusqlite::Connection::open(&old)?;
+            db.execute_batch(&include_str!("../store/legacy_0008.sql").replace("\r\n", "\n"))?;
+            if sources_only {
+                db.execute_batch(
+                    "DELETE FROM search_profiles; DELETE FROM search_runs;
+                     DELETE FROM search_run_results; DELETE FROM search_run_sources;
+                     DELETE FROM resumes; DELETE FROM application_attempts;",
+                )?;
+            }
+            drop(db);
+            let mut app = App::new(Store::open(dir.path())?, false)?;
+            app.new_name = "Bisher".into();
+            app.create()?;
+            let owner = app.id;
+            let csv = dir.path().join("Stellen.csv");
+            std::fs::write(&csv, "Aufgabe;Firma\nTestrolle;Nur hier\n")?;
+            app.read_table(&csv)?;
+            finish(&mut app)?;
+            app.data.table.as_mut().unwrap().sheet.map[0] = "Aufgabe".into();
+            app.refresh_table()?;
+            finish(&mut app)?;
+            app.import_file(&old)?;
+            finish(&mut app)?;
+            assert_eq!(app.id == owner, sources_only);
+            if !sources_only {
+                assert!(app.data.table.is_none());
+                app.switch(owner)?;
+            }
+            assert!(app.data.table.is_some());
+            assert!(app.w.entries.is_empty());
+            app.import_table()?;
+            finish(&mut app)?;
+            let saved = app.db.load(owner)?;
+            assert_eq!(
+                saved.entries.values().next().unwrap().job.title,
+                "Testrolle"
+            );
+        }
+        Ok(())
+    }
 
     #[test]
     fn a_csv_preview_can_only_be_imported_from_its_own_profile() -> Result<()> {

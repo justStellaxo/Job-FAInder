@@ -33,8 +33,7 @@ impl Replacement {
 
     fn install(self, app: &mut App) {
         app.profiles = self.profiles;
-        app.data = Data::default();
-        app.apply = Default::default();
+        // switch_inputs parks the previous profile's CSV before clearing Data.
         app.install(self.id, self.workspace, self.reminders);
         app.page = Page::Settings;
     }
@@ -47,7 +46,13 @@ impl App {
         self.closing = false;
         // An interrupted replacement may have reused numeric profile IDs.
         self.discard_inputs();
-        match Replacement::load(&self.db, Some(self.id)) {
+        // A restore may already have committed and paused profile selection.
+        let id = if self.db.last_profile(&self.profiles) == 0 {
+            0
+        } else {
+            self.id
+        };
+        match Replacement::load(&self.db, Some(id)) {
             Ok(restored) => restored.install(self),
             Err(_) => {
                 self.id = 0;
@@ -200,7 +205,8 @@ impl App {
                 }
                 // Persist the pause before replacing any rows. Even if the app
                 // exits after commit, a restored schedule must await a choice.
-                if recovery {
+                let pause = recovery || backup.has_schedule();
+                if pause {
                     db.remember_profile(0).context("Die Profilwahl konnte nicht zurückgesetzt werden. Daten unverändert. Bitte Schreibrechte und freien Speicher prüfen.")?;
                 }
                 let result = db.restore(backup);
@@ -210,7 +216,7 @@ impl App {
                     result?
                 };
                 *old = Workspace::default();
-                let state = Replacement::load(db, recovery.then_some(0));
+                let state = Replacement::load(db, pause.then_some(0));
                 Ok(Box::new(move |app| {
                     app.discard_inputs();
                     app.install_replacement(state)?;

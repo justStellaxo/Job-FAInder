@@ -139,6 +139,7 @@ pub struct Summary {
     pub jobs: usize,
     pub runs: usize,
     pub cv: bool,
+    pub(crate) scheduled: bool,
     pub(crate) unreadable: bool,
     pub files: usize,
 }
@@ -157,6 +158,10 @@ pub struct Candidate {
 }
 
 impl Candidate {
+    pub(crate) fn has_schedule(&self) -> bool {
+        self.profiles.iter().any(|p| p.scheduled)
+    }
+
     /// Called in the worker at preview and again immediately before restoring.
     /// A failed local inventory must not prevent recovery from a good backup.
     pub(crate) fn refresh_current(&mut self, store: &Store) -> bool {
@@ -250,6 +255,7 @@ impl Candidate {
                 jobs,
                 runs,
                 cv: !profile.cv.is_empty() || profile.cv_file.is_some(),
+                scheduled: profile.schedule.hours > 0,
                 unreadable: false,
                 files: db.query_row("SELECT count(*) FROM files WHERE profile=?", [id], |r| {
                     r.get(0)
@@ -306,6 +312,7 @@ impl Store {
                     runs: row.get(3)?,
                     files: row.get(4)?,
                     unreadable: profile.is_none(),
+                    scheduled: profile.as_ref().is_some_and(|p| p.schedule.hours > 0),
                     cv: profile.is_some_and(|p| !p.cv.is_empty() || p.cv_file.is_some()),
                 })
             })?
