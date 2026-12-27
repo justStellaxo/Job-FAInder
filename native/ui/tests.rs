@@ -1,6 +1,8 @@
 mod approval;
 mod background;
+mod backup;
 mod groups;
+mod offline;
 mod papers;
 mod reminders;
 mod shell;

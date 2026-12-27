@@ -1,0 +1,234 @@
+//! Searches against loopback and local data, without any service credentials.
+
+use super::*;
+use std::path::Path;
+
+const TALL: egui::Vec2 = egui::vec2(1280., 5000.);
+
+fn local_app(dir: &Path) -> Result<(App, egui::Context)> {
+    let db = Store::open(dir)?;
+    db.create(&Profile {
+        name: "Test".into(),
+        query: "Rust".into(),
+        sources: vec![Source::new("SearXNG", "")],
+        ..Default::default()
+    })?;
+    let mut app = App::new(db, false)?;
+    // No listener can be assigned TCP port zero.
+    app.local_url = "http://127.0.0.1:0".into();
+    let ctx = egui::Context::default();
+    style(&ctx);
+    Ok((app, ctx))
+}
+
+#[test]
+fn empty_query_shows_a_message_without_starting_a_search() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = local_app(dir.path())?;
+    app.w.profile.query = "   ".into();
+    app.w.profile.region = "Berlin".into();
+    shell::press_at(&mut app, &ctx, TALL, "Live suchen");
+    assert_eq!(app.error, "Bitte Suchbegriff eintragen.");
+    let out = shell::output(&mut app, &ctx, TALL, vec![]);
+    assert!(
+        out.shapes
+            .iter()
+            .any(|s| matches!(&s.shape, Shape::Text(t) if t.galley.text().contains(&app.error)))
+    );
+    assert_eq!(app.page, Page::Search);
+    assert!(app.live.is_none() && app.run.is_none() && app.pending.is_none());
+    assert!(app.db.load(app.id)?.runs.is_empty());
+    Ok(())
+}
+
+#[test]
+fn unavailable_web_search_keeps_the_feed_and_only_the_failed_source_is_retried() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = local_app(dir.path())?;
+    let feeds = dir.path().join("feeds");
+    // Reserve the cache writer's temporary name as a directory. Even a cache
+    // miss cannot make an external request because the reservation must succeed first.
+    std::fs::create_dir_all(feeds.join("arbeitnow.tmp"))?;
+    let page = r#"{"data":[{"slug":"demo","title":"Rust Developer","company_name":"Beispiel GmbH","url":"https://example.invalid/demo"}]}"#;
+    let cache = serde_json::json!({
+        "fetched": chrono::Utc::now().timestamp(), "pages": [page], "error": null
+    });
+    std::fs::write(feeds.join("arbeitnow.json"), serde_json::to_vec(&cache)?)?;
+    app.feeds = Some(feeds);
+    let web = Source::new("SearXNG", "");
+    let feed = Source::new("Arbeitnow", "");
+    let selection = vec![web.clone(), feed.clone()];
+    app.w.profile.sources = selection.clone();
+    shell::press_at(&mut app, &ctx, TALL, "Live suchen");
+    finish(&mut app)?;
+    let w = app.db.load(app.id)?;
+    assert_eq!(w.runs.len(), 1);
+    let run = &w.runs[0];
+    assert_eq!(run.failed, std::slice::from_ref(&web));
+    assert_eq!(run.ok, [feed]);
+    assert!(run.logs[0].contains("Keine Verbindung"), "{:?}", run.logs);
+    assert!(run.logs[1].contains("Zwischenspeicher"));
+    assert_eq!(run.keys.len(), 1);
+    let key = &run.keys[0];
+    assert_eq!(w.entries[key].job.title, "Rust Developer");
+
+    // Restore only the local search. Repeat from history with an edited profile.
+    app.local_url = crate::search::tests::fixture(200, r#"{"results":[]}"#);
+    app.w.profile.query = "SQL".into();
+    click(&mut app, &ctx, "Verlauf");
+    shell::press_at(
+        &mut app,
+        &ctx,
+        TALL,
+        "Fehlende Quellen mit aktuellem Profil wiederholen",
+    );
+    finish(&mut app)?;
+    assert_eq!(app.w.profile.sources, selection);
+    let w = app.db.load(app.id)?;
+    assert_eq!(w.profile.sources, selection);
+    assert_eq!(w.runs.len(), 2);
+    let retry = &w.runs[0];
+    assert!(retry.query.starts_with("SQL"));
+    assert_eq!(retry.ok, [web]);
+    assert!(retry.failed.is_empty());
+    assert_eq!(retry.logs.len(), 1);
+    assert!(retry.keys.is_empty());
+    assert_eq!(w.entries[key].job.title, "Rust Developer");
+    Ok(())
+}
+
+#[test]
+fn schedule_explains_that_the_app_and_profile_must_be_open() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = local_app(dir.path())?;
+    click(&mut app, &ctx, "Einstellungen");
+    let items = frame_of(TALL.y, &mut app, &ctx, vec![]);
+    assert!(items.iter().any(|(s, _)| {
+        s.contains("solange JobFINDER geöffnet und dieses Profil gewählt ist")
+            && s.contains("höchstens eine Suche nachgeholt")
+            && s.contains("nie automatisch beworben")
+    }));
+    Ok(())
+}
+
+#[test]
+fn scheduled_search_neither_analyzes_nor_applies_even_with_one_form_reviewed() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = local_app(dir.path())?;
+    app.w.profile.sources = vec![Source::new("Demo", "")];
+    app.w.profile.contact = Contact {
+        first: "Alex".into(),
+        last: "Beispiel".into(),
+        email: "alex@example.invalid".into(),
+        phone: "1234567".into(),
+        ..Default::default()
+    };
+    app.w.profile.cv = "Rust und SQL".into();
+    app.w.profile.confirmed = cv::skills(&app.w.profile.cv);
+    app.w.profile.cv_file = Some(app.db.add_file(
+        app.id,
+        "CV.pdf",
+        &documents::pdf("CV", "Rust und SQL")?,
+    )?);
+    // Nonempty exposes the analysis controls, the space makes the key invalid
+    // before any network call even if an analysis is started by mistake.
+    app.token = "kein Schlüssel".into();
+    let mut forms = Vec::new();
+    for n in [123, 456] {
+        let job = Job {
+            id: format!("Greenhouse:example:{n}"),
+            title: format!("Rust Labor {n}"),
+            company: "Beispiel GmbH".into(),
+            source: "Greenhouse".into(),
+            url: format!("https://job-boards.greenhouse.io/example/jobs/{n}"),
+            ..Default::default()
+        };
+        let key = app
+            .w
+            .add(job, Some(Source::new("Greenhouse", "example")))
+            .unwrap();
+        app.save(&key)?;
+        forms.push(key);
+    }
+    app.page = Page::Results;
+    app.select(Some(forms[0].clone()));
+    app.include_cv = true;
+    shell::press_at(
+        &mut app,
+        &ctx,
+        TALL,
+        "Stelle, Kontaktdaten und Datei geprüft",
+    );
+    let send = "Diese Bewerbung einmal absenden";
+    let out = shell::output(&mut app, &ctx, TALL, vec![]);
+    assert!(!shell::find(&out, send).unwrap().is_disabled());
+    assert!(shell::find(&out, "Kostenpflichtige Analyse anfragen").is_some());
+
+    app.w.profile.schedule = Schedule {
+        hours: 6,
+        last: 1,
+        min_score: 0,
+    };
+    app.scheduled()?;
+    assert_eq!(app.live.as_ref().unwrap().open, app.w.profile.sources);
+    assert!(app.pending.is_none());
+    finish(&mut app)?;
+    shell::output(&mut app, &ctx, TALL, vec![]);
+    // The label also survives a task that finished between two frames.
+    assert!(app.pending.is_none() && app.task.label.is_empty());
+    assert!(app.answer.is_empty() && app.error.is_empty());
+    let w = app.db.load(app.id)?;
+    assert_eq!(w.runs.len(), 1);
+    assert!(w.runs[0].scheduled);
+    assert_eq!(w.runs[0].ok, [Source::new("Demo", "")]);
+    assert_eq!(w.runs[0].fresh.len(), 3);
+    assert_eq!(w.entries.len(), 5);
+    for e in w.entries.values() {
+        assert_eq!(e.status, "Neu");
+        assert!(e.applied_on.is_empty() && e.applied_job.is_none() && e.channel.is_empty());
+        assert!(e.versions.is_empty() && e.mail_draft.is_none());
+        assert!(e.analysis.is_empty() && e.interview.is_empty() && e.research.is_empty());
+    }
+    for key in &forms {
+        assert!(!app.db.locked(&w.entries[key].job.url)?);
+    }
+    // A check mark for the first form must not release any other application.
+    app.select(Some(forms[1].clone()));
+    let out = shell::output(&mut app, &ctx, TALL, vec![]);
+    assert!(shell::find(&out, send).unwrap().is_disabled());
+    assert!(shell::find(&out, "Nur ausfüllen").unwrap().is_disabled());
+    Ok(())
+}
+
+#[test]
+fn a_disconnected_search_stops_progress_and_keeps_received_jobs() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = local_app(dir.path())?;
+    let demo = Source::new("Demo", "");
+    let web = Source::new("SearXNG", "");
+    let tx = background::running(&mut app, vec![demo.clone(), web.clone()]);
+    tx.send(Event::Batch(
+        demo.clone(),
+        Ok(Box::new(crate::model::demo().into())),
+        Duration::ZERO,
+    ))
+    .unwrap();
+    tx.send(Event::Progress(web.label())).unwrap();
+    app.receive()?;
+    assert!(app.live.is_some());
+    drop(tx);
+    let out = shell::output(&mut app, &ctx, TALL, vec![]);
+    assert!(shell::find(&out, "Gesamte Suche abbrechen").is_none());
+    assert!(app.live.is_none() && app.run.is_none());
+    let saved = app.db.load(app.id)?;
+    assert_eq!(saved.runs[0].keys.len(), 3);
+    assert_eq!(saved.runs[0].ok, [demo]);
+    assert_eq!(saved.runs[0].failed, [web]);
+    assert!(
+        saved.runs[0]
+            .logs
+            .iter()
+            .any(|log| log.contains("abgebrochen"))
+    );
+    Ok(())
+}

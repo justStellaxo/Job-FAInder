@@ -352,11 +352,11 @@ impl Request {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
-    use std::io::Write;
+    use std::io::{BufRead, BufReader, Write};
 
-    fn fixture(status: u16, reply: &'static str) -> String {
+    pub(crate) fn fixture(status: u16, reply: &'static str) -> String {
         let server = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = server.local_addr().unwrap();
         std::thread::spawn(move || {
@@ -376,6 +376,12 @@ mod tests {
 
     #[test]
     fn searxng_probe_distinguishes_unavailable_from_empty() {
+        // Port zero cannot host a TCP service. No race with another test
+        // binding a recently closed port.
+        assert_eq!(
+            probe("http://127.0.0.1:0").unwrap_err().to_string(),
+            "SearXNG nicht erreichbar."
+        );
         assert!(
             probe(&fixture(403, ""))
                 .unwrap_err()
@@ -394,6 +400,83 @@ mod tests {
         ))
         .unwrap();
         assert!(msg.contains("0 Treffer") && msg.contains("1 ausgefallene"));
+    }
+
+    #[test]
+    fn executing_a_search_only_requests_results_not_company_research() -> Result<()> {
+        let server = TcpListener::bind("127.0.0.1:0")?;
+        let addr = server.local_addr()?;
+        // Keep listening until execute returns, including after the last page.
+        // An unexpected request must be counted even if its answer is ignored.
+        let recorder = std::thread::spawn(move || -> Result<Vec<String>> {
+            let mut requests = Vec::new();
+            loop {
+                let (mut stream, _) = server.accept()?;
+                stream.set_read_timeout(Some(Duration::from_secs(5)))?;
+                let mut lines = BufReader::new(&stream).lines();
+                let Some(line) = lines.next().transpose()? else {
+                    return Ok(requests);
+                };
+                requests.push(line);
+                for header in lines {
+                    if header?.is_empty() {
+                        break;
+                    }
+                }
+                let body = if requests.len() == 1 {
+                    r#"{"results":[{"title":"Rust Developer","url":"https://example.invalid/job","company":"Beispiel GmbH","content":"Rust in Berlin"}]}"#
+                } else {
+                    r#"{"results":[]}"#
+                };
+                write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                )?;
+            }
+        });
+        let request = Request {
+            sources: vec![Source::new("SearXNG", "")],
+            query: "Rust".into(),
+            region: "Berlin".into(),
+            local_url: format!("http://{addr}"),
+            feeds: None,
+            employers: BTreeMap::new(),
+            adzuna: None,
+        };
+        let (tx, rx) = std::sync::mpsc::channel();
+        request.execute(tx, Arc::default());
+        // A connection without an HTTP request ends the recording.
+        drop(std::net::TcpStream::connect(addr)?);
+        let requests = recorder.join().unwrap()?;
+        assert_eq!(requests.len(), 2, "{requests:?}");
+        for (index, line) in requests.iter().enumerate() {
+            let path = line
+                .strip_prefix("GET ")
+                .unwrap()
+                .split_whitespace()
+                .next()
+                .unwrap();
+            let url = url::Url::parse(&format!("http://{addr}{path}"))?;
+            assert_eq!(url.path(), "/search");
+            let terms: Vec<_> = url
+                .query_pairs()
+                .filter(|(k, _)| k == "q")
+                .map(|(_, v)| v.into_owned())
+                .collect();
+            assert_eq!(terms, ["Stellenangebote Rust Berlin"]);
+            let page = url
+                .query_pairs()
+                .find(|(k, _)| k == "pageno")
+                .map(|(_, v)| v);
+            assert_eq!(page.as_deref(), (index == 1).then_some("2"));
+        }
+        let events: Vec<_> = rx.iter().collect();
+        assert!(
+            matches!(events.as_slice(), [Event::Progress(_), Event::Batch(_, Ok(batch), _), Event::Finished(false)]
+            if batch.error.is_none() && batch.jobs.len() == 1 && batch.jobs[0].company == "Beispiel GmbH")
+        );
+        Ok(())
     }
 
     #[test]

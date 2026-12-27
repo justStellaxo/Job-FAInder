@@ -20,8 +20,13 @@ zusätzlich den jeweiligen Bericht.
 
 | Kennung | Prüfkriterium | Stand | Beleg |
 | --- | --- | --- | --- |
+| A-04.1 | Die lokale Adresse ist wählbar. Externe Instanzen und Zugangsdaten in der Adresse sind gesperrt. | Erfüllt | `searxng_parameters_results_and_redaction`, `local_search_and_research_use_json_and_reject_unsafe_links` |
+| A-04.2 | Der Verbindungstest unterscheidet Nichterreichbarkeit, blockiertes JSON, zu viele Anfragen und eine leere Trefferliste. | Erfüllt | `searxng_probe_distinguishes_unavailable_from_empty` |
+| A-04.3 | Bei Ausfällen bleiben gültige Ergebnisse erhalten und die Ausfälle sichtbar. | Erfüllt | `searxng_reports_failed_engines_and_keeps_results`, `unavailable_web_search_keeps_the_feed_and_only_the_failed_source_is_retried` |
+| A-04.4 | Ein leeres Suchfeld löst einen Hinweis aus und startet keine Anfrage. | Erfüllt | `empty_query_shows_a_message_without_starting_a_search` |
 | A-04.5 | Webausschnitte bleiben Suchhinweise bis zur Übernahme der Originalanzeige. | Erfüllt | `legacy_web_excerpts_only_become_postings_after_an_original_arrives`, `filters_stay_with_their_list_and_marks_are_shown`, `repeated_postings_keep_the_application` |
 | A-04.6 | Die alte Google-Einstellung entfällt. Der Import nennt SearXNG als Ersatz. | Erfüllt | `legacy_import_keeps_decisions_notes_and_locks`, `every_source_has_a_rule_and_external_portals_are_never_fetched` |
+| A-04.7 | Ohne erreichbare Websuche liefert eine weitere Quelle weiterhin Stellen. | Erfüllt | `unavailable_web_search_keeps_the_feed_and_only_the_failed_source_is_retried` |
 
 ## A-05 · Grenzen und Quellenangaben
 
@@ -62,6 +67,7 @@ zusätzlich den jeweiligen Bericht.
 | A-08.3 | Wischen merkt eine Stelle vor oder verwirft sie. | Erfüllt | `click_through_offline_workflow` |
 | A-08.4 | Login, Sicherheitsabfragen, Zusatzfragen und Einwilligungen bleiben manuell. | Erfüllt | `offline_chrome`, `offline_greenhouse_questions` |
 | A-08.5 | Ungewisser Versand bleibt gesperrt, auch nach einem Neustart. | Erfüllt | `lock_and_status_follow_the_result`, `workflow_survives_restart_and_isolates_profiles`, `releasing_a_moved_form_only_unlocks_the_original_attempt` |
+| A-08.6 | Die Freigabe gilt für ein Formular. Geplante Suchen starten keine Bewerbungen. | Erfüllt | `scheduled_search_neither_analyzes_nor_applies_even_with_one_form_reviewed`, `consent_expires_after_contact_cv_posting_and_profile_changes` |
 
 ## B-01 · Orte und Entfernungen
 
@@ -88,9 +94,11 @@ zusätzlich den jeweiligen Bericht.
 | Kennung | Prüfkriterium | Stand | Beleg |
 | --- | --- | --- | --- |
 | B-03.1 | Die geplante Suche ist anfangs ausgeschaltet. Quellen und Mindestpassung sind je Profil getrennt. Hinweise überstehen einen Neustart. | Erfüllt | `due_after_the_interval_and_missed_runs_count_once`, `notice_counts_new_jobs_from_the_chosen_score`, `scheduled_notice_survives_restart_until_opened`, `pending_notices_are_profile_local_and_never_resurrect_after_retry_or_dismissal` |
+| B-03.2 | Die Oberfläche erklärt die Bedingung, dass Programm und Profil geöffnet bleiben müssen. | Erfüllt | `schedule_explains_that_the_app_and_profile_must_be_open` |
 | B-03.3 | Ein verpasster Lauf wird höchstens einmal nachgeholt. | Erfüllt | `due_after_the_interval_and_missed_runs_count_once`, `a_due_schedule_searches_once_and_reports_new_jobs` |
 | B-03.4 | Beim ersten Fund zählt eine Gruppe einmal. Ein weiterer Fundort löst keine erneute Meldung aus. | Erfüllt | `first_sighting_counts_a_group_once_across_sources_and_only_in_its_first_run`, `a_new_source_never_announces_an_old_ignored_or_applied_job_as_fresh` |
 | B-03.5 | Geänderte Inhalte, Ort, Gehalt und Frist sind separat von neuen Stellen markiert. Variierende Suchauszüge zählen nicht. | Erfüllt | `search_snippets_are_not_changes_to_a_posting`, `changes_to_location_salary_and_deadline_are_recorded_separately`, `filters_stay_with_their_list_and_marks_are_shown` |
+| B-03.6 | Geplante Suchen starten weder KI-Abfragen noch Bewerbungen. | Erfüllt | `scheduled_search_neither_analyzes_nor_applies_even_with_one_form_reviewed` |
 
 ## B-04 · Gültigkeit der Anzeige
 
@@ -126,6 +134,8 @@ zusätzlich den jeweiligen Bericht.
 | --- | --- | --- | --- |
 | B-07a | Tabellen mit Umlauten und Schutz vor Formeln lassen sich für Excel speichern. | Erfüllt | `csv_is_safe_for_spreadsheets`, `csv_and_job_overview_use_the_same_german_labels` |
 | B-07b | Die Vorschau zeigt Zuordnung, ungültige Werte, ausgelassene Zeilen und Dubletten mit Zeilennummern. Vor der Übernahme wird neu geprüft. | Erfüllt | `csv_record_starts_follow_physical_lines`, `csv_preview_explains_every_problem_before_import`, `csv_preview_rechecks_mapping_and_existing_jobs`, `large_csv_preview_pages_all_hints_and_resets_after_remapping`, `tables_add_jobs_and_never_change_existing_ones` |
+| B-07c | Die Sicherung enthält die Originaldateien und keine Zugangsschlüssel der beiden optionalen Dienste. | Erfüllt | `backup_keeps_original_files_and_excludes_both_session_keys`, `files_survive_backup_and_restore_and_go_with_their_profile` |
+| B-07d | Im leeren Arbeitsbereich stimmen alle wiederhergestellten Datensätze, Dateien und Sperren mit dem Ausgangsbestand überein. | Erfüllt | `empty_workspace_with_a_percent_path_restores_all_records_files_and_locks` |
 | B-07e | Vor einer Änderung der Datenbankstruktur wird eine Sicherung erstellt. | Erfüllt | `existing_data_is_saved_before_a_schema_upgrade` |
 
 ## B-08 · Monatlicher Nachweis
@@ -227,10 +237,15 @@ zusätzlich den jeweiligen Bericht.
 | S-01 | Das Entfernen einer Kopie lässt andere Dokumente unberührt. | Erfüllt | `files_are_deleted_with_the_cv_and_lost_ones_are_tolerated`, `bundle_survives_replacement_deletion_and_restore_byte_for_byte` |
 | S-02 | Lebenslauf, Entwürfe und abgeleitete Angaben werden gemeinsam gelöscht. Eine laufende Suche hält die Löschung zurück. | Erfüllt | `cv_deletion_waits_for_a_search_still_using_its_skills`, `mail_edits_stay_with_their_job_across_restart_and_cv_erasure`, `workflow_survives_restart_and_isolates_profiles` |
 | S-03 | KI-Text wird getrennt angezeigt. Unbelegte Aussagen brauchen Einzelbestätigungen. | Erfüllt | `analysis_with_cv_keeps_only_verified_quotes`, `new_figure_and_degree_are_blocked_even_if_the_general_box_was_checked`, `ai_assessment_and_rule_based_score_remain_separate` |
+| S-04 | Die Websuche ruft nur Suchergebnisse ab. Die Firmenrecherche benötigt eine eigene Entscheidung. | Erfüllt | `executing_a_search_only_requests_results_not_company_research` |
+| S-05 | Wiederholungen behalten frühere Stellen und benennen Ausschlüsse. | Erfüllt | `changed_missing_and_excluded_jobs_are_recorded`, `closing_during_a_search_asks_and_keeps_every_job` |
 | S-07 | Notizen ohne Statuswechsel bleiben nach erneutem Fund und Neustart erhalten. | Erfüllt | `rank_filter_and_repeat`, `tracker_follows_the_group_after_a_new_board_restart_undo_and_split` |
+| S-08a | Leere oder fehlende Links in den heutigen Websuchergebnissen lassen weitere Treffer unberührt. SerpApi ist kein Anbieter der Rust-App. | Erfüllt | `an_empty_or_missing_result_link_does_not_hide_the_next_web_result`, `every_source_has_a_rule_and_external_portals_are_never_fetched` |
+| S-08b | Adzuna benötigt eine eingerichtete Verbindung. | Erfüllt | `adzuna_needs_access_and_opened_sections_fit` |
 | S-08c | Auch verneinte Hybridarbeit zählt als Absage. | Erfüllt | `denied_remote_and_hybrid_work_in_short_and_long_postings` |
 | S-08d | Obergrenzen, Wartezeiten und Teilfehler erhalten bereits abgerufene Seiten. | Erfüllt | `paging_stops_at_the_end_or_at_the_visible_cap`, `later_failure_and_cancel_keep_earlier_pages`, `feed_interval_survives_restart_and_damaged_files` |
 | S-10a | Ältere Datenbankstände werden vor der Umstellung gesichert. | Erfüllt | `existing_data_is_saved_before_a_schema_upgrade` |
+| S-10b | Speichern und Wiederherstellen funktionieren auch bei Prozentzeichen und Umlauten im Pfad. | Erfüllt | `empty_workspace_with_a_percent_path_restores_all_records_files_and_locks` |
 
 ## U · Bedienung und Schutz vor Datenverlust
 
@@ -239,8 +254,11 @@ zusätzlich den jeweiligen Bericht.
 | U-03 | Auch eigene Kenntnisse außerhalb der Wortliste lassen sich mit Fundstelle bestätigen und wirken auf die Passung. | Erfüllt | `manual_skill_is_confirmed_individually_reranked_and_sourced_after_restart`, `professions_match_with_an_explanation` |
 | U-04 | Beim Wiedereinlesen mehrseitiger PDFs fügt die App keine Seitenmarken in den Text ein. | Erfüllt | `multilingual_lines_keep_their_text_and_font_subsets`, `mail_attachment_preserves_names_and_order` |
 | U-05 | Offene Eingaben bleiben bei Aufgaben, Vorschau und Schließen erhalten oder verlangen eine ausdrückliche Entscheidung. | Erfüllt | `an_unsaved_profile_survives_close_switch_and_retry`, `due_jobs_at_start_and_typed_text_survives`, `mail_edits_stay_with_their_job_across_restart_and_cv_erasure`, `closing_with_a_half_entered_job_requires_an_explicit_choice`, `uncommitted_mail_links_also_need_a_close_decision`, `only_selected_alert_links_leave_the_preview_after_saving`, `preview_survives_busy_reader_and_failed_replacement`, `accepting_a_preview_preserves_manual_work_and_other_postings` |
+| U-06 | Auch bei Verbindungsverlust oder abgebrochenem Suchprozess endet die Laufanzeige. Gespeicherte Treffer bleiben bestehen. | Erfüllt | `a_disconnected_search_stops_progress_and_keeps_received_jobs`, `unavailable_web_search_keeps_the_feed_and_only_the_failed_source_is_retried` |
 | U-07 | Auch große Stellenlisten werden in kleinen Abschnitten gespeichert. Bedienen und Abbrechen bleiben möglich. | Erfüllt | `five_thousand_jobs_are_saved_in_chunks_and_never_rewritten_at_the_end`, `a_failed_chunk_is_retried_before_the_next_jobs_without_double_counting`, `the_app_stays_usable_during_a_search` |
 | U-08 | Bei „Nur ausfüllen“ bleibt das Formular ohne Versand zur manuellen Bearbeitung geöffnet. | Erfüllt | `offline_chrome`, `lock_and_status_follow_the_result` |
+| U-09 | Der Suchlauf verwendet die sichtbaren Werte des aktuellen Profils. | Erfüllt | `unavailable_web_search_keeps_the_feed_and_only_the_failed_source_is_retried`, `finishing_a_search_preserves_typing_focus_and_offers_the_saved_run` |
+| U-10 | Die Wiederholung beschränkt sich auf fehlgeschlagene oder gewählte Quellen und lässt die Auswahl im Profil unverändert. | Erfüllt | `unavailable_web_search_keeps_the_feed_and_only_the_failed_source_is_retried`, `stop_a_waiting_source_and_repeat_only_it_from_history` |
 | U-11 | Treffer aktualisieren sich schon während des Laufs. Eine laufende Eingabe wird bei Abschluss nicht unterbrochen. | Erfüllt | `open_results_refresh_before_the_search_finishes`, `finishing_a_search_preserves_typing_focus_and_offers_the_saved_run` |
 | U-12 | Die Einordnung berücksichtigt Absagen, Hybrid und Angaben der Quelle. | Erfüllt | `denied_remote_and_hybrid_work_in_short_and_long_postings`, `a_false_remote_flag_does_not_overrule_the_text`, `a_provider_default_is_not_an_office_requirement_in_the_remote_search` |
 | U-13 | Wortteile und verneinte Kenntnisse zählen nicht als eigener Beleg. | Erfüllt | `ignores_lookalikes`, `negated_skills_are_no_evidence`, `own_skill_requires_a_positive_whole_mention`, `negation_of_a_following_skill_does_not_consume_the_previous_one` |

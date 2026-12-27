@@ -27,6 +27,12 @@ pub(super) struct State {
 }
 
 impl State {
+    #[cfg(test)]
+    pub(super) fn set_test_access(&mut self, key: Access) {
+        self.access = Some(key);
+        self.loaded = true;
+    }
+
     pub(super) fn has_input(&self) -> bool {
         !self.leads.is_empty()
             || !self.found.is_empty()

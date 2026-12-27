@@ -1587,6 +1587,17 @@ fn counts_add_up_and_repeated_pages_end_the_loop() {
 }
 
 #[test]
+fn an_empty_or_missing_result_link_does_not_hide_the_next_web_result() {
+    let job = one(
+        "SearXNG",
+        r#"{"results":[{"title":"ohne URL"},{"title":"leer","url":""},
+            {"title":"kein Link","url":[]},{"title":"Gültig","url":"https://example.invalid/job"}]}"#,
+    );
+    assert_eq!(job.title, "Gültig");
+    assert_eq!(job.url, "https://example.invalid/job");
+}
+
+#[test]
 fn searxng_reports_failed_engines_and_keeps_results() {
     let mut calls = 0;
     let batch = pages("SearXNG", &idle(), |_| {
