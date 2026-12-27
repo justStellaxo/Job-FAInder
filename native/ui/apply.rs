@@ -264,13 +264,13 @@ impl App {
             );
             self.include_cv = false;
             let (id, key) = (self.id, key.to_owned());
-            self.launch("Analysiere …", move || {
+            self.launch_ai("Analysiere …", move |cancel| {
                 let task = if interview {
                     &ai::INTERVIEW
                 } else {
                     &ai::ANALYSIS
                 };
-                let result = ai::analyze(task, &token, &model, &job, cv.as_deref());
+                let result = ai::analyze(task, &token, &model, &job, cv.as_deref(), cancel);
                 Event::Done(Box::new(move |app| {
                     app.keep_answer(id, &key, interview, result?)
                 }))

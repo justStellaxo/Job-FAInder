@@ -57,6 +57,7 @@ fn start(cancel: &AtomicBool) -> Result<(Sidecar, String)> {
 
 /// `None` if the process ended before it was ready.
 fn launch(exe: &Path, cancel: &AtomicBool) -> Result<Option<(Sidecar, String)>> {
+    sources::check(cancel)?;
     let port = TcpListener::bind(("127.0.0.1", 0))?.local_addr()?.port();
     let mut cmd = Command::new(exe);
     #[cfg(windows)]
@@ -200,6 +201,7 @@ pub enum Event {
 }
 
 fn endpoint(local_url: &str, cancel: &AtomicBool) -> Result<(Option<Sidecar>, String)> {
+    sources::check(cancel)?;
     let base = local_url.trim().trim_end_matches('/').to_owned();
     if base.is_empty() {
         let (child, base) = start(cancel)?;
@@ -216,8 +218,8 @@ fn endpoint(local_url: &str, cancel: &AtomicBool) -> Result<(Option<Sidecar>, St
     }
 }
 
-pub fn research(local_url: &str, company: &str) -> Result<Vec<Reference>> {
-    let (_child, base) = endpoint(local_url, &AtomicBool::new(false))?;
+pub fn research(local_url: &str, company: &str, cancel: &AtomicBool) -> Result<Vec<Reference>> {
+    let (_child, base) = endpoint(local_url, cancel)?;
     let request = reqwest::blocking::Client::builder()
         .no_proxy()
         .timeout(Duration::from_secs(20))
@@ -228,6 +230,7 @@ pub fn research(local_url: &str, company: &str) -> Result<Vec<Reference>> {
             ("format", "json"),
             ("q", &format!("\"{company}\" Standorte Karriere Impressum")),
         ]);
+    sources::check(cancel)?;
     let reply = request
         .send()
         .and_then(|r| r.error_for_status())
@@ -236,7 +239,7 @@ pub fn research(local_url: &str, company: &str) -> Result<Vec<Reference>> {
     let rows = data["results"]
         .as_array()
         .context("Keine Suchergebnisse im JSON-Format.")?;
-    Ok(rows
+    let references: Vec<_> = rows
         .iter()
         .filter_map(|r| {
             let url = web_url(r["url"].as_str()?)?;
@@ -252,18 +255,30 @@ pub fn research(local_url: &str, company: &str) -> Result<Vec<Reference>> {
             })
         })
         .take(6)
-        .collect())
+        .collect();
+    if references.is_empty()
+        && data["unresponsive_engines"]
+            .as_array()
+            .is_some_and(|engines| !engines.is_empty())
+    {
+        bail!(
+            "Bei der Firmenrecherche sind Suchmaschinen ausgefallen. Gespeicherte Firmenquellen bleiben erhalten. Bitte später erneut versuchen."
+        );
+    }
+    Ok(references)
 }
 
-pub fn probe(local_url: &str) -> Result<String> {
-    let (_child, base) = endpoint(local_url, &AtomicBool::new(false))?;
-    let reply = reqwest::blocking::Client::builder()
+pub fn probe(local_url: &str, cancel: &AtomicBool) -> Result<String> {
+    let (_child, base) = endpoint(local_url, cancel)?;
+    let request = reqwest::blocking::Client::builder()
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(20))
         .build()?
         .get(format!("{}/search", base.trim_end_matches("/search")))
-        .query(&[("q", "jobs"), ("format", "json")])
+        .query(&[("q", "jobs"), ("format", "json")]);
+    sources::check(cancel)?;
+    let reply = request
         .send()
         .map_err(|_| anyhow::anyhow!("SearXNG nicht erreichbar."))?;
     match reply.status().as_u16() {
@@ -375,29 +390,60 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn cancelled_research_and_probe_do_not_contact_searxng() -> Result<()> {
+        let listener = TcpListener::bind("127.0.0.1:0")?;
+        listener.set_nonblocking(true)?;
+        let url = format!("http://{}", listener.local_addr()?);
+        let cancel = AtomicBool::new(true);
+        assert!(
+            probe(&url, &cancel)
+                .unwrap_err()
+                .to_string()
+                .contains("Abgebrochen")
+        );
+        assert!(
+            research(&url, "Firma", &cancel)
+                .unwrap_err()
+                .to_string()
+                .contains("Abgebrochen")
+        );
+        assert_eq!(
+            listener.accept().unwrap_err().kind(),
+            std::io::ErrorKind::WouldBlock
+        );
+        Ok(())
+    }
+
+    #[test]
     fn searxng_probe_distinguishes_unavailable_from_empty() {
+        let cancel = AtomicBool::new(false);
         // Port zero cannot host a TCP service. No race with another test
         // binding a recently closed port.
         assert_eq!(
-            probe("http://127.0.0.1:0").unwrap_err().to_string(),
+            probe("http://127.0.0.1:0", &cancel)
+                .unwrap_err()
+                .to_string(),
             "SearXNG nicht erreichbar."
         );
         assert!(
-            probe(&fixture(403, ""))
+            probe(&fixture(403, ""), &cancel)
                 .unwrap_err()
                 .to_string()
                 .contains("JSON")
         );
         assert!(
-            probe(&fixture(429, ""))
+            probe(&fixture(429, ""), &cancel)
                 .unwrap_err()
                 .to_string()
                 .contains("viele")
         );
-        let msg = probe(&fixture(
-            200,
-            r#"{"results":[],"unresponsive_engines":[["demo","timeout"]]}"#,
-        ))
+        let msg = probe(
+            &fixture(
+                200,
+                r#"{"results":[],"unresponsive_engines":[["demo","timeout"]]}"#,
+            ),
+            &cancel,
+        )
         .unwrap();
         assert!(msg.contains("0 Treffer") && msg.contains("1 ausgefallene"));
     }
@@ -632,7 +678,10 @@ pub(crate) mod tests {
         let jobs = batch.jobs;
         assert_eq!(jobs.len(), 1);
         assert_eq!(jobs[0].title, "Example");
-        assert_eq!(research(&fixture(200, reply), "Example")?.len(), 1);
+        assert_eq!(
+            research(&fixture(200, reply), "Example", &AtomicBool::new(false))?.len(),
+            1
+        );
         Ok(())
     }
 }

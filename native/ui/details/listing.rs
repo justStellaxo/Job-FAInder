@@ -63,11 +63,12 @@ impl App {
         #[cfg(test)]
         let sample = self.detail.sample_board.take();
         self.detail.clear_link();
-        self.launch(
+        self.launch_cancellable(
             "Frage die Stellenliste des Arbeitgebers ab …",
-            move || {
+            move |cancel| {
                 #[cfg(test)]
-                let batch = sample.unwrap_or_else(|| Err(anyhow!("Keine Testantwort.")));
+                let batch = sources::check(cancel)
+                    .and_then(|_| sample.unwrap_or_else(|| Err(anyhow!("Keine Testantwort."))));
                 #[cfg(not(test))]
                 let batch = sources::fetch(
                     &board.name,
@@ -78,7 +79,7 @@ impl App {
                         searx_url: "",
                         feeds: None,
                         adzuna: None,
-                        cancel: &AtomicBool::new(false),
+                        cancel,
                     },
                 );
                 let (status, current) = match batch {

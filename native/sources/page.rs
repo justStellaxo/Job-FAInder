@@ -99,7 +99,7 @@ fn load(url: &Url, cancel: &AtomicBool) -> Result<Reply> {
     );
     // The checked addresses are the ones used, a second lookup could differ.
     let client = Client::builder().resolve_to_addrs(host, &addresses);
-    let response = send(client, url)?;
+    let response = send(client, url, cancel)?;
     let location = response.headers().get(LOCATION);
     Ok(Reply {
         status: response.status().as_u16(),
@@ -161,12 +161,42 @@ fn matches(pattern: &str, path: &str) -> bool {
     !end || rest.is_empty()
 }
 
+/// Compare UTF-8 octets using the same spelling on both sides. Decode only
+/// unreserved characters, so %2F cannot become a path separator or %2A a wildcard.
+fn robots_path(value: &str) -> String {
+    use std::fmt::Write;
+    let mut out = String::with_capacity(value.len());
+    let mut bytes = value.as_bytes();
+    while let Some((&byte, rest)) = bytes.split_first() {
+        bytes = rest;
+        if byte == b'%'
+            && let [hi, lo, ..] = rest
+            && let Some(hi) = char::from(*hi).to_digit(16)
+            && let Some(lo) = char::from(*lo).to_digit(16)
+        {
+            let octet = (16 * hi + lo) as u8;
+            if octet.is_ascii_alphanumeric() || matches!(octet, b'-' | b'.' | b'_' | b'~') {
+                out.push(char::from(octet));
+            } else {
+                write!(out, "%{octet:02X}").unwrap();
+            }
+            bytes = &rest[2..];
+        } else if byte.is_ascii_graphic() {
+            out.push(char::from(byte));
+        } else {
+            write!(out, "%{byte:02X}").unwrap();
+        }
+    }
+    out
+}
+
 /// RFC 9309: rules for this app, otherwise those for all; the longest match decides.
 fn permitted(robots: &str, url: &Url) -> Result<Duration> {
     let path = match url.query() {
         Some(query) => format!("{}?{query}", url.path()),
         None => url.path().into(),
     };
+    let path = robots_path(&path);
     let (mut own, mut any) = (Vec::new(), Vec::new());
     let (mut own_delay, mut any_delay) = (Duration::ZERO, Duration::ZERO);
     let mut agents: Vec<String> = Vec::new();
@@ -203,8 +233,11 @@ fn permitted(robots: &str, url: &Url) -> Result<Duration> {
                             .and_then(|secs| Duration::try_from_secs_f64(secs).ok())
                             .unwrap_or(Duration::MAX);
                         *delay = (*delay).max(requested);
-                    } else if !value.is_empty() && matches(value, &path) {
-                        rules.push((value.len(), key == "allow"));
+                    } else if !value.is_empty() {
+                        let pattern = robots_path(value);
+                        if matches(&pattern, &path) {
+                            rules.push((pattern.len(), key == "allow"));
+                        }
                     }
                 }
             }
@@ -254,12 +287,20 @@ fn postings(url: &Url, html: &str) -> Vec<Job> {
         .collect()
 }
 
-fn visit(address: &str, mut get: impl FnMut(&Url) -> Result<Reply>) -> Result<Vec<Job>> {
+fn visit(
+    address: &str,
+    cancel: &AtomicBool,
+    mut get: impl FnMut(&Url) -> Result<Reply>,
+) -> Result<Vec<Job>> {
     let mut url =
         web_url(address.trim()).context("Vollständigen Link zur Stelle einfügen, mit https://.")?;
     url.set_fragment(None);
     allowed(&url)?;
-    let robots = open(&url.join("/robots.txt")?, &mut get)?.1;
+    let mut request = |target: &Url| {
+        check(cancel)?;
+        get(target)
+    };
+    let robots = open(&url.join("/robots.txt")?, &mut request)?.1;
     let rules = match robots.status {
         200..=299 => robots.body,
         404 | 410 => String::new(),
@@ -268,8 +309,8 @@ fn visit(address: &str, mut get: impl FnMut(&Url) -> Result<Reply>) -> Result<Ve
         ),
     };
     let (url, page) = open(&url, &mut |url| {
-        std::thread::sleep(permitted(&rules, url)?);
-        get(url)
+        super::wait(permitted(&rules, url)?, cancel);
+        request(url)
     })?;
     match page.status {
         200..=299 => (),
@@ -290,9 +331,8 @@ fn visit(address: &str, mut get: impl FnMut(&Url) -> Result<Reply>) -> Result<Ve
 }
 
 /// Requests robots.txt and the page. Several postings on one page are all returned.
-pub fn read(address: &str) -> Result<Vec<Job>> {
-    let cancel = AtomicBool::new(false);
-    visit(address, |url| load(url, &cancel))
+pub fn read(address: &str, cancel: &AtomicBool) -> Result<Vec<Job>> {
+    visit(address, cancel, |url| load(url, cancel))
 }
 
 #[cfg(test)]
@@ -319,14 +359,18 @@ mod tests {
     #[test]
     fn page_becomes_a_manual_job() {
         let mut asked = Vec::new();
-        let jobs = visit("https://firma.de/jobs/1?id=2#top", |url| {
-            asked.push(url.to_string());
-            if url.path() == "/robots.txt" {
-                reply(404, "")
-            } else {
-                reply(200, PAGE)
-            }
-        })
+        let jobs = visit(
+            "https://firma.de/jobs/1?id=2#top",
+            &AtomicBool::new(false),
+            |url| {
+                asked.push(url.to_string());
+                if url.path() == "/robots.txt" {
+                    reply(404, "")
+                } else {
+                    reply(200, PAGE)
+                }
+            },
+        )
         .unwrap();
         assert_eq!(
             asked,
@@ -422,7 +466,9 @@ mod tests {
             "https://www.welcometothejungle.com/en/jobs/1",
             "https://remote.com/jobs/1",
         ] {
-            let result = visit(address, |url| panic!("requested {url}"));
+            let result = visit(address, &AtomicBool::new(false), |url| {
+                panic!("requested {url}")
+            });
             assert!(result.is_err(), "{address}");
         }
         for ip in [
@@ -447,6 +493,71 @@ mod tests {
     }
 
     #[test]
+    fn stop_after_robots_or_redirect_never_requests_another_page() {
+        use std::sync::atomic::Ordering;
+        for stop_at in ["/robots.txt", "/jobs/1"] {
+            let cancel = AtomicBool::new(false);
+            let result = visit("https://firma.de/jobs/1", &cancel, |url| {
+                assert!(!cancel.load(Ordering::Relaxed), "extra request: {url}");
+                if url.path() == stop_at {
+                    cancel.store(true, Ordering::Relaxed);
+                }
+                match url.path() {
+                    "/robots.txt" => reply(200, "User-agent: *\nAllow: /"),
+                    "/jobs/1" => Ok(Reply {
+                        status: 302,
+                        location: "/jobs/2".into(),
+                        body: String::new(),
+                    }),
+                    _ => panic!("unexpected request: {url}"),
+                }
+            });
+            assert!(result.unwrap_err().to_string().contains("Abgebrochen"));
+        }
+    }
+
+    #[test]
+    fn stop_interrupts_the_robots_delay() -> Result<()> {
+        use std::sync::{Arc, atomic::Ordering, mpsc};
+        let cancel = Arc::new(AtomicBool::new(false));
+        let stop = cancel.clone();
+        let (ready, waiting) = mpsc::channel();
+        let (done, result) = mpsc::channel();
+        std::thread::spawn(move || {
+            let response = visit("https://firma.de/jobs/1", &cancel, |url| {
+                assert_eq!(url.path(), "/robots.txt");
+                ready.send(())?;
+                reply(200, "User-agent: *\nCrawl-delay: 20")
+            });
+            let _ = done.send(response);
+        });
+        waiting.recv_timeout(Duration::from_secs(5))?;
+        stop.store(true, Ordering::Relaxed);
+        let error = result.recv_timeout(Duration::from_secs(5))?.unwrap_err();
+        assert!(error.to_string().contains("Abgebrochen"));
+        Ok(())
+    }
+
+    #[test]
+    fn robots_normalizes_utf8_and_unreserved_octets_but_keeps_delimiters() {
+        let blocked = |rule: &str, path: &str| {
+            let url = Url::parse("https://firma.de").unwrap().join(path).unwrap();
+            permitted(&format!("User-agent: *\nDisallow: {rule}"), &url).is_err()
+        };
+        assert!(blocked("/büro/", "/b%C3%BCro/1"));
+        assert!(blocked("/b%c3%bcro/", "/büro/1"));
+        assert!(blocked("/%62üro/*?q=ä$", "/büro/1?q=%C3%A4"));
+        assert!(blocked("/jobs/~", "/jobs/%7e"));
+        assert!(blocked("/a%2fb", "/a%2Fb"));
+        assert!(!blocked("/a%2fb", "/a/b"));
+        assert!(!blocked("/a/b", "/a%2Fb"));
+        assert!(!blocked("/a%3Fb", "/a?b"));
+        assert!(!blocked("/a%2Ab", "/axb"));
+        let rules = "User-agent: *\nAllow: /b%c3%bcro/\nDisallow: /büro/x";
+        assert!(permitted(rules, &Url::parse("https://firma.de/büro/x").unwrap()).is_err());
+    }
+
+    #[test]
     fn robots_and_redirects_are_respected() {
         let rules = "User-agent: other\nDisallow: /\n\nUser-agent: *\nDisallow: /jobs/ # no\nAllow: /jobs/open\nDisallow: /*.pdf$\n";
         let ok = |path: &str| {
@@ -468,15 +579,19 @@ mod tests {
         assert_eq!(permitted(&own, &url).unwrap(), Duration::from_millis(500));
 
         let error = |robots: u16, status: u16, location: &str| {
-            let result = visit("https://firma.de/jobs/1", |url| match url.path() {
-                "/robots.txt" => reply(robots, "User-agent: *\nDisallow: /intern"),
-                "/jobs/1" => Ok(Reply {
-                    status,
-                    location: location.into(),
-                    body: "<html/>".into(),
-                }),
-                _ => reply(200, PAGE),
-            });
+            let result = visit(
+                "https://firma.de/jobs/1",
+                &AtomicBool::new(false),
+                |url| match url.path() {
+                    "/robots.txt" => reply(robots, "User-agent: *\nDisallow: /intern"),
+                    "/jobs/1" => Ok(Reply {
+                        status,
+                        location: location.into(),
+                        body: "<html/>".into(),
+                    }),
+                    _ => reply(200, PAGE),
+                },
+            );
             result.err().map(|err| err.to_string()).unwrap_or_default()
         };
         assert!(error(503, 200, "").contains("robots.txt"));

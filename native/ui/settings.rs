@@ -36,8 +36,8 @@ impl App {
             .clicked()
         {
             let local_url = self.local_url.clone();
-            self.launch("Teste Websuche …", move || {
-                Event::Message(crate::search::probe(&local_url))
+            self.launch_cancellable("Teste Websuche …", move |cancel| {
+                Event::Message(crate::search::probe(&local_url, cancel))
             });
         }
         ui.separator();
@@ -54,8 +54,8 @@ impl App {
         ui.horizontal(|ui| {
             if ui.button("Verbindung testen").clicked() {
                 let (key, model) = (self.token.clone(), self.model.clone());
-                self.launch("Teste OpenAI …", move || {
-                    Event::Message(ai::probe(&key, &model))
+                self.launch_ai("Teste OpenAI …", move |cancel| {
+                    Event::Message(ai::probe(&key, &model, cancel))
                 });
             }
             if ui.button("Schlüssel entfernen").clicked() {

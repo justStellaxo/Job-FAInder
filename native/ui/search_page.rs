@@ -2,6 +2,8 @@ use super::*;
 use crate::mail::{self, Lead};
 use sources::adzuna::{self, Key as Access};
 
+type BoardProbe = fn(&Source, &AtomicBool) -> Result<String>;
+
 /// Inputs of the search page that are not part of the profile.
 #[derive(Default)]
 pub(super) struct State {
@@ -12,7 +14,7 @@ pub(super) struct State {
     /// consume only the exact address and platform submitted for that check.
     checked_input: Option<(String, String)>,
     #[cfg(test)]
-    sample_probe: Option<fn(&Source) -> Result<String>>,
+    sample_probe: Option<BoardProbe>,
     /// A board that did not answer the check, with the reason.
     rejected: Option<(Source, String)>,
     /// Boards seen in web results, with the state they were collected for.
@@ -508,14 +510,10 @@ impl App {
         if let Some(probe) = self.finder.sample_probe {
             return self.check_board_with(source, probe);
         }
-        self.check_board_with(source, |s| sources::probe(s, &AtomicBool::new(false)))
+        self.check_board_with(source, sources::probe)
     }
 
-    fn check_board_with(
-        &mut self,
-        source: Source,
-        probe: fn(&Source) -> Result<String>,
-    ) -> Result<()> {
+    fn check_board_with(&mut self, source: Source, probe: BoardProbe) -> Result<()> {
         self.task_free()?;
         ensure!(
             !self.w.profile.sources.contains(&source),
@@ -538,8 +536,8 @@ impl App {
                 return Ok(());
             }
         }
-        self.launch(&format!("Prüfe {} …", source.label()), move || {
-            let result = probe(&source);
+        self.launch_cancellable(&format!("Prüfe {} …", source.label()), move |cancel| {
+            let result = probe(&source, cancel);
             Event::Done(Box::new(move |app| app.checked(source, result)))
         });
         Ok(())
@@ -705,8 +703,8 @@ impl App {
         if read {
             self.task_free()?;
             let link = self.manual.url.clone();
-            self.launch("Lese die Seite …", move || {
-                let result = sources::read_page(&link);
+            self.launch_cancellable("Lese die Seite …", move |cancel| {
+                let result = sources::read_page(&link, cancel);
                 Event::Done(Box::new(move |app| app.show_postings(result)))
             });
         }
@@ -755,9 +753,10 @@ impl App {
                     .add_filter("E-Mail", &["eml"])
                     .pick_files()
             {
-                self.launch("Lese Mails …", move || {
+                self.launch_cancellable("Lese Mails …", move |cancel| {
                     let results: Vec<_> = paths
                         .iter()
+                        .take_while(|_| !cancel.load(std::sync::atomic::Ordering::Relaxed))
                         .map(|path| {
                             let name = path.file_name().unwrap_or_default().to_string_lossy();
                             mail::read(path).map_err(|err| anyhow!("{name}: {err}"))
@@ -996,9 +995,9 @@ mod tests {
             app.platform = "Greenhouse".into();
             app.board = "erstes-board".into();
             app.finder.sample_probe = Some(if failed {
-                |_| Err(anyhow!("Testfehler"))
+                |_, _| Err(anyhow!("Testfehler"))
             } else {
-                |_| Ok("Gefunden".into())
+                |_, _| Ok("Gefunden".into())
             });
             click(&mut app, &ctx, "Prüfen und hinzufügen");
             // Do not process the queued response until after the next edit.
@@ -1031,7 +1030,7 @@ mod tests {
         let (name, sector, platform, id) = sources::EMPLOYERS[0];
         app.board = "https://jobs.lever.co/anderes-board/123".into();
         let address = app.board.clone();
-        app.finder.sample_probe = Some(|_| Ok("Gefunden".into()));
+        app.finder.sample_probe = Some(|_, _| Ok("Gefunden".into()));
         click(
             &mut app,
             &ctx,
@@ -1060,19 +1059,19 @@ mod tests {
         assert_eq!(source, Source::new("Lever", "unknown-board"));
         for platform in sources::NAMELESS {
             let other = Source::new(platform, "unknown-board");
-            app.check_board_with(other.clone(), |_| panic!("unexpected check"))?;
+            app.check_board_with(other.clone(), |_, _| panic!("unexpected check"))?;
             assert!(app.pending.is_none() && app.w.profile.sources.is_empty());
             assert_eq!(app.finder.employer.as_ref().unwrap().0, other);
             assert!(sees(&mut app, &ctx, "Name des Arbeitgebers"));
             click(&mut app, &ctx, "Nicht hinzufügen");
             assert!(app.finder.employer.is_none());
         }
-        app.check_board_with(source.clone(), |_| panic!("missing name"))?;
+        app.check_board_with(source.clone(), |_, _| panic!("missing name"))?;
         app.finder.employer.as_mut().unwrap().1 = "   ".into();
-        app.check_board_with(source.clone(), |_| panic!("blank name"))?;
+        app.check_board_with(source.clone(), |_, _| panic!("blank name"))?;
         assert!(app.pending.is_none());
         app.finder.employer.as_mut().unwrap().1 = "  Beispiel GmbH  ".into();
-        app.check_board_with(source.clone(), |_| Ok("Eine Stelle gefunden".into()))?;
+        app.check_board_with(source.clone(), |_, _| Ok("Eine Stelle gefunden".into()))?;
         assert!(app.db.load(app.id)?.profile.employers.is_empty());
         let reply = app
             .pending
@@ -1092,9 +1091,9 @@ mod tests {
         let dir = tempfile::tempdir()?;
         let (mut app, ctx) = start(dir.path())?;
         let source = Source::new("Ashby", "sample");
-        app.check_board_with(source.clone(), |_| panic!("missing name"))?;
+        app.check_board_with(source.clone(), |_, _| panic!("missing name"))?;
         app.finder.employer.as_mut().unwrap().1 = "Testfirma".into();
-        app.check_board_with(source.clone(), |_| Err(anyhow!("Testfehler")))?;
+        app.check_board_with(source.clone(), |_, _| Err(anyhow!("Testfehler")))?;
         let reply = app
             .pending
             .take()
@@ -1111,7 +1110,7 @@ mod tests {
         let p = app.db.load(app.id)?.profile;
         assert_eq!(p.sources, [source]);
         assert_eq!(p.employers["Ashby sample"], "Testfirma");
-        app.check_board_with(Source::new("Personio", "new-board"), |_| {
+        app.check_board_with(Source::new("Personio", "new-board"), |_, _| {
             panic!("missing name")
         })?;
         app.finder.employer.as_mut().unwrap().1 = "Anderes Board".into();

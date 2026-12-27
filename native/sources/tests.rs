@@ -2292,7 +2292,7 @@ fn check_job_page(address: &str) -> Result<()> {
     println!("{}", summary(&source, &jobs)?);
     let first = jobs.jobs.first().ok_or_else(|| anyhow!("Board leer."))?;
     assert_eq!(detect(&first.url), Some(source.clone()));
-    let preview = read_page(&first.url)?;
+    let preview = read_page(&first.url, &cancel)?;
     assert!(preview.iter().any(|job| {
         job.title == first.title
             && job.company.eq_ignore_ascii_case(&first.company)

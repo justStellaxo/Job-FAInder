@@ -190,29 +190,31 @@ const PAUSE: Duration = Duration::from_millis(500);
 /// Titles searched for in one run.
 const TITLES: usize = 3;
 
-fn check(cancel: &AtomicBool) -> Result<()> {
+pub(crate) fn check(cancel: &AtomicBool) -> Result<()> {
     if cancel.load(Ordering::Relaxed) {
         bail!("Abgebrochen.");
     }
     Ok(())
 }
 
-fn send(client: ClientBuilder, url: &Url) -> Result<Response> {
+fn send(client: ClientBuilder, url: &Url, cancel: &AtomicBool) -> Result<Response> {
     // Never propagate reqwest errors: they can include the full URL and query.
-    client
+    let request = client
         .user_agent(concat!("Job-FAInder/", env!("CARGO_PKG_VERSION")))
         .connect_timeout(Duration::from_secs(5))
         .timeout(Duration::from_secs(20))
         .redirect(Redirect::none())
         .build()
-        .and_then(|client| client.get(url.clone()).send())
-        .map_err(|err| {
-            anyhow!(if err.is_timeout() {
-                "Zeitüberschreitung beim Abruf. Später erneut versuchen."
-            } else {
-                "Keine Verbindung. Internetzugang und Adresse prüfen, dann erneut versuchen."
-            })
+        .map_err(|_| anyhow!("Verbindung konnte nicht vorbereitet werden."))?
+        .get(url.clone());
+    check(cancel)?;
+    request.send().map_err(|err| {
+        anyhow!(if err.is_timeout() {
+            "Zeitüberschreitung beim Abruf. Später erneut versuchen."
+        } else {
+            "Keine Verbindung. Internetzugang und Adresse prüfen, dann erneut versuchen."
         })
+    })
 }
 
 /// What a refused request means and what the user can do about it.
@@ -251,7 +253,7 @@ fn download(policy: &Policy, url: &Url, cancel: &AtomicBool) -> Result<String> {
     } else {
         ensure!(policy.permits(url), "Abruf für diese Quelle nicht erlaubt.");
     }
-    let response = send(client, url)?;
+    let response = send(client, url, cancel)?;
     let code = response.status().as_u16();
     ensure!((200..=299).contains(&code), refusal(policy, code));
     String::from_utf8(content(response, cancel)?).map_err(|_| anyhow!("Antwort ist kein UTF-8."))
@@ -441,7 +443,7 @@ fn collect(
     let mut bytes = 0;
     let mut unstable_total = false;
     loop {
-        let page = get(&url).and_then(|body| {
+        let page = check(cancel).and_then(|_| get(&url)).and_then(|body| {
             bytes += body.len() as u64;
             listings::read(policy.name, board, &body, &mut batch)
         });

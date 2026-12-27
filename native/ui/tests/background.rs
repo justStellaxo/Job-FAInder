@@ -155,6 +155,111 @@ fn the_app_stays_usable_during_a_search() -> Result<()> {
 }
 
 #[test]
+fn cancelling_or_closing_a_board_check_prevents_the_next_request() -> Result<()> {
+    for close in [false, true] {
+        let dir = tempfile::tempdir()?;
+        let (mut app, ctx) = app(dir.path())?;
+        let (started, ready) = mpsc::channel();
+        let (release, resume) = mpsc::channel();
+        let (finished, result) = mpsc::channel();
+        let timeout = Duration::from_secs(5);
+        app.launch_cancellable("Prüfe Stellenliste …", move |cancel| {
+            let mut calls = 0;
+            let batch = sources::sample_pages("SmartRecruiters", cancel, |_| {
+                calls += 1;
+                if calls == 1 {
+                    started.send(())?;
+                    resume.recv_timeout(timeout)?;
+                }
+                Ok(SMART_NEXT.into())
+            });
+            let _ = finished.send((calls, batch));
+            Event::Done(Box::new(|_| panic!("cancelled result applied")))
+        });
+        ready.recv_timeout(timeout)?;
+        if close {
+            assert!(!app.may_close());
+            frame(&mut app, &ctx, vec![]);
+            click(&mut app, &ctx, "Beenden und schließen");
+        } else {
+            click(&mut app, &ctx, "Aufgabe abbrechen");
+        }
+        assert!(app.pending.is_none());
+        release.send(())?;
+        let (calls, batch) = result.recv_timeout(timeout)?;
+        assert_eq!(calls, 1);
+        let batch = batch?;
+        assert_eq!(batch.jobs.len(), 1);
+        assert!(batch.error.unwrap().contains("Abgebrochen"));
+        app.receive()?;
+    }
+    Ok(())
+}
+
+#[test]
+fn cancelled_ai_still_blocks_paid_requests_until_the_worker_returns() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = app(dir.path())?;
+    let (started, ready) = mpsc::channel();
+    let (release, resume) = mpsc::channel();
+    let (observed, stopped) = mpsc::channel();
+    app.launch_ai("Analysiere …", move |cancel| {
+        started.send(()).unwrap();
+        resume.recv_timeout(Duration::from_secs(5)).unwrap();
+        observed
+            .send(cancel.load(std::sync::atomic::Ordering::Relaxed))
+            .unwrap();
+        Event::Done(Box::new(|_| panic!("late AI answer applied")))
+    });
+    ready.recv_timeout(Duration::from_secs(5))?;
+    click(&mut app, &ctx, "Aufgabe abbrechen");
+    app.launch("Andere Aufgabe", || Event::Done(Box::new(|_| Ok(()))));
+    finish(&mut app)?;
+    app.launch_ai("Teste OpenAI …", |_| panic!("duplicate AI request"));
+    assert!(app.pending.is_none() && app.error.contains("OpenAI"));
+    release.send(())?;
+    assert!(stopped.recv_timeout(Duration::from_secs(5))?);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while app.ai_running.upgrade().is_some() {
+        ensure!(Instant::now() < deadline, "KI-Aufgabe blockiert");
+        std::thread::yield_now();
+    }
+    app.launch_ai("Teste OpenAI …", |_| Event::Message(Ok("Fertig".into())));
+    finish(&mut app)?;
+    assert_eq!(app.probe_result, "Fertig");
+    Ok(())
+}
+
+#[test]
+fn failed_research_keeps_existing_company_references() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, _) = app(dir.path())?;
+    app.search(vec![Source::new("Demo", "")])?;
+    finish(&mut app)?;
+    let key = app.w.entries.keys().next().unwrap().clone();
+    app.w.entries.get_mut(&key).unwrap().research = vec![Reference {
+        title: "Firmenprofil".into(),
+        url: "https://example.org/".into(),
+        snippet: String::new(),
+    }];
+    app.save(&key)?;
+    app.task.key = Some(key.clone());
+    let url = crate::search::tests::fixture(
+        200,
+        r#"{"results":[],"unresponsive_engines":[["demo","timeout"]]}"#,
+    );
+    let response = crate::search::research(&url, "Beispiel", &AtomicBool::new(false));
+    let error = app.handle(Event::Research(response)).unwrap_err();
+    assert!(error.to_string().contains("Suchmaschinen"));
+    assert_eq!(app.w.entries[&key].research[0].title, "Firmenprofil");
+    assert_eq!(
+        app.db.load(app.id)?.entries[&key].research[0].title,
+        "Firmenprofil"
+    );
+    Ok(())
+}
+
+#[test]
 fn tasks_run_one_at_a_time_and_answer_the_right_job() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let (mut app, ctx) = app(dir.path())?;

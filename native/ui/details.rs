@@ -700,8 +700,8 @@ impl App {
         {
             if ui.button("Firmennamen mit SearXNG recherchieren").clicked() {
                 let (url, company) = (self.local_url.clone(), company.to_owned());
-                self.launch("Firmenrecherche …", move || {
-                    Event::Research(crate::search::research(&url, &company))
+                self.launch_cancellable("Firmenrecherche …", move |cancel| {
+                    Event::Research(crate::search::research(&url, &company, cancel))
                 });
                 return Ok(());
             }

@@ -316,6 +316,8 @@ pub(super) struct App {
     /// Result of the single task beside a search, described by `task`.
     pending: Option<Receiver<Event>>,
     task: Task,
+    /// A paid request can outlive its cancelled UI task.
+    ai_running: std::sync::Weak<()>,
     /// Answer to a task whose job is no longer open.
     late: Option<(Option<String>, String)>,
     live: Option<Search>,
@@ -361,6 +363,7 @@ pub(super) struct App {
 #[derive(Default)]
 struct Task {
     label: String,
+    cancel: Arc<AtomicBool>,
     /// The job it was started for.
     key: Option<String>,
     /// Must run to its end, for example a form that may already be sent.
@@ -434,6 +437,7 @@ impl App {
             view: Default::default(),
             pending: None,
             task: Default::default(),
+            ai_running: Default::default(),
             late: None,
             live: None,
             run_notice: false,
@@ -689,23 +693,52 @@ impl App {
 
     /// One task beside a search; the user can call it off, which drops its result.
     fn launch(&mut self, label: &str, f: impl FnOnce() -> Event + Send + 'static) {
+        self.launch_cancellable(label, move |_| f());
+    }
+
+    fn launch_cancellable(
+        &mut self,
+        label: &str,
+        f: impl FnOnce(&AtomicBool) -> Event + Send + 'static,
+    ) {
         self.start_task(label, false, f);
+    }
+
+    fn launch_ai(&mut self, label: &str, f: impl FnOnce(&AtomicBool) -> Event + Send + 'static) {
+        if self.ai_running.upgrade().is_some() {
+            self.error = "Eine OpenAI-Anfrage läuft noch. Bitte vor einer weiteren Anfrage den Abschluss abwarten.".into();
+            return;
+        }
+        let running = Arc::new(());
+        self.ai_running = Arc::downgrade(&running);
+        self.launch_cancellable(label, move |cancel| {
+            // Hold the guard until the worker returns, even if its receiver is gone.
+            let _guard = running;
+            f(cancel)
+        });
     }
 
     /// Like `launch`, but the result must be seen.
     fn launch_firm(&mut self, label: &str, f: impl FnOnce() -> Event + Send + 'static) {
-        self.start_task(label, true, f);
+        self.start_task(label, true, move |_| f());
     }
 
-    fn start_task(&mut self, label: &str, firm: bool, f: impl FnOnce() -> Event + Send + 'static) {
+    fn start_task(
+        &mut self,
+        label: &str,
+        firm: bool,
+        f: impl FnOnce(&AtomicBool) -> Event + Send + 'static,
+    ) {
         if let Err(err) = self.task_free() {
             self.error = err.to_string();
             return;
         }
         let (tx, rx) = mpsc::channel();
         self.pending = Some(rx);
+        let cancel = Arc::new(AtomicBool::new(false));
         self.task = Task {
             label: label.into(),
+            cancel: cancel.clone(),
             key: self.selected.clone(),
             firm,
         };
@@ -713,8 +746,19 @@ impl App {
         self.error.clear();
         self.answer.clear();
         std::thread::spawn(move || {
-            let _ = tx.send(f());
+            if !cancel.load(std::sync::atomic::Ordering::Relaxed) {
+                let _ = tx.send(f(&cancel));
+            }
         });
+    }
+
+    fn cancel_task(&mut self) {
+        if self.pending.is_some() && !self.task.firm {
+            self.task
+                .cancel
+                .store(true, std::sync::atomic::Ordering::Relaxed);
+            self.pending = None;
+        }
     }
 
     fn search(&mut self, sources: Vec<Source>) -> Result<()> {
@@ -1387,7 +1431,7 @@ impl App {
             ui.spinner();
             announce(&ui.label(&self.task.label), accesskit::Live::Polite);
             if !self.task.firm && ui.button("Aufgabe abbrechen").clicked() {
-                self.pending = None;
+                self.cancel_task();
                 self.status = "Aufgabe abgebrochen. Eine angefangene Mappe oder Maildatei wird nicht gespeichert. Bereits gesendete Anfragen können beim Anbieter zählen.".into();
             }
         }
@@ -1446,7 +1490,7 @@ impl App {
             .inner
         });
         if answer.inner == Some(true) {
-            self.pending = None;
+            self.cancel_task();
             match self.end_search(true).and_then(|_| self.save_all()) {
                 Ok(()) => {
                     self.discard_inputs();

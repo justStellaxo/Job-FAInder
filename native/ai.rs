@@ -8,7 +8,7 @@ use anyhow::{Result, anyhow, bail};
 use reqwest::{StatusCode, blocking::Client, redirect::Policy};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::{io::Read, time::Duration};
+use std::{io::Read, sync::atomic::AtomicBool, time::Duration};
 
 const ENDPOINT: &str = "https://api.openai.com/v1/responses";
 const PROBE_TIMEOUT: Duration = Duration::from_secs(45);
@@ -111,18 +111,25 @@ struct ProbeReply {
 }
 
 /// Checks key, model and structured output with a small paid request without personal data.
-pub fn probe(key: &str, model: &str) -> Result<String> {
-    probe_at(ENDPOINT, key, model)
+pub fn probe(key: &str, model: &str, cancel: &AtomicBool) -> Result<String> {
+    probe_at(ENDPOINT, key, model, cancel)
 }
 
 /// Returns readable hints on a posting and an optional CV, each with verified quotes.
 ///
 /// Pass `cv` only after the user has approved sending it; it is transmitted unredacted.
-pub fn analyze(task: &Task, key: &str, model: &str, job: &str, cv: Option<&str>) -> Result<String> {
-    analyze_at(ENDPOINT, task, key, model, job, cv)
+pub fn analyze(
+    task: &Task,
+    key: &str,
+    model: &str,
+    job: &str,
+    cv: Option<&str>,
+    cancel: &AtomicBool,
+) -> Result<String> {
+    analyze_at(ENDPOINT, task, key, model, job, cv, cancel)
 }
 
-fn probe_at(endpoint: &str, key: &str, model: &str) -> Result<String> {
+fn probe_at(endpoint: &str, key: &str, model: &str, cancel: &AtomicBool) -> Result<String> {
     let key = check_key(key)?;
     let model = check_model(model)?;
     let body = json!({
@@ -143,7 +150,7 @@ fn probe_at(endpoint: &str, key: &str, model: &str) -> Result<String> {
             }
         }}
     });
-    let text = request(endpoint, key, &body, PROBE_TIMEOUT)?;
+    let text = request(endpoint, key, &body, PROBE_TIMEOUT, cancel)?;
     match serde_json::from_str::<ProbeReply>(&text) {
         Ok(ProbeReply { ok: true }) => Ok(format!(
             "Modell „{model}“ ist erreichbar und liefert strukturierte Antworten."
@@ -159,13 +166,14 @@ fn analyze_at(
     model: &str,
     job: &str,
     cv: Option<&str>,
+    cancel: &AtomicBool,
 ) -> Result<String> {
     let key = check_key(key)?;
     let model = check_model(model)?;
     let job = check_text(job, "Die Stellenanzeige")?;
     let cv = cv.map(|cv| check_text(cv, "Der Lebenslauf")).transpose()?;
     let body = analysis_body(task, model, job, cv);
-    let text = request(endpoint, key, &body, ANALYZE_TIMEOUT)?;
+    let text = request(endpoint, key, &body, ANALYZE_TIMEOUT, cancel)?;
     let analysis: Analysis = serde_json::from_str(&text)
         .map_err(|_| anyhow!("Die KI-Antwort hat nicht das erwartete Format."))?;
     render(task, analysis.hints, job, cv)
@@ -252,27 +260,30 @@ fn check_text<'a>(text: &'a str, label: &str) -> Result<&'a str> {
 }
 
 // Errors carry fixed texts only: server bodies and reqwest errors may echo input or key parts.
-fn request(endpoint: &str, key: &str, body: &Value, timeout: Duration) -> Result<String> {
+fn request(
+    endpoint: &str,
+    key: &str,
+    body: &Value,
+    timeout: Duration,
+    cancel: &AtomicBool,
+) -> Result<String> {
     let client = Client::builder()
         .redirect(Policy::none())
         .connect_timeout(Duration::from_secs(15))
         .timeout(timeout)
         .build()
         .map_err(|_| anyhow!("Die sichere Verbindung konnte nicht vorbereitet werden."))?;
-    let response = client
-        .post(endpoint)
-        .bearer_auth(key)
-        .json(body)
-        .send()
-        .map_err(|error| {
-            if error.is_timeout() {
-                anyhow!("Zeitüberschreitung bei der Anfrage an OpenAI.")
-            } else if error.is_connect() {
-                anyhow!("Keine Verbindung zu OpenAI. Bitte Internetverbindung prüfen.")
-            } else {
-                anyhow!("Die Anfrage an OpenAI ist fehlgeschlagen.")
-            }
-        })?;
+    let request = client.post(endpoint).bearer_auth(key).json(body);
+    crate::sources::check(cancel)?;
+    let response = request.send().map_err(|error| {
+        if error.is_timeout() {
+            anyhow!("Zeitüberschreitung bei der Anfrage an OpenAI.")
+        } else if error.is_connect() {
+            anyhow!("Keine Verbindung zu OpenAI. Bitte Internetverbindung prüfen.")
+        } else {
+            anyhow!("Die Anfrage an OpenAI ist fehlgeschlagen.")
+        }
+    })?;
     let status = response.status();
     let mut bytes = Vec::new();
     let read = response
@@ -531,7 +542,16 @@ mod tests {
 
     fn analyze_error(status: u16, body: String) -> String {
         let (url, server) = mock(status, "", body);
-        let error = analyze_at(&url, &ANALYSIS, KEY, MODEL, JOB, None).unwrap_err();
+        let error = analyze_at(
+            &url,
+            &ANALYSIS,
+            KEY,
+            MODEL,
+            JOB,
+            None,
+            &AtomicBool::new(false),
+        )
+        .unwrap_err();
         server.join().unwrap();
         format!("{error:?}")
     }
@@ -548,7 +568,16 @@ mod tests {
             hint("requirement", "Kennen Sie Java?", "Java", None),
         ]);
         let (url, server) = mock(200, "", reply);
-        let text = analyze_at(&url, &INTERVIEW, KEY, MODEL, JOB, None).unwrap();
+        let text = analyze_at(
+            &url,
+            &INTERVIEW,
+            KEY,
+            MODEL,
+            JOB,
+            None,
+            &AtomicBool::new(false),
+        )
+        .unwrap();
         let sent = server.join().unwrap().body;
         assert!(text.contains("Wahrscheinliche Fragen\n• Wie betreiben Sie PostgreSQL?"));
         assert!(!text.contains("Java"));
@@ -569,7 +598,7 @@ mod tests {
     #[test]
     fn probe_sends_no_storage_request() {
         let (url, server) = mock(200, "", completed(r#"{"ok":true}"#));
-        let message = probe_at(&url, &format!(" {KEY}\n"), MODEL).unwrap();
+        let message = probe_at(&url, &format!(" {KEY}\n"), MODEL, &AtomicBool::new(false)).unwrap();
         let sent = server.join().unwrap();
         assert!(message.contains(MODEL));
         assert!(!message.contains(KEY));
@@ -584,7 +613,7 @@ mod tests {
     fn probe_rejects_unexpected_reply() {
         for reply in [r#"{"ok":false}"#, "Hallo"] {
             let (url, server) = mock(200, "", completed(reply));
-            assert!(probe_at(&url, KEY, MODEL).is_err());
+            assert!(probe_at(&url, KEY, MODEL, &AtomicBool::new(false)).is_err());
             server.join().unwrap();
         }
     }
@@ -607,7 +636,16 @@ mod tests {
             hint("gap", "Fehlt.", "Kubernetes", None),
         ]);
         let (url, server) = mock(200, "", reply);
-        let text = analyze_at(&url, &ANALYSIS, KEY, MODEL, JOB, None).unwrap();
+        let text = analyze_at(
+            &url,
+            &ANALYSIS,
+            KEY,
+            MODEL,
+            JOB,
+            None,
+            &AtomicBool::new(false),
+        )
+        .unwrap();
         let sent = server.join().unwrap().body;
         let input: Value = serde_json::from_str(sent["input"].as_str().unwrap()).unwrap();
         assert_eq!(input, json!({"job": JOB, "cv": null}));
@@ -651,7 +689,16 @@ mod tests {
             hint("company", "Erfunden C.", "500 Mitarbeitende", None),
         ]);
         let (url, server) = mock(200, "", reply);
-        let text = analyze_at(&url, &ANALYSIS, KEY, MODEL, JOB, Some(CV)).unwrap();
+        let text = analyze_at(
+            &url,
+            &ANALYSIS,
+            KEY,
+            MODEL,
+            JOB,
+            Some(CV),
+            &AtomicBool::new(false),
+        )
+        .unwrap();
         let sent = server.join().unwrap().body;
         let input: Value = serde_json::from_str(sent["input"].as_str().unwrap()).unwrap();
         assert_eq!(input["cv"], CV);
@@ -716,10 +763,39 @@ mod tests {
             (KEY, MODEL, JOB, Some(&long), "Der Lebenslauf ist zu lang"),
         ];
         for (key, model, job, cv, expected) in cases {
-            let error = analyze_at(&url, &ANALYSIS, key, model, job, cv).unwrap_err();
+            let error = analyze_at(
+                &url,
+                &ANALYSIS,
+                key,
+                model,
+                job,
+                cv,
+                &AtomicBool::new(false),
+            )
+            .unwrap_err();
             assert!(error.to_string().contains(expected), "{error}");
         }
         assert!(listener.accept().is_err());
+    }
+
+    #[test]
+    fn cancelled_ai_request_never_connects() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let error = request(
+            &url,
+            KEY,
+            &json!({}),
+            Duration::from_millis(200),
+            &AtomicBool::new(true),
+        )
+        .unwrap_err();
+        assert!(error.to_string().contains("Abgebrochen"));
+        assert_eq!(
+            listener.accept().unwrap_err().kind(),
+            std::io::ErrorKind::WouldBlock
+        );
     }
 
     #[test]
@@ -781,7 +857,16 @@ mod tests {
         target.set_nonblocking(true).unwrap();
         let location = format!("Location: http://{}/\r\n", target.local_addr().unwrap());
         let (url, server) = mock(307, &location, String::new());
-        let error = analyze_at(&url, &ANALYSIS, KEY, MODEL, JOB, Some(CV)).unwrap_err();
+        let error = analyze_at(
+            &url,
+            &ANALYSIS,
+            KEY,
+            MODEL,
+            JOB,
+            Some(CV),
+            &AtomicBool::new(false),
+        )
+        .unwrap_err();
         server.join().unwrap();
         assert!(error.to_string().contains("HTTP 307"));
         assert!(target.accept().is_err());
@@ -792,10 +877,17 @@ mod tests {
         let silent = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}/pfad", silent.local_addr().unwrap());
         let timeout = Duration::from_millis(200);
-        let error = request(&url, KEY, &json!({}), timeout).unwrap_err();
+        let error = request(&url, KEY, &json!({}), timeout, &AtomicBool::new(false)).unwrap_err();
         assert!(format!("{error:?}").contains("Zeitüberschreitung"));
         drop(silent);
-        let error = request(&url, KEY, &json!({}), Duration::from_secs(10)).unwrap_err();
+        let error = request(
+            &url,
+            KEY,
+            &json!({}),
+            Duration::from_secs(10),
+            &AtomicBool::new(false),
+        )
+        .unwrap_err();
         let error = format!("{error:?}");
         assert!(error.contains("Keine Verbindung"), "{error}");
         assert!(!error.contains("pfad") && !error.contains(KEY));

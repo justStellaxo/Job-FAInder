@@ -46,9 +46,9 @@ fn verdict(releases: &Value) -> String {
     }
 }
 
-fn check() -> Result<String> {
+fn check(cancel: &AtomicBool) -> Result<String> {
     let path = REPOSITORY.trim_start_matches("https://github.com/");
-    let reply = reqwest::blocking::Client::builder()
+    let request = reqwest::blocking::Client::builder()
         .user_agent(concat!("JobFINDER/", env!("CARGO_PKG_VERSION")))
         .timeout(Duration::from_secs(20))
         .redirect(reqwest::redirect::Policy::none())
@@ -56,7 +56,9 @@ fn check() -> Result<String> {
         .get(format!(
             "https://api.github.com/repos/{path}/releases?per_page=20"
         ))
-        .header("Accept", "application/vnd.github+json")
+        .header("Accept", "application/vnd.github+json");
+    sources::check(cancel)?;
+    let reply = request
         .send()
         .map_err(|_| anyhow!("GitHub nicht erreichbar."))?;
     match reply.status().as_u16() {
@@ -113,8 +115,8 @@ impl App {
             }
             if ui.button("Nach neuer Version suchen").clicked() {
                 self.about.release.clear();
-                self.launch("Suche nach neuer Version …", || {
-                    let found = check();
+                self.launch_cancellable("Suche nach neuer Version …", |cancel| {
+                    let found = check(cancel);
                     Event::Done(Box::new(move |app| {
                         app.about.release = found?;
                         Ok(())
@@ -134,7 +136,7 @@ impl App {
 #[test]
 #[ignore = "one anonymous request to the repository's public GitHub releases"]
 fn live_version_check() -> Result<()> {
-    println!("{}", check()?);
+    println!("{}", check(&AtomicBool::new(false))?);
     Ok(())
 }
 
