@@ -105,6 +105,11 @@ dem unveränderten Cache. Die 1.358 Kennungen stimmten mit dem ersten Lauf
 beim Neustart die Stellen und die erwartete Anzahl der Suchläufe erhalten.
 Beide SQLite-Integritätsprüfungen bestanden.
 
+Das [aktualisierte Linux-Paket zu `4dafe85`](https://github.com/justStellaxo/Job-FAInder/actions/runs/52042807614)
+las dieselben 17 Seiten in einem leeren Testprofil zweimal ohne Netzwerk.
+Beim ersten Lauf waren 1.358 Einträge neu, bei der Wiederholung keiner.
+Die vier Dateien im Zwischenspeicher blieben bytegleich.
+
 ### Frühere Stichprobe mit 0.1.0
 
 Mit dem Archiv von `e430454` startete unter Ubuntu 26.04 ein separates Testprofil.
@@ -123,6 +128,22 @@ verlangte ein CAPTCHA. Diese Antworten wurden als Ausfälle erfasst. Die App
 umgeht solche Sperren nicht. Die Verteilung mehrerer Zieltitel auf einzelne
 Anfragen wird offline geprüft. Der unabhängige lokale Pakettest verwendet eine
 Rechenaufgabe mit Ergebnis 42 und benötigt keine antwortende Websuchmaschine.
+
+Am 27.12. ergab ein weiterer Suchlauf mit „Pflegefachkraft“ und „Köln“ zehn
+unterschiedliche Links. Unter den ersten Treffern waren ein Wikipedia-Artikel
+und Ratgeber zur Berufswahl. Die App bezeichnete sie in der Benachrichtigung
+als neue Stellen. Der Suchtext beginnt jetzt mit „Stellenangebote“. Die App
+erkennt einige Infoseiten an Adresse und Titel. Das ist eine Heuristik.
+Eine erfolgreiche Websuche belegt keine offene Stelle.
+
+Zur Gegenprobe im entpackten Linux-Paket antwortete ein lokaler Testserver
+ohne Internetzugang. Die Anfrage enthielt „Stellenangebote Pflegefachkraft Köln“
+und die Sprache `de`. Von sieben nachgebildeten Ergebnissen wurden vier
+Infoseiten und ein doppelter Link gezählt und ausgelassen. Der Suchverlauf
+nannte außerdem eine ausgefallene Suchmaschine. Die Benachrichtigung lautete
+„2 neue Suchhinweise“. Nach Klick auf die Meldung erschienen die simulierte
+Pflegestelle und der Ausbildungsplatz, beide auch nach einem Neustart in der
+Datenbank. Bei einer Mischung aus Hinweisen und Stellen erscheint „Treffer“.
 
 Der Versionsvergleich gegen die öffentliche GitHub-API meldete korrekt,
 dass noch keine veröffentlichte Version vorhanden war. Nach der Freigabe
