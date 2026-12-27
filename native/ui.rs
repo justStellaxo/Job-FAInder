@@ -240,6 +240,7 @@ enum PageFocus {
     Run(history::Origin),
     AgendaButton,
     Reminder(reminders::Anchor),
+    Data(data::Anchor),
 }
 
 /// Use egui's actual Tab order. The first enabled control depends on the
@@ -1520,7 +1521,11 @@ impl App {
                         egui::Sense::focusable_noninteractive(),
                     );
                 }
+                // A progress dialog or a collapsed preview can leave the old
+                // offset outside the new content. Jump directly to its target.
+                let returning = matches!(self.focus_content, Some(PageFocus::Data(_)));
                 let content = egui::ScrollArea::vertical()
+                    .animated(!returning)
                     .drag_to_scroll(touch)
                     .id_salt(id)
                     .show(ui, |ui| {
@@ -1555,7 +1560,9 @@ impl App {
                                 focus_first(ui, start);
                             }
                         });
-                        reveal_page_focus(ui, page);
+                        if !returning {
+                            reveal_page_focus(ui, page);
+                        }
                         // Keep the draft heading when it fits. For a taller editor,
                         // leave space below the caret in the actual page viewport.
                         if let Some(mut target) = self.apply.draft_scroll.take() {

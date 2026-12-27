@@ -36,6 +36,11 @@ impl Replacement {
         // switch_inputs parks the previous profile's CSV before clearing Data.
         app.install(self.id, self.workspace, self.reminders);
         app.page = Page::Settings;
+        app.return_to_data(if app.choosing_profile() {
+            Anchor::Paused
+        } else {
+            Anchor::Backup
+        });
     }
 }
 
@@ -71,6 +76,7 @@ impl App {
     pub(in crate::ui) fn run_transfer(
         &mut self,
         label: &str,
+        target: Anchor,
         work: impl FnOnce(&mut Store, &Transfer, &mut Workspace, &mut Data) -> Result<Apply>
         + Send
         + 'static,
@@ -89,6 +95,9 @@ impl App {
                 app.data = data;
                 app.w = workspace;
                 app.closing = false;
+                // Restore focus on cancellation and error too. A successful
+                // comparison or replacement can supply a more specific target.
+                app.return_to_data(target);
                 if let Some(error) = error {
                     app.error = error;
                 }
@@ -138,6 +147,7 @@ impl App {
         self.save_all()?;
         self.run_transfer(
             "Sicherung wird erstellt und geprüft …",
+            Anchor::Backup,
             move |db, _, _, _| {
                 db.backup(output.path())?;
                 Ok(Box::new(|app| {
@@ -161,7 +171,7 @@ impl App {
         self.data.confirmed = false;
         let recovery = self.choosing_profile();
         let path = path.to_owned();
-        self.run_transfer("Sicherung wird geprüft …", move |db, transfer, _, _| {
+        self.run_transfer("Sicherung wird geprüft …", Anchor::Restore, move |db, transfer, _, _| {
             let checked = Candidate::open_with(&path, transfer);
             let mut backup = if recovery {
                 checked.context("Die Sicherung konnte nicht geprüft werden. Bitte eine andere JobFINDER-Sicherung auswählen.")?
@@ -173,6 +183,7 @@ impl App {
             Ok(Box::new(move |app| {
                 app.data.revision = app.restore_revision();
                 app.data.backup = Some(backup);
+                app.return_to_data(Anchor::Comparison);
                 app.saved("Sicherung geprüft · bitte die angezeigten Profile kontrollieren");
                 Ok(())
             }))
@@ -191,7 +202,7 @@ impl App {
         self.save_all()?;
         let recovery = self.choosing_profile();
         self.run_transfer(
-            "Vorherigen Stand sichern und Sicherung wiederherstellen …",
+            "Vorherigen Stand sichern und Sicherung wiederherstellen …", Anchor::Comparison,
             move |db, transfer, old, data| {
                 let backup = data.backup.as_mut().context("Bitte Sicherung auswählen.")?;
                 let changed = backup.refresh_current(db);
@@ -231,6 +242,7 @@ impl App {
         let path = path.to_owned();
         self.run_transfer(
             "Daten aus der früheren Version übernehmen …",
+            Anchor::Legacy,
             move |db, _, old, _| {
                 let (id, report) = db.import(&path, current)?;
                 *old = Workspace::default();
@@ -239,6 +251,7 @@ impl App {
                     app.install_replacement(state)?;
                     app.status = "Import abgeschlossen · Bericht prüfen".into();
                     app.data.report = report;
+                    app.return_to_data(Anchor::Report);
                     Ok(())
                 }))
             },
@@ -252,6 +265,7 @@ impl App {
         self.confirm_delete = false;
         self.run_transfer(
             "Sicherung erstellen und Profil löschen …",
+            Anchor::Backup,
             move |db, _, old, _| {
                 let pause = db.remaining_schedule(id)?;
                 let saved = db.delete(id)?;

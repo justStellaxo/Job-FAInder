@@ -18,6 +18,10 @@ Versionen können die aktualisierte Datenbank nicht öffnen.
   die gerade gelesene Stelle markiert. Beim Blättern per Tastatur
   behalten „Weitere“ und „Vorherige“ ihre Position. Das gilt auch für
   mehrseitige Hinweise im Monatsnachweis und beim Tabellenimport.
+- Nach dem Import führt die Tastatur zurück zur Tabellenauswahl oder
+  zum Bericht über die alte Datenbank. Vor einer Wiederherstellung
+  beginnt die Prüfung beim Vergleich der Daten. Eine fällige Suche
+  wartet danach auf die Profilwahl.
 - Die Liste prüft gleiche Suchwörter nur einmal. Ist ein Wort zu lang,
   erscheint ein Hinweis. Der Textfilter bleibt auch dann einzeln entfernbar.
 - In der Arbeitgeberauswahl führt die Tastatur zur nächsten verfügbaren

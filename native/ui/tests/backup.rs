@@ -385,7 +385,7 @@ fn recovery_keeps_the_damaged_copy_and_pauses_restored_schedules_across_restart(
     Ok(())
 }
 
-fn scheduled_backup(path: &Path, other_first: bool) -> Result<()> {
+pub(super) fn scheduled_backup(path: &Path, other_first: bool) -> Result<()> {
     let dir = tempfile::tempdir()?;
     let db = Store::open(dir.path())?;
     if other_first {
@@ -701,22 +701,26 @@ fn data_transfer_keeps_cancel_accessible_until_commit_and_blocks_edits_and_close
         let path = dir.path().join("Test.sqlite3");
         let target = path.clone();
         let main = std::thread::current().id();
-        app.run_transfer("Langer Vorgang …", move |db, token, _, _| {
-            assert_ne!(std::thread::current().id(), main);
-            if committed {
-                db.backup(&target)?;
-            }
-            ready.send(())?;
-            gate.recv_timeout(Duration::from_secs(8))?;
-            if !committed {
-                db.backup(&target)?;
-            }
-            assert!(!token.cancel());
-            Ok(Box::new(|app| {
-                app.status = "Gespeichert".into();
-                Ok(())
-            }))
-        })?;
+        app.run_transfer(
+            "Langer Vorgang …",
+            data::Anchor::Backup,
+            move |db, token, _, _| {
+                assert_ne!(std::thread::current().id(), main);
+                if committed {
+                    db.backup(&target)?;
+                }
+                ready.send(())?;
+                gate.recv_timeout(Duration::from_secs(8))?;
+                if !committed {
+                    db.backup(&target)?;
+                }
+                assert!(!token.cancel());
+                Ok(Box::new(|app| {
+                    app.status = "Gespeichert".into();
+                    Ok(())
+                }))
+            },
+        )?;
         assert!(app.pending.is_some() && app.task.firm);
         waiting.recv_timeout(Duration::from_secs(5))?;
         assert!(app.switch(0).is_err());

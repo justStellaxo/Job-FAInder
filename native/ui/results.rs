@@ -146,7 +146,7 @@ pub(super) fn choice<'a>(
     all: &str,
     value: &mut String,
     options: impl Iterator<Item = &'a str>,
-) {
+) -> egui::Response {
     let combo = row_combo(
         ui,
         name,
@@ -169,6 +169,7 @@ pub(super) fn choice<'a>(
         name,
         if value.is_empty() { all } else { value },
     );
+    combo.response
 }
 
 fn result_order(ui: &mut Ui, c: &mut Criteria) {

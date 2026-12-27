@@ -19,7 +19,9 @@ fn focused(ctx: &egui::Context, out: &FullOutput) -> (NodeId, Role, String) {
     let update = out.platform_output.accesskit_update.as_ref().unwrap();
     assert_eq!(update.focus, node_id, "{label}");
     assert!(!node.is_disabled(), "{label}");
-    let response = ctx.read_response(id).unwrap();
+    // After Context::run egui has swapped this_pass and prev_pass. Read
+    // the same completed pass whose drawing and AccessKit tree we check.
+    let response = ctx.viewport(|v| *v.prev_pass.widgets.get(id).unwrap());
     let visible = response.interact_rect;
     assert!(visible.is_positive(), "{label}: {:?}", response.rect);
     let drawn = out.shapes.iter().any(|s| {
@@ -710,3 +712,4 @@ fn retry_of_an_unselected_search_engine_focuses_cancel_at_double_size() -> Resul
 mod actions;
 mod employer_picker;
 mod paging;
+mod transfers;

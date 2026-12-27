@@ -8,6 +8,38 @@ mod transfer;
 use anyhow::Context;
 use std::path::Path;
 
+/// The progress panel can outlive its initiating control. Return to a
+/// logical destination even if the table, comparison or profile changed.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Anchor {
+    Backup,
+    Restore,
+    Comparison,
+    Paused,
+    Export(bool),
+    Table,
+    Column(usize),
+    Legacy,
+    Report,
+}
+
+impl Anchor {
+    fn visit(self, focus: &mut Option<PageFocus>, response: egui::Response) -> egui::Response {
+        if matches!(focus, Some(PageFocus::Data(at)) if *at == self) && response.enabled() {
+            *focus = None;
+            response.request_focus();
+            response.scroll_to_me(Some(egui::Align::Center));
+        }
+        response
+    }
+
+    /// The first stop of a review must not activate a confirmation.
+    fn notice(self, focus: &mut Option<PageFocus>, ui: &mut Ui, text: impl Into<egui::WidgetText>) {
+        let label = egui::Label::new(text).sense(egui::Sense::focusable_noninteractive());
+        self.visit(focus, ui.add(label));
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Data {
     report: Vec<Count>,
@@ -220,10 +252,17 @@ pub(super) fn write_csv(path: &Path, text: &str) -> Result<()> {
 }
 
 impl App {
+    fn return_to_data(&mut self, target: Anchor) {
+        if self.page == Page::Settings || self.choosing_profile() {
+            self.focus_content = Some(PageFocus::Data(target));
+        }
+    }
+
     pub(super) fn export_csv(&mut self, path: &Path, all: bool) -> Result<()> {
         let output = documents::Output::for_format(path, "csv")?;
         self.run_transfer(
             "CSV-Tabelle wird gespeichert …",
+            Anchor::Export(all),
             move |_, transfer, w, _| {
                 let entries = w.entries.values().take_while(|_| !transfer.cancelled());
                 // A direct jump from Search to Settings bypasses the results
@@ -252,6 +291,7 @@ impl App {
         let id = self.id;
         self.run_transfer(
             "CSV lesen und Vorschau vorbereiten …",
+            Anchor::Table,
             move |_, transfer, w, _| {
                 let sheet = Sheet::open(&path, transfer)?;
                 let table = Table {
@@ -272,11 +312,22 @@ impl App {
 
     fn refresh_table(&mut self) -> Result<()> {
         let id = self.id;
-        if let Some(table) = self.data.table.as_mut() {
-            table.paused = true;
-        }
+        let table = self
+            .data
+            .table
+            .as_mut()
+            .context("Bitte Tabelle auswählen.")?;
+        table.paused = true;
+        let target = table
+            .sheet
+            .map
+            .iter()
+            .zip(&table.basis.3)
+            .position(|(now, old)| now != old)
+            .map_or(Anchor::Table, Anchor::Column);
         self.run_transfer(
             "Spaltenzuordnung prüfen …",
+            target,
             move |_, transfer, w, data| {
                 let table = data.table.as_ref().context("Bitte Tabelle auswählen.")?;
                 let preview = Preview::new(w, &table.sheet, transfer)?;
@@ -297,7 +348,7 @@ impl App {
 
     fn import_table(&mut self) -> Result<()> {
         let id = self.id;
-        self.run_transfer("Tabelle prüfen und Stellen übernehmen …", move |db, transfer, w, data| {
+        self.run_transfer("Tabelle prüfen und Stellen übernehmen …", Anchor::Table, move |db, transfer, w, data| {
             let table = data.table.as_ref().context("Bitte Tabelle auswählen.")?;
             let sheet = &table.sheet;
             // A change in the profile must never silently alter the previewed list.
@@ -352,11 +403,12 @@ impl App {
         ui.group(|ui| {
             ui.strong(format!("Tabelle mit {}", counted(sheet.records.len(), "Datenzeile", "Datenzeilen")));
             ui.label("Spalten zuordnen. Titel oder Arbeitgeber ist nötig, der Rest ist freiwillig.");
-            for ((name, _), column) in FIELDS.iter().zip(&mut sheet.map) {
+            for (i, ((name, _), column)) in FIELDS.iter().zip(&mut sheet.map).enumerate() {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(*name);
                     let columns = sheet.header.iter().map(String::as_str);
-                    results::choice(ui, name, "Nicht übernehmen", column, columns);
+                    let choice = results::choice(ui, name, "Nicht übernehmen", column, columns);
+                    Anchor::Column(i).visit(&mut self.focus_content, choice);
                 });
             }
             if basis(self.id, &self.w, sheet) != table.basis {
@@ -408,12 +460,19 @@ impl App {
         }
         if cancel {
             self.data.table = None;
+            self.status = "Vorschau verworfen · keine Stellen übernommen".into();
+            self.return_to_data(Anchor::Table);
         }
         Ok(())
     }
 
     pub(super) fn choose_backup(&mut self, ui: &mut Ui) -> Result<()> {
-        if ui.button("Sicherung wiederherstellen").clicked()
+        if Anchor::Restore
+            .visit(
+                &mut self.focus_content,
+                ui.button("Sicherung wiederherstellen"),
+            )
+            .clicked()
             && let Some(path) = self
                 .dialog
                 .clone()
@@ -429,7 +488,12 @@ impl App {
     }
 
     pub(super) fn choose_legacy(&mut self, ui: &mut Ui) -> Result<bool> {
-        if ui.button("Alte Datenbank importieren").clicked()
+        if Anchor::Legacy
+            .visit(
+                &mut self.focus_content,
+                ui.button("Alte Datenbank importieren"),
+            )
+            .clicked()
             && let Some(path) = self
                 .dialog
                 .clone()
@@ -445,7 +509,7 @@ impl App {
 
     pub(super) fn recovery(&mut self, ui: &mut Ui) -> Result<()> {
         design::title(ui, "Profil öffnen");
-        ui.label("Geplante Suchen bleiben aus, bis du ein Profil öffnest. Dann können fällige Suchen sofort online starten.");
+        Anchor::Paused.notice(&mut self.focus_content, ui, "Geplante Suchen bleiben aus, bis du ein Profil öffnest. Dann können fällige Suchen sofort online starten.");
         ui.add_space(8.);
         if self.backup_options(ui)? {
             return Ok(());
@@ -496,7 +560,12 @@ impl App {
         }
         ui.horizontal_wrapped(|ui| -> Result<()> {
             if !recovery
-                && design::primary(ui, "Sicherung aller Profile erstellen")
+                && Anchor::Backup
+                    .visit(
+                        &mut self.focus_content,
+                        design::primary_response(ui, "Sicherung aller Profile erstellen"),
+                    )
+                    .clicked()
                 && let Some(path) = self
                     .dialog
                     .clone()
@@ -519,7 +588,11 @@ impl App {
             let mut restore = false;
             let mut cancel = false;
             ui.add_space(8.);
-            ui.heading("Vor dem Wiederherstellen prüfen");
+            Anchor::Comparison.notice(
+                &mut self.focus_content,
+                ui,
+                RichText::new("Vor dem Wiederherstellen prüfen").heading(),
+            );
             design::hint(ui, format!("Ausgewählte Datei · {}", backup.file.display()));
             ui.label("Die App übernimmt die geprüfte Kopie aus der Vorschau. Bei Änderungen bitte die Datei erneut auswählen.");
             let sides = [
@@ -618,6 +691,7 @@ impl App {
             if cancel {
                 self.data.backup = None;
                 self.data.confirmed = false;
+                self.return_to_data(Anchor::Restore);
                 self.status =
                     "Wiederherstellung abgebrochen. Die lokalen Daten bleiben erhalten.".into();
             }
@@ -647,7 +721,12 @@ impl App {
                         false,
                     ),
                 ] {
-                    if ui.add(egui::Button::new(label).wrap()).clicked()
+                    if Anchor::Export(all)
+                        .visit(
+                            &mut self.focus_content,
+                            ui.add(egui::Button::new(label).wrap()),
+                        )
+                        .clicked()
                         && let Some(path) = self
                             .dialog
                             .clone()
@@ -658,7 +737,12 @@ impl App {
                         self.export_csv(&path, all)?;
                     }
                 }
-                if ui.button("Tabelle (CSV) importieren").clicked()
+                if Anchor::Table
+                    .visit(
+                        &mut self.focus_content,
+                        ui.button("Tabelle (CSV) importieren"),
+                    )
+                    .clicked()
                     && let Some(path) = self
                         .dialog
                         .clone()
@@ -692,6 +776,13 @@ impl App {
         }
         if self.choose_legacy(ui)? {
             return Ok(true);
+        }
+        if !self.data.report.is_empty() {
+            Anchor::Report.notice(
+                &mut self.focus_content,
+                ui,
+                RichText::new("Importbericht").heading(),
+            );
         }
         for c in &self.data.report {
             ui.label(format!(
