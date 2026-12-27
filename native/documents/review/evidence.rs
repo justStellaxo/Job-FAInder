@@ -28,15 +28,30 @@ struct Lines<'a>(Vec<(&'a str, String)>);
 
 impl<'a> Lines<'a> {
     fn new(text: &'a str) -> Self {
-        Self(text.lines().map(|line| (line, words(line))).collect())
+        Self(
+            text.lines()
+                .flat_map(sentences)
+                .map(|line| (line, words(line)))
+                .collect(),
+        )
     }
 
     fn passage(&self, term: &str) -> Option<&str> {
         let lower = term.to_lowercase();
         let needle = words(lower.strip_suffix("abschluss").unwrap_or(&lower));
-        self.0
-            .iter()
-            .find_map(|(line, plain)| plain.contains(&needle).then_some(*line))
+        if needle.trim().is_empty() {
+            return None;
+        }
+        self.0.iter().find_map(|(line, plain)| {
+            let present = plain.match_indices(&needle).any(|(start, hit)| {
+                let end = start + hit.len() - 1;
+                !crate::model::negated(plain, start + 1, end)
+                    && !plain[end..].starts_with(" nicht abgeschlossen ")
+                    && !plain[end..].starts_with(" abgebrochen ")
+                    && !plain[end..].starts_with(" nicht bestanden ")
+            });
+            present.then_some(*line)
+        })
     }
 }
 
@@ -85,9 +100,40 @@ pub fn evidence(e: &Entry, p: &Profile, today: NaiveDate) -> Evidence {
         .join("\n");
     let letter = OPEN.replace_all(&letter, " ");
     let draft = OPEN.replace_all(&e.draft, " ");
-    let texts = format!("{letter}\n{draft}");
     let mut result = Evidence::default();
-    if texts.trim().is_empty() {
+    // An exact copy, including a negative statement, is the applicant's own
+    // account. Never turn its individual words into new claims. The letter
+    // still gets a quotation so the reader can see the source at a glance.
+    let mut original = HashMap::new();
+    for line in p.cv.lines().map(str::trim).filter(|l| !l.is_empty()) {
+        original.insert(line, line);
+        for sentence in sentences(cv::bullet(line).unwrap_or(line)) {
+            original.insert(sentence, line);
+        }
+    }
+    let mut pieces = Vec::new();
+    let mut texts = String::new();
+    for (document, text) in [("Anschreiben", &letter), ("Lebenslauf", &draft)] {
+        for line in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
+            if document == "Lebenslauf" && original.contains_key(line) {
+                continue;
+            }
+            for sentence in sentences(line) {
+                let quote = original
+                    .get(sentence)
+                    .or_else(|| original.get(line))
+                    .copied();
+                if quote.is_none() {
+                    texts.push_str(sentence);
+                    texts.push('\n');
+                } else if document == "Lebenslauf" {
+                    continue;
+                }
+                pieces.push((document, sentence, quote));
+            }
+        }
+    }
+    if pieces.is_empty() {
         return result;
     }
 
@@ -146,65 +192,54 @@ pub fn evidence(e: &Entry, p: &Profile, today: NaiveDate) -> Evidence {
         .chain(&result.skills)
         .chain(&result.posting)
         .collect();
-    let original: HashSet<_> =
-        p.cv.lines()
-            .flat_map(|line| {
-                let line = line.trim();
-                let body = cv::bullet(line).unwrap_or(line);
-                std::iter::once(line).chain(sentences(body))
-            })
-            .collect();
-    for (document, text) in [("Anschreiben", &letter), ("Lebenslauf", &draft)] {
-        for line in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
-            if original.contains(line) {
-                continue;
-            }
-            for sentence in sentences(line) {
-                if original.contains(sentence) {
-                    continue;
+    for (document, sentence, quote) in pieces {
+        if let Some(line) = quote {
+            result.statements.push(Statement {
+                document,
+                text: sentence.to_owned(),
+                notes: vec![format!("Wörtlich aus dem Lebenslauf „{line}“")],
+                confirmations: vec![],
+            });
+            continue;
+        }
+        let mut sources = Vec::new();
+        let mut confirmations = Vec::new();
+        for term in terms(sentence).into_iter().chain(cv::skills(sentence)) {
+            if let Some(note) = notes.get(&term)
+                && !sources.contains(note)
+            {
+                sources.push(note.clone());
+                if unchecked.contains(&term) {
+                    confirmations.push((term, false));
                 }
-                let mut sources = Vec::new();
-                let mut confirmations = Vec::new();
-                for term in terms(sentence).into_iter().chain(cv::skills(sentence)) {
-                    if let Some(note) = notes.get(&term)
-                        && !sources.contains(note)
-                    {
-                        sources.push(note.clone());
-                        if unchecked.contains(&term) {
-                            confirmations.push((term, false));
-                        }
-                    }
-                }
-                if sources.is_empty() {
-                    for (skill, line) in &known {
-                        if !line.is_empty()
-                            && p.confirmed.contains(skill)
-                            && cv::skill_source(sentence, skill).is_some()
-                        {
-                            sources.push(format!(
-                                "{skill} · Im Profil bestätigt · Lebenslauf „{line}“"
-                            ));
-                        }
-                    }
-                }
-                if sources.is_empty() {
-                    sources.push(
-                        "Keine Fundstelle erkannt. Bitte anhand deiner Unterlagen prüfen.".into(),
-                    );
-                }
-                // A section headed "Rust" and "Ich nutze Rust." repeat the same skill.
-                // New numbers, qualifications or changed context still need a separate check.
-                if confirmations.is_empty() && !only_known_skills(sentence, &known) {
-                    confirmations.push(("Ganzen Satz".into(), false));
-                }
-                result.statements.push(Statement {
-                    document,
-                    text: sentence.to_owned(),
-                    notes: sources,
-                    confirmations,
-                });
             }
         }
+        if sources.is_empty() {
+            for (skill, line) in &known {
+                if !line.is_empty()
+                    && p.confirmed.contains(skill)
+                    && cv::skill_source(sentence, skill).is_some()
+                {
+                    sources.push(format!(
+                        "{skill} · Im Profil bestätigt · Lebenslauf „{line}“"
+                    ));
+                }
+            }
+        }
+        if sources.is_empty() {
+            sources.push("Keine Fundstelle erkannt. Bitte anhand deiner Unterlagen prüfen.".into());
+        }
+        // A section headed "Rust" and "Ich nutze Rust." repeat the same skill.
+        // New numbers, qualifications or changed context still need a separate check.
+        if confirmations.is_empty() && !only_known_skills(sentence, &known) {
+            confirmations.push(("Ganzen Satz".into(), false));
+        }
+        result.statements.push(Statement {
+            document,
+            text: sentence.to_owned(),
+            notes: sources,
+            confirmations,
+        });
     }
     result
 }

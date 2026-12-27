@@ -402,6 +402,11 @@ fn cv_passages_and_whole_copies_require_only_the_general_document_review() -> Re
     app.w.entries.get_mut(&key).unwrap().draft.clear();
     press_named(&mut app, &ctx, "Vollständigen CV als Entwurf übernehmen");
     app.w.entries.get_mut(&key).unwrap().letter = "Rust und SQL".into();
+    assert!(
+        shown(&mut app, &ctx)
+            .iter()
+            .any(|s| s.contains("Wörtlich aus dem Lebenslauf „Rust und SQL“"))
+    );
     let out = screen(&mut app, &ctx);
     assert!(find(&out, "Aussage 1 bestätigen").is_none());
     assert!(find(&out, "Ich habe die Unterlagen").is_some());
@@ -834,5 +839,45 @@ fn a_mail_export_only_reopens_for_the_same_approved_documents_in_the_same_order(
     }
     app.select(None);
     assert!(app.apply.saved_mail.is_none());
+    Ok(())
+}
+
+#[test]
+fn a_denied_degree_cannot_be_approved_by_confirming_only_a_number() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    click(&mut app, &ctx, "Rust Developer");
+    let key = app.selected.clone().unwrap();
+    app.w.profile.cv = "Kein Master.".into();
+    app.w.entries.get_mut(&key).unwrap().letter = "Kein Master.".into();
+    let text = shown(&mut app, &ctx).join(" ");
+    assert!(text.contains("Wörtlich aus dem Lebenslauf „Kein Master.“"));
+    assert!(!text.contains("Aussage 1 bestätigen") && !text.contains("bitte prüfen: Master"));
+    press_named(&mut app, &ctx, "Ich habe die Unterlagen");
+    assert!(app.approved);
+    for denied in [
+        "Kein Master.",
+        "Master nicht abgeschlossen.",
+        "Master abgebrochen.",
+    ] {
+        app.w.profile.cv = denied.into();
+        app.w.entries.get_mut(&key).unwrap().letter =
+            "Ich habe einen Master und 45 Projekte abgeschlossen.".into();
+        let text = shown(&mut app, &ctx).join(" ");
+        assert!(
+            !app.approved && text.contains("Aussage 2 bestätigen · Master"),
+            "{denied}"
+        );
+        press_named(&mut app, &ctx, "Aussage 1 bestätigen · 45");
+        assert!(find(&screen(&mut app, &ctx), "Ich habe die Unterlagen").is_none());
+        let path = dir.path().join("Brief.docx");
+        assert!(
+            app.export_to(&key, Export::Letter("Word"), path.clone())
+                .is_err()
+        );
+        assert!(!path.exists());
+        press_named(&mut app, &ctx, "Aussage 2 bestätigen · Master");
+        assert!(find(&screen(&mut app, &ctx), "Ich habe die Unterlagen").is_some());
+    }
     Ok(())
 }
