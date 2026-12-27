@@ -2,14 +2,58 @@
 
 use super::*;
 use chrono::NaiveDateTime;
+use std::hash::{BuildHasher, RandomState};
 
 fn moment(text: &str) -> Option<NaiveDateTime> {
     NaiveDateTime::parse_from_str(text.trim(), "%Y-%m-%d %H:%M").ok()
 }
 
+impl Entry {
+    pub(in crate::ui) fn follow_up_calendar(&self, key: &str, day: NaiveDate) -> String {
+        let task = match self.next_task.trim() {
+            "" => "Wiedervorlage",
+            text => text,
+        };
+        ics(&Meeting {
+            id: calendar::legacy_id(key),
+            when: When::Day(day),
+            title: format!("{task}: {} · {}", self.job.title, self.job.company),
+            place: "",
+            text: format!("Status: {}\n{}", self.status, self.job.url),
+        })
+    }
+}
+
+impl Appointment {
+    pub(in crate::ui) fn calendar(&self, job: &Job, people: &[Person]) -> Option<String> {
+        let what = match self.title.trim() {
+            "" => "Termin",
+            text => text,
+        };
+        let mut text = job.url.clone();
+        for p in people {
+            let contact = [&p.name, &p.role, &p.phone, &p.email]
+                .into_iter()
+                .map(|s| s.trim())
+                .filter(|s| !s.is_empty())
+                .collect::<Vec<_>>()
+                .join(", ");
+            text.push('\n');
+            text.push_str(&contact);
+        }
+        Some(ics(&Meeting {
+            id: self.uid?,
+            when: When::Hour(moment(&self.time)?),
+            title: format!("{what}: {} · {}", job.title, job.company),
+            place: &self.place,
+            text: text.trim().into(),
+        }))
+    }
+}
+
 impl App {
-    /// True if something changed. The caller saves.
-    pub(super) fn contacts(&mut self, ui: &mut Ui, key: &str) -> Result<bool> {
+    /// Return edits and any calendar export. Save edits before opening the file dialog.
+    pub(super) fn contacts(&mut self, ui: &mut Ui, key: &str) -> (bool, Option<String>) {
         let e = self.w.entries.get_mut(key).unwrap();
         let columns = if ui.available_width() < 420. { 1 } else { 2 };
         let count = e.people.len() + e.appointments.len();
@@ -41,10 +85,13 @@ impl App {
                     changed = true;
                 }
                 ui.separator();
-                let mut index = 0;
+                // Freeze every legacy ID before deleting anything. The next edit saves the
+                // IDs and the changed list together, even if the first edit is a removal.
+                for (index, a) in e.appointments.iter_mut().enumerate() {
+                    a.uid.get_or_insert_with(|| calendar::legacy_id(&format!("{key} {}", index + 1)));
+                }
                 e.appointments.retain_mut(|a| {
-                    index += 1;
-                    ui.push_id(("appointment", index), |ui| {
+                    ui.push_id(("appointment", a.uid), |ui| {
                         ui.columns(columns, |cols| {
                             changed |= field(
                                 &mut cols[0],
@@ -63,33 +110,10 @@ impl App {
                             );
                         }
                         ui.horizontal_wrapped(|ui| {
-                            if let Some(time) = time
+                            if time.is_some()
                                 && ui.button("Termin als Kalenderdatei (ICS)").clicked()
                             {
-                                let what = if a.title.trim().is_empty() {
-                                    "Termin"
-                                } else {
-                                    a.title.trim()
-                                };
-                                let mut text = e.job.url.clone();
-                                for p in &e.people {
-                                    text.push_str(&format!(
-                                        "\n{}",
-                                        [&p.name, &p.role, &p.phone, &p.email]
-                                            .into_iter()
-                                            .filter(|s| !s.trim().is_empty())
-                                            .map(|s| s.trim())
-                                            .collect::<Vec<_>>()
-                                            .join(", ")
-                                    ));
-                                }
-                                save = Some(ics(&Meeting {
-                                    id: &format!("{key} {index}"),
-                                    when: When::Hour(time),
-                                    title: format!("{what}: {} · {}", e.job.title, e.job.company),
-                                    place: &a.place,
-                                    text: text.trim().into(),
-                                }));
+                                save = a.calendar(&e.job, &e.people);
                             }
                             let remove = ui.button("Termin entfernen").clicked();
                             changed |= remove;
@@ -100,25 +124,30 @@ impl App {
                     .inner
                 });
                 if ui.button("Termin hinzufügen").clicked() {
-                    e.appointments.push(Appointment::default());
+                    // Even removing the last appointment and adding another must not reuse its ID.
+                    let uid = RandomState::new().hash_one((key, Utc::now().timestamp_nanos_opt()));
+                    e.appointments.push(Appointment { uid: Some(uid), ..Default::default() });
                     changed = true;
                 }
                 if !e.appointments.is_empty() {
                     ui.small("Zeiten gelten für Deutschland, Österreich und die Schweiz. Der Kalendereintrag dauert eine Stunde.");
                 }
             });
-        if let Some(text) = save {
-            self.save_calendar("Termin.ics", &text)?;
-        }
-        Ok(changed)
+        (changed, save)
     }
 
     pub(super) fn save_calendar(&mut self, name: &str, text: &str) -> Result<()> {
         if let Some(path) = self.dialog.clone().set_file_name(name).save_file() {
-            std::fs::write(path, text)?;
+            Self::write_calendar(&path, text)?;
             self.status = "Kalenderdatei gespeichert".into();
         }
         Ok(())
+    }
+
+    pub(in crate::ui) fn write_calendar(path: &std::path::Path, text: &str) -> Result<()> {
+        documents::write(path, text.as_bytes()).context(
+            "Die Kalenderdatei konnte nicht geschrieben werden. Schließe eine geöffnete Datei oder wähle einen anderen Ordner mit Schreibzugriff.",
+        )
     }
 }
 

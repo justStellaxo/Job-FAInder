@@ -1,0 +1,192 @@
+//! Saved application details, editable notes and calendars. No system calendar is opened.
+
+use super::shell::{demo_app, output, press_at};
+use super::*;
+use std::hash::{DefaultHasher, Hash, Hasher};
+
+const TALL: egui::Vec2 = egui::vec2(1180., 3600.);
+
+fn open(folder: &std::path::Path) -> Result<(App, egui::Context, String)> {
+    let (mut app, ctx) = demo_app(folder)?;
+    ctx.style_mut(|s| {
+        s.animation_time = 0.;
+        s.spacing.combo_height = 600.;
+    });
+    click(&mut app, &ctx, "Rust Developer");
+    let key = app.selected.clone().unwrap();
+    Ok((app, ctx, key))
+}
+
+fn edit(app: &mut App, ctx: &egui::Context, label: &str, text: &str) {
+    press_at(app, ctx, TALL, label);
+    for pressed in [true, false] {
+        let select = Input::Key {
+            key: Key::A,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers: Modifiers::COMMAND,
+        };
+        output(app, ctx, TALL, vec![select]);
+    }
+    output(app, ctx, TALL, vec![Input::Text(text.into())]);
+}
+
+#[test]
+fn previous_notes_and_next_task_survive_restart() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx, key) = open(dir.path())?;
+    app.w.entries.get_mut(&key).unwrap().notes = "Erste Notiz".into();
+    app.save(&key)?;
+    press_at(&mut app, &ctx, TALL, "Notizen");
+    edit(&mut app, &ctx, "Nächste Aufgabe", "Anrufen, Termin klären");
+    assert!(app.w.entries[&key].activity.is_empty());
+    edit(&mut app, &ctx, "Notizen", "Rück");
+    for letter in ["r", "u", "f"] {
+        output(&mut app, &ctx, TALL, vec![Input::Text(letter.into())]);
+    }
+    edit(&mut app, &ctx, "Wiedervorlage (", "2029-03-14");
+    edit(&mut app, &ctx, "Notizen", "Erledigt");
+    // No focus change before closing. Both older versions must already be on disk.
+    drop(app);
+    let mut app = App::new(Store::open(dir.path())?, false)?;
+    let e = &app.w.entries[&key];
+    assert_eq!(e.notes, "Erledigt");
+    assert_eq!(e.next_task, "Anrufen, Termin klären");
+    assert_eq!(e.follow_up, "2029-03-14");
+    assert_eq!(e.activity.len(), 2);
+    assert_eq!(e.activity[0].text, "Vorherige Notiz: Erste Notiz");
+    assert_eq!(e.activity[1].text, "Vorherige Notiz: Rückruf");
+    assert!(e.activity.iter().all(|a| !a.time.is_empty()));
+    let day = details::date(&e.follow_up).unwrap();
+    let calendar = e.follow_up_calendar(&key, day).replace("\r\n ", "");
+    assert!(calendar.contains("SUMMARY:Anrufen\\, Termin klären: Rust Developer"));
+    assert!(calendar.contains("DTSTART;VALUE=DATE:20290314\r\n"));
+    app.page = Page::Results;
+    app.select(Some(key));
+    press_at(&mut app, &ctx, TALL, "Verlauf · 2");
+    let visible = frame_of(TALL.y, &mut app, &ctx, vec![]);
+    for text in ["Vorherige Notiz: Erste Notiz", "Vorherige Notiz: Rückruf"] {
+        assert!(visible.iter().any(|(s, _)| s.contains(text)), "{text}");
+    }
+    Ok(())
+}
+
+#[test]
+fn both_final_statuses_can_be_chosen_with_application_details() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx, key) = open(dir.path())?;
+    for status in ["Beworben", "Keine Antwort", "Zurückgezogen"] {
+        press_at(&mut app, &ctx, TALL, "Status");
+        press_at(&mut app, &ctx, TALL, status);
+        let saved = app.db.load(app.id)?;
+        let e = &saved.entries[&key];
+        assert_eq!(e.status, status);
+        assert!(
+            e.activity
+                .last()
+                .unwrap()
+                .text
+                .ends_with(&format!("→ {status}"))
+        );
+        assert!(details::date(&e.applied_on).is_some());
+    }
+    edit(&mut app, &ctx, "Bewerbungsweg", "Portal");
+    press_at(&mut app, &ctx, TALL, "Kontakte und Termine");
+    press_at(&mut app, &ctx, TALL, "Kontakt hinzufügen");
+    edit(&mut app, &ctx, "Name", "Alex Beispiel");
+    press_at(&mut app, &ctx, TALL, "Termin hinzufügen");
+    edit(&mut app, &ctx, "Termin (", "2029-03-18 10:30");
+    edit(&mut app, &ctx, "Anlass", "Rückfrage");
+    let e = &app.db.load(app.id)?.entries[&key];
+    assert_eq!(e.channel, "Portal");
+    assert_eq!(e.people[0].name, "Alex Beispiel");
+    assert_eq!(e.appointments[0].time, "2029-03-18 10:30");
+    let text = e.appointments[0].calendar(&e.job, &e.people).unwrap();
+    assert!(text.contains("SUMMARY:Rückfrage: Rust Developer"));
+    assert!(text.contains("DTSTART;TZID=Europe/Berlin:20290318T103000"));
+    assert!(text.replace("\r\n ", "").contains("Alex Beispiel"));
+    let file = dir.path().join("Termin.ics");
+    App::write_calendar(&file, &text)?;
+    assert_eq!(std::fs::read_to_string(file)?, text);
+    Ok(())
+}
+
+fn remove_first(app: &mut App, ctx: &egui::Context) {
+    let items = frame_of(TALL.y, app, ctx, vec![]);
+    let pos = items
+        .iter()
+        .filter(|(s, _)| s == "Termin entfernen")
+        .map(|(_, pos)| *pos)
+        .min_by(|a, b| a.y.total_cmp(&b.y))
+        .unwrap();
+    let click = |pressed| Input::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    frame_of(
+        TALL.y,
+        app,
+        ctx,
+        vec![Input::PointerMoved(pos), click(true)],
+    );
+    frame_of(TALL.y, app, ctx, vec![click(false)]);
+}
+
+#[test]
+fn deleting_appointments_preserves_old_calendar_ids_and_never_reuses_them() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx, key) = open(dir.path())?;
+    let e = app.w.entries.get_mut(&key).unwrap();
+    e.appointments = serde_json::from_str(
+        r#"[
+        {"title":"Erster","time":"2029-01-11 08:30"},
+        {"title":"Zweiter","time":"2029-02-11 09:30"}
+    ]"#,
+    )?;
+    assert!(e.appointments.iter().all(|a| a.uid.is_none()));
+    app.save(&key)?;
+    let legacy = |index| {
+        let mut hash = DefaultHasher::new();
+        format!("{key} {index}").hash(&mut hash);
+        hash.finish()
+    };
+    press_at(&mut app, &ctx, TALL, "Kontakte und Termine");
+    output(&mut app, &ctx, TALL, vec![]);
+    remove_first(&mut app, &ctx);
+    let saved = app.db.load(app.id)?;
+    let e = &saved.entries[&key];
+    assert_eq!(e.appointments.len(), 1);
+    assert_eq!(e.appointments[0].title, "Zweiter");
+    let text = e.appointments[0].calendar(&e.job, &e.people).unwrap();
+    assert!(text.contains(&format!("UID:{:016x}@jobfinder\r\n", legacy(2))));
+    assert!(!text.contains(&format!("UID:{:016x}@jobfinder", legacy(1))));
+    edit(&mut app, &ctx, "Termin (", "2029-02-12 11:30");
+    press_at(&mut app, &ctx, TALL, "Termin hinzufügen");
+    let added = app.w.entries[&key].appointments[1].uid.unwrap();
+    assert_ne!(added, legacy(2));
+    assert_ne!(added, legacy(1));
+    let saved = app.db.load(app.id)?;
+    assert_eq!(saved.entries[&key].appointments[0].uid, Some(legacy(2)));
+    remove_first(&mut app, &ctx);
+    drop(app);
+    let app = App::new(Store::open(dir.path())?, false)?;
+    let e = &app.w.entries[&key];
+    assert_eq!(e.appointments.len(), 1);
+    assert_eq!(e.appointments[0].uid, Some(added));
+    Ok(())
+}
+
+#[test]
+fn calendar_write_failure_names_a_remedy_without_personal_details() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let file = dir.path().join("fehlt").join("Vorstellung.ics");
+    let message = App::write_calendar(&file, "Vertraulicher Inhalt")
+        .unwrap_err()
+        .to_string();
+    assert!(message.contains("Kalenderdatei") && message.contains("anderen Ordner"));
+    assert!(!message.contains("Vertraulicher Inhalt") && !message.contains("Vorstellung.ics"));
+    Ok(())
+}

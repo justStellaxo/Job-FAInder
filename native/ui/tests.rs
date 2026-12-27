@@ -2,6 +2,7 @@ mod approval;
 mod background;
 mod papers;
 mod shell;
+mod tracking;
 
 use super::*;
 use egui::{Event as Input, Pos2, RawInput, Rect, Shape};

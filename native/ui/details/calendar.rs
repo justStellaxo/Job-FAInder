@@ -11,7 +11,7 @@ pub enum When {
 
 pub struct Event<'a> {
     /// Same id, same calendar entry: importing again updates it.
-    pub id: &'a str,
+    pub id: u64,
     pub when: When,
     pub title: String,
     pub place: &'a str,
@@ -44,9 +44,14 @@ fn escape(s: &str) -> String {
         .replace(['\r', '\n'], "\\n")
 }
 
-pub fn ics(event: &Event) -> String {
+/// Keep the same ID as earlier versions for existing appointments and follow-ups.
+pub fn legacy_id(key: &str) -> u64 {
     let mut uid = DefaultHasher::new();
-    event.id.hash(&mut uid);
+    key.hash(&mut uid);
+    uid.finish()
+}
+
+pub fn ics(event: &Event) -> String {
     let mut lines: Vec<String> = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//JobFINDER//DE"]
         .map(str::to_owned)
         .into();
@@ -55,7 +60,7 @@ pub fn ics(event: &Event) -> String {
     }
     lines.extend([
         "BEGIN:VEVENT".into(),
-        format!("UID:{:016x}@jobfinder", uid.finish()),
+        format!("UID:{:016x}@jobfinder", event.id),
         format!("DTSTAMP:{}", Utc::now().format("%Y%m%dT%H%M%SZ")),
     ]);
     match event.when {
@@ -102,7 +107,7 @@ mod tests {
     fn calendar_files_are_escaped_and_folded() {
         let day = NaiveDate::from_ymd_opt(2027, 1, 15).unwrap();
         let mut event = Event {
-            id: "k",
+            id: legacy_id("k"),
             when: When::Day(day),
             title: "Pflege; Büro, Außendienst mit einem ausgesprochen langen Titel für Umlaute äöü"
                 .into(),

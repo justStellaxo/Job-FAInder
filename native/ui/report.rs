@@ -13,7 +13,7 @@ pub(super) struct State {
     basis: i64,
 }
 
-const HEADER: [&str; 8] = [
+const HEADER: [&str; 10] = [
     "Datum",
     "Arbeitgeber",
     "Stelle",
@@ -21,6 +21,8 @@ const HEADER: [&str; 8] = [
     "Bewerbungsweg",
     "Fundort",
     "Ergebnis",
+    "Quelle",
+    "Originallink",
     "Quellenhinweis",
 ];
 
@@ -33,16 +35,21 @@ fn month(e: &Entry) -> Option<String> {
     Some(details::date(&e.applied_on)?.format("%m/%Y").to_string())
 }
 
+/// A later refresh must not rewrite the posting the applicant actually answered.
+fn posting(e: &Entry) -> &Job {
+    e.applied_job.as_ref().unwrap_or(&e.job)
+}
+
 /// Where the job was found. Empty if the user has to add it.
 fn origin(e: &Entry) -> &str {
     if !e.origin.is_empty() {
         &e.origin
     } else if e.initiative {
         "Eigeninitiative"
-    } else if e.job.source == "Manuell" {
+    } else if posting(e).source == "Manuell" {
         ""
     } else {
-        &e.job.source
+        &posting(e).source
     }
 }
 
@@ -56,8 +63,11 @@ fn result(e: &Entry) -> &str {
 fn missing(e: &Entry) -> Vec<&'static str> {
     [
         ("Bewerbungsdatum", details::date(&e.applied_on).is_none()),
-        ("Arbeitgeber", e.job.company.trim().is_empty()),
-        ("Stelle", !e.initiative && e.job.title.trim().is_empty()),
+        ("Arbeitgeber", posting(e).company.trim().is_empty()),
+        (
+            "Stelle",
+            !e.initiative && posting(e).title.trim().is_empty(),
+        ),
         ("Bewerbungsweg", e.channel.trim().is_empty()),
         ("Fundort", origin(e).trim().is_empty()),
     ]
@@ -74,25 +84,28 @@ fn chosen<'a>(w: &'a Workspace, wanted: &str) -> Vec<(&'a String, &'a Entry)> {
         .filter(|(_, e)| counts(e))
         .filter(|(_, e)| wanted.is_empty() || month(e).as_deref() == Some(wanted))
         .collect();
-    list.sort_by_key(|(_, e)| (details::date(&e.applied_on), &e.job.company));
+    list.sort_by_key(|(_, e)| (details::date(&e.applied_on), &posting(e).company));
     list
 }
 
 fn cells(e: &Entry) -> [String; HEADER.len()] {
     let date = details::date(&e.applied_on);
+    let job = posting(e);
     [
         date.map_or(String::new(), |d| d.format("%d.%m.%Y").to_string()),
-        e.job.company.clone(),
-        match e.job.title.trim() {
+        job.company.clone(),
+        match job.title.trim() {
             "" if e.initiative => "Initiativbewerbung".into(),
             "" => "Keine Angabe".into(),
             title => title.into(),
         },
-        e.job.location.clone(),
+        job.location.clone(),
         e.channel.clone(),
         origin(e).into(),
         result(e).into(),
-        sources::export_credit(&e.job.source),
+        job.source.clone(),
+        job.url.clone(),
+        sources::export_credit(&job.source),
     ]
 }
 
@@ -239,7 +252,8 @@ impl App {
             ui.group(|ui| {
                 ui.strong(format!("Angaben fehlen bei {}", gaps.len()));
                 for (key, e, gaps) in gaps.iter().take(20) {
-                    let text = format!("{} · {}: {}", e.job.title, e.job.company, gaps.join(", "));
+                    let job = posting(e);
+                    let text = format!("{} · {}: {}", job.title, job.company, gaps.join(", "));
                     if as_link(ui.link(text)).clicked() {
                         open = Some((*key).clone());
                     }
@@ -461,6 +475,7 @@ mod tests {
         let mut w = workspace();
         let e = w.entries.get_mut("b").unwrap();
         e.job.source = "Karriere.NRW".into();
+        e.job.url = "https://example.org/nrw/42".into();
         assert!(e.job.excerpt());
         let list = chosen(&w, "12/2026");
         let text = document("Test", "12/2026", &list);
@@ -468,6 +483,7 @@ mod tests {
         let jobs = crate::store::csv(w.entries.values());
         for value in [
             "Karriere.NRW",
+            "https://example.org/nrw/42",
             sources::NRW_CREDIT,
             "dl-de/by-2-0",
             sources::NRW_LICENSE,
@@ -478,6 +494,55 @@ mod tests {
             }
         }
         assert_eq!(text.matches("Quellenhinweis").count(), 1);
+    }
+
+    #[test]
+    fn report_keeps_submission_source_and_url_beside_origin_in_every_format() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let mut w = Workspace::default();
+        let mut e = entry("Köchin", "Beworben", "2026-12-01");
+        e.origin = "Hinweis aus dem Team".into();
+        e.job.source = "Remotive".into();
+        e.job.url = "https://example.org/stelle/42".into();
+        e.applied_job = Some(e.job.clone());
+        e.job.source = "Anderes Board".into();
+        e.job.url = "https://example.org/geaendert".into();
+        e.job.title = "Nachträglich geändert".into();
+        w.entries.insert("a".into(), e);
+        let mut old = entry("Pflege", "Beworben", "2026-12-02");
+        old.job.source = "Karriere.NRW".into();
+        old.job.url = "https://example.org/nrw/42".into();
+        w.entries.insert("b".into(), old);
+        let list = chosen(&w, "12/2026");
+        let csv = table(HEADER, list.iter().map(|(_, e)| cells(e)));
+        assert!(csv.contains(r#""Quelle";"Originallink";"Quellenhinweis""#));
+        assert!(csv.contains(r#""Hinweis aus dem Team";"Noch keine Antwort";"Remotive";"https://example.org/stelle/42""#));
+        let text = document("Beispiel", "12/2026", &list);
+        let mut outputs = vec![csv];
+        for extension in ["pdf", "docx"] {
+            let path = dir.path().join(format!("Bewerbungen.{extension}"));
+            cv::export(&path, &text)?;
+            outputs.push(cv::read(&path)?);
+        }
+        for output in outputs {
+            let joined: String = output.split_whitespace().collect();
+            for expected in [
+                "Köchin",
+                "Hinweis aus dem Team",
+                "Remotive",
+                "https://example.org/stelle/42",
+                "Karriere.NRW",
+                "https://example.org/nrw/42",
+                sources::NRW_CREDIT,
+                sources::NRW_LICENSE,
+                sources::NRW_DATASET,
+            ] {
+                let plain: String = expected.split_whitespace().collect();
+                assert!(joined.contains(&plain), "{expected} fehlt in {output}");
+            }
+            assert!(!output.contains("Anderes Board") && !output.contains("geaendert"));
+        }
+        Ok(())
     }
 
     #[test]
@@ -507,6 +572,7 @@ mod tests {
         app.new_name = "Test".into();
         app.create()?;
         app.w.entries = workspace().entries;
+        app.w.entries.get_mut("b").unwrap().job.url = "https://example.org/1".into();
         let path = dir.path().join("Bewerbungen.docx");
         cv::export(&path, &document("", "", &chosen(&app.w, "")))?;
         let text = cv::read(&path)?;
@@ -536,6 +602,9 @@ mod tests {
             "Angaben fehlen bei 2\n",
             "1 Bewerbung mit ungeklärtem Versand ist nicht enthalten",
             "01.12.2026 · Gärtner",
+            "Fundort: Aushang",
+            "Quelle: Lever",
+            "Originallink: https://example.org/1",
             "2026-12: 2 Bewerbungen · 1 Antwort · 1 Gespräch",
             "Aushang: 1 Bewerbung",
         ] {

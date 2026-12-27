@@ -23,6 +23,12 @@ zusätzlich den jeweiligen Bericht.
 | A-04.5 | Webausschnitte bleiben Suchhinweise bis zur Übernahme der Originalanzeige. | Erfüllt | `legacy_web_excerpts_only_become_postings_after_an_original_arrives`, `filters_stay_with_their_list_and_marks_are_shown`, `repeated_postings_keep_the_application` |
 | A-04.6 | Die alte Google-Einstellung entfällt. Der Import nennt SearXNG als Ersatz. | Erfüllt | `legacy_import_keeps_decisions_notes_and_locks`, `every_source_has_a_rule_and_external_portals_are_never_fetched` |
 
+## A-05 · Grenzen und Quellenangaben
+
+| Kennung | Prüfkriterium | Stand | Beleg |
+| --- | --- | --- | --- |
+| A-05.3 | Der Link zur Anzeige und der Anbieter bleiben neben dem eigenen Fundort in den Exporten erhalten. | Erfüllt | `report_keeps_submission_source_and_url_beside_origin_in_every_format`, `public_service_credit_remains_in_proof_and_job_exports`, `csv_is_safe_for_spreadsheets` |
+
 ## A-06 · Eigene Angaben bestätigen
 
 | Kennung | Prüfkriterium | Stand | Beleg |
@@ -46,7 +52,10 @@ zusätzlich den jeweiligen Bericht.
 
 | Kennung | Prüfkriterium | Stand | Beleg |
 | --- | --- | --- | --- |
+| B-05.1 | Nächste Aufgabe, Datum, Weg, Kontakte und Termine ergänzen einen Notizverlauf. | Erfüllt | `previous_notes_and_next_task_survive_restart`, `both_final_statuses_can_be_chosen_with_application_details`, `deleting_appointments_preserves_old_calendar_ids_and_never_reuses_them` |
 | B-05.2 | Jede neue Ausgabe bleibt als unveränderte Datei abrufbar. Die Browserassistenz hält ihre eigenen bestätigten Feldwerte fest. | Erfüllt | `bundle_survives_replacement_deletion_and_restore_byte_for_byte`, `browser_archive_keeps_the_file_and_only_the_answers_actually_filled`, `letter_bundle_and_mail_draft` |
+| B-05.3 | „Zurückgezogen“ und „Keine Antwort“ sind auswählbar und bleiben gespeichert. | Erfüllt | `both_final_statuses_can_be_chosen_with_application_details` |
+| B-05.5 | Termine lassen sich mit dauerhafter Kennung in den Kalender übernehmen. | Erfüllt | `calendar_files_are_escaped_and_folded`, `deleting_appointments_preserves_old_calendar_ids_and_never_reuses_them`, `calendar_write_failure_names_a_remedy_without_personal_details` |
 
 ## B-08 · Monatlicher Nachweis
 

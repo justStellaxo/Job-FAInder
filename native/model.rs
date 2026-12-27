@@ -199,6 +199,8 @@ pub struct Entry {
     pub notes: String,
     pub draft: String,
     pub follow_up: String,
+    /// What to do on the follow-up date. Can also be recorded before a date is known.
+    pub next_task: String,
     pub score: u32,
     pub reasons: Vec<String>,
     pub board: Option<Source>,
@@ -261,6 +263,8 @@ pub struct Person {
 #[derive(Default, Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Appointment {
+    /// Persistent calendar event ID. Old entries use their original ID on first edit.
+    pub uid: Option<u64>,
     /// Local time, "2027-01-15 10:30".
     pub time: String,
     pub title: String,

@@ -20,6 +20,8 @@ pub(super) struct State {
     cautions: Vec<caution::Hint>,
     repeats: Vec<String>,
     pay_region: Option<usize>,
+    /// Only the first change while this editor has focus archives the previous note.
+    editing_notes: bool,
 }
 
 impl State {
@@ -62,6 +64,30 @@ pub(super) fn now() -> String {
 
 pub(super) fn log(e: &mut Entry, text: String) {
     e.activity.push(Activity { time: now(), text });
+}
+
+fn notes(ui: &mut Ui, e: &mut Entry, editing: &mut bool, owner: (i64, &str)) -> bool {
+    // Keep the text available for the history without copying it on every redraw.
+    let mut text = std::borrow::Cow::Borrowed(e.notes.as_str());
+    let label = ui.label("Notizen").id;
+    let response = ui
+        .add(
+            egui::TextEdit::multiline(&mut text)
+                .id_salt(("notes", owner))
+                .desired_width(f32::INFINITY)
+                .desired_rows(3),
+        )
+        .labelled_by(label);
+    let changed = response.changed() && text.as_ref() != e.notes;
+    if changed {
+        let current = text.into_owned();
+        if !*editing && !e.notes.is_empty() {
+            log(e, format!("Vorherige Notiz: {}", e.notes));
+        }
+        e.notes = current;
+    }
+    *editing = response.has_focus() && (*editing || changed);
+    changed
 }
 
 pub(super) fn set_status(e: &mut Entry, status: &str) {
@@ -298,6 +324,9 @@ impl App {
     }
 
     pub(super) fn details(&mut self, ui: &mut Ui, key: &str) -> Result<()> {
+        if self.focus_details {
+            self.detail.editing_notes = false;
+        }
         if self.focus_details || self.detail.key != key {
             self.look_up(key);
         }
@@ -452,23 +481,18 @@ impl App {
                 }
             });
         }
-        let mut changed = text_area(ui, "Notizen", &mut e.notes, 3);
+        let mut changed = notes(ui, e, &mut self.detail.editing_notes, (self.id, key));
         let columns = if ui.available_width() < 420. { 1 } else { 2 };
         ui.columns(columns, |cols| {
             changed |= field(&mut cols[0], "Wiedervorlage (JJJJ-MM-TT)", &mut e.follow_up);
+            changed |= field(&mut cols[columns - 1], "Nächste Aufgabe", &mut e.next_task);
         });
         let follow_up = date(&e.follow_up);
         let mut calendar = None;
         if let Some(day) = follow_up
             && ui.button("Wiedervorlage als Kalenderdatei (ICS)").clicked()
         {
-            calendar = Some(ics(&Meeting {
-                id: key,
-                when: When::Day(day),
-                title: format!("Wiedervorlage: {} · {}", e.job.title, e.job.company),
-                place: "",
-                text: format!("Status: {}\n{}", e.status, e.job.url),
-            }));
+            calendar = Some(e.follow_up_calendar(key, day));
         }
         if sent(&e.status) {
             ui.columns(columns, |cols| {
@@ -516,7 +540,8 @@ impl App {
                     }
                 });
         }
-        changed |= self.contacts(ui, key)?;
+        let (contact_changed, appointment) = self.contacts(ui, key);
+        changed |= contact_changed;
         let e = self.w.entries.get_mut(key).unwrap();
         if !e.activity.is_empty() {
             egui::CollapsingHeader::new(format!("Verlauf · {}", e.activity.len()))
@@ -584,6 +609,9 @@ impl App {
         }
         if let Some(text) = calendar {
             self.save_calendar("Wiedervorlage.ics", &text)?;
+        }
+        if let Some(text) = appointment {
+            self.save_calendar("Termin.ics", &text)?;
         }
         if advance {
             let next = self.next_new(key);
