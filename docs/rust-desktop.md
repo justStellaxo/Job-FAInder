@@ -27,14 +27,19 @@ mit `Strg+Ende` zum Schluss. Auf dem Mac gehen auch `⌘+↑` und `⌘+↓`.
 
 1. Trage unter **Suche** eine Rolle und einen Ort ein. Trenne mehrere
    Einträge mit Kommas. Die am besten passende Rolle zählt. **Alle
-   Suchwörter im Titel** und **Zielregion erforderlich** schließen unpassende
-   Angebote aus. Sonst beeinflussen Titel und Ort die Reihenfolge.
+   Suchwörter im Titel** grenzt die Auswahl auf die Überschrift ein.
+   Sobald du einen Ort eingibst oder auswählst, ist **Zielregion erforderlich**
+   aktiv. Das gilt auch bei **Nur Ortsname** und für Remote-Stellen.
    **Firmen ausschließen** gilt für neue Suchen. Bereits gespeicherte
    Angebote dieser Firmen bleiben erhalten.
-2. Ein **Umkreis** in Kilometern filtert die Trefferliste auch ohne den
-   Haken bei **Zielregion erforderlich**. Weiter entfernte Stellen bleiben
-   sichtbar, wenn sie vollständig ortsunabhängig sind. Angebote mit
-   unbekannter Entfernung bleiben zunächst sichtbar. Die App berechnet
+2. Ein **Umkreis** erweitert die Suche zum Beispiel von Köln bis nach
+   Leverkusen. Bei verbindlicher Region zeigt die Liste nur Angebote mit
+   passendem Arbeitsort. Ein Klick auf das × beim Ort oder Umkreis zeigt
+   in dieser Liste auch unklare Fundorte. Suchprofil, Verlauf und Bewerbungen
+   bleiben erhalten. Bei abgewählter Zielregion beeinflusst der Ort die
+   Reihenfolge. Ein eingestellter Umkreis filtert dann weiter, lässt aber
+   vollständig ortsunabhängige Stellen und zunächst auch unbekannte
+   Entfernungen zu. Die App berechnet
    die Luftlinie zwischen Ortsmittelpunkten in Deutschland, Österreich,
    der Schweiz und Liechtenstein auf diesem Rechner. Wähle bei mehrdeutigen
    Ortsnamen den passenden Ort aus.

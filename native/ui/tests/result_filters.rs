@@ -959,3 +959,113 @@ fn the_application_list_and_details_agree_on_whitespace_and_actual_posting_chang
     );
     Ok(())
 }
+
+fn edit_place(app: &mut App, ctx: &egui::Context, place: &str) {
+    app.open_page(Page::Search);
+    press_at(app, ctx, TALL, "Ort oder Region");
+    let select_all = Input::Key {
+        key: Key::A,
+        physical_key: None,
+        modifiers: Modifiers::COMMAND,
+        pressed: true,
+        repeat: false,
+    };
+    output(app, ctx, TALL, vec![select_all, Input::Text(place.into())]);
+    assert_eq!(app.w.profile.region, place);
+}
+
+#[test]
+fn typing_a_place_scopes_new_and_old_hits_even_without_a_radius() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = shell::demo_app(dir.path())?;
+    ctx.style_mut(|s| s.animation_time = 0.);
+    let other = app
+        .w
+        .entries
+        .iter()
+        .find(|(_, e)| e.job.location == "Hamburg")
+        .unwrap()
+        .0
+        .clone();
+    app.decide(&other, "Merkliste")?;
+    // Check just the place, independent of title and description.
+    app.w.profile.query.clear();
+    edit_place(&mut app, &ctx, "Berlin");
+    press_at(&mut app, &ctx, TALL, "Offline-Demo starten");
+    finish(&mut app)?;
+    let saved = app.db.load(app.id)?;
+    assert_eq!(saved.runs[0].keys.len(), 1);
+    assert_eq!(saved.runs[1].keys.len(), 3);
+    assert_eq!(saved.entries.len(), 3);
+    assert!(saved.profile.require_region);
+    assert_eq!(saved.profile.radius, 0);
+    assert!(shown(&mut app, &ctx).contains(&"Rust Developer".into()));
+    assert_eq!(app.row_count(), 1);
+    press_at(&mut app, &ctx, TALL, "Alle Läufe");
+    assert!(shown(&mut app, &ctx).contains(&"Ort: Berlin ×".into()));
+    assert_eq!(app.row_count(), 1);
+    app.open_page(Page::Applications);
+    assert!(shown(&mut app, &ctx).contains(&"Data Analyst".into()));
+    app.show_run(1, false);
+    shown(&mut app, &ctx);
+    assert_eq!(app.row_count(), 3);
+    drop(app);
+    let (mut app, ctx) = open(dir.path())?;
+    assert!(shown(&mut app, &ctx).contains(&"Ort: Berlin ×".into()));
+    assert_eq!(app.row_count(), 1);
+    press_at(&mut app, &ctx, TALL, "Ort: Berlin ×");
+    shown(&mut app, &ctx);
+    assert_eq!(app.row_count(), 3);
+    assert!(app.db.load(app.id)?.profile.require_region);
+    press_at(&mut app, &ctx, TALL, "Ort der Suche anwenden");
+    shown(&mut app, &ctx);
+    assert_eq!(app.row_count(), 1);
+    press_at(&mut app, &ctx, TALL, "Filter zurücksetzen");
+    shown(&mut app, &ctx);
+    assert_eq!(app.row_count(), 3);
+    edit_place(&mut app, &ctx, "Hamburg");
+    app.open_page(Page::Results);
+    assert!(shown(&mut app, &ctx).contains(&"Data Analyst".into()));
+    assert_eq!(app.row_count(), 1);
+    assert_eq!(app.filter.run, None);
+    Ok(())
+}
+
+#[test]
+fn a_mandatory_radius_checks_remote_and_unlocated_jobs_after_a_restart() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut w = Workspace::default();
+    w.profile.name = "Orte".into();
+    for (i, place) in ["Leverkusen", "Berlin", "", "Köln, NRW", "Berlin oder Köln"]
+        .iter()
+        .enumerate()
+    {
+        let title = format!("Küche {i}");
+        w.add(
+            Job {
+                id: title.clone(),
+                title,
+                location: (*place).into(),
+                company: format!("Betrieb {i}"),
+                remote: true,
+                ..Default::default()
+            },
+            None,
+        )
+        .unwrap();
+    }
+    w.profile.require_region = true;
+    w.profile.region = "Köln".into();
+    w.profile.radius = 25;
+    save(dir.path(), &w)?;
+    let (mut app, ctx) = open(dir.path())?;
+    let labels = shown(&mut app, &ctx);
+    assert_eq!(app.row_count(), 3);
+    for title in ["Küche 0", "Küche 3", "Küche 4"] {
+        assert!(labels.contains(&title.to_owned()), "{title}");
+    }
+    press_at(&mut app, &ctx, TALL, "Umkreis: 25 km ×");
+    shown(&mut app, &ctx);
+    assert_eq!(app.row_count(), 5);
+    Ok(())
+}

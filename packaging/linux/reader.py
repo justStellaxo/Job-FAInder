@@ -72,6 +72,12 @@ def exercise(d, exe, root):
         reach("Profil anlegen", "button")
         press("Return")
         pump(0.6)
+        # Compare the complete demo with a real place and role input.
+        reach("Offline-Demo starten", "button")
+        press("Return")
+        pump(1.5)
+        reach("Statusfilter", "combo box")
+        press("ctrl+1")
         reach("Rolle oder Stichwörter", "entry")
         press(*"rust")
         reach("Ort oder Region", "entry")
@@ -127,9 +133,10 @@ def session(exe):
         "JobFINDER", "Suche", "toggle button pressed.", "Profilname", "entry.",
         "Profil anlegen", "button.",
         "Fehler: Profilname fehlt.", "Schließen", "Bereit", "Suchprofil", "combo box.",
-        "test.", "Seiteninhalt", "Rolle oder Stichwörter", "Ort oder Region", "Nur Ortsname.",
+        "test.", "Seiteninhalt", "Offline-Demo starten", "3 Treffer · 3 neu · 0 Quellenfehler · 0 gekürzt",
+        "Statusfilter", "Rolle oder Stichwörter", "Ort oder Region", "Nur Ortsname.",
         "Alle Suchwörter im Titel", "check box not checked.", "Greenhouse.",
-        "Offline-Demo starten", "3 Treffer · 3 neu · 0 Quellenfehler · 0 gekürzt",
+        "Offline-Demo starten", "1 Treffer · 0 neu · 0 Quellenfehler · 0 gekürzt",
         "Treffer", "toggle button pressed.", "Statusfilter", "combo box.", "Alle Status.",
         "Rust Developer", "link.", "Status", "Neu.", "Rust Developer: Merkliste",
         "Zurückgenommen: Rust Developer ist wieder „Neu“", "Notizen", "entry.",

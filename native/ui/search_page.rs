@@ -251,6 +251,7 @@ impl App {
         design::hint(ui, "Mehrere Rollen oder Orte mit Kommas trennen.");
         let p = &mut self.w.profile;
         let was_complete = self.finder.complete(p);
+        let previous_place = p.region.clone();
         let mut changed = design::fields(
             ui,
             ("Rolle oder Stichwörter", &mut p.query),
@@ -258,11 +259,16 @@ impl App {
         );
         // Choosing between places edits the region sent to providers. Changing
         // the distance alone only affects the local filter.
-        let before_choice = (p.schedule.hours > 0).then(|| p.region.clone());
         let radius_changed = filter::radius(ui, &mut p.region, &mut p.radius);
-        if let Some(region) = before_choice {
-            self.schedule
-                .term_input(ui.ctx(), Page::Search, changed || p.region != region);
+        if p.schedule.hours > 0 {
+            self.schedule.term_input(
+                ui.ctx(),
+                Page::Search,
+                changed || p.region != previous_place,
+            );
+        }
+        if p.region != previous_place {
+            p.require_region = !p.region.trim().is_empty();
         }
         changed |= radius_changed;
         ui.horizontal_wrapped(|ui| {
@@ -276,6 +282,11 @@ impl App {
                 .checkbox(&mut p.remote, "Reine Präsenzstellen ausblenden")
                 .changed();
         });
+        if changed {
+            // A paused place or a run reopened from history should not win
+            // over a new search. The applications list has its own filters.
+            self.view.reset_results();
+        }
         let ready = self.finder.ready_sources(&p.sources);
         if ready.len() < p.sources.len() {
             ui.label("Adzuna wird ausgelassen, weil die Zugangsdaten fehlen.");

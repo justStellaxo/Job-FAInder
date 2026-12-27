@@ -313,6 +313,7 @@ impl Filter {
             criteria: p.criteria.clone(),
             region: p.region.clone(),
             radius: p.radius,
+            require_region: p.require_region,
             ..Default::default()
         }
     }
@@ -541,6 +542,9 @@ impl App {
             p.result_stage.clone_from(&f.stage);
         }
         if !f.radius_paused && (f.radius != p.radius || f.region != p.region) {
+            if f.region != p.region {
+                p.require_region = !f.region.trim().is_empty();
+            }
             p.radius = f.radius;
             p.region.clone_from(&f.region);
             self.update_scores()?;
@@ -557,6 +561,7 @@ impl App {
             self.filter.criteria.clone_from(&self.w.profile.criteria);
             if !self.filter.radius_paused {
                 self.filter.radius = self.w.profile.radius;
+                self.filter.require_region = self.w.profile.require_region;
             }
             self.filter.region.clone_from(&self.w.profile.region);
         }
@@ -666,13 +671,26 @@ impl App {
             && radius(ui, &mut f.region, &mut f.radius)
         {
             f.radius_paused = false;
+            if f.origin.is_none() {
+                f.require_region =
+                    self.w.profile.require_region || f.region != self.w.profile.region;
+            }
         }
+        let p = &self.w.profile;
+        let has_place = p.radius > 0 || p.require_region && !p.region.trim().is_empty();
         if f.radius_paused
-            && self.w.profile.radius > 0
-            && ui.button("Umkreis der Suche anwenden").clicked()
+            && has_place
+            && ui
+                .button(if p.radius > 0 {
+                    "Umkreis der Suche anwenden"
+                } else {
+                    "Ort der Suche anwenden"
+                })
+                .clicked()
         {
             f.radius_paused = false;
-            f.radius = self.w.profile.radius;
+            f.radius = p.radius;
+            f.require_region = p.require_region;
         }
         if expanded {
             criteria(ui, &mut f.criteria);
@@ -697,9 +715,7 @@ impl App {
                     f = Filter {
                         run: f.run,
                         origin: f.origin,
-                        radius_paused: !applications
-                            && f.origin.is_none()
-                            && self.w.profile.radius > 0,
+                        radius_paused: !applications && f.origin.is_none() && has_place,
                         region: f.region.clone(),
                         criteria: Criteria {
                             newest: f.criteria.newest,

@@ -125,7 +125,7 @@ Dienst noch persönliche Unterlagen.
 | Kennung | Prüfkriterium | Stand | Beleg |
 | --- | --- | --- | --- |
 | B-01.1 | Postleitzahl und Ort mit Umkreis funktionieren auch bei gleichen Codes in mehreren Ländern. | Erfüllt | `local_postal_codes_and_distances_use_the_embedded_atlas`, `shared_postal_codes_keep_every_country_until_chosen`, `country_qualifiers_belong_to_their_own_address_in_cross_border_lists`, `foreign_qualifiers_never_reintroduce_a_namesake_or_remove_another_site`, `swiss_postcodes_and_canton_suffixes_resolve_namesakes` |
-| B-01.2 | Im Umkreis von 25 km um Köln liegt Leverkusen, Berlin liegt außerhalb. | Erfüllt | `radius_around_a_city`, `radius_filters_rates_and_asks_for_the_right_place` |
+| B-01.2 | Im Umkreis von 25 km um Köln liegt Leverkusen, Berlin liegt außerhalb. | Erfüllt | `radius_around_a_city`, `radius_filters_rates_and_asks_for_the_right_place`, `typing_a_place_scopes_new_and_old_hits_even_without_a_radius`, `a_mandatory_radius_checks_remote_and_unlocated_jobs_after_a_restart` |
 | B-01.3 | Bei Frankfurt und Neustadt erscheint die Ortsauswahl auch ohne Radius. | Erfüllt | `ambiguous_names_and_codes_offer_a_choice_even_without_radius`, `short_names_prefer_the_city_and_ask_when_unclear` |
 | B-01.4 | Auch kleine Orte neben einer Großstadt werden einzeln geprüft. | Erfüllt | `separate_locations_keep_small_towns`, `separate_postal_codes_and_cities_are_both_searchable` |
 | B-01.5 | Die Ortsauswertung arbeitet mit den eingebetteten Ortsdaten. | Erfüllt | `local_postal_codes_and_distances_use_the_embedded_atlas`, `geographic_names_keep_administrative_endings_but_not_corporate_postcodes` |

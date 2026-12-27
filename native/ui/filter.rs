@@ -52,6 +52,15 @@ pub(super) const SCORES: &[(u32, &str)] = &[
 ];
 const RADII: &[u32] = &[0, 10, 25, 50, 100, 200];
 
+fn preview(input: &str) -> String {
+    let mut chars = input.trim().chars();
+    let mut preview: String = chars.by_ref().take(64).collect();
+    if chars.next().is_some() {
+        preview.push('…');
+    }
+    preview
+}
+
 fn radius_label(km: u32) -> String {
     if km == 0 {
         "Nur Ortsname".into()
@@ -191,7 +200,9 @@ pub(super) struct Filter {
     pub radius_paused: bool,
     pub page: usize,
     pub criteria: Criteria,
-    /// Copies of the profile; 0 km does not filter.
+    /// A mandatory place also filters at 0 km. When paused, only the
+    /// current list is broadened. Neither the ranking nor future searches change.
+    pub require_region: bool,
     pub radius: u32,
     pub region: String,
 }
@@ -203,6 +214,7 @@ pub(super) struct Matcher<'a> {
     cutoff: Option<NaiveDate>,
     minimum: Option<f64>,
     region: Option<geo::Region>,
+    require_region: bool,
 }
 
 impl Filter {
@@ -236,7 +248,8 @@ impl Filter {
             words,
             cutoff: self.cutoff(),
             minimum: salary::amount(&self.criteria.min_salary),
-            region: (self.radius > 0)
+            require_region: self.require_region,
+            region: (self.radius > 0 || self.require_region)
                 .then(|| geo::Region::new(&self.region, self.radius))
                 .flatten(),
         }
@@ -291,18 +304,20 @@ impl Filter {
         let c = &self.criteria;
         if !self.text.trim().is_empty() {
             // The input retains the full text. Leave the removal control in reach.
-            let mut chars = self.text.trim().chars();
-            let mut preview: String = chars.by_ref().take(64).collect();
-            if chars.next().is_some() {
-                preview.push('…');
-            }
+            let preview = preview(&self.text);
             chip(format!("Text: {preview}"), |f| f.text.clear());
         }
         if !self.stage.is_empty() {
             chip(format!("Status: {}", self.stage), |f| f.stage.clear());
         }
-        if self.radius > 0 && !self.region.trim().is_empty() {
-            chip(format!("Umkreis: {}", radius_label(self.radius)), |f| {
+        if (self.radius > 0 || self.require_region) && !self.region.trim().is_empty() {
+            let label = if self.radius > 0 {
+                format!("Umkreis: {}", radius_label(self.radius))
+            } else {
+                format!("Ort: {}", preview(&self.region))
+            };
+            chip(label, |f| {
+                f.require_region = false;
                 f.radius = 0;
                 f.radius_paused = f.origin.is_none();
             });
@@ -413,10 +428,14 @@ impl Matcher<'_> {
             && self
                 .cutoff
                 .is_none_or(|cutoff| known(parse_date(&d.published).map(|date| date >= cutoff)))
-            && self
-                .region
-                .as_ref()
-                .is_none_or(|r| job.mode() == Mode::Remote || known(r.fit(&job.location).inside))
+            && self.region.as_ref().is_none_or(|r| {
+                let inside = r.fit(&job.location).inside;
+                if self.require_region {
+                    inside == Some(true)
+                } else {
+                    job.mode() == Mode::Remote || known(inside)
+                }
+            })
             && (c.level.is_empty() || known(job.level().map(|level| level == c.level)))
             && (!c.with_salary || !salary().is_empty())
             && (c.hours.is_empty() || known(contract(&c.hours, HOURS)))
