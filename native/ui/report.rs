@@ -57,6 +57,7 @@ fn missing(e: &Entry) -> Vec<&'static str> {
     [
         ("Bewerbungsdatum", details::date(&e.applied_on).is_none()),
         ("Arbeitgeber", e.job.company.trim().is_empty()),
+        ("Stelle", !e.initiative && e.job.title.trim().is_empty()),
         ("Bewerbungsweg", e.channel.trim().is_empty()),
         ("Fundort", origin(e).trim().is_empty()),
     ]
@@ -82,7 +83,11 @@ fn cells(e: &Entry) -> [String; HEADER.len()] {
     [
         date.map_or(String::new(), |d| d.format("%d.%m.%Y").to_string()),
         e.job.company.clone(),
-        e.job.title.clone(),
+        match e.job.title.trim() {
+            "" if e.initiative => "Initiativbewerbung".into(),
+            "" => "Keine Angabe".into(),
+            title => title.into(),
+        },
         e.job.location.clone(),
         e.channel.clone(),
         origin(e).into(),
@@ -133,21 +138,46 @@ struct Figures {
     interviews: usize,
 }
 
-/// Later stages replace the status, so the history counts too, without decisions taken back.
-fn reached(e: &Entry, stage: &str) -> bool {
-    let (to, back) = (format!("→ {stage}"), format!("Rückgängig: {stage} →"));
-    let count = |f: &dyn Fn(&str) -> bool| e.activity.iter().filter(|a| f(&a.text)).count();
-    e.status == stage
-        || count(&|t| t.ends_with(&to) && !t.starts_with("Rückgängig"))
-            > count(&|t| t.starts_with(&back))
+/// Follow only status changes, never free text ending in an arrow and a status.
+/// A correction back to the application or an earlier step resets its outcomes.
+fn outcome(e: &Entry) -> (bool, bool) {
+    let mut changes = Vec::new();
+    for event in &e.activity {
+        let undone = event.text.strip_prefix("Rückgängig: ");
+        let Some((from, to)) = undone.unwrap_or(&event.text).split_once(" → ") else {
+            continue;
+        };
+        if !STAGES.contains(&from) || !STAGES.contains(&to) {
+            continue;
+        }
+        if undone.is_some() && changes.last() == Some(&(to, from)) {
+            changes.pop();
+        } else {
+            changes.push((from, to));
+        }
+    }
+    let mut result = (false, false);
+    for status in changes
+        .into_iter()
+        .map(|(_, to)| to)
+        .chain([e.status.as_str()])
+    {
+        match status {
+            "Gespräch" => result = (true, true),
+            "Absage" | "Angebot" => result.0 = true,
+            "Beworben" | "Versand prüfen" | "Keine Antwort" => result = (false, false),
+            other if !sent(other) => result = (false, false),
+            _ => (),
+        }
+    }
+    result
 }
 
 fn figures<'a>(list: impl Iterator<Item = (String, &'a Entry)>) -> BTreeMap<String, Figures> {
     let mut all: BTreeMap<String, Figures> = BTreeMap::new();
     for (group, e) in list {
         let f = all.entry(group).or_default();
-        let interview = reached(e, "Gespräch");
-        let answer = interview || ["Angebot", "Absage"].iter().any(|s| reached(e, s));
+        let (answer, interview) = outcome(e);
         f.applications += 1;
         f.answers += usize::from(answer);
         f.interviews += usize::from(interview);
@@ -389,6 +419,44 @@ mod tests {
     }
 
     #[test]
+    fn proof_flags_a_missing_title_except_for_an_initiative() {
+        let mut e = entry(" ", "Beworben", "2026-12-01");
+        assert_eq!(missing(&e), ["Stelle"]);
+        assert_eq!(cells(&e)[2], "Keine Angabe");
+        e.initiative = true;
+        assert!(missing(&e).is_empty());
+        assert_eq!(cells(&e)[2], "Initiativbewerbung");
+    }
+
+    #[test]
+    fn corrected_interviews_and_answers_do_not_survive_in_figures() {
+        let counts = |e: &Entry| {
+            let f = figures(std::iter::once(("Test".to_owned(), e)));
+            (f["Test"].answers, f["Test"].interviews)
+        };
+        for stage in ["Gespräch", "Angebot", "Absage"] {
+            let mut e = entry("Koch", "Beworben", "2026-12-01");
+            details::set_status(&mut e, stage);
+            assert_eq!(counts(&e), (1, usize::from(stage == "Gespräch")));
+            details::set_status(&mut e, "Beworben");
+            assert_eq!(counts(&e), (0, 0), "{stage}");
+            details::set_status(&mut e, "Absage");
+            assert_eq!(counts(&e), (1, 0));
+        }
+        let mut e = entry("Koch", "Beworben", "2026-12-01");
+        details::set_status(&mut e, "Gespräch");
+        details::set_status(&mut e, "Angebot");
+        assert_eq!(counts(&e), (1, 1));
+        details::set_status(&mut e, "Merkliste");
+        details::set_status(&mut e, "Beworben");
+        details::log(
+            &mut e,
+            "Notiz vor dem Zurücknehmen: Beworben → Gespräch".into(),
+        );
+        assert_eq!(counts(&e), (0, 0));
+    }
+
+    #[test]
     fn public_service_credit_remains_in_proof_and_job_exports() {
         let mut w = workspace();
         let e = w.entries.get_mut("b").unwrap();
@@ -462,6 +530,8 @@ mod tests {
         }
         assert_eq!(app.report.month, "12/2026");
         for part in [
+            "Eigene Übersicht aus den Einträgen dieses Profils.",
+            "Welche Form eine Behörde verlangt, bitte dort erfragen.",
             "2 Bewerbungen\n",
             "Angaben fehlen bei 2\n",
             "1 Bewerbung mit ungeklärtem Versand ist nicht enthalten",

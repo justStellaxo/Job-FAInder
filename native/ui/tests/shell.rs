@@ -662,18 +662,25 @@ fn sent_application_is_never_undone_by_accident() -> Result<()> {
     press(&mut app, &ctx, NORMAL, Modifiers::COMMAND, Key::Z);
     assert_eq!(app.w.entries[&key].status, "Beworben");
 
+    let old = "2019-11-30";
+    app.w.entries.get_mut(&key).unwrap().applied_on = old.into();
     press_named(&mut app, &ctx, "Status");
     press_named(&mut app, &ctx, "Merkliste");
     assert_eq!(app.w.entries[&key].status, "Beworben");
     press_named(&mut app, &ctx, "Status beibehalten");
     assert_eq!(app.w.entries[&key].status, "Beworben");
+    assert_eq!(app.w.entries[&key].applied_on, old);
     press_named(&mut app, &ctx, "Status");
     press_named(&mut app, &ctx, "Merkliste");
     press_named(&mut app, &ctx, "Status korrigieren");
     let e = &app.db.load(app.id)?.entries[&key];
     assert_eq!(e.status, "Merkliste");
     assert_eq!(e.activity.last().unwrap().text, "Beworben → Merkliste");
-    assert_eq!(e.applied_on, today);
+    assert!(e.applied_on.is_empty());
+    assert!(e.activity.iter().any(|a| a.text.contains(old)));
+    assert!(app.undo.is_none());
+    app.decide(&key, "Beworben")?;
+    assert_eq!(app.db.load(app.id)?.entries[&key].applied_on, today);
     assert!(app.undo.is_none());
     Ok(())
 }

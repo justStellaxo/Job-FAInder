@@ -65,6 +65,10 @@ pub(super) fn log(e: &mut Entry, text: String) {
 }
 
 pub(super) fn set_status(e: &mut Entry, status: &str) {
+    if sent(&e.status) && !sent(status) && !e.applied_on.is_empty() {
+        let prior = std::mem::take(&mut e.applied_on);
+        log(e, format!("Bewerbungsdatum vor der Korrektur: {prior}"));
+    }
     log(e, format!("{} → {status}", e.status));
     if sent(status) && !sent(&e.status) || status == "Beworben" && e.applied_job.is_none() {
         e.applied_job = Some(e.job.clone());
@@ -437,7 +441,7 @@ impl App {
         });
         if let Some(stage) = self.correction.clone() {
             ui.strong(format!("Status auf „{stage}“ korrigieren?"));
-            ui.label("Das zieht keine versandte Bewerbung zurück. Eine Sperre der Browserassistenz bleibt bestehen. Der Wechsel steht im Verlauf.");
+            ui.label("Das zieht keine versandte Bewerbung zurück. Eine Sperre der Browserassistenz bleibt bestehen. Das bisherige Bewerbungsdatum wird in den Verlauf verschoben.");
             ui.horizontal_wrapped(|ui| {
                 if ui.button("Status korrigieren").clicked() {
                     decision = Some(stage);
