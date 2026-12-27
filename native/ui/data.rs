@@ -13,11 +13,11 @@ pub(super) struct Data {
     report: Vec<Count>,
     backup: Option<Candidate>,
     confirmed: bool,
-    table: Option<Table>,
+    pub(super) table: Option<Table>,
     pub(super) transfer: Option<Transfer>,
 }
 
-struct Table {
+pub(super) struct Table {
     sheet: Sheet,
     preview: Preview,
     page: usize,
@@ -402,6 +402,7 @@ impl App {
             return Ok(true);
         }
         if let Some(backup) = &self.data.backup {
+            let pending = self.unfinished_input();
             let mut restore = false;
             let mut cancel = false;
             ui.group(|ui| {
@@ -423,6 +424,9 @@ impl App {
                     counted(backup.attempts, "Versandsperre", "Versandsperren")
                 ));
                 ui.label("Ersetzt alle aktuellen Profile, Stellen und Lebensläufe. Vorher wird der aktuelle Stand automatisch gesichert. Bestehende Versandsperren bleiben erhalten.");
+                if pending {
+                    ui.strong("Auch unfertige Eingaben und Vorschauen aller Profile gehen verloren. Sie sind in keiner Sicherung enthalten.");
+                }
                 ui.checkbox(
                     &mut self.data.confirmed,
                     "Aktuelle Daten durch diese Sicherung ersetzen",
@@ -516,6 +520,36 @@ impl App {
 mod tests {
     use super::*;
     use crate::ui::tests::finish;
+
+    #[test]
+    fn a_csv_preview_can_only_be_imported_from_its_own_profile() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let mut app = App::new(Store::open(dir.path())?, false)?;
+        app.new_name = "Erstes".into();
+        app.create()?;
+        let id = app.id;
+        let csv = dir.path().join("Stellen.csv");
+        std::fs::write(&csv, "Titel;Firma\nTestrolle;Nur A\n")?;
+        app.read_table(&csv)?;
+        finish(&mut app)?;
+        assert!(app.data.table.is_some());
+        app.new_name = "Zweites".into();
+        app.create()?;
+        assert!(app.data.table.is_none());
+        assert!(app.w.entries.is_empty());
+        app.switch(id)?;
+        assert!(app.data.table.is_some());
+        app.import_table()?;
+        finish(&mut app)?;
+        assert!(
+            app.db
+                .load(id)?
+                .entries
+                .values()
+                .any(|e| e.job.title == "Testrolle")
+        );
+        Ok(())
+    }
 
     #[test]
     fn csv_uses_current_rules_even_when_the_results_list_was_not_reopened() -> Result<()> {

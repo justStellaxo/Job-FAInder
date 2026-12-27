@@ -750,9 +750,11 @@ fn due_jobs_at_start_and_typed_text_survives() -> Result<()> {
     app.manual.title = "Halb erfasst".into();
     app.new_name = "Zweites".into();
     app.create()?;
-    assert_eq!(app.manual.title, "Halb erfasst");
+    assert_eq!(app.parked[&first].manual.title, "Halb erfasst");
+    assert!(app.manual.title.is_empty());
     assert!(find(&screen(&mut app, &ctx), "2020-01-02").is_none());
     app.switch(first)?;
+    assert_eq!(app.manual.title, "Halb erfasst");
     drop(app);
 
     let mut app = App::new(Store::open(dir.path())?, false)?;

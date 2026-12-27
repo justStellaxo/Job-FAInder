@@ -82,6 +82,9 @@ impl App {
                     self.w.profile.name
                 ),
             );
+            if self.confirm_delete && self.current_input() {
+                ui.strong("Unfertige Eingaben und Vorschauen in diesem Profil gehen verloren. Sie sind in keiner Sicherung enthalten.");
+            }
             if self.confirm_delete && ui.button("Endgültig löschen").clicked() {
                 self.delete_profile()?;
                 return Ok(true);

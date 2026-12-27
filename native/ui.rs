@@ -327,6 +327,8 @@ pub(super) struct App {
     new_name: String,
     board: String,
     manual: Job,
+    /// Unsubmitted inputs belong to one profile and only to this session.
+    parked: std::collections::BTreeMap<i64, Inputs>,
     /// Recognised skills with the passage that names them.
     cv_skills: Option<Vec<(String, String)>>,
     comparison: Option<Comparison>,
@@ -410,6 +412,14 @@ struct Undo {
     notes: String,
 }
 
+struct Inputs {
+    manual: Job,
+    board: String,
+    platform: String,
+    finder: search_page::State,
+    table: Option<data::Table>,
+}
+
 struct Comparison {
     matched: Vec<String>,
     missing: Vec<String>,
@@ -438,6 +448,7 @@ impl App {
             new_name: String::new(),
             board: String::new(),
             manual: Job::default(),
+            parked: Default::default(),
             cv_skills: None,
             comparison: None,
             platform: sources::BOARDS[0].into(),
@@ -526,10 +537,51 @@ impl App {
         Ok(())
     }
 
+    fn switch_inputs(&mut self, id: i64) {
+        let exists = |id| self.profiles.iter().any(|p| p.0 == id);
+        self.parked.retain(|&id, _| exists(id));
+        if exists(self.id) && self.current_input() {
+            self.parked.insert(
+                self.id,
+                Inputs {
+                    manual: std::mem::take(&mut self.manual),
+                    board: std::mem::take(&mut self.board),
+                    platform: std::mem::take(&mut self.platform),
+                    finder: std::mem::take(&mut self.finder),
+                    table: self.data.table.take(),
+                },
+            );
+        }
+        // Never carry authorisations, a backup candidate or a result from another profile.
+        self.data = Default::default();
+        self.apply = Default::default();
+        self.late = None;
+        self.finder = Default::default();
+        self.manual = Job::default();
+        self.board.clear();
+        self.platform = sources::BOARDS[0].into();
+        if let Some(inputs) = self.parked.remove(&id) {
+            self.manual = inputs.manual;
+            self.finder = inputs.finder;
+            self.board = inputs.board;
+            self.platform = inputs.platform;
+            self.data.table = inputs.table;
+        }
+    }
+
+    fn discard_inputs(&mut self) {
+        self.parked.clear();
+        self.finder = Default::default();
+        self.manual = Job::default();
+        self.board.clear();
+        self.data.table = None;
+    }
+
     /// The new workspace and its reminders may have been prepared on a worker.
     fn install(&mut self, id: i64, w: Workspace, reminders: reminders::State) {
         self.profile_unsaved = false;
         self.close_unsaved = false;
+        self.switch_inputs(id);
         self.w = w;
         self.id = id;
         self.filter = Filter::default();
@@ -540,13 +592,11 @@ impl App {
         self.status.clear();
         self.error.clear();
         self.new_name.clear();
-        self.finder.reset_board();
         self.undo = None;
         self.unsaved.clear();
         self.cv_skills = None;
         self.detail = Default::default();
         self.erase = Default::default();
-        self.late = None;
         self.schedule = schedule::State::load(&self.w);
         self.reminders = reminders;
         if self.db.remember_profile(id).is_err() {
@@ -1281,8 +1331,15 @@ impl App {
         }
     }
 
+    fn current_input(&self) -> bool {
+        self.manual != Job::default()
+            || self.finder.has_input()
+            || !self.board.trim().is_empty()
+            || self.data.table.is_some()
+    }
+
     fn unfinished_input(&self) -> bool {
-        self.manual != Job::default() || self.finder.has_input()
+        self.current_input() || !self.parked.is_empty()
     }
 
     fn ask_to_close(&mut self, ctx: &egui::Context) {
@@ -1297,7 +1354,7 @@ impl App {
             ui.set_max_width(ctx.screen_rect().width().min(460.) - 40.);
             ui.heading("JobFINDER schließen?");
             if self.unfinished_input() {
-                ui.label("Die angefangene Stelle und noch nicht übernommene Vorschauen oder Jobalarm-Links gehen beim Schließen verloren.");
+                ui.label("Angefangene Stellen, Eingaben, Vorschauen und Jobalarm-Links in allen Profilen gehen beim Schließen verloren.");
             }
             if self.live.is_some() {
                 ui.label("Die Suche läuft noch. Alle bisherigen Treffer bleiben gespeichert. Offene Quellen lassen sich im Verlauf wiederholen.");
@@ -1330,8 +1387,7 @@ impl App {
             self.pending = None;
             match self.end_search(true).and_then(|_| self.save_all()) {
                 Ok(()) => {
-                    self.manual = Job::default();
-                    self.finder.discard_input();
+                    self.discard_inputs();
                     ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                 }
                 Err(err) => self.error = err.to_string(),

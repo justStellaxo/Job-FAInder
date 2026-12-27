@@ -45,6 +45,8 @@ impl App {
     /// workspace back over a completed restore, even if reopening also fails.
     pub(in crate::ui) fn recover_transfer(&mut self) {
         self.closing = false;
+        // An interrupted replacement may have reused numeric profile IDs.
+        self.discard_inputs();
         match Replacement::load(&self.db, Some(self.id)) {
             Ok(restored) => restored.install(self),
             Err(_) => {
@@ -171,6 +173,7 @@ impl App {
                 *old = Workspace::default();
                 let state = Replacement::load(db, None);
                 Ok(Box::new(move |app| {
+                    app.discard_inputs();
                     app.install_replacement(state)?;
                     app.status = format!(
                         "Sicherung wiederhergestellt · Vorheriger Stand: {}",

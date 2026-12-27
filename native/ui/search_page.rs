@@ -62,13 +62,6 @@ impl State {
             || self.initiative
     }
 
-    pub(super) fn discard_input(&mut self) {
-        self.leads.clear();
-        self.found.clear();
-        self.origin.clear();
-        self.initiative = false;
-    }
-
     /// The stored Adzuna access, read once per session.
     pub(super) fn access(&mut self) -> Option<Access> {
         if !self.loaded {
@@ -1279,6 +1272,80 @@ mod tests {
         )]))?;
         assert!(sees(&mut app, &ctx, "Zweite Stelle"));
         assert!(!sees(&mut app, &ctx, "Erste Stelle"));
+        Ok(())
+    }
+
+    #[test]
+    fn only_the_originating_profile_can_accept_a_pending_link_or_job() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let (mut app, _) = start(dir.path())?;
+        let first = app.id;
+        let url = "https://example.org/stelle?token=fake";
+        app.manual = preview_job("Angefangen", url);
+        app.finder.initiative = true;
+        app.finder.origin = "Meine Empfehlung".into();
+        app.board = "profil-a".into();
+        app.show_postings(Ok(vec![preview_job("Vorschau A", url)]))?;
+        app.offer(vec![Ok(vec![lead(url)])])?;
+        app.finder.leads[0].0 = true;
+        app.new_name = "Anderes Profil".into();
+        app.create()?;
+        let second = app.id;
+        assert_ne!(second, first);
+        assert!(app.finder.leads.is_empty());
+        assert!(!app.finder.has_input() && app.board.is_empty());
+        assert_eq!(app.manual, Job::default());
+        app.take_leads()?;
+        assert!(app.db.load(second)?.entries.is_empty());
+        assert!(!app.may_close(), "Auch das andere Profil hat noch Eingaben");
+        app.closing = false;
+        app.manual.title = "Angefangen in B".into();
+        app.switch(first)?;
+        assert_eq!(app.manual.title, "Angefangen");
+        assert_eq!(app.board, "profil-a");
+        assert!(app.finder.initiative);
+        assert_eq!(app.finder.origin, "Meine Empfehlung");
+        assert_eq!(app.finder.found[0].title, "Vorschau A");
+        assert!(app.finder.leads[0].0);
+        app.take_leads()?;
+        assert!(
+            app.db
+                .load(first)?
+                .entries
+                .values()
+                .any(|e| e.job.url == url)
+        );
+        app.switch(second)?;
+        assert_eq!(app.manual.title, "Angefangen in B");
+        assert!(!app.finder.has_input());
+        app.delete_profile()?;
+        crate::ui::tests::finish(&mut app)?;
+        assert_eq!(app.id, first);
+        assert_eq!(app.manual.title, "Angefangen");
+        assert!(app.finder.leads.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn restoring_a_backup_cannot_reuse_previews_for_the_same_profile_number() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let (mut app, _) = start(dir.path())?;
+        let original = app.id;
+        let backup = dir.path().join("Original.sqlite3");
+        app.create_backup(&backup)?;
+        crate::ui::tests::finish(&mut app)?;
+        app.offer(vec![Ok(vec![lead("https://example.org/1")])])?;
+        app.finder.leads[0].0 = true;
+        app.new_name = "Zweites".into();
+        app.create()?;
+        app.manual.title = "Nur hier".into();
+        app.check_backup(&backup)?;
+        crate::ui::tests::finish(&mut app)?;
+        app.restore_backup()?;
+        crate::ui::tests::finish(&mut app)?;
+        assert_eq!(app.id, original);
+        assert!(!app.unfinished_input());
+        assert!(app.manual.title.is_empty() && app.finder.leads.is_empty());
         Ok(())
     }
 
