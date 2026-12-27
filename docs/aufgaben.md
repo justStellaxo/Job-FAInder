@@ -24,7 +24,7 @@ noch E-Mails verschickt.
 
 ## Weitere Prüfprotokolle
 
-- Die [50 Arbeitgeber](arbeitgeber.md), [zehn Feeds](feeds.md) und
+- Die [88 Arbeitgeber](arbeitgeber.md), [zehn Feeds](feeds.md) und
   [Websuche](quellenpruefung.md) liefern Stellen oder Suchhinweise.
   [116 weitere Portale](portale.md) öffnen sich auf Wunsch im Browser.
   Die [Zugriffsregeln](zugriffsregeln.md) unterscheiden Betreiberangaben

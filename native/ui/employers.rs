@@ -5,31 +5,98 @@ use sources::EMPLOYERS as BOARDS;
 
 pub(super) const COUNT: usize = BOARDS.len();
 
-pub(super) fn choose(ui: &mut Ui, current: &[Source], filter: &mut String) -> Option<Source> {
+pub(super) fn choose(
+    ui: &mut Ui,
+    current: &[Source],
+    filter: &mut String,
+    more: &mut usize,
+) -> Option<Source> {
+    ui.collapsing(
+        format!("Arbeitgeber auswählen · {COUNT} Vorschläge"),
+        |ui| directory(ui, current, filter, more),
+    )
+    .body_returned
+    .flatten()
+}
+
+fn directory(
+    ui: &mut Ui,
+    current: &[Source],
+    filter: &mut String,
+    more: &mut usize,
+) -> Option<Source> {
     let mut selected = None;
-    ui.collapsing(format!("Arbeitgeber auswählen · {COUNT} Vorschläge"), |ui| {
-        ui.label("Ein Klick prüft das Board und fügt es bei Erfolg diesem Profil hinzu. Die Listen können internationale Stellen und Anzeigen ohne Volltext enthalten.");
-        field(ui, "Arbeitgeber nach Name oder Branche filtern", filter);
-        let term = filter.trim().to_lowercase();
-        let mut shown = 0;
-        ui.horizontal_wrapped(|ui| {
-            for &(name, sector, platform, id) in BOARDS {
-                if !term.is_empty() && !name.to_lowercase().contains(&term)
-                    && !sector.to_lowercase().contains(&term) {
-                    continue;
-                }
-                shown += 1;
+    design::hint(
+        ui,
+        "Ein Klick prüft die Stellenliste und fügt sie bei Erfolg diesem Profil hinzu. Die Listen können internationale Stellen und Anzeigen ohne Volltext enthalten.",
+    );
+    if field(ui, "Arbeitgeber nach Name oder Branche filtern", filter) {
+        *more = 0;
+    }
+    let query = fold(filter);
+    let matches: Vec<_> = BOARDS
+        .iter()
+        .filter(|(name, sector, ..)| {
+            if query.is_empty() {
+                return true;
+            }
+            let terms = fold(&format!("{name} {sector}"));
+            query.split_whitespace().all(|word| terms.contains(word))
+        })
+        .collect();
+    if matches.is_empty() {
+        ui.label(
+            "Keine Firma gefunden. Ändere den Filter oder füge oben eine Karriereadresse ein.",
+        );
+        return None;
+    }
+    let columns = if ui.available_width() >= 745. { 2 } else { 1 };
+    let batch = columns * ((ui.ctx().screen_rect().height() / 72.) as usize).max(5);
+    let limit = matches.len().min(batch + *more);
+    ui.horizontal_wrapped(|ui| {
+        design::hint(ui, format!("{limit} von {} Arbeitgebern", matches.len()));
+        if !filter.is_empty() && ui.small_button("Auswahl zurücksetzen").clicked() {
+            filter.clear();
+            *more = 0;
+        }
+    });
+    for row in matches[..limit].chunks(columns) {
+        ui.columns(columns, |cols| {
+            for (col, &&(name, sector, platform, id)) in cols.iter_mut().zip(row) {
                 let source = Source::new(platform, id);
                 let known = current.contains(&source);
                 let mark = if known { " · aktiv" } else { "" };
-                if ui.add_enabled(!known, egui::Button::new(format!("{name} · {sector}{mark}")))
-                    .on_hover_text(source.label()).clicked() {
+                let mut job = egui::text::LayoutJob::default();
+                for text in [
+                    design::bold(col, name, 17.),
+                    RichText::new(format!(" · {sector}{mark}"))
+                        .size(15.)
+                        .color(design::MUTED),
+                ] {
+                    text.append_to(
+                        &mut job,
+                        col.style(),
+                        egui::FontSelection::Default,
+                        egui::Align::Center,
+                    );
+                }
+                let button = egui::Button::new(job)
+                    .wrap()
+                    .min_size(egui::vec2(col.available_width(), 36.));
+                if col
+                    .add_enabled(!known, button)
+                    .on_hover_text(source.label())
+                    .clicked()
+                {
                     selected = Some(source);
                 }
             }
         });
-        ui.small(format!("{shown} von {COUNT} Arbeitgebern"));
-    });
+    }
+    if limit < matches.len() && ui.button("Weitere Arbeitgeber anzeigen").clicked() {
+        *more += batch;
+    }
+
     selected
 }
 

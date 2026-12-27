@@ -1,20 +1,94 @@
 # Arbeitgeber direkt auswählen
 
-Unter **Stellen suchen → Arbeitgeber auswählen** stehen 50 Arbeitgeber zur Auswahl.
-Der Filter sucht lokal nach Teilen des Namens oder der Branche, etwa „Krombacher“,
-„Augenoptik“ oder „Bau“. Erst ein Klick auf einen Arbeitgeber prüft dessen
-Stellenliste und fügt sie bei Erfolg dem aktuellen Profil hinzu. Weitere Firmen
-lassen sich weiterhin per Karriereadresse ergänzen.
+Unter **Stellen suchen → Arbeitgeber auswählen** stehen im Entwicklungsstand
+88 Arbeitgeber. Die Suche nach Namen und Branchen funktioniert lokal. Mehrere
+Wörter lassen sich kombinieren. „oebb bahn“ findet beispielsweise die ÖBB.
+Erst ein Klick auf eine Firma fragt deren Stellenliste ab und fügt sie bei
+Erfolg dem aktuellen Profil hinzu. Weitere Firmen lassen sich per Karriereadresse
+ergänzen.
+
+Fehlt der Firmenname in der Antwort, verwendet die App den Namen aus dem
+Verzeichnis. Für andere Quellen ohne Firmenangabe lässt sich unter **Stellen
+suchen** ein eigener Name ergänzen. Er gilt für die nächste Suche.
+
+Am 27.12.2026 zwischen 07:12 und 07:14 UTC lieferte der gezielte Test
+`live_employer_choices` des Rust-Clients für **alle 88 Arbeitgeber** eine
+nicht leere Antwort. Die Anbieter meldeten dabei zusammen **23.909 Stellen
+weltweit**. Das ist eine Momentaufnahme vor Länder-, Profil- und
+Dublettenfiltern. Der Test prüft die Verbindung und eine Beispielstelle
+pro Anbieter. Er lädt keine persönlichen Suchbegriffe hoch.
+
+## 38 weitere Arbeitgeber am 27.12.2026
+
+Zwischen 07:08 und 07:10 UTC wurden die öffentlichen Stellenlisten von 45
+zusätzlichen Firmen aus der Websuche geprüft. Davon lieferten 38 eine
+nicht leere Liste. Sieben XML-Adressen lieferten HTTP 404. Sie sind im
+Verzeichnis weggelassen. Für die Zählung wurde pro Anbieter und Firmenkennung
+eine öffentliche Liste abgerufen, ohne Anmeldung, Stichwörter oder Profildaten.
+
+Die 38 Listen meldeten **7.319 Einträge weltweit**. In der ersten Antwort
+ließen sich jeweils Titel und eindeutige Kennungen für insgesamt **2.086
+Einträge** prüfen. Suchfilter, doppelte Stellen, Einträge außerhalb des
+Zielorts und zwischenzeitlich geschlossene Stellen können die Zahl
+erheblich reduzieren. Bei der regulären Suche lädt die App für SmartRecruiters
+höchstens 1.000 Einträge pro Arbeitgeber.
+
+- Für 22 Firmen lieferte die [öffentliche Stellenliste von SmartRecruiters](https://developers.smartrecruiters.com/reference/v1listpostings)
+  1.797 Einträge auf den ersten Seiten, davon 761 mit den Ländercodes DE, AT,
+  CH oder LI. „Gesamt“ ist die Angabe des Anbieters, „Geprüft“ die Zahl der
+  tatsächlich gelesenen Einträge der ersten Seite mit bis zu 100 Stellen.
+- 16 Firmen stellten ihre [Personio-Stellenlisten als XML](https://support.personio.de/hc/de/articles/207576365-Einbindung-von-Stellen-in-Personio-in-Ihre-Webseite-via-XML)
+  bereit. „Gesamt“ und „Geprüft“ zählen alle 289 Positionen in diesen Dateien.
+  Freie Standortangaben wurden nicht in Ländercodes umgerechnet.
+
+| Arbeitgeber und öffentliche Liste | Branche | Plattform | Gesamt | Geprüft |
+| --- | --- | --- | ---: | ---: |
+| [Alterszentrum Haus Tabea](https://haus-tabea.jobs.personio.de/xml) | Altenpflege | Personio | 17 | 17 |
+| [Ardentis](https://api.smartrecruiters.com/v1/companies/Ardentis1/postings?limit=100) | Zahnmedizin | SmartRecruiters | 40 | 40 |
+| [Arverio](https://arverio.jobs.personio.de/xml) | Schienenpersonennahverkehr | Personio | 38 | 38 |
+| [ASB RV Bergisch Land e.V.](https://asb-rv-bergisch-land.jobs.personio.de/xml) | Pflege und Soziales | Personio | 19 | 19 |
+| [A.T.U Auto-Teile-Unger](https://api.smartrecruiters.com/v1/companies/ATUAuto-Teile-Unger/postings?limit=100) | Kfz-Handwerk und Handel | SmartRecruiters | 533 | 100 |
+| [Bäckerei Wiesender](https://wiesender.jobs.personio.de/xml) | Bäckerhandwerk und Einzelhandel | Personio | 16 | 16 |
+| [Bremer Pflegekreis GmbH & Co. KG](https://bremer-pflegekreis.jobs.personio.de/xml) | Ambulante Pflege | Personio | 7 | 7 |
+| [Celsion Bank AG](https://celsion.jobs.personio.de/xml) | Bankwesen | Personio | 5 | 5 |
+| [Continental](https://api.smartrecruiters.com/v1/companies/Continental/postings?limit=100) | Automobiltechnik und Kfz-Ausbildung | SmartRecruiters | 539 | 100 |
+| [Denzel Gruppe](https://denzel-gruppe.jobs.personio.de/xml) | Autohandel | Personio | 84 | 84 |
+| [DRK im Kreis Gütersloh](https://drk.jobs.personio.de/xml) | Ambulante Pflege und Soziales | Personio | 25 | 25 |
+| [everience Germany GmbH](https://everience.jobs.personio.de/xml) | IT-Dienstleistungen | Personio | 14 | 14 |
+| [INFICON](https://api.smartrecruiters.com/v1/companies/INFICON2/postings?limit=100) | Vakuummesstechnik | SmartRecruiters | 73 | 73 |
+| [Intuitive](https://api.smartrecruiters.com/v1/companies/Intuitive/postings?limit=100) | Medizintechnik und Lagerlogistik | SmartRecruiters | 842 | 100 |
+| [Kanadevia Inova](https://api.smartrecruiters.com/v1/companies/KanadeviaInova/postings?limit=100) | Anlagenbau und Umwelttechnik | SmartRecruiters | 192 | 100 |
+| [Konecranes](https://api.smartrecruiters.com/v1/companies/Konecranes/postings?limit=100) | Kran- und Hafentechnik | SmartRecruiters | 405 | 100 |
+| [Kronospan](https://api.smartrecruiters.com/v1/companies/Kronospan/postings?limit=100) | Holzwerkstoffe und Betriebstechnik | SmartRecruiters | 386 | 100 |
+| [Lebenszeit Pflege GmbH](https://lebenszeit-pflege.jobs.personio.de/xml) | Häusliche Intensivpflege | Personio | 25 | 25 |
+| [montamo GmbH](https://api.smartrecruiters.com/v1/companies/MontamoGmbH/postings?limit=100) | Elektrohandwerk und Montage | SmartRecruiters | 19 | 19 |
+| [NUSSLI Group](https://nussli.jobs.personio.de/xml) | Veranstaltungsbau | Personio | 20 | 20 |
+| [ÖBB-Business Competence Center GmbH](https://api.smartrecruiters.com/v1/companies/OBB-BusinessCompetenceCenterGmbH/postings?limit=100) | Bahn und Mobilität | SmartRecruiters | 447 | 100 |
+| [Oetiker](https://api.smartrecruiters.com/v1/companies/Oetiker/postings?limit=100) | Verbindungstechnik | SmartRecruiters | 27 | 27 |
+| [O-I](https://api.smartrecruiters.com/v1/companies/O-I/postings?limit=100) | Glasindustrie und Betriebstechnik | SmartRecruiters | 148 | 100 |
+| [OTTO FUCHS KG](https://api.smartrecruiters.com/v1/companies/OTTOFUCHSKG/postings?limit=100) | Metallverarbeitung und Betriebstechnik | SmartRecruiters | 44 | 44 |
+| [Red Bull](https://api.smartrecruiters.com/v1/companies/redbull/postings?limit=100) | Getränke, Sport und Medien | SmartRecruiters | 1170 | 100 |
+| [Rivella Group](https://rivella.jobs.personio.de/xml) | Getränke | Personio | 3 | 3 |
+| [SBB Cargo Deutschland GmbH](https://api.smartrecruiters.com/v1/companies/SBBCargoDeutschlandGmbH/postings?limit=100) | Schienengüterverkehr und Logistik | SmartRecruiters | 23 | 23 |
+| [SMCP](https://api.smartrecruiters.com/v1/companies/SMCP/postings?limit=100) | Mode und Einzelhandel | SmartRecruiters | 514 | 100 |
+| [SOMFY Group](https://api.smartrecruiters.com/v1/companies/somfygroup/postings?limit=100) | Antriebstechnik und Lagerlogistik | SmartRecruiters | 168 | 100 |
+| [Stiftung Alterswohnen Muttenz](https://alterswohnenmuttenz.jobs.personio.de/xml) | Altenpflege | Personio | 5 | 5 |
+| [SWARCO](https://api.smartrecruiters.com/v1/companies/SWARCO/postings?limit=100) | Verkehrstechnik und Elektroausbildung | SmartRecruiters | 161 | 100 |
+| [Syngenta Group](https://api.smartrecruiters.com/v1/companies/SyngentaGroup/postings?limit=100) | Pflanzenschutz | SmartRecruiters | 473 | 100 |
+| [System Industrie Electronic GmbH](https://sie.jobs.personio.de/xml) | Elektronikentwicklung | Personio | 7 | 7 |
+| [Thalia Bücher GmbH](https://api.smartrecruiters.com/v1/companies/ThaliaBcherGmbH1/postings?limit=100) | Buchhandel und Einzelhandel | SmartRecruiters | 389 | 100 |
+| [The Prosperity Company AG](https://prosperity.jobs.personio.de/xml) | Versicherungen und Vorsorge | Personio | 2 | 2 |
+| [TRI Train Rental GmbH](https://tri-train-rental-gmbh.jobs.personio.de/xml) | Schienenpersonennahverkehr | Personio | 2 | 2 |
+| [Vattenfall](https://api.smartrecruiters.com/v1/companies/vattenfall/postings?limit=100) | Energie und Elektrohandwerk | SmartRecruiters | 366 | 100 |
+| [Wiegel](https://api.smartrecruiters.com/v1/companies/Wiegel/postings?limit=100) | Metallverarbeitung und Transport | SmartRecruiters | 71 | 71 |
+
+## Vorheriger Stand mit 50 Arbeitgebern
 
 Am 27.12.2026 zwischen 01:07 und 01:09 UTC fand die Rust-App bei jedem der
 50 Arbeitgeber mindestens eine verwertbare Stelle. Die Listen meldeten
 **16.589 Einträge weltweit** vor Abrufgrenzen, Profilfiltern und Dublettenprüfung.
 Die Zahl kann Initiativbewerbungen enthalten. Gegenüber den beiden früheren
 Stichproben in den Tabellen meldete Bosch 3.999 statt 4.001 Einträge.
-
-Fehlt der Firmenname in der Antwort, verwendet die App bei diesen 50 Vorschlägen
-den Namen aus der Liste. Für weitere Boards ohne Firmenangabe lässt sich unter
-**Stellen suchen** ein eigener Name ergänzen. Er gilt für die nächste Suche.
 
 ## 20 zusätzliche Arbeitgeber am 27.12.2026
 
@@ -109,7 +183,7 @@ Die Vorschläge sind keine Empfehlung oder Kooperation mit einem Arbeitgeber.
 
 ## Prüfung wiederholen
 
-Dieser Test ruft die erste Seite aller 50 Boards ab. Er übermittelt keine
+Dieser Test ruft die erste Seite aller 88 Stellenlisten ab. Er übermittelt keine
 Suchbegriffe oder Bewerberdaten.
 
 ```sh

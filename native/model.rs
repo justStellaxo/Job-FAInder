@@ -10,7 +10,7 @@ pub mod salary;
 
 pub use facts::LEVELS;
 pub use labels::LANGUAGES;
-pub use matching::negated;
+pub use matching::{fold, negated};
 pub use mode::Mode;
 pub use rank::rules;
 use serde::{Deserialize, Serialize};

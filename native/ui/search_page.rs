@@ -38,6 +38,7 @@ pub(super) struct State {
     portal_place: String,
     portal_profile: i64,
     employer_filter: String,
+    employer_more: usize,
 }
 
 impl State {
@@ -400,6 +401,7 @@ impl App {
             ui,
             &self.w.profile.sources,
             &mut self.finder.employer_filter,
+            &mut self.finder.employer_more,
         ) {
             check = Some(Ok(source));
         }
@@ -1054,6 +1056,36 @@ mod tests {
                 [Source::new("Greenhouse", "erstes-board")]
             );
         }
+        Ok(())
+    }
+
+    #[test]
+    fn employer_directory_matches_multiple_terms_and_umlauts_without_web_requests() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let (mut app, ctx) = start(dir.path())?;
+        click(
+            &mut app,
+            &ctx,
+            &format!("Arbeitgeber auswählen · {} Vorschläge", employers::COUNT),
+        );
+        for (words, expected, other) in [
+            ("oebb bahn", "ÖBB-Business Competence Center", "Arverio"),
+            ("baeckerei handwerk", "Bäckerei Wiesender", "Lingoda"),
+            (
+                "pflege lebenszeit",
+                "Lebenszeit Pflege",
+                "Bäckerei Wiesender",
+            ),
+            ("medizin ARDENTIS", "Ardentis", "Lingoda"),
+            ("inficon vakuum", "INFICON", "Ardentis"),
+        ] {
+            app.finder.employer_filter = words.into();
+            assert!(sees(&mut app, &ctx, expected), "{words}");
+            assert!(!sees(&mut app, &ctx, other), "{words}");
+        }
+        app.finder.employer_filter = "KeinMusterbetriebImVerzeichnis".into();
+        assert!(sees(&mut app, &ctx, "Keine Firma gefunden"));
+        assert!(!app.busy() && app.w.profile.sources.is_empty());
         Ok(())
     }
 

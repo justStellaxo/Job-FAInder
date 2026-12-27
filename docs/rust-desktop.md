@@ -31,7 +31,7 @@ und unter Linux ein Desktop mit Dateiauswahldienst (XDG-Portal) werden benötigt
      Bereits gespeicherte Hinweise bleiben erhalten.
    - **Umkreis:** Luftlinie zwischen Ortsmittelpunkten in DE, AT, CH und LI, berechnet ohne Netzabfrage.
      Stellen ohne erkennbaren Ort bleiben sichtbar und sind gekennzeichnet.
-   - Unter **Arbeitgeber auswählen** die [50 Vorschläge](arbeitgeber.md) nach Name
+   - Unter **Arbeitgeber auswählen** die [88 Vorschläge](arbeitgeber.md) nach Name
      oder Branche filtern. Firmen einzeln aktivieren oder eine
      Karriere- oder Stellenadresse einfügen. Die App prüft das Board mit einem Abruf.
      Bei großen Firmen kann die Liste gekürzt sein. Fehlt bei einem späteren Abruf
