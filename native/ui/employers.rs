@@ -10,12 +10,14 @@ pub(super) fn choose(
     current: &[Source],
     filter: &mut String,
     more: &mut usize,
+    jump: bool,
 ) -> Option<Source> {
-    ui.collapsing(
+    search_page::section(
+        ui,
         format!("Arbeitgeber auswählen · {COUNT} Vorschläge"),
+        jump,
         |ui| directory(ui, current, filter, more),
     )
-    .body_returned
     .flatten()
 }
 
@@ -28,7 +30,7 @@ fn directory(
     let mut selected = None;
     design::hint(
         ui,
-        "Ein Klick prüft die Stellenliste und fügt sie bei Erfolg diesem Profil hinzu. Die Listen können internationale Stellen und Anzeigen ohne Volltext enthalten.",
+        "Der Filter bleibt lokal. Ein Klick ruft die Stellenliste ohne deine Suchbegriffe ab und fügt sie bei Erfolg als Live-Quelle hinzu. Die Listen können internationale Stellen und Anzeigen ohne Volltext enthalten.",
     );
     if field(ui, "Arbeitgeber nach Name oder Branche filtern", filter) {
         *more = 0;
@@ -36,30 +38,27 @@ fn directory(
     let query = fold(filter);
     let matches: Vec<_> = BOARDS
         .iter()
-        .filter(|(name, sector, ..)| {
-            if query.is_empty() {
-                return true;
-            }
-            let terms = fold(&format!("{name} {sector}"));
-            query.split_whitespace().all(|word| terms.contains(word))
-        })
+        .filter(|(name, sector, ..)| search_page::directory_match(&query, name, sector))
         .collect();
-    if matches.is_empty() {
-        ui.label(
-            "Keine Firma gefunden. Ändere den Filter oder füge oben eine Karriereadresse ein.",
-        );
-        return None;
-    }
     let columns = if ui.available_width() >= 745. { 2 } else { 1 };
     let batch = columns * ((ui.ctx().screen_rect().height() / 72.) as usize).max(5);
     let limit = matches.len().min(batch + *more);
     ui.horizontal_wrapped(|ui| {
-        design::hint(ui, format!("{limit} von {} Arbeitgebern", matches.len()));
+        let count = matches.len();
+        design::hint(
+            ui,
+            format!("{count} von {COUNT} Arbeitgebern · {limit} angezeigt"),
+        );
         if !filter.is_empty() && ui.small_button("Auswahl zurücksetzen").clicked() {
             filter.clear();
             *more = 0;
         }
     });
+    if matches.is_empty() {
+        ui.label(
+            "Keine Firma gefunden. Ändere den Filter oder füge oben eine Karriereadresse ein.",
+        );
+    }
     for row in matches[..limit].chunks(columns) {
         ui.columns(columns, |cols| {
             for (col, &&(name, sector, platform, id)) in cols.iter_mut().zip(row) {

@@ -105,6 +105,32 @@ pub(super) fn hint(ui: &mut Ui, text: impl Into<String>) {
     ui.label(RichText::new(text).small().color(MUTED));
 }
 
+/// Keep short links together in wrapped rows. A leading empty row would
+/// otherwise give keyboard and screen-reader users a zero-width target.
+fn link_caption(ui: &mut Ui, title: &str) -> RichText {
+    if ui.layout().is_horizontal() && ui.layout().main_wrap() {
+        let room = ui.available_size_before_wrap().x;
+        if room < ui.max_rect().width() {
+            let font = TextStyle::Button.resolve(ui.style());
+            let text = ui.painter().layout_no_wrap(title.into(), font, ACCENT);
+            if room < text.size().x.ceil() {
+                ui.end_row();
+            }
+        }
+    }
+    RichText::new(title).color(ACCENT).underline()
+}
+
+pub(super) fn link(ui: &mut Ui, title: &str) -> Response {
+    let caption = link_caption(ui, title);
+    super::as_link(ui.link(caption))
+}
+
+pub(super) fn external(ui: &mut Ui, title: &str, url: impl ToString) -> Response {
+    let caption = link_caption(ui, title);
+    super::as_link(ui.hyperlink_to(caption, url))
+}
+
 pub(super) fn fields(ui: &mut Ui, a: (&str, &mut String), b: (&str, &mut String)) -> bool {
     if ui.available_width() < 500. {
         let first = super::field(ui, a.0, a.1);

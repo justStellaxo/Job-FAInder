@@ -99,24 +99,6 @@ impl Section {
     }
 }
 
-/// egui otherwise wraps the first word of the link onto a new line and
-/// exposes a zero-width first line to keyboard and screen-reader users.
-fn section_link(ui: &mut Ui, title: &str) -> bool {
-    let font = egui::TextStyle::Button.resolve(ui.style());
-    let width = ui
-        .painter()
-        .layout_no_wrap(title.into(), font, ACCENT)
-        .size()
-        .x
-        .ceil();
-    if ui.available_size_before_wrap().x < width
-        && ui.available_size_before_wrap().x < ui.max_rect().width()
-    {
-        ui.end_row();
-    }
-    as_link(ui.link(RichText::new(title).color(ACCENT).underline())).clicked()
-}
-
 impl App {
     pub(super) fn jump_links(
         &self,
@@ -144,16 +126,16 @@ impl App {
                 if primary(ui, "Unterlagen bearbeiten") {
                     *request = Some(Section::Documents);
                 }
-            } else if section_link(ui, "Zu den Unterlagen") {
+            } else if design::link(ui, "Zu den Unterlagen").clicked() {
                 *request = Some(Section::Documents);
             }
-            if review.is_some_and(|label| section_link(ui, label)) {
+            if review.is_some_and(|label| design::link(ui, label).clicked()) {
                 *request = Some(Section::Review);
             }
-            if section_link(ui, "Zu Notizen und Terminen") {
+            if design::link(ui, "Zu Notizen und Terminen").clicked() {
                 *request = Some(Section::Tracking);
             }
-            if assist::has_form(entry) && section_link(ui, "Zur Formularhilfe") {
+            if assist::has_form(entry) && design::link(ui, "Zur Formularhilfe").clicked() {
                 *request = Some(Section::Form);
             }
         });
