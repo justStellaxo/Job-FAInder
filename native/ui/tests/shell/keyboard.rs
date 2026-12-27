@@ -667,3 +667,5 @@ fn a_long_note_stays_complete_in_details_but_not_in_the_results_preview() -> Res
     assert_eq!(app.db.load(app.id)?.entries[&key].notes, note);
     Ok(())
 }
+
+mod proof;

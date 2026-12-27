@@ -1,6 +1,6 @@
 //! Proof of applications per month and simple figures. Nothing is sent.
 
-use super::details::sent;
+use super::details::{Section, sent};
 use super::*;
 use crate::store::{MONTHLY_REPORT as HEADER, table};
 use std::collections::BTreeMap;
@@ -94,17 +94,29 @@ fn result(e: &Entry) -> &str {
     }
 }
 
-fn missing(e: &Entry) -> Vec<&'static str> {
+/// The first item in the hint is the first field reached when opening it.
+fn missing_fields(e: &Entry) -> impl Iterator<Item = (&'static str, Section)> {
     [
-        ("Bewerbungsdatum", details::date(&e.applied_on).is_none()),
-        ("Arbeitgeber", company(e).is_none()),
-        ("Stelle", title(e).is_none()),
-        ("Bewerbungsweg", e.channel.trim().is_empty()),
-        ("Fundort", origin(e).trim().is_empty()),
+        (
+            "Bewerbungsdatum",
+            Section::ProofDate,
+            details::date(&e.applied_on).is_none(),
+        ),
+        ("Arbeitgeber", Section::ProofEmployer, company(e).is_none()),
+        ("Stelle", Section::ProofTitle, title(e).is_none()),
+        (
+            "Bewerbungsweg",
+            Section::ProofChannel,
+            e.channel.trim().is_empty(),
+        ),
+        ("Fundort", Section::ProofOrigin, origin(e).trim().is_empty()),
     ]
     .into_iter()
-    .filter_map(|(name, empty)| empty.then_some(name))
-    .collect()
+    .filter_map(|(name, target, empty)| empty.then_some((name, target)))
+}
+
+fn missing(e: &Entry) -> Vec<&'static str> {
+    missing_fields(e).map(|(name, _)| name).collect()
 }
 
 /// Applications of a month in order of their date.
@@ -280,35 +292,104 @@ fn supplement(
     changed
 }
 
+/// The ordinary application and the monthly proof edit the same saved fields.
+/// Display them just once, beside the proof supplements when coming from there.
+pub(super) fn application_fields(
+    ui: &mut Ui,
+    e: &mut Entry,
+    request: Option<Section>,
+    application: &str,
+    undo: &mut Option<Undo>,
+) -> bool {
+    let mut changed = false;
+    if sent(&e.status) {
+        let columns = if ui.available_width() < 420. { 1 } else { 2 };
+        ui.columns(columns, |cols| {
+            changed |= Section::ProofDate.show(&mut cols[0], request, |ui| {
+                let edited = keyed_field(
+                    ui,
+                    ("applied", application),
+                    "Beworben am (JJJJ-MM-TT)",
+                    &mut e.applied_on,
+                );
+                if edited
+                    && let Some(previous) = undo
+                    && previous.key == application
+                {
+                    previous.automatic_date = None;
+                }
+                edited
+            });
+            changed |= Section::ProofChannel.show(&mut cols[columns - 1], request, |ui| {
+                keyed_field(
+                    ui,
+                    ("channel", application),
+                    "Bewerbungsweg, z. B. E-Mail oder Portal",
+                    &mut e.channel,
+                )
+            });
+            changed |= Section::ProofOrigin.show(&mut cols[0], request, |ui| {
+                keyed_field(
+                    ui,
+                    ("origin", application),
+                    "Fundort, z. B. Portal, Aushang oder Empfehlung",
+                    &mut e.origin,
+                )
+            });
+        });
+    }
+    if !e.applied_on.is_empty() && details::date(&e.applied_on).is_none() {
+        ui.colored_label(
+            Color32::DARK_RED,
+            "Bewerbungsdatum: Datum prüfen, z. B. 2027-01-15.",
+        );
+    }
+    changed
+}
+
 impl App {
     /// Called only on the exact application opened from the monthly proof.
-    pub(super) fn proof_fields(&mut self, ui: &mut Ui, key: &str) -> Result<()> {
+    pub(super) fn proof_fields(&mut self, ui: &mut Ui, key: &str) -> Result<bool> {
+        if !self.report.opened {
+            return Ok(false);
+        }
         let e = self.w.entries.get_mut(key).unwrap();
-        if !self.report.opened || !counts(e) {
-            return Ok(());
+        if e.status == "Versand prüfen" {
+            ui.label(design::bold(ui, "Versand ungeklärt", 18.).color(ui.visuals().warn_fg_color));
+            ui.label("Prüfe den Eingang im Postfach oder im Bewerbungsportal. Ändere den Status erst, wenn du sicher bist. Sende die Bewerbung nicht erneut.");
+        }
+        if !counts(e) {
+            return Ok(false);
         }
         let employer = original_company(e).is_none() || !e.proof_company.is_empty();
         let role =
             (!e.initiative && posting(e).title.trim().is_empty()) || !e.proof_title.is_empty();
-        if !employer && !role {
-            return Ok(());
-        }
+        let request = self.detail.request;
         let mut changed = false;
         ui.push_id(("proof", self.id, key), |ui| {
+            ui.separator();
             ui.label(design::bold(ui, "Angaben für den Nachweis", 20.));
-            design::hint(ui, "Änderungen werden im Verlauf gespeichert. Die ursprüngliche Anzeige bleibt unverändert.");
+            if employer || role {
+                design::hint(ui, "Ergänzungen zu Firma und Stelle werden im Verlauf gespeichert. Die ursprüngliche Anzeige bleibt unverändert.");
+            }
             if employer {
-                changed |= supplement(ui, e, "Arbeitgeber im Nachweis", |e| &mut e.proof_company, &mut self.report.editing);
+                changed |= Section::ProofEmployer.show(ui, request, |ui| {
+                    supplement(ui, e, "Arbeitgeber im Nachweis", |e| &mut e.proof_company, &mut self.report.editing)
+                });
             }
             if role {
-                changed |= supplement(ui, e, "Stellentitel im Nachweis", |e| &mut e.proof_title, &mut self.report.editing);
+                changed |= Section::ProofTitle.show(ui, request, |ui| {
+                    supplement(ui, e, "Stellentitel im Nachweis", |e| &mut e.proof_title, &mut self.report.editing)
+                });
             }
+            changed |= application_fields(ui, e, request, key, &mut self.undo);
             ui.separator();
         });
         if changed {
+            self.approved = false;
             self.save(key)?;
         }
-        Ok(())
+        Ok(true)
     }
 
     pub(super) fn report(&mut self, ui: &mut Ui) -> Result<()> {
@@ -336,48 +417,32 @@ impl App {
             };
         }
         let previous = self.report.month.clone();
-        results::choice(
-            ui,
-            "Monat",
-            "Alle Monate",
-            &mut self.report.month,
-            months.into_iter(),
-        );
+        let list = ui
+            .horizontal_wrapped(|ui| {
+                results::choice(
+                    ui,
+                    "Monat",
+                    "Alle Monate",
+                    &mut self.report.month,
+                    months.into_iter(),
+                );
+                let list = chosen(&self.w, &self.report.month);
+                if !list.is_empty() {
+                    ui.label(design::bold(
+                        ui,
+                        counted(list.len(), "Bewerbung", "Bewerbungen"),
+                        20.,
+                    ));
+                }
+                list
+            })
+            .inner;
         let wanted = &self.report.month;
         if *wanted != previous {
             self.report.gap_page = 0;
         }
-        let list = chosen(&self.w, wanted);
         let mut open = None;
-        let demos = self
-            .w
-            .entries
-            .values()
-            .filter(|e| sent(&e.status) && posting(e).source == "Demo")
-            .count();
-        if demos > 0 {
-            design::hint(
-                ui,
-                format!(
-                    "{} aus der Offline-Demo {} im Nachweis nicht mit.",
-                    counted(demos, "Beispiel", "Beispiele"),
-                    if demos == 1 { "zählt" } else { "zählen" }
-                ),
-            );
-        }
-        let unclear = self
-            .w
-            .entries
-            .values()
-            .filter(|e| e.status == "Versand prüfen" && posting(e).source != "Demo")
-            .count();
-        if unclear > 0 {
-            ui.label(format!(
-                "{} mit ungeklärtem Versand {} nicht enthalten. Unter Bewerbungen nach „Versand prüfen“ filtern.",
-                counted(unclear, "Bewerbung", "Bewerbungen"),
-                if unclear == 1 { "ist" } else { "sind" }
-            ));
-        }
+        let mut request = None;
         // Without a date an application belongs to no month and would go unnoticed.
         let gaps: Vec<_> = self
             .w
@@ -388,64 +453,23 @@ impl App {
             .map(|(k, e)| (k, e, missing(e)))
             .filter(|(.., gaps)| !gaps.is_empty())
             .collect();
-        const PAGE: usize = 20;
-        let pages = gaps.len().div_ceil(PAGE);
-        let page = &mut self.report.gap_page;
-        *page = (*page).min(pages.saturating_sub(1));
-        if !gaps.is_empty() {
-            ui.group(|ui| {
-                ui.label(design::bold(
-                    ui,
-                    format!("Angaben fehlen bei {}", gaps.len()),
-                    18.,
-                ));
-                design::hint(
-                    ui,
-                    "Öffne eine Bewerbung, um die fehlenden Angaben zu ergänzen.",
-                );
-                if pages > 1 {
-                    ui.horizontal_wrapped(|ui| {
-                        if *page > 0 && ui.button("Vorherige Hinweise").clicked() {
-                            *page -= 1;
-                        }
-                        if *page + 1 < pages && ui.button("Weitere Hinweise").clicked() {
-                            *page += 1;
-                        }
-                        ui.label(format!("Seite {} von {pages}", *page + 1));
-                    });
-                }
-                for (key, e, gaps) in gaps.iter().skip(*page * PAGE).take(PAGE) {
-                    let text = format!(
-                        "{} · {}: {}",
-                        title(e).unwrap_or("Ohne Stellentitel"),
-                        company(e).unwrap_or("Keine Angabe"),
-                        gaps.join(", ")
-                    );
-                    if as_link(ui.link(text)).clicked() {
-                        open = Some((*key).clone());
-                    }
-                }
-            });
+        let undated = if wanted.is_empty() {
+            0
+        } else {
+            gaps.iter().filter(|(_, e, _)| month(e).is_none()).count()
+        };
+        if gaps.len() > undated {
+            ui.label(
+                design::bold(ui, "Der Nachweis enthält unvollständige Angaben.", 16.)
+                    .color(ui.visuals().warn_fg_color),
+            );
         }
-        if list.is_empty() && gaps.is_empty() {
-            ui.add_space(16.);
-            if wanted.is_empty() {
-                ui.heading("Noch keine bestätigte Bewerbung");
-                ui.label("Sobald du eine versandte Bewerbung als „Beworben“ markierst, erscheint sie hier. Für den Nachweis kannst du dann einen Monat wählen und die Übersicht speichern.");
-            } else {
-                ui.heading("In diesem Monat liegt keine bestätigte Bewerbung vor.");
-                design::hint(ui, "Wähle einen anderen Monat oder „Alle Monate“.");
-            }
-            if design::primary(ui, "Bewerbungen ansehen") {
-                self.navigate(Page::Applications, true);
-            }
-            return Ok(());
+        if undated > 0 {
+            design::hint(
+                ui,
+                "Bewerbungen ohne gültiges Datum erscheinen nur unter „Alle Monate“. Unten kannst du das Datum ergänzen.",
+            );
         }
-        ui.label(design::bold(
-            ui,
-            counted(list.len(), "Bewerbung", "Bewerbungen"),
-            20.,
-        ));
         let mut message = None;
         if !list.is_empty() {
             let file = format!("Bewerbungen-{}", wanted.replace('/', "-"));
@@ -482,6 +506,112 @@ impl App {
                 Ok(())
             })
             .inner?;
+        }
+        let demos = self
+            .w
+            .entries
+            .values()
+            .filter(|e| sent(&e.status) && posting(e).source == "Demo")
+            .count();
+        if demos > 0 {
+            design::hint(
+                ui,
+                format!(
+                    "{} aus der Offline-Demo {} im Nachweis nicht mit.",
+                    counted(demos, "Beispiel", "Beispiele"),
+                    if demos == 1 { "zählt" } else { "zählen" }
+                ),
+            );
+        }
+        let unclear: Vec<_> = self
+            .w
+            .entries
+            .iter()
+            .filter(|(_, e)| e.status == "Versand prüfen" && posting(e).source != "Demo")
+            .collect();
+        if !unclear.is_empty() {
+            let count = unclear.len();
+            ui.label(format!(
+                "{} mit ungeklärtem Versand {} nicht enthalten.",
+                counted(count, "Bewerbung", "Bewerbungen"),
+                if count == 1 { "ist" } else { "sind" }
+            ));
+            // These have no confirmed month. Open the exact entry even when
+            // another application to the same job has already been confirmed.
+            let mut links = |ui: &mut Ui| {
+                for (key, e) in &unclear {
+                    let text = format!(
+                        "Versand prüfen · {} · {} · {}",
+                        title(e).unwrap_or("Ohne Stellentitel"),
+                        company(e).unwrap_or("Keine Angabe"),
+                        posting(e).source,
+                    );
+                    if as_link(ui.link(RichText::new(text).color(ACCENT).underline())).clicked() {
+                        open = Some((*key).clone());
+                    }
+                }
+            };
+            if count == 1 {
+                links(ui);
+            } else {
+                egui::CollapsingHeader::new("Versand prüfen")
+                    .id_salt(("unclear", self.id))
+                    .show(ui, links);
+            }
+        }
+        const PAGE: usize = 20;
+        let pages = gaps.len().div_ceil(PAGE);
+        let page = &mut self.report.gap_page;
+        *page = (*page).min(pages.saturating_sub(1));
+        if !gaps.is_empty() {
+            ui.group(|ui| {
+                ui.label(design::bold(
+                    ui,
+                    format!("Angaben fehlen bei {}", gaps.len()),
+                    18.,
+                ));
+                design::hint(
+                    ui,
+                    "Wähle eine Bewerbung, um die erste fehlende Angabe zu ergänzen.",
+                );
+                if pages > 1 {
+                    ui.horizontal_wrapped(|ui| {
+                        if *page > 0 && ui.button("Vorherige Hinweise").clicked() {
+                            *page -= 1;
+                        }
+                        if *page + 1 < pages && ui.button("Weitere Hinweise").clicked() {
+                            *page += 1;
+                        }
+                        ui.label(format!("Seite {} von {pages}", *page + 1));
+                    });
+                }
+                for (key, e, gaps) in gaps.iter().skip(*page * PAGE).take(PAGE) {
+                    let text = format!(
+                        "{} · {}: {}",
+                        title(e).unwrap_or("Ohne Stellentitel"),
+                        company(e).unwrap_or("Keine Angabe"),
+                        gaps.join(", ")
+                    );
+                    if as_link(ui.link(RichText::new(text).color(ACCENT).underline())).clicked() {
+                        request = missing_fields(e).next().map(|(_, target)| target);
+                        open = Some((*key).clone());
+                    }
+                }
+            });
+        }
+        if list.is_empty() && gaps.is_empty() && open.is_none() {
+            ui.add_space(16.);
+            if wanted.is_empty() {
+                ui.heading("Noch keine bestätigte Bewerbung");
+                ui.label("Sobald du eine versandte Bewerbung als „Beworben“ markierst, erscheint sie hier. Für den Nachweis kannst du dann einen Monat wählen und die Übersicht speichern.");
+            } else {
+                ui.heading("In diesem Monat liegt keine bestätigte Bewerbung vor.");
+                design::hint(ui, "Wähle einen anderen Monat oder „Alle Monate“.");
+            }
+            if design::primary(ui, "Bewerbungen ansehen") {
+                self.navigate(Page::Applications, true);
+            }
+            return Ok(());
         }
         for (key, e) in &list {
             ui.separator();
@@ -544,6 +674,7 @@ impl App {
             self.open_page(Page::Applications);
             self.select(open);
             self.report.opened = true;
+            self.detail.request = request;
         }
         Ok(())
     }

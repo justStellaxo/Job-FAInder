@@ -64,6 +64,11 @@ impl App {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(in crate::ui) enum Section {
     Tracking,
+    ProofDate,
+    ProofEmployer,
+    ProofTitle,
+    ProofChannel,
+    ProofOrigin,
     Documents,
     Review,
     Form,

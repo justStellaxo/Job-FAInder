@@ -423,7 +423,7 @@ impl App {
             return Ok(());
         }
         overview::heading(ui, &self.w.entries[key]);
-        self.proof_fields(ui, key)?;
+        let proof_at_top = self.proof_fields(ui, key)?;
         self.original_link(ui, key)?;
         self.cautions(ui, key)?;
         if self.selected.as_deref() != Some(key) {
@@ -628,42 +628,8 @@ impl App {
         }
         let application = if ambiguous { key } else { &owner };
         let e = self.w.entries.get_mut(application).unwrap();
-        let mut application_changed = false;
-        if sent(&e.status) {
-            ui.columns(columns, |cols| {
-                if keyed_field(
-                    &mut cols[0],
-                    ("applied", application),
-                    "Beworben am (JJJJ-MM-TT)",
-                    &mut e.applied_on,
-                ) {
-                    application_changed = true;
-                    if let Some(undo) = &mut self.undo
-                        && undo.key == application
-                    {
-                        undo.automatic_date = None;
-                    }
-                }
-                application_changed |= keyed_field(
-                    &mut cols[columns - 1],
-                    ("channel", application),
-                    "Bewerbungsweg, z. B. E-Mail oder Portal",
-                    &mut e.channel,
-                );
-                application_changed |= keyed_field(
-                    &mut cols[0],
-                    ("origin", application),
-                    "Fundort, z. B. Portal, Aushang oder Empfehlung",
-                    &mut e.origin,
-                );
-            });
-        }
-        if !e.applied_on.is_empty() && date(&e.applied_on).is_none() {
-            ui.colored_label(
-                Color32::DARK_RED,
-                "Bewerbungsdatum: Datum prüfen, z. B. 2027-01-15.",
-            );
-        }
+        let application_changed =
+            !proof_at_top && report::application_fields(ui, e, None, application, &mut self.undo);
         if let Some(old) = &e.applied_job {
             let old = old.with_employer(e.board.as_ref());
             let current = e.job.with_employer(e.board.as_ref());
