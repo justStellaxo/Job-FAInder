@@ -56,6 +56,10 @@ impl Role {
                 (word.to_owned(), term)
             })
             .collect();
+        // "Business Developer" explicitly asks for the title excluded from
+        // generic Developer searches. Keep its literal words, skip the aliases.
+        let requested = Text::heading(&heading);
+        professions.retain(|p| p.allows(&requested));
         Some(Self { professions, words })
     }
 }
@@ -96,7 +100,7 @@ fn stamp(input: impl Hash) -> u64 {
 fn text_rules(p: &Profile) -> u64 {
     stamp((
         env!("CARGO_PKG_VERSION"),
-        3_u8, // Rule revision within a release series.
+        4_u8, // Rule revision within a release series.
         [&p.query, &p.skills, &p.exclude],
         &p.confirmed,
         p.require_title,
@@ -131,7 +135,9 @@ impl<'a> Rating<'a> {
             profile,
             text_rules: text_rules(profile),
             roles: list(&profile.query).filter_map(Role::new).collect(),
-            exclude: list(&profile.exclude).map(|s| (s, Term::new(s))).collect(),
+            exclude: list(&profile.exclude)
+                .map(|s| (s, Term::phrase(s)))
+                .collect(),
             region: Region::new(&profile.region, profile.radius),
             skills: skills
                 .into_iter()
@@ -215,7 +221,7 @@ impl<'a> Rating<'a> {
         }
         if !self.exclude.is_empty() {
             let company = Text::heading(&job.company);
-            if let Some((name, _)) = self.exclude.iter().find(|(_, t)| company.find(t).is_some()) {
+            if let Some((name, _)) = self.exclude.iter().find(|(_, t)| company.names_company(t)) {
                 return Err(format!("Firma ausgeschlossen: {name}"));
             }
         }
@@ -272,7 +278,10 @@ impl<'a> Rating<'a> {
             let mut found = Vec::new();
             let mut missing = Vec::new();
             for (name, term) in &self.skills {
-                match title.find(term).or_else(|| body.stated(term, &employer)) {
+                match title
+                    .stated(term, &employer)
+                    .or_else(|| body.stated(term, &employer))
+                {
                     Some(hit) => found.push(shown(name, hit)),
                     None => missing.push(name.clone()),
                 }
@@ -595,6 +604,89 @@ mod tests {
             "Nicht in der Anzeige gefunden: Java, c, go, r"
         );
         assert!(!reasons.join(" ").contains("fehl"));
+    }
+
+    #[test]
+    fn explicitly_requested_titles_override_only_the_generic_profession_exclusion() {
+        for (requested, generic) in [
+            ("Business Developer", "Developer"),
+            ("Cloud Architect", "Architekt"),
+        ] {
+            let posting = job(&format!("Senior {requested} (m/w/d)"), "");
+            let mut p = profile(requested, "");
+            assert_eq!(p.judge(&posting).unwrap().0, 100, "{requested}");
+            p.require_title = true;
+            assert!(p.judge(&posting).is_ok(), "{requested}");
+            p.query = generic.into();
+            assert!(p.judge(&posting).is_err(), "{generic}");
+        }
+    }
+
+    #[test]
+    fn company_exclusions_do_not_match_unrelated_compounds() {
+        let p = Profile {
+            exclude: "Meta".into(),
+            ..Default::default()
+        };
+        let mut j = job("Koch", "");
+        for company in ["Metallbau Nord GmbH", "Metallwerk AG", "Meta24 GmbH"] {
+            j.company = company.into();
+            assert!(p.judge(&j).is_ok(), "{company}");
+        }
+        j.company = "META GmbH".into();
+        assert_eq!(p.judge(&j).unwrap_err(), "Firma ausgeschlossen: Meta");
+    }
+
+    #[test]
+    fn negated_titles_lists_and_employer_mentions_do_not_award_skill_points() {
+        let mut j = job("Quereinsteiger ohne SAP-Kenntnisse", "Wir schulen dich.");
+        let p = profile("", "SAP");
+        assert_eq!(p.judge(&j).unwrap().0, 0);
+        j = job("Koch", "Wir bei SAP suchen Köche.");
+        j.company = "SAP".into();
+        assert_eq!(p.judge(&j).unwrap().0, 0);
+        j.description.push_str(" Du arbeitest mit SAP.");
+        assert_eq!(p.judge(&j).unwrap().0, 100);
+        j = job("Koch bei SAP", "SAP sucht Köche.");
+        j.company = "SAP".into();
+        assert_eq!(p.judge(&j).unwrap().0, 0);
+        for text in [
+            "Python und SQL sind nicht erforderlich.",
+            "Python, SQL und Java sind nicht nötig.",
+            "Python and SQL are not required.",
+        ] {
+            let p = profile("", "Python, SQL, Java");
+            assert_eq!(p.judge(&job("Koch", text)).unwrap().0, 0, "{text}");
+        }
+        let p = profile("", "Python");
+        for text in [
+            "Python erforderlich. SQL ist nicht nötig.",
+            "Python und SQL sind nicht nötig. Wir nutzen Python.",
+        ] {
+            assert_eq!(p.judge(&job("Koch", text)).unwrap().0, 100, "{text}");
+        }
+    }
+
+    #[test]
+    fn waived_presence_is_not_a_reason_to_reject_a_remote_job() {
+        let p = Profile {
+            remote: true,
+            ..Default::default()
+        };
+        for text in [
+            "Keine Präsenzpflicht.",
+            "Ohne Büropflicht.",
+            "Präsenz ist nicht erforderlich.",
+            "Keine Präsenz vor Ort.",
+        ] {
+            assert_eq!(Mode::detect(text), Mode::Unknown, "{text}");
+            let j = job("Koch", text);
+            assert_eq!(j.mode(), Mode::Unknown, "{text}");
+            assert!(p.judge(&j).is_ok());
+            let remote = format!("{text} 100 % remote.");
+            assert_eq!(job("Koch", &remote).mode(), Mode::Remote, "{text}");
+        }
+        assert!(p.judge(&job("Koch", "Es gilt Präsenzpflicht.")).is_err());
     }
 
     #[test]

@@ -80,6 +80,11 @@ pattern!(
     r"|100 ?% ?remote\b|\bremote (?:is |ist )(?:possible|möglich)\b|(?:location|ort) ?: ?remote\b|\b(?:role|position|job|stelle|tätigkeit) (?:is|will be|ist) remote\b|\barbeite\w* von überall\b)"
 );
 pattern!(
+    WAIVED_PRESENCE,
+    r"\b(?:(?:kein(?:e|en|er|es|em)?|ohne) (?:präsenz(?:pflicht)?|büropflicht)(?: vor ort)?",
+    r"|(?:präsenz(?:pflicht)?|büropflicht)(?: im büro| vor ort)?(?: ist)? nicht (?:erforderlich|nötig|notwendig|vorgeschrieben))\b"
+);
+pattern!(
     OFFICE,
     r"(?:\b(?:präsenz(?:pflicht|arbeit|stelle|kultur)|büropflicht|(?:ausschließlich|nur|vollzeit|teilzeit|präsenz|arbeit\w*|tätigkeit|mitarbeit|fully|only|work|working|100 ?%) (?:on ?site|in office|vor ort|in präsenz)",
     r"|(?:on ?site|in office) (?:role|position|work|working|only|job|required|presence|\d days?))\b)"
@@ -136,6 +141,7 @@ impl Mode {
             let lower = s.to_lowercase();
             let s = SPACING.replace_all(&lower, " ");
             let s = OFFER_END.replace_all(&s, "$0 ·");
+            let s = WAIVED_PRESENCE.replace_all(&s, " · ");
             UNRELATED.replace_all(&s, " · ").into_owned()
         };
         let (head, text) = (clean(head), clean(text));

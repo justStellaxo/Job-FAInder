@@ -102,8 +102,8 @@ pattern!(
 );
 pattern!(
     PAY,
-    r"(?:\b(?:ab|bis zu|bis|von|zwischen|up to|from|between) )?(?:(?:€|\beur|\bchf) ?)?\b\d{1,3}(?:[.,'’ ]?\d{3})*(?:,(?:\d{2}|-+))? ?(?:k|tsd\.?)? ?(?:€|euro?\b|chf\b)?",
-    r"(?: ?(?:-|–|—|bis|und|to|and) ?(?:€|eur|chf)? ?\d{1,3}(?:[.,'’ ]?\d{3})*(?:,(?:\d{2}|-+))? ?(?:k|tsd\.?)? ?(?:€|euro?\b|chf\b)?)?",
+    r"(?:\b(?:ab|bis zu|bis|von|zwischen|up to|from|between) )?(?:(?:€|\beur|\bchf) ?)?\b\d{1,3}(?:[.,'’ ]?\d{3})*(?:[.,]\d{1,2}|,-+)? ?(?:k|tsd\.?)? ?(?:€|euro?\b|chf\b)?",
+    r"(?: ?(?:-|–|—|bis|und|to|and) ?(?:€|eur|chf)? ?\d{1,3}(?:[.,'’ ]?\d{3})*(?:[.,]\d{1,2}|,-+)? ?(?:k|tsd\.?)? ?(?:€|euro?\b|chf\b)?)?",
     r" ?(?:\(?(?:brutto|gross)\)?)? ?(?:/|pro|per|im|a|je)? ?(?:jahr\b|year\b|yr\b|annum\b|annually\b|jährlich\b|monat\b|month\b|monatlich\b|stunde\b|std\b|hour\b|p\. ?a\.|jahresbrutto|monatsbrutto)"
 );
 pattern!(
@@ -133,6 +133,13 @@ fn before(text: &str, at: usize, max: usize) -> &str {
 fn pay(text: &str) -> Option<String> {
     let mut found: Option<(Salary, &str)> = None;
     for m in PAY.find_iter(text) {
+        // A malformed amount must not restart at its fractional digits.
+        let mut previous = text[..m.start()].chars().rev();
+        if matches!(previous.next(), Some('.' | ','))
+            && previous.next().is_some_and(|c| c.is_ascii_digit())
+        {
+            continue;
+        }
         let snippet = m.as_str().trim();
         let Some(salary) = Salary::parse(snippet).filter(Salary::is_wage) else {
             continue;
@@ -210,7 +217,7 @@ pub struct Extracted {
 impl Entry {
     fn facts_stamp(&self) -> u64 {
         let mut hash = DefaultHasher::new();
-        (2_u8, &self.job.title, &self.job.description).hash(&mut hash);
+        (3_u8, &self.job.title, &self.job.description).hash(&mut hash);
         hash.finish()
     }
 
@@ -409,6 +416,26 @@ mod tests {
         }
         assert_eq!(job("Praktikum Küche", "").facts().contract, STUDENT);
         assert_eq!(job("Trainee", "").facts().contract, "");
+    }
+
+    #[test]
+    fn hourly_pay_keeps_decimal_points_and_never_uses_the_cents_as_a_wage() {
+        for value in ["19.50", "19,50", "19.5"] {
+            let pay = format!("{value} EUR pro Stunde");
+            let facts = job("Aushilfe", &format!("Stundenlohn: {pay}.")).facts();
+            assert_eq!(facts.salary, pay);
+            let salary = Salary::parse(&facts.salary).unwrap();
+            assert_eq!(salary.low, Some(19.5));
+            assert_eq!(salary.reaches(60_000., "EUR"), Some(false));
+        }
+        let range = "19.50–23.75 EUR per hour";
+        assert_eq!(job("Cook", range).facts().salary, range);
+        assert!(
+            job("Koch", "19.0050 EUR pro Stunde")
+                .facts()
+                .salary
+                .is_empty()
+        );
     }
 
     #[test]

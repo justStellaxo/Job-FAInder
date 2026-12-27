@@ -170,12 +170,18 @@ impl Salary {
         }
     }
 
-    /// Whether the range reaches `minimum` per year. `None`: other currency.
+    /// An open range below the requested minimum leaves the comparison
+    /// undecided, just like a different currency.
     pub fn reaches(&self, minimum: f64, currency: &str) -> Option<bool> {
-        (self.currency == currency).then(|| {
-            self.high
-                .is_none_or(|v| v * self.yearly_factor() >= minimum)
-        })
+        if self.currency != currency {
+            return None;
+        }
+        let reaches = |v: f64| v * self.yearly_factor() >= minimum;
+        match self.high {
+            Some(high) => Some(reaches(high)),
+            None if self.low.is_some_and(reaches) => Some(true),
+            None => None,
+        }
     }
 
     /// Conversion with its assumption; empty for yearly amounts.
@@ -270,6 +276,20 @@ mod tests {
         ] {
             assert_eq!(Salary::parse(text), None, "{text}");
         }
+    }
+
+    #[test]
+    fn an_open_salary_ceiling_does_not_confirm_a_higher_minimum() {
+        for text in ["ab 30.000 EUR pro Jahr", "ab 2.500 EUR im Monat"] {
+            let pay = Salary::parse(text).unwrap();
+            assert_eq!(pay.reaches(29_000., "EUR"), Some(true));
+            assert_eq!(pay.reaches(30_000., "EUR"), Some(true));
+            assert_eq!(pay.reaches(100_000., "EUR"), None);
+            assert_eq!(pay.reaches(30_000., "CHF"), None);
+        }
+        let capped = Salary::parse("bis 30.000 EUR pro Jahr").unwrap();
+        assert_eq!(capped.reaches(30_000., "EUR"), Some(true));
+        assert_eq!(capped.reaches(30_001., "EUR"), Some(false));
     }
 
     #[test]

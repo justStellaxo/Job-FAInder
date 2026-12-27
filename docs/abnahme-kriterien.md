@@ -50,9 +50,9 @@ Dienst noch persönliche Unterlagen.
 
 | Kennung | Prüfkriterium | Stand | Beleg |
 | --- | --- | --- | --- |
-| A-03.1 | Zeitraum, Arbeitszeit, Vertrag, Sprache, Mindestgehalt und Quelle funktionieren einzeln und zusammen. | Erfüllt | `each_of_six_filters_survives_restart_and_excludes_only_its_mismatch`, `six_filters_together_keep_only_the_common_match_after_restart`, `translated_language_codes_match_the_same_filter`, `abbreviated_years_use_the_same_period_in_the_filter_and_the_label` |
+| A-03.1 | Zeitraum, Arbeitszeit, Vertrag, Sprache, Mindestgehalt und Quelle funktionieren einzeln und zusammen. | Erfüllt | `each_of_six_filters_survives_restart_and_excludes_only_its_mismatch`, `six_filters_together_keep_only_the_common_match_after_restart`, `translated_language_codes_match_the_same_filter`, `abbreviated_years_use_the_same_period_in_the_filter_and_the_label`, `hourly_pay_keeps_decimal_points_and_never_uses_the_cents_as_a_wage` |
 | A-03.2 | Nach Neuheit sortiert stehen Stellen ohne Datum am Ende. Auch Titel und Firmen lassen sich alphabetisch ordnen. | Erfüllt | `newest_first_separates_undated_and_links_repeats`, `alphabetical_orders_survive_restart_and_leave_application_reminders_first` |
-| A-03.3 | Anzeigen ohne Gehalt bleiben standardmäßig erhalten und lassen sich ausblenden. | Erfüllt | `missing_values_are_kept_unless_hidden`, `old_salary_placeholders_fall_back_to_the_posting_for_both_filters` |
+| A-03.3 | Anzeigen ohne Gehalt bleiben standardmäßig erhalten und lassen sich ausblenden. | Erfüllt | `missing_values_are_kept_unless_hidden`, `old_salary_placeholders_fall_back_to_the_posting_for_both_filters`, `an_open_salary_ceiling_does_not_confirm_a_higher_minimum` |
 | A-03.4 | Die Liste zeigt Anzahl und aktive Filter. Jeder Filter lässt sich einzeln entfernen. | Erfüllt | `active_filters_are_removed_one_by_one`, `each_of_six_filters_survives_restart_and_excludes_only_its_mismatch` |
 | A-03.5 | Die Trefferfilter einschließlich Text und Status bleiben pro Profil erhalten. Bewerbungen sind davon unabhängig. | Erfüllt | `six_filters_together_keep_only_the_common_match_after_restart`, `filters_survive_restart_and_never_hide_applications`, `result_text_and_status_survive_restart_without_filtering_applications` |
 
@@ -92,7 +92,7 @@ Dienst noch persönliche Unterlagen.
 
 | Kennung | Prüfkriterium | Stand | Beleg |
 | --- | --- | --- | --- |
-| A-07.1 | Eigene Begriffe, Umlaute und Zusammensetzungen werden ohne falsche Worttreffer erkannt. | Erfüllt | `german_compounds_and_spellings`, `whole_words_and_technical_names`, `negated_mentions_and_employer_names_do_not_count` |
+| A-07.1 | Eigene Begriffe, Umlaute und Zusammensetzungen werden ohne falsche Worttreffer erkannt. | Erfüllt | `german_compounds_and_spellings`, `whole_words_and_technical_names`, `negated_mentions_and_employer_names_do_not_count`, `explicitly_requested_titles_override_only_the_generic_profession_exclusion`, `negated_titles_lists_and_employer_mentions_do_not_award_skill_points` |
 | A-07.2 | Fünf unterschiedliche Berufsfelder liefern nachvollziehbare Treffer. | Erfüllt | `professions_match_with_an_explanation` |
 | A-07.3 | Ohne vorgegebene Kenntnisse werden andere Merkmale stärker gewichtet. | Erfüllt | `alternatives_and_empty_criteria`, `local_language_and_professions` |
 | A-07.4 | Ein fehlender Begriff in der Anzeige gilt nicht als fehlende Fähigkeit. | Erfüllt | `lookalikes_are_reported_as_not_found_in_the_posting` |
@@ -124,7 +124,7 @@ Dienst noch persönliche Unterlagen.
 
 | Kennung | Prüfkriterium | Stand | Beleg |
 | --- | --- | --- | --- |
-| B-01.1 | Postleitzahl und Ort mit Umkreis funktionieren auch bei gleichen Codes in mehreren Ländern. | Erfüllt | `local_postal_codes_and_distances_use_the_embedded_atlas`, `shared_postal_codes_keep_every_country_until_chosen`, `country_qualifiers_belong_to_their_own_address_in_cross_border_lists` |
+| B-01.1 | Postleitzahl und Ort mit Umkreis funktionieren auch bei gleichen Codes in mehreren Ländern. | Erfüllt | `local_postal_codes_and_distances_use_the_embedded_atlas`, `shared_postal_codes_keep_every_country_until_chosen`, `country_qualifiers_belong_to_their_own_address_in_cross_border_lists`, `foreign_qualifiers_never_reintroduce_a_namesake_or_remove_another_site` |
 | B-01.2 | Im Umkreis von 25 km um Köln liegt Leverkusen, Berlin liegt außerhalb. | Erfüllt | `radius_around_a_city`, `radius_filters_rates_and_asks_for_the_right_place` |
 | B-01.3 | Bei Frankfurt und Neustadt erscheint die Ortsauswahl auch ohne Radius. | Erfüllt | `ambiguous_names_and_codes_offer_a_choice_even_without_radius`, `short_names_prefer_the_city_and_ask_when_unclear` |
 | B-01.4 | Auch kleine Orte neben einer Großstadt werden einzeln geprüft. | Erfüllt | `separate_locations_keep_small_towns`, `separate_postal_codes_and_cities_are_both_searchable` |
@@ -203,7 +203,7 @@ Dienst noch persönliche Unterlagen.
 | Kennung | Prüfkriterium | Stand | Beleg |
 | --- | --- | --- | --- |
 | B-09a | Profilangaben wirken in Bewertung oder Filtern. | Erfüllt | `a_changed_profile_rates_again_without_losing_jobs`, `scores_follow_the_profile`, `text_level_and_radius_fill_what_the_source_leaves_out`, `csv_uses_current_rules_even_when_the_results_list_was_not_reopened`, `only_a_region_change_reuses_the_text_rating`, `radius_changes_survive_restart_without_rewriting_postings` |
-| B-09b | Pflichtangaben, Wünsche und Ausschlussgründe sind unterscheidbar. | Erfüllt | `exclusions_name_their_reason` |
+| B-09b | Pflichtangaben, Wünsche und Ausschlussgründe sind unterscheidbar. | Erfüllt | `exclusions_name_their_reason`, `company_exclusions_do_not_match_unrelated_compounds` |
 | B-09c | Teilwerte, fehlende Angaben und Unsicherheiten bleiben erkennbar. | Erfüllt | `skills_count_only_when_the_posting_asks_for_them`, `lookalikes_are_reported_as_not_found_in_the_posting`, `remote_filter_keeps_unclear_jobs_marked` |
 | B-09d | Die KI-Antwort steht getrennt neben der unveränderten Bewertung. | Erfüllt | `ai_assessment_and_rule_based_score_remain_separate` |
 | B-09e | Anzeige und Export heißen „Passung zum Profil“. | Erfüllt | `csv_is_safe_for_spreadsheets`, `ai_assessment_and_rule_based_score_remain_separate`, `csv_uses_current_rules_even_when_the_results_list_was_not_reopened` |
@@ -328,7 +328,7 @@ Dienst noch persönliche Unterlagen.
 | U-09 | Der Suchlauf verwendet die sichtbaren Werte des aktuellen Profils. | Erfüllt | `unavailable_web_search_keeps_the_feed_and_only_the_failed_source_is_retried`, `finishing_a_search_preserves_typing_focus_and_offers_the_saved_run` |
 | U-10 | Die Wiederholung beschränkt sich auf fehlgeschlagene oder gewählte Quellen und lässt die Auswahl im Profil unverändert. | Erfüllt | `unavailable_web_search_keeps_the_feed_and_only_the_failed_source_is_retried`, `stop_a_waiting_source_and_repeat_only_it_from_history` |
 | U-11 | Treffer aktualisieren sich schon während des Laufs. Eine laufende Eingabe wird bei Abschluss nicht unterbrochen. | Erfüllt | `open_results_refresh_before_the_search_finishes`, `finishing_a_search_preserves_typing_focus_and_offers_the_saved_run` |
-| U-12 | Die Einordnung berücksichtigt Absagen, Hybrid und Angaben der Quelle. | Erfüllt | `denied_remote_and_hybrid_work_in_short_and_long_postings`, `a_false_remote_flag_does_not_overrule_the_text`, `a_provider_default_is_not_an_office_requirement_in_the_remote_search` |
+| U-12 | Die Einordnung berücksichtigt Absagen, Hybrid und Angaben der Quelle. | Erfüllt | `denied_remote_and_hybrid_work_in_short_and_long_postings`, `a_false_remote_flag_does_not_overrule_the_text`, `a_provider_default_is_not_an_office_requirement_in_the_remote_search`, `waived_presence_is_not_a_reason_to_reject_a_remote_job` |
 | U-13 | Wortteile und verneinte Kenntnisse zählen nicht als eigener Beleg. | Erfüllt | `ignores_lookalikes`, `negated_skills_are_no_evidence`, `own_skill_requires_a_positive_whole_mention`, `negation_of_a_following_skill_does_not_consume_the_previous_one`, `never_refers_to_the_named_skill_not_unrelated_problems` |
 | U-14 | Nach dem Wechsel des Lebenslaufs sind neue und fehlende Fundstellen erkennbar. Änderungen der bestätigten Kenntnisse aktualisieren die Bewertung. | Erfüllt | `replacing_the_cv_keeps_everything_else`, `manual_skill_is_confirmed_individually_reranked_and_sourced_after_restart` |
 | U-15 | Für Portal-Links lassen sich Titel und Ort einzeln wählen. Suchbegriffe im Profil bleiben unverändert. | Erfüllt | `external_portal_uses_selected_title_and_place_without_changing_the_profile`, `portals_search_the_first_title_in_the_first_place` |

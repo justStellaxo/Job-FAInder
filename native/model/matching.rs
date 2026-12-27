@@ -197,15 +197,49 @@ impl<'a> Text<'a> {
         self.search(term, |_, _| true)
     }
 
+    /// Digits belong to the company name, unlike a skill's version number.
+    pub fn names_company(&self, name: &Term) -> bool {
+        self.search(name, |_, end| !self.letter(end)).is_some()
+    }
+
     /// Like `find`, but skips negated mentions and those inside the employer's name.
     pub fn stated(&self, term: &Term, employer: &Term) -> Option<&'a str> {
+        // The plural verb in "Python, SQL und Java sind nicht nötig"
+        // connects the denial to each item of this list.
+        static JOINT_SUBJECT: LazyLock<Regex> = LazyLock::new(|| {
+            Regex::new(
+                r"(?i)^(?:[ \t]*,[ \t]*[\w+#./-]+){0,5},?[ \t]+(?:und|oder|and|or|nor)[ \t]+[\w+#./-]+[ \t]+(?:sind|are)[ \t]+",
+            )
+            .expect("joint skill subject")
+        });
+        // A single name can refer to the company ("bei SAP") or to
+        // the tool ("Erfahrung mit SAP") even in the same posting.
+        static COMPANY_BEFORE: LazyLock<Regex> = LazyLock::new(|| {
+            Regex::new(r"(?i)\b(?:bei|at|join|wir sind|wir von|we are)[ \t]+$")
+                .expect("employer introduction")
+        });
+        static COMPANY_AFTER: LazyLock<Regex> = LazyLock::new(|| {
+            Regex::new(r"(?i)^[ \t]+(?:sucht|suchen|stellt ein|is hiring|is looking for)\b")
+                .expect("employer action")
+        });
         self.search(term, |start, end| {
-            !negated(self.src, self.at[start], self.at[end])
-                && (employer.chars.len() <= term.chars.len()
-                    || !(0..=start.min(employer.chars.len())).any(|n| {
-                        self.end(start - n, &employer.chars)
-                            .is_some_and(|last| last >= end)
-                    }))
+            let after = &self.src[self.at[end]..];
+            if negated(self.src, self.at[start], self.at[end])
+                || JOINT_SUBJECT
+                    .find(after)
+                    .is_some_and(|m| NEGATED_AFTER.is_match(&after[m.end()..]))
+            {
+                return false;
+            }
+            if term.chars == employer.chars {
+                return !COMPANY_BEFORE.is_match(tail(&self.src[..self.at[start]], 80))
+                    && !COMPANY_AFTER.is_match(after);
+            }
+            employer.chars.len() <= term.chars.len()
+                || !(0..=start.min(employer.chars.len())).any(|n| {
+                    self.end(start - n, &employer.chars)
+                        .is_some_and(|last| last >= end)
+                })
         })
     }
 

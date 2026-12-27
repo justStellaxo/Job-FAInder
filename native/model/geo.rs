@@ -586,6 +586,7 @@ fn scan(src: &str, location: bool) -> (Vec<Token>, Vec<Item>, Vec<Area>) {
             Spot::Abroad => {
                 if let Some(other) = before.last_mut()
                     && matches!(other.spot, Spot::Place(..))
+                    && tokens[other.last].address == tokens[item.first].address
                     && tokens[other.last + 1..item.first]
                         .iter()
                         .all(|t| t.text.len() <= 2)
@@ -833,7 +834,10 @@ impl Region {
         };
         for target in &self.targets {
             let canton = ATLAS.areas.get(&key_of(&target.name));
-            let phrase = text.find(&target.phrase).is_some()
+            // A foreign qualifier can rule out a known namesake. Do not
+            // restore it via the spelling fallback for unlisted locations.
+            let phrase = (!found.abroad || (target.places.is_empty() && target.area.is_none()))
+                && text.find(&target.phrase).is_some()
                 && !canton.is_some_and(|a| found.cantons.contains(a));
             let hit = format!("Zielregion {}", target.name);
             if found.places.is_empty() && found.areas.is_empty() {
@@ -961,6 +965,18 @@ mod tests {
         assert_eq!(inside("50667", 25, "Leverkusen"), Some(true));
         assert_eq!(inside("Basel", 25, "Lörrach"), Some(true));
         assert_eq!(inside("Berlin, Köln", 25, "Leverkusen"), Some(true));
+    }
+
+    #[test]
+    fn foreign_qualifiers_never_reintroduce_a_namesake_or_remove_another_site() {
+        for km in [0, 25] {
+            assert_eq!(inside("Berlin", km, "Berlin, USA"), Some(false));
+            assert_eq!(inside("Vienna", km, "Vienna, VA, USA"), Some(false));
+            assert_eq!(inside("Paris", km, "Paris, France"), Some(true));
+        }
+        for location in ["Berlin / USA", "Berlin; USA", "Berlin oder USA"] {
+            assert_eq!(inside("Potsdam", 50, location), Some(true), "{location}");
+        }
     }
 
     #[test]
