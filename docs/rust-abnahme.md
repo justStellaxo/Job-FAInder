@@ -23,7 +23,7 @@ Was umgesetzt, aber noch nicht unter echten Bedingungen geprüft ist, steht in d
 | Regelbetrieb | Geplante Suche, neue, geänderte und nicht mehr gefundene Stellen | Nur bei geöffneter App. „Nicht mehr gefunden“ nur nach vollständigem Abruf eines Arbeitgeberboards. |
 | Bewertung | „Passung zum Profil“ mit Punkten je Bereich, Berufe in Deutsch und Englisch, Umkreis, verneinte Kenntnisse zählen nicht, Neubewertung nach Profiländerung | Feste Regeln und Wortlisten, nicht jeder Beruf ist enthalten. Keine Erfolgswahrscheinlichkeit. |
 | Arbeitsmodell | Deutsch und Englisch, auch Absagen, Tage und Prozentangaben; unklare Stellen bleiben sichtbar | Einfache Regeln, Irrtum möglich. |
-| Filter | Status, Passung, Umkreis, Alter, Arbeitszeit, Vertrag, Sprache, Stufe, Quelle, Gehalt; je Profil gespeichert | Angaben „aus Text erkannt“ können falsch sein. |
+| Filter | Status, Passung, Umkreis, Alter, Arbeitszeit, Arbeitsmodell, aktive Angebote, Vertrag, Sprache, Stufe, Quelle und Gehalt je Profil | Angaben „aus Text erkannt“ können falsch sein. |
 | Dubletten | Gruppen über Quellen hinweg mit gemeinsamem Status, dauerhaft trennbar | Bei sehr kurzen Texten reichen übereinstimmende Angaben zu Titel, Firma und Ort. |
 | Bewerbungen | 11 Status, Datum, Weg, Fundort, Kontakte, Termine, Verlauf, festgehaltene Anzeige und Fassungen, Warnung vor Doppelbewerbung, Kalenderdatei, Rückgängig | Keine Systembenachrichtigung. |
 | Nachweis | Übersicht je Monat als CSV, PDF oder Word, Zahlen je Monat und Fundort | Kein amtliches Formular. |
@@ -207,14 +207,20 @@ bestanden der Vergleich nach dem ersten Start und der Vergleich nach dem
 Neustart. Die Versandsperre blieb wirksam. Die Testumgebung hatte keinen
 Netzwerkzugriff.
 
-Zum Wiederholen mit Xvfb und `python3-xlib` die beiden entpackten Programme
-angeben. Sie laufen im privaten Testfenster mit einem eigenen Datenverzeichnis.
+Der aktuelle Test für 0.2.0 prüft zusätzlich die vorherige Sicherung und
+den Schutz vor einem erneuten Schreiben durch die ältere Version. Der
+Linux-Entwicklungsstand bestand am 27.12.2026 alle drei Wechsel von 0.1.0,
+0.1.1 und 0.1.2. Zum Wiederholen mit Xvfb und `python3-xlib` je einen alten
+und den neuen Programmordner angeben. Die Testdaten liegen getrennt vom
+eigenen Profil.
 
 ```sh
 xvfb-run -a /usr/bin/python3 packaging/linux/upgrade.py \
-  dist/JobFINDER/jobfinder dist/v0.1.2/JobFINDER/jobfinder
+  dist/JobFINDER/jobfinder dist/v0.2.0/JobFINDER/jobfinder
 xvfb-run -a /usr/bin/python3 packaging/linux/upgrade.py \
-  dist/v0.1.1/JobFINDER/jobfinder dist/v0.1.2/JobFINDER/jobfinder
+  dist/v0.1.1/JobFINDER/jobfinder dist/v0.2.0/JobFINDER/jobfinder
+xvfb-run -a /usr/bin/python3 packaging/linux/upgrade.py \
+  dist/v0.1.2/JobFINDER/jobfinder dist/v0.2.0/JobFINDER/jobfinder
 ```
 
 ### Weitere Prüfungen
@@ -331,7 +337,7 @@ Auch auf dem Referenzrechner unter Ubuntu 26.04.1 bestanden Formatprüfung,
 Clippy, 448 reguläre Tests im Debug- und im optimierten Build, elf
 Pakettests und der zusätzliche Dokumententest mit PyMuPDF.
 Die [Kontrolle der 172 Kriterien](abnahme-kriterien.md) fand alle 314
-darin genannten Testnamen. Die [Zeitmessung](lastpruefung.md) gehört zu N-6.
+darin genannten Testnamen. Die [Zeitmessung für 0.1.2](lastpruefung-0.1.2.md) gehört zu N-6.
 
 | Archiv | SHA-256 |
 | --- | --- |
@@ -416,6 +422,19 @@ wurde mit simulierten Werkzeugen geprüft.
 
 Für die Abnahme zählt die [Messung mit 5.000 gespeicherten Stellen](lastpruefung.md)
 einschließlich aller Filteränderungen und ihrer Rücknahme.
+
+**Entwicklungsstand 0.2.0 vom 27.12.2026** mit [Quellstand `83a85d8`](https://github.com/justStellaxo/Job-FAInder/commit/83a85d8)
+unter Ubuntu 26.04.1. Die besonderen Lasttests liefen nacheinander
+mit je einem Testthread und niedriger Priorität.
+
+- `large_backup_roundtrip` erzeugte und speicherte 50.000 erfundene Stellen
+  in 49,15 s. Sichern dauerte 525 ms, Prüfen 918 ms, Wiederherstellen mit
+  Rücksicherung 2,92 s und das erneute Öffnen 1,23 s. Die Sicherung umfasste
+  292.892.672 Byte. Alle Einträge und die später hinzugekommene
+  Versandsperre blieben erhalten.
+- `large_workspace` bestand mit 1.500 und 10.000 Stellen. Beim großen
+  Bestand dauerten Aufnahme und Bewertung 9,84 s, der erneute Lauf 2,27 s,
+  die Neubewertung nach einer Änderung am Profil 685 ms.
 
 **Zusätzliche Lasttests mit 0.1.2 am 27.12.2026** unter Ubuntu 26.04.1
 mit sechs virtuellen Prozessoren, 24 GB RAM, im optimierten Build mit einem

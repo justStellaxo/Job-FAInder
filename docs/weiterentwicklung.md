@@ -1,4 +1,4 @@
-# Bedienung und weitere Prüfungen nach 0.1.2
+# Bedienung und Prüfungen für JobFINDER 0.2.0
 
 Stand 27.12.2026. Dieser Plan gehört zum Entwicklungszweig. Die öffentliche
 Vorabversion 0.1.2 enthält die folgenden Änderungen noch nicht. Die
@@ -8,9 +8,9 @@ nachvollziehbar.
 
 ## Weg durch die App
 
-Drei getrennte Durchgänge haben die Suche, die Bearbeitung einer Bewerbung
+Getrennte Durchgänge haben die Suche, die Bearbeitung einer Bewerbung
 und die Gestaltung der gesamten App untersucht. Grundlage waren die Abläufe
-im Programm, Tests und die Bildschirmbilder von 0.1.2. Das ist eine
+im Programm, Tests und die Bildschirmbilder beider Versionen. Das ist eine
 technische Prüfung. Eine Beobachtung mit Testpersonen steht aus.
 
 1. **Einsteigen.** Ein Profil anlegen oder vorhandene Daten übernehmen. Die
@@ -19,7 +19,7 @@ technische Prüfung. Eine Beobachtung mit Testpersonen steht aus.
 2. **Suchen.** Rolle und Ort eingeben, Quellen prüfen und die Suche starten.
    Eine gespeicherte Suche lässt sich wiederverwenden. Vor dem Start ist
    erkennbar, welche Dienste Suchbegriffe erhalten. Eigene Anzeigen und
-   Mailhinweise bleiben bis zur Übernahme im aktiven Profil.
+   Mailhinweise lassen sich nur im ursprünglichen Profil übernehmen.
 3. **Auswählen.** Über Titel, Arbeitgeber, Arbeitsort und Frist entscheiden.
    Die Trefferliste zeigt die aktiven Filter und erklärt eine leere Auswahl.
    Die Anzeige kommt vor den Verwaltungsfeldern. Durchblättern ändert
@@ -37,34 +37,54 @@ technische Prüfung. Eine Beobachtung mit Testpersonen steht aus.
    Wiederherstellung und Löschung nennen ihren Umfang und erklären, welche
    Eingaben verloren gehen können.
 
-## Was zuerst bearbeitet wird
+## Ergebnisse nach Dringlichkeit
 
-| Reihenfolge | Aufgabe | Beleg oder nächster Prüfschritt |
+Die Tabelle zeigt, welche Probleme zuerst behoben wurden. Jeder Testname
+führt zur konkreten Prüfung im Quellcode. Die [Einzelprüfung](abnahme-kriterien.md)
+enthält den vollständigen Abgleich mit den ursprünglichen Anforderungen.
+
+| Vorrang | Geprüfter Ablauf | Belege |
 | --- | --- | --- |
-| 1 | Pflichtfragen, Einwilligung und Formularwechsel | [Lokale Browserprüfung](formularpruefung.md), `an_open_question_overrides_an_inconsistent_completion_flag` |
-| 1 | Schließen bei laufender Übergabe | `closing_cannot_discard_a_required_task_or_decide_in_the_background` |
-| 1 | Lebenslauf und Anlage gemeinsam mit dem Profil speichern | `failed_cv_replacement_keeps_the_old_profile_and_file_until_retry`, `failed_profile_writes_leave_no_cv_or_attachment_even_when_delete_is_blocked` |
-| 1 | Angefangene Stellen, Jobalarme und Tabellen trennen | `only_the_originating_profile_can_accept_a_pending_link_or_job`, `a_csv_preview_can_only_be_imported_from_its_own_profile` |
-| 1 | Verneinungen und zusätzliche persönliche Aussagen | `a_wrapped_denial_is_a_quote_only_with_its_context`, `a_new_clause_beside_a_quote_is_checked_in_each_document` |
-| 1 | Dateien, Versionswechsel, geänderte Anzeigen, Empfänger und fremde Fundorte | Schreibfehler, alte Version, geänderte Bedingungen, gleiche Titel mit verschiedenen Adressen durchspielen |
-| 2 | Verlässliche Quellen und Treffer | Teilantworten, Drosselung, Abbruch, Standorte, Arbeitsmodell, Gehalt und verneinte Anforderungen prüfen |
-| 2 | Suchen, Auswählen und Wiederaufnehmen | Suchvorgaben wechseln, Seitenwechsel, Rückkehr zur markierten Zeile, Benachrichtigung mit Filtern prüfen |
-| 2 | Bewerbungen, Fristen, Nachweise | Entwürfe und zwei Bewerbungen derselben Gruppe nach Neustart finden, Termin und Monatsnachweis bearbeiten |
-| 3 | Gestaltung und Lesbarkeit aller Seiten | Neue Bildschirmbilder für große und kleine Fenster, Tastatur, Vergrößerung und Bildschirmleser prüfen |
-| 4 | Auslieferung | 5.000 Stellen messen, Paketwechsel und alle Plattformläufe am selben Stand nachweisen. Nur einen Entwurf vorbereiten |
+| 1 | Pflichtfragen, Einwilligung und Formularwechsel verhindern ungewollte Übergaben | [Lokale Browserprüfung](formularpruefung.md), `an_open_question_overrides_an_inconsistent_completion_flag` |
+| 1 | Nur die ursprüngliche Bewerbung kann eine zugeordnete Versandsperre klären | `resolving_a_form_rechecks_the_stored_owner_before_either_write`, `ownerless_locks_require_a_separate_check_after_deletion_or_restore`, `an_unreadable_prior_profile_never_permits_send_and_reopening_retries_the_check` |
+| 1 | Ein Schließversuch verwirft keine laufende Übergabe | `closing_cannot_discard_a_required_task_or_decide_in_the_background` |
+| 1 | Lebenslauf und Anlage werden zusammen mit dem Profil gespeichert | `failed_cv_replacement_keeps_the_old_profile_and_file_until_retry`, `failed_profile_writes_leave_no_cv_or_attachment_even_when_delete_is_blocked` |
+| 1 | Eine Ausgabe behält ihr Format und schützt später hinzugekommene Dateien | `mismatched_formats_leave_the_target_and_application_history_untouched`, `worker_backup_discards_partial_output_and_never_overwrites_a_late_file` |
+| 1 | Neue Daten bleiben vor älteren Programmversionen geschützt, nach Wiederherstellung startet keine Suche vor der Profilwahl | `json_upgrade_backs_up_version_two_and_blocks_older_writers`, `recovery_keeps_the_damaged_copy_and_pauses_restored_schedules_across_restart` |
+| 1 | Stellen, Jobalarme, Tabellen und noch offene Eingaben bleiben beim richtigen Profil | `only_the_originating_profile_can_accept_a_pending_link_or_job`, `a_csv_preview_can_only_be_imported_from_its_own_profile`, `replacing_a_profile_with_the_same_number_clears_input_history` |
+| 1 | Verneinungen im Lebenslauf und zusätzliche persönliche Aussagen werden getrennt geprüft | `a_wrapped_denial_is_a_quote_only_with_its_context`, `a_new_clause_beside_a_quote_is_checked_in_each_document` |
+| 1 | Anrede, Empfänger und Dateien passen zur Freigabe | `recipient_determines_both_greeting_and_letter_address`, `a_mail_export_only_reopens_for_the_same_approved_documents_in_the_same_order` |
+| 1 | Anzeigen an wiederverwendeten Adressen behalten ihre eigene Bewerbung und ihre Entwürfe | `old_drafts_stay_with_the_original_posting_when_a_link_is_reused`, `the_next_board_run_respects_two_separate_jobs_at_an_alert_link`, `completing_the_unique_web_hint_at_a_reused_link_needs_consent` |
+| 2 | Bei Abbruch, Drosselung und unvollständiger Antwort entsteht keine falsche Schließung | `stopping_a_partial_board_keeps_saved_entries_and_continues_other_sources`, `explicit_json_refusals_do_not_trigger_more_titles_or_pages`, `duplicate_ids_on_a_single_board_page_do_not_prove_a_removal` |
+| 2 | Arbeitsort, Präsenzregeln, Gehalt und verneinte Anforderungen bleiben unterscheidbar | `a_confirmed_place_survives_the_original_hint_but_not_a_real_location_change`, `home_office_exclusions_and_other_benefits_stay_in_their_clause`, `ambiguous_salaries_stay_unread`, `negated_titles_lists_and_employer_mentions_do_not_award_skill_points` |
+| 2 | Gespeicherte Suchen und Filter bleiben nach Neustart und neuen Läufen erreichbar | `saved_searches_survive_restart_profile_switch_and_restore`, `an_overdue_search_never_uses_the_first_letter_of_a_missing_role`, `notice_and_older_run_restore_the_original_results_filter_without_hiding_new_jobs` |
+| 2 | Blättern, Vorbereitung, Rückkehr und Fortsetzen eines langen Entwurfs | `the_posting_comes_first_and_only_explicit_preparation_starts_work`, `browsing_across_page_boundaries_returns_to_the_exact_row_without_changing_status`, `resuming_long_drafts_reveals_the_caret_before_typing_and_keeps_undo` |
+| 2 | Eigene Aufgaben, Fristen und Termine je Bewerbung | `editing_one_of_two_actual_applications_never_replaces_the_other_task`, `only_open_saved_jobs_with_a_real_deadline_within_a_week_are_due`, `the_chosen_appointment_survives_removal_of_an_earlier_one_in_another_profile` |
+| 2 | Ungeklärte Übergaben und fehlende Monatsangaben lassen sich direkt bearbeiten | `checking_delivery_reopens_the_exact_entry_and_preserves_the_month_without_confirming`, `each_proof_hint_focuses_the_missing_field_for_immediate_typing` |
+| 3 | Alle sieben Seiten bei schmalem Fenster und doppelter Größe, korrekte Anzeige von Auswahl und Tastaturfokus | `compact_menu_keeps_every_destination_in_view_at_double_size`, `only_the_current_page_is_marked_even_when_tab_moves_elsewhere`, `primary_button_distinguishes_hover_press_and_keyboard_focus`, [Vorleseprüfung](screenreaderpruefung.md) |
+| 4 | 5.000 Stellen, Versionswechsel und Paketprüfung | [Alle Messwerte](lastpruefung.md), [Prüfprotokolle der Plattformen](rust-abnahme.md#prüfungen) |
 
 ## Prüfungen am 27.12.2026
 
-- Die Linux-Programme 0.1.0 und 0.1.2 wurden mit je einem eigenen
-  Testprofil über `packaging/linux/upgrade.py` geprüft. Der neue
-  Entwicklungsstand sicherte jeweils das alte Format 2 vor der Umstellung.
-  Nach dem Neustart stimmten Profil, Stellen, Suchlauf, Bewerbung, Notizen,
-  Datei und Sperre mit der Ausgangskopie überein. Beide älteren Programme
-  lehnten den neuen Stand 3 ab und ließen die Datei bytegleich.
-- Der Test `first_steps_and_search_actions_remain_visible_with_three_notices`
-  prüft Einstieg und Suchaktionen bei 850 × 590. Im isolierten Linux-Fenster
-  bestätigte Orca die Reihenfolge vom Fehler beim Anlegen über die
-  Offline-Demo bis zur Bearbeitung der Notizen.
+- Unter Linux wurden alle sieben Seiten mit erfundenen Daten in Fenstern
+  mit 1.180 × 800, 1.024 × 697 und 850 × 590 Bildpunkten angesehen. Auf
+  der [Bewerbungsseite](bilder/bewerbungen-0.2.0.png) sind der nächste
+  Schritt, ein laufendes Gespräch und der ungeklärte Versand unterscheidbar.
+- Die Prüfung `first_steps_and_search_actions_remain_visible_with_three_notices`
+  bestätigt den Einstieg und die beiden Suchaktionen bei 850 × 590.
+  `three_complete_results_fit_below_the_filters_even_with_scheduled_updates`
+  prüft bei 1.024 × 697 Punkten die obere Grenze von 190 Punkten für den
+  ersten Titel und die vollständig sichtbaren Angaben aller drei Demostellen.
+- Beim erneuten Versuch in einem echten Linux-Fenster unter Xvfb wurden
+  alle sieben Bereiche mit `Strg+1` bis `Strg+7` aufgerufen. Zehn Schritte
+  mit `Strg` und der Taste zum Vergrößern ergaben 200 %. Bei 850 × 590
+  passten alle Ziele ins Menü. Beim Tabben rückten die Schaltflächen für
+  die Suche, das Wiederherstellen und den Tabellenexport vollständig ins
+  Bild. Von der ersten Titelzeile öffnete die Eingabetaste die Anzeige.
+  `Strg+0` stellte die normale Größe wieder her.
+- Orca folgte dem Weg von der Profilanlage über die Offline-Demo zur
+  ersten Stelle und in deren Notizen. Die [Prüfung des Versionswechsels](rust-abnahme.md#versionswechsel-unter-linux)
+  vergleicht unter anderem gespeicherte Dateien und Versandsperren.
 
 ## Leitlinien und überprüfbare Ziele
 
