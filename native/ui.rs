@@ -858,7 +858,7 @@ impl App {
         );
         let p = &self.w.profile;
         ensure!(
-            sources::terms(&p.query).next().is_some() || sources[0].name == "Demo",
+            p.has_query() || sources[0].name == "Demo",
             "Bitte Suchbegriff eintragen."
         );
         self.persist_profile()?;
@@ -1003,13 +1003,14 @@ impl App {
         if cancelled {
             run.logs.push("Suche abgebrochen".into());
         }
-        if rules(&live.profile) != rules(&self.w.profile) {
+        let edited = rules(&live.profile) != rules(&self.w.profile);
+        if edited {
             self.w.profile.ranked = 0;
             self.persist_profile()?;
         }
         let from = live
             .from
-            .filter(|page| *page != Page::Search || !self.unfinished_input());
+            .filter(|page| *page != Page::Search || !(edited || self.unfinished_input()));
         self.save_run(from)
     }
 

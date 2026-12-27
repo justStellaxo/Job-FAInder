@@ -36,7 +36,7 @@ fn indeed(host: &str) -> bool {
 /// Search engines can ignore exclusions. Distinguish an individual job on a
 /// board from the board's directory. Unknown employers use arbitrary URLs,
 /// so don't require a particular domain, path or gender marker from them.
-pub(super) fn is_listing(url: &str, title: &str, body: &str) -> bool {
+pub(crate) fn is_listing(url: &str, title: &str, body: &str) -> bool {
     let Some(link) = web_url(url) else {
         return false;
     };
@@ -176,7 +176,7 @@ fn city(value: &str) -> Option<&str> {
 /// A city in the snippet could be the head office, a client or a commute.
 /// Only accept labelled fields there. A headline can also say "Koch in Bonn"
 /// or "Koch (m/w/d) – Bonn". Never fill in the user's requested city.
-pub(super) fn place(title: &str, body: &str) -> Option<String> {
+pub(crate) fn place(title: &str, body: &str) -> Option<String> {
     static LABEL: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"(?i)\b(?:(?:arbeitsort|einsatzort|dienstort|standort|ort|location)\s*:\s*|(?:arbeitsort|einsatzort|dienstort|standort)\s+in\s+)").unwrap()
     });

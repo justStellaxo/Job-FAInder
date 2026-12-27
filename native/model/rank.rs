@@ -100,9 +100,10 @@ fn stamp(input: impl Hash) -> u64 {
 fn text_rules(p: &Profile) -> u64 {
     stamp((
         env!("CARGO_PKG_VERSION"),
-        4_u8, // Rule revision within a release series.
+        5_u8, // Rule revision within a release series.
         [&p.query, &p.skills, &p.exclude],
         &p.confirmed,
+        p.targeted,
         p.require_title,
         p.remote,
     ))
@@ -147,7 +148,12 @@ impl<'a> Rating<'a> {
     }
 
     /// One result per word of the role, plus notes on professions known by another name.
-    fn role(role: &Role, title: &Text, body: &Text) -> (Vec<Hit>, Vec<String>) {
+    fn role(
+        role: &Role,
+        title: &Text,
+        body: &Text,
+        employer: Option<&Term>,
+    ) -> (Vec<Hit>, Vec<String>) {
         let mut notes = Vec::new();
         let mut hits: Vec<Hit> = role
             .words
@@ -159,8 +165,10 @@ impl<'a> Rating<'a> {
                     && profession.is_none_or(|p| p.allows(title))
                 {
                     Hit::Title(shown(word, found))
-                } else if let Some(found) = body.find(term)
-                    && profession.is_none_or(|p| p.allows(body))
+                } else if let Some(found) = match employer {
+                    Some(company) if profession.is_none() => body.stated(term, company),
+                    _ => body.find(term),
+                } && profession.is_none_or(|p| p.allows(body))
                 {
                     Hit::Text(shown(word, found))
                 } else {
@@ -233,14 +241,17 @@ impl<'a> Rating<'a> {
         let mut reasons = Vec::new();
         let mut absent: Vec<String> = Vec::new();
 
+        let employer = Term::phrase(&job.company);
         // Comma-separated roles are alternatives; the best one counts.
         let mut best: Option<(f64, &Role, Vec<Hit>, Vec<String>)> = None;
         for role in &self.roles {
-            let (hits, notes) = Self::role(role, &title, &body);
+            let (hits, notes) = Self::role(role, &title, &body, p.targeted.then_some(&employer));
             let count = |f: fn(&Hit) -> bool| hits.iter().filter(|h| f(h)).count();
             let in_title = count(|h| matches!(h, Hit::Title(_) | Hit::Joined(true)));
             let in_text = count(|h| matches!(h, Hit::Text(_) | Hit::Joined(false)));
-            if p.require_title && in_title < hits.len() {
+            if p.require_title && in_title < hits.len()
+                || p.targeted && in_title + in_text < hits.len()
+            {
                 continue;
             }
             let points = (50 * in_title + 10 * in_text) as f64 / hits.len() as f64;
@@ -269,12 +280,16 @@ impl<'a> Rating<'a> {
             reasons.extend(notes);
             reasons.push(format!("Suchbegriffe {points:.0}/50"));
         } else if !self.roles.is_empty() {
-            return Err("Suchwörter nicht vollständig im Titel".into());
+            return Err(if p.require_title {
+                "Suchwörter nicht vollständig im Titel"
+            } else {
+                "Keine gesuchte Rolle vollständig im Titel oder Text"
+            }
+            .into());
         }
 
         let region_at = reasons.len();
         if !self.skills.is_empty() {
-            let employer = Term::phrase(&job.company);
             let mut found = Vec::new();
             let mut missing = Vec::new();
             for (name, term) in &self.skills {
@@ -345,11 +360,14 @@ impl<'a> Rating<'a> {
         if let Some(region) = &self.region {
             let mode = job.mode();
             maximum += 20.;
-            let fit = region.fit(&job.location);
+            let fit = region.fit(&job.effective_location());
             let points = match fit.inside {
                 Some(true) => 20,
                 Some(false) if self.profile.require_region => {
                     return Err(format!("Außerhalb der Zielregion: {}", fit.text));
+                }
+                None if self.profile.targeted && self.profile.require_region => {
+                    return Err(format!("Arbeitsort ungeklärt: {}", fit.text));
                 }
                 _ if mode == Mode::Remote => 10,
                 Some(false) => 0,
@@ -381,6 +399,17 @@ impl<'a> Rating<'a> {
 }
 
 impl Profile {
+    pub fn has_query(&self) -> bool {
+        list(&self.query).any(|s| !words(&plain(s)).is_empty())
+    }
+
+    pub fn focus_search(&mut self, place_changed: bool) {
+        if place_changed || !self.targeted {
+            self.require_region = !self.region.trim().is_empty();
+        }
+        self.targeted = true;
+    }
+
     /// Match with the profile in percent plus its explanation, or the reason for excluding the job.
     pub fn judge(&self, job: &Job) -> Result<(u32, Vec<String>), String> {
         let rating = Rating::new(self);
@@ -394,6 +423,15 @@ impl Profile {
 }
 
 impl Entry {
+    /// This cached check excludes mismatches even if a good skill or place
+    /// score would otherwise suffice. Place has its own pausable list filter.
+    pub fn matches_search_text(&self) -> bool {
+        self.matching
+            .as_ref()
+            .is_some_and(|basis| basis.text.is_ok())
+            && self.job.individual_posting()
+    }
+
     pub fn rate(&mut self, profile: &Profile) {
         self.rate_with(&Rating::new(profile));
     }
@@ -771,6 +809,27 @@ mod tests {
         j.description.clear();
         j.title = "Python SQL Git Docker Linux".into();
         assert_eq!(rate(many, &j).0, 100);
+    }
+
+    #[test]
+    fn targeted_search_rejects_negated_skills_and_keeps_a_whole_alternative() {
+        let mut p = profile("Rust Developer, Python", "");
+        let posting = job("Rust Berater", "Arbeit mit Python");
+        assert!(p.judge(&posting).is_ok());
+        let previous = rules(&p);
+        p.focus_search(false);
+        assert_ne!(rules(&p), previous);
+        let (points, why) = p.judge(&posting).unwrap();
+        assert_eq!(points, 20);
+        assert!(why.join(" ").contains("Nur im Text: Python"));
+        assert!(
+            p.judge(&job("Rust Berater", "Python ist nicht erforderlich"))
+                .is_err()
+        );
+        assert!(p.judge(&job("Entwickler", "Erfahrung mit Rust")).is_ok());
+        p.require_title = true;
+        assert!(p.judge(&posting).is_err());
+        assert!(p.judge(&job("Python", "")).is_ok());
     }
 
     #[test]

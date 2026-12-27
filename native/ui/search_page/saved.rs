@@ -49,7 +49,7 @@ fn available_name(profile: &Profile, input: &str, except: Option<&str>) -> Resul
 
 fn capture(profile: &Profile) -> Result<SavedSearch> {
     ensure!(
-        sources::terms(&profile.query).next().is_some(),
+        profile.has_query(),
         "Bitte zuerst eine Rolle oder ein Stichwort eintragen."
     );
     let filter = Filter {

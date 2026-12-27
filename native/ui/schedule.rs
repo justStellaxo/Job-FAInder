@@ -162,10 +162,7 @@ impl App {
         }
         let now = chrono::Utc::now().timestamp();
         let p = &self.w.profile;
-        if !due(&p.schedule, now)
-            || p.sources.is_empty()
-            || sources::terms(&p.query).next().is_none()
-        {
+        if !due(&p.schedule, now) || p.sources.is_empty() || !p.has_query() {
             return Ok(());
         }
         if self.busy() || self.closing || self.schedule.input_pause(self.page).is_some() {
@@ -305,13 +302,11 @@ impl App {
                     return Ok(());
                 }
             }
-            ui.label(
-                if p.sources.is_empty() || sources::terms(&p.query).next().is_none() {
-                    "Es fehlen noch Suchbegriff oder Quellen auf der Seite „Suche“.".into()
-                } else {
-                    format!("Nächste Suche ab {time}")
-                },
-            );
+            ui.label(if p.sources.is_empty() || !p.has_query() {
+                "Es fehlen noch Suchbegriff oder Quellen auf der Seite „Suche“.".into()
+            } else {
+                format!("Nächste Suche ab {time}")
+            });
         }
         Ok(())
     }

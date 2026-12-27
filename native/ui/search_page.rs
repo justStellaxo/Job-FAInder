@@ -113,8 +113,7 @@ impl State {
     }
 
     fn complete(&self, profile: &Profile) -> bool {
-        sources::terms(&profile.query).next().is_some()
-            && profile.sources.iter().any(|source| self.ready(source))
+        profile.has_query() && profile.sources.iter().any(|source| self.ready(source))
     }
 
     /// Manual and scheduled runs must agree about what can be queried.
@@ -267,17 +266,21 @@ impl App {
                 changed || p.region != previous_place,
             );
         }
-        if p.region != previous_place {
-            p.require_region = !p.region.trim().is_empty();
+        if changed || radius_changed {
+            p.focus_search(p.region != previous_place);
         }
         changed |= radius_changed;
         ui.horizontal_wrapped(|ui| {
             changed |= ui
                 .checkbox(&mut p.require_title, "Alle Suchwörter im Titel")
                 .changed();
-            changed |= ui
+            if ui
                 .checkbox(&mut p.require_region, "Zielregion erforderlich")
-                .changed();
+                .changed()
+            {
+                p.targeted = true;
+                changed = true;
+            }
             changed |= ui
                 .checkbox(&mut p.remote, "Reine Präsenzstellen ausblenden")
                 .changed();
@@ -336,6 +339,9 @@ impl App {
                     "Quellen"
                 };
                 if primary(ui, &format!("Live suchen  ·  {} {noun}", ready.len())) {
+                    if p.has_query() {
+                        p.focus_search(false);
+                    }
                     selected = Some(ready);
                 }
             }

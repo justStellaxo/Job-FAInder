@@ -1069,3 +1069,48 @@ fn a_mandatory_radius_checks_remote_and_unlocated_jobs_after_a_restart() -> Resu
     assert_eq!(app.row_count(), 5);
     Ok(())
 }
+
+#[test]
+fn a_new_role_filters_saved_results_without_removing_applications_or_web_history() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = shell::demo_app(dir.path())?;
+    let other = app
+        .w
+        .entries
+        .iter()
+        .find(|(_, e)| e.job.title == "Data Analyst")
+        .unwrap()
+        .0
+        .clone();
+    app.decide(&other, "Merkliste")?;
+    let mut hit = demo()[0].clone();
+    hit.title = "Rust".into();
+    hit.company = "de.indeed.com".into();
+    hit.url = "https://de.indeed.com/viewjob?jk=1".into();
+    hit.id = hit.url.clone();
+    hit.source = "SearXNG".into();
+    let key = app.w.add(hit, None).unwrap();
+    app.db.save_entry(app.id, &key, &app.w.entries[&key])?;
+    app.w.profile.query.clear();
+    app.open_page(Page::Search);
+    press_at(&mut app, &ctx, TALL, "Rolle oder Stichwörter");
+    output(&mut app, &ctx, TALL, vec![Input::Text("Rust".into())]);
+    app.open_page(Page::Results);
+    assert!(shown(&mut app, &ctx).contains(&"Rust Developer".into()));
+    assert_eq!(app.row_count(), 1);
+    assert_eq!(app.w.entries.len(), 4);
+    drop(app);
+    let (mut app, ctx) = open(dir.path())?;
+    shown(&mut app, &ctx);
+    assert_eq!(app.row_count(), 1);
+    press_at(&mut app, &ctx, TALL, "Suche: Rust ×");
+    shown(&mut app, &ctx);
+    assert_eq!(app.row_count(), 4);
+    assert_eq!(app.db.load(app.id)?.profile.query, "Rust");
+    app.open_page(Page::Applications);
+    assert!(shown(&mut app, &ctx).contains(&"Data Analyst".into()));
+    app.show_run(0, false);
+    shown(&mut app, &ctx);
+    assert_eq!(app.row_count(), 3);
+    Ok(())
+}

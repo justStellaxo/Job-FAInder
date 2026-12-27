@@ -32,6 +32,7 @@ mod policy;
 mod portals;
 mod posting;
 mod web_jobs;
+pub(crate) use web_jobs::{is_listing as web_listing, place as web_place};
 mod xml;
 pub use employers::{EMPLOYERS, employer_name};
 pub use link::{detect, hint};

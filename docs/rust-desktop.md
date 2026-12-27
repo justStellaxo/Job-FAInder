@@ -26,16 +26,24 @@ mit `Strg+Ende` zum Schluss. Auf dem Mac gehen auch `⌘+↑` und `⌘+↓`.
 ## Stellen finden
 
 1. Trage unter **Suche** eine Rolle und einen Ort ein. Trenne mehrere
-   Einträge mit Kommas. Die am besten passende Rolle zählt. **Alle
-   Suchwörter im Titel** grenzt die Auswahl auf die Überschrift ein.
+   Einträge mit Kommas. Eine Rolle muss vollständig im Titel oder Text
+   vorkommen. „Rust Developer, Python“ findet eine Entwicklerstelle mit Rust
+   oder eine Stelle mit Python. Nur „Developer“ genügt hier nicht. Bei
+   mehreren passenden Rollen zählt die beste. **Alle Suchwörter im Titel**
+   grenzt die Auswahl auf die Überschrift ein.
    Sobald du einen Ort eingibst oder auswählst, ist **Zielregion erforderlich**
    aktiv. Das gilt auch bei **Nur Ortsname** und für Remote-Stellen.
    **Firmen ausschließen** gilt für neue Suchen. Bereits gespeicherte
-   Angebote dieser Firmen bleiben erhalten.
+   Angebote dieser Firmen bleiben erhalten. Bei älteren Suchprofilen greifen
+   die neuen Regeln, sobald du Rolle oder Ort bearbeitest oder **Live suchen**
+   wählst. Ein früherer Lauf bleibt über **Verlauf** vollständig einsehbar.
+   Das × bei **Suche** zeigt in der aktuellen Liste auch gespeicherte Stellen
+   ohne passende Suchbegriffe. Die Bewerbungsübersicht bleibt unabhängig.
 2. Ein **Umkreis** erweitert die Suche zum Beispiel von Köln bis nach
    Leverkusen. Bei verbindlicher Region zeigt die Liste nur Angebote mit
-   passendem Arbeitsort. Ein Klick auf das × beim Ort oder Umkreis zeigt
-   in dieser Liste auch unklare Fundorte. Suchprofil, Verlauf und Bewerbungen
+   passendem Arbeitsort. Neue Läufe nennen ungeklärte Arbeitsorte unter den
+   Ausschlüssen. Ein Klick auf das × beim Ort oder Umkreis zeigt in dieser
+   Liste auch bereits gespeicherte Stellen mit unklarem Fundort. Suchprofil, Verlauf und Bewerbungen
    bleiben erhalten. Bei abgewählter Zielregion beeinflusst der Ort die
    Reihenfolge. Ein eingestellter Umkreis filtert dann weiter, lässt aber
    vollständig ortsunabhängige Stellen und zunächst auch unbekannte

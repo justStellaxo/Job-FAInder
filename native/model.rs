@@ -125,6 +125,10 @@ pub struct Profile {
     pub region: String,
     pub skills: String,
     pub exclude: String,
+    /// New searches require at least one full alternative. Preserve older
+    /// snapshots until the person edits the terms or starts a live search.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub targeted: bool,
     pub require_title: bool,
     pub require_region: bool,
     pub remote: bool,
@@ -164,6 +168,10 @@ pub struct SavedSearch {
     pub radius: u32,
     pub skills: String,
     pub exclude: String,
+    /// New searches require at least one full alternative. Preserve older
+    /// snapshots until the person edits the terms or starts a live search.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub targeted: bool,
     pub require_title: bool,
     pub require_region: bool,
     pub remote: bool,
@@ -182,6 +190,7 @@ impl SavedSearch {
             radius: p.radius,
             skills: p.skills.clone(),
             exclude: p.exclude.clone(),
+            targeted: p.targeted,
             require_title: p.require_title,
             require_region: p.require_region,
             remote: p.remote,
@@ -199,6 +208,7 @@ impl SavedSearch {
         p.radius = self.radius;
         p.skills = self.skills;
         p.exclude = self.exclude;
+        p.targeted = self.targeted;
         p.require_title = self.require_title;
         p.require_region = self.require_region;
         p.remote = self.remote;
@@ -668,6 +678,27 @@ pub(crate) fn names_job(fragment: &str) -> bool {
 }
 
 impl Job {
+    fn web_excerpt(&self) -> bool {
+        self.excerpt() && matches!(self.source.as_str(), "SearXNG" | "Websuche")
+    }
+
+    /// Older web snippets may mention the place only in the headline or
+    /// in a labelled field. Never rewrite a saved posting or application.
+    pub fn effective_location(&self) -> std::borrow::Cow<'_, str> {
+        if self.location.trim().is_empty()
+            && self.web_excerpt()
+            && let Some(place) = crate::sources::web_place(&self.title, &self.description)
+        {
+            return place.into();
+        }
+        self.location.as_str().into()
+    }
+
+    pub fn individual_posting(&self) -> bool {
+        !self.web_excerpt()
+            || crate::sources::web_listing(&self.url, &self.title, &self.description)
+    }
+
     /// Separate postings on a single page have a local id, never a made-up URL.
     pub fn page_item(&self) -> bool {
         self.source == "Manuell" && self.id.starts_with("page:")
@@ -920,13 +951,22 @@ impl Workspace {
         let rank = rating.finish(&job, &basis);
         // Neither a posting read from a source nor an excerpt may replace what
         // the user typed, and an excerpt never replaces a posting.
-        if known.is_some_and(|e| {
+        if let Some(saved) = known.filter(|e| {
             job.loses_hint_details(&e.job)
                 || e.job.source != job.source
                     && (e.job.source == "Manuell"
                         || job.excerpt()
                         || (e.job.has_description() && !job.has_description()))
         }) {
+            if self.profile.targeted {
+                // A short excerpt cannot put an unrelated, manually corrected
+                // posting in a new run or generate a false notification.
+                if let Err(reason) = rank.and_then(|_| self.profile.judge(&saved.job)) {
+                    self.changes.excluded.push((reason, job.title));
+                    return None;
+                }
+                return Some(key);
+            }
             return rank.is_ok().then_some(key);
         }
         if let Err(reason) = &rank {

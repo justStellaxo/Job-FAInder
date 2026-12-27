@@ -331,3 +331,84 @@ fn history_retry_shows_the_actual_recipients_and_rechecks_each_adzuna_country() 
     assert!(app.db.load(app.id)?.runs.is_empty());
     Ok(())
 }
+
+#[test]
+fn live_search_requires_one_complete_role_and_the_actual_place() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = local_app(dir.path())?;
+    // A profile created before this change. Check the first real live click,
+    // a resumed schedule and both saved and unsaved matching jobs.
+    app.w.profile.query = "Rust Developer, Datenanalyse".into();
+    app.w.profile.region = "Berlin".into();
+    app.w.profile.skills = "Excel".into();
+    app.w.profile.sources = vec![Source::new("Arbeitnow", "")];
+    let feeds = dir.path().join("feeds");
+    std::fs::create_dir_all(feeds.join("arbeitnow.tmp"))?;
+    let mut list = Vec::new();
+    for (id, (title, city, text)) in [
+        ("Rust Developer", "Berlin", "Teamarbeit"),
+        ("Rust Berater", "Berlin", "Datenanalyse"),
+        ("Lager", "Berlin", "Mit Excel"),
+        ("Rust Developer", "Hamburg", "Remote"),
+        ("Rust Developer", "", "Unbekannt"),
+        ("Rust Berater", "Berlin", "Reisen"),
+        ("Entwickler", "Berlin", "Wir arbeiten mit Rust"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        list.push(serde_json::json!({"slug":format!("job-{id}"),"title":title,"company_name":format!("Firma {id}"),"location":city,"description":text,"url":format!("https://example.org/job/{id}")}));
+    }
+    let page = serde_json::json!({"data":list}).to_string();
+    let cache =
+        serde_json::json!({"fetched":chrono::Utc::now().timestamp(), "pages":[page],"error":null});
+    std::fs::write(feeds.join("arbeitnow.json"), serde_json::to_vec(&cache)?)?;
+    app.feeds = Some(feeds);
+    shell::press_at(&mut app, &ctx, TALL, "Live suchen");
+    finish(&mut app)?;
+    let saved = app.db.load(app.id)?;
+    assert_eq!(saved.runs[0].keys.len(), 3);
+    for id in [0, 1, 6] {
+        assert!(
+            saved.runs[0]
+                .keys
+                .iter()
+                .any(|key| saved.entries[key].job.company == format!("Firma {id}"))
+        );
+    }
+    assert_eq!(
+        saved.runs[0]
+            .excluded
+            .iter()
+            .map(|x| x.count)
+            .sum::<usize>(),
+        4
+    );
+    assert!(saved.profile.require_region);
+    assert_eq!(saved.entries.len(), 3);
+    app.start_search(saved.profile.sources.clone(), true)?;
+    finish(&mut app)?;
+    assert_eq!(app.w.runs[0].keys.len(), 3);
+    assert!(app.w.runs[0].fresh.is_empty());
+    assert_eq!(app.w.entries.len(), 3);
+    Ok(())
+}
+
+#[test]
+fn filler_words_cannot_trigger_a_broad_live_or_scheduled_fetch() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = local_app(dir.path())?;
+    for text in ["(m/w/d)", "und, für", "; , "] {
+        app.w.profile.query = text.into();
+        shell::press_at(&mut app, &ctx, TALL, "Live suchen");
+        assert_eq!(app.error, "Bitte Suchbegriff eintragen.");
+        app.error.clear();
+        app.w.profile.schedule.hours = 12;
+        app.w.profile.schedule.last = 1;
+        app.scheduled()?;
+        assert_eq!(app.w.profile.schedule.last, 1);
+        assert!(app.live.is_none() && app.run.is_none());
+        app.w.profile.schedule.hours = 0;
+    }
+    Ok(())
+}

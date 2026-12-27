@@ -88,7 +88,8 @@ fn employer(raw: &str) -> Option<String> {
 
 /// Title and place without differences in spelling and order.
 fn title_place(job: &Job) -> (String, String) {
-    let mut place = tokens(&fold(&job.location));
+    let location = job.effective_location();
+    let mut place = tokens(&fold(&location));
     place.retain(|w| !NO_PLACE.contains(&w.as_str()));
     // "Koch in Köln" and "Koch", both in Köln
     let mut title = tokens(&fold(&plain(&job.title)));
@@ -100,7 +101,7 @@ fn title_place(job: &Job) -> (String, String) {
     title.dedup();
     place.sort();
     place.dedup();
-    let place = geo::canonical(&job.location).unwrap_or_else(|| place.join(" "));
+    let place = geo::canonical(&location).unwrap_or_else(|| place.join(" "));
     (title.join(" "), place)
 }
 
@@ -181,7 +182,8 @@ impl Job {
     pub(super) fn loses_hint_details(&self, previous: &Job) -> bool {
         matches!(self.source.as_str(), "SearXNG" | "Websuche" | "Jobalarm")
             && (self.generic_heading() && !previous.generic_heading()
-                || self.location.trim().is_empty() && !previous.location.trim().is_empty()
+                || self.effective_location().trim().is_empty()
+                    && !previous.effective_location().trim().is_empty()
                 || self.employer_name(None).is_none() && previous.employer_name(None).is_some())
     }
 
@@ -853,6 +855,46 @@ mod tests {
         let hint = w.add(hit, None).unwrap();
         assert_ne!(hint, key);
         assert_eq!(w.group(&hint), [key, hint.clone()]);
+    }
+
+    #[test]
+    fn an_old_web_hit_keeps_its_draft_when_the_city_is_recognised_on_refresh() {
+        for (title, text) in [("Koch in Berlin", ""), ("Koch", "Arbeitsort: Berlin")] {
+            let url = "https://example.org/stelle";
+            let mut w = Workspace::default();
+            let mut old = job("SearXNG", title, "example.org", "", text);
+            old.id = format!("SearXNG::{url}");
+            old.url = url.into();
+            let board = Some(Source::new("SearXNG", ""));
+            let key = w.add(old.clone(), board.clone()).unwrap();
+            let e = w.entries.get_mut(&key).unwrap();
+            e.notes = "Unterlagen geprüft".into();
+            e.draft = "Entwurf für Berlin".into();
+            w.changes.fresh.clear();
+
+            let mut refreshed = old.clone();
+            refreshed.location = "Berlin".into();
+            assert_eq!(
+                w.add(refreshed, board.clone()).as_deref(),
+                Some(key.as_str())
+            );
+            assert!(w.changes.fresh.is_empty());
+            assert_eq!(w.entries[&key].draft, "Entwurf für Berlin");
+            assert_eq!(w.entries[&key].notes, "Unterlagen geprüft");
+            assert_eq!(w.entries[&key].job.location, "Berlin");
+            // Also protect a pre-upgrade record if the URL is already reused.
+            w.entries.get_mut(&key).unwrap().job = old.clone();
+            w.ids = Default::default();
+            let mut another = old;
+            another.title = "Koch".into();
+            another.location = "Hamburg".into();
+            another.description = "Arbeitsort: Hamburg".into();
+            let new_key = w.add(another, board).unwrap();
+            assert_ne!(key, new_key);
+            assert!(w.entries[&new_key].draft.is_empty());
+            assert!(w.entries[&new_key].notes.is_empty());
+            assert_eq!(w.group(&key), [key]);
+        }
     }
 
     #[test]

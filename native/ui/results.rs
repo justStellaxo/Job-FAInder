@@ -308,6 +308,11 @@ impl Filter {
 
     fn from_profile(p: &Profile) -> Self {
         Self {
+            query: if (p.targeted || p.require_title) && p.has_query() {
+                p.query.clone()
+            } else {
+                String::new()
+            },
             text: p.result_text.clone(),
             stage: p.result_stage.clone(),
             criteria: p.criteria.clone(),
@@ -542,11 +547,12 @@ impl App {
             p.result_stage.clone_from(&f.stage);
         }
         if !f.radius_paused && (f.radius != p.radius || f.region != p.region) {
-            if f.region != p.region {
-                p.require_region = !f.region.trim().is_empty();
-            }
+            let place_changed = f.region != p.region;
             p.radius = f.radius;
             p.region.clone_from(&f.region);
+            if place_changed {
+                p.focus_search(true);
+            }
             self.update_scores()?;
         } else if changed {
             self.persist_profile()?;
@@ -677,6 +683,15 @@ impl App {
             }
         }
         let p = &self.w.profile;
+        if !applications
+            && f.origin.is_none()
+            && f.query.is_empty()
+            && (p.targeted || p.require_title)
+            && p.has_query()
+            && ui.button("Suchbegriffe wieder anwenden").clicked()
+        {
+            f.query.clone_from(&p.query);
+        }
         let has_place = p.radius > 0 || p.require_region && !p.region.trim().is_empty();
         if f.radius_paused
             && has_place
@@ -958,15 +973,16 @@ impl App {
                             ui.strong("Suchhinweis");
                         }
                     });
+                    let location = e.job.effective_location();
                     if employer_line(
                         ui,
                         format!(
                             "{}  ·  {}  ·  {}  ·  {}",
                             e.employer_label(),
-                            if e.job.location.is_empty() {
+                            if location.is_empty() {
                                 "Ort nicht angegeben"
                             } else {
-                                &e.job.location
+                                &location
                             },
                             e.job.source,
                             e.job.mode().label()

@@ -198,6 +198,9 @@ pub(super) struct Filter {
     pub origin: Option<super::history::Origin>,
     /// Ignoring the radius for this list does not change the next search.
     pub radius_paused: bool,
+    /// The displayed search can be paused independently of role and place
+    /// settings used by the next run. History and applications start empty.
+    pub query: String,
     pub page: usize,
     pub criteria: Criteria,
     /// A mandatory place also filters at 0 km. When paused, only the
@@ -215,6 +218,7 @@ pub(super) struct Matcher<'a> {
     minimum: Option<f64>,
     region: Option<geo::Region>,
     require_region: bool,
+    match_search: bool,
 }
 
 impl Filter {
@@ -249,6 +253,7 @@ impl Filter {
             cutoff: self.cutoff(),
             minimum: salary::amount(&self.criteria.min_salary),
             require_region: self.require_region,
+            match_search: !self.query.is_empty(),
             region: (self.radius > 0 || self.require_region)
                 .then(|| geo::Region::new(&self.region, self.radius))
                 .flatten(),
@@ -309,6 +314,11 @@ impl Filter {
         }
         if !self.stage.is_empty() {
             chip(format!("Status: {}", self.stage), |f| f.stage.clear());
+        }
+        if !self.query.is_empty() {
+            chip(format!("Suche: {}", preview(&self.query)), |f| {
+                f.query.clear()
+            });
         }
         if (self.radius > 0 || self.require_region) && !self.region.trim().is_empty() {
             let label = if self.radius > 0 {
@@ -416,7 +426,8 @@ impl Matcher<'_> {
                 .or_else(|| classified(&facts.contract, wanted, classes))
         };
         let known = |value: Option<bool>| value.unwrap_or(!c.hide_missing);
-        (c.source.is_empty() || job.source.eq_ignore_ascii_case(&c.source))
+        (!self.match_search || entry.matches_search_text())
+            && (c.source.is_empty() || job.source.eq_ignore_ascii_case(&c.source))
             && (!c.active_only || (!entry.closed && entry.missing_since.is_empty() && !d.expired()))
             && (!(c.remote_only || c.remote)
                 || match job.mode() {
@@ -429,7 +440,7 @@ impl Matcher<'_> {
                 .cutoff
                 .is_none_or(|cutoff| known(parse_date(&d.published).map(|date| date >= cutoff)))
             && self.region.as_ref().is_none_or(|r| {
-                let inside = r.fit(&job.location).inside;
+                let inside = r.fit(&job.effective_location()).inside;
                 if self.require_region {
                     inside == Some(true)
                 } else {

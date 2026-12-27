@@ -110,3 +110,58 @@ fn a_manually_completed_secondary_web_hit_is_found_again_after_reopening() -> an
     }
     Ok(())
 }
+
+#[test]
+fn a_sparse_refresh_cannot_erase_an_older_city_named_only_in_the_web_excerpt() -> anyhow::Result<()>
+{
+    let mut w = Workspace::default();
+    let mut first = hit("Koch");
+    first.description = "Arbeitsort: Berlin".into();
+    let key = add(&mut w, first);
+    w.entries.get_mut(&key).unwrap().draft = "Küche in Berlin".into();
+    let mut w = reopen(&w)?;
+    assert_eq!(add(&mut w, hit("Koch")), key);
+    assert_eq!(w.entries[&key].job.description, "Arbeitsort: Berlin");
+    let mut other = hit("Koch");
+    other.location = "Hamburg".into();
+    let other = add(&mut w, other);
+    assert_ne!(other, key);
+    assert!(w.entries[&other].draft.is_empty());
+    assert_eq!(w.entries[&key].draft, "Küche in Berlin");
+    Ok(())
+}
+
+#[test]
+fn a_new_matching_web_excerpt_cannot_advertise_an_unrelated_saved_correction() -> anyhow::Result<()>
+{
+    let mut w = Workspace::default();
+    let mut original = hit("Gärtner in Berlin");
+    let key = add(&mut w, original.clone());
+    let mut corrected = w.entries[&key].clone();
+    corrected.original_hint = Some(Box::new(original.clone()));
+    corrected.job.source = "Manuell".into();
+    corrected.job.id = corrected.job.key();
+    corrected.job.title = "Fahrer".into();
+    corrected.job.location = "Hamburg".into();
+    corrected.job.description = "Lieferungen".into();
+    corrected.status = "Beworben".into();
+    corrected.letter = "Bereits versandt".into();
+    corrected.board = None;
+    w.capture(key.clone(), corrected);
+    let mut w = reopen(&w)?;
+    w.profile.query = "Gärtner".into();
+    w.profile.region = "Berlin".into();
+    w.profile.focus_search(true);
+    original.location = "Berlin".into();
+    assert!(w.add(original, Some(Source::new("SearXNG", ""))).is_none());
+    assert_eq!(w.changes.excluded.len(), 1);
+    assert!(w.changes.fresh.is_empty());
+    assert_eq!(w.entries.len(), 1);
+    let saved = &w.entries[&key];
+    assert_eq!(
+        (&*saved.job.title, &*saved.job.location),
+        ("Fahrer", "Hamburg")
+    );
+    assert_eq!(saved.letter, "Bereits versandt");
+    Ok(())
+}
