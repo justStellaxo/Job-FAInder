@@ -16,12 +16,15 @@ const SCORES: &[u32] = &[0, 40, 50, 60, 70, 80, 90];
 pub(super) struct State {
     /// Positions of scheduled runs with news, newest first.
     unseen: Vec<usize>,
+    /// Original cutoffs and counts in the same order. Only run indices shift.
+    summaries: Vec<RunNotice>,
     /// A regular deadline can fall in the middle of editing a valid search.
     last_input: Option<(Page, Instant)>,
 }
 
 pub(super) struct Update {
     pub notify: bool,
+    pub summary: Option<RunNotice>,
     pub expired: Option<usize>,
 }
 
@@ -53,24 +56,38 @@ impl State {
     }
 
     pub(super) fn load(w: &Workspace) -> Self {
-        let unseen = w
+        let (unseen, summaries) = w
             .runs
             .iter()
             .enumerate()
             .filter(|(_, run)| run.scheduled && run.unread)
             .take(3)
-            .map(|(index, _)| index)
-            .collect();
+            // Older unread notices prove there were new matches but don't
+            // record the cutoff. Show the run's new jobs without guessing one.
+            .map(|(index, run)| (index, run.notice.unwrap_or_default()))
+            .unzip();
         Self {
             unseen,
+            summaries,
             last_input: None,
         }
     }
 
     /// Returns whether to notify, and the old index of a notice displaced by this one.
     pub(super) fn finished(&mut self, run: &Run, w: &Workspace) -> Update {
-        let notify = run.scheduled && Notice::for_run(run, w).is_some();
+        let summary = if run.scheduled {
+            Notice::for_run(run, w).map(Notice::summary)
+        } else {
+            None
+        };
+        self.record(summary)
+    }
+
+    pub(super) fn record(&mut self, summary: Option<RunNotice>) -> Update {
+        let shown = summary.filter(|s| s.matching > 0);
+        let notify = shown.is_some();
         let expired = if notify && self.unseen.len() == 3 {
+            self.summaries.pop();
             self.unseen.pop()
         } else {
             None
@@ -78,22 +95,58 @@ impl State {
         for n in &mut self.unseen {
             *n += 1;
         }
-        if notify {
+        if let Some(summary) = shown {
             self.unseen.insert(0, 0);
+            self.summaries.insert(0, summary);
         }
-        Update { notify, expired }
+        Update {
+            notify,
+            summary,
+            expired,
+        }
     }
 }
 
+/// A changed search may already have reranked some of the rows while the
+/// remaining sources were downloading. Use the original rules for those rows.
+/// A zero count also freezes a negative decision until a failed save is retried.
+pub(super) fn original(run: &Run, w: &Workspace, profile: &Profile, edited: bool) -> RunNotice {
+    Notice::count(
+        run,
+        w,
+        profile.schedule.min_score,
+        edited.then_some(profile),
+    )
+    .map(Notice::summary)
+    .unwrap_or_default()
+}
+
 impl Notice {
+    fn summary(self) -> RunNotice {
+        RunNotice {
+            min_score: self.min_score,
+            matching: self.matching.total,
+            hints: self.matching.hints,
+        }
+    }
+
     fn for_run(run: &Run, w: &Workspace) -> Option<Self> {
-        let min_score = w.profile.schedule.min_score;
+        Self::count(run, w, w.profile.schedule.min_score, None)
+    }
+
+    fn count(run: &Run, w: &Workspace, min_score: u32, original: Option<&Profile>) -> Option<Self> {
+        let judge = original.map(Profile::judge_many);
+        let score = |e: &Entry| {
+            judge
+                .as_ref()
+                .map_or(e.score, |rate| rate(&e.job).map_or(0, |(score, _)| score))
+        };
         let mut all = Counts::default();
         let mut matching = Counts::default();
         // Opening the run shows all fresh results, even below the notice threshold.
         let groups = w.groups();
         for key in w.represented(&run.fresh) {
-            let best = groups
+            let (best, value) = groups
                 .get(key)
                 .and_then(|members| {
                     members
@@ -101,11 +154,15 @@ impl Notice {
                         .rev()
                         .filter(|m| run.lists(m, false))
                         .filter_map(|m| w.entries.get(m))
-                        .max_by_key(|e| e.score)
+                        .map(|e| (e, score(e)))
+                        .max_by_key(|(_, value)| *value)
                 })
-                .unwrap_or(&w.entries[key]);
+                .unwrap_or_else(|| {
+                    let entry = &w.entries[key];
+                    (entry, score(entry))
+                });
             all.add(&best.job);
-            if best.score >= min_score {
+            if value >= min_score {
                 matching.add(&best.job);
             }
         }
@@ -184,9 +241,19 @@ impl App {
             let Some(run) = self.w.runs.get(n) else {
                 continue;
             };
-            let Some(notice) = Notice::for_run(run, &self.w) else {
+            // The button still opens every new job. Recount their current
+            // types because a web hint may have become a complete posting.
+            let Some(mut notice) = Notice::count(run, &self.w, 0, None) else {
                 continue;
             };
+            let summary = self.schedule.summaries[at];
+            if summary.min_score > 0 {
+                notice.min_score = summary.min_score;
+                notice.matching = Counts {
+                    total: summary.matching,
+                    hints: summary.hints,
+                };
+            }
             let text = notice.text();
             let mut description = format!("{text} · geplante Suche vom {}", run.time);
             if notice.matching.total < notice.all.total {
@@ -239,6 +306,7 @@ impl App {
             }
             self.w.runs[n].unread = false;
             self.schedule.unseen.remove(at);
+            self.schedule.summaries.remove(at);
         }
         if let Some(n) = open {
             self.show_run(n, true);

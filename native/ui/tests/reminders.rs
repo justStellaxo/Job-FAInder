@@ -882,3 +882,97 @@ fn quick_actions_touch_only_the_selected_task_and_keep_calendar_identity_until_d
 mod agenda;
 
 mod grouped_tasks;
+
+#[test]
+fn unread_notice_keeps_its_original_search_and_threshold_after_restart() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let ctx = egui::Context::default();
+    style(&ctx);
+    let mut app = start(dir.path())?;
+    create(&mut app, "Technik")?;
+    let p = &mut app.w.profile;
+    p.query = "Rust, Python".into();
+    p.region = "Berlin; Hamburg".into();
+    p.focus_search(true);
+    p.sources = vec![Source::new("Demo", "")];
+    p.schedule = Schedule {
+        hours: 6,
+        min_score: 60,
+        last: 1,
+    };
+    app.scheduled()?;
+    finish(&mut app)?;
+    let run = &app.w.runs[0];
+    assert!(run.unread);
+    // The Rust title qualifies, Python in the description scores only 30/70.
+    assert_eq!(run.fresh.len(), 2);
+    let original = "1 neue Stelle ab 60 % · geplante Suche";
+    let notice = |app: &mut App| {
+        let items = frame(app, &ctx, vec![]);
+        assert!(
+            items.iter().any(|(s, _)| s.starts_with(original)),
+            "{items:?}"
+        );
+    };
+    notice(&mut app);
+    app.w.profile.schedule.min_score = 0;
+    app.persist_profile()?;
+    notice(&mut app);
+
+    let mut other = SavedSearch::capture(&app.w.profile);
+    other.query = "Pflege".into();
+    other.region = "Bonn".into();
+    other.apply(&mut app.w.profile);
+    app.w.profile.schedule.min_score = 90;
+    app.update_scores()?;
+    assert!(app.w.entries.values().all(|e| e.score == 0));
+    notice(&mut app);
+    drop(app);
+    let mut app = start(dir.path())?;
+    notice(&mut app);
+    click(&mut app, &ctx, "Neue Stellen ansehen");
+    assert_eq!((app.filter.run, app.filter.fresh), (Some(0), true));
+    frame(&mut app, &ctx, vec![]);
+    assert_eq!(app.row_count(), 2);
+    assert_eq!(app.w.profile.query, "Pflege");
+    assert_eq!(app.w.profile.schedule.min_score, 90);
+    assert!(!app.db.load(app.id)?.runs[0].unread);
+    Ok(())
+}
+
+#[test]
+fn a_legacy_unread_notice_does_not_invent_a_threshold_or_disappear() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let ctx = egui::Context::default();
+    style(&ctx);
+    let mut app = start(dir.path())?;
+    let id = create(&mut app, "Altprofil")?;
+    let key = task(&mut app, 1, "", "")?;
+    app.db.save_run(
+        id,
+        None,
+        &Run {
+            scheduled: true,
+            unread: true,
+            fresh: vec![key.clone()],
+            keys: vec![key],
+            ..Default::default()
+        },
+    )?;
+    app.w.profile.query = "Pflege".into();
+    app.w.profile.focus_search(false);
+    app.w.profile.schedule.min_score = 90;
+    app.persist_profile()?;
+    drop(app);
+    let mut app = start(dir.path())?;
+    let items = frame(&mut app, &ctx, vec![]);
+    assert!(
+        items
+            .iter()
+            .any(|(s, _)| s.starts_with("1 neue Stelle · geplante Suche")),
+        "{items:?}"
+    );
+    click(&mut app, &ctx, "Hinweis ausblenden");
+    assert!(!app.db.load(id)?.runs[0].unread);
+    Ok(())
+}

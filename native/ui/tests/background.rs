@@ -828,3 +828,45 @@ fn a_search_refreshes_the_cv_comparison_of_the_open_job() -> Result<()> {
     assert_eq!(after.missing, ["Kafka"]);
     Ok(())
 }
+
+#[test]
+fn schedule_uses_the_starting_profile_even_after_reranking_during_the_run() -> Result<()> {
+    for qualifies in [true, false] {
+        let dir = tempfile::tempdir()?;
+        let (mut app, _) = app(dir.path())?;
+        let p = &mut app.w.profile;
+        p.query = "Rust".into();
+        p.region = "Berlin".into();
+        p.focus_search(true);
+        p.schedule.min_score = if qualifies { 60 } else { 90 };
+        if !qualifies {
+            p.skills = "Cobol, Fortran, Prolog".into();
+        }
+        let source = Source::new("Demo", "");
+        let tx = running(&mut app, vec![source.clone()]);
+        app.live.as_mut().unwrap().from = None;
+        app.run.as_mut().unwrap().scheduled = true;
+        tx.send(batch(&source, demo())).unwrap();
+        app.receive()?;
+        assert_eq!(app.w.entries.len(), 1);
+        let score = || app.w.entries.values().next().unwrap().score;
+        assert_eq!(
+            score() >= app.w.profile.schedule.min_score,
+            qualifies,
+            "score {}",
+            score()
+        );
+        app.w.profile.query = "Pflege".into();
+        app.w.profile.region = "Bonn".into();
+        app.w.profile.schedule.min_score = if qualifies { 90 } else { 0 };
+        app.update_scores()?;
+        assert!(app.w.entries.values().all(|e| e.score == 0));
+        tx.send(Event::Finished(false)).unwrap();
+        finish(&mut app)?;
+        assert_eq!(app.w.runs[0].unread, qualifies);
+        assert_eq!(app.schedule.has_notice(), qualifies);
+        assert_eq!(app.db.load(app.id)?.runs[0].unread, qualifies);
+        assert_eq!(app.w.profile.query, "Pflege");
+    }
+    Ok(())
+}

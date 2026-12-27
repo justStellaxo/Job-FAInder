@@ -109,7 +109,7 @@ struct Listing {
 #[derive(Default)]
 pub(super) struct Counts {
     pub(super) total: usize,
-    hints: usize,
+    pub(super) hints: usize,
 }
 
 impl Counts {

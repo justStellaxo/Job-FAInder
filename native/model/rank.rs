@@ -410,8 +410,13 @@ impl Profile {
 
     /// Match with the profile in percent plus its explanation, or the reason for excluding the job.
     pub fn judge(&self, job: &Job) -> Result<(u32, Vec<String>), String> {
+        self.judge_many()(job)
+    }
+
+    /// Prepare a single matcher for a batch without changing any saved scores.
+    pub(crate) fn judge_many(&self) -> impl Fn(&Job) -> Result<(u32, Vec<String>), String> + '_ {
         let rating = Rating::new(self);
-        rating.finish(job, &rating.basis(job))
+        move |job| rating.finish(job, &rating.basis(job))
     }
 
     #[cfg(test)]

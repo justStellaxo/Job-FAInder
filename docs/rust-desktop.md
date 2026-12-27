@@ -343,7 +343,12 @@ eine fällige Suche drei Sekunden oder bis du die Seite verlässt. Das gilt
 auch für die Ortsauswahl in der Trefferliste. Fehlen Suchbegriff oder Quellen,
 beginnt nach dem Ergänzen bei einer überfälligen Suche ein neuer Zeitraum.
 Die Auswahl unter **Hinweis bei** bleibt beim Aus- und Wiedereinschalten
-erhalten. Eine Bewerbung startet nie automatisch.
+erhalten. Für einen Hinweis zählt die Mindestpassung beim Start des Laufs.
+Ein Wechsel der Suche oder der Mindestpassung entfernt einen bereits
+erhaltenen Hinweis auch nach einem Neustart nicht. **Neue Stellen ansehen**
+öffnet alle neuen Treffer des damaligen Laufs. Bei älteren Hinweisen ohne
+gespeicherte Mindestpassung siehst du die Anzahl ohne Prozentangabe.
+Eine Bewerbung startet nie automatisch.
 
 Eine eigene lokale SearXNG-Adresse mit JSON-Unterstützung gilt für die Sitzung.
 Die Firmenrecherche gibt den Firmennamen an die Suche weiter. Die optionale

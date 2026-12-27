@@ -481,6 +481,16 @@ pub struct Run {
     /// Only a new scheduled run that met the threshold can set this flag.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unread: bool,
+    /// The original decision survives reranking without retaining the profile.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notice: Option<RunNotice>,
+}
+
+#[derive(Default, Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct RunNotice {
+    pub min_score: u32,
+    pub matching: usize,
+    pub hints: usize,
 }
 
 /// Jobs left out for the same reason. Only some titles are kept.

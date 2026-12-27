@@ -1016,6 +1016,9 @@ impl App {
             run.logs.push("Suche abgebrochen".into());
         }
         let edited = rules(&live.profile) != rules(&self.w.profile);
+        if run.scheduled {
+            run.notice = Some(schedule::original(run, &self.w, &live.profile, edited));
+        }
         if edited {
             self.w.profile.ranked = 0;
             self.persist_profile()?;
@@ -1033,8 +1036,13 @@ impl App {
         };
         // Keep the notice and its run together even after a failed save and retry.
         let mut schedule = self.schedule.clone();
-        let schedule::Update { notify, expired } = schedule.finished(run, &self.w);
-        run.unread = notify;
+        let update = if run.notice.is_some() {
+            schedule.record(run.notice)
+        } else {
+            schedule.finished(run, &self.w)
+        };
+        run.unread = update.notify;
+        run.notice = update.summary;
         self.db
             .save_run(self.id, None, run)
             .map_err(|err| err.context("Suchlauf noch nicht gespeichert. Bitte freien Speicher und Schreibrechte prüfen und erneut speichern."))?;
@@ -1055,7 +1063,7 @@ impl App {
         // The open list and the notices count runs from the newest one.
         self.filter.run = self.filter.run.map(|n| n + 1);
         self.view.prepend_run();
-        if let Some(index) = expired {
+        if let Some(index) = update.expired {
             self.w.runs[index].unread = false;
         }
         self.schedule = schedule;
