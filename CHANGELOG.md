@@ -1,6 +1,10 @@
 # Änderungen
 
-## 0.3.0 · In Vorbereitung
+## 0.3.0 · Entwurf vom 27.12.2026
+
+Der [Entwurf für Linux und Windows](docs/rust-abnahme.md#030-als-entwurf)
+ist auf GitHub gespeichert. Die öffentliche Freigabe steht aus.
+Für die Prüfung auf dem Mac war bei beiden Versuchen kein Rechner frei.
 
 **Vor dem Umstieg** die App schließen und den [gesamten Datenordner sichern](docs/rust-desktop.md#daten-und-wechsel).
 JobFINDER sichert beim ersten Start den bisherigen Stand und aktualisiert das

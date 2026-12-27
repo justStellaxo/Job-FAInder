@@ -512,6 +512,41 @@ beendet sich nach drei Bildern.
 
 ## Paketprüfung und Freigabe
 
+### 0.3.0 als Entwurf
+
+Seit dem 27.12.2026 liegt `v0.3.0` als unveröffentlichter Entwurf auf
+GitHub. Die [Pakete für Linux und Windows](https://github.com/justStellaxo/Job-FAInder/actions/runs/52174632261)
+stammen beide vom [Quellstand `1f89100`](https://github.com/justStellaxo/Job-FAInder/tree/1f891004a1d99ec426fa881226c708b06b8b6606).
+Die [Plattformtests und Bedienversuche](#bedienung-und-pakete-von-030-am-27122026)
+und die [Messungen mit 5.000 Stellen](lastpruefung.md) beziehen sich auf
+diesen Stand.
+
+**Vor dem Umstieg** die App schließen und den
+[gesamten Datenordner sichern](rust-desktop.md#daten-und-wechsel).
+0.3.0 aktualisiert die Datenbank beim ersten Start. Wer zu 0.2.0
+zurückkehrt, benötigt eine eigene Kopie des bisherigen Datenordners.
+
+| Archiv im Entwurf | Größe in Byte | SHA-256 |
+| --- | ---: | --- |
+| `JobFINDER-0.3.0-Linux-x86_64.tar.gz` | 91.449.025 | `470dab2af35dc02056663c9adb0ca7e4b791172b1c839ce611f102ba6bf38b3a` |
+| `JobFINDER-0.3.0-Windows-AMD64.zip` | 64.020.922 | `5dad505226d521db69ad092d05dd6ea3888b712dfba686c156e5cfb90b12d7a8` |
+
+Kontrolliert wurden die enthaltene Programmversion, die Prozessorarchitektur,
+der lokale Suchdienst, sechs Anleitungen samt internen Verweisen sowie die
+Lizenzen einschließlich der vier Schriften. Das Linux-Paket enthält auch die
+Lizenzen und Herkunftsnachweise der beiden angepassten Bibliotheken.
+Die Pakete haben keine Herausgebersignatur.
+
+Nach dem Hochladen stimmten Dateinamen, Größen und SHA-256-Werte auf
+GitHub für beide Archive und die beiden Prüfsummendateien mit den lokalen
+Dateien überein. Der Entwurf verwies auf den geprüften Quellstand.
+Es war keine Versionsmarke gesetzt. Der Abruf ohne Anmeldung zeigte
+weiterhin nur `v0.2.0`, `v0.1.2` und `v0.1.0`.
+
+Für macOS stellte GitHub bei [beiden Versuchen](https://github.com/justStellaxo/Job-FAInder/actions/runs/52174644302)
+keinen freien Rechner für Apple Silicon bereit. Die Tests konnten dort
+nicht starten. Der Entwurf enthält daher kein Mac-Paket.
+
 ### 0.2.0 als öffentliche Vorabversion
 
 Nach Freigabe durch den Nutzer ist [v0.2.0](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.2.0)
