@@ -4,6 +4,8 @@ mod ai;
 mod browser;
 mod cv;
 mod documents;
+#[cfg(all(test, target_os = "linux"))]
+mod linux_accessibility;
 mod mail;
 mod model;
 mod private_files;

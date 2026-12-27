@@ -58,6 +58,10 @@ Arbeitsbereich anschließend nicht mehr öffnen.
 - Die Dateiauswahl verwendet eine neue Anbindung an das Desktop-Portal.
   Ein Abbruch der Mehrfachauswahl lässt Hinweise, Anlagen und Jobalarme
   unverändert.
+- Eine [Korrektur für D-Bus](https://github.com/z-galaxy/zbus/pull/2251)
+  schützt die Verbindung zur Sprachausgabe bei neueren Desktop-Nachrichten.
+  Die Linux-Anbindung für Bildschirmleser braucht noch eine ältere Bibliothek.
+  Die [lokale Anpassung](vendor/zbus/NOTICE) wird separat gegen neue Meldungen geprüft.
 
 ## [0.2.0](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.2.0) · Vorabversion vom 27.12.2026
 

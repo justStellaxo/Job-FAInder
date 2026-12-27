@@ -1,0 +1,22 @@
+JobFINDER carries a local zbus 4.4.0 security backport for Linux AccessKit.
+The original MIT license and copyright notice are in LICENSE.
+Upstream source: https://crates.io/crates/zbus/4.4.0
+Original .crate SHA-256: bb97012beadd29e654708a0fdb4c84bc046f537aecfde2c3ee0a9e4b4d48c725
+Upstream revision: https://github.com/z-galaxy/zbus/tree/51ed473184e5edb1993940017004fcb8cc02b6c4/zbus
+Advisory: https://github.com/RustSec/advisory-db/blob/main/crates/zbus/RUSTSEC-2026-0724.md
+Fix in zbus 6.9.0: https://github.com/z-galaxy/zbus/pull/2251
+
+Changes on 2026-12-27 for JobFINDER, version 4.4.0+jobfinder.1
+- Copied src, Cargo.toml, Cargo.toml.orig, LICENSE and README.md from the
+  registry archive. Disabled publishing and added the local version suffix.
+- Adapted the upstream fix to the 4.x serde decoder in src/message/field.rs
+  and fields.rs. Consume extension values, discard those fields and retain
+  validation of all known fields. Field code zero remains invalid.
+- Updated comments in src/message/header.rs. Removed two trailing spaces
+  in src/fdo.rs. No change to public interfaces or D-Bus transport.
+
+Verify with the JobFINDER Linux tests in native/linux_accessibility.rs and
+packaging/linux/reader.py. The independent audit of the base crate is in
+packaging/audit_backport.py. Remove the local override, Linux test dependency
+and additional audit once AccessKit uses a fixed upstream release. Adapt the
+decoder regression tests to that release and repeat the Orca checks.

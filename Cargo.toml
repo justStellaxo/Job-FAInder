@@ -39,11 +39,19 @@ unicode-normalization = "0.1"
 url = "2"
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+# Verify the D-Bus decoder used by AccessKit, without connecting to a bus.
+zbus = { version = "4.4", default-features = false }
+
 [target.'cfg(windows)'.dependencies]
 keyring = { version = "3", default-features = false, features = ["windows-native"] }
 
 [target.'cfg(windows)'.build-dependencies]
 winresource = "0.1"
+
+[patch.crates-io]
+# AccessKit still uses zbus 4. See vendor/zbus/NOTICE for the security backport.
+zbus = { path = "vendor/zbus" }
 
 [profile.dev.package."*"]
 debug = 0

@@ -38,6 +38,11 @@ def rust(*args: str) -> str:
     ).stdout
 
 
+def revision() -> str:
+    sha = os.environ.get("GITHUB_SHA", "")
+    return sha if re.fullmatch(r"[a-f0-9]{40}", sha) else "master"
+
+
 def rust_licenses(target: Path) -> None:
     """Write the notices of all crates linked into the native executable."""
     host = re.search(r"^host: (\S+)$", rust("rustc", "-vV"), re.MULTILINE).group(1)
@@ -56,7 +61,7 @@ def rust_licenses(target: Path) -> None:
             ]
     texts, index = {}, []
     for crate in sorted(data["packages"], key=lambda item: (item["name"], item["version"])):
-        if crate["id"] not in linked or crate["source"] is None:
+        if crate["id"] not in linked or crate["id"] == data["resolve"]["root"]:
             continue
         name = f"{crate['name']} {crate['version']}"
         root = Path(crate["manifest_path"]).parent
@@ -74,9 +79,16 @@ def rust_licenses(target: Path) -> None:
         for item in sorted(files):
             text = "\n".join(item.read_text("utf-8", "replace").strip().splitlines())
             texts.setdefault(text, []).append(name)
+        if crate["source"] is None:
+            relative = root.resolve().relative_to((ROOT / "vendor").resolve())
+            if not any(item.name == "LICENSE" for item in files):
+                raise RuntimeError(f"Missing local license for {name}")
+            source = f"{PACKAGE['repository']}/tree/{revision()}/vendor/{relative.as_posix()}"
+        else:
+            source = f"https://crates.io/crates/{crate['name']}/{crate['version']}"
         index.append(
-            f"{name}: {crate['license']}, https://crates.io/crates/{crate['name']}/"
-            f"{crate['version']}{'' if files else ' (no license file in the package)'}"
+            f"{name}: {crate['license']}, {source}"
+            f"{'' if files else ' (no license file in the package)'}"
         )
     if not index:
         raise RuntimeError("No Rust dependencies found")
@@ -105,10 +117,7 @@ def check_resources(exe: Path) -> None:
 
 def guides(data: Path) -> None:
     """Keep instructions offline. Link web-only reports to the build revision."""
-    revision = os.environ.get("GITHUB_SHA", "")
-    if not re.fullmatch(r"[a-f0-9]{40}", revision):
-        revision = "master"
-    base = f"{PACKAGE['repository']}/blob/{revision}/docs"
+    base = f"{PACKAGE['repository']}/blob/{revision()}/docs"
     names = {name: "README.md" if name == "rust-desktop.md" else name for name in GUIDES}
 
     def relative_link(match: re.Match) -> str:

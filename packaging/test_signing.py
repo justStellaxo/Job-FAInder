@@ -11,6 +11,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import audit_backport
 import bundle
 import signing
 
@@ -97,6 +98,55 @@ class SigningTests(unittest.TestCase):
                 product = bundle.assemble(self.root / platform, signing.Signing())
                 data = product / "Contents/Resources" if platform == "mac" else product
                 self.assertEqual((data / "licenses/Carlito-OFL.txt").read_bytes(), license_text)
+
+    def test_only_the_reviewed_upstream_finding_is_covered_by_the_linux_patch(self):
+        def report(*ids):
+            return {
+                "warnings": {},
+                "vulnerabilities": {
+                    "count": len(ids),
+                    "list": [
+                        {"package": {"name": "zbus", "version": "4.4.0"}, "advisory": {"id": item}}
+                        for item in ids
+                    ],
+                },
+            }
+
+        known = "RUSTSEC-2026-0724"
+        audit_backport.check_report(1, report(known))
+        for status, findings in [
+            (0, ()), (2, (known,)), (1, ("new",)), (1, (known, "new"))
+        ]:
+            with self.subTest(status=status, findings=findings), self.assertRaises(RuntimeError):
+                audit_backport.check_report(status, report(*findings))
+
+    def test_local_library_keeps_its_notice_license_and_build_revision(self):
+        crate = bundle.ROOT / "vendor/zbus"
+        app = {"id": "app", "name": "jobfinder", "version": "0", "source": None}
+        local = {
+            "id": "backport", "name": "zbus", "version": "4.4.0+jobfinder.1",
+            "source": None, "license": "MIT", "manifest_path": str(crate / "Cargo.toml"),
+        }
+        metadata = {
+            "resolve": {"root": "app", "nodes": [
+                {"id": "app", "deps": [{"pkg": "backport", "dep_kinds": [{"kind": None}]}]},
+                {"id": "backport", "deps": []},
+            ]},
+            "packages": [app, local],
+        }
+        std = self.root / "share/doc/rust"
+        std.mkdir(parents=True)
+        (std / "COPYRIGHT-library.html").touch()
+        os.environ["GITHUB_SHA"] = "ab" * 20
+        responses = ["host: test", json.dumps(metadata), str(self.root)]
+        with patch.object(bundle, "rust", side_effect=responses):
+            bundle.rust_licenses(self.dist / "licenses")
+        packaged = (self.dist / "licenses/rust-crates.txt").read_text("utf-8")
+        self.assertIn(f"/tree/{os.environ['GITHUB_SHA']}/vendor/zbus", packaged)
+        self.assertNotIn("crates.io/crates/zbus/4.4.0+jobfinder", packaged)
+        self.assertNotIn(str(bundle.ROOT), packaged)
+        for notice in ("LICENSE", "NOTICE"):
+            self.assertIn((crate / notice).read_text("utf-8").strip(), packaged)
 
     def test_ui_font_notices_in_rust_licenses(self):
         crate = self.root / "epaint_default_fonts"
