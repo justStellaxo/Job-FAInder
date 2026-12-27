@@ -91,6 +91,31 @@ Frist, die Quellenangabe, der Hinweis auf den fehlenden Volltext und die
 regionale Gehaltsorientierung mit dem Hinweis auf den Ausschluss von
 Auszubildenden sichtbar. Auch der native Wayland-Start ohne X11 gelang.
 
+### Abbruch und Wiederholung einer Suche
+
+Das entpackte Linux-Paket aus `4dafe85` lief unter X11 ohne Internetzugang.
+Die geplante Suche im Testprofil durchlief zuerst die Offline-Demo. Ein
+lokaler Testserver hielt danach die Antwort für SearXNG zurück. Zu diesem
+Zeitpunkt enthielt die Datenbank bereits drei Stellen und noch keinen
+abgeschlossenen Suchlauf. Ein zweiter Start mit demselben Datenordner
+scheiterte wie vorgesehen mit „Arbeitsbereich bereits geöffnet“.
+
+- Beim ersten Schließversuch lief die Suche nach „Geöffnet lassen“ weiter.
+  Beim zweiten beendete „Beenden und schließen“ die App. Nach dem Neustart
+  standen die drei Stellen und genau ein abgebrochener Lauf im Profil.
+  Der Verlauf führte die Demo als erfolgreich und SearXNG als offen.
+- „Fehlende Quellen mit aktuellem Profil wiederholen“ fragte nur SearXNG
+  ab. Der Testserver lieferte einen fiktiven Suchhinweis und eine leere
+  Folgeseite. Nach einem weiteren Neustart waren vier Einträge und zwei
+  Läufe vorhanden.
+- In einem separaten Profil beendete der Test den Prozess während der
+  ausstehenden Antwort mit `SIGTERM`. Die drei bereits gespeicherten
+  Stellen blieben erhalten. Der unterbrochene Lauf hatte in diesem Fall
+  keinen Verlaufseintrag.
+
+In beiden Fällen gab es beim Neustart keine erneute automatische Abfrage.
+Die SQLite-Integritätsprüfung ergab jeweils `ok`.
+
 ### Dateidialoge unter Linux
 
 Unter Ubuntu 26.04 liefen das XDG-Desktop-Portal 1.21.1 und das GTK-Backend

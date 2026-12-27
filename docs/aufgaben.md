@@ -29,7 +29,7 @@ Die [Abnahme](rust-abnahme.md) nennt die geprüften Abläufe und ihre Grenzen.
 
 | Aufgabe | Stand |
 | --- | --- |
-| Treffer nach jeder Quelle speichern, Nachfrage beim Schließen während der Suche | ✅ |
+| Treffer nach jeder Quelle speichern, Nachfrage beim Schließen während der Suche | ✅ [Schließdialog, Prozessabbruch und Wiederholung](rust-abnahme.md#abbruch-und-wiederholung-einer-suche) im entpackten Linux-Paket geprüft |
 | Selbst erfasste Stellen nicht überschreiben, volle Anzeigen nicht durch Ausschnitte ersetzen | ✅ |
 | Lebenslauf ersetzen, ohne Entwürfe, Fassungen und Kenntnisse zu verlieren | ✅ |
 | Neubewertung nach Profiländerung, mit Grund bei ausgeschlossenen Stellen | ✅ |
