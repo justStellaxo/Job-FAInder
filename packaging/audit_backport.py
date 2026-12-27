@@ -37,7 +37,10 @@ def check_source() -> None:
         raise RuntimeError("The reviewed zbus source changed. Check the diff against the registry.")
 
 
-def check_report(code: int, report: dict) -> None:
+def check_report(code: int, report: dict, diagnostics: str = "") -> None:
+    # cargo-audit can log an index error and still return a vulnerability report.
+    if "error:" in diagnostics.lower() or report["warnings"].get("yanked"):
+        raise RuntimeError("The registry must confirm that the original crate is still available.")
     findings = report["vulnerabilities"]
     entries = [
         (v["package"]["name"], v["package"]["version"], v["advisory"]["id"])
@@ -52,11 +55,14 @@ def check_report(code: int, report: dict) -> None:
 
 if __name__ == "__main__":
     check_source()
-    # The preceding unfiltered cargo audit already fetched the advisory database.
+    # The sparse index populated by the main audit omits the local dependency.
+    # Let the second audit fetch the registry information for that crate as well.
     result = subprocess.run(
-        ["cargo", "audit", "--file", "-", "--no-fetch", "--json"],
-        input=BASE, stdout=subprocess.PIPE, text=True, cwd=ROOT, check=False,
+        ["cargo", "audit", "--file", "-", "--json"],
+        input=BASE, capture_output=True, text=True, cwd=ROOT, check=False,
     )
+    if result.stderr:
+        print(result.stderr, end="")
     if result.returncode not in (0, 1):
         result.check_returncode()
-    check_report(result.returncode, json.loads(result.stdout))
+    check_report(result.returncode, json.loads(result.stdout), result.stderr)

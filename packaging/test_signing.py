@@ -114,6 +114,12 @@ class SigningTests(unittest.TestCase):
 
         known = "RUSTSEC-2026-0724"
         audit_backport.check_report(1, report(known))
+        withdrawn = report(known)
+        withdrawn["warnings"]["yanked"] = [{"package": {"name": "zbus"}}]
+        with self.assertRaises(RuntimeError):
+            audit_backport.check_report(1, withdrawn)
+        with self.assertRaises(RuntimeError):
+            audit_backport.check_report(1, report(known), "error: couldn't check if the package is yanked")
         for status, findings in [
             (0, ()), (2, (known,)), (1, ("new",)), (1, (known, "new"))
         ]:
