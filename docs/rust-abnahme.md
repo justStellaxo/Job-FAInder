@@ -423,18 +423,22 @@ wurde mit simulierten Werkzeugen geprüft.
 Für die Abnahme zählt die [Messung mit 5.000 gespeicherten Stellen](lastpruefung.md)
 einschließlich aller Filteränderungen und ihrer Rücknahme.
 
-**Entwicklungsstand 0.2.0 vom 27.12.2026** mit [Quellstand `83a85d8`](https://github.com/justStellaxo/Job-FAInder/commit/83a85d8)
-unter Ubuntu 26.04.1. Die besonderen Lasttests liefen nacheinander
-mit je einem Testthread und niedriger Priorität.
+**Entwicklungsstand 0.2.0 vom 27.12.2026** mit [Quellstand `416987d`](https://github.com/justStellaxo/Job-FAInder/commit/416987d)
+unter Ubuntu 26.04.1 auf dem [Referenzrechner](lastpruefung.md). Beide
+Lasttests liefen nacheinander in der optimierten Fassung mit jeweils einem
+Testthread und niedriger Priorität.
 
 - `large_backup_roundtrip` erzeugte und speicherte 50.000 erfundene Stellen
-  in 49,15 s. Sichern dauerte 525 ms, Prüfen 918 ms, Wiederherstellen mit
-  Rücksicherung 2,92 s und das erneute Öffnen 1,23 s. Die Sicherung umfasste
+  in 50,58 s. Sichern einschließlich der Prüfung des Inhalts dauerte 1,05 s,
+  die gesonderte Prüfung der Sicherung 836,31 ms, das Wiederherstellen mit
+  Rücksicherung 2,89 s und das erneute Öffnen 1,12 s. Die Sicherung umfasste
   292.892.672 Byte. Alle Einträge und die später hinzugekommene
   Versandsperre blieben erhalten.
 - `large_workspace` bestand mit 1.500 und 10.000 Stellen. Beim großen
-  Bestand dauerten Aufnahme und Bewertung 9,84 s, der erneute Lauf 2,27 s,
-  die Neubewertung nach einer Änderung am Profil 685 ms.
+  Bestand dauerten Aufnahme und Bewertung 9,418 s, der erneute Lauf 2,296 s
+  und eine Neubewertung nach einer Änderung am Profil 645 ms. Das erste
+  Bild der Liste dauerte 11,55 ms, die Änderung des Textfilters 14,49 ms.
+  Für die vereinbarte Grenze zählen die [162 Einzelmessungen mit 5.000 Stellen](lastpruefung.md).
 
 **Zusätzliche Lasttests mit 0.1.2 am 27.12.2026** unter Ubuntu 26.04.1
 mit sechs virtuellen Prozessoren, 24 GB RAM, im optimierten Build mit einem

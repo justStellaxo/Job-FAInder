@@ -1,5 +1,16 @@
 # Bewerbungsmappe und E-Mail prüfen
 
+## Stand 0.2.0 vom 27.12.2026
+
+Der Test `external_documents` mit [Quellstand `416987d`](https://github.com/justStellaxo/Job-FAInder/commit/416987d)
+bestand unter Linux. Ein unabhängiger Vergleich mit PyMuPDF 2.3 bestätigte
+die Reihenfolge und das Bild aller vier Seiten der Bewerbungsmappe. Die
+Maildatei enthielt genau diese Mappe und den vollständigen Entwurf.
+Der Jobalarm lieferte die beiden erwarteten Stellen. Alle Angaben waren
+erfunden. Es wurde keine Nachricht verschickt.
+
+## Frühere Prüfungen
+
 Am 26.12.2026 unter Linux mit fiktiven Daten geprüft. Der Test verwendet die Import- und
 Exportfunktionen der Rust-App direkt. Der anschließende Sichttest lief in Thunderbird.
 

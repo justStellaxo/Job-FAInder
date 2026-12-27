@@ -42,7 +42,10 @@ Sperre bei. Der Oberflächentest
 prüft unabhängig davon, dass auch für ein eingebettetes Formular schon
 vor der Freigabe die tatsächliche Zieladresse angezeigt wird.
 
-Der neue Prüflauf mit Chrome for Testing 159.0.8154.112 unter Linux nutzte
+Am 27.12.2026 bestand auch der [Paketstand 0.2.0](https://github.com/justStellaxo/Job-FAInder/commit/416987d)
+den Test `offline_greenhouse_questions` und die oben genannten Prüfungen
+sowie `profile_is_locked_while_in_use_and_deleted_afterwards`.
+Der Prüflauf mit Chrome for Testing 159.0.8154.112 unter Linux nutzte
 ausschließlich lokale Testformulare und erfundene Daten. Bubblewrap trennte
 die Testumgebung vom Netzwerk. In diesem Lauf war die zusätzliche interne
 Chrome-Sandbox im Testbrowser deaktiviert. Die Startoptionen des Browsers in

@@ -1,7 +1,7 @@
 # Trefferliste mit 5.000 gespeicherten Stellen
 
 Am 27.12.2026 blieb jede der 162 Einzelmessungen unter 100 ms. Der langsamste
-erste Listenaufbau dauerte **38,767 ms**, die langsamste Änderung **20,12 ms**.
+erste Listenaufbau dauerte **32,959 ms**, die langsamste Änderung **23,633 ms**.
 Die angezeigte Trefferzahl stimmte in allen Fällen mit der erwarteten Zahl überein.
 
 Die [frühere Messreihe für 0.1.2](lastpruefung-0.1.2.md) umfasste 50 Einzelschritte.
@@ -10,10 +10,10 @@ Stellen“ sowie das Zurücksetzen beider Filter hinzu.
 
 ## So wurde gemessen
 
-- Gemessen wurde am 27.12.2026 zwischen 09:54:02 und 09:54:18 UTC auf dem Referenzrechner.
+- Gemessen wurde am 27.12.2026 zwischen 10:39:23 und 10:39:39 UTC auf dem Referenzrechner.
   AMD EPYC-Milan, sechs virtuelle Prozessoren unter KVM, 24 GB RAM,
   Ubuntu 26.04.1 LTS, x86-64, Rust 1.101.0. Der optimierte Test der Version
-  0.2.0 verwendet den Quellstand [`83a85d8`](https://github.com/justStellaxo/Job-FAInder/commit/83a85d8).
+  0.2.0 verwendet den Quellstand [`416987d`](https://github.com/justStellaxo/Job-FAInder/commit/416987d).
 - Es lief jeweils nur ein Messprozess mit niedriger Priorität (`nice -n 10`).
   Vor, während und nach jedem Durchlauf wurden parallel laufende Übersetzer
   und Bauprogramme geprüft, während der Messung etwa alle 250 ms.
@@ -41,60 +41,60 @@ oder einer falschen Anzeige fehl. Die Durchläufe wurden getrennt gestartet.
 
 | Bedienung | Treffer | Lauf 1 | Lauf 2 | Lauf 3 |
 | --- | ---: | ---: | ---: | ---: |
-| Erstes Bild | 5000 | 31,880 | 32,829 | 38,767 |
-| Zweite Seite | 5000 | 0,540 | 0,599 | 0,642 |
-| Zweite Seite zurücksetzen | 5000 | 0,441 | 0,316 | 0,437 |
-| Letzte Seite | 5000 | 0,431 | 0,482 | 0,456 |
-| Letzte Seite zurücksetzen | 5000 | 0,355 | 0,359 | 0,359 |
-| Text am Ende der Anzeige | 1000 | 10,631 | 10,554 | 12,668 |
-| Text am Ende der Anzeige zurücksetzen | 5000 | 5,626 | 4,896 | 6,921 |
-| Text und Ort mit Umlaut | 250 | 15,022 | 10,680 | 14,004 |
-| Text und Ort mit Umlaut zurücksetzen | 5000 | 7,899 | 4,868 | 7,685 |
-| Text ohne Treffer | 0 | 13,611 | 8,540 | 13,263 |
-| Text ohne Treffer zurücksetzen | 5000 | 6,917 | 4,648 | 6,215 |
-| Status | 1000 | 3,589 | 4,020 | 6,425 |
-| Status zurücksetzen | 5000 | 3,952 | 4,136 | 7,318 |
-| Ignorierte ausblenden | 4500 | 4,012 | 3,918 | 7,909 |
-| Ignorierte ausblenden zurücksetzen | 5000 | 6,264 | 3,972 | 7,628 |
-| Passung ab 70 % | 1000 | 5,677 | 3,290 | 6,355 |
-| Passung ab 70 % zurücksetzen | 5000 | 5,941 | 3,913 | 7,684 |
-| Remote oder hybrid | 2500 | 5,306 | 3,592 | 7,270 |
-| Remote oder hybrid zurücksetzen | 5000 | 5,537 | 4,035 | 7,954 |
-| Nur als remote eingestuft | 1250 | 3,335 | 3,590 | 6,442 |
-| Nur als remote eingestuft zurücksetzen | 5000 | 4,059 | 4,032 | 5,236 |
-| Nur aktive Stellen | 3750 | 5,013 | 5,111 | 5,750 |
-| Nur aktive Stellen zurücksetzen | 5000 | 3,815 | 4,125 | 4,250 |
-| Neueste zuerst | 5000 | 6,459 | 5,359 | 5,395 |
-| Neueste zuerst zurücksetzen | 5000 | 6,165 | 4,271 | 4,101 |
-| Titel A–Z | 5000 | 7,184 | 5,177 | 4,680 |
-| Titel A–Z zurücksetzen | 5000 | 4,716 | 4,508 | 4,057 |
-| Firma A–Z | 5000 | 5,730 | 5,591 | 5,339 |
-| Firma A–Z zurücksetzen | 5000 | 4,226 | 4,189 | 3,978 |
-| Quelle | 2500 | 3,614 | 3,771 | 3,654 |
-| Quelle zurücksetzen | 5000 | 3,951 | 4,152 | 4,292 |
-| Letzte 7 Tage | 2000 | 4,706 | 4,703 | 4,820 |
-| Letzte 7 Tage zurücksetzen | 5000 | 4,119 | 4,149 | 4,192 |
-| Veröffentlicht seit | 3000 | 5,572 | 6,508 | 5,316 |
-| Veröffentlicht seit zurücksetzen | 5000 | 4,366 | 5,173 | 4,241 |
-| Arbeitszeit | 3000 | 10,063 | 10,286 | 10,904 |
-| Arbeitszeit zurücksetzen | 5000 | 4,863 | 4,865 | 4,968 |
-| Vertrag | 4000 | 13,069 | 11,795 | 10,076 |
-| Vertrag zurücksetzen | 5000 | 4,695 | 5,788 | 4,617 |
-| Sprache | 2000 | 6,137 | 6,883 | 5,905 |
-| Sprache zurücksetzen | 5000 | 5,260 | 5,470 | 4,389 |
-| Stufe | 3000 | 9,819 | 8,679 | 6,455 |
-| Stufe zurücksetzen | 5000 | 5,585 | 5,730 | 4,325 |
-| Mit Gehaltsangabe | 4000 | 7,055 | 8,148 | 6,920 |
-| Mit Gehaltsangabe zurücksetzen | 5000 | 4,109 | 5,342 | 3,977 |
-| Mindestgehalt EUR | 4000 | 12,997 | 15,455 | 13,219 |
-| Fehlende Angaben ausblenden | 2000 | 12,714 | 15,035 | 13,410 |
-| Mindestgehalt CHF | 1000 | 13,520 | 14,361 | 13,442 |
-| Gehalt zurücksetzen | 5000 | 5,675 | 6,702 | 4,811 |
-| Letzter Lauf | 2500 | 4,668 | 5,107 | 3,710 |
-| Nur neu im Lauf | 500 | 3,652 | 3,961 | 2,878 |
-| Alle Läufe | 5000 | 4,597 | 5,093 | 3,811 |
-| Umkreis Berlin 25 km | 2500 | 16,203 | 15,708 | 14,300 |
-| Umkreis Berlin 25 km zurücksetzen | 5000 | 20,120 | 15,859 | 14,186 |
+| Erstes Bild | 5000 | 32,959 | 32,498 | 30,841 |
+| Zweite Seite | 5000 | 0,556 | 0,482 | 0,579 |
+| Zweite Seite zurücksetzen | 5000 | 0,314 | 0,402 | 0,322 |
+| Letzte Seite | 5000 | 0,473 | 0,437 | 0,452 |
+| Letzte Seite zurücksetzen | 5000 | 0,339 | 0,429 | 0,347 |
+| Text am Ende der Anzeige | 1000 | 11,404 | 10,851 | 10,823 |
+| Text am Ende der Anzeige zurücksetzen | 5000 | 6,312 | 6,426 | 4,874 |
+| Text und Ort mit Umlaut | 250 | 12,033 | 13,087 | 10,713 |
+| Text und Ort mit Umlaut zurücksetzen | 5000 | 5,474 | 5,212 | 5,075 |
+| Text ohne Treffer | 0 | 10,083 | 8,846 | 8,601 |
+| Text ohne Treffer zurücksetzen | 5000 | 6,040 | 4,961 | 4,607 |
+| Status | 1000 | 4,156 | 4,171 | 3,582 |
+| Status zurücksetzen | 5000 | 4,323 | 4,713 | 4,045 |
+| Ignorierte ausblenden | 4500 | 4,419 | 4,948 | 3,916 |
+| Ignorierte ausblenden zurücksetzen | 5000 | 4,643 | 4,522 | 3,993 |
+| Passung ab 70 % | 1000 | 3,695 | 3,706 | 3,331 |
+| Passung ab 70 % zurücksetzen | 5000 | 4,138 | 4,218 | 3,983 |
+| Remote oder hybrid | 2500 | 4,036 | 4,229 | 4,115 |
+| Remote oder hybrid zurücksetzen | 5000 | 5,007 | 4,082 | 4,986 |
+| Nur als remote eingestuft | 1250 | 4,158 | 3,511 | 4,190 |
+| Nur als remote eingestuft zurücksetzen | 5000 | 4,244 | 4,137 | 4,691 |
+| Nur aktive Stellen | 3750 | 5,940 | 5,154 | 6,165 |
+| Nur aktive Stellen zurücksetzen | 5000 | 5,887 | 4,160 | 5,100 |
+| Neueste zuerst | 5000 | 7,654 | 5,187 | 5,987 |
+| Neueste zuerst zurücksetzen | 5000 | 4,783 | 4,165 | 4,798 |
+| Titel A–Z | 5000 | 5,227 | 4,873 | 5,580 |
+| Titel A–Z zurücksetzen | 5000 | 4,730 | 4,168 | 4,659 |
+| Firma A–Z | 5000 | 5,928 | 5,565 | 6,113 |
+| Firma A–Z zurücksetzen | 5000 | 4,486 | 4,107 | 4,656 |
+| Quelle | 2500 | 4,139 | 3,666 | 4,092 |
+| Quelle zurücksetzen | 5000 | 5,132 | 4,319 | 5,712 |
+| Letzte 7 Tage | 2000 | 6,200 | 4,894 | 5,783 |
+| Letzte 7 Tage zurücksetzen | 5000 | 5,176 | 4,315 | 5,292 |
+| Veröffentlicht seit | 3000 | 7,323 | 6,230 | 6,495 |
+| Veröffentlicht seit zurücksetzen | 5000 | 6,174 | 4,432 | 5,317 |
+| Arbeitszeit | 3000 | 13,120 | 9,971 | 10,909 |
+| Arbeitszeit zurücksetzen | 5000 | 5,282 | 4,461 | 5,438 |
+| Vertrag | 4000 | 10,805 | 10,466 | 11,444 |
+| Vertrag zurücksetzen | 5000 | 4,825 | 4,803 | 5,131 |
+| Sprache | 2000 | 6,065 | 6,056 | 6,178 |
+| Sprache zurücksetzen | 5000 | 4,719 | 4,475 | 4,607 |
+| Stufe | 3000 | 7,185 | 6,710 | 7,163 |
+| Stufe zurücksetzen | 5000 | 4,492 | 4,268 | 4,499 |
+| Mit Gehaltsangabe | 4000 | 9,808 | 6,988 | 7,506 |
+| Mit Gehaltsangabe zurücksetzen | 5000 | 6,129 | 4,224 | 4,546 |
+| Mindestgehalt EUR | 4000 | 23,633 | 13,331 | 14,627 |
+| Fehlende Angaben ausblenden | 2000 | 18,532 | 13,003 | 14,508 |
+| Mindestgehalt CHF | 1000 | 18,902 | 12,778 | 14,843 |
+| Gehalt zurücksetzen | 5000 | 7,396 | 4,439 | 5,991 |
+| Letzter Lauf | 2500 | 5,970 | 3,873 | 4,720 |
+| Nur neu im Lauf | 500 | 4,595 | 3,008 | 3,189 |
+| Alle Läufe | 5000 | 5,468 | 3,893 | 4,027 |
+| Umkreis Berlin 25 km | 2500 | 15,332 | 14,059 | 14,448 |
+| Umkreis Berlin 25 km zurücksetzen | 5000 | 16,398 | 14,447 | 14,532 |
 
 ## Wiederholen
 
