@@ -23,11 +23,24 @@ Adresse einer Referenzperson bleiben leer. Verschwindet das Formular nach
 einer Eingabe, bleibt der Versand ungeklärt und gesperrt. Der Bericht
 prüft, ob der angehängte Lebenslauf noch im Dateifeld steht.
 
+Die neue Prüfung
+`reviewed_form_checks_the_visible_posting_before_and_during_each_transfer`
+verwendet denselben Einstieg wie die App und zusätzlich kontrollierte
+Eingabeereignisse. Im ersten Versuch erhielt eine Seite mit fremdem
+Stellentitel einen Testnamen, eine fiktive E-Mail-Adresse und eine
+Dateiattrappe. Nach der Korrektur blieben die Felder bei fremder,
+fehlender, verborgener oder doppelter Überschrift in beiden Betriebsarten
+leer. Wechselte die Überschrift nach der ersten Eingabe, blieben E-Mail
+und Datei leer und der Versuch galt als ungeklärt. Eine einzelne passende
+Stellenüberschrift der zweiten Ebene nach dem Muster von Lever erlaubte nur
+das Ausfüllen. Die lokale Testseite mit passendem Haupttitel registrierte
+genau einen Klick nach der ausdrücklichen Einzelfreigabe.
+
 Der neue Prüflauf mit Chrome for Testing 159.0.8154.112 unter Linux nutzte
 ausschließlich lokale Testformulare und erfundene Daten. Bubblewrap trennte
 die Testumgebung vom Netzwerk. In diesem Lauf war die zusätzliche interne
 Chrome-Sandbox im Testbrowser deaktiviert. Die Startoptionen des Browsers in
-der Anwendung haben sich nicht geändert. Die beiden Formulartests und die
+der Anwendung haben sich nicht geändert. Die drei Formulartests und die
 Prüfung der Profilsperre waren erfolgreich.
 
 ## Eine echte Lever-Vorlage lokal ausfüllen

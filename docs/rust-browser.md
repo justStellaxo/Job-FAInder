@@ -20,13 +20,21 @@ sofort hochladen. Das Schließen des Fensters ruft diese Daten nicht zurück.
   vorhandene Browserprofile noch Python, Node oder einen separaten WebDriver.
   Für den Start bis zum leeren Tab sind bis zu 60 Sekunden vorgesehen.
   Während der Prüfung bitte nicht gleichzeitig selbst absenden.
-* Unterstützt werden direkte HTTPS-Stellenlinks auf `boards.greenhouse.io`,
+* Die Stelle muss aus der zugehörigen Arbeitgeberliste stammen. Der Link
+  allein, zum Beispiel aus einem manuellen Eintrag oder aus der Websuche,
+  reicht für die Assistenz nicht. Unterstützt werden direkte HTTPS-Links auf
+  `boards.greenhouse.io`,
   `job-boards.greenhouse.io`, `job-boards.eu.greenhouse.io`, `jobs.lever.co`,
   `jobs.eu.lever.co` und `jobs.ashbyhq.com`. Die Assistenz entfernt Parameter
   und Fragmente und ergänzt für Lever `/apply`, für Ashby `/application`.
   Liegt eine Greenhouse-Stelle auf der Seite des Arbeitgebers, öffnet die App
   das zugehörige Greenhouse-Formular und füllt es nur aus. Die Adressform ist
   nicht mit echten Stellen geprüft. Andere Karriereseiten bleiben manuell.
+* Vor der ersten Eingabe vergleicht die App den freigegebenen Stellentitel
+  mit der sichtbaren Überschrift. Fehlt sie, gibt es mehrere oder weicht
+  der Text ab, bleiben Kontakt und Datei bei dir. Prüfe die Stelle selbst
+  im Browser. Ändert sich der Titel nach einer Eingabe, stoppt die App und
+  die Sperre bleibt bestehen.
 * Sie sucht eindeutige Felder für Vor- und Nachname oder vollständigen Namen,
   E-Mail, gegebenenfalls Telefon und genau einen Lebenslauf. Sie ersetzt keine
   abweichenden Eingaben oder vorhandenen Anhänge. Das Modul akzeptiert PDF und
@@ -34,7 +42,10 @@ sofort hochladen. Das Schließen des Fensters ruft diese Daten nicht zurück.
   Datei unverändert unter ihrem eigenen Namen, ohne Ordner. Metadaten im
   Dokument bleiben erhalten.
 * **Nur ausfüllen** löst keinen Absende-Klick aus. Zusatzfragen, Einwilligungen
-  und CAPTCHA bleiben unberührt, die App listet sie als offen auf. Bei einer
+  und CAPTCHA bleiben unberührt. Die App zeigt bis zu 30 Hinweise zu
+  erkannten offenen Pflichtfeldern und weiteren Prüfschritten. Pro Hinweis
+  erscheinen bis zu 160 Zeichen, auch im Verlauf der Stelle. Prüfe alle
+  Fragen auf der Seite, auch freiwillige Angaben. Bei einer erkannten
   Anmeldung, einem fremden Empfänger oder einem bereits abgeschlossenen
   Formular trägt sie nichts ein. Bei einzeln genehmigtem
   Versand ist höchstens ein Klick möglich. Voraussetzungen sind u. a. dieselbe
@@ -87,8 +98,11 @@ sofort hochladen. Das Schließen des Fensters ruft diese Daten nicht zurück.
 Mandant und Stellen-ID mit dem gespeicherten Angebot abgleichen, die Freigabe
 für genau diese Stelle einholen und das Ziel dauerhaft gegen Wiederholung
 sperren. Die Sperre fällt nur, wenn nichts übertragen wurde oder der Nutzer das
-bestätigt. Abgesendet wird nur, wenn die Hauptüberschrift der Seite mit dem
-übergebenen Stellentitel übereinstimmt. Die Prüfung ist absichtlich streng.
+bestätigt. Für die Titelprüfung beim Ausfüllen zählt genau eine sichtbare
+Hauptüberschrift (`h1` oder die entsprechende zugängliche Überschrift der
+ersten Ebene) oder die Stellenüberschrift `.posting-headline h2`. Leerraum
+wird vereinheitlicht. Ein Absende-Klick erfordert zusätzlich ein eindeutiges
+`h1`. Auch während des Ausfüllens wird der Titel erneut verglichen.
 `assist` blockiert und gehört in einen Hintergrundthread. Gleichzeitig ist
 nur ein Aufruf im Prozess zugelassen. Statusmeldungen enthalten keine
 Formularwerte, Dateipfade oder Protokollantworten. Von der Seite stammen nur die
@@ -106,8 +120,10 @@ Prozesse könnten bis zum Schließen des Browsers darauf zugreifen. Nur auf
 vertrauenswürdigen Geräten verwenden und das separate Fenster nach Gebrauch
 schließen. Die App beendet ihre Verbindung nach der Assistenz und versucht,
 das Profil nach Browserende zu löschen. Bleiben Profil oder Lebenslaufkopie
-nach einem vorzeitigen App-Ende zurück, löscht sie der nächste App-Start,
-sofern kein Browser das Profil mehr benutzt. Nach einem Browserabsturz unter
+nach einem vorzeitigen App-Ende zurück, versucht die App beim Start erneut
+aufzuräumen. Dazu muss die letzte Änderung des Profilordners mindestens
+60 Sekunden zurückliegen und die Browser-Sperrdatei fehlen.
+Nach einem Browserabsturz unter
 Linux oder macOS können Profildaten liegen bleiben. Unter macOS beendet erst
 Cmd+Q den Browser, das Schließen des Fensters genügt nicht.
 

@@ -136,11 +136,21 @@ pub(super) struct Page {
     sequence: u64,
     session: Option<String>,
     controller: String,
+    /// Bind the posting independently of any later form arguments. The
+    /// low-level controller can also inspect a page without an application.
+    approved_title: Option<String>,
     #[cfg(test)]
     reaper: Option<(PathBuf, thread::JoinHandle<()>)>,
 }
 
 impl Page {
+    pub(super) fn for_posting(title: &str) -> Result<Self> {
+        ensure!(!title.trim().is_empty(), "Stellentitel fehlt");
+        let mut page = Self::launch()?;
+        page.approved_title = Some(title.to_owned());
+        Ok(page)
+    }
+
     pub fn launch() -> Result<Self> {
         let browser = executable()?;
         let profile = profile(&browser)?;
@@ -199,6 +209,7 @@ impl Page {
             sequence: 0,
             session: None,
             controller: String::new(),
+            approved_title: None,
             #[cfg(test)]
             reaper: None,
         };
@@ -280,8 +291,15 @@ impl Page {
     pub fn navigate(&mut self, target: &str) -> Result<()> {
         #[cfg(test)]
         ensure!(target.starts_with("data:text/html,"));
+        // An unbound controller must never operate on a network destination.
+        ensure!(self.approved_title.is_some() || target.starts_with("data:text/html,"));
         // Install before page scripts run. No contact or CV in this script.
-        let source = format!("({})({})", form::INSTALL, serde_json::to_string(target)?);
+        let source = format!(
+            "({})({}, {})",
+            form::INSTALL,
+            serde_json::to_string(target)?,
+            serde_json::to_string(&self.approved_title)?
+        );
         let hook = self.call(
             "Page.addScriptToEvaluateOnNewDocument",
             json!({"source":source, "worldName":WORLD}),
@@ -369,6 +387,7 @@ mod tests {
             sequence: 0,
             session: None,
             controller: String::new(),
+            approved_title: None,
             reaper: None,
         };
         assert!(

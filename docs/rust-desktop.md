@@ -159,9 +159,11 @@ sie nur, wenn sie noch zur freigegebenen [Archivkopie](#aufbewahrte-bewerbungen)
 passt. **E-Mail-Entwurf verwerfen** lässt frühere Fassungen bestehen.
 Öffnen und Speichern verschicken keine Nachricht.
 
-Nutze die Originalanzeige oder bei unterstützten Formularen die
-[Browserassistenz](rust-browser.md). **Schon „Nur ausfüllen“ kann Daten
-übertragen.** Die App weist auf frühere Bewerbungen auch in anderen
+Nutze die Originalanzeige oder bei passenden Stellen aus Arbeitgeberlisten
+die [Browserassistenz](rust-browser.md). Ein selbst eingefügter Link allein
+reicht dafür nicht. **Schon „Nur ausfüllen“ kann Daten übertragen.**
+Die App vergleicht den Stellentitel vor der ersten Eingabe mit der Überschrift
+im Browser. Sie weist auf frühere Bewerbungen auch in anderen
 Profilen hin. Bei **Versand prüfen** zuerst im Portal und im Postfach
 nachsehen. Eine aufgehobene Sperre kann zu einer doppelten Bewerbung
 führen. Hinweise auf auffällige Formulierungen sind keine Garantie dafür,

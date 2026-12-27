@@ -36,6 +36,7 @@ die folgenden Korrekturen gehören zum Entwicklungsstand.
 **Hinweise für 0.1.2**
 
 - Fülle Bewerbungsformulare von Hand aus. Die bisherige Assistenz kann
+  trotz abweichendem Stellentitel Daten eintragen und beim Absenden
   offene Fragen oder Einwilligungen übersehen. Prüfe eine Versandsperre
   immer in dem Profil, in dem die Bewerbung begonnen wurde.
 - Starte die App nach einem Profilwechsel oder nach dem Entfernen eines

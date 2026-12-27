@@ -175,6 +175,9 @@ fn browser_result(ui: &mut Ui, outcome: &Outcome) {
     }
     if !outcome.open.is_empty() {
         ui.label("Im Browser noch offen:");
+        if outcome.open.len() >= 30 {
+            ui.label("Hier stehen höchstens 30 Hinweise. Prüfe alle Fragen im Browser.");
+        }
         for question in &outcome.open {
             ui.label(format!("•  {question}"));
         }
@@ -299,7 +302,7 @@ impl App {
             18.,
         ));
         design::hint(ui, target.address());
-        ui.label("Schon beim Ausfüllen können Kontaktdaten und Lebenslauf an den Anbieter gehen. Anmeldung, Sicherheitsabfragen und weitere Fragen übernimmst du selbst.");
+        ui.label("Schon beim Ausfüllen können Kontaktdaten und Lebenslauf an den Anbieter gehen. Ohne eindeutig passenden Stellentitel füllt die App nichts aus. Anmeldung, Sicherheitsabfragen und weitere Fragen übernimmst du selbst.");
         ui.add_space(4.);
         ui.label(design::bold(ui, "Kontaktdaten", 18.));
         design::hint(
@@ -785,6 +788,48 @@ mod tests {
             .filter_map(|(_, n)| n.label().map(str::to_owned))
             .collect();
         (text, disabled)
+    }
+
+    #[test]
+    fn the_form_explains_which_title_can_receive_personal_data_before_consent() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let (mut app, key, before, address) = app(dir.path())?;
+        app.assisted(
+            app.id,
+            &key,
+            &before,
+            &address,
+            &Contact::default(),
+            outcome(Stage::Nothing),
+        )?;
+        app.w.entries.get_mut(&key).unwrap().job.title = "Fachkraft".into();
+        app.select(Some(key.clone()));
+        app.approved = true;
+        let (start, _) = form_view(&mut app, &key);
+        let consent = start
+            .find("Stelle, Kontaktdaten und Datei geprüft")
+            .unwrap();
+        assert!(start[..consent].contains("eindeutig passenden Stellentitel"));
+        assert!(start[..consent].contains("Schon beim Ausfüllen"));
+        assert!(start[..consent].contains("Fachkraft"));
+        assert!(!app.assist.checked && !app.db.locked(&address)?);
+        Ok(())
+    }
+
+    #[test]
+    fn the_form_prompts_a_full_browser_review_when_thirty_questions_are_shown() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let (mut app, key, before, address) = app(dir.path())?;
+        app.assist.key.clone_from(&key);
+        let mut result = outcome(Stage::Filled);
+        result.open = (1..=30).map(|id| format!("Frage {id}")).collect();
+        app.assisted(app.id, &key, &before, &address, &Contact::default(), result)?;
+        let (pending, _) = form_view(&mut app, &key);
+        let first = pending.find("Frage 1").unwrap();
+        assert!(pending[..first].contains("höchstens 30 Hinweise"));
+        assert!(pending.contains("Frage 30"));
+        assert!(app.db.locked(&address)?);
+        Ok(())
     }
 
     #[test]

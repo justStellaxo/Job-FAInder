@@ -263,7 +263,11 @@ pub fn assist(
     let _guard = ACTIVE
         .try_lock()
         .map_err(|_| anyhow!("Eine Formularassistenz ist bereits aktiv."))?;
-    let mut page = cdp::Page::launch().map_err(|_| {
+    ensure!(
+        !title.trim().is_empty(),
+        "Kein Stellentitel zum Vergleichen. Bitte selbst im Browser bewerben."
+    );
+    let mut page = cdp::Page::for_posting(title).map_err(|_| {
         anyhow!("Chrome/Chromium konnte nicht isoliert gestartet werden. Bitte manuell bewerben.")
     })?;
     let args = arguments(title, company, contact, cv);
@@ -285,6 +289,12 @@ fn arguments(title: &str, company: &str, contact: &Contact, cv: &Document) -> Va
 fn drive(page: &mut cdp::Page, url: &str, args: Value, send: bool) -> Outcome {
     match find_form(page, url).as_deref() {
         Ok("ready") => (),
+        Ok("title") => {
+            return Outcome::new(
+                Stage::Nothing,
+                "Nichts ausgefüllt. Der Stellentitel fehlt, ist uneindeutig oder weicht ab. Bitte Stelle und Firma im Browser prüfen.",
+            );
+        }
         Ok("unclear") => return Outcome::new(Stage::Unclear, UNCLEAR),
         _ => return Outcome::new(Stage::Nothing, MANUAL),
     }

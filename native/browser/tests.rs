@@ -702,3 +702,98 @@ fn local_lever_form() -> Result<()> {
     );
     Ok(())
 }
+
+#[test]
+#[ignore = "requires installed Chrome/Chromium; local data: fixtures only"]
+fn reviewed_form_checks_the_visible_posting_before_and_during_each_transfer() -> Result<()> {
+    let title = "Example vacancy";
+    let cv = Document::new("Test.pdf", b"%PDF-1.7".to_vec())?;
+    let contact = Contact {
+        first: "Demo".into(),
+        last: "Muster".into(),
+        email: "test@example.invalid".into(),
+        ..Default::default()
+    };
+    let args = arguments(title, "Example", &contact, &cv);
+    // Also cover the exact entry point used after the user's final approval.
+    let target = Target {
+        posting: "Example".into(),
+        form: local_page(&FORM.replace("Example vacancy", "Another role")),
+        submits: true,
+    };
+    let outcome = assist(&target, title, "Example", &contact, &cv, false)?;
+    assert_eq!(outcome.stage, Stage::Nothing);
+    assert!(outcome.text.contains("Stellentitel"));
+    let mut page = cdp::Page::for_posting(title)?;
+    let fields = "[count,document.querySelector('[name=name]').value,document.querySelector('[name=email]').value,document.querySelector('[name=resume]').files.length]";
+    let empty = json!([0, "", "", 0]);
+    for heading in [
+        "<h1>Another role</h1>",
+        "<h1>Example vacancy</h1><h1>Example vacancy</h1>",
+        "<h1 hidden>Example vacancy</h1>",
+        "<h1>Example vacancy</h1><div role=heading aria-level=1>Another role</div>",
+        "<h2>Example vacancy</h2>",
+        "",
+    ] {
+        let html = FORM.replace("<h1>Example vacancy</h1>", heading);
+        for send in [false, true] {
+            let outcome = drive(&mut page, &local_page(&html), args.clone(), send);
+            assert_eq!(evaluate(&mut page, fields)?, empty, "{heading}");
+            assert_eq!(outcome.stage, Stage::Nothing, "{heading}");
+            assert!(
+                outcome.text.contains("Stellentitel") && !outcome.text.contains("Another role")
+            );
+        }
+    }
+    // Later arguments are not proof that the approved role changed.
+    let mut changed = args.clone();
+    changed["title"] = json!("Another role");
+    assert_eq!(
+        drive(&mut page, &local_page(FORM), changed, true).stage,
+        Stage::Nothing
+    );
+    assert_eq!(evaluate(&mut page, fields)?, empty);
+    // A correct initial heading does not authorize edits after it changes.
+    assert_eq!(find_form(&mut page, &local_page(FORM))?, "ready");
+    evaluate(
+        &mut page,
+        "document.querySelector('h1').innerText='Changed'",
+    )?;
+    assert!(matches!(fill(&mut page, args.clone())?, Entered::Nothing));
+    assert_eq!(evaluate(&mut page, fields)?, empty);
+    for heading in [
+        "<h1>Example vacancy</h1>",
+        "<div class=posting-headline><h2>Example vacancy</h2></div>",
+    ] {
+        let html = FORM
+            .replace("<h1>Example vacancy</h1>", heading)
+            .replace("</script>", "document.querySelector('[name=name]').oninput=()=>document.querySelector('h1,h2').innerText='Changed';</script>");
+        let outcome = drive(&mut page, &local_page(&html), args.clone(), true);
+        assert_eq!(
+            evaluate(&mut page, fields)?,
+            json!([0, "Demo Muster", "", 0])
+        );
+        assert_eq!(outcome.stage, Stage::Unclear);
+    }
+    // Lever-style role headings can allow filling, never an extra click.
+    let html = FORM.replace(
+        "<h1>Example vacancy</h1>",
+        "<div class=posting-headline><h2> Example   vacancy </h2></div>",
+    );
+    let outcome = drive(&mut page, &local_page(&html), args.clone(), true);
+    assert_eq!(outcome.stage, Stage::Filled);
+    assert_eq!(
+        evaluate(&mut page, fields)?,
+        json!([0, "Demo Muster", "test@example.invalid", 1])
+    );
+    let outcome = drive(&mut page, &local_page(FORM), args.clone(), false);
+    assert_eq!(outcome.stage, Stage::Filled);
+    assert_eq!(
+        evaluate(&mut page, fields)?,
+        json!([0, "Demo Muster", "test@example.invalid", 1])
+    );
+    let outcome = drive(&mut page, &local_page(FORM), args, true);
+    assert_eq!(outcome.stage, Stage::Confirmed);
+    assert_eq!(evaluate(&mut page, "count")?, 1);
+    Ok(())
+}

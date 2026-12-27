@@ -6,7 +6,7 @@
 // to the click. Every other form gets its known fields filled in and is left to the user.
 // Keep the last validation and the single possible click in one synchronous JavaScript task.
 pub(super) const INSTALL: &str = r#"
-target => {
+(target, approvedTitle) => {
   if (window !== top || location.href !== target) return;
   let interrupted = false, attempted = false, filling = false, possibleSubmit = false;
   let strict = false, tainted = false, submitted = false, submitter;
@@ -39,6 +39,14 @@ target => {
   const named = /^(?:(?:thank you|thanks) for applying to |vielen dank für (?:deine|ihre) bewerbung bei )(.+)$/i;
   const tidy = text => (text || '').trim().replace(/\s+/g,' ');
   const label = el => tidy(el.innerText || el.value);
+  // A URL may be reused. Compare before accepting personal data and again
+  // between events, including the path for forms with additional questions.
+  const postingHeadings = () => all('h1,[role=heading][aria-level="1"],.posting-headline h2').filter(visible);
+  function samePosting() {
+    if (approvedTitle === null) return true;
+    const titles = postingHeadings();
+    return titles.length === 1 && !!tidy(approvedTitle) && label(titles[0]) === tidy(approvedTitle);
+  }
   // Listen from document creation, including before the first inspection.
   for (const event of ['pointerdown', 'keydown', 'pagehide', 'popstate', 'hashchange']) {
     window.addEventListener(event, () => { interrupted = true }, true);
@@ -77,7 +85,7 @@ target => {
   let container, form, upload, file, inputs, expected, heading;
 
   function scope() {
-    if (blocked() || receipts().length || document.querySelector('base[target]')) return false;
+    if (!samePosting() || blocked() || receipts().length || document.querySelector('base[target]')) return false;
     const files = all(resume);
     if (files.length !== 1) return false;
     const control = files[0], owner = control.form;
@@ -140,7 +148,7 @@ target => {
       && files.every(el => el.form === owner && area.contains(el))
       && all(fields.email, area).some(writable);
   }
-  const lost = () => possibleSubmit || moved() || !area?.isConnected || !visible(area)
+  const lost = () => !samePosting() || possibleSubmit || moved() || !area?.isConnected || !visible(area)
     || foreign(area) || all(login).some(visible) || !!document.querySelector('base[target]');
 
   function inspect() {
@@ -148,6 +156,7 @@ target => {
     if (blocked()) tainted = true;
     if (document.readyState !== 'complete') return 'wait';
     if (document.querySelector(resume)) {
+      if (!samePosting()) return 'title';
       if (!locate()) return 'manual';
       strict = !tainted && survey();
       // As before, a form that once looked different never becomes a simple one.
@@ -211,7 +220,7 @@ target => {
     return touched || given;
   }
   function fill(arg) {
-    if (filling) return 'manual';
+    if (filling || !samePosting() || approvedTitle !== null && tidy(arg.title) !== tidy(approvedTitle)) return 'manual';
     filling = true;
     const bytes = new Uint8Array(arg.data.length);
     for (let i=0; i<bytes.length; ++i) bytes[i] = arg.data.charCodeAt(i);
@@ -258,7 +267,7 @@ target => {
     else open.add('Lebenslauf selbst auswählen');
     if (consent()) open.add('Hinweise zur Einwilligung prüfen');
     if (!strict) {
-      const title = all('h1').filter(visible).map(label);
+      const title = postingHeadings().map(label);
       if (!title.includes(tidy(expected.title))) {
         open.add('Stellentitel prüfen' + (title.length ? ': „' + title[0].slice(0,100) + '“' : ''));
       }
