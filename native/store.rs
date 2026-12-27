@@ -233,9 +233,13 @@ impl Store {
         Ok(())
     }
 
+    const ENTRY_ERROR: &str = "Stelle nicht gespeichert. Bitte freien Speicher und Schreibrechte prüfen und erneut speichern.";
+
     fn write(db: &Connection, id: i64, key: &str, e: &Entry) -> Result<()> {
-        db.prepare_cached("INSERT OR REPLACE INTO entries(profile,key,data) VALUES(?,?,?)")?
-            .execute(params![id, key, serde_json::to_string(e)?])?;
+        db.prepare_cached("INSERT OR REPLACE INTO entries(profile,key,data) VALUES(?,?,?)")
+            .context(Self::ENTRY_ERROR)?
+            .execute(params![id, key, serde_json::to_string(e)?])
+            .context(Self::ENTRY_ERROR)?;
         Ok(())
     }
 
@@ -300,7 +304,7 @@ impl Store {
         db.execute(
             "INSERT INTO files(profile,name,data) VALUES(?,?,?)",
             params![id, name, data],
-        )?;
+        ).context("Datei nicht gespeichert. Bitte freien Speicher und Schreibrechte prüfen und die Datei erneut hinzufügen.")?;
         Ok(Attachment {
             id: db.last_insert_rowid(),
             name: name.into(),
@@ -315,7 +319,8 @@ impl Store {
     }
 
     pub fn delete_file(&self, id: i64) -> Result<()> {
-        self.db.execute("DELETE FROM files WHERE id=?", [id])?;
+        self.db.execute("DELETE FROM files WHERE id=?", [id])
+            .context("Die lokale Dateikopie konnte nicht gelöscht werden. Bitte freien Speicher und Schreibrechte prüfen.")?;
         Ok(())
     }
 
@@ -340,18 +345,20 @@ impl Store {
 
     /// Adds new entries only: nothing is stored if one of the keys exists.
     pub fn add_entries(&mut self, id: i64, entries: &[(String, Entry)]) -> Result<()> {
+        const FAILED: &str = "Stellen nicht übernommen. Bitte freien Speicher und Schreibrechte prüfen und die Übernahme wiederholen.";
         let transfer = self.transfer.clone().unwrap_or_default();
         transfer.check()?;
-        let tx = self.db.transaction()?;
+        let tx = self.db.transaction().context(FAILED)?;
         for (key, e) in entries {
             transfer.check()?;
             tx.execute(
                 "INSERT INTO entries(profile,key,data) VALUES(?,?,?)",
                 params![id, key, serde_json::to_string(e)?],
-            )?;
+            )
+            .context(FAILED)?;
         }
         transfer.commit()?;
-        tx.commit()?;
+        tx.commit().context(FAILED)?;
         Ok(())
     }
 

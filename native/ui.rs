@@ -784,8 +784,17 @@ impl App {
             Event::Finished(cancelled) => self.end_search(cancelled)?,
             Event::Done(apply) => apply(self)?,
             Event::Message(result) => {
-                let text = result?;
                 let key = self.task.key.take();
+                let text = match result {
+                    Err(error) if key.is_none() => {
+                        // A connection test belongs to Settings even if a job is now open.
+                        self.probe_result = format!(
+                            "Verbindungstest fehlgeschlagen. {error} Bitte die Einstellungen prüfen und den Test wiederholen."
+                        );
+                        return Err(anyhow!(self.probe_result.clone()));
+                    }
+                    other => other?,
+                };
                 if key.is_none() {
                     if self.page != Page::Settings || self.selected.is_some() {
                         self.status.clone_from(&text);

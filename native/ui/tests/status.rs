@@ -226,3 +226,200 @@ fn disconnected_task_offers_recovery_and_frees_the_task_slot() -> Result<()> {
     assert!(app.task_free().is_ok());
     Ok(())
 }
+
+fn block_write(db: &rusqlite::Connection, operation: &str) -> Result<()> {
+    db.execute_batch(&format!(
+        "CREATE TRIGGER blocked BEFORE {operation} BEGIN SELECT RAISE(ABORT,'INTERNER_TESTWERT'); END;"
+    ))?;
+    Ok(())
+}
+
+fn check_write_error(error: &str, action: &str) {
+    assert!(error.contains(action), "{error}");
+    assert!(
+        error.contains("freien Speicher") && error.contains("Schreibrechte"),
+        "{error}"
+    );
+    assert!(
+        !error.contains("INTERNER_TESTWERT") && !error.contains("SQL"),
+        "{error}"
+    );
+}
+
+#[test]
+fn refused_manual_entry_keeps_the_input_and_explains_how_to_retry() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    ctx.style_mut(|s| s.animation_time = 0.);
+    app.open_page(Page::Search);
+    app.manual.title = "Fiktive Stelle".into();
+    app.manual.company = "Testbetrieb".into();
+    let before = app.w.entries.len();
+    let db = rusqlite::Connection::open(dir.path().join("workspace.sqlite3"))?;
+    press_at(&mut app, &ctx, TALL, "Eigene Stelle erfassen");
+    block_write(&db, "INSERT ON entries")?;
+    press_at(&mut app, &ctx, TALL, "Auf die Merkliste setzen");
+    check_write_error(&app.error, "Stelle nicht gespeichert");
+    assert_eq!(app.manual.title, "Fiktive Stelle");
+    assert_eq!(app.manual.company, "Testbetrieb");
+    assert_eq!(app.w.entries.len(), before);
+    assert_eq!(app.db.load(app.id)?.entries.len(), before);
+    db.execute_batch("DROP TRIGGER blocked;")?;
+    press_at(&mut app, &ctx, TALL, "Auf die Merkliste setzen");
+    assert!(app.error.is_empty() && app.manual.title.is_empty());
+    let saved = app.db.load(app.id)?;
+    assert_eq!(saved.entries.len(), before + 1);
+    assert_eq!(
+        saved.entries[app.selected.as_ref().unwrap()].job.title,
+        "Fiktive Stelle"
+    );
+    Ok(())
+}
+
+#[test]
+fn archive_failure_leaves_the_target_and_versions_intact_until_retry() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    click(&mut app, &ctx, "Rust Developer");
+    let key = app.selected.clone().unwrap();
+    app.w.entries.get_mut(&key).unwrap().draft = "Beispiel".into();
+    press_at(&mut app, &ctx, TALL, "Ich habe die Unterlagen");
+    let path = dir.path().join("Entwurf.pdf");
+    std::fs::write(&path, b"Vorher")?;
+    let db = rusqlite::Connection::open(dir.path().join("workspace.sqlite3"))?;
+    let count = app.w.entries[&key].versions.len();
+    // The second failure occurs after staging the file, but before writing to disk.
+    for operation in ["INSERT ON files", "INSERT ON entries"] {
+        block_write(&db, operation)?;
+        app.error = app
+            .export_to(&key, Export::Draft("PDF"), path.clone())
+            .unwrap_err()
+            .to_string();
+        check_write_error(&app.error, "Archivkopie");
+        assert!(app.error.contains("Export wiederholen"));
+        assert_eq!(std::fs::read(&path)?, b"Vorher");
+        assert_eq!(app.w.entries[&key].versions.len(), count);
+        assert_eq!(app.db.load(app.id)?.entries[&key].versions.len(), count);
+        let files: i64 = db.query_row("SELECT count(*) FROM files", [], |row| row.get(0))?;
+        assert_eq!(files, 0);
+        db.execute_batch("DROP TRIGGER blocked;")?;
+    }
+    app.export_to(&key, Export::Draft("PDF"), path.clone())?;
+    assert!(app.error.is_empty());
+    let saved = app.db.load(app.id)?;
+    let versions = &saved.entries[&key].versions;
+    assert_eq!(versions.len(), count + 1);
+    let bytes = std::fs::read(path)?;
+    assert!(bytes.starts_with(b"%PDF"));
+    assert_eq!(
+        app.db
+            .version_file(app.id, versions[count].file.as_ref().unwrap())?,
+        bytes
+    );
+    Ok(())
+}
+
+#[test]
+fn attachment_write_errors_offer_recovery_without_database_details_or_orphans() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, _) = demo_app(dir.path())?;
+    let path = dir.path().join("Zeugnis.pdf");
+    let bytes = documents::pdf("Zeugnis", "Testkurs")?;
+    std::fs::write(&path, &bytes)?;
+    let db = rusqlite::Connection::open(dir.path().join("workspace.sqlite3"))?;
+    for (operation, action) in [
+        ("INSERT ON files", "Datei nicht gespeichert"),
+        ("UPDATE ON profiles", "Profil noch nicht gespeichert"),
+    ] {
+        block_write(&db, operation)?;
+        app.add_documents(vec![path.clone()]);
+        app.error = finish(&mut app).unwrap_err().to_string();
+        check_write_error(&app.error, action);
+        assert!(app.w.profile.documents.is_empty());
+        assert!(app.db.load(app.id)?.profile.documents.is_empty());
+        let files: i64 = db.query_row("SELECT count(*) FROM files", [], |row| row.get(0))?;
+        assert_eq!(files, 0);
+        db.execute_batch("DROP TRIGGER blocked;")?;
+    }
+    app.add_documents(vec![path]);
+    finish(&mut app)?;
+    assert!(app.error.is_empty());
+    let saved = app.db.load(app.id)?;
+    assert_eq!(saved.profile.documents.len(), 1);
+    assert_eq!(app.db.file(saved.profile.documents[0].id)?, bytes);
+    Ok(())
+}
+
+#[test]
+fn failed_connection_tests_stay_in_settings_after_dismissal_and_a_page_change() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    app.open_page(Page::Settings);
+    app.probe_result = "Testmodell erreichbar".into();
+    // Both checks reject these inputs locally, before a client can be created.
+    app.token.clear();
+    app.local_url = "keine-url".into();
+    for (button, cause) in [
+        ("Verbindung testen", "Kein OpenAI-API-Schlüssel angegeben"),
+        ("SearXNG mit dem Suchwort", "Lokale SearXNG-URL prüfen"),
+    ] {
+        press_at(&mut app, &ctx, TALL, button);
+        if app.pending.is_some() {
+            app.error = finish(&mut app).unwrap_err().to_string();
+        }
+        let failure = app.error.clone();
+        assert!(
+            failure.contains("fehlgeschlagen") && failure.contains(cause),
+            "{failure}"
+        );
+        assert!(failure.contains("Test wiederholen"));
+        assert!(!failure.contains("erreichbar"));
+        press_at(&mut app, &ctx, TALL, "Schließen");
+        app.open_page(Page::Results);
+        app.open_page(Page::Settings);
+        let shown = frame_of(TALL.y, &mut app, &ctx, vec![]);
+        assert!(shown.iter().any(|(s, _)| s == "Letzter Verbindungstest"));
+        assert!(shown.iter().any(|(s, _)| s == &failure), "{shown:?}");
+    }
+    app.launch("Teste …", || {
+        Event::Message(Ok("Wieder erreichbar".into()))
+    });
+    finish(&mut app)?;
+    let shown = frame_of(TALL.y, &mut app, &ctx, vec![]);
+    assert!(shown.iter().any(|(s, _)| s == "Wieder erreichbar"));
+    assert!(!shown.iter().any(|(s, _)| s.contains("fehlgeschlagen")));
+    Ok(())
+}
+
+#[test]
+fn failed_probe_is_kept_with_settings_even_if_a_job_is_opened_in_the_meantime() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    app.open_page(Page::Settings);
+    let (tx, rx) = mpsc::channel();
+    app.launch("Teste …", move || {
+        let _ = rx.recv();
+        Event::Message(Err(
+            anyhow!("INTERNER_TESTWERT").context("SearXNG nicht erreichbar.")
+        ))
+    });
+    app.open_page(Page::Results);
+    app.select(app.w.entries.keys().next().cloned());
+    tx.send(())?;
+    let failure = finish(&mut app).unwrap_err().to_string();
+    assert!(failure.contains("fehlgeschlagen") && failure.contains("SearXNG nicht erreichbar"));
+    assert!(!failure.contains("INTERNER_TESTWERT"));
+    assert!(app.answer.is_empty() && app.late.is_none());
+    // An unrelated job task must not be recorded as the last connection test.
+    app.launch("Analyse …", || {
+        Event::Message(Err(anyhow!("Stellenanalyse fehlgeschlagen.")))
+    });
+    assert_eq!(
+        finish(&mut app).unwrap_err().to_string(),
+        "Stellenanalyse fehlgeschlagen."
+    );
+    app.open_page(Page::Settings);
+    let shown = frame_of(TALL.y, &mut app, &ctx, vec![]);
+    assert!(shown.iter().any(|(s, _)| s == &failure), "{shown:?}");
+    Ok(())
+}

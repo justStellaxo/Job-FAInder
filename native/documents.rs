@@ -105,12 +105,14 @@ pub fn attachment(path: &Path) -> Result<(String, Vec<u8>)> {
         ),
         _ => bail!("„{name}“ ist kein PDF. Anlagen bitte als PDF speichern."),
     }
-    let bytes = load(path)?;
+    let bytes = load(path).with_context(|| format!("„{name}“ konnte nicht gelesen werden. Bitte die Datei und die Leserechte prüfen und erneut hinzufügen."))?;
     ensure!(
         bytes.len() <= MAX_FILE,
         "„{name}“ ist größer als 10 MB. Bitte verkleinert speichern."
     );
-    crate::cv::check_pdf(bytes.clone()).with_context(|| format!("„{name}“"))?;
+    crate::cv::check_pdf(bytes.clone()).map_err(|error| {
+        anyhow::anyhow!("„{name}“ – {error} Bitte ein lesbares PDF hinzufügen.")
+    })?;
     Ok((name, bytes))
 }
 

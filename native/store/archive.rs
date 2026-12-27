@@ -33,9 +33,10 @@ impl Store {
             .file_name()
             .context("Der Dateiname fehlt.")?
             .to_string_lossy();
-        let tx = self.db.transaction()?;
-        Self::attach(&tx, id, e, &name, bytes)?;
-        Self::write(&tx, id, key, e)?;
+        const FAILED: &str = "Export abgebrochen, weil die Archivkopie nicht gespeichert werden konnte. Bitte freien Speicher und Schreibrechte prüfen und den Export wiederholen.";
+        let tx = self.db.transaction().context(FAILED)?;
+        Self::attach(&tx, id, e, &name, bytes).context(FAILED)?;
+        Self::write(&tx, id, key, e).context(FAILED)?;
         documents::write(path, bytes)?;
         tx.commit().context(
             "Die Datei wurde geschrieben, die Kopie in der App konnte nicht gespeichert werden. Bitte freien Speicher prüfen und den Export wiederholen."

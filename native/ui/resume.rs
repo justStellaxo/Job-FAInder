@@ -382,7 +382,7 @@ impl App {
                     match result {
                         Ok(None) => added += 1,
                         Ok(Some(name)) => duplicates.push(name),
-                        Err(err) => errors.push(format!("{err:#}")),
+                        Err(err) => errors.push(err.to_string()),
                     }
                 }
                 app.status = format!("Anlagen hinzugefügt: {added}");
