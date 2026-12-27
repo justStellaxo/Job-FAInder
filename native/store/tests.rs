@@ -696,6 +696,54 @@ fn restored_file_numbers_never_reuse_deleted_or_missing_attachments() -> Result<
 }
 
 #[test]
+fn cv_changes_preserve_archives_documents_and_files_owned_by_other_profiles() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut store = Store::open(dir.path())?;
+    let mut w = Workspace::default();
+    w.profile.name = "Profil A".into();
+    let id = store.create(&w.profile)?;
+    let other = store.create(&Profile {
+        name: "Profil B".into(),
+        ..Default::default()
+    })?;
+    let archived = store.add_file(id, "Fassung.pdf", b"Fassung")?;
+    let paper = store.add_file(id, "Zeugnis.pdf", b"Zeugnis")?;
+    let foreign = store.add_file(other, "Original.pdf", b"Original")?;
+    w.profile.documents.push(paper.clone());
+    let entry = Entry {
+        documents: vec![paper.id],
+        versions: vec![Version {
+            file: Some(archived.clone()),
+            time: "2026-12-01".into(),
+            label: "Fassung".into(),
+            text: "Text".into(),
+        }],
+        ..Default::default()
+    };
+    store.save_entry(id, "Stelle", &entry)?;
+    // Older backups may contain an original pointing to an existing reference.
+    for shared in [&archived, &paper, &foreign] {
+        w.profile.cv_file = Some(shared.clone());
+        store.save_profile(id, &w.profile)?;
+        w = store.load(id)?;
+        store.replace_cv(id, &mut w, "Neuer Text".into(), None)?;
+        let saved = store.load(id)?;
+        assert!(saved.profile.cv_file.is_none());
+        assert_eq!(saved.profile.cv, "Neuer Text");
+        assert_eq!(saved.profile.documents, std::slice::from_ref(&paper));
+        assert_eq!(saved.entries["Stelle"].documents, [paper.id]);
+        assert_eq!(store.version_file(id, &archived)?, b"Fassung");
+        assert_eq!(store.profile_file(id, &paper)?, b"Zeugnis");
+        assert_eq!(store.profile_file(other, &foreign)?, b"Original");
+    }
+    w.profile.cv_file = Some(archived.clone());
+    store.save_profile(id, &w.profile)?;
+    store.clear_cv(id, &mut w, Erase::default())?;
+    assert_eq!(store.version_file(id, &archived)?, b"Fassung");
+    Ok(())
+}
+
+#[test]
 fn document_deletion_rolls_back_the_profile_file_and_every_selection_together() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let mut store = Store::open(dir.path())?;

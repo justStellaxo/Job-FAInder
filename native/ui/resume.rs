@@ -12,9 +12,6 @@ pub(super) struct State {
     remove: Option<i64>,
 }
 
-/// Text and, for PDF and DOCX, name and content of a chosen CV.
-type Import = (String, Option<(String, Vec<u8>)>);
-
 /// Buttons repeated per document need their own name for screen readers.
 fn row_button(ui: &mut Ui, enabled: bool, label: &str, name: &str) -> bool {
     let button = ui.add_enabled(enabled, egui::Button::new(label));
@@ -222,12 +219,25 @@ impl App {
     pub(super) fn import_cv(&mut self, path: &Path) {
         let path = path.to_owned();
         self.launch("Lese Dokument …", move || {
-            let import = cv::read(&path).and_then(|text| Ok((text, documents::original(&path)?)));
-            let large = matches!(&import, Ok((_, None)))
-                && std::fs::metadata(&path).is_ok_and(|m| m.len() > documents::MAX_FILE as u64);
+            let import = cv::import(&path);
             Event::Done(Box::new(move |app| {
-                app.adopt_cv(import?)?;
-                app.status = if large {
+                let cv::Resume {
+                    text,
+                    original,
+                    too_large,
+                } = import?;
+                app.db.replace_cv(app.id, &mut app.w, text, original)?;
+                app.profile_unsaved = false;
+                app.cv_skills = None;
+                app.comparison = None;
+                app.apply.resume = State::default();
+                app.apply.saved_mail = None;
+                app.assist.invalidate();
+                app.approved = false;
+                app.include_cv = false;
+                app.confirm_delete = false;
+                app.erase = Erase::default();
+                app.status = if too_large {
                     "Lebenslauf importiert · Original über 10 MB, nur der Text wurde gespeichert"
                 } else {
                     "Lebenslauf importiert"
@@ -236,33 +246,6 @@ impl App {
                 Ok(())
             }))
         });
-    }
-
-    /// The previous file is deleted only after the new state is saved.
-    fn adopt_cv(&mut self, (text, file): Import) -> Result<()> {
-        let mut p = self.w.profile.clone();
-        p.cv = text;
-        p.cv_file = match file {
-            Some((name, bytes)) => Some(self.db.add_file(self.id, &name, &bytes)?),
-            None => None,
-        };
-        let new = p.cv_file.clone();
-        if let Err(err) = self.db.save_profile(self.id, &p) {
-            if let Some(file) = new {
-                self.db.delete_file(self.id, file.id)?;
-            }
-            return Err(err);
-        }
-        let old = std::mem::replace(&mut self.w.profile, p).cv_file;
-        self.cv_skills = None;
-        self.comparison = None;
-        self.apply.resume = State::default();
-        self.assist.invalidate();
-        self.approved = false;
-        if let Some(file) = old {
-            self.db.delete_file(self.id, file.id)?;
-        }
-        Ok(())
     }
 
     fn contact_section(&mut self, ui: &mut Ui) -> Result<()> {
@@ -367,13 +350,9 @@ impl App {
                                 return Ok(Some(name));
                             }
                         }
-                        let file = app.db.add_file(app.id, &name, &bytes)?;
-                        app.w.profile.documents.push(file.clone());
-                        if let Err(err) = app.db.save_profile(app.id, &app.w.profile) {
-                            app.w.profile.documents.pop();
-                            app.db.delete_file(app.id, file.id)?;
-                            return Err(err);
-                        }
+                        app.db
+                            .add_document(app.id, &mut app.w.profile, &name, &bytes)?;
+                        app.profile_unsaved = false;
                         Ok(None)
                     });
                     match result {

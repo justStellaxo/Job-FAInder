@@ -305,6 +305,7 @@ impl Store {
         Ok(())
     }
 
+    #[cfg(test)]
     pub fn add_file(&self, id: i64, name: &str, data: &[u8]) -> Result<Attachment> {
         Self::insert_file(&self.db, id, name, data)
     }
@@ -337,9 +338,67 @@ impl Store {
             .context("Die Datei ist nicht mehr gespeichert, etwa nach einer Wiederherstellung. Bitte erneut hinzufügen.")
     }
 
+    #[cfg(test)]
     pub fn delete_file(&self, profile: i64, id: i64) -> Result<()> {
         self.db.execute("DELETE FROM files WHERE id=? AND profile=?", params![id, profile])
             .context("Die lokale Dateikopie konnte nicht gelöscht werden. Bitte freien Speicher und Schreibrechte prüfen.")?;
+        Ok(())
+    }
+
+    // Older restored profiles can share a file between several references.
+    fn retained(w: &Workspace, p: &Profile, file: i64) -> bool {
+        p.documents.iter().chain(&p.cv_file).any(|f| f.id == file)
+            || w.entries
+                .values()
+                .flat_map(|e| &e.versions)
+                .any(|v| v.file.as_ref().is_some_and(|f| f.id == file))
+    }
+
+    /// Keep the previous text and file until the entire replacement succeeds.
+    pub fn replace_cv(
+        &mut self,
+        id: i64,
+        w: &mut Workspace,
+        text: String,
+        original: Option<(String, Vec<u8>)>,
+    ) -> Result<()> {
+        const FAILED: &str = "Lebenslauf nicht gespeichert. Bitte freien Speicher und Schreibrechte prüfen und erneut versuchen.";
+        let tx = self.db.transaction().context(FAILED)?;
+        let mut p = w.profile.clone();
+        p.cv = text;
+        p.cv_file = original
+            .map(|(name, bytes)| Self::insert_file(&tx, id, &name, &bytes))
+            .transpose()?;
+        Self::write_profile(&tx, id, &p)?;
+        if let Some(old) = &w.profile.cv_file
+            && !Self::retained(w, &p, old.id)
+        {
+            tx.execute(
+                "DELETE FROM files WHERE id=? AND profile=?",
+                params![old.id, id],
+            )
+            .context(FAILED)?;
+        }
+        tx.commit().context(FAILED)?;
+        w.profile = p;
+        Ok(())
+    }
+
+    /// Commit each usable document independently, together with its profile reference.
+    pub fn add_document(
+        &mut self,
+        id: i64,
+        profile: &mut Profile,
+        name: &str,
+        bytes: &[u8],
+    ) -> Result<()> {
+        const FAILED: &str = "Anlage nicht gespeichert. Bitte freien Speicher und Schreibrechte prüfen und erneut versuchen.";
+        let tx = self.db.transaction().context(FAILED)?;
+        let mut p = profile.clone();
+        p.documents.push(Self::insert_file(&tx, id, name, bytes)?);
+        Self::write_profile(&tx, id, &p)?;
+        tx.commit().context(FAILED)?;
+        *profile = p;
         Ok(())
     }
 
@@ -363,12 +422,7 @@ impl Store {
                 Self::write(&tx, id, key, &copy).context(FAILED)?;
             }
         }
-        let retained = p.documents.iter().chain(&p.cv_file).any(|f| f.id == file)
-            || w.entries
-                .values()
-                .flat_map(|e| &e.versions)
-                .any(|v| v.file.as_ref().is_some_and(|f| f.id == file));
-        if !retained {
+        if !Self::retained(w, &p, file) {
             tx.execute(
                 "DELETE FROM files WHERE id=? AND profile=?",
                 params![file, id],
@@ -435,8 +489,14 @@ impl Store {
                 files.extend(e.versions.iter().filter_map(|v| v.file.clone()));
             }
         }
-        // A restored reference must not remove a retained profile document.
-        files.retain(|file| !p.documents.iter().any(|d| d.id == file.id));
+        // A restored reference must not remove a retained document or archive.
+        files.retain(|file| {
+            if what.versions {
+                !p.documents.iter().any(|d| d.id == file.id)
+            } else {
+                !Self::retained(w, &p, file.id)
+            }
+        });
         for file in files {
             tx.execute(
                 "DELETE FROM files WHERE id=? AND profile=?",

@@ -86,13 +86,15 @@ fn kind(path: &Path) -> String {
         .to_lowercase()
 }
 
-/// The unchanged CV file for storing. `None` for plain text and for files over the limit.
-pub fn original(path: &Path) -> Result<Option<(String, Vec<u8>)>> {
-    if !matches!(kind(path).as_str(), "pdf" | "docx") {
-        return Ok(None);
-    }
-    let bytes = load(path)?;
-    Ok((bytes.len() <= MAX_FILE).then(|| (name(path), bytes)))
+/// Only store the exact bytes used for text extraction.
+pub fn original_bytes(path: &Path, bytes: &[u8]) -> Option<(String, Vec<u8>)> {
+    (bytes.len() <= MAX_FILE && matches!(kind(path).as_str(), "pdf" | "docx"))
+        .then(|| (name(path), bytes.to_vec()))
+}
+
+#[cfg(test)]
+fn original(path: &Path) -> Result<Option<(String, Vec<u8>)>> {
+    Ok(original_bytes(path, &load(path)?))
 }
 
 /// Reads a certificate and checks that it can become part of a combined PDF.

@@ -35,11 +35,22 @@ const CHECK: u8 = b'c';
 
 // ---------------------------------------------------------------- Import
 
-/// Reads a CV as plain text. Supports TXT, Markdown, DOCX and text-based PDF.
+/// Text and optional original from a single read of the selected file.
+pub struct Resume {
+    pub text: String,
+    pub original: Option<(String, Vec<u8>)>,
+    pub too_large: bool,
+}
+
+#[cfg(test)]
 pub fn read(path: &Path) -> Result<String> {
-    let kind = extension(path);
+    Ok(import(path)?.text)
+}
+
+/// Supports TXT, Markdown, DOCX and text-based PDF.
+pub fn import(path: &Path) -> Result<Resume> {
     if !matches!(
-        kind.as_str(),
+        extension(path).as_str(),
         "txt" | "text" | "md" | "markdown" | "docx" | "pdf"
     ) {
         bail!("Nicht unterstütztes Format. Möglich sind TXT, MD, DOCX und PDF.");
@@ -48,15 +59,23 @@ pub fn read(path: &Path) -> Result<String> {
     if !meta.is_file() {
         bail!("Der Pfad ist keine Datei.");
     }
+    let file = File::open(path).context("Die Datei konnte nicht geöffnet werden.")?;
+    read_resume(path, file)
+}
+
+/// The path only supplies the name and format. The file may have been
+/// replaced by the time the PDF worker finishes extracting the text.
+fn read_resume(path: &Path, file: impl Read) -> Result<Resume> {
     let mut bytes = Vec::new();
-    File::open(path)
-        .context("Die Datei konnte nicht geöffnet werden.")?
-        .take(MAX_FILE + 1)
+    file.take(MAX_FILE + 1)
         .read_to_end(&mut bytes)
         .context("Die Datei konnte nicht gelesen werden.")?;
     if bytes.len() as u64 > MAX_FILE {
         bail!("Die Datei ist größer als 20 MB.");
     }
+    let kind = extension(path);
+    let too_large = matches!(kind.as_str(), "pdf" | "docx") && bytes.len() > documents::MAX_FILE;
+    let original = documents::original_bytes(path, &bytes);
     let text = match kind.as_str() {
         "docx" => normalize(&read_docx(&bytes)?),
         "pdf" => normalize(&read_pdf(bytes)?),
@@ -72,7 +91,11 @@ pub fn read(path: &Path) -> Result<String> {
             "Die Datei enthält keinen lesbaren Text."
         });
     }
-    Ok(text)
+    Ok(Resume {
+        text,
+        original,
+        too_large,
+    })
 }
 
 fn extension(path: &Path) -> String {
@@ -1536,6 +1559,27 @@ mod tests {
             "trailer<</Size 6/Root 1 0 R>>\nstartxref\n{xref}\n%%EOF"
         ));
         out.into_bytes()
+    }
+
+    #[test]
+    fn resume_text_and_original_follow_the_opened_file_after_replacement() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        for ext in ["pdf", "docx"] {
+            let name = format!("CV.{ext}");
+            let path = dir.path().join(&name);
+            let first = render(&path, "Erste Fassung")?;
+            fs::write(&path, &first)?;
+            let input = File::open(&path)?;
+            fs::rename(&path, dir.path().join(format!("Alt.{ext}")))?;
+            fs::write(&path, render(&path, "Neue Fassung")?)?;
+
+            let saved = read_resume(&path, input)?;
+            assert_eq!(saved.text, "Erste Fassung");
+            assert_eq!(saved.original, Some((name, first)));
+            assert!(!saved.too_large);
+            assert_eq!(read(&path)?, "Neue Fassung");
+        }
+        Ok(())
     }
 
     #[test]

@@ -320,6 +320,79 @@ fn archive_failure_leaves_the_target_and_versions_intact_until_retry() -> Result
 }
 
 #[test]
+fn failed_cv_replacement_keeps_the_old_profile_and_file_until_retry() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, _) = demo_app(dir.path())?;
+    let path = dir.path().join("CV.docx");
+    let first = cv::render(&path, "Erster Lebenslauf")?;
+    std::fs::write(&path, &first)?;
+    app.import_cv(&path);
+    finish(&mut app)?;
+    let old = app.w.profile.cv_file.clone().unwrap();
+    let db = rusqlite::Connection::open(dir.path().join("workspace.sqlite3"))?;
+    let count = || db.query_row("SELECT count(*) FROM files", [], |row| row.get::<_, i64>(0));
+    let next = cv::render(&path, "Zweiter Lebenslauf")?;
+    std::fs::write(&path, &next)?;
+    block_write(&db, "DELETE ON files")?;
+    app.import_cv(&path);
+    let error = finish(&mut app).unwrap_err().to_string();
+    check_write_error(&error, "Lebenslauf nicht gespeichert");
+    let saved = app.db.load(app.id)?;
+    for profile in [&app.w.profile, &saved.profile] {
+        assert_eq!(profile.cv, "Erster Lebenslauf");
+        assert_eq!(profile.cv_file.as_ref(), Some(&old));
+    }
+    assert_eq!(app.db.profile_file(app.id, &old)?, first);
+    assert_eq!(count()?, 1);
+
+    db.execute_batch("DROP TRIGGER blocked")?;
+    app.import_cv(&path);
+    finish(&mut app)?;
+    let saved = app.db.load(app.id)?;
+    assert_eq!(saved.profile.cv, "Zweiter Lebenslauf");
+    assert_eq!(saved.profile.cv_file, app.w.profile.cv_file);
+    assert_eq!(
+        app.db
+            .profile_file(app.id, &saved.profile.cv_file.unwrap())?,
+        next
+    );
+    assert!(app.db.file(old.id).is_err());
+    assert_eq!(count()?, 1);
+    Ok(())
+}
+
+#[test]
+fn failed_profile_writes_leave_no_cv_or_attachment_even_when_delete_is_blocked() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, _) = demo_app(dir.path())?;
+    let db = rusqlite::Connection::open(dir.path().join("workspace.sqlite3"))?;
+    block_write(&db, "UPDATE ON profiles")?;
+    db.execute_batch(
+        "CREATE TRIGGER refused BEFORE DELETE ON files BEGIN SELECT RAISE(ABORT,'INTERNER_TESTWERT'); END;",
+    )?;
+    let path = dir.path().join("Beispiel.pdf");
+    std::fs::write(&path, documents::pdf("Beispiel", "Neuer Text")?)?;
+    let previous = app.w.profile.cv.clone();
+    for cv in [false, true] {
+        if cv {
+            app.import_cv(&path);
+        } else {
+            app.add_documents(vec![path.clone()]);
+        }
+        let error = finish(&mut app).unwrap_err().to_string();
+        check_write_error(&error, "Profil noch nicht gespeichert");
+        let saved = app.db.load(app.id)?;
+        for profile in [&app.w.profile, &saved.profile] {
+            assert!(profile.cv_file.is_none() && profile.documents.is_empty());
+            assert_eq!(profile.cv, previous);
+        }
+        let files: i64 = db.query_row("SELECT count(*) FROM files", [], |row| row.get(0))?;
+        assert_eq!(files, 0);
+    }
+    Ok(())
+}
+
+#[test]
 fn attachment_write_errors_offer_recovery_without_database_details_or_orphans() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let (mut app, _) = demo_app(dir.path())?;
