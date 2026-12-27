@@ -86,7 +86,23 @@ fn notes(ui: &mut Ui, e: &mut Entry, editing: &mut bool, owner: (i64, &str)) -> 
     changed
 }
 
+/// Older workspaces can contain a date beside an unsent job. It is not
+/// evidence for a new application, but the original date must stay readable.
+pub(super) fn retain_unsent_date(e: &mut Entry) {
+    if !sent(&e.status) && !e.applied_on.is_empty() {
+        let prior = std::mem::take(&mut e.applied_on);
+        if !e.notes.is_empty() {
+            e.notes.push('\n');
+        }
+        e.notes.push_str(&format!(
+            "Bewerbungsdatum beim Status „{}“: {prior}",
+            e.status
+        ));
+    }
+}
+
 pub(super) fn set_status(e: &mut Entry, status: &str) {
+    retain_unsent_date(e);
     if sent(&e.status) && !sent(status) && !e.applied_on.is_empty() {
         let prior = std::mem::take(&mut e.applied_on);
         log(e, format!("Bewerbungsdatum vor der Korrektur: {prior}"));
@@ -150,7 +166,6 @@ impl App {
     pub(super) fn decide(&mut self, key: &str, status: &str) -> Result<()> {
         let mut owner = self.w.status_key(key);
         let tracker = self.w.tracker(key);
-        let notes = self.w.entries[&tracker].notes.clone();
         let revision = self
             .w
             .group(key)
@@ -165,16 +180,18 @@ impl App {
             key.clone_into(&mut owner);
         }
         let e = self.w.entries.get_mut(&owner).unwrap();
-        self.undo = (sent(&e.status) == sent(status)).then(|| Undo {
-            key: owner.clone(),
-            opened: key.into(),
-            tracker,
-            status: e.status.clone(),
-            notes,
-        });
+        let previous = e.status.clone();
         e.decision_revision = revision;
         set_status(e, status);
         self.status = format!("{}: {status}", e.job.title);
+        // A date rescued from older data must survive undoing the decision.
+        self.undo = (sent(&previous) == sent(status)).then(|| Undo {
+            key: owner.clone(),
+            opened: key.into(),
+            notes: self.w.entries[&tracker].notes.clone(),
+            tracker,
+            status: previous,
+        });
         self.approved = false;
         self.correction = None;
         self.view.basis = None;

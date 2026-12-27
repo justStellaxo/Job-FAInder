@@ -381,9 +381,15 @@ impl Sheet {
         }
         e.status = match known {
             Some(s) => s.to_string(),
-            None if e.applied_on.is_empty() => "Merkliste".into(),
+            // Only a missing status permits an inference from the date. An
+            // unrecognised value such as "Nicht beworben" is no proof of sending.
+            None if !status.is_empty() || e.applied_on.is_empty() => "Merkliste".into(),
             None => "Beworben".into(),
         };
+        if !application_status(&e.status) && !e.applied_on.is_empty() {
+            odd("Bewerbungsdatum ohne passenden Status", &applied);
+            e.applied_on.clear();
+        }
         Some((e, warnings))
     }
 }
@@ -391,6 +397,50 @@ impl Sheet {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn csv_dates_cannot_override_a_conflicting_or_unknown_status() -> Result<()> {
+        for (status, expected, keeps_date) in [
+            ("Nicht beworben", "Merkliste", false),
+            ("Neu", "Neu", false),
+            ("Merkliste", "Merkliste", false),
+            ("In Arbeit", "In Arbeit", false),
+            ("Ignoriert", "Ignoriert", false),
+            ("", "Beworben", true),
+            ("beworben", "Beworben", true),
+            ("Gespräch", "Gespräch", true),
+            ("Versand prüfen", "Versand prüfen", true),
+        ] {
+            let text = format!(
+                "Stelle;Firma;Datum;Status;Notizen\nKoch;Meier;01.11.2020;{status};Telefonat"
+            );
+            let sheet = Sheet::read(text.as_bytes())?;
+            let row = &sheet.rows[0];
+            let (preview, warnings) = sheet.checked_entry(row).unwrap();
+            let entry = sheet.entry(row).unwrap();
+            assert_eq!(preview.status, entry.status);
+            assert_eq!(preview.applied_on, entry.applied_on);
+            assert_eq!(preview.notes, entry.notes);
+            assert_eq!(entry.status, expected, "{status}");
+            if keeps_date {
+                assert!(warnings.is_empty());
+                assert_eq!(entry.applied_on, "2020-11-01");
+                assert_eq!(entry.notes, "Telefonat");
+            } else {
+                assert!(entry.applied_on.is_empty());
+                assert!(entry.notes.starts_with("Telefonat\n"));
+                assert!(entry.notes.contains("01.11.2020"));
+                assert!(
+                    warnings.contains(&"Bewerbungsdatum ohne passenden Status „01.11.2020“".into())
+                );
+                if status == "Nicht beworben" {
+                    assert!(warnings.contains(&"Status „Nicht beworben“".into()));
+                    assert!(entry.notes.contains("Status laut Import: Nicht beworben"));
+                }
+            }
+        }
+        Ok(())
+    }
 
     #[test]
     fn csv_and_job_overview_use_the_same_german_labels() -> Result<()> {

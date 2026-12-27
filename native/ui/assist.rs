@@ -107,6 +107,7 @@ fn hand_over(e: &mut Entry, file: &str, text: String, send: bool) {
         &format!("Für Browserassistenz bereitgestellt · {file} · {mode}"),
         text,
     );
+    retain_unsent_date(e);
     log(e, format!("{} → Versand prüfen", e.status));
     if e.channel.is_empty() {
         e.channel = "Browserassistenz".into();
@@ -631,6 +632,42 @@ mod tests {
         )?;
         app.w.entries.insert(hosted.into(), e);
         Ok((app, hosted.into(), before, hosted.into()))
+    }
+
+    #[test]
+    fn browser_confirmation_uses_a_new_date_after_an_old_unsent_entry() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let mut app = App::new(Store::open(dir.path())?, false)?;
+        app.new_name = "Test".into();
+        app.create()?;
+        let url = "https://job-boards.greenhouse.io/example/jobs/123";
+        let mut before = entry("Greenhouse", "Greenhouse:example:123", url);
+        before.applied_on = "2020-11-01".into();
+        before.notes = "Telefonat".into();
+        let mut e = before.clone();
+        hand_over(&mut e, "Lebenslauf.docx", before.draft.clone(), true);
+        app.db.reserve(app.id, url, &mut e, url)?;
+        let reserved = app.db.load(app.id)?;
+        assert_eq!(reserved.entries[url].status, "Versand prüfen");
+        assert!(reserved.entries[url].applied_on.is_empty());
+        assert!(reserved.entries[url].notes.contains("2020-11-01"));
+        app.w.entries.insert(url.into(), e);
+        app.assisted(
+            app.id,
+            url,
+            &before,
+            url,
+            &Contact::default(),
+            outcome(Stage::Confirmed),
+        )?;
+        let saved = app.db.load(app.id)?;
+        let e = &saved.entries[url];
+        assert_eq!(e.status, "Beworben");
+        assert_eq!(e.applied_on, chrono::Local::now().date_naive().to_string());
+        assert!(e.notes.starts_with("Telefonat\n"));
+        assert_eq!(e.notes.matches("2020-11-01").count(), 1);
+        assert!(app.db.locked(url)?);
+        Ok(())
     }
 
     #[test]

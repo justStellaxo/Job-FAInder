@@ -33,6 +33,121 @@ fn edit(app: &mut App, ctx: &egui::Context, label: &str, text: &str) {
 }
 
 #[test]
+fn old_dates_on_unsent_jobs_survive_as_notes_and_never_date_a_new_application() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, _, key) = open(dir.path())?;
+    let e = app.w.entries.get_mut(&key).unwrap();
+    e.status = "Merkliste".into();
+    e.notes = "Kontaktdaten prüfen".into();
+    e.applied_on = "2020-11-01".into();
+    app.save(&key)?;
+    drop(app);
+    let mut app = App::new(Store::open(dir.path())?, false)?;
+    app.decide(&key, "In Arbeit")?;
+    app.undo()?;
+    let saved = app.db.load(app.id)?;
+    let e = &saved.entries[&key];
+    assert_eq!(e.status, "Merkliste");
+    assert!(e.applied_on.is_empty());
+    assert_eq!(
+        e.notes,
+        "Kontaktdaten prüfen\nBewerbungsdatum beim Status „Merkliste“: 2020-11-01"
+    );
+    app.decide(&key, "Beworben")?;
+    let saved = app.db.load(app.id)?;
+    let e = &saved.entries[&key];
+    assert_eq!(e.applied_on, chrono::Local::now().date_naive().to_string());
+    assert_eq!(e.notes.matches("2020-11-01").count(), 1);
+    for status in ["Neu", "Merkliste", "In Arbeit", "Ignoriert"] {
+        let mut old = Entry {
+            status: status.into(),
+            applied_on: "2020-11-01".into(),
+            ..Default::default()
+        };
+        details::set_status(&mut old, "Beworben");
+        assert_eq!(old.applied_on, e.applied_on);
+        assert!(old.notes.contains("2020-11-01"));
+        old.applied_on = "2026-02-13".into();
+        details::set_status(&mut old, "Gespräch");
+        assert_eq!(old.applied_on, "2026-02-13");
+        assert!(!old.notes.contains("2026-02-13"));
+    }
+    Ok(())
+}
+
+#[test]
+fn report_pages_every_missing_field_and_opens_the_right_application() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    ctx.style_mut(|s| s.animation_time = 0.);
+    for n in 1..=21 {
+        let e = Entry {
+            job: Job {
+                title: format!("Stelle {n:02}"),
+                company: "Beispiel GmbH".into(),
+                source: "Manuell".into(),
+                ..Default::default()
+            },
+            status: "Beworben".into(),
+            applied_on: "2026-12-01".into(),
+            channel: if n < 21 {
+                "E-Mail".into()
+            } else {
+                String::new()
+            },
+            origin: if n == 21 {
+                "Portal".into()
+            } else {
+                String::new()
+            },
+            ..Default::default()
+        };
+        app.w.entries.insert(format!("test-{n:02}"), e);
+    }
+    app.open_page(Page::Report);
+    let visible = |app: &mut App| {
+        frame_of(TALL.y, app, &ctx, vec![]);
+        frame_of(TALL.y, app, &ctx, vec![])
+            .into_iter()
+            .map(|(s, _)| s)
+            .collect::<Vec<_>>()
+    };
+    let first = visible(&mut app);
+    assert!(first.iter().any(|s| s == "Seite 1 von 2"));
+    for n in 1..=20 {
+        assert!(first.contains(&format!("Stelle {n:02} · Beispiel GmbH: Fundort")));
+    }
+    let last = "Stelle 21 · Beispiel GmbH: Bewerbungsweg";
+    assert!(!first.iter().any(|s| s == last));
+    press_at(&mut app, &ctx, TALL, "Weitere Hinweise");
+    let second = visible(&mut app);
+    assert!(second.iter().any(|s| s == "Seite 2 von 2"));
+    assert!(second.iter().any(|s| s == last));
+    assert!(!second.iter().any(|s| s.ends_with("GmbH: Fundort")));
+    press_at(&mut app, &ctx, TALL, "Vorherige Hinweise");
+    assert!(visible(&mut app).iter().any(|s| s == "Seite 1 von 2"));
+    press_at(&mut app, &ctx, TALL, "Weitere Hinweise");
+    press_at(&mut app, &ctx, TALL, "Monat");
+    press_at(&mut app, &ctx, TALL, "Alle Monate");
+    assert!(visible(&mut app).iter().any(|s| s == "Seite 1 von 2"));
+    press_at(&mut app, &ctx, TALL, "Weitere Hinweise");
+    press_at(&mut app, &ctx, TALL, last);
+    assert_eq!(app.page, Page::Applications);
+    assert_eq!(app.selected.as_deref(), Some("test-21"));
+    app.w.entries.get_mut("test-21").unwrap().channel = "Portal".into();
+    app.open_page(Page::Report);
+    let fixed = visible(&mut app);
+    assert!(fixed.iter().any(|s| s == "Angaben fehlen bei 20"));
+    assert!(
+        fixed
+            .iter()
+            .any(|s| s == "Stelle 20 · Beispiel GmbH: Fundort")
+    );
+    assert!(!fixed.iter().any(|s| s == last || s == "Vorherige Hinweise"));
+    Ok(())
+}
+
+#[test]
 fn previous_notes_and_next_task_survive_restart() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let (mut app, ctx, key) = open(dir.path())?;

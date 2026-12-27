@@ -163,7 +163,7 @@ zusätzlich den jeweiligen Bericht.
 | Kennung | Prüfkriterium | Stand | Beleg |
 | --- | --- | --- | --- |
 | B-07a | Tabellen mit Umlauten und Schutz vor Formeln lassen sich für Excel speichern. | Erfüllt | `csv_is_safe_for_spreadsheets`, `csv_and_job_overview_use_the_same_german_labels` |
-| B-07b | Die Vorschau zeigt Zuordnung, ungültige Werte, ausgelassene Zeilen und Dubletten mit Zeilennummern. Vor der Übernahme wird neu geprüft. | Erfüllt | `csv_record_starts_follow_physical_lines`, `csv_preview_explains_every_problem_before_import`, `csv_preview_rechecks_mapping_and_existing_jobs`, `large_csv_preview_pages_all_hints_and_resets_after_remapping`, `tables_add_jobs_and_never_change_existing_ones` |
+| B-07b | Die Vorschau zeigt Zuordnung, ungültige Werte, ausgelassene Zeilen und Dubletten mit Zeilennummern. Vor der Übernahme wird neu geprüft. | Erfüllt | `csv_record_starts_follow_physical_lines`, `csv_preview_explains_every_problem_before_import`, `csv_preview_rechecks_mapping_and_existing_jobs`, `large_csv_preview_pages_all_hints_and_resets_after_remapping`, `tables_add_jobs_and_never_change_existing_ones`, `csv_dates_cannot_override_a_conflicting_or_unknown_status` |
 | B-07c | Die Sicherung enthält die Originaldateien und keine Zugangsschlüssel der beiden optionalen Dienste. | Erfüllt | `backup_keeps_original_files_and_excludes_both_session_keys`, `files_survive_backup_and_restore_and_go_with_their_profile`, `worker_backup_discards_partial_output_and_never_overwrites_a_late_file`, `profile_deletion_uses_a_worker_and_restores_its_original_safety_copy` |
 | B-07d | Im leeren Arbeitsbereich stimmen alle wiederhergestellten Datensätze, Dateien und Sperren mit dem Ausgangsbestand überein. | Erfüllt | `empty_workspace_with_a_percent_path_restores_all_records_files_and_locks` |
 | B-07e | Vor einer Änderung der Datenbankstruktur wird eine Sicherung erstellt. | Erfüllt | `existing_data_is_saved_before_a_schema_upgrade` |
@@ -172,9 +172,9 @@ zusätzlich den jeweiligen Bericht.
 
 | Kennung | Prüfkriterium | Stand | Beleg |
 | --- | --- | --- | --- |
-| B-08a | Monat, Datum, Arbeitgeber, Stelle, Weg, Fundort und Ergebnis stimmen auch nach einer Korrektur. | Erfüllt | `a_month_lists_applications_and_missing_details`, `sent_application_is_never_undone_by_accident` |
-| B-08b | Nur versandte Bewerbungen zählen. Ungeklärte sind kenntlich. | Erfüllt | `printable_document_is_readable_and_page_draws`, [neun Exporte vom 27.12.2026](dokumentenpruefung.md#monatsnachweis-und-kalender) |
-| B-08c | Die Vorschau nennt fehlende Pflichtangaben. Initiativbewerbungen brauchen keinen Stellentitel. | Erfüllt | `proof_flags_a_missing_title_except_for_an_initiative`, `a_month_lists_applications_and_missing_details` |
+| B-08a | Monat, Datum, Arbeitgeber, Stelle, Weg, Fundort und Ergebnis stimmen auch nach einer Korrektur. | Erfüllt | `a_month_lists_applications_and_missing_details`, `sent_application_is_never_undone_by_accident`, `browser_confirmation_uses_a_new_date_after_an_old_unsent_entry`, `old_dates_on_unsent_jobs_survive_as_notes_and_never_date_a_new_application` |
+| B-08b | Nur versandte Bewerbungen zählen. Ungeklärte sind kenntlich. | Erfüllt | `printable_document_is_readable_and_page_draws`, [neun Exporte vom 27.12.2026](dokumentenpruefung.md#monatsnachweis-und-kalender), `a_csv_date_only_counts_for_an_application` |
+| B-08c | Die Vorschau nennt fehlende Pflichtangaben. Initiativbewerbungen brauchen keinen Stellentitel. | Erfüllt | `proof_flags_a_missing_title_except_for_an_initiative`, `a_month_lists_applications_and_missing_details`, `report_pages_every_missing_field_and_opens_the_right_application` |
 | B-08d | Lokale Übersicht ohne Behördenversand oder Zusage einer Anerkennung. | Erfüllt | `printable_document_is_readable_and_page_draws`, [Offline-Export vom 27.12.2026](dokumentenpruefung.md#monatsnachweis-und-kalender) |
 
 ## B-09 · Passung zum Profil

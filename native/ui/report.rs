@@ -11,6 +11,7 @@ pub(super) struct State {
     month: String,
     /// The newest month is chosen once per profile.
     basis: i64,
+    gap_page: usize,
 }
 
 const HEADER: [&str; 10] = [
@@ -222,8 +223,10 @@ impl App {
             self.report = State {
                 month: months.first().map_or(String::new(), |m| m.to_string()),
                 basis: self.id,
+                gap_page: 0,
             };
         }
+        let previous = self.report.month.clone();
         results::choice(
             ui,
             "Monat",
@@ -232,6 +235,9 @@ impl App {
             months.into_iter(),
         );
         let wanted = &self.report.month;
+        if *wanted != previous {
+            self.report.gap_page = 0;
+        }
         let list = chosen(&self.w, wanted);
         let mut open = None;
         let unclear = self.w.entries.values();
@@ -253,10 +259,25 @@ impl App {
             .map(|(k, e)| (k, e, missing(e)))
             .filter(|(.., gaps)| !gaps.is_empty())
             .collect();
+        const PAGE: usize = 20;
+        let pages = gaps.len().div_ceil(PAGE);
+        let page = &mut self.report.gap_page;
+        *page = (*page).min(pages.saturating_sub(1));
         if !gaps.is_empty() {
             ui.group(|ui| {
                 ui.strong(format!("Angaben fehlen bei {}", gaps.len()));
-                for (key, e, gaps) in gaps.iter().take(20) {
+                if pages > 1 {
+                    ui.horizontal_wrapped(|ui| {
+                        if *page > 0 && ui.button("Vorherige Hinweise").clicked() {
+                            *page -= 1;
+                        }
+                        if *page + 1 < pages && ui.button("Weitere Hinweise").clicked() {
+                            *page += 1;
+                        }
+                        ui.label(format!("Seite {} von {pages}", *page + 1));
+                    });
+                }
+                for (key, e, gaps) in gaps.iter().skip(*page * PAGE).take(PAGE) {
                     let job = posting(e);
                     let text = format!(
                         "{} · {}: {}",
@@ -268,9 +289,6 @@ impl App {
                     if as_link(ui.link(text)).clicked() {
                         open = Some((*key).clone());
                     }
-                }
-                if gaps.len() > 20 {
-                    ui.small(format!("und {} weitere", gaps.len() - 20));
                 }
             });
         }
@@ -424,6 +442,31 @@ mod tests {
             w.entries.insert(key.into(), e);
         }
         w
+    }
+
+    #[test]
+    fn a_csv_date_only_counts_for_an_application() -> Result<()> {
+        let sheet = crate::store::Sheet::read(
+            "Stelle;Firma;Datum;Status\nKoch;Meier;01.11.2020;Nicht beworben\nLabor;Meier;02.11.2020;Merkliste\nService;Meier;03.11.2020;\nPflege;Meier;04.11.2020;Versand prüfen".as_bytes(),
+        )?;
+        let mut w = Workspace::default();
+        for row in &sheet.rows {
+            let e = sheet.entry(row).unwrap();
+            w.entries.insert(e.job.title.clone(), e);
+        }
+        let only_sent = chosen(&w, "11/2020");
+        assert_eq!(only_sent.len(), 1);
+        assert_eq!(only_sent[0].0, "Service");
+        assert_eq!(cells(only_sent[0].1)[0], "03.11.2020");
+        for key in ["Koch", "Labor"] {
+            let e = w.entries.get_mut(key).unwrap();
+            details::set_status(e, "Beworben");
+            assert_eq!(e.applied_on, chrono::Local::now().date_naive().to_string());
+            assert!(e.notes.contains(".11.2020"));
+        }
+        assert_eq!(chosen(&w, "11/2020").len(), 1);
+        assert_eq!(chosen(&w, "").len(), 3);
+        Ok(())
     }
 
     #[test]
