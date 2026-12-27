@@ -2,7 +2,7 @@
 
 ## Windows UI Automation am 27.12.2026
 
-Mit dem [Windows-ZIP 0.2.0 aus `416987d`](https://github.com/justStellaxo/Job-FAInder/actions/runs/52096038837/job/161087760832)
+Mit dem [Windows-ZIP 0.2.0 aus `136d945`](https://github.com/justStellaxo/Job-FAInder/actions/runs/52103638579/job/161112372824)
 bestand der folgende Ablauf erneut. Beim ersten Start waren Treffer,
 Bewerbungen und Lebenslauf gesperrt. Nach der geplanten Suche im minimierten
 Fenster konnte der Test zu den Treffern wechseln und alle drei Filter
@@ -46,13 +46,13 @@ Dispatcher lief mit dem stummen Modul `dummy`. Die Rollen spricht Orca bei
 
 ## Beobachtungen
 
-Am 27.12.2026 bestand auch das [entpackte Linux-Paket 0.2.0](https://github.com/justStellaxo/Job-FAInder/actions/runs/52096038837/job/161086573104)
+Am 27.12.2026 bestand auch das [entpackte Linux-Paket 0.2.0](https://github.com/justStellaxo/Job-FAInder/actions/runs/52103638579/job/161110965577)
 den vollständigen Ablauf unter Ubuntu 26.04.1. Die Cache-Warnung trat beim
 Start erneut auf. Die Fokuswechsel und die geordneten Texte der Sprachausgabe
 stimmten, einschließlich Merken, Rückgängig und Notizen. Der Rechner hatte
 keinen Netzzugang im Test. Es wurde kein Ton aufgezeichnet. SHA-256 der
 Programmdatei
-`2356141c73c80c6691dc7cf63227cc18592d8b7a6bcf8bfd93b5f82c7f114a5e`.
+`c0c1382e940c47b4a0beab7758df6ed88a0af96e09a6ce8224f5bfdadfe1a6db`.
 
 Der Ablauf bestand am 27.12.2026 auch mit dem Programm aus dem
 [entpackten Linux-Paket 0.1.2](rust-abnahme.md#012-als-entwurf) unter Ubuntu

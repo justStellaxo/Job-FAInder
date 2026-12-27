@@ -42,7 +42,7 @@ Sperre bei. Der Oberflächentest
 prüft unabhängig davon, dass auch für ein eingebettetes Formular schon
 vor der Freigabe die tatsächliche Zieladresse angezeigt wird.
 
-Am 27.12.2026 bestand auch der [Paketstand 0.2.0](https://github.com/justStellaxo/Job-FAInder/commit/416987d)
+Am 27.12.2026 bestand auch der [Paketstand 0.2.0](https://github.com/justStellaxo/Job-FAInder/commit/136d945)
 den Test `offline_greenhouse_questions` und die oben genannten Prüfungen
 sowie `profile_is_locked_while_in_use_and_deleted_afterwards`.
 Der Prüflauf mit Chrome for Testing 159.0.8154.112 unter Linux nutzte

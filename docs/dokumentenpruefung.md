@@ -2,7 +2,7 @@
 
 ## Stand 0.2.0 vom 27.12.2026
 
-Der Test `external_documents` mit [Quellstand `416987d`](https://github.com/justStellaxo/Job-FAInder/commit/416987d)
+Der Test `external_documents` mit [Quellstand `136d945`](https://github.com/justStellaxo/Job-FAInder/commit/136d945)
 bestand unter Linux. Ein unabhängiger Vergleich mit PyMuPDF 2.3 bestätigte
 die Reihenfolge und das Bild aller vier Seiten der Bewerbungsmappe. Die
 Maildatei enthielt genau diese Mappe und den vollständigen Entwurf.
@@ -10,8 +10,8 @@ Der Jobalarm lieferte die beiden erwarteten Stellen. Alle Angaben waren
 erfunden. Es wurde keine Nachricht verschickt.
 
 In Thunderbird 162.0 öffnete sich der Entwurf sowohl unter Linux als auch
-im [Windows-Test](https://github.com/justStellaxo/Job-FAInder/actions/runs/52096747847/job/161088064001)
-mit dem Export aus `416987d` zum Bearbeiten. Der [Fenstervergleich](../packaging/windows/thunderbird.py)
+im [Windows-Test](https://github.com/justStellaxo/Job-FAInder/actions/runs/52103671341/job/161110241804)
+mit dem Export aus `136d945` zum Bearbeiten. Der [Fenstervergleich](../packaging/windows/thunderbird.py)
 prüfte den Offlinemodus, die Empfängeradresse, den vollständigen Betreff,
 den Text und den Namen der einzigen Anlage. Die beiden Fensterbilder
 zeigten die Umlaute in Köln, Düsseldorf und Müller sowie die

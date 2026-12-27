@@ -52,19 +52,47 @@ E-Mail-Entwürfe.
 
 ## Prüfungen
 
+### Durchsicht des Quellcodes und der Bedienwege
+
+Für 0.2.0 wurden zusammenhängende Abläufe getrennt untersucht. Vorrang
+hatten der Schutz gespeicherter Daten, die richtige Zuordnung von Aussagen
+und das Verhindern ungewollter Übergaben. Die [Ergebnisse nach Dringlichkeit](weiterentwicklung.md#ergebnisse-nach-dringlichkeit)
+ordnen den Änderungen die passenden Prüffälle zu.
+
+| Bereich | Geprüfte Übergänge | Einzelheiten |
+| --- | --- | --- |
+| Quellen und Suchlauf | Ausgewählte Dienste, übermittelte Begriffe, Abrufgrenzen, Abbruch, Wiederholung und Zeitplan | [Zugriffsregeln](zugriffsregeln.md) und [Stichproben](quellenpruefung.md) |
+| Stellen und Vergleich | Beruf, Ort, Verneinung, Filter, mehrere Fundorte, geänderte Anzeigen und frühere Bewerbungen | [Berufsbezeichnungen](berufspruefung.md) und [Trefferliste](lastpruefung.md) |
+| Schreiben und Übergeben | Belege aus dem Lebenslauf, Entwurf, Empfänger, Dateiauswahl, Format und Übergabe an Browser oder Mailprogramm | [Formulare](formularpruefung.md) und [Unterlagen](dokumentenpruefung.md) |
+| Daten und Wiederherstellung | Profilwechsel, Rückgängig, Zuordnung beim Import, Versandsperren, Sicherung vor Änderungen und erneutes Öffnen | [Versionswechsel](#versionswechsel-unter-linux) und [Lasttests](#lastmessungen) |
+| Sieben Programmseiten | Einstieg, Tastatur, Vergrößerung, Wechsel zwischen Liste und Anzeige, Kontrolle der Angaben und Monatsnachweis | [Ablauf](weiterentwicklung.md#weg-durch-die-app) und [Bildschirmleser](screenreaderpruefung.md) |
+
+Drei getrennte Gegenprüfungen am Stand `136d945` betrafen die Freigabe
+nach schnellen Klicks oder einer Textänderung, das Versanddatum bei einem
+direkten Statuswechsel und die Blätterrichtung in den Listen. Die
+zugehörigen Tests liefen mit den regulären Prüfungen. Die Durchsicht
+ersetzt keinen Bedienversuch mit unabhängigen Testpersonen.
+
 ### Paket und verwendete Funktionen am 27.12.2026
 
-**0.2.0 mit [Quellstand `416987d`](https://github.com/justStellaxo/Job-FAInder/tree/416987d4e574e9c123ac092172942af60c1205c8)**
+**0.2.0 mit [Quellstand `136d945`](https://github.com/justStellaxo/Job-FAInder/tree/136d94511a84fdd754d1cf4688091b7af424dae9)**
 
-Der [Plattformlauf für Linux und Windows](https://github.com/justStellaxo/Job-FAInder/actions/runs/52096038837)
-bestand alle zehn Aufträge. Unter [Linux](https://github.com/justStellaxo/Job-FAInder/actions/runs/52096038837/job/161085841806)
-bestanden 791, unter [Windows](https://github.com/justStellaxo/Job-FAInder/actions/runs/52096038837/job/161085841576)
-784 reguläre Tests. Zusätzlich bestanden auf beiden Systemen jeweils vier
-Browserprüfungen. Unter Linux startete die [optimierte App](https://github.com/justStellaxo/Job-FAInder/actions/runs/52096038837/job/161085841801)
+Der [Plattformlauf für Linux und Windows](https://github.com/justStellaxo/Job-FAInder/actions/runs/52103638579)
+bestand alle zehn Aufträge. Unter [Linux](https://github.com/justStellaxo/Job-FAInder/actions/runs/52103638579/job/161110202814)
+bestanden 818, unter [Windows](https://github.com/justStellaxo/Job-FAInder/actions/runs/52103638579/job/161110202889)
+811 reguläre Tests. Zusätzlich bestanden auf beiden Systemen jeweils vier
+Browserprüfungen. Unter Linux startete die [optimierte App](https://github.com/justStellaxo/Job-FAInder/actions/runs/52103638579/job/161110202857)
 mit X11 sowie mit Wayland ohne X11. Der lokale Suchdienst bestand die
 Prüfung mit einer Testseite. Die [Windows-Prüfung der Bedienelemente und
 der Durchgang mit Orca](screenreaderpruefung.md) verwendeten die entpackten
 Programme. Ebenfalls bestanden die [Dokumentenprüfung und beide Offline-Mailtests](dokumentenpruefung.md).
+
+Auf dem Referenzrechner bestanden sowohl die Entwicklungsfassung als auch
+die optimierte Fassung alle 818 regulären Tests. Format und Clippy sowie
+die zwölf Prüfungen der Paketwerkzeuge bestanden ebenfalls.
+Die Kontrolle der [Einzelbelege](abnahme-kriterien.md) fand alle 172
+Kennungen und 629 verschiedene Testnamen in der optimierten Fassung.
+Die zusätzlichen Prüfungen stehen in den jeweiligen Protokollen.
 
 **Sichtprüfung am entpackten Linux-Paket 0.2.0** unter Ubuntu 26.04.1
 mit X11, ohne externen Netzwerkzugriff. Alle Daten waren erfunden.
@@ -81,6 +109,12 @@ mit X11, ohne externen Netzwerkzugriff. Alle Daten waren erfunden.
   Ergänzung von „Ich habe 5 Jahre Erfahrung und einen Master.“ verlangte
   sie eine gesonderte Prüfung von Zahl, Abschluss und Erfahrungsangabe.
   Nach den ersten beiden Bestätigungen war jeweils eine weniger offen.
+  Nach der dritten stand der Fokus auf der noch leeren Gesamtbestätigung.
+- **E-Mail per Tastatur** Bei einem Entwurf mit dem Satz aus dem Lebenslauf
+  führten Tabulator und Eingabetaste von der Gesamtbestätigung über
+  „E-Mail vorbereiten“ ins Empfängerfeld. Die anschließende Eingabe landete
+  dort und war nach dem Schließen gespeichert. Das Anschreiben und der
+  Status blieben unverändert. Die Versandprüfung ergab keinen Versuch.
 - **Bewerbungen und Nachweis** Die Bewerbung als Rust Developer in Berlin
   blieb bei der Aufgabe und im Monatsnachweis erhalten. Nach Änderung
   der Anzeige zeigte die Detailansicht die damalige Bewerbung über der
@@ -251,7 +285,7 @@ Netzwerkzugriff.
 
 Der aktuelle Test für 0.2.0 prüft zusätzlich die vorherige Sicherung und
 den Schutz vor einem erneuten Schreiben durch die ältere Version. Der
-Linux-Entwicklungsstand und anschließend das [entpackte Linux-Paket aus `416987d`](https://github.com/justStellaxo/Job-FAInder/actions/runs/52096038837/job/161086573104)
+Linux-Entwicklungsstand und anschließend das [entpackte Linux-Paket aus `136d945`](https://github.com/justStellaxo/Job-FAInder/actions/runs/52103638579/job/161110965577)
 bestanden am 27.12.2026 alle drei Wechsel von 0.1.0, 0.1.1 und 0.1.2. Zum Wiederholen mit Xvfb und `python3-xlib` je einen alten
 und den neuen Programmordner angeben. Die Testdaten liegen getrennt vom
 eigenen Profil.
@@ -465,21 +499,21 @@ wurde mit simulierten Werkzeugen geprüft.
 Für die Abnahme zählt die [Messung mit 5.000 gespeicherten Stellen](lastpruefung.md)
 einschließlich aller Filteränderungen und ihrer Rücknahme.
 
-**Entwicklungsstand 0.2.0 vom 27.12.2026** mit [Quellstand `416987d`](https://github.com/justStellaxo/Job-FAInder/commit/416987d)
+**Entwicklungsstand 0.2.0 vom 27.12.2026** mit [Quellstand `136d945`](https://github.com/justStellaxo/Job-FAInder/commit/136d945)
 unter Ubuntu 26.04.1 auf dem [Referenzrechner](lastpruefung.md). Beide
 Lasttests liefen nacheinander in der optimierten Fassung mit jeweils einem
 Testthread und niedriger Priorität.
 
 - `large_backup_roundtrip` erzeugte und speicherte 50.000 erfundene Stellen
-  in 50,58 s. Sichern einschließlich der Prüfung des Inhalts dauerte 1,05 s,
-  die gesonderte Prüfung der Sicherung 836,31 ms, das Wiederherstellen mit
-  Rücksicherung 2,89 s und das erneute Öffnen 1,12 s. Die Sicherung umfasste
+  in 47,55 s. Sichern einschließlich der Prüfung des Inhalts dauerte 1,00 s,
+  die gesonderte Prüfung der Sicherung 818,35 ms, das Wiederherstellen mit
+  Rücksicherung 2,82 s und das erneute Öffnen 1,75 s. Die Sicherung umfasste
   292.892.672 Byte. Alle Einträge und die später hinzugekommene
   Versandsperre blieben erhalten.
 - `large_workspace` bestand mit 1.500 und 10.000 Stellen. Beim großen
-  Bestand dauerten Aufnahme und Bewertung 9,418 s, der erneute Lauf 2,296 s
-  und eine Neubewertung nach einer Änderung am Profil 645 ms. Das erste
-  Bild der Liste dauerte 11,55 ms, die Änderung des Textfilters 14,49 ms.
+  Bestand dauerten Aufnahme und Bewertung 9,893 s, der erneute Lauf 2,190 s
+  und eine Neubewertung nach einer Änderung am Profil 633 ms. Das erste
+  Bild der Liste dauerte 3,30 ms, die Änderung des Textfilters 5,86 ms.
   Für die vereinbarte Grenze zählen die [162 Einzelmessungen mit 5.000 Stellen](lastpruefung.md).
 
 **Zusätzliche Lasttests mit 0.1.2 am 27.12.2026** unter Ubuntu 26.04.1
