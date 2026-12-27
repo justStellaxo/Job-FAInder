@@ -71,6 +71,12 @@ jobs:
       - *rust_cache
       - &app_build
         run: cargo build --locked --release
+      - name: Check every filter on 5000 saved postings in release mode
+        if: runner.os == 'Linux'
+        run: cargo test --release --locked ui::load::saved::saved_results_5000 -- --ignored --nocapture --test-threads=1
+      - name: Check acceptance criteria and cited tests including release-only measurements
+        if: runner.os == 'Linux'
+        run: cargo test --release --locked -- --list | python3 packaging/check_criteria.py
       # The window libraries are loaded at run time.
       - name: Open a native window on Linux
         if: runner.os == 'Linux'

@@ -2,7 +2,8 @@
 
 Stand: 24.12.2026. Verglichen wird mit der früheren Python-Version, Commit `0267f08`. **„HEAD“ meint
 in diesem Text immer diesen alten Stand**, nicht die Rust-App. Deren Stand steht in
-[rust-abnahme.md](rust-abnahme.md) und der [Aufgabenliste](aufgaben.md).
+der [Einzelprüfung aller Kriterien](abnahme-kriterien.md),
+den [Prüfprotokollen](rust-abnahme.md) und der [Aufgabenliste](aufgaben.md).
 
 ## Ergebnis
 
@@ -427,8 +428,12 @@ Diese Kriterien gelten quer zu allen Paketen:
   200 % Skalierung schneidet nichts ab.
 - Swipe hat immer eine gleichwertige Schaltfläche.
 - Suche, Import und KI blockieren die Oberfläche nicht und sind abbrechbar.
-- 5.000 gespeicherte Stellen lassen sich flüssig filtern und durchblättern. Der Zielwert
-  für die Antwortzeit ist auf dem Referenzrechner festzulegen.
+- Bei 5.000 gespeicherten Stellen gilt bis auf Weiteres ein Zielwert von höchstens
+  100 ms für das erste Bild der Trefferliste und für jede einzelne Filteränderung
+  einschließlich Zurücksetzen und Seitenwechsel. Maßgeblich ist der optimierte
+  Build auf dem Referenzrechner ohne gleichzeitigen Build. Am 27.12.2026
+  war das ein AMD EPYC-Milan mit sechs virtuellen Prozessoren, 24 GB RAM
+  und Ubuntu 26.04.1 LTS. [Messverfahren und Einzelwerte](lastpruefung.md).
 - Fehlertexte nennen Ursache und nächsten Schritt, ohne Schlüssel oder Lebenslaufinhalte.
 
 ## Bewusst ausgeschlossen

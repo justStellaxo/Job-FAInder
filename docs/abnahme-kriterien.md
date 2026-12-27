@@ -6,12 +6,32 @@ Reihenfolge. Die Testnamen lassen sich über die Suche im Quelltext und
 mit `cargo test --locked TESTNAME` finden. Besondere Prüfungen nennen
 zusätzlich den jeweiligen Bericht.
 
+**Stand 27.12.2026** · 172 Kriterien, davon 168 erfüllt. Der vollständige
+Altimport (A-09.2) und die Profil-API (S-06) entfallen auf Nutzerentscheidung.
+Für eine Live-Abfrage bei Adzuna (B-10e) und eine Hörprobe unter Windows (N-2)
+fehlen die Mittel. Der Windows-Test liest Namen, Rollen und Zustände direkt
+aus dem Programm aus. Weitere Grenzen der Paket- und Mailprüfung stehen in
+der [Aufgabenliste](aufgaben.md).
+
+Die [automatische Kontrolle](../packaging/check_criteria.py) vergleicht die
+Kennungen und die genannten Tests mit der tatsächlich gebauten Linux-Version.
+Sie prüft auch die lokalen Links und Überschriften in den Belegen. Die inhaltliche
+Prüfung und das Ausführen der Tests bleiben getrennte Schritte.
+
+```sh
+cargo test --release --locked -- --list | python3 packaging/check_criteria.py
+```
+
+Der [5.000-Stellen-Test](lastpruefung.md) wird ausschließlich im optimierten
+Build ausgeführt. Die normalen Tests brauchen weder einen Zugang zu einem
+Dienst noch persönliche Unterlagen.
+
 ## A-01 · Arbeitsort und Homeoffice
 
 | Kennung | Prüfkriterium | Stand | Beleg |
 | --- | --- | --- | --- |
 | A-01.1 | Homeoffice und mobiles Arbeiten werden auch beim Altimport und in benachbarten Listenpunkten erkannt. | Erfüllt | `legacy_import_keeps_decisions_notes_and_locks`, `adjacent_benefits_cannot_negate_home_office`, `separate_provider_fields_cannot_negate_offered_home_office`, `bilingual_work_modes` |
-| A-01.2 | Tage, Anteile und Absagen ergeben Vor Ort, Hybrid oder Remote. | Erfüllt | `contradictions_and_limits`, `denied_remote_and_hybrid_work_in_short_and_long_postings`, `a_pasted_workplace_label_also_reaches_the_remote_filter` |
+| A-01.2 | Tage, Anteile und Absagen ergeben Vor Ort, Hybrid oder Remote. | Erfüllt | `contradictions_and_limits`, `denied_remote_and_hybrid_work_in_short_and_long_postings`, `a_pasted_workplace_label_also_reaches_the_remote_filter`, `home_office_exclusions_and_other_benefits_stay_in_their_clause` |
 | A-01.3 | Office im Berufstitel oder in einem Programmnamen bestimmt keinen Arbeitsort. | Erfüllt | `office_titles_do_not_override_the_personio_description`, `bilingual_work_modes` |
 | A-01.4 | Mehr als 30 kurze und lange Formulierungen sind geprüft. | Erfüllt | `bilingual_work_modes`, `long_texts_need_a_clear_statement`, `contradictions_and_limits` |
 | A-01.5 | Ohne Aussage zur Präsenz bleibt der Arbeitsort unklar und im Filter sichtbar. | Erfüllt | `unflagged_jobs_without_a_work_arrangement_stay_visible`, `a_provider_default_is_not_an_office_requirement_in_the_remote_search`, `remote_filter_keeps_unclear_jobs_marked` |
@@ -21,18 +41,18 @@ zusätzlich den jeweiligen Bericht.
 | Kennung | Prüfkriterium | Stand | Beleg |
 | --- | --- | --- | --- |
 | A-02.1 | Beispielantworten prüfen Datum, Stufe, Kontakt, Gehalt und weitere Quellangaben. Für Greenhouse gelten die [Grenzen der Listenabfrage](boards.md#firmenname-und-gehaltsangaben). | Erfüllt | `stored_examples_fill_metadata`, `provider_dates_and_pay_keep_their_original_units`, `sources_fill_change_date_level_and_address`, `greenhouse_pay_ranges_keep_cents_currency_and_regional_notes` |
-| A-02.2 | Fehlende Angaben werden nicht durch Null oder das heutige Datum ersetzt. | Erfüllt | `missing_metadata_stays_empty`, `overview_marks_where_a_value_comes_from` |
+| A-02.2 | Fehlende Angaben werden nicht durch Null oder das heutige Datum ersetzt. | Erfüllt | `missing_metadata_stays_empty`, `overview_marks_where_a_value_comes_from`, `empty_salary_markers_do_not_hide_provider_values_or_text_pay` |
 | A-02.3 | Angabe aus der Quelle, Schätzung und aus dem Text erkannter Lohn sind unterscheidbar. | Erfüllt | `only_estimates_with_an_amount_get_the_jobsworth_label`, `adzuna_marks_estimates_and_never_shows_the_key`, `overview_marks_where_a_value_comes_from` |
 | A-02.4 | Der Gehaltsvergleich nennt Annahmen zur Arbeitszeit und vergleicht nur passende Währungen. | Erfüllt | `comparison_names_its_assumption`, `salaries_in_other_currencies_are_not_compared` |
-| A-02.5 | Arbeitgebernamen ersetzen interne Kennungen. Fehlende Namen werden erfragt oder als Lücke markiert. | Erfüllt | `unknown_boards_need_an_employer_before_the_check_and_keep_it_on_acceptance`, `accepting_a_failed_board_check_keeps_the_name_only_in_its_profile`, `employer_name_replaces_only_the_board_id`, `letters_never_address_a_board_id_as_the_employer`, `an_unknown_board_id_is_not_an_employer_in_a_saved_application_or_csv` |
+| A-02.5 | Arbeitgebernamen ersetzen interne Kennungen. Fehlende Namen werden erfragt oder als Lücke markiert. | Erfüllt | `unknown_boards_need_an_employer_before_the_check_and_keep_it_on_acceptance`, `accepting_a_failed_board_check_keeps_the_name_only_in_its_profile`, `employer_name_replaces_only_the_board_id`, `letters_never_address_a_board_id_as_the_employer`, `an_unknown_board_id_is_not_an_employer_in_a_saved_application_or_csv`, `mail_attachment_uses_only_a_resolved_employer`, `interview_preparation_uses_only_a_resolved_employer`, `reminders_use_resolved_names_in_the_current_and_other_profiles` |
 
 ## A-03 · Treffer filtern und ordnen
 
 | Kennung | Prüfkriterium | Stand | Beleg |
 | --- | --- | --- | --- |
-| A-03.1 | Zeitraum, Arbeitszeit, Vertrag, Sprache, Mindestgehalt und Quelle funktionieren einzeln und zusammen. | Erfüllt | `each_of_six_filters_survives_restart_and_excludes_only_its_mismatch`, `six_filters_together_keep_only_the_common_match_after_restart`, `translated_language_codes_match_the_same_filter` |
+| A-03.1 | Zeitraum, Arbeitszeit, Vertrag, Sprache, Mindestgehalt und Quelle funktionieren einzeln und zusammen. | Erfüllt | `each_of_six_filters_survives_restart_and_excludes_only_its_mismatch`, `six_filters_together_keep_only_the_common_match_after_restart`, `translated_language_codes_match_the_same_filter`, `abbreviated_years_use_the_same_period_in_the_filter_and_the_label` |
 | A-03.2 | Nach Neuheit sortiert stehen Stellen ohne Datum am Ende. Auch Titel und Firmen lassen sich alphabetisch ordnen. | Erfüllt | `newest_first_separates_undated_and_links_repeats`, `alphabetical_orders_survive_restart_and_leave_application_reminders_first` |
-| A-03.3 | Anzeigen ohne Gehalt bleiben standardmäßig erhalten und lassen sich ausblenden. | Erfüllt | `missing_values_are_kept_unless_hidden` |
+| A-03.3 | Anzeigen ohne Gehalt bleiben standardmäßig erhalten und lassen sich ausblenden. | Erfüllt | `missing_values_are_kept_unless_hidden`, `old_salary_placeholders_fall_back_to_the_posting_for_both_filters` |
 | A-03.4 | Die Liste zeigt Anzahl und aktive Filter. Jeder Filter lässt sich einzeln entfernen. | Erfüllt | `active_filters_are_removed_one_by_one`, `each_of_six_filters_survives_restart_and_excludes_only_its_mismatch` |
 | A-03.5 | Die Trefferfilter einschließlich Text und Status bleiben pro Profil erhalten. Bewerbungen sind davon unabhängig. | Erfüllt | `six_filters_together_keep_only_the_common_match_after_restart`, `filters_survive_restart_and_never_hide_applications`, `result_text_and_status_survive_restart_without_filtering_applications` |
 
@@ -62,9 +82,9 @@ zusätzlich den jeweiligen Bericht.
 
 | Kennung | Prüfkriterium | Stand | Beleg |
 | --- | --- | --- | --- |
-| A-06.1 | Erkannte Kenntnisse werden mit Fundstelle einzeln oder gesammelt bestätigt. | Erfüllt | `skills_name_their_source`, `resume_to_reviewed_draft_and_delete`, `replacing_the_cv_keeps_everything_else` |
-| A-06.2 | Eigener Lebenslauftext ist für Entwurf, Export und Bewerbung automatisch bestätigt. Nur zusätzliche persönliche Angaben erfordern Einzelbestätigung. | Erfüllt | [Nutzerentscheidung vom 26.12.2026](anforderungsabgleich.md#a-06-lebenslauffakten-wirklich-bestätigen-lassen), `resume_to_reviewed_draft_and_delete`, `cv_passages_and_whole_copies_require_only_the_general_document_review`, `the_original_bundle_accepts_cv_text_and_rechecks_after_replacement`, `the_browser_accepts_original_cv_text_but_still_checks_the_form`, `literal_cv_and_title_brackets_allow_review_but_never_replace_consent` |
-| A-06.3 | Offene Aussagen sperren die Freigabe. Die Anzeige belegt keine persönlichen Fähigkeiten. | Erfüllt | `only_personal_claims_outside_the_cv_need_separate_checks`, `unsupported_claims_are_listed_once`, `a_denied_degree_cannot_be_approved_by_confirming_only_a_number`, `confirming_a_degree_does_not_confirm_years_instead_of_projects`, `a_mixed_skill_list_only_needs_context_when_the_claim_changes` |
+| A-06.1 | Erkannte Kenntnisse werden mit Fundstelle einzeln oder gesammelt bestätigt. | Erfüllt | `skills_name_their_source`, `resume_to_reviewed_draft_and_delete`, `replacing_the_cv_keeps_everything_else`, `earlier_negated_line_is_never_the_source_for_a_later_positive_hit`, `denied_skills_never_appear_as_positive_passages_or_manual_matches` |
+| A-06.2 | Eigener Lebenslauftext ist für Entwurf, Export und Bewerbung automatisch bestätigt. Nur zusätzliche persönliche Angaben erfordern Einzelbestätigung. | Erfüllt | [Nutzerentscheidung vom 26.12.2026](anforderungsabgleich.md#a-06-lebenslauffakten-wirklich-bestätigen-lassen), `resume_to_reviewed_draft_and_delete`, `cv_passages_and_whole_copies_require_only_the_general_document_review`, `the_original_bundle_accepts_cv_text_and_rechecks_after_replacement`, `the_browser_accepts_original_cv_text_but_still_checks_the_form`, `literal_cv_and_title_brackets_allow_review_but_never_replace_consent`, `mail_subject_and_text_require_their_own_evidence_after_approval` |
+| A-06.3 | Offene Aussagen sperren die Freigabe. Die Anzeige belegt keine persönlichen Fähigkeiten. | Erfüllt | `only_personal_claims_outside_the_cv_need_separate_checks`, `unsupported_claims_are_listed_once`, `a_denied_degree_cannot_be_approved_by_confirming_only_a_number`, `confirming_a_degree_does_not_confirm_years_instead_of_projects`, `a_mixed_skill_list_only_needs_context_when_the_claim_changes`, `denying_a_skill_is_not_evidence_for_a_new_claim_or_an_interview_answer` |
 | A-06.4 | Erfundene Zahl und erfundener Abschluss werden abgewiesen. | Erfüllt | `new_figure_and_degree_are_blocked_even_if_the_general_box_was_checked` |
 | A-06.5 | Vor dem KI-Aufruf sind Empfänger und Umfang sichtbar. Der lokale Weg bleibt möglich. | Erfüllt | `ai_consent_is_optional_and_interview_uses_live_local_sources`, `analysis_without_cv_sends_only_job`, `endpoint_is_fixed` |
 
@@ -104,7 +124,7 @@ zusätzlich den jeweiligen Bericht.
 
 | Kennung | Prüfkriterium | Stand | Beleg |
 | --- | --- | --- | --- |
-| B-01.1 | Postleitzahl und Ort mit Umkreis funktionieren auch bei gleichen Codes in mehreren Ländern. | Erfüllt | `local_postal_codes_and_distances_use_the_embedded_atlas`, `shared_postal_codes_keep_every_country_until_chosen` |
+| B-01.1 | Postleitzahl und Ort mit Umkreis funktionieren auch bei gleichen Codes in mehreren Ländern. | Erfüllt | `local_postal_codes_and_distances_use_the_embedded_atlas`, `shared_postal_codes_keep_every_country_until_chosen`, `country_qualifiers_belong_to_their_own_address_in_cross_border_lists` |
 | B-01.2 | Im Umkreis von 25 km um Köln liegt Leverkusen, Berlin liegt außerhalb. | Erfüllt | `radius_around_a_city`, `radius_filters_rates_and_asks_for_the_right_place` |
 | B-01.3 | Bei Frankfurt und Neustadt erscheint die Ortsauswahl auch ohne Radius. | Erfüllt | `ambiguous_names_and_codes_offer_a_choice_even_without_radius`, `short_names_prefer_the_city_and_ask_when_unclear` |
 | B-01.4 | Auch kleine Orte neben einer Großstadt werden einzeln geprüft. | Erfüllt | `separate_locations_keep_small_towns`, `separate_postal_codes_and_cities_are_both_searchable` |
@@ -115,9 +135,9 @@ zusätzlich den jeweiligen Bericht.
 | Kennung | Prüfkriterium | Stand | Beleg |
 | --- | --- | --- | --- |
 | B-02.1 | Rechtsformen, Geschlechterzusätze und Schreibweisen verhindern die Gruppierung nicht. | Erfüllt | `titles_and_employers_are_normalised` |
-| B-02.2 | Andere Standorte oder deutlich andere Texte bleiben getrennt. | Erfüllt | `repeats_are_linked_and_different_jobs_stay_separate`, `equally_long_rewrites_can_split_and_rejoin_a_group`, `reused_link_keeps_both_board_ids_and_only_the_original_application_after_restart`, `board_ids_win_when_two_saved_postings_swap_links` |
+| B-02.2 | Andere Standorte oder deutlich andere Texte bleiben getrennt. | Erfüllt | `repeats_are_linked_and_different_jobs_stay_separate`, `equally_long_rewrites_can_split_and_rejoin_a_group`, `reused_link_keeps_both_board_ids_and_only_the_original_application_after_restart`, `board_ids_win_when_two_saved_postings_swap_links`, `a_shared_link_cannot_override_a_manually_recorded_city` |
 | B-02.3 | Alle Fundorte sind einzeln erreichbar. Die Arbeitgeberanzeige steht zuerst. | Erfüllt | `employer_link_is_first_and_every_source_can_be_opened_and_split`, `feed_and_employer_keep_both_origins_at_the_same_url_in_either_order` |
-| B-02.4 | Status, nächste Aufgabe, Wiedervorlage und Notizen gelten gemeinsam. Beim Trennen bleibt die einzelne Bewerbung erhalten. | Erfüllt | `tracker_follows_the_group_after_a_new_board_restart_undo_and_split`, `applying_through_another_source_creates_one_real_application_and_keeps_its_lock`, `two_already_sent_applications_keep_their_own_records_when_split`, `the_form_uses_the_group_decision_and_keeps_the_selected_target` |
+| B-02.4 | Status, nächste Aufgabe, Wiedervorlage und Notizen gelten gemeinsam. Beim Trennen bleibt die einzelne Bewerbung erhalten. | Erfüllt | `tracker_follows_the_group_after_a_new_board_restart_undo_and_split`, `applying_through_another_source_creates_one_real_application_and_keeps_its_lock`, `two_already_sent_applications_keep_their_own_records_when_split`, `the_form_uses_the_group_decision_and_keeps_the_selected_target`, `follow_up_calendar_uses_the_shared_status_from_either_source` |
 | B-02.5 | Eine falsche Zuordnung lässt sich dauerhaft und für beide Stellen trennen. | Erfüllt | `earlier_applications_and_lookalikes_are_shown`, `separating_two_postings_rolls_back_both_on_write_failure` |
 
 ## B-03 · Geplante und wiederholte Suchen
@@ -136,7 +156,7 @@ zusätzlich den jeweiligen Bericht.
 | Kennung | Prüfkriterium | Stand | Beleg |
 | --- | --- | --- | --- |
 | B-04.1 | Eine abgelaufene Frist oder eine Schließung durch die Firma ist gekennzeichnet. | Erfüllt | `deadline_day_is_open_and_further_sites_count`, `closed_and_expired_postings_are_distinct_from_missing_jobs` |
-| B-04.2 | Nur eine vollständige Arbeitgeberliste belegt, dass eine Stelle fehlt. Leere SmartRecruiters-Antworten bleiben offen. | Erfüllt | `board_status_requires_positive_evidence_or_a_complete_board`, `overlapping_smartrecruiters_pages_cannot_prove_a_posting_is_missing`, `incomplete_boards_and_empty_smartrecruiters_never_remove_a_saved_job`, `absent_or_changing_totals_never_prove_a_smartrecruiters_job_is_gone` |
+| B-04.2 | Nur eine vollständige Arbeitgeberliste belegt, dass eine Stelle fehlt. Leere SmartRecruiters-Antworten bleiben offen. | Erfüllt | `board_status_requires_positive_evidence_or_a_complete_board`, `overlapping_smartrecruiters_pages_cannot_prove_a_posting_is_missing`, `incomplete_boards_and_empty_smartrecruiters_never_remove_a_saved_job`, `absent_or_changing_totals_never_prove_a_smartrecruiters_job_is_gone`, `overlapping_teamtailor_pages_keep_missing_jobs_unconfirmed` |
 | B-04.3 | Text, Fundort, Datum und Notizen bleiben auch bei verschwundenen Anzeigen gespeichert. | Erfüllt | `incomplete_boards_and_empty_smartrecruiters_never_remove_a_saved_job`, `closed_and_expired_postings_are_distinct_from_missing_jobs` |
 | B-04.4 | Vor Originalanzeige und Formular prüft die App die Arbeitgeberliste. Danach ist ein neuer Klick nötig. | Erfüllt | `the_board_is_checked_before_any_form_reservation`, `a_new_or_changed_posting_cannot_reuse_the_checked_form`, `the_original_link_requires_a_current_check_only_for_employer_boards`, `repeated_omission_of_the_description_warns_without_an_endless_search_loop` |
 
@@ -148,7 +168,7 @@ zusätzlich den jeweiligen Bericht.
 | B-05.2 | Jede neue Ausgabe bleibt als unveränderte Datei abrufbar. Die Browserassistenz hält ihre eigenen bestätigten Feldwerte fest. | Erfüllt | `bundle_survives_replacement_deletion_and_restore_byte_for_byte`, `browser_archive_keeps_the_file_and_only_the_answers_actually_filled`, `lost_submit_reply_keeps_confirmed_fields_and_lock_after_restart`, `letter_bundle_and_mail_draft` |
 | B-05.3 | „Zurückgezogen“ und „Keine Antwort“ sind auswählbar und bleiben gespeichert. | Erfüllt | `both_final_statuses_can_be_chosen_with_application_details` |
 | B-05.4 | Beim Start sind Fälligkeiten aller Profile sichtbar und öffnen die richtige Stelle. Das zuletzt verwendete Profil wird wieder geöffnet. | Erfüllt | `startup_opens_last_profile_and_links_due_tasks_to_their_owners`, `startup_pages_reach_other_profiles_and_filter_appointments`, `startup_falls_back_after_deletion_and_refreshes_on_import_and_restore`, `independent_tasks_survive_notes_but_shared_deletion_applies_in_every_profile`, `grouped_appointments_keep_each_applications_own_status_across_profiles` |
-| B-05.5 | Termine lassen sich mit dauerhafter Kennung in den Kalender übernehmen. | Erfüllt | `calendar_files_are_escaped_and_folded`, `deleting_appointments_preserves_old_calendar_ids_and_never_reuses_them`, `calendar_write_failure_names_a_remedy_without_personal_details` |
+| B-05.5 | Termine lassen sich mit dauerhafter Kennung in den Kalender übernehmen. | Erfüllt | `calendar_files_are_escaped_and_folded`, `deleting_appointments_preserves_old_calendar_ids_and_never_reuses_them`, `calendar_write_failure_names_a_remedy_without_personal_details`, `follow_up_calendar_uses_the_shared_status_from_either_source`, `follow_up_uids_survive_restart_and_stay_separate_across_profiles`, `follow_up_export_waits_for_a_durable_uid` |
 
 ## B-06 · Eigene Stellen
 
@@ -166,7 +186,7 @@ zusätzlich den jeweiligen Bericht.
 | B-07a | Tabellen mit Umlauten und Schutz vor Formeln lassen sich für Excel speichern. | Erfüllt | `csv_is_safe_for_spreadsheets`, `csv_and_job_overview_use_the_same_german_labels` |
 | B-07b | Die Vorschau zeigt Zuordnung, ungültige Werte, ausgelassene Zeilen und Dubletten mit Zeilennummern. Vor der Übernahme wird neu geprüft. | Erfüllt | `csv_record_starts_follow_physical_lines`, `csv_preview_explains_every_problem_before_import`, `csv_preview_rechecks_mapping_and_existing_jobs`, `large_csv_preview_pages_all_hints_and_resets_after_remapping`, `tables_add_jobs_and_never_change_existing_ones`, `csv_dates_cannot_override_a_conflicting_or_unknown_status` |
 | B-07c | Die Sicherung enthält die Originaldateien und keine Zugangsschlüssel der beiden optionalen Dienste. | Erfüllt | `backup_keeps_original_files_and_excludes_both_session_keys`, `files_survive_backup_and_restore_and_go_with_their_profile`, `worker_backup_discards_partial_output_and_never_overwrites_a_late_file`, `profile_deletion_uses_a_worker_and_restores_its_original_safety_copy` |
-| B-07d | Im leeren Arbeitsbereich stimmen alle wiederhergestellten Datensätze, Dateien und Sperren mit dem Ausgangsbestand überein. | Erfüllt | `empty_workspace_with_a_percent_path_restores_all_records_files_and_locks` |
+| B-07d | Im leeren Arbeitsbereich stimmen alle wiederhergestellten Datensätze, Dateien und Sperren mit dem Ausgangsbestand überein. | Erfüllt | `empty_workspace_with_a_percent_path_restores_all_records_files_and_locks`, `restored_file_numbers_never_reuse_deleted_or_missing_attachments`, `restored_old_selection_cannot_attach_the_next_pdf_to_the_application` |
 | B-07e | Vor einer Änderung der Datenbankstruktur wird eine Sicherung erstellt. | Erfüllt | `existing_data_is_saved_before_a_schema_upgrade` |
 
 ## B-08 · Monatlicher Nachweis
@@ -182,7 +202,7 @@ zusätzlich den jeweiligen Bericht.
 
 | Kennung | Prüfkriterium | Stand | Beleg |
 | --- | --- | --- | --- |
-| B-09a | Profilangaben wirken in Bewertung oder Filtern. | Erfüllt | `a_changed_profile_rates_again_without_losing_jobs`, `scores_follow_the_profile`, `text_level_and_radius_fill_what_the_source_leaves_out`, `csv_uses_current_rules_even_when_the_results_list_was_not_reopened` |
+| B-09a | Profilangaben wirken in Bewertung oder Filtern. | Erfüllt | `a_changed_profile_rates_again_without_losing_jobs`, `scores_follow_the_profile`, `text_level_and_radius_fill_what_the_source_leaves_out`, `csv_uses_current_rules_even_when_the_results_list_was_not_reopened`, `only_a_region_change_reuses_the_text_rating`, `radius_changes_survive_restart_without_rewriting_postings` |
 | B-09b | Pflichtangaben, Wünsche und Ausschlussgründe sind unterscheidbar. | Erfüllt | `exclusions_name_their_reason` |
 | B-09c | Teilwerte, fehlende Angaben und Unsicherheiten bleiben erkennbar. | Erfüllt | `skills_count_only_when_the_posting_asks_for_them`, `lookalikes_are_reported_as_not_found_in_the_posting`, `remote_filter_keeps_unclear_jobs_marked` |
 | B-09d | Die KI-Antwort steht getrennt neben der unveränderten Bewertung. | Erfüllt | `ai_assessment_and_rule_based_score_remain_separate` |
@@ -218,7 +238,7 @@ zusätzlich den jeweiligen Bericht.
 
 | Kennung | Prüfkriterium | Stand | Beleg |
 | --- | --- | --- | --- |
-| C-01a | Der Briefrahmen enthält nur bekannte Angaben. Neue Aussagen sind einzeln zu bestätigen. | Erfüllt | `frame_uses_only_known_facts`, `only_personal_claims_outside_the_cv_need_separate_checks` |
+| C-01a | Der Briefrahmen enthält nur bekannte Angaben. Neue Aussagen sind einzeln zu bestätigen. | Erfüllt | `frame_uses_only_known_facts`, `only_personal_claims_outside_the_cv_need_separate_checks`, `denying_a_skill_is_not_evidence_for_a_new_claim_or_an_interview_answer` |
 | C-01b | Jede neue Aussage zeigt ihre Fundstelle oder weist auf fehlenden Nachweis hin. | Erfüllt | `only_personal_claims_outside_the_cv_need_separate_checks`, `new_figure_and_degree_are_blocked_even_if_the_general_box_was_checked`, `cv_passages_and_whole_copies_require_only_the_general_document_review` |
 | C-01c | Ein bestätigtes Anschreiben lässt sich als Word-Datei ausgeben. | Erfüllt | `answers_and_exports_stay_with_their_job` |
 | C-01d | Ohne Freigabe kein Export, auch beim direkten Aufruf. | Erfüllt | `exports_require_finished_documents_and_explicit_approval`, `literal_cv_and_title_brackets_allow_review_but_never_replace_consent` |
@@ -259,24 +279,26 @@ zusätzlich den jeweiligen Bericht.
 | C-06a | Fragen stammen aus Anforderungen der Anzeige. | Erfüllt | `questions_come_from_gaps_and_requirements` |
 | C-06b | Bestätigte Kenntnisse fließen ein. | Erfüllt | `interview_never_assumes_unconfirmed_experience`, `ai_consent_is_optional_and_interview_uses_live_local_sources` |
 | C-06c | Firmensuche erscheint mit Quellen neben der Vorbereitung. | Erfüllt | `ai_consent_is_optional_and_interview_uses_live_local_sources` |
-| C-06d | Vermutungen und ungeprüfte Angaben sind gekennzeichnet. | Erfüllt | `interview_never_assumes_unconfirmed_experience`, `ai_assessment_and_rule_based_score_remain_separate` |
+| C-06d | Vermutungen und ungeprüfte Angaben sind gekennzeichnet. | Erfüllt | `interview_never_assumes_unconfirmed_experience`, `ai_assessment_and_rule_based_score_remain_separate`, `denying_a_skill_is_not_evidence_for_a_new_claim_or_an_interview_answer` |
 
 ## N · Bedienbarkeit, Leistung und Fehlermeldungen
 
 | Kennung | Prüfkriterium | Stand | Beleg |
 | --- | --- | --- | --- |
 | N-1 | Alle sieben Seiten lassen sich per Tastatur bedienen. Der sichtbare Fokus kehrt zur geöffneten Stelle oder zu den noch verfügbaren Filtern zurück. | Erfüllt | `page_shortcuts_focus_the_content_and_tab_visits_all_enabled_controls`, `keyboard_back_and_current_page_restore_the_second_result_link`, `returning_after_a_status_change_falls_back_to_the_visible_list_controls`, `tab_reaches_every_control_and_keeps_it_in_view` |
+| N-2 | Namen, Rollen und Zustände der Windows-Bedienelemente sind geprüft. Eine Hörprobe mit Narrator oder NVDA bleibt offen. | Mittel fehlen | [Windows UI Automation und Orca vom 27.12.2026](screenreaderpruefung.md), `accesskit_tree_names_every_control`, `scroll_controls_announce_their_purpose`, `board_dates_and_accessible_actions_belong_to_individual_sources`. Für die Hörprobe fehlt eine Windows-Sitzung mit Sprachausgabe. |
 | N-3 | Kontrast und Bedienbarkeit bei 200 % bleiben auch bei langen Fehlermeldungen erhalten. | Erfüllt | `contrast_and_layout_in_every_state`, `sixty_file_errors_leave_close_and_retry_visible_at_double_zoom` |
 | N-4 | Zu beiden Wischrichtungen gibt es Schaltflächen und Tasten. | Erfüllt | `click_through_offline_workflow`, `keyboard_review_and_undo` |
 | N-5 | Suche, Import, Tabellen, Sicherung und KI lassen sich abbrechen. Beim endgültigen Speichern weist die App aufs Warten hin. | Erfüllt | `the_app_stays_usable_during_a_search`, `five_thousand_jobs_are_saved_in_chunks_and_never_rewritten_at_the_end`, `tasks_run_one_at_a_time_and_answer_the_right_job`, `data_transfer_keeps_cancel_accessible_until_commit_and_blocks_edits_and_close`, `cancelled_import_and_csv_insert_rollback_rows_already_written`, `cancelled_csv_preview_is_not_applied_or_restarted_by_the_next_frame`, `cancellation_before_csv_publication_preserves_the_existing_file` |
+| N-6 | 5.000 gespeicherte Stellen. Erstes Bild der Liste und jede Filteränderung dauern höchstens 100 ms im optimierten Build auf dem Referenzrechner. | Erfüllt | `saved_results_5000`, [drei Messreihen vom 27.12.2026](lastpruefung.md) |
 | N-7 | Fehler nennen Ursache und nächsten Schritt. Vertrauliche Inhalte bleiben geschützt. | Erfüllt | `csv_file_failures_explain_recovery_and_a_successful_retry_clears_the_error`, `calendar_write_failure_names_a_remedy_without_personal_details`, `an_unsaved_profile_survives_close_switch_and_retry`, `a_run_stays_until_it_is_saved`, `disconnected_task_offers_recovery_and_frees_the_task_slot`, `http_errors_are_clear_and_sanitized`, `adzuna_marks_estimates_and_never_shows_the_key`, `refused_manual_entry_keeps_the_input_and_explains_how_to_retry`, `archive_failure_leaves_the_target_and_versions_intact_until_retry`, `attachment_write_errors_offer_recovery_without_database_details_or_orphans` |
 
 ## S · Datenhaltung und Abfragen
 
 | Kennung | Prüfkriterium | Stand | Beleg |
 | --- | --- | --- | --- |
-| S-01 | Das Entfernen einer Kopie lässt andere Dokumente unberührt. | Erfüllt | `files_are_deleted_with_the_cv_and_lost_ones_are_tolerated`, `bundle_survives_replacement_deletion_and_restore_byte_for_byte` |
-| S-02 | Lebenslauf, Entwürfe und abgeleitete Angaben werden gemeinsam gelöscht. Eine laufende Suche hält die Löschung zurück. | Erfüllt | `cv_deletion_waits_for_a_search_still_using_its_skills`, `mail_edits_stay_with_their_job_across_restart_and_cv_erasure`, `workflow_survives_restart_and_isolates_profiles` |
+| S-01 | Das Entfernen einer Kopie lässt andere Dokumente unberührt. | Erfüllt | `files_are_deleted_with_the_cv_and_lost_ones_are_tolerated`, `bundle_survives_replacement_deletion_and_restore_byte_for_byte`, `document_deletion_rolls_back_the_profile_file_and_every_selection_together` |
+| S-02 | Lebenslauf, Entwürfe und abgeleitete Angaben werden gemeinsam gelöscht. Eine laufende Suche hält die Löschung zurück. | Erfüllt | `cv_deletion_waits_for_a_search_still_using_its_skills`, `mail_edits_stay_with_their_job_across_restart_and_cv_erasure`, `workflow_survives_restart_and_isolates_profiles`, `erasing_a_cv_also_discards_the_cached_skill_explanations` |
 | S-03 | KI-Text wird getrennt angezeigt. Unbelegte Aussagen brauchen Einzelbestätigungen. | Erfüllt | `analysis_with_cv_keeps_only_verified_quotes`, `new_figure_and_degree_are_blocked_even_if_the_general_box_was_checked`, `ai_assessment_and_rule_based_score_remain_separate` |
 | S-04 | Die Websuche ruft nur Suchergebnisse ab. Die Firmenrecherche benötigt eine eigene Entscheidung. | Erfüllt | `executing_a_search_only_requests_results_not_company_research` |
 | S-05 | Wiederholungen behalten frühere Stellen und benennen Ausschlüsse. | Erfüllt | `changed_missing_and_excluded_jobs_are_recorded`, `closing_during_a_search_asks_and_keeps_every_job` |
@@ -289,6 +311,7 @@ zusätzlich den jeweiligen Bericht.
 | S-09 | Zeichnen, Blättern und Filtern der geladenen Stellen benötigen keine weiteren Datenbankabfragen je Treffer. | Erfüllt | `drawing_paging_and_filtering_results_issue_no_entry_reads` |
 | S-10a | Ältere Datenbankstände werden vor der Umstellung gesichert. | Erfüllt | `existing_data_is_saved_before_a_schema_upgrade` |
 | S-10b | Speichern und Wiederherstellen funktionieren auch bei Prozentzeichen und Umlauten im Pfad. | Erfüllt | `empty_workspace_with_a_percent_path_restores_all_records_files_and_locks` |
+| S-11 | Die Plattformprüfung öffnet die entpackten Pakete für Windows und Linux. | Erfüllt | [Paketprüfung vom 27.12.2026](rust-abnahme.md#paket-und-verwendete-funktionen-am-27122026) |
 
 ## U · Bedienung und Schutz vor Datenverlust
 
@@ -323,3 +346,4 @@ zusätzlich den jeweiligen Bericht.
 | U-27 | Ungültige Eingaben und verschwundene Dateien werden verständlich behandelt. | Erfüllt | `unreadable_input_is_reported_and_not_applied`, `files_are_deleted_with_the_cv_and_lost_ones_are_tolerated` |
 | U-28 | Beim erneuten Öffnen von Treffern bleiben vorhandene Antworten der richtigen Stelle zugeordnet. Neue Vorschlagsläufe starten dabei nicht. | Erfüllt | `revisiting_results_never_creates_work_or_moves_another_jobs_suggestion`, `ai_assessment_and_rule_based_score_remain_separate` |
 | U-29 | Deutsche Beschriftungen und Tastaturbefehle machen die Wischrichtung entbehrlich. | Erfüllt | `keyboard_review_and_undo`, `accesskit_tree_names_every_control` |
+| U-30 | Die früheren ungenutzten Funktionen sind entfernt. Firmen und Kenntnisse wirken sich auf die Suche und die Bewertung aus. | Erfüllt | [Code- und Paketprüfung vom 27.12.2026](rust-abnahme.md#paket-und-verwendete-funktionen-am-27122026), `starters_and_boards_are_saved_only_after_a_decision`, `manual_skill_is_confirmed_individually_reranked_and_sourced_after_restart` |

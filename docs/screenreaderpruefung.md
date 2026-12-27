@@ -1,4 +1,26 @@
-# JobFINDER mit Orca unter Linux prüfen
+# JobFINDER mit Bildschirmlesern prüfen
+
+## Windows UI Automation am 27.12.2026
+
+Auf einem Windows-Testrechner von GitHub lief das Programm aus dem
+[entpackten ZIP zu `12ad15e`](https://github.com/justStellaxo/Job-FAInder/actions/runs/52059626229/job/160970620316).
+[Die Prüfung](../packaging/windows/open_results.ps1) liest die Windows-Angaben
+im JobFINDER-Fenster aus. Sie sucht nach Namen und Rolle und prüft, ob die
+Bedienung freigegeben ist. Bei Schaltern prüft sie zusätzlich die Auswahl.
+
+| Ansicht | Windows meldete |
+| --- | --- |
+| Noch kein Profil | „Profilname“ als Eingabefeld, „Profil anlegen“ als Schaltfläche, „Suche“ ausgewählt. „Treffer“, „Bewerbungen“ und „Lebenslauf“ waren gesperrte Schaltflächen. |
+| Geplante Suche mit Testprofil | „Suchprofil“ als Auswahl, „Ort oder Region“ als Eingabefeld, „Zielregion erforderlich“ als leeres Kontrollkästchen. „Suche“ war ausgewählt, „Treffer“ war bedienbar und abgewählt. |
+| Wechsel zu den Treffern | Die Prüfung aktivierte „Treffer“. Windows meldete anschließend „Treffer“ ausgewählt und „Suche“ abgewählt. Auch der Hauptinhalt des Fensters änderte sich. |
+| Filter | „Filtern nach“ als Eingabefeld, „Statusfilter“ als Auswahl und „Remote oder hybrid“ als leeres Kontrollkästchen. Alle drei waren aktiv. |
+
+Die [Paketprüfung](../packaging/windows/acceptance.py) bricht ab, wenn eine
+der erwarteten Angaben fehlt. Für eine Hörprobe mit Narrator oder NVDA
+fehlt eine Windows-Sitzung mit Sprachausgabe. Die Prüfung umfasst die
+genannten Stationen, keine Aussage zum Vorlesen sämtlicher Dialoge.
+
+## Orca unter Linux
 
 Am 27.12.2026 lief JobFINDER 0.1.1 auf Ubuntu 26.04.1 LTS (x86-64) mit
 Orca 50.3, AT-SPI 2.60.4 und Speech Dispatcher 0.12.1. Die Prüfung nutzte

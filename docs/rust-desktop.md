@@ -71,7 +71,10 @@ und unter Linux ein Desktop mit Dateiauswahldienst (XDG-Portal) werden benötigt
    Der eigene Lebenslauf gilt für die Unterlagen als bestätigt. Neue persönliche
    Angaben ohne Beleg im Lebenslauf einzeln prüfen. Danach die fertigen Unterlagen
    für diese Stelle freigeben. Eine Anforderung der Firma belegt keine eigene Erfahrung.
-   Der **E-Mail-Entwurf** ist eine lokale `.eml`-Datei. Die App verschickt nichts.
+   Der **E-Mail-Entwurf** bleibt bei dieser Stelle gespeichert. Änderst du
+   Betreff oder Nachricht, prüfe die zusätzlichen Angaben vor dem Speichern
+   als `.eml`-Datei. Solange Angaben offen sind, kannst du sie auch direkt im
+   Entwurf korrigieren. Die App verschickt nichts.
 7. **Bewerben:** über die Originalanzeige oder mit der [Browserassistenz](rust-browser.md). Auch „Nur
    ausfüllen“ kann Daten an den Arbeitgeber übertragen. Die App warnt, wenn es für die Stelle schon eine
    Bewerbung gibt, auch in anderen Profilen. Bei „Versand prüfen“ zuerst beim Anbieter nachsehen. Eine zu
@@ -81,7 +84,11 @@ und unter Linux ein Desktop mit Dateiauswahldienst (XDG-Portal) werden benötigt
    Wiedervorlagen und Termine der nächsten 7 Tage stehen beim Start mit Profilnamen auf der Suchseite.
    Die App öffnet das zuletzt verwendete Profil. Ein Klick auf eine Aufgabe führt direkt zur richtigen
    Stelle, auch in einem anderen Profil. Wiedervorlagen und Termine lassen sich als
-   Kalenderdatei speichern. Es gibt keine Systembenachrichtigung.
+   Kalenderdatei speichern. Die Kennung einer Wiedervorlage wird beim ersten
+   Export im Profil gespeichert. Hast du dieselbe Wiedervorlage schon aus
+   einer älteren Version in deinen Kalender übernommen, prüfe beim ersten
+   erneuten Import auf einen doppelten Eintrag. Bestehende Gesprächstermine
+   behalten ihre Kennungen. Es gibt keine Systembenachrichtigung.
 9. **Nachweis:** Bewerbungen je Monat als CSV, PDF oder Word. Fehlende Angaben sind aufgelistet. Ob eine
    Behörde die Übersicht anerkennt, bitte dort erfragen.
 10. **Einstellungen:**

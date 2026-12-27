@@ -1,121 +1,63 @@
-# Aufgabenliste
+# Aufgaben und noch offene Prüfungen
 
-Stand 27.12.2026. Die Rust-App liegt als 0.1.1 auf `master`. Die geprüften
-[Pakete für drei Betriebssysteme](rust-abnahme.md#011-als-entwurf) sind als Entwurf gesichert.
-Die [öffentliche Vorabversion 0.1.0](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.1.0)
-enthält den Programmstand `e430454`. Windows und Linux sind feste Testplattformen.
-Die [Abnahme](rust-abnahme.md) nennt die geprüften Abläufe und ihre Grenzen.
+Stand 27.12.2026. Die [Einzelprüfung aller 172 Kriterien](abnahme-kriterien.md)
+nennt zu jedem Punkt die Anforderung, den Stand und den Beleg. Zum Nachlesen
+gibt es die [Bedienungsanleitung](rust-desktop.md), die
+[Prüfprotokolle](rust-abnahme.md) und den [Vergleich der 19 früheren Funktionsbereiche](funktionsvergleich.md).
 
-| Zeichen | Bedeutung |
-| --- | --- |
-| ✅ | umgesetzt, automatische Tests bestehen |
-| 🟡 | umgesetzt, der genannte Teil ist ungeprüft |
+## Was noch offen ist
 
-## Stand der Abnahme
+| Prüfung | Was belegt ist | Was fehlt |
+| --- | --- | --- |
+| Adzuna (B-10e) | [Beispielantworten, Quellenhinweise und Fehlerfälle](adzunapruefung.md) | Eigener Zugang für eine Live-Abfrage |
+| Vorlesen unter Windows (N-2) | [Namen, Rollen und Zustände über UI Automation, unter Linux zusätzlich Orca](screenreaderpruefung.md) | Windows-Sitzung für eine Hörprobe mit Narrator oder NVDA |
+| E-Mail-Entwürfe | [Thunderbird unter Linux und Windows](dokumentenpruefung.md) sowie lokale Prüfung von Nachricht und Anhang | Outlook und die frühere Windows-Mail-App |
+| Herausgebersignaturen | [Signierwege und Paketprüfungen](signierung.md) ohne echte Zugangsdaten | Windows-Zertifikat, Apple Developer ID und Zugang für die Notarisierung |
 
-- [50 Arbeitgeber](arbeitgeber.md), [Pinpoint](boards.md), [zehn Feeds](feeds.md)
-  und die [Websuche](quellenpruefung.md) liefern Stellen oder Suchhinweise.
-  [116 weitere Portale](portale.md) lassen sich gezielt im Browser öffnen.
-- Windows und Linux prüfen die entpackten Pakete mit echter lokaler Suche und
-  getrennter Offline-Demo. Unter Windows läuft die Demo im minimierten Fenster.
-- [Bewerbungsmappe und Mailentwurf](dokumentenpruefung.md) wurden unter Linux und Windows
-  mit einer extern erzeugten Anlage und Thunderbird geprüft. Kein Versand.
-- Unter Linux wurden [Dateidialoge unter X11, Sway und Weston](rust-abnahme.md#dateidialoge-unter-linux)
-  sowie die [Bedienung mit Orca](screenreaderpruefung.md) unter X11 geprüft.
-- Der [Lasttest](rust-abnahme.md#lastmessungen) prüfte die Sicherung und
-  Wiederherstellung von 50.000 fiktiven Stellen sowie die Suche in diesem Bestand.
-- Beim [Versionswechsel von 0.1.0 auf 0.1.1](rust-abnahme.md#versionswechsel-unter-linux)
-  blieben Profil, Bewerbungen, Dateianlage, Notizen und Versandsperre erhalten.
+Für die [Formularprüfung](formularpruefung.md) dienen ausschließlich lokale
+Testseiten. Für einen Test der vollständigen Anbieterskripte samt Dateiübertragung
+wäre eine eigene freigegebene Testumgebung nötig. Es wurden weder Bewerbungen
+noch E-Mails verschickt.
 
-## 1. Datenverlust und falsche Treffer
+## Weitere Prüfprotokolle
 
-| Aufgabe | Stand |
-| --- | --- |
-| Treffer nach jeder Quelle speichern, Nachfrage beim Schließen während der Suche | ✅ [Schließdialog, Prozessabbruch und Wiederholung](rust-abnahme.md#abbruch-und-wiederholung-einer-suche) im entpackten Linux-Paket geprüft |
-| Selbst erfasste Stellen nicht überschreiben, volle Anzeigen nicht durch Ausschnitte ersetzen | ✅ |
-| Lebenslauf ersetzen, ohne Entwürfe, Fassungen und Kenntnisse zu verlieren | ✅ |
-| Neubewertung nach Profiländerung, mit Grund bei ausgeschlossenen Stellen | ✅ |
-| Homeoffice-Absagen, Tage und Prozentangaben richtig lesen | ✅ |
-| „Köln, DE“ nicht als „irgendwo in Deutschland“ werten, Orte zweisprachig | ✅ |
-| Links mit unterschiedlichem `#`-Teil getrennt halten | ✅ |
-| Dublettengruppen nach gleich langen Textänderungen neu prüfen und Trennungen gemeinsam speichern | ✅ |
-| Ignorierte ausblenden mit Anzahl, Mindestpassung, Filter merken, „Nächste“ in Sortierung | ✅ |
+- Die [50 Arbeitgeber](arbeitgeber.md), [zehn Feeds](feeds.md) und
+  [Websuche](quellenpruefung.md) liefern Stellen oder Suchhinweise.
+  [116 weitere Portale](portale.md) öffnen sich auf Wunsch im Browser.
+  Die [Zugriffsregeln](zugriffsregeln.md) unterscheiden Betreiberangaben
+  und eigene Beschränkungen.
+- [Jobalarme](jobalarmpruefung.md), [deutsche und englische Berufsbezeichnungen](berufspruefung.md),
+  [Gehaltsorientierung nach Bundesland](rust-desktop.md#gehaltsorientierung-in-deutschland)
+  und [Beispiele für Arbeitgeberseiten](boards.md) sind getrennt dokumentiert.
+- Die [Dokumentenprüfung](dokumentenpruefung.md) enthält mehrsprachige
+  PDF-Texte, eine Mappe mit externen Anlagen, Monatsnachweise und Kalenderdateien.
+- Die [Messung mit 5.000 Stellen](lastpruefung.md) nennt die Zeit für
+  jede Filteränderung. Frühere [Lastmessungen](rust-abnahme.md#lastmessungen)
+  umfassen auch Sicherung und Wiederherstellung von 50.000 fiktiven Stellen.
+- Zu Linux gibt es Prüfungen der [Dateidialoge unter X11, Sway und Weston](rust-abnahme.md#dateidialoge-unter-linux),
+  zum [Versionswechsel](rust-abnahme.md#versionswechsel-unter-linux)
+  und zum [Abbruch einer Suche](rust-abnahme.md#abbruch-und-wiederholung-einer-suche).
 
-## 2. Stellen finden
+## Entscheidungen und Grenzen
 
-| Aufgabe | Stand |
-| --- | --- |
-| Arbeitgeberboard aus einer Adresse erkennen und vor dem Speichern prüfen | ✅ Erkennung, Listen und Probeabrufe bei öffentlichen Boards |
-| softgarden als weitere Plattform, Lever mit EU-Zugang | ✅ Abrufe einschließlich [Einzelanzeigen](quellenpruefung.md) |
-| Stelle über ihren Link übernehmen, mit Vorschau | ✅ Vorschau mit Titel, Firma und Text bei softgarden und Lever EU |
-| Websuche auf Deutsch, je Zieltitel eine Anfrage, Treffer als „Suchhinweis“ | ✅ [Suchlauf und Gegenprobe](quellenpruefung.md#suche-im-web-und-versionsabfrage) mit getrennten Hinweisen und ausgelassenen Infoseiten. Einzelne Suchmaschinen fielen aus. |
-| Portalliste für Deutschland, Österreich und die Schweiz | ✅ [116 Links in sieben Gruppen](portale.md). 96 öffnen eine feste Seite. Die Webprüfung dokumentiert auch unbestätigte Parameter und Zugangsbeschränkungen. |
-| Startquellen mit einem Klick, verständliche Fehlermeldungen | ✅ |
-| Adzuna mit eigenem Schlüssel | 🟡 [Quellenlogo, Symbol und Links](adzuna.md) und [API-Beispiele](adzunapruefung.md) geprüft. Der [optionale Live-Test](lokale-abnahme.md) benötigt gültige Zugangsdaten. |
-| Jobalarm-Mails (`.eml`) lokal einlesen | ✅ [47 Titel und Links](jobalarmpruefung.md) aus sechs anonymisierten Originalmails und vier HTML-Auszügen sowie zwei Stellen aus der [PeelJobs-Vorlage](dokumentenpruefung.md). Übernahme erst nach Bestätigung. |
-| Umkreissuche mit GeoNames für DE, AT, CH und LI | ✅ |
-| Berufssynonyme DE/EN mit allen Geschlechterformen | ✅ [Fünf Testprofile und regionale Berufsbezeichnungen](berufspruefung.md) |
-| Kenntnisse gerechter werten, Verneinungen nicht zählen | ✅ |
-| Erfahrungsstufe, Arbeitszeit, Vertrag, Sprache und Gehalt aus dem Text | ✅ |
-| Aktualisierung laut Quelle und selbst erkannte Textänderung in Trefferliste, Details und CSV unterscheiden | ✅ |
-| Gehaltsorientierung nach Arbeitsort | ✅ [Deutschland und alle 16 Bundesländer](rust-desktop.md#gehaltsorientierung-in-deutschland), getrennt von der Vergütung der Stelle |
+- Der [eigene Lebenslauf](anforderungsabgleich.md#a-06-lebenslauffakten-wirklich-bestätigen-lassen)
+  gilt für Entwurf, Export und Bewerbung als bestätigt. Neue persönliche
+  Angaben brauchen eine Einzelbestätigung. Für die Profilbewertung wählt die
+  Person ihre Kenntnisse gesondert aus.
+- Der [Altimport](funktionsvergleich.md#wechsel-mit-einer-alten-datenbank)
+  bleibt auf einen Teil der SQLite-Daten beschränkt. Keine Übernahme der
+  vollständigen alten Datenbank, kein PostgreSQL, keine OCR, Web-API oder Docker.
+- Kein Auslesen von LinkedIn, StepStone, Indeed, XING, der Bundesagentur
+  für Arbeit oder jobs.ch. Keine Umgehung von CAPTCHA, Anmeldung, Abrufregeln
+  oder Sperren.
+- Keine automatische Bewerbung, keine Sammelbewerbung, kein „ATS-Score“
+  und keine Vorhersage von Einstellungschancen.
 
-## 3. Bewerben
+## Veröffentlichung
 
-| Aufgabe | Stand |
-| --- | --- |
-| Original-Lebenslauf unverändert aufbewahren | ✅ |
-| Lebenslauf, Anschreiben und Mappe als PDF | ✅ Alle vier Seiten einschließlich zweier externer Anlagenseiten pixelgleich mit den Einzeldokumenten |
-| E-Mail-Entwurf mit Anhängen | 🟡 [Thunderbird unter Windows und Linux](dokumentenpruefung.md) geprüft. Outlook und die frühere Mail-App fehlen auf dem Testsystem. |
-| Warnung bei Angaben, die nicht im Lebenslauf stehen | ✅ |
-| Kontaktdaten je Profil, Unterlagen-Checkliste, Gesprächsvorbereitung | ✅ |
-| Ausfüllen und Absenden im Browser getrennt | ✅ [Leere Lever-Originalvorlage und nachgebildete Greenhouse-Fragen](formularpruefung.md) in Chrome lokal ausgefüllt. Pflichtfragen und CAPTCHA blieben offen. Keine Eingaben auf fremden Seiten. |
-| Warnung vor Doppelbewerbungen, auch profilübergreifend | ✅ |
-| Anzeigentext beim Bewerben festhalten | ✅ |
-| Kontakte und Termine mit Uhrzeit, Kalenderdatei, Termine der nächsten 7 Tage auf der Startseite | ✅ [Drei Kalenderdateien](dokumentenpruefung.md#monatsnachweis-und-kalender) einschließlich Winter- und Sommerzeit unabhängig eingelesen |
-| Stelle ohne Link und Initiativbewerbung | ✅ |
-| CSV mit Bewerbungsdatum und -weg, CSV-Import mit Vorschau | ✅ |
-| Nachweis der Eigenbemühungen je Monat als CSV, PDF und Word | ✅ [Neun Exporte](dokumentenpruefung.md#monatsnachweis-und-kalender) aus der Linux-Oberfläche geprüft, DOCX zusätzlich in LibreOffice Writer geöffnet |
-| Hinweise auf unseriöse Anzeigen | ✅ |
-| „Anzeige noch offen?“ vor der Bewerbung | ✅ Erneuter Abruf beider echten Boards. Verschwundene und unvollständige Anzeigen mit Testdaten geprüft. |
-| Sicherung vor dem Löschen eines Profils | ✅ |
+Öffentlich ist die [Vorabversion 0.1.0](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.1.0).
+Die [Pakete für 0.1.1](rust-abnahme.md#011-als-entwurf) bleiben als Entwurf erhalten.
+Die Freigabe einer neuen Version entscheidet der Nutzer. Die
+[Änderungsliste](../CHANGELOG.md) unterscheidet die Versionen.
 
-## 4. Regelbetrieb
-
-| Aufgabe | Stand |
-| --- | --- |
-| App während einer Suche bedienbar, KI und Recherche abbrechbar | ✅ |
-| Geplante Suche, standardmäßig aus | ✅ Drei gespeicherte Treffer bei minimiertem Windows-Fenster, kein zweiter Lauf nach Wiederherstellung |
-| „Neu“, „Geändert“ und „Nicht mehr gefunden“ | ✅ |
-| Firmen beobachten | ✅ |
-| Dublettengruppen mit gemeinsamem Status, trennbar | ✅ |
-
-## 5. Veröffentlichung
-
-| Aufgabe | Stand |
-| --- | --- |
-| Bibliotheken mit gemeldeten Schwachstellen aktualisiert | ✅ `quick-xml 0.30` kommt nur unter Linux über egui herein und ist in `.cargo/audit.toml` begründet ausgenommen |
-| Programmsymbol, Versionsangaben und Version aus einer Quelle | ✅ |
-| Bedienungsanleitung, Funktionsstand und [CHANGELOG](../CHANGELOG.md) | ✅ |
-| Prüfung der Abhängigkeiten und Release-Entwurf in GitHub Actions | ✅ [Audit zu 0.1.1](https://github.com/justStellaxo/Job-FAInder/actions/runs/52042835213) und [Entwurf v0.1.0](https://github.com/justStellaxo/Job-FAInder/actions/runs/52020846747) mit geprüften Archiven und SHA-256-Dateien für alle drei Plattformen. 0.1.0 als Vorabversion veröffentlicht. |
-| Versionssuche auf Klick | ✅ Nach Freigabe über die öffentliche GitHub-API geprüft. Die App meldet „Version 0.1.0 ist aktuell.“ |
-| Paketbau für Windows mit dem neuen Stand | ✅ [ZIP 0.1.1](https://github.com/justStellaxo/Job-FAInder/actions/runs/52042807614) entpackt, mit lokaler SearXNG-Abfrage und echtem Fenster auf dem Windows-Testsystem geprüft |
-| Durchklicken der App mit einem Testprofil | ✅ Offline-Ablauf in egui und echte Fenster. [Windows](https://github.com/justStellaxo/Job-FAInder/actions/runs/52042807614) mit UI Automation und Sichtprüfung der Fensterbilder. Linux mit Maus, Tastatur und [Orca](screenreaderpruefung.md). |
-| Paketbau für Linux | ✅ [Archiv 0.1.1](https://github.com/justStellaxo/Job-FAInder/actions/runs/52042807614) mit SearXNG, grafischer Profilerstellung und Neustart unter Ubuntu 24.04 und 26.04 geprüft |
-| macOS-Paket | ✅ [Apple-Silicon-Archiv 0.1.1](https://github.com/justStellaxo/Job-FAInder/actions/runs/52042832604) entpackt, Ad-hoc-Signatur, natives Fenster und lokale Suche geprüft. Keine Herausgebersignatur. |
-| Signatur (Windows) und Notarisierung (macOS) | 🟡 [Optionale Signierung und Notarisierung](signierung.md) implementiert, zehn Paket- und Signaturtests erfolgreich. Echte Zertifikate fehlen. |
-
-## Noch fehlende Prüfmittel
-
-- Ein eigener Adzuna-Zugang für eine echte Suchanfrage.
-- Eine lokale Windows-Sitzung mit Outlook und gegebenenfalls der alten Mail-App.
-- Für eine zusätzliche Prüfung der Anbieterskripte und Uploads wäre eine
-  freigegebene Testumgebung des Anbieters nötig. Die lokale Prüfung hatte keinen Netzwerkzugang.
-- Windows-Herausgeberzertifikat, Apple Developer ID und ein Schlüsselbundprofil für die Notarisierung.
-
-## Bewusst nicht vorgesehen
-
-- Auslesen von LinkedIn, StepStone, Indeed, XING, Bundesagentur für Arbeit oder jobs.ch
-- eigene Browser-Erweiterung, automatische oder gesammelte Bewerbungen
-- Umgehen von CAPTCHA, Anmeldung, `robots.txt` oder Abruflimits
-- „ATS-Score“ oder Aussagen zur Erfolgswahrscheinlichkeit
+Weitere fachliche Entscheidungen sind derzeit nicht erforderlich.

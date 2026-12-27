@@ -27,12 +27,12 @@ Was umgesetzt, aber noch nicht unter echten Bedingungen geprüft ist, steht in d
 | Dubletten | Gruppen über Quellen hinweg mit gemeinsamem Status, dauerhaft trennbar | Bei sehr kurzen Texten reichen übereinstimmende Angaben zu Titel, Firma und Ort. |
 | Bewerbungen | 11 Status, Datum, Weg, Fundort, Kontakte, Termine, Verlauf, festgehaltene Anzeige und Fassungen, Warnung vor Doppelbewerbung, Kalenderdatei, Rückgängig | Keine Systembenachrichtigung. |
 | Nachweis | Übersicht je Monat als CSV, PDF oder Word, Zahlen je Monat und Fundort | Kein amtliches Formular. |
-| Unterlagen | Original als PDF oder DOCX, Entwurf je Stelle, Anschreiben, Anlagen, Mappe als eine PDF, E-Mail-Entwurf, Checkliste | Keine OCR, ein aktiver Lebenslauf je Profil. PDFs nur mit westeuropäischen Zeichen. |
+| Unterlagen | Original als PDF oder DOCX, Entwurf je Stelle, Anschreiben, Anlagen, Mappe als eine PDF, E-Mail-Entwurf, Checkliste | Keine OCR, ein aktiver Lebenslauf je Profil. [Erweiterte lateinische und kyrillische Buchstaben](dokumentenpruefung.md#mehrsprachige-namen--27122026) sind geprüft. Bei fehlenden Zeichen nennt der Export die betroffenen Zeichen. |
 | KI | Optionale Einzelanalyse und Gesprächsvorbereitung über die Responses API mit geprüften Zitaten | Keine KI-Vorschläge zum Umschreiben. Der Schlüssel gilt nur für die Sitzung. |
 | Browserassistenz | Ausfüllen oder ein einzelner freigegebener Versand | [Grenzen](rust-browser.md). Die Feldstruktur eines öffentlichen Formulars wurde geprüft. Ausfüllen ausschließlich in lokalen Tests. |
 | Sicherung | Sichern, geprüftes Wiederherstellen, automatische Sicherung vor Formatänderungen und vor dem Löschen eines Profils, CSV-Export und -Import | Automatische Sicherungen werden nicht aufgeräumt. |
 | Alte Datenbank | Import von Profilen, aktivem CV-Text, Stellen, Status, Notizen, Sperren und Boards | [Umfang](rust-desktop.md). Keine Fakten, Entwürfe, inaktiven CVs oder PostgreSQL-Daten. |
-| Bedienbarkeit | Namen und Rollen für Bildschirmleser, Tastaturbedienung, Kontrast, Layout bei 200 % | [Orca unter Linux](screenreaderpruefung.md) mit aufgezeichneter Textausgabe, ohne Hör- oder Braille-Test. |
+| Bedienbarkeit | Namen und Rollen für Bildschirmleser, Tastaturbedienung, Kontrast, Layout bei 200 % | [Windows UI Automation und Orca unter Linux](screenreaderpruefung.md) mit aufgezeichneten Werten. Hör- und Braille-Tests bleiben offen. |
 
 **Mit der Python-Version entfallen:** Web-API und Dashboard, Docker,
 PostgreSQL, Hintergrunddienst, mehrstufige KI-Vorschläge mit Planungsnotizen,
@@ -40,21 +40,38 @@ OCR, mehrere Lebenslaufversionen und Modell-Evaluation.
 
 ## Abgleich mit den Anforderungen
 
-| ID | Stand | Offen |
-| --- | --- | --- |
-| A-01, A-03 | Umgesetzt | – |
-| A-02 | Teilweise | Die App zeigt und exportiert das Aktualisierungsdatum der Quelle. Bei den 50 Vorschlägen ersetzt sie fehlende Firmennamen aus dem Verzeichnis. Bei weiteren Boards ohne Firmenangabe bleibt die Board-ID, bis ein eigener Name hinterlegt ist. |
-| A-04 | Umgesetzt | Einzelne Suchmaschinen können ausfallen. |
-| A-05 | Technisch umgesetzt | [Alle Portalgruppen geprüft](portale.md). Bei fehlender Erlaubnis bleibt es beim externen Link. Einzelne Bedingungen waren nicht zugänglich. |
-| A-06 | Umgesetzt | – |
-| A-07 | Prüfkriterien erfüllt | [Fünf Berufsprofile und regionale Varianten](berufspruefung.md). Die Synonymliste ist begrenzt. Freie Begriffe bleiben möglich. |
-| A-08 | Lokal geprüft | [Originale Lever-Vorlage und nachgebildete Greenhouse-Fragen](formularpruefung.md). Keine Bewerbung an einen Arbeitgeber übertragen. |
-| A-09 | Bewusst reduziert | Kein vollständiger Bestandsimport. |
-| B-01 bis B-12 | Umgesetzt | Vorschau und erneuter Abruf bei softgarden und Lever EU geprüft. |
-| C-01 bis C-04, C-06 | Umgesetzt | Externe PDF-Anlage geprüft. Thunderbird unter Windows und Linux geprüft. Outlook und Windows-Mail offen. |
-| C-05 | Umgesetzt | [Regionaler Vergleich](rust-desktop.md#gehaltsorientierung-in-deutschland) mit Quelle und Stichtag, getrennt von Stellenvergütung und Filtern. Daten für Deutschland, alle Berufe zusammen. |
+Die [172 einzeln geprüften Kriterien](abnahme-kriterien.md) nennen jeweils
+den Test oder das datierte Prüfprotokoll. Die [Aufgabenliste](aufgaben.md)
+erklärt, welche Prüfmittel fehlen. Bei der Übernahme älterer Daten gelten
+die [vereinbarten Grenzen des Altimports](funktionsvergleich.md#wechsel-mit-einer-alten-datenbank).
+
+Für das Bewerben gilt die [Entscheidung zum Lebenslauf](anforderungsabgleich.md#a-06-lebenslauffakten-wirklich-bestätigen-lassen).
+Der eigene Text gilt als bestätigt. Neue persönliche Aussagen brauchen vor
+der allgemeinen Freigabe eine Einzelbestätigung. Das gilt auch für geänderte
+E-Mail-Entwürfe.
 
 ## Prüfungen
+
+### Paket und verwendete Funktionen am 27.12.2026
+
+Im [Plattformlauf zu `12ad15e`](https://github.com/justStellaxo/Job-FAInder/actions/runs/52059626229)
+bestanden alle zehn Prüfaufträge auf Windows und Linux. Das [Linux-Programm](https://github.com/justStellaxo/Job-FAInder/actions/runs/52059626229/job/160969476629)
+öffnete ein Fenster unter X11 und unter Wayland ohne X11. Das [entpackte Linux-Archiv](https://github.com/justStellaxo/Job-FAInder/actions/runs/52059626229/job/160970068569)
+bestand Profilanlage und Neustart. Das [entpackte Windows-ZIP](screenreaderpruefung.md#windows-ui-automation-am-27122026)
+bestand die geplante Suche im minimierten Fenster und die Prüfung von Namen, Rollen und Auswahlzuständen.
+Die lokalen Suchdienste beider Pakete wurden mit einer Testseite geprüft.
+
+Zum früheren Befund U-30 wurden die im [alten Bericht](audit-ui.md#niedrig)
+genannten Dateien und Namen im aktiven Programm und in den Paketdateien gesucht.
+Die Python-Entwurfsgalerie, `ApiClient`, `desktop_mode` und die ungenutzten
+Wunschlisten sind entfernt. Der frühere [Plan](archiv/use-case-execution-plan.md)
+liegt im Archiv. Die neuen Firmeneinträge und eigenen Kenntnisse haben eine
+geprüfte Wirkung auf Suche und Bewertung. Im Rust-Quelltext fand sich keine
+Ausnahme für unbenutzten Code. Clippy mit `--all-targets -- -D warnings`
+bestand unter [Linux](https://github.com/justStellaxo/Job-FAInder/actions/runs/52059626229/job/160969476841)
+und [Windows](https://github.com/justStellaxo/Job-FAInder/actions/runs/52059626229/job/160969476962).
+
+### Frühere Prüfungen
 
 **Linux, 27.12.2026, Version 0.1.1**. Unter Ubuntu 26.04 bestanden die
 248 regulären Tests im Debug- und Release-Build, die Formatprüfung und Clippy.
@@ -305,6 +322,10 @@ Die macOS-App nutzt eine Ad-hoc-Signatur. Die [Signierung mit Zertifikat](signie
 wurde mit simulierten Werkzeugen geprüft.
 
 ## Lastmessungen
+
+Für die Abnahme zählt die [Messung mit 5.000 gespeicherten Stellen](lastpruefung.md)
+einschließlich aller Filteränderungen und ihrer Rücknahme. Die nachfolgenden
+älteren Messungen sind für Vergleiche mit größeren Beständen erhalten.
 
 **Last** (Windows, Release, Leerlauf-Priorität, Stand 26.12.2026, Beschreibungen mit durchschnittlich 4 KB):
 
