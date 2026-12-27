@@ -9,24 +9,31 @@ from types import SimpleNamespace as Record
 from unittest.mock import AsyncMock, Mock, patch
 
 import inference as model
+import prepare
 import serve
 import service
 from test_service import request
+
+SNAPSHOTS = (
+    "target-model/snapshots/" + model.REVISION,
+    "draft-model/snapshots/" + model.DRAFT_REVISION,
+)
 
 
 def configuration(context=model.STANDARD):
     return Record(
         model_config=Record(
-            model=model.MODEL,
+            model=SNAPSHOTS[0],
+            tokenizer=SNAPSHOTS[0],
             revision=model.REVISION,
             tokenizer_revision=model.REVISION,
             max_model_len=context,
         ),
         speculative_config=Record(
             method="dflash",
-            model=model.MODEL + "-assistant",
+            model=SNAPSHOTS[1],
             num_speculative_tokens=15,
-            draft_model_config=Record(revision=model.DRAFT_REVISION),
+            draft_model_config=Record(model=SNAPSHOTS[1], revision=model.DRAFT_REVISION),
         ),
         scheduler_config=Record(max_num_seqs=1),
         cache_config=Record(
@@ -91,10 +98,12 @@ def fake_runtime():
         "vllm": model.VLLM,
         "transformers": "5.27.0",
         "flashinfer-python": "0.7.7",
+        "flashinfer-cubin": "0.7.7",
+        "flashinfer-jit-cache": "0.7.7+cu130",
         "torch": "2.14.0+cu132",
     }
     packages = {
-        "torch": Record(cuda=device),
+        "torch": Record(cuda=device, version=Record(cuda="13.2")),
         "vllm": Record(AsyncEngineArgs=Record, SamplingParams=Record),
         "vllm.config": Record(StructuredOutputsConfig=Record),
         "vllm.sampling_params": Record(
@@ -106,6 +115,8 @@ def fake_runtime():
         patch.dict(os.environ, {}, clear=True),
         patch.dict(sys.modules, packages),
         patch.object(model, "version", versions.__getitem__),
+        patch.object(prepare, "prepare", return_value=SNAPSHOTS),
+        patch.object(model, "find_spec", return_value=object()),
     ):
         yield engine, build, device
 
@@ -155,6 +166,9 @@ class TestModel(unittest.IsolatedAsyncioTestCase):
             async with model.worker(model.standard_profile()) as running:
                 self.assertIs(running, engine)
                 args = build.call_args.args[0]
+                self.assertEqual(args.model, SNAPSHOTS[0])
+                self.assertEqual(args.tokenizer, SNAPSHOTS[0])
+                self.assertEqual(args.speculative_config["model"], SNAPSHOTS[1])
                 self.assertEqual(args.speculative_config["revision"], model.DRAFT_REVISION)
                 self.assertEqual(args.gpu_memory_utilization, 0.30)
                 self.assertEqual(args.max_model_len, 32768)
@@ -207,6 +221,49 @@ class TestModel(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(failure.exception.status, 413)
             self.assertEqual(len(engine.tickets), 3)
 
+    async def test_offline_start_rejects_missing_kernels_before_engine_creation(self):
+        from importlib.metadata import PackageNotFoundError
+
+        with fake_runtime() as (_, build, _):
+            read = model.version
+            for missing in ("flashinfer-cubin", "flashinfer-jit-cache"):
+
+                def version(name, missing=missing):
+                    if name == missing:
+                        raise PackageNotFoundError(name)
+                    return read(name)
+
+                with (
+                    patch.object(model, "version", version),
+                    self.assertRaisesRegex(model.InferenceError, "unsupported_runtime"),
+                ):
+                    async with model.worker(model.standard_profile()):
+                        self.fail()
+            with (
+                patch.object(sys.modules["torch"].version, "cuda", "12.8"),
+                self.assertRaisesRegex(model.InferenceError, "unsupported_runtime"),
+            ):
+                async with model.worker(model.standard_profile()):
+                    self.fail()
+            build.assert_not_called()
+
+    async def test_offline_start_rejects_a_different_tokenizer_or_draft(self):
+        with fake_runtime() as (engine, _, _):
+            cfg = engine.vllm_config
+            for component, attr in (
+                (cfg.model_config, "tokenizer"),
+                (cfg.model_config, "model"),
+                (cfg.speculative_config, "model"),
+                (cfg.speculative_config.draft_model_config, "model"),
+            ):
+                with (
+                    patch.object(component, attr, "other"),
+                    self.assertRaisesRegex(model.InferenceError, "unsupported_profile"),
+                ):
+                    async with model.worker(model.standard_profile()):
+                        self.fail()
+            self.assertEqual(engine.shutdown.call_count, 4)
+
     async def test_cancel_releases_only_this_generation(self):
         with fake_runtime() as (engine, _, _):
             engine.done.clear()
@@ -230,36 +287,64 @@ class TestModel(unittest.IsolatedAsyncioTestCase):
     async def test_short_lived_service_shuts_down_and_does_not_log_inputs(self):
         # Only the ephemeral port and the simulated runtime differ from the
         # manual launcher. This also exercises aiohttp's handler arguments.
-        from aiohttp import web
+        bind = serve.loopback
+        with fake_runtime() as (engine, _, _), bind(0) as listener:
+            from contextlib import nullcontext
 
-        real_site = web.TCPSite
-        with fake_runtime() as (engine, _, _):
+            self.assertEqual(listener.getsockname()[0], "127.0.0.1")
             notice = []
-            sites = []
-
-            def site(runner, host, port):
-                self.assertEqual((host, port), ("127.0.0.1", 8000))
-                link = real_site(runner, host, 0)
-                sites.append(link)
-                return link
-
             token = "synthetic-demo-access-jobfainder"
-            with patch.object(serve.web, "TCPSite", site):
+            with patch.object(serve, "loopback", return_value=nullcontext(listener)):
                 await asyncio.wait_for(
                     serve.serve({"jobfainder": token}, 0.001, False, notice.append), 3
                 )
             self.assertTrue(any("32768" in s for s in notice))
             self.assertFalse(any(token in s for s in notice))
-            self.assertEqual(len(sites), 1)
-            self.assertFalse(sites[0]._server.is_serving())
+            self.assertEqual(listener.fileno(), -1)
             engine.shutdown.assert_called_once()
+
+    async def test_port_conflict_prevents_loading_and_runtime_failure_stops_service(self):
+        bind = serve.loopback
+        with fake_runtime() as (engine, build, _), bind(0) as occupied:
+            occupied.listen()
+            with (
+                patch.object(serve, "loopback", return_value=bind(occupied.getsockname()[1])),
+                self.assertRaisesRegex(model.InferenceError, "address_unavailable"),
+            ):
+                await serve.serve({}, 1, False, Mock())
+            build.assert_not_called()
+            engine.errored = True
+            with (
+                patch.object(serve, "loopback", return_value=bind(0)),
+                self.assertRaisesRegex(model.InferenceError, "unavailable"),
+            ):
+                await asyncio.wait_for(
+                    serve.serve(
+                        {"jobfainder": "synthetic-demo-access-jobfainder"}, 1, False, Mock()
+                    ),
+                    3,
+                )
+            engine.shutdown.assert_called_once()
+
+    def test_terminal_must_be_able_to_hide_the_project_secret(self):
+        import getpass
+        import warnings
+
+        def no_terminal(_):
+            warnings.warn("No tty", getpass.GetPassWarning, stacklevel=1)
+            self.fail("Password input would be visible")
+
+        with (
+            patch.object(sys.stdin, "isatty", return_value=True),
+            patch.object(getpass, "getpass", no_terminal),
+            self.assertRaisesRegex(SystemExit, "Keine verdeckte Eingabe"),
+        ):
+            serve.credentials(["jobfainder"])
 
     async def test_model_files_require_a_matching_checksum(self):
         import hashlib
         import tempfile
         from pathlib import Path
-
-        import prepare
 
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
@@ -269,3 +354,37 @@ class TestModel(unittest.IsolatedAsyncioTestCase):
             (root / "sample").write_bytes(b"different")
             with self.assertRaises(ValueError):
                 prepare.verify(root, expected)
+
+    def test_explicit_download_is_separate_from_local_snapshot_checks(self):
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / "model"
+            draft = Path(folder) / "draft"
+            target.mkdir()
+            draft.mkdir()
+            for download in (True, False):
+                fetch = Mock(side_effect=[target, draft])
+                fake_hub = Record(snapshot_download=fetch)
+                with (
+                    patch.dict(sys.modules, {"huggingface_hub": fake_hub}),
+                    patch.dict(os.environ, {}, clear=True),
+                    patch.object(prepare, "verify") as verify,
+                ):
+                    self.assertEqual(prepare.prepare(download=download), (str(target), str(draft)))
+                    self.assertEqual(os.environ["HF_HUB_DISABLE_IMPLICIT_TOKEN"], "1")
+                for i, (revision, path, expected) in enumerate(
+                    (
+                        (model.REVISION, target, prepare.TARGET),
+                        (model.DRAFT_REVISION, draft, prepare.ASSISTANT),
+                    )
+                ):
+                    args = fetch.call_args_list[i].kwargs
+                    self.assertIs(args["token"], False)
+                    self.assertEqual(args["revision"], revision)
+                    self.assertIs(args["local_files_only"], not download)
+                    self.assertEqual(
+                        set(args["allow_patterns"]), {*expected, "LICENSE", "USAGE_POLICY.md"}
+                    )
+                    self.assertEqual(verify.call_args_list[i].args, (path, expected))

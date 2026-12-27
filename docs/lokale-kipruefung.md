@@ -112,13 +112,21 @@ Anfrage unter 32.768. Eine absichtlich zu lange Eingabe wurde vor der
 Verarbeitung abgelehnt. Diese Messung sagt nichts über den tatsächlichen
 Grafikspeicherbedarf oder die inhaltliche Qualität aus.
 
-Zehn weitere Prüfungen in [test_inference.py](../tools/glimmer/test_inference.py)
+15 weitere Prüfungen in [test_inference.py](../tools/glimmer/test_inference.py)
 verwenden eine simulierte Laufzeit. Sie prüfen unter anderem das Ende
 der Sitzung samt Freigabe des Anschlusses, Abbruch, Speichergrenzen
 für 32.768 und 524.288 Token, eine veränderte Testdatei, die Modellwahl
 und den Schutz vor stiller Kürzung. Die [Anleitung zum Start](../tools/glimmer/README.md)
-trennt die Installation vom lokalen Betrieb. Insgesamt sind 23 Prüfungen
+trennt die Installation vom lokalen Betrieb. Insgesamt sind 28 Prüfungen
 des Dienstes bestanden. Die Modellgewichte wurden dabei nicht geladen.
+
+Die erste Simulation verwendete Modellnamen. Im Offlinebetrieb löst
+vLLM diese zu lokalen Pfaden auf. Die Gegenprobe mit zwei Modellpfaden
+scheiterte zunächst. Jetzt erhalten Tokenizer, Modell und Assistent die
+geprüften Verzeichnisse. Eine vertauschte Revision oder ein fehlendes
+Paket mit Rechenkernen verhindert den Start. Ein belegter Anschluss
+wird vor dem Laden erkannt. Der Test eines Laufzeitfehlers beendet den
+Dienst und die verdeckte Eingabe bricht bei ungeschütztem Terminal ab.
 
 ## Auswertung
 

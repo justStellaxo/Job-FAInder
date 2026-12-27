@@ -43,7 +43,9 @@ python tools/glimmer/prepare.py --download
 
 `prepare.py` ruft genau die festgelegten öffentlichen Stände ohne
 Anmeldung ab. Ohne `--download` prüft es nur vorhandene Dateien.
-Die Integritätsprüfung umfasst die sechs Gewichtsdateien und den Tokenizer.
+Auch bei jedem Start prüft der Dienst die sechs Gewichtsdateien,
+den Tokenizer, die Chatvorlage und die Modellkonfigurationen. Bei
+fehlenden vorinstallierten Rechenkernen bricht der Start ab.
 
 ## Für eine Sitzung starten
 

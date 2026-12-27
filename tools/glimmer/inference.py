@@ -3,12 +3,15 @@
 import asyncio
 import os
 from contextlib import aclosing, asynccontextmanager
-from importlib.metadata import version
+from importlib.metadata import PackageNotFoundError, version
+from importlib.util import find_spec
 from uuid import uuid4
 
-MODEL = "meta-models/Muse-Glimmer-1.5-30B-NVFP4"
-REVISION = "10be8b0abc62ea899ac715f7d9ad29517b203604"
-DRAFT_REVISION = "29586efd3008f8df8f0c6fd573ec283e3cd85e43"
+import prepare
+
+MODEL = prepare.MODEL
+REVISION = prepare.REVISION
+DRAFT_REVISION = prepare.DRAFT_REVISION
 VLLM = "0.36.0rc1.dev912+g96f243f7f"
 STANDARD = 32768
 LONG = 524288
@@ -54,12 +57,13 @@ def memory_guard(free, total, fraction, context):
     return budget
 
 
-def verify_engine(cfg, context, free_after):
+def verify_engine(cfg, context, free_after, target, draft):
     cache = cfg.cache_config
     spec = cfg.speculative_config
     model = cfg.model_config
     if (
-        model.model != MODEL
+        model.model != target
+        or model.tokenizer != target
         or model.revision != REVISION
         or model.tokenizer_revision != REVISION
         or model.max_model_len != context
@@ -69,7 +73,8 @@ def verify_engine(cfg, context, free_after):
         or cache.enable_prefix_caching
         or not spec
         or spec.method != "dflash"
-        or spec.model != MODEL + "-assistant"
+        or spec.model != draft
+        or spec.draft_model_config.model != draft
         or spec.num_speculative_tokens != 15
         or spec.draft_model_config.revision != DRAFT_REVISION
         or cfg.structured_outputs_config.reasoning_parser
@@ -91,6 +96,8 @@ def offline():
         HF_HUB_DISABLE_TELEMETRY="1",
         HF_HUB_DISABLE_IMPLICIT_TOKEN="1",
         VLLM_NO_USAGE_STATS="1",
+        VLLM_PLUGINS="",
+        DO_NOT_TRACK="1",
         VLLM_DO_NOT_TRACK="1",
         VLLM_WORKER_MULTIPROC_METHOD="spawn",
         VLLM_LOGGING_LEVEL="ERROR",
@@ -104,15 +111,24 @@ async def worker(profile, *, local_long=False):
     if profile != standard_profile() or (local_long and "GPU_GLIMMER_CONFIG" in os.environ):
         raise InferenceError("unsupported_profile")
     offline()
-    if (
-        version("vllm") != VLLM
-        or version("transformers") != "5.27.0"
-        or version("flashinfer-python") != "0.7.7"
-        or version("torch").split("+")[0] != "2.14.0"
-    ):
-        raise InferenceError("unsupported_runtime")
+    # Missing precompiled kernels can make vLLM try a remote download.
+    try:
+        if (
+            version("vllm") != VLLM
+            or version("transformers") != "5.27.0"
+            or version("flashinfer-python") != "0.7.7"
+            or version("flashinfer-cubin").split("+")[0] != "0.7.7"
+            or version("flashinfer-jit-cache").split("+")[0] != "0.7.7"
+            or not find_spec("flashinfer_cubin")
+            or version("torch").split("+")[0] != "2.14.0"
+        ):
+            raise InferenceError("unsupported_runtime")
+    except PackageNotFoundError:
+        raise InferenceError("unsupported_runtime") from None
     import torch
 
+    if torch.version.cuda != "13.2":
+        raise InferenceError("unsupported_runtime")
     if not torch.cuda.is_available() or torch.cuda.get_device_capability()[0] < 10:
         raise InferenceError("unsupported_device")
     free, total = torch.cuda.mem_get_info()
@@ -123,14 +139,23 @@ async def worker(profile, *, local_long=False):
         fraction = min(0.9, 30 * GIB / total)
     memory_guard(free, total, fraction, context)
 
+    # vLLM resolves identifiers to local paths in offline mode. Provide
+    # the exact pair we verified, including the tokenizer and assistant.
+    try:
+        target, draft = prepare.prepare(download=False)
+    except (OSError, ValueError):
+        raise InferenceError("missing_model") from None
+
     from vllm import AsyncEngineArgs
     from vllm.config import StructuredOutputsConfig
     from vllm.v1.engine.async_llm import AsyncLLM
 
-    config = dict(profile)
+    config = dict(profile, model=target, tokenizer=target)
     config["max_model_len"] = context
     config["gpu_memory_utilization"] = fraction
-    config["speculative_config"] = dict(config["speculative_config"], revision=DRAFT_REVISION)
+    config["speculative_config"] = dict(
+        config["speculative_config"], model=draft, revision=DRAFT_REVISION
+    )
     args = AsyncEngineArgs(
         **config,
         revision=REVISION,
@@ -143,7 +168,7 @@ async def worker(profile, *, local_long=False):
     )
     engine = AsyncLLM.from_engine_args(args)
     try:
-        verify_engine(engine.vllm_config, context, torch.cuda.mem_get_info()[0])
+        verify_engine(engine.vllm_config, context, torch.cuda.mem_get_info()[0], target, draft)
         yield engine
     finally:
         engine.shutdown(timeout=10.0)

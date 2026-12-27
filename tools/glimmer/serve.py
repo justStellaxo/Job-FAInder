@@ -5,7 +5,9 @@ import asyncio
 import getpass
 import os
 import signal
+import socket
 import sys
+import warnings
 from contextlib import contextmanager
 
 import inference
@@ -18,7 +20,16 @@ def credentials(projects):
         raise SystemExit("Den lokalen Zugang bitte direkt am Terminal eingeben.")
     tokens = {}
     for project in projects:
-        token = getpass.getpass(f"Lokaler Zugang für {project} (24 bis 512 Zeichen, verdeckt) ")
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", getpass.GetPassWarning)
+            try:
+                token = getpass.getpass(
+                    f"Lokaler Zugang für {project} (24 bis 512 Zeichen, verdeckt) "
+                )
+            except (OSError, EOFError, getpass.GetPassWarning):
+                raise SystemExit(
+                    "Keine verdeckte Eingabe möglich. Bitte ein Terminal nutzen."
+                ) from None
         if (
             not 24 <= len(token) <= 512
             or not token.isascii()
@@ -68,9 +79,25 @@ async def handle(engine, body):
         raise service.Failure(status, str(error)) from None
 
 
+@contextmanager
+def loopback(port=8000):
+    # Reserve the one local endpoint before allocating model memory.
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
+        try:
+            listener.bind(("127.0.0.1", port))
+        except OSError:
+            raise inference.InferenceError("address_unavailable") from None
+        yield listener
+
+
 async def serve(tokens, minutes, long_context, notify):
     if "GPU_GLIMMER_CONFIG" in os.environ:
         raise inference.InferenceError("local_only")
+    with loopback() as listener:
+        await serve_bound(listener, tokens, minutes, long_context, notify)
+
+
+async def serve_bound(listener, tokens, minutes, long_context, notify):
     if service.CHECKPOINT != inference.MODEL:
         raise inference.InferenceError("unsupported_profile")
     stop = asyncio.Event()
@@ -92,15 +119,19 @@ async def serve(tokens, minutes, long_context, notify):
             )
             await runner.setup()
             try:
-                site = web.TCPSite(runner, "127.0.0.1", 8000)
+                site = web.SockSite(runner, listener)
                 await site.start()
                 notify(
                     f"Glimmer ist für {minutes} Minuten bereit. Kontext inklusive Antwort {context} Token. Beenden mit Strg+C."
                 )
-                try:
-                    await asyncio.wait_for(stop.wait(), timeout=minutes * 60)
-                except TimeoutError:
-                    pass
+                until = loop.time() + minutes * 60
+                while not stop.is_set() and (remaining := until - loop.time()) > 0:
+                    if engine.errored:
+                        raise inference.InferenceError("unavailable")
+                    try:
+                        await asyncio.wait_for(stop.wait(), timeout=min(remaining, 1))
+                    except TimeoutError:
+                        continue
             finally:
                 await runner.cleanup()
     finally:
@@ -132,6 +163,8 @@ def main():
             notify(
                 {
                     "unsupported_device": "Eine geeignete lokale NVIDIA-Grafikkarte fehlt.",
+                    "address_unavailable": "Der lokale Anschluss ist belegt oder nicht erreichbar.",
+                    "missing_model": "Bitte die vorhandenen Glimmer-Dateien mit prepare.py prüfen.",
                     "unsupported_runtime": "Bitte die Versionen der Laufzeit prüfen.",
                     "unsupported_profile": "Modell oder Speicherprofil stimmt nicht.",
                     "insufficient_vram": "Zu wenig freier Grafikspeicher für dieses Profil.",
