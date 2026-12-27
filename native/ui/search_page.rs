@@ -88,13 +88,18 @@ impl State {
         self.access.get_or_init(adzuna::load).as_ref()
     }
 
+    fn ready(&self, source: &Source) -> bool {
+        source.name != "Adzuna" || self.access().is_some()
+    }
+
+    fn complete(&self, profile: &Profile) -> bool {
+        sources::terms(&profile.query).next().is_some()
+            && profile.sources.iter().any(|source| self.ready(source))
+    }
+
     /// Manual and scheduled runs must agree about what can be queried.
     pub(super) fn ready_sources(&self, sources: &[Source]) -> Vec<Source> {
-        sources
-            .iter()
-            .filter(|s| s.name != "Adzuna" || self.access().is_some())
-            .cloned()
-            .collect()
+        sources.iter().filter(|s| self.ready(s)).cloned().collect()
     }
 }
 
@@ -207,15 +212,33 @@ fn last_success(source: &Source, runs: &[Run]) -> String {
 }
 
 impl App {
+    /// Completing an overdue, previously unusable search must leave time
+    /// to finish the form and review its sources. Save the new deadline
+    /// together with the edit, including when a board check just succeeded.
+    fn save_search_edit(&mut self, was_complete: bool) -> Result<()> {
+        let p = &mut self.w.profile;
+        if !was_complete && self.finder.complete(p) {
+            let now = chrono::Utc::now().timestamp();
+            if schedule::due(&p.schedule, now) {
+                p.schedule.last = now;
+            }
+        }
+        self.persist_profile()
+    }
+
     pub(super) fn search_page(&mut self, ui: &mut Ui) -> Result<()> {
         design::title(ui, "Stellen suchen");
         design::hint(ui, "Mehrere Rollen oder Orte mit Kommas trennen.");
         let p = &mut self.w.profile;
+        let was_complete = self.finder.complete(p);
         let mut changed = design::fields(
             ui,
             ("Rolle oder Stichwörter", &mut p.query),
             ("Ort oder Region", &mut p.region),
         );
+        if p.schedule.hours > 0 {
+            self.schedule.term_input(ui.ctx(), changed);
+        }
         changed |= filter::radius(ui, &mut p.region, &mut p.radius);
         ui.horizontal_wrapped(|ui| {
             changed |= ui
@@ -285,10 +308,15 @@ impl App {
             }
         });
         if changed {
-            self.persist_profile()?;
+            self.save_search_edit(was_complete)?;
         }
         if let Some(s) = selected {
             return self.search(s);
+        }
+        if self.finder.complete(&self.w.profile)
+            && let Some(time) = schedule::next_time(&self.w.profile.schedule)
+        {
+            ui.small(format!("Nächste geplante Suche ab {time}"));
         }
         // Keep the search and demo above the fold even with pending reminders.
         self.saved_searches(ui)?;
@@ -301,6 +329,7 @@ impl App {
         ui.separator();
         ui.heading("Suchvorgaben");
         let p = &mut self.w.profile;
+        let was_complete = self.finder.complete(p);
         let mut changed = design::fields(
             ui,
             ("Gewünschte Kenntnisse, kommagetrennt", &mut p.skills),
@@ -382,7 +411,7 @@ impl App {
             });
         }
         if changed {
-            self.persist_profile()?;
+            self.save_search_edit(was_complete)?;
         }
         self.boards(ui, jump == Jump::Employers)?;
         self.adzuna(ui)?;
@@ -665,6 +694,7 @@ impl App {
     }
 
     fn add_checked_board(&mut self, source: Source) -> Result<()> {
+        let was_complete = self.finder.complete(&self.w.profile);
         if let Some(name) = self.finder.name_for(&source) {
             self.w.profile.employers.insert(source.label(), name.into());
         }
@@ -676,7 +706,7 @@ impl App {
             self.board.clear();
         }
         self.finder.reset_board();
-        self.persist_profile()
+        self.save_search_edit(was_complete)
     }
 
     fn checked(&mut self, source: Source, result: Result<String>) -> Result<()> {
@@ -695,6 +725,7 @@ impl App {
 
     fn adzuna(&mut self, ui: &mut Ui) -> Result<()> {
         let access = self.finder.access().is_some();
+        let was_complete = self.finder.complete(&self.w.profile);
         let mut changed = false;
         let mut result = Ok(());
         ui.collapsing("Adzuna mit eigenem Schlüssel durchsuchen", |ui| {
@@ -778,7 +809,7 @@ impl App {
             }
         });
         if changed {
-            self.persist_profile()?;
+            self.save_search_edit(was_complete)?;
         }
         result
     }
@@ -1044,6 +1075,7 @@ impl App {
 #[cfg(test)]
 mod tests {
     mod directories;
+    mod scheduled_input;
 
     #[test]
     fn uncommitted_mail_links_also_need_a_close_decision() -> Result<()> {

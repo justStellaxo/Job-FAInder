@@ -2,6 +2,7 @@
 
 use super::results::Counts;
 use super::*;
+use std::time::Instant;
 
 const HOURS: &[(u32, &str)] = &[
     (0, "Aus"),
@@ -15,6 +16,8 @@ const SCORES: &[u32] = &[0, 40, 50, 60, 70, 80, 90];
 pub(super) struct State {
     /// Positions of scheduled runs with news, newest first.
     unseen: Vec<usize>,
+    /// A regular deadline can fall in the middle of editing a valid search.
+    last_input: Option<Instant>,
 }
 
 pub(super) struct Update {
@@ -29,6 +32,21 @@ struct Notice {
 }
 
 impl State {
+    fn input_pause(&self) -> Option<Duration> {
+        Duration::from_secs(3).checked_sub(self.last_input?.elapsed())
+    }
+
+    /// Only actual changes to the role or place count. Focus alone must
+    /// never prevent a due search, even if the app stays open for hours.
+    pub(super) fn term_input(&mut self, ctx: &egui::Context, changed: bool) {
+        if changed {
+            self.last_input = Some(Instant::now());
+        }
+        if let Some(wait) = self.input_pause() {
+            ctx.request_repaint_after(wait);
+        }
+    }
+
     pub(super) fn has_notice(&self) -> bool {
         !self.unseen.is_empty()
     }
@@ -42,7 +60,10 @@ impl State {
             .take(3)
             .map(|(index, _)| index)
             .collect();
-        Self { unseen }
+        Self {
+            unseen,
+            last_input: None,
+        }
     }
 
     /// Returns whether to notify, and the old index of a notice displaced by this one.
@@ -128,6 +149,10 @@ fn day_and_time(stamp: i64) -> String {
         .unwrap_or_default()
 }
 
+pub(super) fn next_time(s: &Schedule) -> Option<String> {
+    next(s).map(day_and_time)
+}
+
 impl App {
     /// Called once per frame; starts a due run.
     pub(super) fn scheduled(&mut self) -> Result<()> {
@@ -142,7 +167,10 @@ impl App {
         {
             return Ok(());
         }
-        if self.busy() || self.closing {
+        if self.busy()
+            || self.closing
+            || (self.page == Page::Search && self.schedule.input_pause().is_some())
+        {
             return Ok(());
         }
         let sources = self.finder.ready_sources(&p.sources);
@@ -257,7 +285,7 @@ impl App {
             self.persist_profile()?;
         }
         let p = &self.w.profile;
-        if let Some(time) = next(&p.schedule) {
+        if let Some(time) = next_time(&p.schedule) {
             let missing_access =
                 p.sources.iter().any(|s| s.name == "Adzuna") && self.finder.access().is_none();
             if missing_access {
@@ -271,7 +299,7 @@ impl App {
                 if p.sources.is_empty() || sources::terms(&p.query).next().is_none() {
                     "Es fehlen noch Suchbegriff oder Quellen auf der Seite „Suche“.".into()
                 } else {
-                    format!("Nächste Suche ab {}", day_and_time(time))
+                    format!("Nächste Suche ab {time}")
                 },
             );
         }
