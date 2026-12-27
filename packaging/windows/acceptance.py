@@ -12,9 +12,9 @@ from PIL import ImageChops, ImageGrab
 
 import smoke
 
-ARCHIVE = "JobFINDER-0.1.0-Windows-AMD64.zip"
-URL = "https://github.com/justStellaxo/Job-FAInder/releases/download/v0.1.0/" + ARCHIVE
-SHA256 = "ff056d0abc9bfecd9a4afbbb493d725d6f4a17dd9e6f3cf1ab66496c707dc041"
+ARCHIVE = "JobFINDER-0.1.2-Windows-AMD64.zip"
+URL = "https://github.com/justStellaxo/Job-FAInder/releases/download/v0.1.2/" + ARCHIVE
+SHA256 = "fdc82c5e2341b74e8ed197d5fd7a570f7a6895bb6849c9041b4e5f06c5afdf24"
 
 
 def inspect(handle, scheduled):
@@ -40,8 +40,7 @@ def inspect(handle, scheduled):
     ]
     if not scheduled:
         capture("profile")
-        if os.environ.get("JOBFINDER_TEST_BUILT_ZIP") == "1":
-            subprocess.run([*automation, "-ProfileSetup"], check=True, timeout=30)
+        subprocess.run([*automation, "-ProfileSetup"], check=True, timeout=30)
         return
     initial = capture("scheduled")
     subprocess.run(automation, check=True, timeout=30)

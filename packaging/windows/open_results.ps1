@@ -52,7 +52,6 @@ function Get-VerifiedJobControl {
     throw "UI Automation mismatch for [$Name], expected $($Role.ProgrammaticName) enabled=$Enabled toggle=$ToggleState, observed $observed"
 }
 
-$built = $env:JOBFINDER_TEST_BUILT_ZIP -eq '1'
 $button = [System.Windows.Automation.ControlType]::Button
 $edit = [System.Windows.Automation.ControlType]::Edit
 $checkbox = [System.Windows.Automation.ControlType]::CheckBox
@@ -67,22 +66,16 @@ if ($ProfileSetup) {
     exit 0
 }
 
-# The independently checked historical ZIP only promised a selectable Treffer button.
-if ($built) {
-    $null = Get-VerifiedJobControl 'Suche' $button $true 'On'
-    $null = Get-VerifiedJobControl 'Suchprofil' $combo
-    $null = Get-VerifiedJobControl 'Ort oder Region' $edit
-    $null = Get-VerifiedJobControl 'Zielregion erforderlich' $checkbox $true 'Off'
-} else {
-    $button = $null
-}
+# The published archive and the newly built ZIP must expose the same controls.
+$null = Get-VerifiedJobControl 'Suche' $button $true 'On'
+$null = Get-VerifiedJobControl 'Suchprofil' $combo
+$null = Get-VerifiedJobControl 'Ort oder Region' $edit
+$null = Get-VerifiedJobControl 'Zielregion erforderlich' $checkbox $true 'Off'
 $results = Get-VerifiedJobControl 'Treffer' $button $true 'Off'
 $results.Toggle()
 $null = Get-VerifiedJobControl 'Treffer' $button $true 'On'
 Write-Host 'Windows UI Automation confirmed that Treffer is selected'
-if ($built) {
-    $null = Get-VerifiedJobControl 'Suche' $button $true 'Off'
-    $null = Get-VerifiedJobControl 'Filtern nach' $edit
-    $null = Get-VerifiedJobControl 'Statusfilter' $combo
-    $null = Get-VerifiedJobControl 'Remote oder hybrid' $checkbox $true 'Off'
-}
+$null = Get-VerifiedJobControl 'Suche' $button $true 'Off'
+$null = Get-VerifiedJobControl 'Filtern nach' $edit
+$null = Get-VerifiedJobControl 'Statusfilter' $combo
+$null = Get-VerifiedJobControl 'Remote oder hybrid' $checkbox $true 'Off'

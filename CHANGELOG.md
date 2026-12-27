@@ -1,6 +1,6 @@
 # Änderungen
 
-## 0.1.2
+## [0.1.2](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.1.2) · Vorabversion vom 27.12.2026
 
 ### Unterlagen und Bewerbungen
 

@@ -8,25 +8,23 @@ Die App braucht weder Webserver noch Docker oder API-Schlüssel. Nur die
 Websuche nutzt ein fremdes Programm: SearXNG liegt mit eigener Python-Laufzeit
 im Paket, läuft als getrennter Prozess auf `127.0.0.1` und startet nur bei Bedarf.
 
-Auf `master` stehen in **0.1.2** [50 Arbeitgeber](docs/arbeitgeber.md),
+Die **Vorabversion 0.1.2** bietet [50 Arbeitgeber](docs/arbeitgeber.md),
 zehn Stellenfeeds einschließlich [Karriere.NRW](docs/feeds.md) und
-[116 externe Portale](docs/portale.md) zur Verfügung. Die Portale öffnen sich
-auf Klick im Browser. Die Downloads unten enthalten die [Version 0.1.0](CHANGELOG.md)
-mit 20 Arbeitgebern und neun Feeds.
+[116 externe Portale](docs/portale.md). Die Portale öffnen sich auf Klick im Browser.
 
 Die [Einzelprüfung](docs/abnahme-kriterien.md) nennt für alle 172 Anforderungen
 die Tests, Entscheidungen und noch offenen Prüfungen. Die
 [Änderungsliste](CHANGELOG.md) beschreibt auch den Wechsel von älteren Versionen.
 
-## Vorabversion 0.1.0 herunterladen
+## Vorabversion 0.1.2 herunterladen
 
 | System | Paket | Start nach dem vollständigen Entpacken |
 | --- | --- | --- |
-| Windows x64 | [ZIP](https://github.com/justStellaxo/Job-FAInder/releases/download/v0.1.0/JobFINDER-0.1.0-Windows-AMD64.zip) | `JobFINDER\jobfinder.exe` |
-| Linux x86_64 | [TAR.GZ](https://github.com/justStellaxo/Job-FAInder/releases/download/v0.1.0/JobFINDER-0.1.0-Linux-x86_64.tar.gz) | `./JobFINDER/jobfinder` |
-| macOS mit Apple Silicon | [TAR.GZ](https://github.com/justStellaxo/Job-FAInder/releases/download/v0.1.0/JobFINDER-0.1.0-Darwin-arm64.tar.gz) | `JobFINDER.app` |
+| Windows x64 | [ZIP](https://github.com/justStellaxo/Job-FAInder/releases/download/v0.1.2/JobFINDER-0.1.2-Windows-AMD64.zip) | `JobFINDER\jobfinder.exe` |
+| Linux x86_64 | [TAR.GZ](https://github.com/justStellaxo/Job-FAInder/releases/download/v0.1.2/JobFINDER-0.1.2-Linux-x86_64.tar.gz) | `./JobFINDER/jobfinder` |
+| macOS mit Apple Silicon | [TAR.GZ](https://github.com/justStellaxo/Job-FAInder/releases/download/v0.1.2/JobFINDER-0.1.2-Darwin-arm64.tar.gz) | `JobFINDER.app` |
 
-Die [Release-Seite](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.1.0)
+Die [Release-Seite](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.1.2)
 enthält die zugehörigen SHA-256-Dateien. Die Pakete haben keine Herausgebersignatur.
 macOS verwendet eine Ad-hoc-Signatur ohne Notarisierung. Beim Start sind
 Sicherheitswarnungen oder eine Blockierung möglich. Für den ersten Test ein

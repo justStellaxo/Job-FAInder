@@ -148,6 +148,10 @@ Datenbank. Bei einer Mischung aus Hinweisen und Stellen erscheint „Treffer“.
 Der Versionsvergleich gegen die öffentliche GitHub-API meldete korrekt,
 dass noch keine veröffentlichte Version vorhanden war. Nach der Freigabe
 von v0.1.0 erkannte derselbe Test die Version als aktuell.
+Am 27.12.2026 bestätigte `live_version_check` nach der
+[Freigabe von v0.1.2](rust-abnahme.md#012-als-öffentliche-vorabversion)
+„Version 0.1.2 ist aktuell.“ Der Entwurf v0.1.1 erschien in der öffentlichen
+Liste nicht.
 
 ## Externe Links für Deutschland, Österreich und die Schweiz
 

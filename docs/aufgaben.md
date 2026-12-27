@@ -55,11 +55,10 @@ noch E-Mails verschickt.
 
 ## Veröffentlichung
 
-Öffentlich ist die [Vorabversion 0.1.0](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.1.0).
-Der neue [Entwurf 0.1.2](rust-abnahme.md#012-als-entwurf) enthält die
-geprüften Pakete für Windows, Linux und macOS sowie ihre Prüfsummen.
+Die am 27.12.2026 veröffentlichte [Vorabversion 0.1.2](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.1.2)
+enthält geprüfte Pakete für Windows, Linux und macOS sowie ihre Prüfsummen.
+Die [Prüfung der öffentlichen Downloads](rust-abnahme.md#012-als-öffentliche-vorabversion)
+und die [Änderungsliste](../CHANGELOG.md) dokumentieren den Wechsel.
 Der [frühere Entwurf 0.1.1](rust-abnahme.md#011-als-entwurf) bleibt erhalten.
-Die Freigabe einer neuen Version entscheidet der Nutzer. Die
-[Änderungsliste](../CHANGELOG.md) unterscheidet die Versionen.
 
 Weitere fachliche Entscheidungen sind derzeit nicht erforderlich.

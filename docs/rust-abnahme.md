@@ -297,7 +297,22 @@ beendet sich nach drei Bildern.
 
 ## Paketprüfung und Freigabe
 
-### 0.1.2 als Entwurf
+### 0.1.2 als öffentliche Vorabversion
+
+Nach Freigabe durch den Nutzer ist [v0.1.2](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.1.2)
+seit 27.12.2026 um 05:53 UTC öffentlich. Die Versionsmarke verweist auf
+[den geprüften Stand `4c24f74`](https://github.com/justStellaxo/Job-FAInder/tree/4c24f74d2f5dfc736c473a365d1189c46f05dd1a).
+Der [Abgleich bei der Freigabe](https://github.com/justStellaxo/Job-FAInder/actions/runs/52065326574)
+erkannte die vorhandenen Pakete. Es wurde kein zweiter Entwurf erzeugt.
+
+Alle drei Archive und die drei Prüfsummendateien wurden ohne Anmeldung
+über die öffentlichen Links heruntergeladen. Größen und SHA-256-Werte
+stimmten mit dem geprüften Entwurf überein. Alle drei Archive bestanden
+zusätzlich die Prüfung gegen die mitgelieferten Prüfsummen. Öffentlich
+sichtbar waren v0.1.2 und v0.1.0. Der Test `live_version_check` meldete
+„Version 0.1.2 ist aktuell.“
+
+#### 0.1.2 als Entwurf
 
 Am 27.12.2026 wurden alle drei Pakete und die zugehörigen Prüfsummendateien
 als unveröffentlichter GitHub-Entwurf `v0.1.2` gespeichert. Sie stammen aus
@@ -335,7 +350,7 @@ Die weiteren Tests betrafen [Orca](screenreaderpruefung.md) und den
 [Versionswechsel](#versionswechsel-unter-linux).
 
 Nach dem Hochladen stimmten Quellstand, Beschreibung, Größen und SHA-256-Werte
-aller sechs Dateien mit den lokalen Daten überein. Für `v0.1.2` war kein
+aller sechs Dateien mit den lokalen Daten überein. Vor der Freigabe war für `v0.1.2` kein
 Git-Tag angelegt. Die öffentliche Abfrage ohne Anmeldung zeigte weiterhin nur
 `v0.1.0`. Auch `v0.1.1` blieb ein Entwurf. Die Pakete haben keine
 Herausgebersignatur. Die macOS-App ist nicht notarisiert.
