@@ -363,3 +363,37 @@ fn cancelling_glimmer_closes_a_waiting_socket_before_the_timeout() {
         assert!(start.elapsed() < Duration::from_secs(3));
     }
 }
+
+/// A second mode exercises the real adapter with its fake engine in
+/// tools/glimmer/check_client.py. Both modes use only fictional test data.
+#[test]
+fn glimmer_client_accepts_only_validated_local_replies() -> Result<()> {
+    let hints = json!({"hints":[{"category":"match","job_quote":"Rust","cv_quote":"Rust","statement":"Ungeprüfte Behauptung."}]});
+    let cancel = AtomicBool::new(false);
+    let (client, fixture_thread) =
+        if let Some(port) = std::env::var_os("JOBFINDER_FAKE_SERVICE_PORT") {
+            let local = Glimmer {
+                token: "fictional-local-jobfinder-fixture".into(),
+                test_port: Some(port.to_str().unwrap().parse()?),
+                verified: false,
+            };
+            let provider = Provider::Glimmer(local.clone());
+            assert!(provider.probe(&cancel)?.contains("Glimmer"));
+            let local = Glimmer {
+                verified: true,
+                ..local
+            };
+            let proposal = local.tailor("Sie automatisieren Tests mit Rust.", CV, &cancel)?;
+            assert_eq!(proposal.draft, "Tests mit Rust automatisiert.");
+            (local, None)
+        } else {
+            let (local, handle) = fixture(200, hints);
+            (local, Some(handle))
+        };
+    let report = client.analyze(&ANALYSIS, JOB, Some(CV), &cancel)?;
+    assert!(report.contains(CV) && report.contains(JOB) && !report.contains("Behauptung"));
+    if let Some(server) = fixture_thread {
+        server.join().unwrap();
+    }
+    Ok(())
+}

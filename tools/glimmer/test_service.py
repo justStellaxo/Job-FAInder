@@ -1,0 +1,311 @@
+"""Loopback tests with fake generation only."""
+
+import asyncio
+import io
+import json
+import secrets
+import unittest
+from unittest.mock import patch
+from uuid import uuid4
+
+import service
+from aiohttp.test_utils import TestClient, TestServer
+
+CHAT = "/v1/chat/completions"
+OK = '{"ok":true}'
+
+
+def closed(**fields):
+    return {
+        "type": "object",
+        "properties": fields,
+        "required": list(fields),
+        "additionalProperties": False,
+    }
+
+
+def request(text="Prüfung", name="probe", schema=None):
+    return {
+        "model": "glimmer-local",
+        "n": 1,
+        "temperature": 0,
+        "stream": False,
+        "max_tokens": 64 if name == "probe" else 4096,
+        "messages": [
+            {"role": "system", "content": "Antworte als JSON."},
+            {"role": "user", "content": text},
+        ],
+        "response_format": {
+            "type": "json_schema",
+            "json_schema": {
+                "name": name,
+                "strict": True,
+                "schema": schema or closed(ok={"type": "boolean"}),
+            },
+        },
+    }
+
+
+class ServiceTest(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.tokens = {p: secrets.token_hex(24) for p in service.PROJECTS}
+        self.calls = []
+        self.answer = OK
+        self.started, self.release, self.cleaned = (asyncio.Event() for _ in range(3))
+
+        async def generate(body):
+            text = body["messages"][-1]["content"]
+            self.calls.append(text)
+            if text == "block":
+                self.started.set()
+                try:
+                    await self.release.wait()
+                finally:
+                    self.cleaned.set()
+            if isinstance(self.answer, Exception):
+                raise self.answer
+            return self.answer
+
+        app = service.application(self.tokens, generate)
+        self.client = TestClient(TestServer(app, host="127.0.0.1"))
+        self.addAsyncCleanup(self.client.close)
+        await self.client.server.start_server(access_log=None)
+
+    def headers(self, project="jobfainder"):
+        return {
+            "X-Request-ID": str(uuid4()),
+            "X-Project": project,
+            "Authorization": "Bearer " + self.tokens[project],
+        }
+
+    async def post(self, body=None, project="jobfainder", headers=None):
+        return await self.client.post(
+            CHAT, headers=headers or self.headers(project), json=body or request(), timeout=3
+        )
+
+    async def error(self, reply, status, code):
+        self.assertEqual(reply.status, status)
+        self.assertEqual(await reply.json(), {"error": {"code": code}})
+
+    async def test_probe_and_metadata(self):
+        headers = self.headers()
+        result = await self.post(headers=headers)
+        self.assertEqual(result.status, 200)
+        self.assertEqual(result.headers.getall("X-Request-ID"), [headers["X-Request-ID"]])
+        self.assertEqual(result.headers["Cache-Control"], "no-store")
+        self.assertEqual(
+            await result.json(),
+            {
+                "model": "glimmer-local",
+                "choices": [
+                    {
+                        "message": {"role": "assistant", "content": OK},
+                        "index": 0,
+                        "finish_reason": "stop",
+                    }
+                ],
+            },
+        )
+        models = await self.client.get("/v1/models", headers=self.headers("kitbash"))
+        (model,) = (await models.json())["data"]
+        self.assertEqual(model["id"], "glimmer-local")
+        self.assertEqual(model["architecture"]["input_modalities"], ["text"])
+        caps = await self.client.get("/v1/capabilities", headers=self.headers("wowvoice"))
+        info = await caps.json()
+        self.assertEqual(info["max_model_len"], 32768)
+        self.assertFalse(info["streaming"] or info["tools"])
+        self.assertEqual(self.calls, ["Prüfung"])
+
+    async def test_no_shared_tokens_or_cloud_keys(self):
+        for invalid in ("", "sk-fake", "a\nb", "ä", " "):
+            with self.assertRaises(ValueError):
+                service.application({"jobfainder": invalid}, None)
+        with self.assertRaises(ValueError):
+            service.application(dict.fromkeys(service.PROJECTS, secrets.token_hex()), None)
+
+    async def test_project_isolation_duplicate_headers_and_proxy_rejection(self):
+        headers = self.headers()
+        for change in ({"X-Project": "kitbash"}, {"Authorization": "Bearer fake"}):
+            await self.error(await self.post(headers=headers | change), 401, "unauthorized")
+        for key in ("Authorization", "X-Project", "X-Request-ID"):
+            # aiohttp's client coalesces duplicates spelled in different cases.
+            values = [*headers.items(), (key, headers[key])]
+            self.assertEqual(
+                (await self.post(headers=values)).status, 400 if key == "X-Request-ID" else 401
+            )
+        invalid = headers | {"X-Request-ID": "not-a-uuid"}
+        reply = await self.post(headers=invalid)
+        self.assertNotIn("X-Request-ID", reply.headers)
+        await self.error(reply, 400, "invalid_request")
+        for field in ("Host", "X-Forwarded-For", "Origin", "Forwarded"):
+            await self.error(
+                await self.post(headers=headers | {field: "invalid"}), 403, "forbidden"
+            )
+        await self.error(await self.client.get("/v1/models"), 401, "unauthorized")
+        self.assertFalse(self.calls)
+
+    async def test_text_only_no_fallback(self):
+        for change in (
+            {"stream": True},
+            {"temperature": False},
+            {"n": True},
+            {"tools": []},
+            {"model": "unknown"},
+            {"store": False},
+            {"messages": [{"role": "user", "content": [{"type": "image_url"}]}]},
+        ):
+            await self.error(await self.post(request() | change), 422, "unsupported_capability")
+        await self.error(
+            await self.post(request() | {"max_tokens": 32768}), 413, "context_length_exceeded"
+        )
+        headers = self.headers() | {"Content-Type": "application/json"}
+        for raw in ('{"model":1,"model":2}', '{"x":NaN}', '{"x":1e999}', b"\xff"):
+            await self.error(
+                await self.client.post(CHAT, headers=headers, data=raw), 400, "invalid_request"
+            )
+        self.assertFalse(self.calls)
+
+    async def test_reject_unsafe_and_open_schemas(self):
+        obj = closed(ok={"type": "boolean"})
+        for schema in (
+            obj | {"additionalProperties": True},
+            obj | {"required": []},
+            obj | {"$id": "invalid"},
+            closed(ok={"$ref": "invalid"}),
+            closed(x={"type": "string", "format": "uri"}),
+            closed(image_url={"type": "string"}),
+            closed(script={"type": "string"}),
+            closed(x={"type": "array", "items": {"type": "object"}}),
+            closed(x={"type": "string", "enum": ["<script>"]}),
+            closed(**{"invalid://field": {"type": "boolean"}}),
+        ):
+            await self.error(await self.post(request(schema=schema)), 422, "unsupported_schema")
+        self.assertFalse(self.calls)
+
+    async def test_shared_detail_contract_accepts_user_text_only(self):
+        body = request(
+            name="detail",
+            schema=closed(picture={"type": "integer"}, visible={"type": ["boolean", "null"]}),
+        )
+        del body["temperature"]
+        del body["messages"][0]
+        self.answer = '{"picture":501,"visible":null}'
+        self.assertEqual((await self.post(body, "kitbash")).status, 200)
+
+    async def test_hints_nullable_and_enum(self):
+        string = {"type": "string"}
+        item = closed(
+            category=string | {"enum": ["requirement", "gap"]},
+            statement=string,
+            job_quote=string,
+            cv_quote={"type": ["string", "null"]},
+        )
+        body = request(name="job_hints", schema=closed(hints={"type": "array", "items": item}))
+        hint = {"category": "gap", "statement": "Kein Beleg.", "job_quote": "C++", "cv_quote": None}
+        self.answer = json.dumps({"hints": [hint]})
+        self.assertEqual((await self.post(body)).status, 200)
+        for change in ({"category": "unexpected"}, {"cv_quote": 1}, {"extra": True}):
+            self.answer = json.dumps({"hints": [hint | change]})
+            await self.error(await self.post(body), 502, "invalid_response")
+        del hint["cv_quote"]
+        self.answer = json.dumps({"hints": [hint]})
+        await self.error(await self.post(body), 502, "invalid_response")
+
+    async def test_bad_output_and_backend_errors_are_private(self):
+        for bad in (
+            '{"ok":false,"ok":true}',
+            "[]",
+            '{"ok":1}',
+            '{"ok":true,"x":1}',
+            '{"ok":true} trailing',
+            '{"ok":NaN}',
+            None,
+        ):
+            self.answer = bad
+            await self.error(await self.post(), 502, "invalid_response")
+        for error, status, code in (
+            (ValueError("private"), 503, "model_unavailable"),
+            (service.Failure(413, "context_length_exceeded"), 413, "context_length_exceeded"),
+            (service.Failure(503, "private"), 503, "model_unavailable"),
+        ):
+            self.answer = error
+            await self.error(await self.post(), status, code)
+
+    async def test_limit_counts_serialized_response_with_envelope(self):
+        body = request(schema=closed(text={"type": "string"}))
+        self.answer = json.dumps({"text": "ä" * 470}, ensure_ascii=False)
+        with patch.object(service, "LIMIT", 1024):
+            self.assertLess(len(self.answer.encode()), service.LIMIT)
+            await self.error(await self.post(body), 502, "invalid_response")
+        too_big = io.BytesIO(json.dumps(request(text="a" * service.LIMIT)).encode())
+        headers = self.headers() | {"Content-Type": "application/json"}
+        await self.error(
+            await self.client.post(CHAT, headers=headers, data=too_big),
+            413,
+            "context_length_exceeded",
+        )
+
+    async def start_blocked(self, headers=None):
+        task = asyncio.create_task(self.post(request("block"), headers=headers))
+        await asyncio.wait_for(self.started.wait(), 2)
+        return task
+
+    async def queued(self, project, name):
+        # Validation and queue admission have no intervening await.
+        ready = asyncio.Event()
+        validate = service._validate
+
+        def observed(body):
+            spec = validate(body)
+            ready.set()
+            return spec
+
+        with patch.object(service, "_validate", observed):
+            task = asyncio.create_task(self.post(request(name), project))
+            await asyncio.wait_for(ready.wait(), 2)
+        return task
+
+    async def test_one_waiter_per_project_and_fifo(self):
+        headers = self.headers()
+        active = await self.start_blocked(headers)
+        await self.error(await self.post(headers=headers), 429, "busy")
+        one = await self.queued("kitbash", "one")
+        two = await self.queued("jobfainder", "two")
+        await self.error(await self.post(project="kitbash"), 429, "busy")
+        self.assertEqual(self.calls, ["block"])
+        self.release.set()
+        for reply in await asyncio.gather(active, one, two):
+            self.assertEqual(reply.status, 200)
+        self.assertEqual(self.calls, ["block", "one", "two"])
+
+    async def test_deadline_includes_queue_and_frees_slot(self):
+        active = await self.start_blocked()
+        with patch.object(service, "PROBE_SECONDS", 0.03):
+            await self.error(await self.post(project="kitbash"), 504, "timeout")
+        self.assertFalse(self.cleaned.is_set())
+        next_task = await self.queued("kitbash", "next")
+        self.release.set()
+        self.assertEqual((await active).status, 200)
+        self.assertEqual((await next_task).status, 200)
+        self.assertEqual(self.calls, ["block", "next"])
+
+    async def test_timeout_cleans_up_active_job_and_releases_slot(self):
+        with patch.object(service, "PROBE_SECONDS", 0.03):
+            await self.error(await self.post(request("block")), 504, "timeout")
+        self.assertTrue(self.cleaned.is_set())
+        self.assertEqual((await self.post(project="kitbash")).status, 200)
+
+    async def test_disconnect_cancels_only_own_work(self):
+        active = await self.start_blocked()
+        waiting = await self.queued("kitbash", "removed")
+        waiting.cancel()
+        with self.assertRaises(asyncio.CancelledError):
+            await waiting
+        next_task = await self.queued("wowvoice", "next")
+        self.assertFalse(self.cleaned.is_set())
+        active.cancel()
+        with self.assertRaises(asyncio.CancelledError):
+            await active
+        await asyncio.wait_for(self.cleaned.wait(), 2)
+        self.assertEqual((await next_task).status, 200)
+        self.assertEqual(self.calls, ["block", "next"])

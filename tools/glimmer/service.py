@@ -1,0 +1,332 @@
+"""Loopback-only text adapter. The caller owns the engine and HTTP runner."""
+
+import asyncio
+import json
+import re
+from hmac import compare_digest
+
+from aiohttp import web
+from jsonschema import Draft202012Validator
+
+MODEL = "glimmer-local"
+CHECKPOINT = "meta-models/Muse-Glimmer-1.5-30B-NVFP4"
+CONTEXT = 32768
+LIMIT = 2 * 1024 * 1024
+PROBE_SECONDS = 45
+TEXT_SECONDS = 180
+PROJECTS = {"jobfainder", "kitbash", "wowvoice"}
+UUID4 = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")
+NAME = re.compile(r"[a-zA-Z0-9_-]{1,64}")
+ERRORS = {
+    400: {"invalid_request"},
+    401: {"unauthorized"},
+    403: {"forbidden"},
+    404: {"not_found"},
+    413: {"context_length_exceeded"},
+    422: {"unsupported_schema", "unsupported_capability"},
+    429: {"busy"},
+    499: {"cancelled"},
+    502: {"invalid_response"},
+    503: {"insufficient_vram", "model_unavailable"},
+    504: {"timeout"},
+}
+
+
+class Failure(Exception):
+    """Only allow public codes, even when a backend supplies the exception."""
+
+    def __init__(self, status: int, code: str):
+        super().__init__()
+        if code not in ERRORS.get(status, ()):
+            status, code = 503, "model_unavailable"
+        self.status, self.code = status, code
+
+
+def _unique(pairs):
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError
+    return obj
+
+
+def _encode(obj):
+    return json.dumps(obj, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode()
+
+
+def _parse(text, failure):
+    try:
+        obj = json.loads(text, object_pairs_hook=_unique)
+        _encode(obj)  # Reject non-finite numbers and unpaired Unicode surrogates.
+        return obj
+    except (ValueError, TypeError, RecursionError):
+        raise failure from None
+
+
+def _name(value):
+    return isinstance(value, str) and NAME.fullmatch(value) is not None
+
+
+def _field(key):
+    return _name(key) and not re.search(r"(^|[_-])(script|url|uri)($|[_-])", key, re.IGNORECASE)
+
+
+def _schema(node, depth=0):
+    """Accept only the closed schema subset, without any references or extensions."""
+    if depth > 8 or not isinstance(node, dict):
+        return False
+    kind = node.get("type")
+    if kind == "object":
+        props, required = node.get("properties"), node.get("required")
+        return (
+            node.keys() == {"type", "properties", "required", "additionalProperties"}
+            and node["additionalProperties"] is False
+            and isinstance(props, dict)
+            and 1 <= len(props) <= 64
+            and isinstance(required, list)
+            and len(required) == len(props)
+            and all(_field(key) for key in required)
+            and set(required) == props.keys()
+            and all(_schema(value, depth + 1) for value in props.values())
+        )
+    if depth == 0:
+        return False
+    if kind == "array":
+        return node.keys() == {"type", "items"} and _schema(node["items"], depth + 1)
+    if kind == "string" and "enum" in node:
+        values = node["enum"]
+        return (
+            node.keys() == {"type", "enum"}
+            and isinstance(values, list)
+            and 1 <= len(values) <= 64
+            and all(_name(v) for v in values)
+            and len(set(values)) == len(values)
+        )
+    scalars = ("string", "boolean", "integer")
+    return node.keys() == {"type"} and (
+        kind in (*scalars, "null") or any(kind == [s, "null"] for s in scalars)
+    )
+
+
+def _validate(body):
+    fields = {"model", "stream", "n", "messages", "max_tokens", "response_format"}
+    if (
+        not isinstance(body, dict)
+        or body.keys() - {"temperature"} != fields
+        or body["model"] != MODEL
+        or body["stream"] is not False
+        or type(body["n"]) is not int
+        or body["n"] != 1
+        or type(body.get("temperature", 0)) not in (int, float)
+        or body.get("temperature", 0) != 0
+    ):
+        raise Failure(422, "unsupported_capability")
+    budget = body["max_tokens"]
+    if type(budget) is not int or budget < 1:
+        raise Failure(400, "invalid_request")
+    if budget >= CONTEXT:
+        raise Failure(413, "context_length_exceeded")
+    msgs = body["messages"]
+    if (
+        not isinstance(msgs, list)
+        or len(msgs) not in (1, 2)
+        or not all(
+            isinstance(m, dict)
+            and m.keys() == {"role", "content"}
+            and isinstance(m["content"], str)
+            and m["content"].strip()
+            for m in msgs
+        )
+        or [m["role"] for m in msgs] not in (["user"], ["system", "user"])
+    ):
+        raise Failure(422, "unsupported_capability")
+
+    fmt = body["response_format"]
+    spec = fmt.get("json_schema") if isinstance(fmt, dict) else None
+    if (
+        not isinstance(spec, dict)
+        or fmt.keys() != {"type", "json_schema"}
+        or fmt["type"] != "json_schema"
+        or spec.keys() != {"name", "schema", "strict"}
+        or spec["strict"] is not True
+        or not _name(spec["name"])
+        or len(_encode(spec["schema"])) > 16384
+        or not _schema(spec["schema"])
+    ):
+        raise Failure(422, "unsupported_schema")
+    return spec
+
+
+def _single(headers, key):
+    values = headers.getall(key, [])
+    return values[0] if len(values) == 1 else ""
+
+
+def _authorize(request, tokens):
+    headers = request.headers
+    if (
+        request.remote != "127.0.0.1"
+        or not request.raw_path.startswith("/")
+        or not re.fullmatch(r"127\.0\.0\.1(:[0-9]{1,5})?", _single(headers, "Host"))
+        or request.query_string
+        or "Origin" in headers
+        or "Forwarded" in headers
+        or any(k.lower().startswith(("x-forwarded-", "proxy-")) for k in headers)
+    ):
+        raise Failure(403, "forbidden")
+    project = _single(headers, "X-Project")
+    auth = _single(headers, "Authorization")
+    if (
+        project not in tokens
+        or not auth.isascii()
+        or not compare_digest(auth, "Bearer " + tokens[project])
+    ):
+        raise Failure(401, "unauthorized")
+    return project
+
+
+def _reply(content, schema):
+    error = Failure(502, "invalid_response")
+    if not isinstance(content, str) or len(content) > LIMIT:
+        raise error
+    obj = _parse(content, error)
+    if not Draft202012Validator(schema).is_valid(obj):
+        raise error
+    data = _encode(
+        {
+            "model": MODEL,
+            "choices": [
+                {
+                    "index": 0,
+                    "finish_reason": "stop",
+                    "message": {"role": "assistant", "content": content},
+                }
+            ],
+        }
+    )
+    if len(data) > LIMIT:
+        raise error
+    return web.Response(body=data, content_type="application/json")
+
+
+def application(tokens: dict[str, str], generate) -> web.Application:
+    tokens = dict(tokens)
+    if (
+        not tokens
+        or not tokens.keys() <= PROJECTS
+        or any(
+            not isinstance(t, str) or not re.fullmatch("[!-~]{1,512}", t) or t.startswith("sk-")
+            for t in tokens.values()
+        )
+        or len(set(tokens.values())) != len(tokens)
+    ):
+        raise ValueError("Invalid local credentials")
+
+    # asyncio.Lock admits waiters in FIFO order. Cancellation removes the
+    # waiter, and a running generator keeps its slot throughout cleanup.
+    slot = asyncio.Lock()
+    waiting = set()
+    active = None
+
+    async def chat(request, project, rid):
+        nonlocal active
+        if (
+            "Content-Encoding" in request.headers
+            or request.content_type != "application/json"
+            or not _single(request.headers, "Content-Type")
+        ):
+            raise Failure(400, "invalid_request")
+        clock = asyncio.get_running_loop().time
+        start = clock()
+        async with asyncio.timeout_at(start + TEXT_SECONDS) as timer:
+            raw = await request.read()
+            try:
+                text = raw.decode("utf-8")
+            except UnicodeDecodeError:
+                raise Failure(400, "invalid_request") from None
+            body = _parse(text, Failure(400, "invalid_request"))
+            spec = _validate(body)
+            if spec["name"] == "probe":
+                timer.reschedule(start + PROBE_SECONDS)
+            if project in waiting or active == (project, rid):
+                raise Failure(429, "busy")
+            waiting.add(project)
+            try:
+                await slot.acquire()
+            finally:
+                waiting.remove(project)
+            active = (project, rid)
+            try:
+                if clock() >= timer.when():
+                    raise Failure(504, "timeout")
+                content = await generate(body)
+            finally:
+                active = None
+                slot.release()
+            result = _reply(content, spec["schema"])
+            if timer.expired() or clock() >= timer.when():
+                raise Failure(504, "timeout")
+            return result
+
+    async def dispatch(request, rid):
+        project = _authorize(request, tokens)
+        if not UUID4.fullmatch(rid):
+            raise Failure(400, "invalid_request")
+        if request.method == "POST" and request.path == "/v1/chat/completions":
+            return await chat(request, project, rid)
+        if request.method == "GET" and not request.can_read_body:
+            if request.path == "/v1/models":
+                return web.json_response(
+                    {
+                        "object": "list",
+                        "data": [
+                            {
+                                "id": MODEL,
+                                "object": "model",
+                                "root": CHECKPOINT,
+                                "architecture": {"input_modalities": ["text"]},
+                            }
+                        ],
+                    }
+                )
+            if request.path == "/v1/capabilities":
+                return web.json_response(
+                    {
+                        "model": MODEL,
+                        "model_id": CHECKPOINT,
+                        "max_model_len": CONTEXT,
+                        "input_modalities": ["text"],
+                        "json_schema": True,
+                        "streaming": False,
+                        "tools": False,
+                    }
+                )
+        raise Failure(404, "not_found")
+
+    async def handle(request):
+        rid = _single(request.headers, "X-Request-ID")
+        try:
+            result = await dispatch(request, rid)
+        # Backend and parser exceptions can contain an entire CV. Never forward them.
+        except Exception as exc:  # noqa: BLE001
+            if isinstance(exc, web.HTTPRequestEntityTooLarge):
+                exc = Failure(413, "context_length_exceeded")
+            elif isinstance(exc, TimeoutError):
+                exc = Failure(504, "timeout")
+            elif not isinstance(exc, Failure):
+                exc = Failure(503, "model_unavailable")
+            result = web.json_response({"error": {"code": exc.code}}, status=exc.status)
+        if UUID4.fullmatch(rid):
+            result.headers["X-Request-ID"] = rid
+        result.headers["Cache-Control"] = "no-store"
+        return result
+
+    app = web.Application(
+        client_max_size=LIMIT,
+        handler_args={
+            "auto_decompress": False,
+            "handler_cancellation": True,
+            "access_log": None,
+        },
+    )
+    app.router.add_route("*", "/{path:.*}", handle)
+    return app

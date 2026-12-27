@@ -90,6 +90,27 @@ Das Modul `ai::glimmer::corpus` umfasst sechs bestandene Prüfungen. Es
 erzeugt 40 strukturierte Anfragen ohne Sollantworten für einen getrennten
 Modelllauf. K11 und K12 gehören ausschließlich in die lokale Prüfung.
 
+### Gemeinsamer Textdienst am 27.12.2026
+
+13 lokale Prüfungen in [test_service.py](../tools/glimmer/test_service.py)
+bestanden mit Python 3.12.16, aiohttp 3.14.5 und jsonschema 4.26.0. Dazu
+gehören fremde und doppelte Zugänge, konkurrierende Projekte, Reihenfolge,
+Abbruch während Warten und Verarbeitung, fehlende Felder, falsche Typen,
+unzulässige Werkzeuge sowie zu große Anfragen und Antworten. Der Dienst
+gibt Auftragskennungen zurück und protokolliert keine Inhalte.
+
+[check_client.py](../tools/glimmer/check_client.py) startet nur für die
+Prüfung den lokalen HTTP-Dienst mit festgelegten Antworten. Der Rust-Test
+`glimmer_client_accepts_only_validated_local_replies` hat nacheinander
+Probe, Lebenslaufänderung und Stellenanalyse erfolgreich ausgeführt.
+Die Prüfung braucht weder die Modellgewichte noch ein Kundenkonto.
+
+Mit dem Tokenizer von Muse Glimmer 1.5 und der Chatvorlage benötigten
+die 40 vorbereiteten Anfragen jeweils 596 bis 735 Eingabetoken
+(insgesamt 26.131). Mit 4.096 reservierten Ausgabetoken blieb jede
+Anfrage unter 32.768. Diese Messung sagt nichts über den tatsächlichen
+Grafikspeicherbedarf oder die inhaltliche Qualität aus.
+
 ## Auswertung
 
 Jede Zeile ist ein neuer, unabhängiger Auftrag. Ausschließlich die Texte aus den Eingabespalten gelangen an das Modell. Die IDs und Sollwerte bleiben in der lokalen Auswertung. `∅` bedeutet JSON-null. `\n` und `\r\n` stehen für echte Zeilenumbrüche. Für A und G ist der ganze Anzeigensatz das Referenzzitat. Bei `match` ist der Lebenslaufsatz das zweite Referenzzitat. Bei allen anderen Kategorien muss `cv_quote` als null vorhanden sein. Ein kürzerer wortgetreuer Beleg genügt nur, wenn der vollständige lokale Zusammenhang einschließlich Einschränkungen die Aussage stützt. Körperlich zusammengehörige Zeichen wie C++ dürfen nicht abgeschnitten werden.

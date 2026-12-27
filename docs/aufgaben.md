@@ -38,9 +38,9 @@ automatisierte Prüfungen und tatsächliche Modellantworten.
 **Zwischenstand am 27.12.2026** Unter Linux bestehen die acht neuen
 Bedienprüfungen, die 30 vorgegebenen Musterantworten und alle zwölf
 Schutzfälle. Zwei der Schutzfälle prüfen die Bedienung. Alle Eingaben
-sind erfunden. Als Nächstes folgen der Textdienst, die Modellantworten und
-deren fachliche Bewertung. Die Prüfung festgelegter Antworten belegt
-keine Inferenz.
+sind erfunden. Der Textdienst und der Rust-Client sind zusammen mit
+vorgegebenen Antworten geprüft. Als Nächstes folgen die Modellanbindung,
+die Messung auf dem Gerät und die fachliche Bewertung der Ausgaben.
 
 ## Was noch offen ist
 
