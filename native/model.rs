@@ -496,7 +496,7 @@ impl Job {
 }
 
 /// Evidence about one posting, independent of the profile's search filters.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Listing {
     Open,
     Closed { expires: String },

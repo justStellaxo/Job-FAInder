@@ -2,6 +2,8 @@ mod calendar;
 pub(super) mod capture;
 mod caution;
 mod contacts;
+mod listing;
+pub(super) use listing::Checked;
 mod pay;
 mod prior;
 
@@ -22,6 +24,9 @@ pub(super) struct State {
     pay_region: Option<usize>,
     /// Only the first change while this editor has focus archives the previous note.
     editing_notes: bool,
+    link: Option<Checked>,
+    #[cfg(test)]
+    pub(super) sample_board: Option<Result<sources::Batch>>,
 }
 
 impl State {
@@ -145,15 +150,6 @@ fn differs(old: &Job, new: &Job) -> bool {
     .any(|(a, b)| plain(a) != plain(b))
 }
 
-/// Answer of the source to the question whether the job is still listed.
-fn listing(found: bool, complete: bool) -> &'static str {
-    match (found, complete) {
-        (true, _) => "noch in der Stellenliste des Arbeitgebers",
-        (false, true) => "nicht mehr in der Stellenliste des Arbeitgebers",
-        (false, false) => "unklar, die Stellenliste war unvollständig",
-    }
-}
-
 const SALARIES: &str = "https://web.arbeitsagentur.de/entgeltatlas/";
 
 impl App {
@@ -206,53 +202,6 @@ impl App {
         self.detail.invalidate();
         self.view.basis = None;
         self.save_entries()
-    }
-
-    fn ask_listing(&mut self, key: &str, board: Source) {
-        let (id, key) = (self.id, key.to_owned());
-        let posting = self.w.entries[&key].job.id.clone();
-        self.launch(
-            "Frage die Stellenliste des Arbeitgebers ab …",
-            move || {
-                let cancel = AtomicBool::new(false);
-                let context = sources::Context {
-                    query: "",
-                    location: "",
-                    searx_url: "",
-                    feeds: None,
-                    adzuna: None,
-                    cancel: &cancel,
-                };
-                let answer = sources::fetch(&board.name, &board.board, &context).map(|batch| {
-                    (
-                        batch.jobs.iter().any(|job| job.id == posting),
-                        batch.complete(),
-                    )
-                });
-                Event::Done(Box::new(move |app| {
-                    let (found, complete) = answer?;
-                    app.listed(id, &key, found, complete)
-                }))
-            },
-        );
-    }
-
-    fn listed(&mut self, id: i64, key: &str, found: bool, complete: bool) -> Result<()> {
-        if id != self.id {
-            return Ok(());
-        }
-        let Some(e) = self.w.entries.get_mut(key) else {
-            return Ok(());
-        };
-        let today = Local::now().date_naive().to_string();
-        e.checked = format!("{today}: {}", listing(found, complete));
-        self.status = format!("{} · {}", e.job.title, listing(found, complete));
-        if found {
-            e.missing_since.clear();
-        } else if complete && e.missing_since.is_empty() {
-            e.missing_since = today;
-        }
-        self.save(key)
     }
 
     /// Everything that speaks for a second look before applying.
@@ -385,24 +334,7 @@ impl App {
         if e.initiative {
             ui.label("Initiativbewerbung ohne ausgeschriebene Stelle");
         }
-        let mut ask = None;
-        ui.horizontal_wrapped(|ui| {
-            if web_url(&e.job.url).is_some() {
-                as_link(ui.hyperlink_to("Originalanzeige öffnen", &e.job.url));
-            }
-            as_link(ui.hyperlink_to("Gehälter im Entgeltatlas nachschlagen", SALARIES));
-            // Only complete lists of one employer can answer this.
-            if let Some(board) = &e.board
-                && sources::BOARDS.contains(&board.name.as_str())
-                && ui.button("Anzeige noch offen?").clicked()
-            {
-                ask = Some(board.clone());
-            }
-        });
-        if let Some(board) = ask {
-            self.ask_listing(key, board);
-            return Ok(());
-        }
+        self.original_link(ui, key)?;
         pay::comparison(ui, &mut self.detail.pay_region);
         self.cautions(ui, key)?;
         if self.selected.as_deref() != Some(key) {

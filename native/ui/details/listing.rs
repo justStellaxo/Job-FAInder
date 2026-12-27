@@ -1,0 +1,199 @@
+//! A board check never opens a link, reserves a form or sends applicant data.
+use super::*;
+use std::time::Instant;
+
+pub(in crate::ui) struct Checked {
+    job: Job,
+    board: Option<Source>,
+    since: Instant,
+    message: String,
+    status: Listing,
+    pub(in crate::ui) changed: bool,
+}
+
+impl Checked {
+    pub(in crate::ui) fn valid(&self, e: &Entry) -> bool {
+        self.since.elapsed() < Duration::from_secs(120)
+            && self.job == e.job
+            && self.board == e.board
+            && self.message == e.checked
+            && match self.status {
+                Listing::Open => {
+                    e.missing_since.is_empty() && !e.closed && !e.job.details.expired()
+                }
+                Listing::Closed { .. } => e.closed,
+                Listing::Missing => !e.missing_since.is_empty(),
+                Listing::Unknown => true,
+            }
+    }
+
+    pub(in crate::ui) fn display(&self, ui: &mut Ui) {
+        if self.status == Listing::Open && !self.changed {
+            ui.label(&self.message);
+        } else {
+            ui.colored_label(Color32::DARK_RED, &self.message);
+            ui.label("Bitte die Anzeige prüfen. Diese Prüfung überträgt keine Bewerbungsdaten.");
+        }
+    }
+}
+
+impl State {
+    pub(in crate::ui) fn clear_link(&mut self) {
+        self.link = None;
+    }
+}
+
+impl App {
+    /// One explicitly selected employer only. No fallback to reading an external portal.
+    pub(in crate::ui) fn ask_listing(
+        &mut self,
+        key: &str,
+        then: impl FnOnce(&mut App, Checked) + Send + 'static,
+    ) -> Result<()> {
+        self.task_free()?;
+        let e = &self.w.entries[key];
+        let (id, key, job) = (self.id, key.to_owned(), e.job.clone());
+        let board = e
+            .board
+            .as_ref()
+            .filter(|s| sources::BOARDS.contains(&s.name.as_str()) && s.name == e.job.source)
+            .cloned()
+            .context("Für diese Stelle steht keine Arbeitgeberliste zur Verfügung.")?;
+        #[cfg(test)]
+        let sample = self.detail.sample_board.take();
+        self.detail.clear_link();
+        self.launch(
+            "Frage die Stellenliste des Arbeitgebers ab …",
+            move || {
+                #[cfg(test)]
+                let batch = sample.unwrap_or_else(|| Err(anyhow!("Keine Testantwort.")));
+                #[cfg(not(test))]
+                let batch = sources::fetch(
+                    &board.name,
+                    &board.board,
+                    &sources::Context {
+                        query: "",
+                        location: "",
+                        searx_url: "",
+                        feeds: None,
+                        adzuna: None,
+                        cancel: &AtomicBool::new(false),
+                    },
+                );
+                let (status, current) = match batch {
+                    Ok(batch) => (
+                        batch.listing(&board, &job.id),
+                        batch.jobs.into_iter().find(|j| j.id == job.id),
+                    ),
+                    Err(_) => (Listing::Unknown, None),
+                };
+                Event::Done(Box::new(move |app| {
+                    if app.id != id
+                        || !app
+                            .w
+                            .entries
+                            .get(&key)
+                            .is_some_and(|e| e.job == job && e.board.as_ref() == Some(&board))
+                    {
+                        app.status =
+                            "Die Anzeige hat sich inzwischen geändert. Bitte nochmals prüfen."
+                                .into();
+                        return Ok(());
+                    }
+                    let check = app.listed(&key, &status, current.as_ref())?;
+                    if app.selected.as_deref() == Some(&key) {
+                        then(app, check);
+                    }
+                    Ok(())
+                }))
+            },
+        );
+        Ok(())
+    }
+
+    pub(super) fn listed(
+        &mut self,
+        key: &str,
+        status: &Listing,
+        current: Option<&Job>,
+    ) -> Result<Checked> {
+        let today = Local::now().date_naive().to_string();
+        let e = self.w.entries.get_mut(key).unwrap();
+        let changed = current.is_some_and(|j| {
+            let reidentified = e.board.as_ref().is_some_and(|b| {
+                !j.company.is_empty() && j.company != b.board && j.company != e.job.company
+            });
+            reidentified || differs(&e.job, j) || e.job.url != j.url
+        });
+        let message = match status {
+            Listing::Open if changed => {
+                "Anzeige geändert. Bitte die Quelle erneut durchsuchen und den neuen Stand prüfen."
+            }
+            Listing::Open => "noch in der Stellenliste des Arbeitgebers",
+            Listing::Closed { .. } => "Anzeige abgelaufen oder vom Arbeitgeber geschlossen",
+            Listing::Missing => "nicht mehr in der Stellenliste des Arbeitgebers",
+            Listing::Unknown => {
+                "Gültigkeit unklar. Liste nicht erreichbar oder unvollständig. Bitte direkt beim Arbeitgeber prüfen."
+            }
+        };
+        if let Some(j) = current
+            && e.job.details.expires != j.details.expires
+        {
+            e.job.details.expires.clone_from(&j.details.expires);
+            e.details_changed_on.clone_from(&today);
+        }
+        e.record_listing(status, &today);
+        e.checked = format!("{today}: {message}");
+        self.status = format!("{} · {message}", e.job.title);
+        let receipt = Checked {
+            since: Instant::now(),
+            job: e.job.clone(),
+            board: e.board.clone(),
+            message: e.checked.clone(),
+            status: status.clone(),
+            changed,
+        };
+        self.view.basis = None;
+        self.save(key)?;
+        Ok(receipt)
+    }
+
+    pub(super) fn original_link(&mut self, ui: &mut Ui, key: &str) -> Result<()> {
+        let e = &self.w.entries[key];
+        let supported = e
+            .board
+            .as_ref()
+            .is_some_and(|b| sources::BOARDS.contains(&b.name.as_str()) && b.name == e.job.source);
+        if self.detail.link.as_ref().is_some_and(|c| !c.valid(e)) {
+            self.detail.link = None;
+        }
+        if let Some(check) = &self.detail.link {
+            check.display(ui);
+        }
+        let mut ask = None;
+        ui.horizontal_wrapped(|ui| {
+            if web_url(&e.job.url).is_some() {
+                if supported && self.detail.link.is_none() {
+                    if as_link(ui.link("Originalanzeige prüfen und öffnen")).clicked() {
+                        ask = Some(true);
+                    }
+                } else if as_link(ui.hyperlink_to("Originalanzeige öffnen", &e.job.url)).clicked()
+                {
+                    self.detail.link = None;
+                }
+            }
+            as_link(ui.hyperlink_to("Gehälter im Entgeltatlas nachschlagen", SALARIES));
+            if supported && ui.button("Anzeige noch offen?").clicked() {
+                ask = Some(false);
+            }
+        });
+        if let Some(open_link) = ask {
+            self.ask_listing(key, move |app, result| {
+                if open_link {
+                    app.detail.link = Some(result);
+                }
+            })?;
+        }
+        Ok(())
+    }
+}

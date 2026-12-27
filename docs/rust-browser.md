@@ -8,6 +8,13 @@ sofort hochladen. Das Schließen des Fensters ruft diese Daten nicht zurück.
 
 ## Ablauf und Grenzen
 
+* Bei einer Arbeitgeberliste fragt der erste Klick den aktuellen Stand ab.
+  Erst nach der Rückmeldung öffnet ein zweiter Klick die Originalanzeige
+  oder startet genau die gewählte Formularaktion. Die Prüfung gilt zwei Minuten.
+  Bei einer fehlenden oder geschlossenen Anzeige oder einem Abruffehler
+  erscheint eine Warnung. Vor der Bestätigung ist kein Formular reserviert.
+  Bei geänderten Anzeigendaten die Quelle erneut durchsuchen und den neuen
+  Stand prüfen. Links zu reinen Browserportalen bleiben manuell.
 * Die App startet einen installierten Chrome oder Chromium in einem eigenen
   sichtbaren Fenster mit temporärem Profil. Die Assistenz verwendet weder
   vorhandene Browserprofile noch Python, Node oder einen separaten WebDriver.
@@ -41,7 +48,9 @@ sofort hochladen. Das Schließen des Fensters ruft diese Daten nicht zurück.
   keine automatische Fortsetzung nach einer Sicherheitsabfrage.
 * Eine Bestätigung setzt voraus, dass nach dem Klick das Formular verschwindet
   und im selben Dokument eine eindeutige, sichtbare deutsche oder englische
-  Eingangsbestätigung erscheint. Sie belegt nur die Anzeige auf der Seite.
+  Eingangsbestätigung zweimal hintereinander zu sehen ist. Bei einer
+  namentlichen Bestätigung muss der Arbeitgeber mit dem der Stelle
+  übereinstimmen. Der Hinweis belegt nur die Anzeige auf der Seite.
   Andere Texte, Seitenwechsel, ein Verbindungsabbruch nach dem Klick oder eine
   ausbleibende Bestätigung führen zu **Versand unklar**. Vor jedem weiteren
   Schritt den Eingang beim Arbeitgeber oder im Postfach prüfen. Kein

@@ -14,6 +14,7 @@ pub(super) struct State {
     draft: Option<bool>,
     checked: bool,
     reviewed: Option<Review>,
+    offer: Option<(bool, Checked)>,
     unsent: bool,
     last: Option<Outcome>,
     /// The browser was started. No lock may be released before its result is known.
@@ -22,7 +23,7 @@ pub(super) struct State {
 
 /// The consent is for these exact inputs, including the immutable file ID.
 /// This stays in memory only. Checking just the posting key misses updates from a search.
-#[derive(PartialEq)]
+#[derive(Clone, PartialEq)]
 struct Review {
     profile: i64,
     key: String,
@@ -46,6 +47,7 @@ impl State {
     pub(super) fn invalidate(&mut self) {
         self.checked = false;
         self.reviewed = None;
+        self.offer = None;
         self.unsent = false;
     }
 
@@ -271,20 +273,47 @@ impl App {
             &mut self.assist.checked,
             "Stelle, Kontaktdaten und Datei geprüft",
         );
+        if !self.assist.checked
+            || self.assist.offer.as_ref().is_some_and(|(send, check)| {
+                !check.valid(e) || *send && (repeated || !target.submits())
+            })
+        {
+            self.assist.offer = None;
+        }
         let mut action = None;
-        ui.horizontal_wrapped(|ui| {
-            ui.add_enabled_ui(self.assist.checked, |ui| {
-                if ui.button("Nur ausfüllen").clicked() {
-                    action = Some(false);
+        if let Some((send, check)) = &self.assist.offer {
+            check.display(ui);
+            let label = if *send {
+                "Jetzt einmal absenden"
+            } else {
+                "Jetzt nur ausfüllen"
+            };
+            let mut cancel = false;
+            ui.horizontal_wrapped(|ui| {
+                if ui.button(label).clicked() {
+                    action = Some(*send);
                 }
-                if target.submits()
-                    && !repeated
-                    && ui.button("Diese Bewerbung einmal absenden").clicked()
-                {
-                    action = Some(true);
-                }
+                cancel = ui.button("Zurück zur Prüfung").clicked();
             });
-        });
+            if cancel {
+                self.assist.offer = None;
+            }
+        } else {
+            ui.small("Vor dem Öffnen fragt die App die Stellenliste erneut ab. Erst der nächste Klick öffnet das Formular.");
+            ui.horizontal_wrapped(|ui| {
+                ui.add_enabled_ui(self.assist.checked, |ui| {
+                    if ui.button("Nur ausfüllen").clicked() {
+                        action = Some(false);
+                    }
+                    if target.submits()
+                        && !repeated
+                        && ui.button("Diese Bewerbung einmal absenden").clicked()
+                    {
+                        action = Some(true);
+                    }
+                });
+            });
+        }
         if repeated {
             ui.small("Kein automatisches Absenden: Für diese Stelle gibt es schon eine Bewerbung.");
         } else if !target.submits() {
@@ -337,10 +366,6 @@ impl App {
                 && (!send || target.submits() && !self.detail.applied_before()),
             "Bitte die Stelle, Kontaktdaten und Datei erneut prüfen."
         );
-        ensure!(
-            browser::installed(),
-            "Chrome oder Chromium fehlt. Die Stelle bleibt für die Assistenz verfügbar."
-        );
         let p = &self.w.profile;
         let contact = p.contact.clone();
         ensure!(
@@ -350,6 +375,32 @@ impl App {
             "Name und E-Mail prüfen."
         );
         let e = &self.w.entries[key];
+        self.task_free()?;
+        ensure!(
+            self.selected.as_deref() == Some(key)
+                && matches!(e.status.as_str(), "Neu" | "Merkliste" | "In Arbeit")
+                && !self.db.locked(target.address())?,
+            "Diese Bewerbung ist bereits gesperrt. Bitte den Versand prüfen."
+        );
+        if !self
+            .assist
+            .offer
+            .take()
+            .is_some_and(|(action, check)| action == send && check.valid(e))
+        {
+            let reviewed = self.assist.reviewed.clone();
+            return self.ask_listing(key, move |app, result| {
+                if result.changed {
+                    app.assist.invalidate();
+                } else if app.assist.checked && app.assist.reviewed == reviewed {
+                    app.assist.offer = Some((send, result));
+                }
+            });
+        }
+        ensure!(
+            browser::installed(),
+            "Chrome oder Chromium fehlt. Die Stelle bleibt für die Assistenz verfügbar."
+        );
         let (name, bytes, text) = match &p.cv_file {
             Some(file) if !draft => (file.name.clone(), self.db.file(file.id)?, p.cv.clone()),
             _ => (
@@ -359,8 +410,6 @@ impl App {
             ),
         };
         let document = Document::new(&name, bytes)?;
-        // The reservation below must not happen without a start.
-        self.task_free()?;
         let before = e.clone();
         let mut copy = e.clone();
         hand_over(&mut copy, &name, text, send);

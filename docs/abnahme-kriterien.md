@@ -55,6 +55,7 @@ zusätzlich den jeweiligen Bericht.
 | A-08.1 | Die Freigabe zeigt Firma, Stelle, Zieladresse, Dokument und Kontaktdaten. | Erfüllt | `one_form_shows_the_target_file_and_contact_before_consent` |
 | A-08.2 | Eine Änderung an Profil, Anzeige, Ziel, Kontaktdaten oder Lebenslauf hebt die Freigabe auf. | Erfüllt | `consent_expires_after_contact_cv_posting_and_profile_changes`, `form_must_match_the_board_and_its_posting` |
 | A-08.3 | Wischen merkt eine Stelle vor oder verwirft sie. | Erfüllt | `click_through_offline_workflow` |
+| A-08.4 | Login, Sicherheitsabfragen, Zusatzfragen und Einwilligungen bleiben manuell. | Erfüllt | `offline_chrome`, `offline_greenhouse_questions` |
 | A-08.5 | Ungewisser Versand bleibt gesperrt, auch nach einem Neustart. | Erfüllt | `lock_and_status_follow_the_result`, `workflow_survives_restart_and_isolates_profiles` |
 
 ## B-01 · Orte und Entfernungen
@@ -88,6 +89,7 @@ zusätzlich den jeweiligen Bericht.
 | B-04.1 | Eine abgelaufene Frist oder eine Schließung durch die Firma ist gekennzeichnet. | Erfüllt | `deadline_day_is_open_and_further_sites_count`, `closed_and_expired_postings_are_distinct_from_missing_jobs` |
 | B-04.2 | Nur eine vollständige Arbeitgeberliste belegt, dass eine Stelle fehlt. Leere SmartRecruiters-Antworten bleiben offen. | Erfüllt | `board_status_requires_positive_evidence_or_a_complete_board`, `incomplete_boards_and_empty_smartrecruiters_never_remove_a_saved_job` |
 | B-04.3 | Text, Fundort, Datum und Notizen bleiben auch bei verschwundenen Anzeigen gespeichert. | Erfüllt | `incomplete_boards_and_empty_smartrecruiters_never_remove_a_saved_job`, `closed_and_expired_postings_are_distinct_from_missing_jobs` |
+| B-04.4 | Vor Originalanzeige und Formular prüft die App die Arbeitgeberliste. Danach ist ein neuer Klick nötig. | Erfüllt | `the_board_is_checked_before_any_form_reservation`, `a_new_or_changed_posting_cannot_reuse_the_checked_form`, `the_original_link_requires_a_current_check_only_for_employer_boards` |
 
 ## B-05 · Bewerbungen nachverfolgen
 
@@ -132,6 +134,7 @@ zusätzlich den jeweiligen Bericht.
 | --- | --- | --- | --- |
 | B-12a | Bei Vorkasse, Ausweisfoto und Video-Ident zeigt die App die betreffende Textstelle. | Erfüllt | `suspicious_passages_are_quoted`, `long_passages_keep_the_warning_in_view`, `ordinary_postings_stay_without_hint` |
 | B-12b | Ein Hinweis ist kein Urteil. Anzeige und Bewertung bleiben erhalten. | Erfüllt | `cautions_keep_a_manual_job_visible_and_its_score_unchanged` |
+| B-12c | Ausweisnummer und Bankdaten bleiben leer oder unverändert. | Erfüllt | `offline_greenhouse_questions` |
 
 ## C-01 · Anschreiben
 
@@ -181,5 +184,7 @@ zusätzlich den jeweiligen Bericht.
 | --- | --- | --- | --- |
 | U-04 | Beim Wiedereinlesen mehrseitiger PDFs fügt die App keine Seitenmarken in den Text ein. | Erfüllt | `multilingual_lines_keep_their_text_and_font_subsets`, `mail_attachment_preserves_names_and_order` |
 | U-05 | Profil, Notiz und Mailentwurf bleiben erhalten. Vor dem Verwerfen einer angefangenen Stelle und offener Jobalarm-Links fragt die App nach. | Erfüllt | `an_unsaved_profile_survives_close_switch_and_retry`, `due_jobs_at_start_and_typed_text_survives`, `mail_edits_stay_with_their_job_across_restart_and_cv_erasure`, `closing_with_a_half_entered_job_requires_an_explicit_choice`, `uncommitted_mail_links_also_need_a_close_decision` |
+| U-08 | Bei „Nur ausfüllen“ bleibt das Formular ohne Versand zur manuellen Bearbeitung geöffnet. | Erfüllt | `offline_chrome`, `lock_and_status_follow_the_result` |
 | U-12 | Die Einordnung berücksichtigt Absagen, Hybrid und Angaben der Quelle. | Erfüllt | `denied_remote_and_hybrid_work_in_short_and_long_postings`, `a_false_remote_flag_does_not_overrule_the_text`, `a_provider_default_is_not_an_office_requirement_in_the_remote_search` |
+| U-20 | Eindeutiger Eingang auch mit passendem Firmennamen. Nach Weiterleitung oder bei Zweifeln bleibt der Versand offen. | Erfüllt | `offline_chrome`, `lock_and_status_follow_the_result` |
 | U-24 | Späte Ergebnisse bleiben bei der richtigen Bewerbung. | Erfüllt | `the_app_stays_usable_during_a_search`, `tasks_run_one_at_a_time_and_answer_the_right_job`, `a_completed_mail_export_never_opens_for_another_job` |

@@ -259,9 +259,9 @@ fn details_name_origin_changes_and_suspicious_passages() -> Result<()> {
     posting.description = "Bitte senden Sie uns eine Ausweiskopie.".into();
     app.capture(posting, "Aushang", false)?;
     let key = app.selected.clone().unwrap();
-    app.listed(app.id, &key, false, false)?;
+    app.listed(&key, &Listing::Unknown, None)?;
     assert!(app.w.entries[&key].missing_since.is_empty());
-    app.listed(app.id, &key, false, true)?;
+    app.listed(&key, &Listing::Missing, None)?;
     let today = Local::now().date_naive();
     for part in [
         "Fundort: Aushang".to_owned(),
@@ -271,7 +271,7 @@ fn details_name_origin_changes_and_suspicious_passages() -> Result<()> {
     ] {
         assert!(sees(&mut app, &ctx, &part), "{part}");
     }
-    app.listed(app.id, &key, true, true)?;
+    app.listed(&key, &Listing::Open, None)?;
     assert!(app.db.load(app.id)?.entries[&key].missing_since.is_empty());
 
     click(&mut app, &ctx, "Kontakte und Termine · 0");

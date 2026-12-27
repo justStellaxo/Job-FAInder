@@ -152,3 +152,113 @@ fn the_browser_accepts_original_cv_text_but_still_checks_the_form() -> Result<()
     assert!(!app.db.locked(ADDRESS)?);
     Ok(())
 }
+
+#[test]
+fn the_board_is_checked_before_any_form_reservation() -> Result<()> {
+    for (response, warning, action) in [
+        (
+            Ok(sources::Batch::from(vec![])),
+            "nicht mehr in der Stellenliste",
+            SEND,
+        ),
+        (
+            Err(anyhow!("Verbindung unterbrochen")),
+            "Gültigkeit unklar",
+            "Nur ausfüllen",
+        ),
+    ] {
+        let dir = tempfile::tempdir()?;
+        let (mut app, ctx) = demo_app(dir.path())?;
+        let key = show_form(&mut app, dir.path())?;
+        approve(&mut app, &ctx);
+        app.detail.sample_board = Some(response);
+        press_at(&mut app, &ctx, TALL, action);
+        finish(&mut app)?;
+        assert!(app.detail.sample_board.is_none());
+        let e = &app.db.load(app.id)?.entries[&key];
+        assert!(e.checked.contains(warning), "{}", e.checked);
+        assert_eq!(e.missing_since.is_empty(), action != SEND);
+        assert!(e.versions.is_empty() && e.applied_job.is_none());
+        assert!(!app.db.locked(ADDRESS)?);
+        let out = output(&mut app, &ctx, TALL, vec![]);
+        assert_eq!(
+            find(&out, "Jetzt einmal absenden").is_some(),
+            action == SEND
+        );
+        assert_eq!(find(&out, "Jetzt nur ausfüllen").is_some(), action != SEND);
+        assert!(
+            frame_of(TALL.y, &mut app, &ctx, vec![])
+                .iter()
+                .any(|(label, _)| label.contains(warning))
+        );
+        press_at(&mut app, &ctx, TALL, "Zurück zur Prüfung");
+        assert!(allowed(&mut app, &ctx));
+        assert!(!app.db.locked(ADDRESS)?);
+    }
+    Ok(())
+}
+
+#[test]
+fn a_new_or_changed_posting_cannot_reuse_the_checked_form() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    let key = show_form(&mut app, dir.path())?;
+    let original = app.w.entries[&key].job.clone();
+    approve(&mut app, &ctx);
+    app.detail.sample_board = Some(Ok(vec![original.clone()].into()));
+    press_at(&mut app, &ctx, TALL, SEND);
+    finish(&mut app)?;
+    let out = output(&mut app, &ctx, TALL, vec![]);
+    assert!(find(&out, "Jetzt einmal absenden").is_some());
+    assert!(!app.db.locked(ADDRESS)?);
+    app.w.profile.contact.email = "anderer@example.org".into();
+    assert!(!allowed(&mut app, &ctx));
+    approve(&mut app, &ctx);
+    let mut changed = original.clone();
+    changed.title.push_str(" II");
+    app.detail.sample_board = Some(Ok(vec![changed].into()));
+    press_at(&mut app, &ctx, TALL, SEND);
+    finish(&mut app)?;
+    assert!(!allowed(&mut app, &ctx));
+    assert!(app.status.contains("Anzeige geändert"));
+    let e = &app.db.load(app.id)?.entries[&key];
+    assert_eq!(e.job, original);
+    assert!(e.versions.is_empty() && e.applied_job.is_none());
+    assert!(!app.db.locked(ADDRESS)?);
+    Ok(())
+}
+
+#[test]
+fn the_original_link_requires_a_current_check_only_for_employer_boards() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    let key = show_form(&mut app, dir.path())?;
+    let original = app.w.entries[&key].job.clone();
+    let link =
+        |app: &mut App| find(&output(app, &ctx, TALL, vec![]), "Originalanzeige öffnen").is_some();
+    assert!(!link(&mut app));
+    let entry = app.w.entries.get_mut(&key).unwrap();
+    entry.closed = true;
+    entry.job.details.expires = "2001-01-01".into();
+    app.detail.sample_board = Some(Ok(vec![original].into()));
+    press_at(&mut app, &ctx, TALL, "Originalanzeige prüfen und öffnen");
+    finish(&mut app)?;
+    assert!(link(&mut app));
+    let e = &app.db.load(app.id)?.entries[&key];
+    assert!(!e.job.details.expired() && !e.closed && e.missing_since.is_empty());
+    app.w
+        .entries
+        .get_mut(&key)
+        .unwrap()
+        .job
+        .url
+        .push_str("?other");
+    assert!(!link(&mut app));
+    let e = app.w.entries.get_mut(&key).unwrap();
+    e.board = None;
+    e.job.source = "Manuell".into();
+    e.job.url = "https://www.stepstone.de/example".into();
+    assert!(link(&mut app));
+    assert!(app.pending.is_none() && !app.db.locked(ADDRESS)?);
+    Ok(())
+}
