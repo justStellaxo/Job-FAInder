@@ -182,7 +182,8 @@ fn speaks(text: &str, wanted: &str) -> Option<bool> {
     Some(named.any(|s| words.contains(&s)))
 }
 
-/// Text, status and run belong to the current view, `criteria` is kept per profile.
+/// Results retain the chosen filters per profile, applications have an independent view.
+/// Selecting a specific run starts without a preceding text or status restriction.
 #[derive(Default, Clone, PartialEq)]
 pub(super) struct Filter {
     pub text: String,

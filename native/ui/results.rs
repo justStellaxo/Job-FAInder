@@ -108,6 +108,51 @@ pub(super) fn choice<'a>(
     );
 }
 
+fn result_order(ui: &mut Ui, c: &mut Criteria) {
+    use Alphabetical::{Company, Title};
+    let label = |order| match order {
+        (true, _) => "Neueste zuerst",
+        (false, None) => "Beste Passung",
+        (false, Some(Title)) => "Titel A–Z",
+        (false, Some(Company)) => "Firma A–Z",
+    };
+    let mut order = (c.newest, c.alphabetical);
+    let combo = row_combo(ui, "result_order", label(order)).show_ui(ui, |ui| {
+        for value in [
+            (false, None),
+            (true, None),
+            (false, Some(Title)),
+            (false, Some(Company)),
+        ] {
+            ui.selectable_value(&mut order, value, label(value));
+        }
+        reveal_focus(ui);
+    });
+    describe_combo(&combo.response, "Sortierung", label(order));
+    (c.newest, c.alphabetical) = order;
+}
+
+/// Compute once per shown job. Sort German umlauts with the base letter,
+/// keep the original spelling on screen and leave missing employers last.
+fn alphabetical_key(entry: &Entry, order: Alphabetical) -> (bool, String) {
+    use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
+    let name = match order {
+        Alphabetical::Title => entry.job.title.as_str(),
+        Alphabetical::Company => entry.employer().unwrap_or_default(),
+    }
+    .trim();
+    let key = if name.is_ascii() {
+        name.to_ascii_lowercase()
+    } else {
+        name.nfd()
+            .filter(|&c| !is_combining_mark(c))
+            .flat_map(char::to_lowercase)
+            .collect::<String>()
+            .replace('ß', "ss")
+    };
+    (name.is_empty(), key)
+}
+
 fn criteria(ui: &mut Ui, c: &mut Criteria) {
     ui.horizontal_wrapped(|ui| {
         let sources = sources::BOARDS.iter().chain(sources::FEEDS).chain(&[
@@ -177,6 +222,10 @@ impl App {
         let applications = self.page == Page::Applications;
         let (w, f) = (&self.w, &self.filter);
         let matcher = f.matcher();
+        let alphabetical = f
+            .criteria
+            .alphabetical
+            .filter(|_| !applications && !f.criteria.newest);
         let groups = w.groups();
         let run = f.run.and_then(|n| w.runs.get(n));
         let mut out = Listing::default();
@@ -225,7 +274,12 @@ impl App {
                 out.ignored += 1;
                 continue;
             }
-            let date = parse_date(&e.job.details.published).filter(|_| f.criteria.newest);
+            let date = if f.criteria.newest {
+                parse_date(&e.job.details.published)
+            } else {
+                None
+            };
+            let name = alphabetical.map(|order| alphabetical_key(e, order));
             let due = if applications {
                 w.tracking(members)
                     .map(|key| w.entries[key].follow_up.as_str())
@@ -234,9 +288,10 @@ impl App {
             } else {
                 "~"
             };
-            found.push((due, Reverse(date), Reverse(e.score), shown));
+            found.push((due, Reverse(date), name, Reverse(e.score), shown));
         }
-        found.sort();
+        // The last field is the unique entry key, so all ties are deterministic.
+        found.sort_unstable();
         out.undated = if f.criteria.newest {
             found
                 .iter()
@@ -291,12 +346,46 @@ impl App {
 
     /// Opens a list with the filter it had before.
     pub(super) fn open_list(&mut self, page: Page) {
-        let filter = self.view.saved.get(&page).cloned().unwrap_or_default();
+        let filter = self.view.saved.get(&page).cloned().unwrap_or_else(|| {
+            if page == Page::Results {
+                Filter {
+                    text: self.w.profile.result_text.clone(),
+                    stage: self.w.profile.result_stage.clone(),
+                    ..Default::default()
+                }
+            } else {
+                Filter::default()
+            }
+        });
         self.filter = Filter {
             run: None,
             page: 0,
             ..filter
         };
+    }
+
+    pub(super) fn apply_filter(&mut self, next: Filter) -> Result<()> {
+        self.filter = next;
+        if self.page != Page::Results {
+            return Ok(());
+        }
+        let f = &self.filter;
+        let p = &mut self.w.profile;
+        let changed =
+            f.criteria != p.criteria || f.text != p.result_text || f.stage != p.result_stage;
+        if changed {
+            p.criteria.clone_from(&f.criteria);
+            p.result_text.clone_from(&f.text);
+            p.result_stage.clone_from(&f.stage);
+        }
+        if f.radius != p.radius || f.region != p.region {
+            p.radius = f.radius;
+            p.region.clone_from(&f.region);
+            self.update_scores()?;
+        } else if changed {
+            self.persist_profile()?;
+        }
+        Ok(())
     }
 
     pub(super) fn results(&mut self, ui: &mut Ui) -> Result<()> {
@@ -351,7 +440,11 @@ impl App {
                 &mut f.stage,
                 STAGES.iter().copied(),
             );
-            ui.checkbox(&mut f.criteria.newest, "Neueste zuerst");
+            if applications {
+                ui.checkbox(&mut f.criteria.newest, "Neueste zuerst");
+            } else {
+                result_order(ui, &mut f.criteria);
+            }
             let label = SCORES
                 .iter()
                 .find(|(score, _)| *score == f.criteria.min_score)
@@ -395,6 +488,7 @@ impl App {
                         region: f.region.clone(),
                         criteria: Criteria {
                             newest: f.criteria.newest,
+                            alphabetical: f.criteria.alphabetical,
                             show_ignored: f.criteria.show_ignored,
                             ..Default::default()
                         },
@@ -405,18 +499,7 @@ impl App {
         }
         if f != self.filter {
             f.page = 0;
-            if !applications && f.criteria != self.w.profile.criteria {
-                self.w.profile.criteria.clone_from(&f.criteria);
-                self.persist_profile()?;
-            }
-            let moved = !applications
-                && (f.radius != self.w.profile.radius || f.region != self.w.profile.region);
-            self.filter = f;
-            if moved {
-                self.w.profile.radius = self.filter.radius;
-                self.w.profile.region.clone_from(&self.filter.region);
-                self.update_scores()?;
-            }
+            self.apply_filter(f)?;
         }
         self.refresh_view(ui.ctx().cumulative_pass_nr());
 

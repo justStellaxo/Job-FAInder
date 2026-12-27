@@ -1,0 +1,262 @@
+//! Exercise the real controls and reopen each profile from an isolated database.
+use super::shell::{find, output, press_at};
+use super::*;
+use chrono::{Days, Local};
+use std::path::Path;
+
+const TALL: egui::Vec2 = egui::vec2(1180., 3200.);
+const DETAILS: &str = "Quelle, Datum, Vertrag, Sprache, Stufe und Gehalt";
+
+fn open(path: &Path) -> Result<(App, egui::Context)> {
+    let mut app = App::new(Store::open(path)?, false)?;
+    app.open_page(Page::Results);
+    let ctx = egui::Context::default();
+    style(&ctx);
+    ctx.style_mut(|s| s.animation_time = 0.);
+    Ok((app, ctx))
+}
+
+fn save(path: &Path, w: &Workspace) -> Result<()> {
+    let mut db = Store::open(path)?;
+    let id = db.create(&w.profile)?;
+    db.save_entries(id, w, w.entries.keys())
+}
+
+fn shown(app: &mut App, ctx: &egui::Context) -> Vec<String> {
+    frame_of(TALL.y, app, ctx, vec![]);
+    frame_of(TALL.y, app, ctx, vec![])
+        .into_iter()
+        .map(|(text, _)| text)
+        .collect()
+}
+
+// Each control rules out exactly one posting. "Empfang" matches all six.
+const CASES: &[(&str, &str, &str, &str)] = &[
+    (
+        "Alter der Anzeige",
+        "Letzte 7 Tage",
+        "Archiv",
+        "Letzte 7 Tage ×",
+    ),
+    ("Arbeitszeit", "Teilzeit", "Küche", "Teilzeit ×"),
+    ("Vertrag", "Unbefristet", "Pflege", "Unbefristet ×"),
+    ("Sprache", "Deutsch", "Labor", "Sprache: Deutsch ×"),
+    (
+        "Mindestgehalt pro Jahr",
+        "50000",
+        "Post",
+        "Ab 50.000 EUR pro Jahr ×",
+    ),
+    ("Quelle", "Lever", "Verkauf", "Quelle: Lever ×"),
+];
+
+fn vacancies(path: &Path) -> Result<()> {
+    let mut w = Workspace::default();
+    w.profile.name = "Filtertest".into();
+    let today = Local::now().date_naive();
+    for title in std::iter::once("Empfang").chain(CASES.iter().map(|case| case.2)) {
+        let age = if title == "Archiv" { 30 } else { 1 };
+        let details = Metadata {
+            published: (today - Days::new(age)).to_string(),
+            contract: match title {
+                "Küche" => "Vollzeit, unbefristet",
+                "Pflege" => "Teilzeit, befristet",
+                _ => "Teilzeit, unbefristet",
+            }
+            .into(),
+            language: if title == "Labor" { "en" } else { "de" }.into(),
+            salary: if title == "Post" {
+                "49.000 EUR pro Jahr"
+            } else {
+                "50.000 EUR pro Jahr"
+            }
+            .into(),
+            ..Default::default()
+        };
+        let source = if title == "Verkauf" {
+            "Lever EU"
+        } else {
+            "Lever"
+        };
+        let job = Job {
+            id: title.into(),
+            title: title.into(),
+            source: source.into(),
+            company: "Testbetrieb".into(),
+            details,
+            ..Default::default()
+        };
+        w.add(job, Some(Source::new(source, "test"))).unwrap();
+    }
+    save(path, &w)
+}
+
+fn check_restart(cases: &[(&str, &str, &str, &str)]) -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    vacancies(dir.path())?;
+    let (mut app, ctx) = open(dir.path())?;
+    assert!(shown(&mut app, &ctx).iter().any(|s| s == "7 Stellen"));
+    click(&mut app, &ctx, DETAILS);
+    for &(control, value, ..) in cases {
+        press_at(&mut app, &ctx, TALL, control);
+        if control == "Mindestgehalt pro Jahr" {
+            output(&mut app, &ctx, TALL, vec![Input::Text(value.into())]);
+        } else {
+            press_at(&mut app, &ctx, TALL, value);
+        }
+    }
+    let check = |items: &[String]| {
+        let count = format!("{} von 7 Stellen", 7 - cases.len());
+        assert!(items.contains(&count), "{cases:?}: {items:?}");
+        assert!(items.iter().any(|s| s == "Empfang"));
+        for case in CASES {
+            let active = cases.contains(case);
+            assert_eq!(items.iter().any(|s| s == case.2), !active, "{case:?}");
+            assert_eq!(items.iter().any(|s| s == case.3), active, "{case:?}");
+        }
+    };
+    check(&shown(&mut app, &ctx));
+    let expected = app.w.profile.criteria.clone();
+    drop(app);
+    let (mut app, ctx) = open(dir.path())?;
+    assert_eq!(app.w.profile.criteria, expected);
+    check(&shown(&mut app, &ctx));
+    Ok(())
+}
+
+#[test]
+fn each_of_six_filters_survives_restart_and_excludes_only_its_mismatch() -> Result<()> {
+    for case in CASES {
+        check_restart(std::slice::from_ref(case))?;
+    }
+    Ok(())
+}
+
+#[test]
+fn six_filters_together_keep_only_the_common_match_after_restart() -> Result<()> {
+    check_restart(CASES)
+}
+
+fn ordered_titles(app: &mut App, ctx: &egui::Context) -> Vec<String> {
+    let labels = shown(app, ctx);
+    labels
+        .into_iter()
+        .filter(|s| app.w.entries.values().any(|e| e.job.title == *s))
+        .collect()
+}
+
+#[test]
+fn alphabetical_orders_survive_restart_and_leave_application_reminders_first() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut w = Workspace::default();
+    w.profile.name = "Sortiertest".into();
+    w.profile.query = "Zoll".into();
+    // A profile written before alphabetical ordering was available.
+    w.profile.criteria = serde_json::from_str(r#"{"newest":true}"#)?;
+    for (title, company, date) in [
+        ("ärztin", "Zeta", ""),
+        ("Bäcker", "aa-board", "2026-03-01"),
+        ("koch", "Ähre", "2026-02-01"),
+        ("Zoll", "bravo", "2026-01-01"),
+    ] {
+        let job = Job {
+            id: title.into(),
+            source: if company == "aa-board" {
+                "Lever"
+            } else {
+                "Manuell"
+            }
+            .into(),
+            title: title.into(),
+            company: company.into(),
+            details: Metadata {
+                published: date.into(),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let board = (company == "aa-board").then(|| Source::new("Lever", company));
+        w.add(job, board).unwrap();
+    }
+    save(dir.path(), &w)?;
+    let (mut app, mut ctx) = open(dir.path())?;
+    assert_eq!(
+        ordered_titles(&mut app, &ctx),
+        ["Bäcker", "koch", "Zoll", "ärztin"]
+    );
+    for (order, expected) in [
+        ("Titel A–Z", ["ärztin", "Bäcker", "koch", "Zoll"]),
+        ("Firma A–Z", ["koch", "Zoll", "ärztin", "Bäcker"]),
+    ] {
+        press_at(&mut app, &ctx, TALL, "Sortierung");
+        press_at(&mut app, &ctx, TALL, order);
+        assert_eq!(ordered_titles(&mut app, &ctx), expected);
+        drop(app);
+        (app, ctx) = open(dir.path())?;
+        assert_eq!(ordered_titles(&mut app, &ctx), expected);
+        let combo = find(&output(&mut app, &ctx, TALL, vec![]), "Sortierung").unwrap();
+        assert_eq!(combo.value(), Some(order));
+        let next = app.next_new(&format!("Manuell:{}", expected[0])).unwrap();
+        assert_eq!(app.w.entries[&next].job.title, expected[1]);
+    }
+    press_at(&mut app, &ctx, TALL, "Remote oder hybrid");
+    press_at(&mut app, &ctx, TALL, "Filter zurücksetzen");
+    assert_eq!(
+        ordered_titles(&mut app, &ctx),
+        ["koch", "Zoll", "ärztin", "Bäcker"]
+    );
+    for e in app.w.entries.values_mut() {
+        e.status = "Merkliste".into();
+        e.follow_up = match e.job.title.as_str() {
+            "Bäcker" => "2030-01-01",
+            "ärztin" => "2030-02-01",
+            _ => "",
+        }
+        .into();
+    }
+    app.open_page(Page::Applications);
+    assert_eq!(
+        ordered_titles(&mut app, &ctx),
+        ["Bäcker", "ärztin", "Zoll", "koch"]
+    );
+    assert!(find(&output(&mut app, &ctx, TALL, vec![]), "Sortierung").is_none());
+    app.open_page(Page::Results);
+    press_at(&mut app, &ctx, TALL, "Sortierung");
+    press_at(&mut app, &ctx, TALL, "Neueste zuerst");
+    assert_eq!(
+        ordered_titles(&mut app, &ctx),
+        ["Bäcker", "koch", "Zoll", "ärztin"]
+    );
+    press_at(&mut app, &ctx, TALL, "Sortierung");
+    press_at(&mut app, &ctx, TALL, "Beste Passung");
+    assert_eq!(ordered_titles(&mut app, &ctx)[0], "Zoll");
+    Ok(())
+}
+
+#[test]
+fn result_text_and_status_survive_restart_without_filtering_applications() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    vacancies(dir.path())?;
+    let (mut app, ctx) = open(dir.path())?;
+    shown(&mut app, &ctx);
+    press_at(&mut app, &ctx, TALL, "Filtern nach");
+    output(&mut app, &ctx, TALL, vec![Input::Text("Empfang".into())]);
+    press_at(&mut app, &ctx, TALL, "Statusfilter");
+    press_at(&mut app, &ctx, TALL, "Neu");
+    assert!(shown(&mut app, &ctx).contains(&"1 von 7 Stellen".to_string()));
+    drop(app);
+    let (mut app, ctx) = open(dir.path())?;
+    let items = shown(&mut app, &ctx);
+    for marker in ["1 von 7 Stellen", "Text: Empfang ×", "Status: Neu ×"] {
+        assert!(items.iter().any(|v| v == marker), "{marker}: {items:?}");
+    }
+    app.open_page(Page::Applications);
+    assert!(app.filter.text.is_empty() && app.filter.stage.is_empty());
+    app.open_page(Page::Results);
+    press_at(&mut app, &ctx, TALL, "Filter zurücksetzen");
+    drop(app);
+    let (mut app, ctx) = open(dir.path())?;
+    assert!(shown(&mut app, &ctx).contains(&"7 Stellen".to_string()));
+    assert!(app.filter.text.is_empty() && app.filter.stage.is_empty());
+    Ok(())
+}

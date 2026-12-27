@@ -26,6 +26,16 @@ zusätzlich den jeweiligen Bericht.
 | A-02.4 | Der Gehaltsvergleich nennt Annahmen zur Arbeitszeit und vergleicht nur passende Währungen. | Erfüllt | `comparison_names_its_assumption`, `salaries_in_other_currencies_are_not_compared` |
 | A-02.5 | Arbeitgebernamen ersetzen interne Kennungen. Fehlende Namen werden erfragt oder als Lücke markiert. | Erfüllt | `unknown_boards_need_an_employer_before_the_check_and_keep_it_on_acceptance`, `accepting_a_failed_board_check_keeps_the_name_only_in_its_profile`, `employer_name_replaces_only_the_board_id`, `letters_never_address_a_board_id_as_the_employer`, `an_unknown_board_id_is_not_an_employer_in_a_saved_application_or_csv` |
 
+## A-03 · Treffer filtern und ordnen
+
+| Kennung | Prüfkriterium | Stand | Beleg |
+| --- | --- | --- | --- |
+| A-03.1 | Zeitraum, Arbeitszeit, Vertrag, Sprache, Mindestgehalt und Quelle funktionieren einzeln und zusammen. | Erfüllt | `each_of_six_filters_survives_restart_and_excludes_only_its_mismatch`, `six_filters_together_keep_only_the_common_match_after_restart` |
+| A-03.2 | Nach Neuheit sortiert stehen Stellen ohne Datum am Ende. Auch Titel und Firmen lassen sich alphabetisch ordnen. | Erfüllt | `newest_first_separates_undated_and_links_repeats`, `alphabetical_orders_survive_restart_and_leave_application_reminders_first` |
+| A-03.3 | Anzeigen ohne Gehalt bleiben standardmäßig erhalten und lassen sich ausblenden. | Erfüllt | `missing_values_are_kept_unless_hidden` |
+| A-03.4 | Die Liste zeigt Anzahl und aktive Filter. Jeder Filter lässt sich einzeln entfernen. | Erfüllt | `active_filters_are_removed_one_by_one`, `each_of_six_filters_survives_restart_and_excludes_only_its_mismatch` |
+| A-03.5 | Die Trefferfilter einschließlich Text und Status bleiben pro Profil erhalten. Bewerbungen sind davon unabhängig. | Erfüllt | `six_filters_together_keep_only_the_common_match_after_restart`, `filters_survive_restart_and_never_hide_applications`, `result_text_and_status_survive_restart_without_filtering_applications` |
+
 ## A-04 · Websuche und Suchhinweise
 
 | Kennung | Prüfkriterium | Stand | Beleg |

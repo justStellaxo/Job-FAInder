@@ -123,6 +123,11 @@ pub struct Profile {
     pub cv: String,
     pub confirmed: Vec<String>,
     pub criteria: Criteria,
+    /// Local result filters. Never part of a provider query or the application list.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub result_text: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub result_stage: String,
     /// Radius in km around the places in `region`; 0 compares names only.
     pub radius: u32,
     pub contact: Contact,
@@ -171,6 +176,13 @@ pub struct Schedule {
     pub last: i64,
 }
 
+/// Optional alphabetical order for results. Older profiles only store `newest`.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Alphabetical {
+    Title,
+    Company,
+}
+
 /// Result filters that are kept with the profile.
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -187,6 +199,8 @@ pub struct Criteria {
     pub with_salary: bool,
     pub hide_missing: bool,
     pub newest: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub alphabetical: Option<Alphabetical>,
     pub min_score: u32,
     pub show_ignored: bool,
     pub level: String,

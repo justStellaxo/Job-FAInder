@@ -5,6 +5,7 @@ mod groups;
 mod offline;
 mod papers;
 mod reminders;
+mod result_filters;
 mod shell;
 mod skills;
 mod status;
