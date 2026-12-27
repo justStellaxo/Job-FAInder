@@ -1,11 +1,12 @@
 # Trefferliste mit 5.000 gespeicherten Stellen
 
 Am 27.12.2026 blieb jede der 162 Einzelmessungen unter 100 ms. Der langsamste
-erste Listenaufbau dauerte **38,486 ms**, die langsamste Änderung **31,689 ms** beim
-Zurücksetzen des Umkreises für Berlin.
+erste Listenaufbau dauerte **36,393 ms**, die langsamste Änderung **14,743 ms**
+bei „Fehlende Angaben ausblenden“.
 Die angezeigte Trefferzahl stimmte in allen Fällen mit der erwarteten Zahl überein.
 
-Die [Messreihe für 0.2.0](https://github.com/justStellaxo/Job-FAInder/blob/cff014bf4023f379cd253a6530a091b9017d3004/docs/lastpruefung.md)
+Die [erste Messreihe für 0.3.0](https://github.com/justStellaxo/Job-FAInder/blob/08ee1f2/docs/lastpruefung.md) entstand vor der letzten
+Korrektur für Linux-Bildschirmleser. Die [Messreihe für 0.2.0](https://github.com/justStellaxo/Job-FAInder/blob/cff014bf4023f379cd253a6530a091b9017d3004/docs/lastpruefung.md)
 enthält dieselben 54 Schritte je Durchlauf. Die
 [frühere Messreihe für 0.1.2](lastpruefung-0.1.2.md) umfasste 50 Einzelschritte.
 Neu seit 0.2.0 sind „Nur als remote eingestuft“ und „Nur aktive Stellen“
@@ -13,21 +14,21 @@ sowie das Zurücksetzen beider Filter.
 
 ## So wurde gemessen
 
-- Gemessen wurde am 27.12.2026 zwischen 21:13:09 und 21:13:29 UTC auf dem Referenzrechner.
+- Gemessen wurde am 27.12.2026 zwischen 21:37:01 und 21:43:00 UTC auf dem Referenzrechner.
   AMD EPYC-Milan, sechs virtuelle Prozessoren unter KVM, 24 GB RAM,
   Ubuntu 26.04.1 LTS, x86-64, Rust 1.101.0. Der optimierte Test der Version
-  0.3.0 verwendet den Quellstand [`e58018c`](https://github.com/justStellaxo/Job-FAInder/commit/e58018c).
+  0.3.0 verwendet den Quellstand [`1f89100`](https://github.com/justStellaxo/Job-FAInder/commit/1f89100).
 - Der optimierte Test wurde einmal gebaut und danach in drei getrennten
   Prozessen nacheinander ausgeführt, jeweils mit niedriger Priorität
   (`nice -n 10`) und einem Testthread. Die drei Durchläufe begannen um
-  21:13:09, 21:13:16 und 21:13:23 UTC.
+  21:37:01, 21:42:49 und 21:42:55 UTC.
 - Die Kontrolle der Prozesse vor, während und nach jeder Messreihe ergab
-  keinen parallelen Build. Während der drei Durchläufe gab es jeweils 51
-  Kontrollen im Abstand von etwa 0,11 Sekunden. Kein Übersetzer
-  oder Linker war aktiv. Ein anderes, bereits gebautes Testprogramm lief
-  im Hintergrund. Das darauf wartende Cargo war bei allen Kontrollen
-  im Schlafzustand. Seine CPU-Zähler sowie die Prozessnummern und
-  Startzeiten beider Programme blieben je Durchlauf unverändert.
+  keinen parallelen Build. Beim ersten Lauf gab es 48 Kontrollen,
+  beim zweiten 46 und beim dritten 45. Die Abstände betrugen rund
+  0,1 Sekunden. Kein Übersetzer oder Linker war aktiv.
+  In allen drei Läufen lief im Hintergrund bereits ein anderer Test.
+  Das darauf wartende Cargo war im Schlafzustand. Seine CPU-Zähler sowie
+  die Prozessnummern und Startzeiten blieben je Durchlauf unverändert.
 - Der [Test `saved_results_5000`](../native/ui/load/saved.rs) legt je Durchlauf
   eine neue lokale Datenbank mit erfundenen Anzeigen an und öffnet sie erneut.
   Zwei Quellen, 40 Firmen, vier Städte, fünf Berufsgruppen, Beschreibungen
@@ -51,60 +52,60 @@ oder einer falschen Anzeige fehl. Die Durchläufe wurden getrennt gestartet.
 
 | Bedienung | Treffer | Lauf 1 | Lauf 2 | Lauf 3 |
 | --- | ---: | ---: | ---: | ---: |
-| Erstes Bild | 5000 | 32,486 | 38,422 | 38,486 |
-| Zweite Seite | 5000 | 0,845 | 0,690 | 0,831 |
-| Zweite Seite zurücksetzen | 5000 | 0,626 | 0,338 | 0,501 |
-| Letzte Seite | 5000 | 0,847 | 0,624 | 0,595 |
-| Letzte Seite zurücksetzen | 5000 | 0,673 | 0,359 | 0,478 |
-| Text am Ende der Anzeige | 1000 | 11,544 | 14,523 | 9,074 |
-| Text am Ende der Anzeige zurücksetzen | 5000 | 6,127 | 3,451 | 3,361 |
-| Text und Ort mit Umlaut | 250 | 12,505 | 10,214 | 8,674 |
-| Text und Ort mit Umlaut zurücksetzen | 5000 | 4,556 | 3,845 | 4,186 |
-| Text ohne Treffer | 0 | 9,497 | 7,628 | 8,617 |
-| Text ohne Treffer zurücksetzen | 5000 | 4,781 | 4,027 | 3,791 |
-| Status | 1000 | 5,203 | 2,274 | 7,891 |
-| Status zurücksetzen | 5000 | 3,635 | 3,783 | 2,916 |
-| Ignorierte ausblenden | 4500 | 3,172 | 3,617 | 3,291 |
-| Ignorierte ausblenden zurücksetzen | 5000 | 3,167 | 3,492 | 2,478 |
-| Passung ab 70 % | 1000 | 1,894 | 2,222 | 2,340 |
-| Passung ab 70 % zurücksetzen | 5000 | 3,124 | 3,273 | 3,488 |
-| Remote oder hybrid | 2500 | 2,028 | 2,461 | 3,268 |
-| Remote oder hybrid zurücksetzen | 5000 | 2,008 | 2,893 | 2,711 |
-| Nur als remote eingestuft | 1250 | 1,617 | 2,004 | 1,909 |
-| Nur als remote eingestuft zurücksetzen | 5000 | 2,402 | 3,356 | 3,358 |
-| Nur aktive Stellen | 3750 | 3,116 | 4,003 | 4,718 |
-| Nur aktive Stellen zurücksetzen | 5000 | 2,105 | 3,074 | 3,524 |
-| Neueste zuerst | 5000 | 4,804 | 5,403 | 4,900 |
-| Neueste zuerst zurücksetzen | 5000 | 2,905 | 3,436 | 3,087 |
-| Titel A–Z | 5000 | 3,693 | 4,495 | 4,944 |
-| Titel A–Z zurücksetzen | 5000 | 2,588 | 13,288 | 3,237 |
-| Firma A–Z | 5000 | 3,646 | 7,276 | 5,088 |
-| Firma A–Z zurücksetzen | 5000 | 8,821 | 3,413 | 3,394 |
-| Quelle | 2500 | 1,890 | 2,633 | 2,122 |
-| Quelle zurücksetzen | 5000 | 2,022 | 3,295 | 4,063 |
-| Letzte 7 Tage | 2000 | 2,972 | 3,811 | 3,376 |
-| Letzte 7 Tage zurücksetzen | 5000 | 2,234 | 3,579 | 2,635 |
-| Veröffentlicht seit | 3000 | 3,497 | 4,718 | 4,738 |
-| Veröffentlicht seit zurücksetzen | 5000 | 2,258 | 3,863 | 2,877 |
-| Arbeitszeit | 3000 | 8,406 | 9,762 | 24,908 |
-| Arbeitszeit zurücksetzen | 5000 | 3,153 | 3,661 | 3,290 |
-| Vertrag | 4000 | 8,780 | 9,757 | 8,216 |
-| Vertrag zurücksetzen | 5000 | 2,665 | 3,399 | 2,648 |
-| Sprache | 2000 | 3,677 | 4,742 | 3,828 |
-| Sprache zurücksetzen | 5000 | 2,123 | 3,640 | 2,481 |
-| Stufe | 3000 | 4,239 | 6,163 | 5,080 |
-| Stufe zurücksetzen | 5000 | 1,995 | 3,292 | 2,568 |
-| Mit Gehaltsangabe | 4000 | 5,014 | 6,357 | 5,189 |
-| Mit Gehaltsangabe zurücksetzen | 5000 | 2,824 | 3,148 | 2,565 |
-| Mindestgehalt EUR | 4000 | 12,146 | 26,686 | 12,351 |
-| Fehlende Angaben ausblenden | 2000 | 11,114 | 22,522 | 11,801 |
-| Mindestgehalt CHF | 1000 | 11,048 | 13,221 | 11,813 |
-| Gehalt zurücksetzen | 5000 | 2,726 | 4,542 | 3,476 |
-| Letzter Lauf | 2500 | 2,320 | 2,971 | 2,692 |
-| Nur neu im Lauf | 500 | 2,052 | 2,141 | 1,983 |
-| Alle Läufe | 5000 | 2,136 | 2,653 | 2,419 |
-| Umkreis Berlin 25 km | 2500 | 13,255 | 14,760 | 18,549 |
-| Umkreis Berlin 25 km zurücksetzen | 5000 | 12,800 | 31,689 | 14,712 |
+| Erstes Bild | 5000 | 29,777 | 36,393 | 35,156 |
+| Zweite Seite | 5000 | 0,557 | 0,562 | 0,488 |
+| Zweite Seite zurücksetzen | 5000 | 0,365 | 0,376 | 0,421 |
+| Letzte Seite | 5000 | 0,431 | 0,542 | 0,443 |
+| Letzte Seite zurücksetzen | 5000 | 0,444 | 0,390 | 0,382 |
+| Text am Ende der Anzeige | 1000 | 8,172 | 8,300 | 8,526 |
+| Text am Ende der Anzeige zurücksetzen | 5000 | 3,091 | 2,974 | 3,040 |
+| Text und Ort mit Umlaut | 250 | 8,915 | 10,451 | 8,801 |
+| Text und Ort mit Umlaut zurücksetzen | 5000 | 3,019 | 3,172 | 3,144 |
+| Text ohne Treffer | 0 | 6,800 | 9,587 | 6,390 |
+| Text ohne Treffer zurücksetzen | 5000 | 2,911 | 4,617 | 3,337 |
+| Status | 1000 | 1,462 | 2,746 | 2,032 |
+| Status zurücksetzen | 5000 | 2,203 | 4,039 | 2,810 |
+| Ignorierte ausblenden | 4500 | 1,948 | 4,080 | 3,246 |
+| Ignorierte ausblenden zurücksetzen | 5000 | 2,012 | 3,745 | 3,033 |
+| Passung ab 70 % | 1000 | 1,122 | 2,318 | 1,719 |
+| Passung ab 70 % zurücksetzen | 5000 | 1,855 | 3,211 | 3,273 |
+| Remote oder hybrid | 2500 | 1,557 | 2,512 | 2,859 |
+| Remote oder hybrid zurücksetzen | 5000 | 2,109 | 2,774 | 3,237 |
+| Nur als remote eingestuft | 1250 | 1,446 | 1,502 | 2,480 |
+| Nur als remote eingestuft zurücksetzen | 5000 | 2,304 | 2,189 | 3,325 |
+| Nur aktive Stellen | 3750 | 3,247 | 3,184 | 3,690 |
+| Nur aktive Stellen zurücksetzen | 5000 | 2,260 | 2,103 | 2,300 |
+| Neueste zuerst | 5000 | 3,619 | 3,423 | 4,283 |
+| Neueste zuerst zurücksetzen | 5000 | 2,392 | 2,228 | 2,695 |
+| Titel A–Z | 5000 | 2,891 | 2,879 | 3,358 |
+| Titel A–Z zurücksetzen | 5000 | 2,174 | 2,152 | 3,236 |
+| Firma A–Z | 5000 | 3,405 | 3,468 | 3,948 |
+| Firma A–Z zurücksetzen | 5000 | 2,003 | 2,085 | 2,387 |
+| Quelle | 2500 | 1,532 | 1,582 | 1,680 |
+| Quelle zurücksetzen | 5000 | 1,933 | 2,048 | 1,973 |
+| Letzte 7 Tage | 2000 | 2,780 | 2,872 | 2,821 |
+| Letzte 7 Tage zurücksetzen | 5000 | 2,161 | 2,771 | 2,126 |
+| Veröffentlicht seit | 3000 | 3,193 | 3,799 | 3,437 |
+| Veröffentlicht seit zurücksetzen | 5000 | 2,047 | 2,383 | 2,455 |
+| Arbeitszeit | 3000 | 7,684 | 8,060 | 7,964 |
+| Arbeitszeit zurücksetzen | 5000 | 2,304 | 2,594 | 2,984 |
+| Vertrag | 4000 | 7,557 | 9,875 | 8,335 |
+| Vertrag zurücksetzen | 5000 | 2,306 | 2,758 | 2,672 |
+| Sprache | 2000 | 3,810 | 3,982 | 3,902 |
+| Sprache zurücksetzen | 5000 | 2,945 | 2,962 | 2,588 |
+| Stufe | 3000 | 4,460 | 4,474 | 4,780 |
+| Stufe zurücksetzen | 5000 | 2,118 | 2,106 | 2,463 |
+| Mit Gehaltsangabe | 4000 | 5,035 | 5,684 | 5,971 |
+| Mit Gehaltsangabe zurücksetzen | 5000 | 2,056 | 3,169 | 2,820 |
+| Mindestgehalt EUR | 4000 | 11,047 | 13,704 | 12,427 |
+| Fehlende Angaben ausblenden | 2000 | 11,716 | 14,743 | 11,639 |
+| Mindestgehalt CHF | 1000 | 11,904 | 14,301 | 11,680 |
+| Gehalt zurücksetzen | 5000 | 3,148 | 3,997 | 3,370 |
+| Letzter Lauf | 2500 | 2,570 | 2,955 | 2,488 |
+| Nur neu im Lauf | 500 | 1,800 | 1,937 | 1,950 |
+| Alle Läufe | 5000 | 2,150 | 2,707 | 2,351 |
+| Umkreis Berlin 25 km | 2500 | 13,639 | 12,718 | 12,804 |
+| Umkreis Berlin 25 km zurücksetzen | 5000 | 14,725 | 12,396 | 13,572 |
 
 ## Vergleich mit den Plattformprüfungen
 
@@ -128,6 +129,10 @@ mit unveränderter Zeitgrenze bestanden in den folgenden Prüfungen.
   benötigte 16,378 ms für das erste Bild, 3,995 ms für „Text ohne Treffer“
   und höchstens 9,313 ms für eine Änderung (Umkreis Berlin 25 km).
   Alle 54 Trefferzahlen stimmten.
+- [Linux mit `1f89100`](https://github.com/justStellaxo/Job-FAInder/actions/runs/52174632261/job/161337586525)
+  benötigte 19,911 ms für das erste Bild, 5,437 ms für „Text ohne Treffer“
+  und höchstens 21,618 ms für eine Änderung (Mindestgehalt CHF).
+  Alle 54 Trefferzahlen stimmten.
 
 Zwei Vorversuche mit `136d945` und sieben mit `2beacd9` sind von der
 früheren Messreihe getrennt. Dabei liefen weitere Bauprogramme an oder der
@@ -135,6 +140,10 @@ Prozessmonitor meldete Cargo, ohne dass seine Tätigkeit feststand.
 Alle sieben Vorversuche mit `2beacd9` hielten die Zeitgrenze ein. Seitdem
 wird bei jedem Durchlauf zusätzlich geprüft, ob Cargo
 tatsächlich baut oder nur auf einen bereits gestarteten Test wartet.
+
+Beim Stand `1f89100` startete während eines weiteren Durchlaufs ein
+anderer Build. Dieser Durchlauf blieb für die Tabelle unberücksichtigt.
+Alle drei aufgeführten Durchläufe waren frei von parallelen Builds.
 
 ## Wiederholen
 

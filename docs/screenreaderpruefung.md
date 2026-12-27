@@ -1,5 +1,65 @@
 # JobFINDER mit Bildschirmlesern prüfen
 
+## Paketprüfung 0.3.0 am 27.12.2026
+
+### Linux
+
+Im [Paket aus `1f89100`](https://github.com/justStellaxo/Job-FAInder/actions/runs/52174632261/job/161338671918)
+bestand der [Tastaturtest mit Orca](../packaging/linux/reader.py) unter
+Ubuntu 26.04.1 in einer vom Netzwerk getrennten X11-Sitzung. Nach dem
+Fehlerhinweis zum leeren Profilnamen wurde ein Testprofil angelegt.
+Ab dann war das Fenster 850 × 590 Bildpunkte groß.
+
+- Die erste Offline-Demo meldete drei Treffer. Über die Rollen- und
+  Ortseingabe folgten „rust“ und „berlin“. Nach dem Öffnen von
+  **Suchoptionen** meldete Orca „Alle Suchwörter im Titel“ als abgewählt
+  und „Zielregion erforderlich“ als ausgewählt.
+- Über **Arbeitgeber hinzufügen** war die Plattformauswahl mit dem Wert
+  „Greenhouse“ erreichbar. Die zweite Demo meldete einen Treffer.
+- „Rust Developer“ wurde als Link angesagt. Die Prüfung öffnete ihn
+  mit Enter, merkte die Stelle und nahm die Änderung mit Strg+Z zurück.
+  Sie erreichte das Notizfeld und gab dort Text ein.
+
+Geprüft wurden Fokus und Reihenfolge der zur Ausgabe bestimmten Texte.
+Der Ton war abgeschaltet. Die unten genannte Cache-Warnung trat wieder
+auf. Die SHA-256-Prüfsumme der entpackten Programmdatei war
+`7941372d49f3f14dfd9dc364b2601e14ff78ccad0fc677c5fd1ebbd8eee47895`.
+
+Bei der Gegenprobe an der Vorgängerausgabe `e58018c` meldete AT-SPI die
+gesperrten Knöpfe fälschlich als bedienbar. Der Fehler ließ sich vor dem
+Anlegen eines Profils und am Knopf für eine kostenpflichtige KI-Anfrage
+nachstellen. Die [Anpassung der Linux-Anbindung](../vendor/accesskit_atspi_common/NOTICE)
+übernimmt die [Korrektur von AccessKit](https://github.com/AccessKit/accesskit/commit/6ee0558b6315b3ef1594db24ce45a030ecac7cb5).
+Der [neue Pakettest](../packaging/linux/availability.py) bestand auf GitHub
+und vor Ort. Er prüft jeweils beide Zustände `ENABLED` und `SENSITIVE`.
+
+| Schritt | Erwartung und Beobachtung |
+| --- | --- |
+| Erstes Fenster | „Suche“ verfügbar, „Treffer“, „Bewerbungen“ und „Lebenslauf“ gesperrt |
+| Profil angelegt | „Treffer“ verfügbar |
+| Anpassung ohne Schlüssel | Zustimmung gesperrt und leer, „Kostenpflichtig anpassen“ gesperrt |
+| Klick und Abbruch | Keine Veränderung am Lebenslauf, kein Entwurf und kein Bewerbungsversuch |
+
+Unter Wayland mit Sway ließen sich die Knöpfe des GTK-Dateidialogs über
+AT-SPI bedienen und die Vorschau der erneut geöffneten Sicherung auslesen.
+Der Orca-Durchlauf verwendete X11.
+
+### Windows
+
+Mit dem [entpackten Windows-ZIP aus `1f89100`](https://github.com/justStellaxo/Job-FAInder/actions/runs/52174632261/job/161340035270)
+bestanden die Prüfung der gesperrten Seiten beim ersten Start und die
+geplante Suche im minimierten Fenster. Das [direkt angelegte Testprofil](../packaging/windows/smoke.py)
+verwendet die Einstellungen eines früheren Profils ohne verbindliche
+Zielregion. Die Demo speicherte drei Stellen.
+
+In der Suche erkannte UI Automation „Ort oder Region“ als Eingabefeld und
+„Suchoptionen“ als Schaltfläche. Beim Öffnen wechselte der Zustand von
+`Off` auf `On`. Danach war „Zielregion erforderlich“ als leeres
+Kontrollkästchen erreichbar. In der Trefferliste waren Textfeld und
+Statusauswahl sofort erreichbar. „Weitere Filter“ wechselte von `Off`
+auf `On` und zeigte „Remote oder hybrid“ als leeres Kontrollkästchen.
+Die tatsächliche Sprachausgabe mit Narrator oder NVDA bleibt offen.
+
 ## Windows UI Automation am 27.12.2026
 
 Mit dem [Windows-ZIP 0.2.0 aus `2beacd9`](https://github.com/justStellaxo/Job-FAInder/actions/runs/52110326737/job/161133661240)
@@ -97,14 +157,15 @@ dass Orca „Alle Status“ als Wiederholung des Namens „Status“ auslässt.
 Für die Prüfung unter Ubuntu reichen `orca`, `speech-dispatcher` mit `sd_dummy`, `at-spi2-core`, `gir1.2-atspi-2.0`, `python3-gi`, `python3-xlib`,
 `dbus-daemon`, `xvfb`, `xauth`, `xdotool` und die Grafikbibliotheken der App.
 
-Den Helfer im Projektordner mit dem Pfad zur gebauten App starten.
+Beide Helfer im Projektordner mit dem Pfad zur gebauten App starten.
 
 ```sh
 /usr/bin/python3 packaging/linux/reader.py target/debug/jobfinder
+/usr/bin/python3 packaging/linux/availability.py target/debug/jobfinder
 ```
 
 Der Pfad kann auch auf ein bereits entpacktes Linux-Programm verweisen.
-Der Helfer startet Xvfb und D-Bus selbst, beschränkt die Eingaben auf das
+Jeder Helfer startet Xvfb und D-Bus selbst, beschränkt die Eingaben auf das
 fokussierte JobFINDER-Fenster und löscht Profil und Protokolle beim Beenden.
 Für dieselbe Netztrennung wie im Prüflauf das Testsystem offline betreiben.
 Die Ausgabe des Helfers hängt von Sprache und Orca-Version ab.
