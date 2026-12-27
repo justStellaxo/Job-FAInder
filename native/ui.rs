@@ -1131,6 +1131,10 @@ impl App {
     fn open_page(&mut self, page: Page) {
         if page != self.page {
             self.run_notice = false;
+            if self.page == Page::Resume {
+                self.erase = Erase::default();
+                self.apply.resume.cancel_confirmations();
+            }
         }
         if page != self.page || self.selected.is_some() {
             self.select(None);
