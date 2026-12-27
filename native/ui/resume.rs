@@ -15,6 +15,7 @@ pub(super) struct Origin {
     cursor: Option<usize>,
     from_report: bool,
     reminder: Option<reminders::Origin>,
+    related: Option<details::Related>,
 }
 
 #[derive(Default)]
@@ -124,6 +125,7 @@ impl App {
             cursor: self.view.cursor,
             from_report: self.report.opened,
             reminder: self.reminders.origin.take(),
+            related: self.detail.related.take(),
         };
         self.open_page(Page::Resume);
         self.detail.returning = Some(origin);
@@ -156,6 +158,7 @@ impl App {
                 self.view.cursor = origin.cursor;
                 self.report.opened = origin.from_report;
                 self.reminders.origin = origin.reminder;
+                self.detail.related = origin.related;
                 self.detail.request = Some(details::Section::Documents);
                 return Ok(());
             }

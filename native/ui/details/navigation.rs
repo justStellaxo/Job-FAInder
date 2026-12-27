@@ -2,11 +2,44 @@
 use super::*;
 
 impl App {
+    /// Reuse a list position only when we actually came from that list.
+    /// A related posting has its own files, proof fields and approvals.
+    pub(super) fn select_related(&mut self, other: String) {
+        let Some(key) = &self.selected else { return };
+        let original = self.detail.related.take().unwrap_or_else(|| Related {
+            key: key.clone(),
+            cursor: self.view.cursor,
+        });
+        let returning = other == original.key;
+        let report = self.report.opened;
+        let reminder = self.reminders.origin.take();
+        if original.cursor.is_some() {
+            self.select_row(other);
+        } else {
+            self.select(Some(other));
+        }
+        self.report.opened = report;
+        self.reminders.origin = reminder;
+        if !returning {
+            self.detail.related = Some(original);
+        }
+    }
+
+    pub(in crate::ui) fn list_return_key(&self, selected: &str) -> String {
+        self.view
+            .cursor
+            .or_else(|| self.detail.related.as_ref()?.cursor)
+            .and_then(|at| self.row_at(at))
+            .unwrap_or(selected)
+            .to_owned()
+    }
+
     pub(super) fn posting_navigation(&mut self, ui: &mut Ui) -> bool {
         let report = self.report.back_label();
         let reminder = self.reminder_back_label();
         let mut selected = None;
         let mut leave = false;
+        let mut original = None;
         let mut to_list = false;
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 8.;
@@ -25,6 +58,18 @@ impl App {
                 }
             }
             leave = back.clicked();
+            if let Some(first) = &self.detail.related
+                && let Some(entry) = self.w.entries.get(&first.key)
+            {
+                let first_link = design::link(ui, "Zur Ausgangsstelle");
+                let source = format!("{} · {}", entry.job.title, entry.job.source);
+                ui.ctx().accesskit_node_builder(first_link.id, |node| {
+                    node.set_description(source.as_str())
+                });
+                if first_link.on_hover_text(source).clicked() {
+                    original = Some(first.key.clone());
+                }
+            }
             if reminder.is_some() {
                 if let Some(uid) = self.selected_appointment()
                     && design::link(ui, "Zum Termin").clicked()
@@ -60,7 +105,10 @@ impl App {
                 }
             }
         });
-        if leave && reminder.is_some() {
+        if let Some(key) = original {
+            self.select_related(key);
+            true
+        } else if leave && reminder.is_some() {
             if let Err(err) = self.return_to_reminder() {
                 self.error = err.to_string();
             }

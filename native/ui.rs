@@ -615,6 +615,7 @@ impl App {
     fn select(&mut self, key: Option<String>) {
         self.view.cursor = None;
         self.detail.returning = None;
+        self.detail.related = None;
         self.detail.request = None;
         self.report.leave_details();
         self.reminders.origin = None;
@@ -1154,7 +1155,7 @@ impl App {
             return;
         }
         let target = keyboard.then(|| match &self.selected {
-            Some(key) if page == self.page => PageFocus::Posting(key.clone()),
+            Some(key) if page == self.page => PageFocus::Posting(self.list_return_key(key)),
             _ => PageFocus::First,
         });
         self.open_page(page);

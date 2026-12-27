@@ -15,11 +15,19 @@ use anyhow::Context;
 use calendar::{Event as Meeting, When, ics};
 use chrono::{Local, NaiveDate, Utc};
 
+/// Only one origin is needed. Following a cycle of related ads must not
+/// create an ever-growing back stack.
+pub(super) struct Related {
+    key: String,
+    cursor: Option<usize>,
+}
+
 /// What is known about the open job beyond its entry.
 #[derive(Default)]
 pub(super) struct State {
     key: String,
     pub(super) returning: Option<resume::Origin>,
+    pub(super) related: Option<Related>,
     pub(super) request: Option<Section>,
     /// Applications of the other profiles. They change only with the profile.
     others: Option<Vec<(String, Entry)>>,
@@ -355,7 +363,7 @@ impl App {
                 });
                 for p in self.detail.prior.iter().take(5) {
                     if let Some(k) = &p.key {
-                        if as_link(ui.link(&p.text)).clicked() {
+                        if design::link(ui, &p.text).clicked() {
                             open = Some(k.clone());
                         }
                     } else {
@@ -376,7 +384,7 @@ impl App {
                 ui.small("Mögliche Dublette:");
                 let status = self.w.task_status(other);
                 let text = format!("{} · {} · {status}", o.job.title, o.job.source);
-                if as_link(ui.link(text)).clicked() {
+                if design::link(ui, &text).clicked() {
                     open = Some(other.clone());
                 }
                 let split = ui.small_button("Gehört nicht zusammen");
@@ -405,8 +413,8 @@ impl App {
         if let Some(other) = separate {
             self.separate(key, &other)?;
         }
-        if open.is_some() {
-            self.select(open);
+        if let Some(other) = open {
+            self.select_related(other);
         }
         Ok(())
     }
@@ -740,9 +748,12 @@ impl App {
         if let Some(text) = appointment {
             self.save_calendar("Termin.ics", &text)?;
         }
-        if advance {
-            let next = self.next_new(key);
-            self.select(next);
+        if advance && self.reminders.origin.is_none() && !self.report.opened {
+            if let Some(next) = self.next_new(key) {
+                self.select_row(next);
+            } else {
+                self.navigate(self.page, true);
+            }
             return Ok(());
         }
         let e = self.w.entries.get_mut(key).unwrap();

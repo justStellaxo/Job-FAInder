@@ -350,7 +350,7 @@ pub(super) fn application_fields(
 impl App {
     /// Called only on the exact application opened from the monthly proof.
     pub(super) fn proof_fields(&mut self, ui: &mut Ui, key: &str) -> Result<bool> {
-        if !self.report.opened {
+        if !self.report.opened || self.detail.related.is_some() {
             return Ok(false);
         }
         let e = self.w.entries.get_mut(key).unwrap();
