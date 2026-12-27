@@ -10,7 +10,7 @@ zusätzlich den jeweiligen Bericht.
 
 | Kennung | Prüfkriterium | Stand | Beleg |
 | --- | --- | --- | --- |
-| A-01.1 | Homeoffice und mobiles Arbeiten werden auch beim Altimport und in benachbarten Listenpunkten erkannt. | Erfüllt | `legacy_import_keeps_decisions_notes_and_locks`, `adjacent_benefits_cannot_negate_home_office`, `bilingual_work_modes` |
+| A-01.1 | Homeoffice und mobiles Arbeiten werden auch beim Altimport und in benachbarten Listenpunkten erkannt. | Erfüllt | `legacy_import_keeps_decisions_notes_and_locks`, `adjacent_benefits_cannot_negate_home_office`, `separate_provider_fields_cannot_negate_offered_home_office`, `bilingual_work_modes` |
 | A-01.2 | Tage, Anteile und Absagen ergeben Vor Ort, Hybrid oder Remote. | Erfüllt | `contradictions_and_limits`, `denied_remote_and_hybrid_work_in_short_and_long_postings` |
 | A-01.3 | Office im Berufstitel oder in einem Programmnamen bestimmt keinen Arbeitsort. | Erfüllt | `office_titles_do_not_override_the_personio_description`, `bilingual_work_modes` |
 | A-01.4 | Mehr als 30 kurze und lange Formulierungen sind geprüft. | Erfüllt | `bilingual_work_modes`, `long_texts_need_a_clear_statement`, `contradictions_and_limits` |
@@ -69,7 +69,7 @@ zusätzlich den jeweiligen Bericht.
 | B-01.1 | Postleitzahl und Ort mit Umkreis funktionieren auch bei gleichen Codes in mehreren Ländern. | Erfüllt | `local_postal_codes_and_distances_use_the_embedded_atlas`, `shared_postal_codes_keep_every_country_until_chosen` |
 | B-01.2 | Im Umkreis von 25 km um Köln liegt Leverkusen, Berlin liegt außerhalb. | Erfüllt | `radius_around_a_city`, `radius_filters_rates_and_asks_for_the_right_place` |
 | B-01.3 | Bei Frankfurt und Neustadt erscheint die Ortsauswahl auch ohne Radius. | Erfüllt | `ambiguous_names_and_codes_offer_a_choice_even_without_radius`, `short_names_prefer_the_city_and_ask_when_unclear` |
-| B-01.4 | Auch kleine Orte neben einer Großstadt werden einzeln geprüft. | Erfüllt | `separate_locations_keep_small_towns` |
+| B-01.4 | Auch kleine Orte neben einer Großstadt werden einzeln geprüft. | Erfüllt | `separate_locations_keep_small_towns`, `separate_postal_codes_and_cities_are_both_searchable` |
 | B-01.5 | Die Ortsauswertung arbeitet mit den eingebetteten Ortsdaten. | Erfüllt | `local_postal_codes_and_distances_use_the_embedded_atlas` |
 
 ## B-02 · Mehrfach veröffentlichte Stellen
@@ -96,9 +96,9 @@ zusätzlich den jeweiligen Bericht.
 | Kennung | Prüfkriterium | Stand | Beleg |
 | --- | --- | --- | --- |
 | B-04.1 | Eine abgelaufene Frist oder eine Schließung durch die Firma ist gekennzeichnet. | Erfüllt | `deadline_day_is_open_and_further_sites_count`, `closed_and_expired_postings_are_distinct_from_missing_jobs` |
-| B-04.2 | Nur eine vollständige Arbeitgeberliste belegt, dass eine Stelle fehlt. Leere SmartRecruiters-Antworten bleiben offen. | Erfüllt | `board_status_requires_positive_evidence_or_a_complete_board`, `incomplete_boards_and_empty_smartrecruiters_never_remove_a_saved_job` |
+| B-04.2 | Nur eine vollständige Arbeitgeberliste belegt, dass eine Stelle fehlt. Leere SmartRecruiters-Antworten bleiben offen. | Erfüllt | `board_status_requires_positive_evidence_or_a_complete_board`, `overlapping_smartrecruiters_pages_cannot_prove_a_posting_is_missing`, `incomplete_boards_and_empty_smartrecruiters_never_remove_a_saved_job` |
 | B-04.3 | Text, Fundort, Datum und Notizen bleiben auch bei verschwundenen Anzeigen gespeichert. | Erfüllt | `incomplete_boards_and_empty_smartrecruiters_never_remove_a_saved_job`, `closed_and_expired_postings_are_distinct_from_missing_jobs` |
-| B-04.4 | Vor Originalanzeige und Formular prüft die App die Arbeitgeberliste. Danach ist ein neuer Klick nötig. | Erfüllt | `the_board_is_checked_before_any_form_reservation`, `a_new_or_changed_posting_cannot_reuse_the_checked_form`, `the_original_link_requires_a_current_check_only_for_employer_boards` |
+| B-04.4 | Vor Originalanzeige und Formular prüft die App die Arbeitgeberliste. Danach ist ein neuer Klick nötig. | Erfüllt | `the_board_is_checked_before_any_form_reservation`, `a_new_or_changed_posting_cannot_reuse_the_checked_form`, `the_original_link_requires_a_current_check_only_for_employer_boards`, `repeated_omission_of_the_description_warns_without_an_endless_search_loop` |
 
 ## B-05 · Bewerbungen nachverfolgen
 

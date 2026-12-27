@@ -777,6 +777,43 @@ fn adjacent_benefits_cannot_negate_home_office() {
 }
 
 #[test]
+fn separate_provider_fields_cannot_negate_offered_home_office() {
+    for source in ["Lever", "Lever EU", "Pinpoint"] {
+        for (offer, restriction, expected) in [
+            ("Homeoffice möglich", "Teilzeit nicht möglich", Mode::Remote),
+            (
+                "Homeoffice möglich",
+                "Schichtarbeit nicht vorgesehen",
+                Mode::Remote,
+            ),
+            (
+                "Working from home",
+                "Job sharing not available",
+                Mode::Remote,
+            ),
+            ("Homeoffice nicht möglich", "Vollzeit", Mode::Onsite),
+            ("Homeoffice möglich", "Kein Homeoffice", Mode::Unknown),
+        ] {
+            let body = if source == "Pinpoint" {
+                serde_json::json!({"data":[{"id":"1","title":"Koch","url":"https://example.org/1",
+                    "description":offer,"benefits":restriction}]})
+            } else {
+                serde_json::json!([{"id":"1","text":"Koch","hostedUrl":"https://example.org/1",
+                    "descriptionPlain":offer,"additionalPlain":restriction}])
+            };
+            let mut job = one(source, &body.to_string());
+            assert!(job.description.contains(offer) && job.description.contains(restriction));
+            assert_eq!(job.mode(), expected, "{source} {offer} / {restriction}");
+            job.settle_mode();
+            assert_eq!(job.mode(), expected, "{source} {offer} / {restriction}");
+            let mut workspace = crate::model::Workspace::default();
+            workspace.profile.remote = true;
+            assert_eq!(workspace.add(job, None).is_some(), expected != Mode::Onsite);
+        }
+    }
+}
+
+#[test]
 fn unflagged_jobs_without_a_work_arrangement_stay_visible() {
     let mut w = crate::model::Workspace::default();
     w.profile.remote = true;
@@ -1300,6 +1337,63 @@ pub(crate) fn pages(
 ) -> Result<Batch> {
     let rule = policy(source).unwrap();
     collect(rule, "acme", &base(source), Duration::ZERO, cancel, get)
+}
+
+#[test]
+fn overlapping_smartrecruiters_pages_cannot_prove_a_posting_is_missing() -> Result<()> {
+    let source = Source::new("SmartRecruiters", "acme");
+    for overlap in [true, false] {
+        let first = r#"{"totalFound":4,"content":[{"id":"a","name":"A"},{"id":"b","name":"B"}]}"#;
+        let second = serde_json::json!({"totalFound":4,"content":[
+            {"id": if overlap { "b" } else { "d" }, "name":"B"},
+            {"id":"c","name":"C","status":"closed"}
+        ]});
+        let mut calls = 0;
+        let mut batch = pages("SmartRecruiters", &idle(), |url| {
+            calls += 1;
+            match calls {
+                1 => Ok(first.into()),
+                2 => {
+                    assert!(url.query_pairs().any(|(k, v)| k == "offset" && v == "2"));
+                    Ok(second.to_string())
+                }
+                _ => panic!("unexpected extra page"),
+            }
+        })?;
+        assert_eq!((calls, batch.loaded, batch.inactive), (2, 4, 1));
+        assert_eq!(batch.jobs.len(), if overlap { 2 } else { 3 });
+        assert_eq!(batch.complete(), !overlap);
+        let report = batch.report(batch.jobs.len(), 0, Duration::ZERO);
+        assert_eq!(report.contains("unvollständig"), overlap, "{report}");
+        // The UI consumes the jobs before checking previously saved entries.
+        batch.jobs.clear();
+        let status = |key: &str| batch.listing(&source, &format!("SmartRecruiters:acme:{key}"));
+        assert_eq!(status("a"), Listing::Open);
+        assert_eq!(status("b"), Listing::Open);
+        assert_eq!(
+            status("c"),
+            Listing::Closed {
+                expires: String::new()
+            }
+        );
+        assert_eq!(
+            status("d"),
+            if overlap {
+                Listing::Unknown
+            } else {
+                Listing::Open
+            }
+        );
+        assert_eq!(
+            status("e"),
+            if overlap {
+                Listing::Unknown
+            } else {
+                Listing::Missing
+            }
+        );
+    }
+    Ok(())
 }
 
 #[test]

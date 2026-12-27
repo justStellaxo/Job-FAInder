@@ -343,3 +343,37 @@ fn releasing_a_moved_form_only_unlocks_the_original_attempt() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn repeated_omission_of_the_description_warns_without_an_endless_search_loop() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    let key = show_form(&mut app, dir.path())?;
+    let mut partial = app.w.entries[&key].job.clone();
+    app.w.entries.get_mut(&key).unwrap().job.description = "Rust und SQL".into();
+    let board = app.w.entries[&key].board.clone();
+    partial.description.clone_from(&partial.title);
+    assert_eq!(app.w.add(partial.clone(), board), Some(key.clone()));
+    assert!(app.w.entries[&key].job.details.retained_description);
+    approve(&mut app, &ctx);
+    app.detail.sample_board = Some(Ok(vec![partial.clone()].into()));
+    press_at(&mut app, &ctx, TALL, SEND);
+    finish(&mut app)?;
+    let out = output(&mut app, &ctx, TALL, vec![]);
+    assert!(find(&out, "Jetzt einmal absenden").is_some());
+    assert!(app.status.contains("Anzeigentext fehlt"));
+    assert!(!app.db.locked(ADDRESS)?);
+    assert_eq!(
+        app.db.load(app.id)?.entries[&key].job.description,
+        "Rust und SQL"
+    );
+    press_at(&mut app, &ctx, TALL, "Zurück zur Prüfung");
+    partial.location = "Anderer Ort".into();
+    app.detail.sample_board = Some(Ok(vec![partial].into()));
+    press_at(&mut app, &ctx, TALL, SEND);
+    finish(&mut app)?;
+    assert!(!allowed(&mut app, &ctx));
+    assert!(app.status.contains("Anzeige geändert"));
+    assert!(!app.db.locked(ADDRESS)?);
+    Ok(())
+}

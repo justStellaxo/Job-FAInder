@@ -417,10 +417,16 @@ struct PostingId {
 
 impl PostingId {
     fn new(job: &Job, source: Option<&Source>) -> Self {
+        // The current readers already prefix their IDs with "provider:board:".
+        // Such IDs also identify imported entries without a stored Source.
+        let scoped = job
+            .id
+            .split_once(':')
+            .is_some_and(|(provider, rest)| provider == job.source && rest.contains(':'));
         Self {
             provider: job.source.clone(),
             board: source
-                .filter(|_| job.employer_board(source))
+                .filter(|_| !scoped && job.employer_board(source))
                 .map(|s| s.board.clone())
                 .unwrap_or_default(),
             external: if job.id.is_empty() {
@@ -1178,6 +1184,26 @@ mod tests {
             assert_eq!(w.add(shared_link("Lever", id), second), Some(b));
             assert!(w.groups().is_empty());
         }
+    }
+
+    #[test]
+    fn an_excluded_replacement_cannot_change_an_imported_posting() {
+        let mut w = Workspace::default();
+        let original = shared_link("Lever", "Lever:test:1");
+        let key = w.add(original.clone(), None).unwrap();
+        let board = Some(Source::new("Lever", "test"));
+        assert_eq!(w.add(original, board.clone()).as_ref(), Some(&key));
+        assert_eq!(w.entries[&key].board, board);
+        w.profile.exclude = "Stadtwerk".into();
+        let mut other = shared_link("Lever", "Lever:test:2");
+        other.title = "Küchenhilfe".into();
+        other.company = "Stadtwerk".into();
+        w.changes = Changes::default();
+        assert!(w.add(other, board).is_none());
+        assert_eq!(w.entries.len(), 1);
+        assert_eq!(w.entries[&key].job.title, "Koch");
+        assert!(w.changes.touched.is_empty() && w.changes.fresh.is_empty());
+        assert_eq!(w.changes.excluded.len(), 1);
     }
 
     #[test]

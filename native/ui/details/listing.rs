@@ -8,6 +8,7 @@ pub(in crate::ui) struct Checked {
     since: Instant,
     message: String,
     status: Listing,
+    text_missing: bool,
     pub(in crate::ui) changed: bool,
 }
 
@@ -28,7 +29,7 @@ impl Checked {
     }
 
     pub(in crate::ui) fn display(&self, ui: &mut Ui) {
-        if self.status == Listing::Open && !self.changed {
+        if self.status == Listing::Open && !self.changed && !self.text_missing {
             ui.label(&self.message);
         } else {
             ui.colored_label(Color32::DARK_RED, &self.message);
@@ -119,15 +120,26 @@ impl App {
     ) -> Result<Checked> {
         let today = Local::now().date_naive().to_string();
         let e = self.w.entries.get_mut(key).unwrap();
+        // The last full search already recorded the omission. Another identical
+        // reply does not change the stored text and cannot fix it by searching again.
+        let text_missing =
+            e.job.details.retained_description && current.is_some_and(|job| !job.has_description());
         let changed = current.is_some_and(|j| {
             let reidentified = e.board.as_ref().is_some_and(|b| {
                 !j.company.is_empty() && j.company != b.board && j.company != e.job.company
             });
-            reidentified || differs(&e.job, j) || e.job.url != j.url
+            let previous = text_missing.then(|| Job {
+                description: j.description.clone(),
+                ..e.job.clone()
+            });
+            reidentified || differs(previous.as_ref().unwrap_or(&e.job), j) || e.job.url != j.url
         });
         let message = match status {
             Listing::Open if changed => {
                 "Anzeige geändert. Bitte die Quelle erneut durchsuchen und den neuen Stand prüfen."
+            }
+            Listing::Open if text_missing => {
+                "Der aktuelle Anzeigentext fehlt. Der gespeicherte Text stammt aus einer früheren Suche. Bitte die Originalanzeige prüfen."
             }
             Listing::Open => "noch in der Stellenliste des Arbeitgebers",
             Listing::Closed { .. } => "Anzeige abgelaufen oder vom Arbeitgeber geschlossen",
@@ -151,6 +163,7 @@ impl App {
             board: e.board.clone(),
             message: e.checked.clone(),
             status: status.clone(),
+            text_missing,
             changed,
         };
         self.view.basis = None;

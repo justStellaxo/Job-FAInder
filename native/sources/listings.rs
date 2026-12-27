@@ -220,16 +220,15 @@ fn plain(value: &str) -> String {
         .join("\n")
 }
 
-fn sections(parts: Vec<&str>) -> String {
+fn sections(parts: Vec<&str>) -> Vec<String> {
     parts
         .into_iter()
         .map(plain)
         .filter(|s| !s.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ")
+        .collect()
 }
 
-fn description(source: &str, row: &Value) -> String {
+fn description_sections(source: &str, row: &Value) -> Vec<String> {
     if source == "Pinpoint" {
         let keys = [
             "description",
@@ -260,13 +259,13 @@ fn description(source: &str, row: &Value) -> String {
         return sections(parts);
     }
     if source == "Recruitee" {
-        return plain(&format!(
+        return vec![plain(&format!(
             "{}\n{}",
             text(row, &["description"]),
             text(row, &["requirements"])
-        ));
+        ))];
     }
-    plain(text(
+    vec![plain(text(
         row,
         &[
             "descriptionPlain",
@@ -276,7 +275,7 @@ fn description(source: &str, row: &Value) -> String {
             "snippet",
             "descriptionHtml",
         ],
-    ))
+    ))]
 }
 
 fn location(row: &Value) -> String {
@@ -642,9 +641,21 @@ pub(super) fn posting(source: &str, board: &str, employer: &str, row: &Value) ->
         return None;
     }
     let location = plain(&location(row));
-    let description = description(source, row);
+    let mut sections = description_sections(source, row);
+    // Interpret each field as a separate statement. A restriction on part-time
+    // work in one field must not negate home office offered in another.
+    let mut description = if sections.len() == 1 {
+        sections.pop().unwrap()
+    } else {
+        sections.join("\n")
+    };
     let mode = work_mode(source, row, &title, &location, &description);
     let mut details = details(row, &description);
+    // Keep the compact display for multi-field sources. Unknown modes are
+    // evaluated again by Job::settle_mode, which still needs the boundaries.
+    if sections.len() > 1 && mode != Mode::Unknown {
+        description = sections.join(" ");
+    }
     // Keep Recruitee's default in the raw job, but distinguish it from an explicit
     // onsite requirement. Mode display and filtering only use supported evidence.
     details.inferred_office = source == "Recruitee"

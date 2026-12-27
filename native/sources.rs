@@ -474,8 +474,16 @@ fn collect(
         url = base.clone();
         url.query_pairs_mut().append_pair(policy.param, &next);
     }
-    if policy.name == "SmartRecruiters" && batch.loaded == 0 && batch.error.is_none() {
-        batch.error = Some(EMPTY_SMART_BOARD.into());
+    if policy.name == "SmartRecruiters" && batch.error.is_none() {
+        if batch.loaded == 0 {
+            batch.error = Some(EMPTY_SMART_BOARD.into());
+        } else if batch.repeated > 0 {
+            // The offset counts rows, even when the board shifts between requests.
+            // Reaching totalFound with repeated IDs cannot prove a job is missing.
+            batch.error = Some(
+                "SmartRecruiters hat Stellen mehrfach geliefert. Die Liste kann Lücken haben. Bitte die Quelle erneut abrufen.".into(),
+            );
+        }
     }
     if !batch.engines.is_empty() && batch.loaded == 0 && batch.error.is_none() {
         batch.error = Some("Keine Antwort der Suchmaschinen. Später erneut versuchen.".into());

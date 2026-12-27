@@ -451,6 +451,8 @@ fn scan(src: &str, location: bool) -> (Vec<Token>, Vec<Item>, Vec<Area>) {
                     spot: before, last, ..
                 }) = items.last_mut()
                 && *last + 1 == i
+                // An address like "50667 Köln" is one place. "50667; Berlin" is two.
+                && tokens[*last].part == tokens[i].part
                 && let Spot::Code(coded) = before
             {
                 let both: Places = places
@@ -922,6 +924,34 @@ mod tests {
             Some(true)
         );
         assert_eq!(canonical("Köln-Ehrenfeld"), canonical("Köln"));
+    }
+
+    #[test]
+    fn separate_postal_codes_and_cities_are_both_searchable() {
+        for separator in [", ", "; ", " / ", " | ", " - ", " – ", " und ", " oder "] {
+            let places = format!("50667{separator}Berlin");
+            for km in [0, 25] {
+                assert_eq!(inside("Köln", km, &places), Some(true), "{places}");
+                assert_eq!(inside("Berlin", km, &places), Some(true), "{places}");
+                assert_eq!(inside("Hamburg", km, &places), Some(false), "{places}");
+                assert_eq!(inside(&places, km, "Köln"), Some(true), "{places}");
+                assert_eq!(inside(&places, km, "Berlin"), Some(true), "{places}");
+            }
+            assert_eq!(canonical(&places), canonical("Köln; Berlin"), "{places}");
+        }
+        // Keep the country qualification of the postal code in a list.
+        let places = "AT-1010; Berlin";
+        assert_eq!(inside("Wien", 25, places), Some(true));
+        assert_eq!(inside("Lausanne", 25, places), Some(false));
+        // A postal code within the same address still resolves a namesake.
+        assert_eq!(
+            inside("Frankfurt (Oder)", 25, "15230 Frankfurt"),
+            Some(true)
+        );
+        assert_eq!(
+            inside("Frankfurt am Main", 25, "15230 Frankfurt"),
+            Some(false)
+        );
     }
 
     #[test]
