@@ -231,6 +231,10 @@ impl App {
         }
     }
 
+    pub(super) fn handing_over(&self, key: &str) -> bool {
+        self.assist.running && self.pending.is_some() && self.task.key.as_deref() == Some(key)
+    }
+
     pub(super) fn assist(&mut self, ui: &mut Ui, key: &str) -> Result<()> {
         // A task that ended without a result leaves the form locked, but not the page.
         self.assist.running &= self.pending.is_some();
@@ -1096,6 +1100,33 @@ mod tests {
             assert!(e.draft.is_empty() && e.letter.is_empty());
             assert_eq!(e.activity.len(), 2);
         }
+        Ok(())
+    }
+
+    #[test]
+    fn a_running_handover_keeps_its_status_until_the_browser_answers() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let (mut app, key, before, address) = app(dir.path())?;
+        app.select(Some(key.clone()));
+        let (_tx, rx) = mpsc::channel();
+        app.pending = Some(rx);
+        app.task.key = Some(key.clone());
+        app.task.firm = true;
+        app.assist.running = true;
+        assert!(app.decide(&key, "Merkliste").is_err());
+        assert_eq!(app.db.load(app.id)?.entries[&key].status, "Versand prüfen");
+        app.pending = None;
+        app.assisted(
+            app.id,
+            &key,
+            &before,
+            &address,
+            &Contact::default(),
+            outcome(Stage::Confirmed),
+        )?;
+        assert_eq!(app.db.load(app.id)?.entries[&key].status, "Beworben");
+        app.decide(&key, "Gespräch")?;
+        assert_eq!(app.db.load(app.id)?.entries[&key].status, "Gespräch");
         Ok(())
     }
 }

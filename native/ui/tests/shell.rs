@@ -162,7 +162,8 @@ fn states(app: &mut App) -> Vec<State> {
                 app.w.entries.get_mut(&key).unwrap().status = stage.into();
                 app.select(Some(key.clone()));
                 app.approved = true;
-                app.correction = (stage == "Beworben").then(|| "Neu".into());
+                app.correction =
+                    (stage == "Beworben").then(|| details::Correction::new(&app.w, &key, "Neu"));
             }),
         ));
     }

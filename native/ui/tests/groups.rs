@@ -702,3 +702,50 @@ fn applications_list_keeps_each_submission_accessible_and_filters_its_own_status
     );
     Ok(())
 }
+
+#[test]
+fn a_status_correction_cannot_follow_a_feed_to_a_different_application() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = app(dir.path())?;
+    ctx.style_mut(|s| s.animation_time = 0.);
+    run(&mut app, &["Arbeitnow", "Personio"], false)?;
+    let first = job("Personio").key();
+    let mut second = job("Remotive");
+    second.company = "Andere Küche GmbH".into();
+    let other = app.w.add(second.clone(), None).unwrap();
+    app.decide(&first, "Beworben")?;
+    app.decide(&other, "Beworben")?;
+    let mut feed = job("Arbeitnow");
+    let opened = feed.key();
+    app.select(Some(opened.clone()));
+    assert_eq!(app.w.status_key(&opened), first);
+    press_at(&mut app, &ctx, TALL, "Status");
+    press_at(&mut app, &ctx, TALL, "Merkliste");
+    assert!(app.correction.is_some());
+
+    let source = Source::new("Arbeitnow", "");
+    let tx = background::running(&mut app, vec![source.clone()]);
+    feed.company = second.company;
+    tx.send(Event::Batch(
+        source,
+        Ok(Box::new(vec![feed].into())),
+        Duration::ZERO,
+    ))
+    .unwrap();
+    tx.send(Event::Finished(false)).unwrap();
+    finish(&mut app)?;
+    assert_eq!(app.selected.as_ref(), Some(&opened));
+    assert_eq!(app.w.status_key(&opened), other);
+    let out = output(&mut app, &ctx, TALL, vec![]);
+    if find(&out, "Status korrigieren").is_some() {
+        press_at(&mut app, &ctx, TALL, "Status korrigieren");
+    }
+    let saved = app.db.load(app.id)?;
+    for key in [&first, &other] {
+        assert_eq!(saved.entries[key].status, "Beworben");
+        assert!(!saved.entries[key].applied_on.is_empty());
+    }
+    assert!(app.correction.is_none());
+    assert!(find(&out, "Status korrigieren").is_none());
+    Ok(())
+}

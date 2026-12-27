@@ -345,7 +345,7 @@ pub(super) struct App {
     confirm_delete: bool,
     undo: Option<Undo>,
     /// Stage chosen for an application already sent, waiting for confirmation.
-    correction: Option<String>,
+    correction: Option<details::Correction>,
     unsaved: BTreeSet<String>,
     profile_unsaved: bool,
     /// Deletions and restores can reuse a numeric ID. Do not retain earlier text.
@@ -396,6 +396,7 @@ struct Undo {
     opened: String,
     tracker: String,
     status: String,
+    automatic_date: Option<String>,
     notes: String,
 }
 
@@ -1174,6 +1175,9 @@ impl App {
             return Ok(());
         };
         details::revert(e, undo.status)?;
+        if undo.automatic_date.as_ref() == Some(&e.applied_on) {
+            e.applied_on.clear();
+        }
         self.status = format!("Zurückgenommen: {} ist wieder „{}“", e.job.title, e.status);
         let group = self.w.group(&undo.key);
         if group.contains(&undo.tracker)

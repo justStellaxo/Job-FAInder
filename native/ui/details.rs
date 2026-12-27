@@ -206,6 +206,37 @@ fn differs(old: &Job, new: &Job) -> bool {
     posting_changes(old, new).next().is_some()
 }
 
+/// A feed can move to another application while a confirmation is on screen.
+pub(super) struct Correction {
+    opened: String,
+    owner: String,
+    previous: String,
+    revision: u64,
+    stage: String,
+}
+
+impl Correction {
+    pub(super) fn new(w: &Workspace, key: &str, stage: &str) -> Self {
+        let owner = w.status_key(key);
+        let e = &w.entries[&owner];
+        Self {
+            opened: key.into(),
+            owner,
+            previous: e.status.clone(),
+            revision: e.decision_revision,
+            stage: stage.into(),
+        }
+    }
+
+    fn valid(&self, w: &Workspace, key: &str) -> bool {
+        self.opened == key
+            && self.owner == w.status_key(key)
+            && w.entries
+                .get(&self.owner)
+                .is_some_and(|e| self.previous == e.status && self.revision == e.decision_revision)
+    }
+}
+
 const SALARIES: &str = "https://web.arbeitsagentur.de/entgeltatlas/";
 
 impl App {
@@ -225,10 +256,16 @@ impl App {
         if sent(status) && !sent(&self.w.entries[&owner].status) {
             key.clone_into(&mut owner);
         }
+        ensure!(
+            !self.handing_over(&owner),
+            "Bitte vor der Statusänderung die Rückmeldung der Browserassistenz abwarten."
+        );
         let e = self.w.entries.get_mut(&owner).unwrap();
         let previous = e.status.clone();
+        let undated = e.applied_on.is_empty();
         e.decision_revision = revision;
         set_status(e, status);
+        let automatic_date = (undated && !e.applied_on.is_empty()).then(|| e.applied_on.clone());
         self.status = format!("{}: {status}", e.job.title);
         // A date rescued from older data must survive undoing the decision.
         self.undo = (sent(&previous) == sent(status)).then(|| Undo {
@@ -237,6 +274,7 @@ impl App {
             notes: self.w.entries[&tracker].notes.clone(),
             tracker,
             status: previous,
+            automatic_date,
         });
         self.approved = false;
         self.correction = None;
@@ -414,8 +452,23 @@ impl App {
         }
         let mut decision = None;
         let mut advance = false;
+        let handing_over = self.handing_over(&owner);
         ui.separator();
+        if handing_over {
+            ui.label("Die Browserassistenz läuft. Danach kannst du den Status ändern.");
+        }
+        if self
+            .correction
+            .as_ref()
+            .is_some_and(|c| handing_over || !c.valid(&self.w, key))
+        {
+            self.correction = None;
+            self.status = "Die Bewerbung hat sich geändert. Bitte den Status erneut prüfen.".into();
+        }
         ui.horizontal_wrapped(|ui| {
+            if handing_over {
+                ui.disable();
+            }
             let mut stage = e.status.as_str();
             let combo = row_combo(ui, "review", stage)
                 .height((ui.ctx().screen_rect().height() - 110.).clamp(170., 520.))
@@ -430,7 +483,7 @@ impl App {
             describe_combo(&combo.response, "Status", &e.status);
             if stage != e.status {
                 if sent(&e.status) && !sent(stage) {
-                    self.correction = Some(stage.into());
+                    self.correction = Some(Correction::new(&self.w, key, stage));
                 } else {
                     self.correction = None;
                     decision = Some(stage.to_owned());
@@ -491,7 +544,7 @@ impl App {
         if self.jump_links(ui, key, &e.status, &mut request) {
             decision = Some("In Arbeit".into());
         }
-        if let Some(stage) = self.correction.clone() {
+        if let Some(stage) = self.correction.as_ref().map(|c| c.stage.clone()) {
             ui.strong(format!("Status auf „{stage}“ korrigieren?"));
             ui.label("Das zieht keine versandte Bewerbung zurück. Eine Sperre der Browserassistenz bleibt bestehen. Das bisherige Bewerbungsdatum wird in den Verlauf verschoben.");
             ui.horizontal_wrapped(|ui| {
@@ -556,8 +609,14 @@ impl App {
         let mut application_changed = false;
         if sent(&e.status) {
             ui.columns(columns, |cols| {
-                application_changed |=
-                    field(&mut cols[0], "Beworben am (JJJJ-MM-TT)", &mut e.applied_on);
+                if field(&mut cols[0], "Beworben am (JJJJ-MM-TT)", &mut e.applied_on) {
+                    application_changed = true;
+                    if let Some(undo) = &mut self.undo
+                        && undo.key == owner
+                    {
+                        undo.automatic_date = None;
+                    }
+                }
                 application_changed |= field(
                     &mut cols[columns - 1],
                     "Bewerbungsweg, z. B. E-Mail oder Portal",
@@ -674,7 +733,9 @@ impl App {
                 self.saved("Unveränderte Fassung gespeichert");
             }
         }
-        if let Some(status) = decision {
+        if let Some(status) = decision
+            && self.correction.take().is_none_or(|c| c.valid(&self.w, key))
+        {
             self.decide(key, &status)?;
         }
         if let Some(day) = export_follow_up {

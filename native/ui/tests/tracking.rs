@@ -419,3 +419,60 @@ fn report_explains_empty_demo_and_leads_back_to_applications() -> Result<()> {
     assert_eq!(app.w.entries[&key].status, "Beworben");
     Ok(())
 }
+
+#[test]
+fn undo_removes_only_the_application_date_added_by_that_decision() -> Result<()> {
+    for previous in ["Gespräch", "Versand prüfen"] {
+        let dir = tempfile::tempdir()?;
+        let (mut app, ctx, key) = open(dir.path())?;
+        app.decide(&key, previous)?;
+        assert!(app.w.entries[&key].applied_on.is_empty());
+        app.decide(&key, "Beworben")?;
+        let automatic = app.w.entries[&key].applied_on.clone();
+        assert!(details::date(&automatic).is_some());
+        app.undo()?;
+        let saved = app.db.load(app.id)?;
+        assert_eq!(saved.entries[&key].status, previous);
+        assert!(saved.entries[&key].applied_on.is_empty());
+
+        app.decide(&key, "Beworben")?;
+        edit(&mut app, &ctx, "Beworben am", "2019-10-03");
+        app.undo()?;
+        assert_eq!(app.db.load(app.id)?.entries[&key].applied_on, "2019-10-03");
+        app.decide(&key, "Beworben")?;
+        app.undo()?;
+        assert_eq!(app.db.load(app.id)?.entries[&key].applied_on, "2019-10-03");
+
+        // A date explicitly re-entered by the user can even be today's date.
+        app.w.entries.get_mut(&key).unwrap().applied_on.clear();
+        app.decide(&key, "Beworben")?;
+        edit(&mut app, &ctx, "Beworben am", "2019-10-03");
+        edit(&mut app, &ctx, "Beworben am", &automatic);
+        app.undo()?;
+        assert_eq!(app.db.load(app.id)?.entries[&key].applied_on, automatic);
+    }
+    Ok(())
+}
+
+#[test]
+fn an_open_correction_expires_when_the_status_or_its_revision_changes() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx, key) = open(dir.path())?;
+    app.decide(&key, "Versand prüfen")?;
+    for change_status in [true, false] {
+        press_at(&mut app, &ctx, TALL, "Status");
+        press_at(&mut app, &ctx, TALL, "Merkliste");
+        assert!(app.correction.is_some());
+        let e = app.w.entries.get_mut(&key).unwrap();
+        if change_status {
+            details::set_status(e, "Beworben");
+        } else {
+            e.decision_revision += 1;
+        }
+        let out = output(&mut app, &ctx, TALL, vec![]);
+        assert!(shell::find(&out, "Status korrigieren").is_none());
+        assert!(app.correction.is_none());
+        assert_eq!(app.w.entries[&key].status, "Beworben");
+    }
+    Ok(())
+}

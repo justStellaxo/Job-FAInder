@@ -229,6 +229,13 @@ impl App {
             self.view.basis = None;
             self.detail.invalidate();
         }
+        if self
+            .selected
+            .as_ref()
+            .is_some_and(|key| changes.touched.contains(key))
+        {
+            self.comparison = None;
+        }
         self.unsaved.extend(changes.touched);
         self.save_entries()
     }

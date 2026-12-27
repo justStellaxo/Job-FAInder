@@ -801,3 +801,30 @@ fn empty_separated_terms_do_not_trigger_manual_or_scheduled_requests() -> Result
     assert!(app.live.is_none());
     Ok(())
 }
+
+#[test]
+fn a_search_refreshes_the_cv_comparison_of_the_open_job() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = shell::demo_app(dir.path())?;
+    click(&mut app, &ctx, "Rust Developer");
+    let key = app.selected.clone().unwrap();
+    frame_of(5000., &mut app, &ctx, vec![]);
+    let before = app.comparison.as_ref().unwrap();
+    assert!(before.matched.iter().any(|name| name == "SQL"));
+    assert!(before.missing.iter().any(|name| name == "Git"));
+
+    let source = Source::new("Demo", "");
+    let tx = running(&mut app, vec![source.clone()]);
+    let mut updated = app.w.entries[&key].job.clone();
+    updated.description = "Rust und Kafka".into();
+    tx.send(batch(&source, vec![updated])).unwrap();
+    tx.send(Event::Finished(false)).unwrap();
+    finish(&mut app)?;
+    assert_eq!(app.selected.as_ref(), Some(&key));
+    assert_eq!(app.w.entries[&key].job.description, "Rust und Kafka");
+    frame_of(5000., &mut app, &ctx, vec![]);
+    let after = app.comparison.as_ref().unwrap();
+    assert_eq!(after.matched, ["Rust"]);
+    assert_eq!(after.missing, ["Kafka"]);
+    Ok(())
+}
