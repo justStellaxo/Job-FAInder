@@ -34,6 +34,7 @@ pub(super) struct State {
     prior: Vec<prior::Prior>,
     /// A form address can have been used for a different vacancy.
     form_used: bool,
+    pub(super) lookup_failed: bool,
     cautions: Vec<caution::Hint>,
     repeats: Vec<String>,
     pay_region: Option<usize>,
@@ -51,7 +52,7 @@ impl State {
     }
 
     pub(super) fn restrict_submission(&self) -> bool {
-        self.form_used || self.applied_before()
+        self.lookup_failed || self.form_used || self.applied_before()
     }
 
     /// Recompute hints and groups on the next frame, keeping the other profiles.
@@ -356,11 +357,18 @@ impl App {
 
     fn look_up(&mut self, key: &str) {
         if self.detail.others.is_none() {
-            let found = self.db.elsewhere(self.id, sent);
-            self.detail.others = Some(found.unwrap_or_else(|err| {
-                self.error = format!("Bewerbungen anderer Profile nicht lesbar: {err}");
-                Vec::new()
-            }));
+            // Cache a successful empty result, never a failed read. Reopening
+            // the posting retries the check before a new send can be offered.
+            match self.db.elsewhere(self.id, sent) {
+                Ok(found) => {
+                    self.detail.others = Some(found);
+                    self.detail.lookup_failed = false;
+                }
+                Err(err) => {
+                    self.error = format!("Bewerbungen anderer Profile nicht lesbar: {err}");
+                    self.detail.lookup_failed = true;
+                }
+            }
         }
         let e = &self.w.entries[key];
         let own = self

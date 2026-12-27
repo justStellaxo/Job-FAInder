@@ -107,7 +107,7 @@ Dienst noch persönliche Unterlagen.
 | A-08.3 | Wischen merkt eine Stelle vor oder verwirft sie. | Erfüllt | `click_through_offline_workflow` |
 | A-08.4 | Login, Sicherheitsabfragen, Zusatzfragen und Einwilligungen bleiben manuell. | Erfüllt | `offline_chrome`, `offline_greenhouse_questions`, `an_open_question_overrides_an_inconsistent_completion_flag` |
 | A-08.5 | Ungewisser Versand bleibt gesperrt, auch nach einem Neustart. | Erfüllt | `lock_and_status_follow_the_result`, `workflow_survives_restart_and_isolates_profiles`, `releasing_a_moved_form_only_unlocks_the_original_attempt`, `offline_chrome`, `closing_cannot_discard_a_required_task_or_decide_in_the_background`, `unknown_delivery_and_ignored_jobs_are_never_shown_as_sent`, `correcting_status_and_removing_the_archive_cannot_transfer_a_lock`, `multiple_claims_keep_the_lock_and_disarm_a_previous_release`, `resolving_a_form_rechecks_the_stored_owner_before_either_write` |
-| A-08.6 | Die Freigabe gilt für ein Formular. Geplante Suchen starten keine Bewerbungen. | Erfüllt | `scheduled_search_neither_analyzes_nor_applies_even_with_one_form_reviewed`, `consent_expires_after_contact_cv_posting_and_profile_changes`, `a_reused_form_link_allows_preparation_but_cannot_release_another_send` |
+| A-08.6 | Die Freigabe gilt für ein Formular. Geplante Suchen starten keine Bewerbungen. | Erfüllt | `scheduled_search_neither_analyzes_nor_applies_even_with_one_form_reviewed`, `consent_expires_after_contact_cv_posting_and_profile_changes`, `a_reused_form_link_allows_preparation_but_cannot_release_another_send`, `an_unreadable_prior_profile_never_permits_send_and_reopening_retries_the_check` |
 
 ## A-09 · Wechsel aus der früheren Version
 

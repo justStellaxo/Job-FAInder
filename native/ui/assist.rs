@@ -365,6 +365,8 @@ impl App {
         ui.separator();
         if self.detail.applied_before() {
             ui.label("Für diese Stelle gibt es schon eine Bewerbung. Die App kann nur ausfüllen. Prüfe, ob du dich erneut bewerben möchtest.");
+        } else if self.detail.lookup_failed {
+            ui.label("Frühere Bewerbungen konnten nicht geprüft werden. Die App kann nur ausfüllen. Öffne die Stelle für eine neue Prüfung erneut.");
         } else if repeated {
             ui.label("Für diesen Formularlink ist bereits eine Bewerbung vermerkt. Die App kann nur ausfüllen. Prüfe im Browser, ob der Link zur neuen Stelle führt.");
         } else if !target.submits() {
