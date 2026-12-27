@@ -283,3 +283,39 @@ fn first_steps_and_search_actions_remain_visible_with_three_notices() -> Result<
     visible(&out, "Menü", ZOOMED);
     Ok(())
 }
+
+#[test]
+fn the_search_page_can_save_and_recall_a_query_before_opening_a_source() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    ctx.style_mut(|s| s.animation_time = 0.);
+    app.open_page(Page::Search);
+    app.w.profile.region = "Köln".into();
+    app.persist_profile()?;
+    let out = settled(&mut app, &ctx, MINIMUM);
+    let summary =
+        find(&out, "Gespeicherte Suchen").expect("Suchen direkt bei den Suchaktionen ablegen");
+    assert!(summary.bounds().unwrap().y1 < 540.);
+    let size = egui::vec2(1024., 1100.);
+    press_at(&mut app, &ctx, size, "Gespeicherte Suchen");
+    press_at(&mut app, &ctx, size, "Name der neuen Suche");
+    output(
+        &mut app,
+        &ctx,
+        size,
+        vec![Input::Text("Entwicklung".into())],
+    );
+    press_at(&mut app, &ctx, size, "Als neue Suche speichern");
+    assert!(app.error.is_empty(), "{}", app.error);
+    app.w.profile.query = "Vertrieb".into();
+    app.w.profile.region = "Berlin".into();
+    app.persist_profile()?;
+    press_at(&mut app, &ctx, size, "Suche laden");
+    assert!(app.error.is_empty(), "{}", app.error);
+    let saved = app.db.load(app.id)?;
+    assert_eq!(saved.profile.query, "Rust");
+    assert_eq!(saved.profile.region, "Köln");
+    assert_eq!(saved.runs.len(), 1);
+    assert!(app.live.is_none());
+    Ok(())
+}

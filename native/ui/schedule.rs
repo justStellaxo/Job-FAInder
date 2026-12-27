@@ -92,7 +92,7 @@ fn next(s: &Schedule) -> Option<i64> {
 }
 
 /// However many runs were missed, starting one sets `last` and thereby settles all of them.
-fn due(s: &Schedule, now: i64) -> bool {
+pub(super) fn due(s: &Schedule, now: i64) -> bool {
     // A clock that was set back must not stop the schedule for good.
     next(s).is_some_and(|time| now >= time || s.last > now + 3600)
 }

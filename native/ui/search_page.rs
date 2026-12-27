@@ -1,3 +1,5 @@
+mod saved;
+
 use super::*;
 use crate::mail::{self, Lead};
 use sources::adzuna::{self, Key as Access};
@@ -7,6 +9,7 @@ type BoardProbe = fn(&Source, &AtomicBool) -> Result<String>;
 /// Inputs of the search page that are not part of the profile.
 #[derive(Default)]
 pub(super) struct State {
+    saved: saved::Editor,
     /// The name belongs only to the board being added. Store it with the
     /// profile once the check succeeds or the user accepts a failed check.
     employer: Option<(Source, String)>,
@@ -58,7 +61,8 @@ impl State {
     }
 
     pub(super) fn has_input(&self) -> bool {
-        !self.leads.is_empty()
+        self.saved.has_input()
+            || !self.leads.is_empty()
             || !self.found.is_empty()
             || !self.origin.trim().is_empty()
             || self.initiative
@@ -214,6 +218,7 @@ impl App {
             return self.search(s);
         }
         // Keep the search and demo above the fold even with pending reminders.
+        self.saved_searches(ui)?;
         self.notices(ui);
         if self.page != Page::Search || self.due(ui)? {
             return Ok(());

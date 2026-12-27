@@ -16,6 +16,13 @@ und unter Linux ein Desktop mit Dateiauswahldienst (XDG-Portal) werden benötigt
    **Startquellen übernehmen** wählt die Websuche und zehn öffentliche Feeds.
    Bestehende Profile behalten ihre Auswahl. [Karriere.NRW](feeds.md) lässt sich
    dort einzeln aktivieren und liefert die erste Seite ohne Suchbegriffe.
+   - In **Gespeicherte Suchen** einen Namen eingeben und die Suche speichern.
+     Jedes Profil hat seine eigene Liste. **Suche laden** setzt Suchfelder,
+     Quellen und Trefferfilter, ohne einen Abruf zu starten. Kontakt,
+     Lebenslauf, Schlüssel und Bewerbungen bleiben unverändert. Bei einem
+     aktiven Zeitplan bestätigst du, ob er diese Suche übernehmen soll.
+     Zum Ändern **Aktualisieren** wählen und die bisherige Suche ersetzen.
+     **Löschen** entfernt nur den gespeicherten Suchauftrag.
    - Die **Websuche mit SearXNG** ergänzt Titel und Ort um „Stellenangebote“.
      Sie lässt Wikipedia, Wiktionary, BERUFENET und einige an der Überschrift
      erkennbare Berufsratgeber aus. Im Suchverlauf steht die Anzahl der

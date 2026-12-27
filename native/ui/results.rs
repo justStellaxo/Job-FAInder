@@ -24,6 +24,14 @@ pub(super) struct View {
     saved: HashMap<Page, Filter>,
 }
 
+impl View {
+    /// A loaded search replaces the results filter, never the applications view.
+    pub(super) fn reset_results(&mut self) {
+        self.saved.remove(&Page::Results);
+        self.basis = None;
+    }
+}
+
 /// One key for each job, however many sources list it.
 #[derive(Default)]
 struct Listing {

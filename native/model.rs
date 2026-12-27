@@ -142,6 +142,65 @@ pub struct Profile {
     pub employers: BTreeMap<String, String>,
     /// Fingerprint of the rules behind the saved scores; 0 asks for a new ranking.
     pub ranked: u64,
+    /// Named settings in this profile, with no reference to a job or run.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub saved_searches: BTreeMap<String, SavedSearch>,
+}
+
+/// An allowlist, so a new profile field can never become part of a saved search
+/// by accident. Confirmed CV skills stay with the current applicant.
+#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SavedSearch {
+    pub query: String,
+    pub region: String,
+    pub radius: u32,
+    pub skills: String,
+    pub exclude: String,
+    pub require_title: bool,
+    pub require_region: bool,
+    pub remote: bool,
+    pub sources: Vec<Source>,
+    pub employers: BTreeMap<String, String>,
+    pub criteria: Criteria,
+    pub result_text: String,
+    pub result_stage: String,
+}
+
+impl SavedSearch {
+    pub fn capture(p: &Profile) -> Self {
+        Self {
+            query: p.query.clone(),
+            region: p.region.clone(),
+            radius: p.radius,
+            skills: p.skills.clone(),
+            exclude: p.exclude.clone(),
+            require_title: p.require_title,
+            require_region: p.require_region,
+            remote: p.remote,
+            sources: p.sources.clone(),
+            employers: p.employers.clone(),
+            criteria: p.criteria.clone(),
+            result_text: p.result_text.clone(),
+            result_stage: p.result_stage.clone(),
+        }
+    }
+
+    pub fn apply(self, p: &mut Profile) {
+        p.query = self.query;
+        p.region = self.region;
+        p.radius = self.radius;
+        p.skills = self.skills;
+        p.exclude = self.exclude;
+        p.require_title = self.require_title;
+        p.require_region = self.require_region;
+        p.remote = self.remote;
+        p.sources = self.sources;
+        p.employers = self.employers;
+        p.criteria = self.criteria;
+        p.result_text = self.result_text;
+        p.result_stage = self.result_stage;
+    }
 }
 
 /// Applicant details for documents and forms. Never sent anywhere without a click.
