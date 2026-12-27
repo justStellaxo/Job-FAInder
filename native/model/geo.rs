@@ -164,6 +164,13 @@ const WORDS: &[&str] = &[
 /// A place of this many postal codes is taken for the best known one of its name.
 const KNOWN: usize = 4;
 
+// Only suffixes of actual Swiss place names. "AG" on its own or after
+// an arbitrary company name must not select the canton Aargau.
+const CANTON_CODES: &[&str] = &[
+    "AG", "AI", "AR", "BE", "BL", "BS", "FR", "GE", "GL", "GR", "JU", "LU", "NE", "NW", "OW", "SG",
+    "SH", "SO", "SZ", "TG", "TI", "UR", "VD", "VS", "ZG", "ZH",
+];
+
 struct Atlas {
     places: Vec<Place>,
     names: HashMap<String, Vec<usize>>,
@@ -277,6 +284,12 @@ static ATLAS: LazyLock<Atlas> = LazyLock::new(|| {
         .min();
         let full = key_of(name);
         let mut keys = vec![full];
+        if country == "CH"
+            && let Some((short, suffix)) = name.rsplit_once(' ')
+            && CANTON_CODES.contains(&suffix)
+        {
+            keys.push(key_of(short));
+        }
         if let Some(cut) = cut {
             let short = key_of(&name[..cut]);
             let rest = key_of(&name[cut..]);
@@ -477,6 +490,26 @@ fn scan(src: &str, location: bool) -> (Vec<Token>, Vec<Item>, Vec<Area>) {
     let mut items: Vec<Item> = Vec::new();
     let mut i = 0;
     'next: while i < tokens.len() {
+        // A trailing postal code can disambiguate a name in the same
+        // address. "Buchs AG 5033" is one place, not also Salzburg (AT).
+        let token = &tokens[i];
+        if token.text.starts_with(|c: char| c.is_ascii_digit())
+            && let Some(Item {
+                spot: Spot::Place(places, _),
+                last,
+                ..
+            }) = items.last_mut()
+            && *last + 1 == i
+            && tokens[*last].part == token.part
+        {
+            let matches = |p: &&Place| p.codes.split(',').any(|code| code == token.text);
+            if places.iter().any(matches) {
+                places.retain(matches);
+                *last = i;
+                i += 1;
+                continue;
+            }
+        }
         for n in (1..=5.min(tokens.len() - i)).rev() {
             // In "Frankfurt oder Köln", "oder" starts the next alternative.
             // Retain "Frankfurt (Oder)", "Frankfurt/Oder" and "Frankfurt an der Oder".
@@ -1031,6 +1064,83 @@ mod tests {
             inside("Frankfurt am Main", 25, "15230 Frankfurt"),
             Some(false)
         );
+    }
+
+    #[test]
+    fn swiss_postcodes_and_canton_suffixes_resolve_namesakes() {
+        for (code, full, other) in [
+            ("5610", "Wohlen AG", "Wohlen b. Bern"),
+            ("5734", "Reinach AG", "Reinach BL"),
+            ("5033", "Buchs AG", "Buchs SG"),
+            ("5113", "Holderbank AG", "Holderbank SO"),
+        ] {
+            let short = full.strip_suffix(" AG").unwrap();
+            let expected = Some(format!("CH Aargau {full}"));
+            for value in [
+                full.to_owned(),
+                format!("CH-{code}"),
+                format!("{code} {short}"),
+                format!("{short} {code}"),
+                format!("{code} {full}"),
+                format!("{full} {code}"),
+                format!("{short}, Aargau"),
+            ] {
+                assert_eq!(canonical(&value), expected, "{value}");
+                assert_eq!(inside(full, 0, &value), Some(true), "{value}");
+                assert_eq!(inside(other, 0, &value), Some(false), "{value}");
+            }
+        }
+        let mut choices: Vec<_> = targets("Buchs")[0].places.iter().map(|p| p.name).collect();
+        choices.sort();
+        assert_eq!(choices, ["Buchs AG", "Buchs LU", "Buchs SG", "Buchs ZH"]);
+        assert_eq!(canonical("Buchs"), None);
+        assert_eq!(inside("Buchs AG", 1, "Buchs"), None);
+        assert_eq!(inside("Buchs AG", 1, "Buchs ZH"), Some(false));
+        assert_eq!(inside("Buchs AG", 1, "Buchs, AG"), Some(true));
+        assert_eq!(inside("Salzburg", 10, "Buchs AG 5033"), Some(false));
+        assert_eq!(inside("Salzburg", 10, "Buchs AG; AT-5033"), Some(true));
+        assert_eq!(inside("Buchs AG", 10, "AT-5033"), Some(false));
+    }
+
+    #[test]
+    fn geographic_names_keep_administrative_endings_but_not_corporate_postcodes() {
+        for (country, name, code) in [
+            ("DE", "Freiamt", "79348"),
+            ("DE", "Freigericht", "63579"),
+            ("DE", "Linsengericht", "63589"),
+            ("DE", "Hohenkammer", "85411"),
+            ("DE", "Maikammer", "67487"),
+            ("AT", "Kammer", "4861"),
+            ("AT", "Hofamt Priel", "3681"),
+            ("AT", "Gerichtsberg", "3170"),
+            ("CH", "Hindelbank", "3324"),
+        ] {
+            let address = format!("{country}-{code} {name}");
+            let target = targets(&address);
+            assert_eq!(target.len(), 1, "{address}");
+            let [place] = target[0].places.as_slice() else {
+                panic!("{address}")
+            };
+            assert_eq!((place.country, place.name), (country, name), "{address}");
+            assert!(place.codes.split(',').any(|c| c == code), "{address}");
+        }
+        for name in [
+            "Zofingen Ringier AG",
+            "BARMER",
+            "Amazon",
+            "BMW",
+            "Bosch",
+            "Siemens",
+            "Auswärtiges Amt",
+            "Finanzamt",
+            "Amtsgericht",
+        ] {
+            assert!(named(&key_of(name)).is_empty(), "{name}");
+        }
+        for code in ["90290", "04350", "77813", "76181"] {
+            assert!(!ATLAS.codes.contains_key(code), "{code}");
+        }
+        assert_eq!(canonical("Beispielfirma AG"), None);
     }
 
     #[test]

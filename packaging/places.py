@@ -36,8 +36,22 @@ ORGANISATION = re.compile(
     r"\b(AG|SE|KG|KGaA|GmbH|mbH|eG|e\.? ?V\.?|SC|Agentur|Bank|Niederlassung|Universität|Klinikum|Verlag|"
     r"Versicherung(en)?|Deutsche[rns]?|Direktion|Postfach|Verwaltung|Ministerium|Museum|Hochschule|"
     r"Technische|Service|Center|Zentrale|Betriebsstätte|IKK|AOK|BKK|DAK|IHK|ZDF|WDR|NDR|SWR|ARD)\b"
-    r"|amt\b|gericht|kasse\b|bank\b|verwaltung|ministerium|präsidium|anstalt|versicherung|bibliothek"
-    r"|direktion|zentrale\b|gesellschaft|kammer\b|schule\b|universität|krankenhaus|werke?\b.*\d",
+    r"|\bAmt für\b|\bKammer für\b|kasse\b|verwaltung|ministerium|präsidium|anstalt|versicherung|bibliothek"
+    r"|direktion|zentrale\b|gesellschaft|schule\b|universität|krankenhaus|werke?\b.*\d",
+    re.IGNORECASE,
+)
+GERMAN_RECIPIENT = re.compile(
+    r"\b(?:GbR|AöR|OHG|Magistrat|Rathaus|Landrat|Bürgermeister|Bezirksregierung|"
+    r"Landtag|Berufsgenossenschaft|Studentenwerk|Zeitung|Polizeiinspektion|Polizeipräsident|"
+    r"Bundeswehr|Stiftung|Staatsanwaltschaft|Berufsförderungswerk|Verlagshaus|KdöR|"
+    r"ADAC|Allianz|Amazon|BARMER|BASF|BMW|Bosch|DaimlerChrysler|HUK|HUK24|IKEA|"
+    r"Lufthansa|Siemens|Telekom|Volkswagen)\b|^Landkreis "
+    r"|amt\b|gericht|kammer\b|bank\b",
+    re.IGNORECASE,
+)
+GERMAN_TOWNS = {"Freiamt", "Freigericht", "Linsengericht", "Hohenkammer", "Maikammer", "Amt Neuhaus"}
+SWISS_RECIPIENT = re.compile(
+    r"\b(?!Holderbank\b|Hindelbank\b)\w+bank\b|\b(?:Ifolor|Ringier|Swisscom|UBS|PostFinance|Helsana)\b",
     re.IGNORECASE,
 )
 
@@ -46,17 +60,63 @@ def state(name: str) -> str:
     return STATES.get(name, name.removeprefix("Kanton "))
 
 
+def place_name(country: str, raw: str, region: str) -> str | None:
+    """Keep geographic qualifiers and reject organisational recipients.
+
+    >>> [place_name("CH", town + " AG", "Aargau") for town in ("Wohlen", "Reinach", "Buchs")]
+    ['Wohlen AG', 'Reinach AG', 'Buchs AG']
+    >>> place_name("CH", "Wohlen AG 1", "Aargau")
+    'Wohlen AG'
+    >>> place_name("CH", "Musterbank AG", "Aargau") is None
+    True
+    >>> place_name("CH", "Muster AG", "Zürich") is None
+    True
+    >>> place_name("CH", "Zofingen Ringier AG", "Aargau") is None
+    True
+    >>> place_name("CH", "Holderbank AG", "Aargau")
+    'Holderbank AG'
+    >>> [place_name("DE", name, "") for name in ("Freiamt", "Freigericht", "Linsengericht", "Amt Neuhaus")]
+    ['Freiamt', 'Freigericht', 'Linsengericht', 'Amt Neuhaus']
+    >>> place_name("AT", "Kammer", "Oberösterreich")
+    'Kammer'
+    >>> place_name("AT", "Sehr langer Ortsname an der Beispielstraße", "")
+    'Sehr langer Ortsname an der Beispielstraße'
+    >>> [place_name("DE", name, "") for name in ("Muster AG", "Finanzamt", "Amtsgericht", "Handelskammer", "Magistrat der Stadt Beispiel")]
+    [None, None, None, None, None]
+    """
+    name = raw.strip()
+    if country in ("CH", "LI"):
+        # "Aarau 1" is a post office of Aarau.
+        name = re.sub(r"\s\d+$", "", name)
+    if country == "DE" and name not in GERMAN_TOWNS:
+        # German large-volume recipients have their own codes. Retain the
+        # long district names in the form "A-B, A", "A-B, B" or "A/B".
+        base, _, district = name.partition(", ")
+        if GERMAN_RECIPIENT.search(name) or (
+            len(name) > 38 and "/" not in name and not (district and district in base)
+        ):
+            return None
+    # Aargau uses "Town AG". A recipient like "Zofingen Ringier AG"
+    # includes both a town and a company before the legal form.
+    check = name
+    if country == "CH" and region == "Aargau" and name.count(" ") == 1:
+        check = name.removesuffix(" AG")
+    if country == "CH" and SWISS_RECIPIENT.search(check):
+        return None
+    if not check or ORGANISATION.search(check):
+        return None
+    return name
+
+
 def main() -> None:
     folder = Path(sys.argv[1])
     found = defaultdict(list)
     for country in ("DE", "AT", "CH", "LI"):
         for line in (folder / f"{country}.txt").read_text("utf-8").splitlines():
             field = line.split("\t")
-            code, name, region = field[1], field[2].strip(), state(field[3])
-            if country in ("CH", "LI"):
-                # "Aarau 1" is a post office of Aarau.
-                name = re.sub(r"\s\d+$", "", name)
-            if ORGANISATION.search(name) or (len(name) > 38 and "/" not in name):
+            code, region = field[1], state(field[3])
+            name = place_name(country, field[2], region)
+            if name is None:
                 continue
             found[(country, name, region)].append((float(field[9]), float(field[10]), code))
     lines = []
