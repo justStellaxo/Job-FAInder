@@ -12,6 +12,8 @@ pub(super) const MUTED: Color32 = Color32::from_rgb(78, 96, 109);
 const OUTLINE: Color32 = Color32::from_rgb(116, 132, 143);
 const SELECTED: Color32 = Color32::from_rgb(223, 240, 235);
 const HOVER: Color32 = Color32::from_rgb(234, 239, 241);
+const PRIMARY_HOVER: Color32 = Color32::from_rgb(13, 88, 76);
+const PRIMARY_ACTIVE: Color32 = Color32::from_rgb(10, 71, 61);
 const BOLD: &str = "Carlito Bold";
 
 pub fn style(ctx: &egui::Context) {
@@ -119,13 +121,22 @@ pub(super) fn fields(ui: &mut Ui, a: (&str, &mut String), b: (&str, &mut String)
 
 pub(super) fn primary(ui: &mut Ui, label: &str) -> bool {
     let caption = bold(ui, label, 17.).color(Color32::WHITE);
-    ui.add(
+    // A fixed Button::fill would suppress egui's hover, press and focus states.
+    // Keep the native button's layout in wrapped rows and restore its neighbours.
+    let widgets = &mut ui.visuals_mut().widgets;
+    let original = widgets.clone();
+    widgets.inactive.weak_bg_fill = ACCENT;
+    widgets.hovered.weak_bg_fill = PRIMARY_HOVER;
+    widgets.active.weak_bg_fill = PRIMARY_ACTIVE;
+    let button = ui.add(
         egui::Button::new(caption)
-            .fill(ACCENT)
             .stroke(Stroke::NONE)
             .min_size(vec2(0., 38.)),
-    )
-    .clicked()
+    );
+    ui.visuals_mut().widgets = original;
+    button
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .clicked()
 }
 
 pub(super) fn brand(ui: &mut Ui) {
@@ -147,12 +158,40 @@ pub(super) fn page_button(ui: &mut Ui, page: Page, label: &str, active: bool) ->
     let (r, response) =
         ui.allocate_exact_size(vec2(ui.available_width(), 40.), egui::Sense::click());
     response.widget_info(|| {
-        egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), label)
+        egui::WidgetInfo::selected(egui::WidgetType::Button, ui.is_enabled(), active, label)
     });
+    if active {
+        ui.ctx().accesskit_node_builder(response.id, |node| {
+            node.set_aria_current(egui::accesskit::AriaCurrent::Page);
+        });
+    }
     let p = ui.painter();
-    let hover = response.hovered() || response.has_focus();
-    if active || hover {
-        p.rect_filled(r, 6., if active { SELECTED } else { HOVER });
+    let pressed = response.is_pointer_button_down_on() || response.clicked();
+    let highlight = response.hovered() || response.has_focus() || pressed;
+    if active || highlight {
+        let fill = if pressed {
+            ui.visuals().selection.bg_fill
+        } else if active {
+            SELECTED
+        } else {
+            HOVER
+        };
+        p.rect_filled(r, 6., fill);
+    }
+    // Preserve the current-page marker even when another row has keyboard focus.
+    // The shell paints the outer focus ring last, after any focus transfers.
+    if highlight {
+        let border = if response.has_focus() || pressed {
+            ACCENT
+        } else {
+            MUTED
+        };
+        p.rect_stroke(
+            r,
+            6.,
+            Stroke::new(1.0_f32, border),
+            egui::StrokeKind::Inside,
+        );
     }
     let ink = if active { ACCENT } else { NAVY };
     if active {
@@ -231,3 +270,6 @@ fn icon(p: &egui::Painter, c: Pos2, page: Page, color: Color32) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

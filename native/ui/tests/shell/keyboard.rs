@@ -356,3 +356,41 @@ fn three_complete_results_fit_below_the_filters_even_with_scheduled_updates() ->
     }
     Ok(())
 }
+
+#[test]
+fn compact_menu_keeps_every_destination_in_view_at_double_size() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    ctx.style_mut(|s| s.animation_time = 0.);
+    let size = ZOOMED;
+    press_at(&mut app, &ctx, size, "Menü");
+    let out = settled(&mut app, &ctx, size);
+    for (_, title) in PAGES {
+        let button = find(&out, title).unwrap_or_else(|| panic!("Fehlt: {title}"));
+        let rect = button.bounds().unwrap();
+        assert_eq!(button.role(), Role::Button, "{title}");
+        assert!(
+            rect.y0 >= 0.
+                && rect.x0 >= 0.
+                && rect.y1 <= f64::from(size.y)
+                && rect.x1 <= f64::from(size.x),
+            "{title} liegt außerhalb des sichtbaren Bereichs: {rect:?}"
+        );
+        assert!(
+            rect.y1 - rect.y0 >= 38. && rect.x1 - rect.x0 >= 150.,
+            "{title}: {rect:?}"
+        );
+    }
+    press_at(&mut app, &ctx, size, "Einstellungen");
+    assert_eq!(app.page, Page::Settings);
+    let after = nodes(&settled(&mut app, &ctx, size));
+    for (_, title) in PAGES {
+        assert!(
+            !after
+                .values()
+                .any(|button| button.role() == Role::Button && name(&after, button) == *title),
+            "Offener Menüeintrag: {title}"
+        );
+    }
+    Ok(())
+}

@@ -1030,8 +1030,30 @@ impl App {
     fn compact_bar(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
             let menu = ui.menu_button("Menü", |ui| {
-                ui.set_width(188.);
-                self.page_buttons(ui, true);
+                // At twice the usual scale a single column would put Settings
+                // below the screen. Keep the same targets and reading order.
+                let screen = ui.ctx().screen_rect();
+                let paired = screen.height() < 390. && screen.width() >= 396.;
+                ui.set_width(if paired { 360. } else { 190. });
+                let menu = egui::ScrollArea::vertical()
+                    .max_height((screen.height() - 76.).max(40.))
+                    .show(ui, |ui| {
+                        ui.spacing_mut().item_spacing.y = 4.;
+                        if paired {
+                            for i in (0..PAGES.len()).step_by(2) {
+                                ui.columns(2, |cols| {
+                                    self.page_button(&mut cols[0], i, true);
+                                    if i + 1 < PAGES.len() {
+                                        self.page_button(&mut cols[1], i + 1, true);
+                                    }
+                                });
+                            }
+                        } else {
+                            self.page_buttons(ui, true);
+                        }
+                        reveal_focus(ui);
+                    });
+                describe_scroll(ui.ctx(), menu.id, "Seitennavigation");
             });
             if self.focus_content.is_some() {
                 menu.response.request_focus();
@@ -1049,49 +1071,49 @@ impl App {
     }
 
     fn page_buttons(&mut self, ui: &mut Ui, popup: bool) {
-        const NEED_PROFILE: &str = "Zuerst unter „Suche“ ein Profil anlegen.";
         ui.spacing_mut().item_spacing.y = 4.;
-        for (i, &(page, label)) in PAGES.iter().enumerate() {
-            if page == Page::Settings && !popup {
-                let bottom = ui.clip_rect().bottom();
-                let gap = (bottom - ui.cursor().top() - 70.).max(12.);
-                ui.add_space(gap);
-                ui.separator();
-                ui.add_space(4.);
-            }
-            let enabled = self.page_enabled(page);
-            let current = page == self.page;
-            let button = ui
-                .add_enabled_ui(enabled, |ui| design::page_button(ui, page, label, current))
-                .inner
-                .on_disabled_hover_text(NEED_PROFILE)
-                .on_hover_text(format!(
-                    "{label}  ·  {}+{}",
-                    if cfg!(target_os = "macos") {
-                        "⌘"
-                    } else {
-                        "Strg"
-                    },
-                    i + 1
-                ));
-            ui.ctx().accesskit_node_builder(button.id, |node| {
-                if !enabled {
-                    node.set_description(NEED_PROFILE);
-                }
-                node.set_toggled(if current {
-                    accesskit::Toggled::True
+        for i in 0..PAGES.len() {
+            self.page_button(ui, i, popup);
+        }
+    }
+
+    fn page_button(&mut self, ui: &mut Ui, i: usize, popup: bool) {
+        const NEED_PROFILE: &str = "Zuerst unter „Suche“ ein Profil anlegen.";
+        let (page, label) = PAGES[i];
+        if page == Page::Settings && !popup {
+            let bottom = ui.clip_rect().bottom();
+            let gap = (bottom - ui.cursor().top() - 70.).max(12.);
+            ui.add_space(gap);
+            ui.separator();
+            ui.add_space(4.);
+        }
+        let enabled = self.page_enabled(page);
+        let current = page == self.page;
+        let button = ui
+            .add_enabled_ui(enabled, |ui| design::page_button(ui, page, label, current))
+            .inner
+            .on_disabled_hover_text(NEED_PROFILE)
+            .on_hover_text(format!(
+                "{label}  ·  {}+{}",
+                if cfg!(target_os = "macos") {
+                    "⌘"
                 } else {
-                    accesskit::Toggled::False
-                });
+                    "Strg"
+                },
+                i + 1
+            ));
+        if !enabled {
+            ui.ctx().accesskit_node_builder(button.id, |node| {
+                node.set_description(NEED_PROFILE);
             });
-            if current && self.focus_content.is_some() {
-                button.request_focus();
-            }
-            if button.clicked() {
-                self.navigate(page, !button.clicked_by(egui::PointerButton::Primary));
-                if popup {
-                    ui.close_menu();
-                }
+        }
+        if current && self.focus_content.is_some() {
+            button.request_focus();
+        }
+        if button.clicked() {
+            self.navigate(page, !button.clicked_by(egui::PointerButton::Primary));
+            if popup {
+                ui.close_menu();
             }
         }
     }
