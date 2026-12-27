@@ -322,7 +322,7 @@ impl App {
             back.request_focus();
         }
         if back.clicked() {
-            self.select(None);
+            self.navigate(self.page, !back.clicked_by(egui::PointerButton::Primary));
             return Ok(());
         }
         let e = self.w.entries.get_mut(key).unwrap();

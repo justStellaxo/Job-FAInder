@@ -1,0 +1,220 @@
+//! Page changes and keyboard focus, checked against both AccessKit and the drawing.
+use super::*;
+use std::collections::HashSet;
+
+fn settled(app: &mut App, ctx: &egui::Context, size: Vec2) -> FullOutput {
+    output(app, ctx, size, vec![]);
+    let out = output(app, ctx, size, vec![]);
+    assert!(app.error.is_empty(), "{}", app.error);
+    out
+}
+
+fn focused(ctx: &egui::Context, out: &FullOutput) -> (NodeId, Role, String) {
+    let id = ctx.memory(|m| m.focused()).expect("Fokus verloren");
+    let node_id = NodeId(id.value());
+    let tree = nodes(out);
+    let node = &tree[&node_id];
+    let label = name(&tree, node);
+    let update = out.platform_output.accesskit_update.as_ref().unwrap();
+    assert_eq!(update.focus, node_id, "{label}");
+    assert!(!node.is_disabled(), "{label}");
+    let response = ctx.read_response(id).unwrap();
+    let visible = response.interact_rect;
+    assert!(visible.is_positive(), "{label}: {:?}", response.rect);
+    let drawn = out.shapes.iter().any(|s| {
+        matches!(&s.shape, Shape::Rect(r)
+            if r.rect == visible.expand(2.)
+                && r.stroke.color == NAVY && r.stroke.width >= 2.
+                && r.stroke_kind == egui::StrokeKind::Outside
+                && s.clip_rect.contains(visible.center()))
+    });
+    assert!(drawn, "Fokusrahmen fehlt bei {label} · {visible:?}");
+    (node_id, node.role(), label)
+}
+
+fn tab_to(app: &mut App, ctx: &egui::Context, size: Vec2, wanted: &str) -> NodeId {
+    for _ in 0..MAX_TABS {
+        press(app, ctx, size, Modifiers::NONE, Key::Tab);
+        let (id, _, label) = focused(ctx, &settled(app, ctx, size));
+        if label == wanted {
+            return id;
+        }
+    }
+    panic!("{wanted} nicht erreicht");
+}
+
+#[test]
+fn page_shortcuts_focus_the_content_and_tab_visits_all_enabled_controls() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    ctx.style_mut(|s| s.scroll_animation = egui::style::ScrollAnimation::none());
+    for e in app.w.entries.values_mut() {
+        e.status = "Merkliste".into();
+    }
+    assert!(contrast(NAVY, ctx.style().visuals.panel_fill) >= 3.);
+    assert!(contrast(NAVY, Color32::WHITE) >= 3.);
+    for size in [MINIMUM, ZOOMED] {
+        for (&key, &(page, title)) in PAGE_KEYS.iter().zip(PAGES) {
+            press(&mut app, &ctx, size, Modifiers::COMMAND, key);
+            assert_eq!(app.page, page);
+            let out = settled(&mut app, &ctx, size);
+            let (id, _, label) = focused(&ctx, &out);
+            let first = match page {
+                Page::Search => "Rolle oder Stichwörter",
+                Page::Results => "Neu seit dem letzten Lauf: 3",
+                Page::Applications => "Filtern nach",
+                Page::Report => "Monat",
+                Page::Resume => "Lebenslauf ersetzen",
+                Page::History => "Treffer anzeigen",
+                Page::Settings => "Sicherung aller Profile erstellen",
+            };
+            assert_eq!(label, first, "{title} {size:?}");
+            let mut seen = HashSet::from([id]);
+            let mut remaining = focusable(&out);
+            for _ in 0..MAX_TABS {
+                remaining.retain(|(id, _)| !seen.contains(id));
+                if remaining.is_empty() {
+                    break;
+                }
+                press(&mut app, &ctx, size, Modifiers::NONE, Key::Tab);
+                let out = settled(&mut app, &ctx, size);
+                let (id, _, _) = focused(&ctx, &out);
+                if !seen.insert(id) {
+                    break;
+                }
+            }
+            assert!(remaining.is_empty(), "{title} {size:?} · {remaining:?}");
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn keyboard_back_and_current_page_restore_the_second_result_link() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    ctx.style_mut(|s| s.scroll_animation = egui::style::ScrollAnimation::none());
+    for e in app.w.entries.values_mut() {
+        e.status = "Merkliste".into();
+    }
+    for (page, number) in [(Page::Results, Key::Num2), (Page::Applications, Key::Num3)] {
+        press(&mut app, &ctx, MINIMUM, Modifiers::COMMAND, number);
+        assert_eq!(app.page, page);
+        let first = tab_to(&mut app, &ctx, MINIMUM, "Rust Developer");
+        let second = tab_to(&mut app, &ctx, MINIMUM, "Data Analyst");
+        assert_ne!(first, second);
+        let run = app.filter.run;
+        for (modifiers, key) in [(Modifiers::NONE, Key::Enter), (Modifiers::COMMAND, number)] {
+            press(&mut app, &ctx, MINIMUM, Modifiers::NONE, Key::Enter);
+            let selected = app.selected.as_ref().unwrap();
+            assert_eq!(app.w.entries[selected].job.title, "Data Analyst");
+            let out = settled(&mut app, &ctx, MINIMUM);
+            assert_eq!(focused(&ctx, &out).2, "← Zur Liste");
+            press(&mut app, &ctx, MINIMUM, modifiers, key);
+            assert!(app.selected.is_none());
+            assert_eq!((app.page, app.filter.run), (page, run));
+            let out = settled(&mut app, &ctx, MINIMUM);
+            assert_eq!(
+                focused(&ctx, &out),
+                (second, Role::Link, "Data Analyst".into())
+            );
+        }
+        // Traversal continues from the restored link, including backwards.
+        press(&mut app, &ctx, MINIMUM, Modifiers::SHIFT, Key::Tab);
+        let out = settled(&mut app, &ctx, MINIMUM);
+        assert_eq!(focused(&ctx, &out).0, first);
+    }
+    Ok(())
+}
+
+#[test]
+fn current_page_button_closes_details_without_clearing_list_filters() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    app.filter.text = "Rust".into();
+    click(&mut app, &ctx, "Rust Developer");
+    assert!(app.selected.is_some());
+    press_named(&mut app, &ctx, "Treffer");
+    assert_eq!((app.page, app.selected.as_ref()), (Page::Results, None));
+    assert_eq!(app.filter.text, "Rust");
+    assert_eq!(app.filter.run, Some(0));
+    let out = screen(&mut app, &ctx);
+    assert_eq!(find(&out, "Rust Developer").unwrap().role(), Role::Link);
+    assert!(find(&out, "Data Analyst").is_none());
+    Ok(())
+}
+
+#[test]
+fn first_result_is_visible_without_scrolling_at_both_window_sizes() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    for size in [NORMAL, MINIMUM] {
+        let out = settled(&mut app, &ctx, size);
+        let link = find(&out, "Rust Developer").unwrap();
+        assert_eq!(link.role(), Role::Link);
+        let b = link.bounds().unwrap();
+        assert!(
+            b.y0 >= 0. && b.y1 <= f64::from(size.y) * 0.75,
+            "{size:?} {b:?}"
+        );
+        assert!(out.shapes.iter().any(|s| matches!(&s.shape, Shape::Text(t)
+            if t.galley.text() == "Rust Developer"
+                && s.clip_rect.contains_rect(t.visual_bounding_rect()))));
+    }
+    Ok(())
+}
+
+#[test]
+fn pages_needing_a_profile_are_disabled_explained_and_skip_shortcuts() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut app = App::new(Store::open(dir.path())?, false)?;
+    let ctx = egui::Context::default();
+    style(&ctx);
+    let out = screen(&mut app, &ctx);
+    assert!(find(&out, "Profilname").is_some());
+    for (&key, &(page, label)) in PAGE_KEYS.iter().zip(PAGES) {
+        let button = find(&out, label).unwrap();
+        if matches!(page, Page::Search | Page::Settings) {
+            assert!(!button.is_disabled());
+            continue;
+        }
+        assert!(button.is_disabled(), "{label}");
+        assert!(
+            button
+                .description()
+                .unwrap_or_default()
+                .contains("Profil anlegen")
+        );
+        press(&mut app, &ctx, NORMAL, Modifiers::COMMAND, key);
+        assert_eq!(app.page, Page::Search);
+        press_named(&mut app, &ctx, label);
+        assert_eq!(app.page, Page::Search);
+    }
+    press(&mut app, &ctx, NORMAL, Modifiers::COMMAND, Key::Num7);
+    assert_eq!(app.page, Page::Settings);
+    press(&mut app, &ctx, NORMAL, Modifiers::COMMAND, Key::Num1);
+    let out = screen(&mut app, &ctx);
+    assert_eq!(focused(&ctx, &out).2, "Profilname");
+    Ok(())
+}
+
+#[test]
+fn returning_after_a_status_change_falls_back_to_the_visible_list_controls() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    ctx.style_mut(|s| s.scroll_animation = egui::style::ScrollAnimation::none());
+    app.filter.stage = "Neu".into();
+    settled(&mut app, &ctx, MINIMUM);
+    tab_to(&mut app, &ctx, MINIMUM, "Data Analyst");
+    press(&mut app, &ctx, MINIMUM, Modifiers::NONE, Key::Enter);
+    let key = app.selected.clone().unwrap();
+    app.decide(&key, "Merkliste")?;
+    let out = settled(&mut app, &ctx, MINIMUM);
+    assert_eq!(focused(&ctx, &out).2, "← Zur Liste");
+    press(&mut app, &ctx, MINIMUM, Modifiers::NONE, Key::Enter);
+    let out = settled(&mut app, &ctx, MINIMUM);
+    assert_eq!(app.filter.stage, "Neu");
+    assert!(find(&out, "Data Analyst").is_none());
+    assert_eq!(focused(&ctx, &out).2, "Alle Läufe");
+    Ok(())
+}

@@ -484,9 +484,16 @@ impl App {
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.horizontal_wrapped(|ui| {
-                        if as_link(ui.link(RichText::new(&e.job.title).size(18.).strong()))
-                            .clicked()
+                        let title =
+                            as_link(ui.link(RichText::new(&e.job.title).size(18.).strong()));
+                        if matches!(&self.focus_content, Some(PageFocus::Posting(old))
+                            if old == key || others.contains(old))
                         {
+                            title.request_focus();
+                            title.scroll_to_me(None);
+                            self.focus_content = None;
+                        }
+                        if title.clicked() {
                             select = Some(key.clone());
                         }
                         let fresh =

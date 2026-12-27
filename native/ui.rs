@@ -202,15 +202,41 @@ fn typing(ctx: &egui::Context) -> bool {
         .is_some_and(|id| egui::TextEdit::load_state(ctx, id).is_some())
 }
 
+fn pressed_once(ctx: &egui::Context, modifiers: Modifiers, key: Key) -> bool {
+    ctx.input(|i| {
+        i.events.iter().any(|event| {
+            matches!(event, egui::Event::Key { key: k, pressed: true, repeat: false, modifiers: m, .. }
+                if *k == key && m.matches_exact(modifiers))
+        })
+    })
+}
+
 /// A held key must not decide on several jobs, text input always wins.
 fn shortcut(ctx: &egui::Context, modifiers: Modifiers, key: Key) -> bool {
-    !typing(ctx)
-        && ctx.input(|i| {
-            i.events.iter().any(|event| {
-                matches!(event, egui::Event::Key { key: k, pressed: true, repeat: false, modifiers: m, .. }
-                    if *k == key && m.matches_exact(modifiers))
-            })
-        })
+    !typing(ctx) && pressed_once(ctx, modifiers, key)
+}
+
+enum PageFocus {
+    First,
+    Posting(String),
+}
+
+/// Use egui's actual Tab order. The first enabled control depends on the
+/// profile and the current search. Skip navigation even in the compact layout.
+fn focus_first(ui: &Ui, start: usize) {
+    let layer = ui.layer_id();
+    let first = ui.ctx().viewport(|v| {
+        v.this_pass
+            .widgets
+            .get_layer(layer)
+            .skip(start)
+            .find(|w| w.enabled && w.sense.is_focusable() && w.sense.interactive())
+            .map(|w| w.id)
+    });
+    if let Some(control) = first.and_then(|id| ui.ctx().read_response(id)) {
+        control.request_focus();
+        control.scroll_to_me(None);
+    }
 }
 
 /// egui does not scroll to a control reached by keyboard.
@@ -340,6 +366,7 @@ pub(super) struct App {
     /// Asking whether to end running work and close.
     closing: bool,
     focus_details: bool,
+    focus_content: Option<PageFocus>,
     data: data::Data,
     finder: search_page::State,
     apply: apply::State,
@@ -442,6 +469,7 @@ impl App {
             close_unsaved: false,
             closing: false,
             focus_details: false,
+            focus_content: None,
             data: Default::default(),
             finder: Default::default(),
             apply: Default::default(),
@@ -535,6 +563,7 @@ impl App {
         self.comparison = None;
         self.correction = None;
         self.focus_details = key.is_some();
+        self.focus_content = None;
         self.answer = self
             .late
             .take_if(|(owner, _)| *owner == key)
@@ -915,9 +944,14 @@ impl App {
         Ok(())
     }
 
+    fn page_enabled(&self, page: Page) -> bool {
+        self.id != 0 || matches!(page, Page::Settings | Page::Search)
+    }
+
     fn page_buttons(&mut self, ui: &mut Ui, width: f32) {
+        const NEED_PROFILE: &str = "Zuerst unter „Suche“ ein Profil anlegen.";
         for &(page, label) in PAGES {
-            let enabled = self.id != 0 || page == Page::Settings || page == Page::Search;
+            let enabled = self.page_enabled(page);
             let current = page == self.page;
             let mut button = egui::Button::new(label)
                 .selected(current)
@@ -925,26 +959,46 @@ impl App {
             if current {
                 button = button.stroke(egui::Stroke::new(2_f32, ACCENT));
             }
-            let button = ui.add_enabled(enabled, button);
+            let button = ui
+                .add_enabled(enabled, button)
+                .on_disabled_hover_text(NEED_PROFILE);
             ui.ctx().accesskit_node_builder(button.id, |node| {
+                if !enabled {
+                    node.set_description(NEED_PROFILE);
+                }
                 node.set_toggled(if current {
                     accesskit::Toggled::True
                 } else {
                     accesskit::Toggled::False
                 });
             });
+            if current && self.focus_content.is_some() {
+                // A page without controls (for example an empty history) keeps this stop.
+                button.request_focus();
+            }
             if button.clicked() {
-                self.open_page(page);
+                self.navigate(page, !button.clicked_by(egui::PointerButton::Primary));
             }
         }
+    }
+
+    fn navigate(&mut self, page: Page, keyboard: bool) {
+        let target = keyboard.then(|| match &self.selected {
+            Some(key) if page == self.page => PageFocus::Posting(key.clone()),
+            _ => PageFocus::First,
+        });
+        self.open_page(page);
+        self.focus_content = target;
     }
 
     fn open_page(&mut self, page: Page) {
         if page != self.page {
             self.run_notice = false;
+        }
+        if page != self.page || self.selected.is_some() {
             self.select(None);
             self.confirm_delete = false;
-            if page == Page::Applications || page == Page::Results {
+            if page != self.page && matches!(page, Page::Applications | Page::Results) {
                 self.open_list(page);
             }
         }
@@ -1053,8 +1107,9 @@ impl App {
                 self.error = err.to_string();
             }
             for (&key, &(page, _)) in PAGE_KEYS.iter().zip(PAGES) {
-                if self.id != 0 && shortcut(ctx, Modifiers::COMMAND, key) {
-                    self.open_page(page);
+                // Page shortcuts must keep working when a page opens on a text field.
+                if self.page_enabled(page) && pressed_once(ctx, Modifiers::COMMAND, key) {
+                    self.navigate(page, true);
                 }
             }
         }
@@ -1086,8 +1141,18 @@ impl App {
                         }
                         ui.separator();
                     }
+                    let start = self.focus_content.as_ref().map(|_| {
+                        let layer = ui.layer_id();
+                        ctx.viewport(|v| v.this_pass.widgets.get_layer(layer).count())
+                    });
                     if let Err(err) = self.content(ui) {
                         self.error = err.to_string();
+                    }
+                    // The list consumes the request if it can restore a matching link.
+                    if let Some(start) = start
+                        && self.focus_content.take().is_some()
+                    {
+                        focus_first(ui, start);
                     }
                 });
                 reveal_focus(ui);

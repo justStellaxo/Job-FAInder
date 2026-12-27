@@ -726,3 +726,5 @@ fn due_jobs_at_start_and_typed_text_survives() -> Result<()> {
     assert_eq!(app.db.load(first)?.entries[&key].notes, "Wichtig");
     Ok(())
 }
+
+mod keyboard;
