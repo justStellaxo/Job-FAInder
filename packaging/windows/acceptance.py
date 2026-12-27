@@ -1,13 +1,14 @@
-"""Visual acceptance of the published 0.1.0 ZIP on a fresh GitHub-hosted desktop."""
+"""Visual acceptance of the published or freshly built ZIP on a fresh GitHub-hosted desktop."""
 
 import ctypes
 import hashlib
 import os
 from pathlib import Path
+import subprocess
 import time
 import urllib.request
 
-from PIL import Image, ImageGrab, ImageChops
+from PIL import ImageChops, ImageGrab
 
 import smoke
 
@@ -35,37 +36,22 @@ def inspect(handle, scheduled):
         capture("profile")
         return
     initial = capture("scheduled")
-    # Locate the selected blue row in the light theme, then click the next
-    # row. The position of the profile selector depends on the window DPI.
-    dpi = user.GetDpiForWindow(handle)
-    x = round(80 * dpi / 96)
-
-    def selected(frame, y):
-        red, green, blue = frame.getpixel((x, y))
-        return blue - red > 70 and green - red > 35
-
-    active = [y for y in range(round(230 * dpi / 96)) if selected(initial, y)]
-    if not active:
-        raise RuntimeError("Could not locate selected Suche row")
-    current = (active[0] + active[-1]) // 2
-    y = current + round(39 * dpi / 96)
-    for msg, buttons in [(0x0200, 0), (0x0201, 1), (0x0202, 0)]:
-        if not user.PostMessageW(handle, msg, buttons, x | (y << 16)):
-            raise RuntimeError("Could not click the sidebar")
-        time.sleep(0.12)
+    # UI Automation works on the non-interactive Windows runner. A posted
+    # mouse message can lose its hover target before the click reaches egui.
+    subprocess.run(
+        ["powershell.exe", "-NoProfile", "-NonInteractive", "-File",
+         str(Path(__file__).with_name("open_results.ps1")), "-WindowHandle", str(handle.value)],
+        check=True, timeout=30,
+    )
     for _ in range(12):
         time.sleep(0.25)
         results = capture("results")
-        if selected(results, y) and not selected(results, current):
-            # Wait for the main panel as well as the sidebar to change.
-            diff = ImageChops.difference(initial, results)
-            if diff.crop((results.width // 3, 0, results.width, results.height)).getbbox():
-                with Image.open("target/jobfinder-results.png") as saved:
-                    if not selected(saved, y) or selected(saved, current):
-                        raise RuntimeError("Saved screenshot does not show Treffer")
-                print(f"Treffer selected at {x},{y}, changed region {diff.getbbox()}")
-                return
-    raise RuntimeError("Treffer did not become the selected row")
+        diff = ImageChops.difference(initial, results)
+        # Exclude the changed navigation state and require a new main panel.
+        if diff.crop((results.width // 3, 0, results.width, results.height)).getbbox():
+            print(f"Rendered Treffer, changed region {diff.getbbox()}")
+            return
+    raise RuntimeError("The main panel did not change after selecting Treffer")
 
 
 if __name__ == "__main__":

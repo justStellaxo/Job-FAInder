@@ -29,6 +29,7 @@ auf HTTPS, eindeutige Namen, Gruppierung und Zuordnung zur externen Hostliste.
 
 ### Prüfung aller Gruppen
 
+- [Deutschland, Ausbildung und Fachportale](de-portalpruefung.md)
 - [Österreich, Schweiz und Liechtenstein](dach-portalpruefung.md)
 - [Internationale und Remote-Angebote](international-portalpruefung.md)
 
