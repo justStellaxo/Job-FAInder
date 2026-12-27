@@ -448,6 +448,27 @@ struct PostingId {
 }
 
 impl PostingId {
+    /// Revision 0008 used "board-id". Only translate IDs corroborated by
+    /// both the provider's own URL and its exact path to the same posting.
+    fn legacy(job: &Job) -> Option<String> {
+        if !matches!(job.source.as_str(), "Greenhouse" | "Lever" | "Lever EU")
+            || !job.id.contains('-')
+        {
+            return None;
+        }
+        let source = crate::sources::detect(&job.url).filter(|s| s.name == job.source)?;
+        let external = job.id.strip_prefix(&source.board)?.strip_prefix('-')?;
+        let url = web_url(&job.url)?;
+        let parts: Vec<_> = url.path().trim_end_matches('/').split('/').collect();
+        let agrees = match (source.name.as_str(), parts.as_slice()) {
+            ("Greenhouse", ["", _, "jobs", id]) | ("Lever" | "Lever EU", ["", _, id]) => {
+                *id == external
+            }
+            _ => false,
+        };
+        agrees.then(|| format!("{}:{}:{external}", source.name, source.board))
+    }
+
     fn new(job: &Job, source: Option<&Source>) -> Self {
         // The current readers already prefix their IDs with "provider:board:".
         // Such IDs also identify imported entries without a stored Source.
@@ -463,6 +484,11 @@ impl PostingId {
                 .unwrap_or_default(),
             external: if job.id.is_empty() {
                 job.key()
+            } else if source.is_none()
+                && !scoped
+                && let Some(id) = Self::legacy(job)
+            {
+                id
             } else {
                 job.id.clone()
             },
@@ -499,7 +525,9 @@ impl Ids {
         };
         // Manual entries and web hints follow their existing protection and
         // completion rules. Independent listings keep both origins or IDs.
-        if !job.independent_listing() || !old.job.independent_listing() {
+        if !job.independent_listing()
+            || (!old.job.independent_listing() && !old.job.conflicts_with_manual(job))
+        {
             return key;
         }
         let base = format!("posting:{}:{}:{}", id.provider, id.board, id.external);
@@ -756,6 +784,17 @@ impl Workspace {
                 entry.details_changed_on.clone_from(&today);
             }
         }
+        // Legacy imports may have an application status but no snapshot.
+        // Preserve the last known posting before the first live refresh.
+        if entry.applied_job.is_none()
+            && entry.status != "Versand prüfen"
+            && application_status(&entry.status)
+            && entry.board.is_none()
+            && source.is_some()
+            && PostingId::legacy(old).is_some()
+        {
+            entry.applied_job = Some(old.clone());
+        }
         entry.job = job;
         entry.prepare_facts();
         entry.matching = Some(basis);
@@ -968,6 +1007,39 @@ mod tests {
         );
         let k = w.add(job, source("SearXNG")).unwrap();
         assert_eq!(w.entries[&k].job.description, "Eigener Text");
+    }
+
+    #[test]
+    fn a_different_board_job_at_a_manual_link_keeps_its_own_result() -> anyhow::Result<()> {
+        let mut w = Workspace::default();
+        let board = Source::new("Lever", "test");
+        let current = shared_link("Lever", "Lever:test:1");
+        let key = current.key();
+        let mut manual = current.clone();
+        manual.source = "Manuell".into();
+        manual.id.clone_from(&key);
+        manual.title = "Gärtner".into();
+        w.capture(
+            key.clone(),
+            Entry {
+                job: manual,
+                status: "Beworben".into(),
+                notes: "Nur für Gartenbau".into(),
+                ..Default::default()
+            },
+        );
+        let found = w.add(current.clone(), Some(board.clone())).unwrap();
+        assert_ne!(found, key);
+        assert_eq!(w.changes.fresh, std::slice::from_ref(&found));
+        assert_eq!(w.entries[&found].job.title, "Koch");
+        assert_eq!(w.entries[&key].job.title, "Gärtner");
+        assert_eq!(w.status_key(&found), found);
+        assert_eq!(w.tracker(&found), found);
+        assert_eq!(w.entries[&key].notes, "Nur für Gartenbau");
+        let mut w = reopen(&w)?;
+        assert_eq!(w.add(current, Some(board)), Some(found));
+        assert!(w.changes.fresh.is_empty());
+        Ok(())
     }
 
     #[test]

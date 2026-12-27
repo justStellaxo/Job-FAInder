@@ -31,7 +31,6 @@ impl Lead {
             id: self.url.clone(),
             source: "Jobalarm".into(),
             title: self.title.clone(),
-            company: format!("Siehe Anzeige (Mail von {})", self.sender),
             description: format!(
                 "Suchhinweis aus einer Jobalarm-Mail von {}{date}. Anzeigentext auf der Zielseite prüfen.",
                 self.sender

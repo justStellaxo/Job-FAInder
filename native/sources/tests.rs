@@ -1038,6 +1038,41 @@ fn every_title_is_searched_once() {
 }
 
 #[test]
+fn missing_employers_stay_unknown_in_imported_and_fresh_postings() {
+    let feed = one(
+        "Arbeitnow",
+        r#"{"data":[{"slug":"1","title":"Koch","url":"https://example.org/1"}]}"#,
+    );
+    let web = one(
+        "SearXNG",
+        r#"{"results":[{"title":"Koch","url":"https://www.example.org/2"}]}"#,
+    );
+    let ad = parse("Adzuna", "de", r#"{"count":1,"results":[{"id":"3","title":"Koch","redirect_url":"https://www.adzuna.de/land/ad/3"}]}"#).unwrap().remove(0);
+    for mut job in [feed, web, ad] {
+        let board = Source::new(
+            &job.source,
+            if job.source == "Arbeitnow" {
+                "latest"
+            } else {
+                ""
+            },
+        );
+        for source in [None, Some(board.clone())] {
+            let e = crate::model::Entry {
+                job: job.clone(),
+                board: source,
+                ..Default::default()
+            };
+            assert_eq!(e.employer(), None, "{}", job.source);
+            assert_eq!(e.employer_label(), "Arbeitgeber nicht angegeben");
+            assert!(e.job.with_employer(e.board.as_ref()).company.is_empty());
+        }
+        job.company = "Firma Nord AG".into();
+        assert_eq!(job.employer_name(None), Some("Firma Nord AG"));
+    }
+}
+
+#[test]
 fn adzuna_marks_estimates_and_never_shows_the_key() {
     let body = r#"{"count":120,"results":[
         {"id":"1","title":"<strong>Koch</strong>","description":"Ausschnitt …","created":"2026-12-20T18:07:39Z","redirect_url":"http://www.adzuna.de/land/ad/1?se=x","salary_min":31000.4,"salary_max":35000,"salary_is_predicted":"1","contract_time":"full_time","contract_type":"permanent","location":{"display_name":"Köln, Nordrhein-Westfalen"},"company":{"display_name":"Firma GmbH"}},

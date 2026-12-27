@@ -1,5 +1,5 @@
 //! Public employer directory shared by the picker, board checks and searches.
-use super::{NAMELESS, Source, detect};
+use super::{BOARDS, FEEDS, Source, detect};
 use crate::model::Entry;
 use std::borrow::Cow;
 
@@ -198,8 +198,31 @@ impl crate::model::Job {
     /// name. Keep the saved data intact, but never address a letter to an id.
     pub fn employer_name(&self, board: Option<&Source>) -> Option<&str> {
         let company = self.company.trim();
+        // A saved application can predate the current entry's provider.
+        let board = board.filter(|s| self.source.is_empty() || s.name == self.source);
         let name = board.map_or(self.source.as_str(), |s| s.name.as_str());
-        if NAMELESS.contains(&name) || name == "Greenhouse" {
+        // Old feeds and search hints kept transport details in the raw
+        // company field. They identify a source, never an employer.
+        if company.eq_ignore_ascii_case("Siehe Anzeige")
+            || (name == "Jobalarm" && company.starts_with("Siehe Anzeige (Mail von "))
+            || (FEEDS.contains(&name) && company == "latest")
+            || (matches!(name, "Websuche" | "SearXNG" | "Jobalarm")
+                && company.contains('.')
+                && company
+                    .chars()
+                    .all(|c| c.is_alphanumeric() || matches!(c, '-' | '.')))
+            || (company.contains('.')
+                && crate::model::web_url(&self.url).is_some_and(|url| {
+                    url.host_str().is_some_and(|host| {
+                        company
+                            .trim_start_matches("www.")
+                            .eq_ignore_ascii_case(host.trim_start_matches("www."))
+                    })
+                }))
+        {
+            return None;
+        }
+        if BOARDS.contains(&name) {
             let inferred;
             let source = if let Some(s) = board {
                 Some(s)
@@ -234,7 +257,9 @@ impl Entry {
     pub fn employer_label(&self) -> Cow<'_, str> {
         match self.employer() {
             Some(company) => Cow::Borrowed(company),
-            None if self.job.company.trim().is_empty() => {
+            None if self.job.company.trim().is_empty()
+                || !BOARDS.contains(&self.job.source.as_str()) =>
+            {
                 Cow::Borrowed("Arbeitgeber nicht angegeben")
             }
             None => Cow::Owned(format!("Board-Kennung {}", self.job.company.trim())),

@@ -39,6 +39,72 @@ fn message<T>(result: Result<T>) -> String {
 }
 
 #[test]
+fn legacy_application_is_not_new_when_its_board_returns_it_again() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("old.db");
+    legacy(&path, "")?;
+    let mut db = Store::open(&dir.path().join("new"))?;
+    let (id, _) = db.import(&path, None)?;
+    let mut w = db.load(id)?;
+    let key = "https://job-boards.greenhouse.io/muster/jobs/2";
+    let old = &w.entries[key];
+    assert_eq!(old.status, "Beworben");
+    let mut job = old.job.clone();
+    job.id = "Greenhouse:muster:2".into();
+    job.title = "Backend Engineer (m/w/d)".into();
+    let board = Source::new("Greenhouse", "muster");
+    let count = w.entries.len();
+    assert_eq!(
+        w.add(job.clone(), Some(board.clone())).as_deref(),
+        Some(key)
+    );
+    assert_eq!(w.entries.len(), count);
+    assert!(w.changes.fresh.is_empty());
+    assert_eq!(w.entries[key].status, "Beworben");
+    assert_eq!(w.entries[key].job.id, job.id);
+    assert_eq!(
+        w.entries[key].applied_job.as_ref().unwrap().title,
+        "Backend Engineer"
+    );
+    let lever = "https://jobs.lever.co/bei-spiel/00000000-0000-4000-8000-000000000001";
+    let mut pending = w.entries[lever].job.clone();
+    pending.id = "Lever:bei-spiel:00000000-0000-4000-8000-000000000001".into();
+    // The sample profile initially excludes this employer. Refreshing the
+    // stored record is allowed, but it must stay out of the results.
+    assert_eq!(w.profile.exclude, "Beispiel");
+    assert!(
+        w.add(pending.clone(), Some(Source::new("Lever", "bei-spiel")))
+            .is_none()
+    );
+    assert_eq!(w.entries[lever].job.id, pending.id);
+    assert_eq!(w.entries.len(), count);
+    assert!(w.changes.fresh.is_empty());
+    assert!(db.locked(lever)?);
+    w.profile.exclude.clear();
+    assert_eq!(
+        w.add(pending, Some(Source::new("Lever", "bei-spiel")))
+            .as_deref(),
+        Some(lever)
+    );
+    assert_eq!(w.entries[lever].status, "Versand prüfen");
+    assert!(w.entries[lever].applied_job.is_none());
+    assert!(db.locked(lever)?);
+    db.save_entry(id, key, &w.entries[key])?;
+    let mut w = db.load(id)?;
+    assert_eq!(
+        w.add(job.clone(), Some(board.clone())).as_deref(),
+        Some(key)
+    );
+    assert!(w.changes.fresh.is_empty());
+    job.id = "Greenhouse:muster:42".into();
+    let other = w.add(job, Some(board)).unwrap();
+    assert_ne!(other, key);
+    assert_eq!(w.entries[&other].status, "Neu");
+    assert_eq!(w.status_key(&other), other);
+    Ok(())
+}
+
+#[test]
 fn legacy_import_keeps_decisions_notes_and_locks() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("old.db");

@@ -86,10 +86,8 @@ fn employer(raw: &str) -> Option<String> {
     (!words.is_empty()).then(|| words.join(" "))
 }
 
-/// Title, employer and place without differences in spelling and order. `None` without title
-/// or employer.
-fn identity(job: &Job) -> Option<String> {
-    let company = employer(&job.company)?;
+/// Title and place without differences in spelling and order.
+fn title_place(job: &Job) -> (String, String) {
     let mut place = tokens(&fold(&job.location));
     place.retain(|w| !NO_PLACE.contains(&w.as_str()));
     // "Koch in Köln" and "Koch", both in Köln
@@ -103,7 +101,35 @@ fn identity(job: &Job) -> Option<String> {
     place.sort();
     place.dedup();
     let place = geo::canonical(&job.location).unwrap_or_else(|| place.join(" "));
-    (!title.is_empty()).then(|| format!("{}|{company}|{place}", title.join(" ")))
+    (title.join(" "), place)
+}
+
+fn identity(e: &Entry) -> Option<String> {
+    let company = employer(e.employer()?)?;
+    let (title, place) = title_place(&e.job);
+    (!title.is_empty()).then(|| format!("{title}|{company}|{place}"))
+}
+
+impl Job {
+    /// A reused link must not make an unrelated manual record stand in for
+    /// a board hit. An explicit matching posting ID still protects edits.
+    pub(crate) fn conflicts_with_manual(&self, other: &Job) -> bool {
+        if self.source != "Manuell"
+            || !other.independent_listing()
+            || (!self.id.is_empty() && self.id == other.id)
+        {
+            return false;
+        }
+        let (title, place) = title_place(self);
+        let (other_title, other_place) = title_place(other);
+        let different = |a: &str, b: &str| !a.is_empty() && !b.is_empty() && a != b;
+        different(&title, &other_title)
+            || different(&place, &other_place)
+            || matches!(
+                (self.employer_name(None).and_then(employer), other.employer_name(None).and_then(employer)),
+                (Some(a), Some(b)) if a != b
+            )
+    }
 }
 
 /// The same page under another host or with "/apply". Addresses that need their query
@@ -182,7 +208,7 @@ pub struct Groups {
 fn candidates(entries: &BTreeMap<String, Entry>) -> HashMap<(bool, String), Vec<&String>> {
     let mut candidates: HashMap<_, Vec<&String>> = HashMap::new();
     for (key, e) in entries {
-        if let Some(details) = identity(&e.job) {
+        if let Some(details) = identity(e) {
             candidates.entry((false, details)).or_default().push(key);
         }
         if let Some(url) = page(&e.job) {
@@ -207,7 +233,7 @@ fn build(entries: &BTreeMap<String, Entry>) -> HashMap<String, Arc<Vec<String>>>
             .map(|k| {
                 let job = &entries[*k].job;
                 if by_url && (job.independent_listing() || job.source == "Manuell") {
-                    identity(job)
+                    identity(&entries[*k])
                 } else {
                     None
                 }
@@ -221,6 +247,8 @@ fn build(entries: &BTreeMap<String, Entry>) -> HashMap<String, Arc<Vec<String>>>
             for (j, b) in keys.iter().enumerate().skip(i + 1) {
                 let (x, y) = (&entries[*a], &entries[*b]);
                 if !distinct_board_jobs(x, y)
+                    && !x.job.conflicts_with_manual(&y.job)
+                    && !y.job.conflicts_with_manual(&x.job)
                     && !matches!((&details[i], &details[j]), (Some(a), Some(b)) if a != b)
                     && similar(&texts[i], &texts[j])
                     && !x.separate.contains(b)
@@ -452,6 +480,37 @@ mod tests {
     }
 
     #[test]
+    fn two_alerts_from_one_sender_do_not_share_decisions() {
+        for saved in [true, false] {
+            let mut w = Workspace::default();
+            for n in [1, 2] {
+                let mut job = crate::mail::Lead {
+                    title: "Koch".into(),
+                    url: format!("https://example.org/jobs/{n}"),
+                    sender: "example.org".into(),
+                    date: String::new(),
+                }
+                .job();
+                if saved {
+                    job.company = "Siehe Anzeige (Mail von example.org)".into();
+                }
+                let key = w.add(job, None).unwrap();
+                let e = w.entries.get_mut(&key).unwrap();
+                assert!(e.employer().is_none());
+                if n == 1 {
+                    e.status = "Beworben".into();
+                    e.notes = "erste Stelle".into();
+                } else {
+                    assert_eq!(w.status_key(&key), key);
+                    assert_eq!(w.tracker(&key), key);
+                }
+            }
+            assert_eq!(w.entries.len(), 2);
+            assert!(w.groups().is_empty());
+        }
+    }
+
+    #[test]
     fn repeats_are_linked_and_different_jobs_stay_separate() {
         let text = "Wundversorgung Medikamente Dokumentation Angehörige Schichtdienst Zuschläge Einarbeitung Fortbildung Betriebsrente Kantine Parkplatz Urlaub Teamleitung Station Klinik Geriatrie Examen Ausbildung Freude Verantwortung Hygiene Visite";
         let other = "Operationssaal Instrumente Narkose Anästhesie Chirurgie Bereitschaft Rufdienst Sterilgut Lagerung Patienten Vorbereitung Nachbereitung Assistenz Fachweiterbildung Tarifvertrag Kinderbetreuung Jobticket Wohnraum Umzug Notfall Schockraum Ambulanz";
@@ -643,6 +702,13 @@ mod tests {
             w.add(j, None);
         }
         assert_eq!((w.entries.len(), w.groups().len()), (2, 0));
+    }
+
+    fn identity(job: &Job) -> Option<String> {
+        super::identity(&Entry {
+            job: job.clone(),
+            ..Default::default()
+        })
     }
 
     #[test]

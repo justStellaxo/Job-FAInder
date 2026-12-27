@@ -28,8 +28,8 @@ fn words(s: &str) -> Vec<String> {
         .collect()
 }
 
-fn company(job: &Job) -> Vec<String> {
-    let mut words = words(&job.company);
+fn company(name: &str) -> Vec<String> {
+    let mut words = words(name);
     words.retain(|w| !LEGAL_FORMS.contains(&w.as_str()));
     words
 }
@@ -52,15 +52,19 @@ fn alike(a: &str, b: &str) -> bool {
 
 fn same(a: &Job, b: &Job) -> bool {
     let (x, y) = (a.key(), b.key());
-    x == y && !a.url.is_empty()
-        || !x.contains('?') && !y.contains('?') && {
+    let shared = x == y && !a.url.is_empty()
+        || !x.contains(['?', '#']) && !y.contains(['?', '#']) && {
             let (x, y) = (target(&a.url), target(&b.url));
             !x.is_empty() && x == y
-        }
+        };
+    shared && !a.conflicts_with_manual(b) && !b.conflicts_with_manual(a)
 }
 
-fn similar(a: &Job, b: &Job) -> bool {
-    let (x, y) = (company(a), company(b));
+fn similar(a: &Job, b: &Job, employer: &str) -> bool {
+    let (x, y) = (
+        company(a.employer_name(None).unwrap_or_default()),
+        company(employer),
+    );
     if x.is_empty() || x != y {
         return false;
     }
@@ -76,8 +80,10 @@ pub fn find<'a>(
 ) -> Vec<Prior> {
     let mut found: Vec<_> = sent
         .filter_map(|(key, profile, e)| {
-            let same = same(job, &e.job);
-            (same || similar(job, &e.job)).then(|| Prior {
+            let applied = e.applied_job.as_ref().unwrap_or(&e.job);
+            let employer = applied.employer_name(e.board.as_ref());
+            let same = same(job, applied);
+            (same || employer.is_some_and(|name| similar(job, applied, name))).then(|| Prior {
                 key: key.map(str::to_owned),
                 profile: profile.into(),
                 same,
@@ -89,8 +95,8 @@ pub fn find<'a>(
                         &e.applied_on
                     },
                     e.status,
-                    e.job.title,
-                    e.job.company
+                    applied.title,
+                    employer.unwrap_or("Arbeitgeber nicht angegeben")
                 ),
             })
         })
@@ -115,6 +121,22 @@ mod tests {
             applied_on: "2026-12-01".into(),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn earlier_applications_use_the_original_fragment_and_snapshot() {
+        let first = "https://example.org/jobs#/job/101";
+        let second = "https://example.org/jobs#/job/102";
+        let mut saved = entry("Vertrieb", "Heute", second);
+        saved.applied_job = Some(entry("Koch", "Nord", first).job);
+        let hits = |job: Job| find(&job, [(None, "Alt", &saved)].into_iter());
+        let exact = hits(entry("Koch", "Nord", first).job);
+        assert_eq!(exact.len(), 1);
+        assert!(exact[0].same && exact[0].text.ends_with("Koch · Nord"));
+        let another = hits(entry("Koch", "Nord", second).job);
+        assert_eq!(another.len(), 1);
+        assert!(!another[0].same);
+        assert!(hits(entry("Vertrieb", "Heute", second).job).is_empty());
     }
 
     #[test]

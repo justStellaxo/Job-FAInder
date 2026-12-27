@@ -477,6 +477,30 @@ mod tests {
     }
 
     #[test]
+    fn a_search_hint_is_not_an_addressee_or_an_employer_in_the_report() {
+        let day = chrono::NaiveDate::from_ymd_opt(2026, 12, 1).unwrap();
+        for (source, raw) in [
+            ("Arbeitnow", "latest"),
+            ("Adzuna", "Siehe Anzeige"),
+            ("Jobalarm", "Siehe Anzeige (Mail von example.org)"),
+            ("SearXNG", "example.org"),
+            ("Websuche", "portal.example.org"),
+            ("Manuell", "example.org"),
+        ] {
+            let mut e = entry("Koch", "Beworben", "2026-12-01");
+            e.job.source = source.into();
+            e.job.company = raw.into();
+            e.job.url = "https://www.example.org/1".into();
+            let letter = crate::documents::letter(&Default::default(), &e, day);
+            assert!(letter.starts_with("[Name des Arbeitgebers]"), "{source}");
+            e.applied_job = Some(e.job.clone());
+            e.job.company = "Firma Nord".into();
+            assert_eq!(cells(&e)[1], "Keine Angabe", "{source}");
+            assert!(missing(&e).contains(&"Arbeitgeber"));
+        }
+    }
+
+    #[test]
     fn an_unknown_board_id_is_not_an_employer_in_a_saved_application_or_csv() {
         let mut e = entry("Koch", "Beworben", "2026-12-01");
         e.board = Some(Source::new("Lever", "id-only"));
