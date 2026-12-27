@@ -108,7 +108,8 @@ mit `Strg+Ende` zum Schluss. Auf dem Mac gehen auch `⌘+↑` und `⌘+↓`.
   ohne Suchbegriffe geladen und auf dem Rechner gefiltert. Bei Karriere.NRW
   wird die erste Seite abgerufen.
 - Die Websuche mit **SearXNG** sucht nach einzelnen Ausschreibungen. Bis
-  zu drei Rollen und die eingegebenen Orte gehen an Suchmaschinen. Mehrere
+  zu drei verschiedene Rollen und die eingegebenen Orte gehen an Suchmaschinen.
+  „Rust, rust, Python, SQL“ verwendet Rust, Python und SQL. Mehrere
   Orte zählen als Alternativen. „Halle, NRW“ bleibt zusammen. Die App
   überspringt Indeed-Links, erkennbare Übersichten und Ratgeber. Wie viele
   herausfallen, steht im Verlauf. Ein **Suchhinweis** ist ein Ausschnitt.
@@ -118,7 +119,7 @@ mit `Strg+Ende` zum Schluss. Auf dem Mac gehen auch `⌘+↑` und `⌘+↓`.
   Quelle, verwendet JobFINDER einen eindeutig genannten Ort in Überschrift
   oder Ortsfeld. Prüfe die Ausschreibung auf der Zielseite. Frühere Funde
   bleiben gespeichert.
-- [Adzuna](adzuna.md) erhält bis zu drei Titel, den ersten Ort und deine
+- [Adzuna](adzuna.md) erhält bis zu drei verschiedene Titel, den ersten Ort und deine
   Zugangsdaten. Der Zugang gilt für **alle Profile**, die Länderauswahl je
   Profil. Sobald du den Zugang einträgst, kann eine fällige Suche mit
   bereits gewähltem Adzuna sofort starten. Windows speichert die Angaben in

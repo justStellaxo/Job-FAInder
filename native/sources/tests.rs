@@ -2677,3 +2677,21 @@ fn portal_search_keeps_the_qualifier_of_the_first_location() {
         linked.url
     );
 }
+
+#[test]
+fn web_requests_use_each_visible_role_once_before_applying_the_limit() -> Result<()> {
+    for (old, expected) in [
+        ("Rust, rust ; Python\nSQL, Java", ["Rust", "Python", "SQL"]),
+        ("C, c, C#, C++, SQL", ["C", "C#", "C++"]),
+    ] {
+        let mut asked = vec![];
+        let batch = snippet_search(old, |url| {
+            let query = url.query_pairs().find(|(k, _)| k == "q").unwrap().1;
+            asked.push(query.into_owned());
+            Ok(serde_json::json!({"results":[]}).to_string())
+        })?;
+        assert!(batch.jobs.is_empty());
+        assert_eq!(asked, expected.map(|role| web_jobs::query(role, "Bonn")));
+    }
+    Ok(())
+}

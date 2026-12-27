@@ -78,11 +78,13 @@ pub const FEEDS: &[&str] = &[
     "Karriere.NRW",
 ];
 
-/// Titles or places of a profile field, in the order of the user.
+/// Use the same first spelling as the role editor even for an older saved
+/// query. Remove duplicates before applying the providers' title limit.
 pub fn terms(text: &str) -> impl Iterator<Item = &str> {
+    let mut seen = HashSet::new();
     text.split([',', ';', '\n'])
         .map(str::trim)
-        .filter(|s| !s.is_empty())
+        .filter(move |s| !s.is_empty() && seen.insert(s.to_lowercase()))
 }
 
 /// Countries and states following a city can belong to that same place.
@@ -929,7 +931,7 @@ pub fn fetch(source: &str, board: &str, cx: &Context) -> Result<Batch> {
         batch
             .notes
             .push("Suchhinweise: Text ist nur ein Ausschnitt".into());
-        if terms(cx.query).count() > TITLES {
+        if terms(cx.query).nth(TITLES).is_some() {
             batch
                 .notes
                 .push(format!("nur die ersten {TITLES} Titel gesucht"));

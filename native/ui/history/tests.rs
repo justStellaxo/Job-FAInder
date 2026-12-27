@@ -274,3 +274,30 @@ fn empty_history_summary_distinguishes_exclusions_failures_and_cancellation() ->
     assert!(!app.busy());
     Ok(())
 }
+
+#[test]
+fn a_retry_names_the_same_three_distinct_roles_for_both_engines() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = history(dir.path())?;
+    app.w.profile.query = "Rust, rust, Python, SQL, Java".into();
+    app.w.profile.region = "Bonn".into();
+    app.w.profile.sources.clear();
+    app.w.runs.push(Run {
+        time: "27.12.2026 10:00".into(),
+        failed: vec![Source::new("SearXNG", ""), Source::new("Adzuna", "de")],
+        ..Default::default()
+    });
+    click(&mut app, &ctx, RETRY);
+    let text = visible(&mut app, &ctx, NORMAL);
+    for engine in ["SearXNG", "Adzuna de"] {
+        assert!(
+            text.iter()
+                .any(|label| label.starts_with(engine)
+                    && label.ends_with("Rust, Python, SQL · Bonn")),
+            "{text:?}"
+        );
+    }
+    assert!(app.history.retry.is_some());
+    assert!(!app.busy());
+    Ok(())
+}
