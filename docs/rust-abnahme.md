@@ -436,9 +436,23 @@ beendet sich nach drei Bildern.
 
 ## Paketprüfung und Freigabe
 
-### 0.2.0 als Entwurf
+### 0.2.0 als öffentliche Vorabversion
 
-Am 27.12.2026 liegt `v0.2.0` als unveröffentlichte Vorabversion auf GitHub.
+Nach Freigabe durch den Nutzer ist [v0.2.0](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.2.0)
+seit dem 27.12.2026 um 18:51 UTC öffentlich. Die Versionsmarke verweist
+auf [den geprüften Stand `2beacd9`](https://github.com/justStellaxo/Job-FAInder/tree/2beacd99b7fdd2f141c6ae82dee47d4a149c0e2f).
+Der [Abgleich bei der Freigabe](https://github.com/justStellaxo/Job-FAInder/actions/runs/52155285944)
+erkannte die vorhandene Version und erstellte keinen zweiten Entwurf.
+
+Der Download ohne Anmeldung bestätigte alle sechs Dateien. Die drei
+Archive und ihre Prüfsummendateien waren bytegenau mit dem geprüften
+Entwurf identisch. Alle Archive bestanden auch die Prüfung mit der
+jeweils heruntergeladenen SHA-256-Datei. Der Versionsvergleich
+`live_version_check` meldete „Version 0.2.0 ist aktuell.“
+
+#### 0.2.0 als Entwurf
+
+Am 27.12.2026 wurde `v0.2.0` zunächst als Entwurf auf GitHub gespeichert.
 Alle Pakete stammen aus [dem geprüften Quellstand `2beacd9`](https://github.com/justStellaxo/Job-FAInder/tree/2beacd99b7fdd2f141c6ae82dee47d4a149c0e2f).
 Die [Plattformtests und Bedienversuche](#paket-und-verwendete-funktionen-am-27122026)
 und der [Wechsel von 0.1.x](#versionswechsel-unter-linux) beziehen sich auf

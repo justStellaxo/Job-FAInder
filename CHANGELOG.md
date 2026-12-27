@@ -1,6 +1,6 @@
 # Änderungen
 
-## [0.2.0](docs/rust-abnahme.md#020-als-entwurf) · Entwurf vom 27.12.2026
+## [0.2.0](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.2.0) · Vorabversion vom 27.12.2026
 
 **Vor dem ersten Start** bitte die bisherige Version schließen und den
 Datenordner mit den Sicherungen aufbewahren. Beim [Wechsel von 0.1.x](docs/rust-desktop.md#daten-und-wechsel)

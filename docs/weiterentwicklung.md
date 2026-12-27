@@ -1,7 +1,7 @@
 # Bedienung und Prüfungen für JobFINDER 0.2.0
 
-Stand 27.12.2026. Dieser Plan gehört zum Entwicklungszweig. Die öffentliche
-Vorabversion 0.1.2 enthält die folgenden Änderungen noch nicht. Die
+Stand 27.12.2026. Dieser Plan beschreibt die Änderungen der
+[öffentlichen Vorabversion 0.2.0](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.2.0). Die
 [172 Abnahmekriterien](abnahme-kriterien.md) und die
 [ausstehenden Prüfungen mit externen Mitteln](aufgaben.md) bleiben separat
 nachvollziehbar.

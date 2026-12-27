@@ -58,16 +58,14 @@ noch E-Mails verschickt.
 
 ## Veröffentlichung
 
-Der [Entwurf 0.2.0](rust-abnahme.md#020-als-entwurf) enthält die drei
-geprüften Pakete und die passenden Prüfsummen. Der erneute Download
-am 27.12.2026 bestätigte alle sechs Dateien. Die Version ist noch nicht
-öffentlich. Die Entscheidung zur Veröffentlichung liegt beim Nutzer.
-Vor dem Wechsel auf 0.2.0 den [Datenordner aufbewahren](rust-desktop.md#daten-und-wechsel).
+Die [Vorabversion 0.2.0](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.2.0)
+ist seit dem 27.12.2026 öffentlich. Die [Downloadprüfung](rust-abnahme.md#020-als-öffentliche-vorabversion)
+bestätigte alle drei Pakete und ihre Prüfsummen ohne Anmeldung.
+Vor dem Wechsel von 0.1.x die App schließen und den
+[Datenordner sichern](rust-desktop.md#daten-und-wechsel).
 
-Die am 27.12.2026 veröffentlichte [Vorabversion 0.1.2](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.1.2)
-enthält geprüfte Pakete für Windows, Linux und macOS sowie ihre Prüfsummen.
-Die [Prüfung der öffentlichen Downloads](rust-abnahme.md#012-als-öffentliche-vorabversion)
-und die [Änderungsliste](../CHANGELOG.md) dokumentieren den Wechsel.
+Die [Prüfung von 0.1.2](rust-abnahme.md#012-als-öffentliche-vorabversion)
+und die [Änderungsliste](../CHANGELOG.md) dokumentieren den früheren Stand.
 Der [frühere Entwurf 0.1.1](rust-abnahme.md#011-als-entwurf) bleibt erhalten.
 
 Weitere fachliche Entscheidungen sind derzeit nicht erforderlich.

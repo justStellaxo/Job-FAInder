@@ -4,7 +4,25 @@ Mit JobFINDER suchst du Stellen, vergleichst Angebote, bereitest Unterlagen
 vor und behältst Bewerbungen und Termine im Blick. Die Desktop-App speichert
 deine Profile lokal. Sie ist in Rust mit egui und SQLite geschrieben.
 
-## In Arbeit für 0.2.0
+## Vorabversion 0.2.0 herunterladen
+
+**Beim Wechsel von 0.1.x** die bisherige App schließen und den
+[gesamten Datenordner sichern](docs/rust-desktop.md#daten-und-wechsel).
+Die neue Version aktualisiert die Datenbank beim ersten Start. Danach
+kann die ältere App diesen Arbeitsbereich nicht mehr öffnen.
+
+| System | Paket | Start nach dem vollständigen Entpacken |
+| --- | --- | --- |
+| Windows x64 | [ZIP](https://github.com/justStellaxo/Job-FAInder/releases/download/v0.2.0/JobFINDER-0.2.0-Windows-AMD64.zip) | `JobFINDER\jobfinder.exe` |
+| Linux x86_64 | [TAR.GZ](https://github.com/justStellaxo/Job-FAInder/releases/download/v0.2.0/JobFINDER-0.2.0-Linux-x86_64.tar.gz) | `./JobFINDER/jobfinder` |
+| macOS mit Apple Silicon | [TAR.GZ](https://github.com/justStellaxo/Job-FAInder/releases/download/v0.2.0/JobFINDER-0.2.0-Darwin-arm64.tar.gz) | `JobFINDER.app` |
+
+Auf der [Release-Seite](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.2.0)
+findest du die drei Pakete und die zugehörigen SHA-256-Prüfsummen.
+Die Pakete haben keine Herausgebersignatur. macOS kann den Start wegen
+fehlender Notarisierung blockieren.
+
+## Neu in 0.2.0
 
 Die weiße Oberfläche ordnet die Suche, die Anzeige und die nächsten Schritte
 neu. Du kannst mehrere Suchen je Profil speichern, direkt zu einem Entwurf
@@ -19,21 +37,14 @@ Zum Ausprobieren reicht ein Profil und **Offline-Demo starten**. Für die App
 brauchst du keinen Webserver, kein Docker und keinen Zugangsschlüssel.
 Für die Websuche liegt SearXNG mit eigener Python-Laufzeit im Paket.
 Der Dienst startet bei Bedarf auf `127.0.0.1`. Die [Anleitung](docs/rust-desktop.md)
-erklärt, welche Suchangaben an welche Dienste gehen. Für den Wechsel von
-0.1.x [zuerst sichern](docs/rust-desktop.md#daten-und-wechsel). Das neue
-Datenformat lässt sich mit 0.1.x anschließend nicht mehr öffnen.
+erklärt, welche Suchangaben an welche Dienste gehen.
 
 Der [Ablauf vom Einstieg zum Nachweis](docs/weiterentwicklung.md) und
 die [Einzelprüfung aller 172 Anforderungen](docs/abnahme-kriterien.md)
 dokumentieren die Ziele und Tests.
 
-## Vorabversion 0.1.2 herunterladen
-
-Die öffentliche Version vom 27.12.2026 bietet 50 Arbeitgeber, zehn Feeds
-einschließlich Karriere.NRW und 116 externe Portale. Die neue Oberfläche und
-die folgenden Korrekturen gehören zum Entwicklungsstand.
-
-**Hinweise für 0.1.2**
+<details>
+<summary>Hinweise, falls du noch 0.1.2 verwendest</summary>
 
 - Fülle Bewerbungsformulare von Hand aus. Die bisherige Assistenz kann
   trotz abweichendem Stellentitel Daten eintragen und beim Absenden
@@ -50,18 +61,7 @@ die folgenden Korrekturen gehören zum Entwicklungsstand.
 - Vergleiche Titel und Firma vor einer Bewerbung, besonders wenn mehrere
   Stellen dieselbe Internetadresse verwenden.
 
-| System | Paket | Start nach dem vollständigen Entpacken |
-| --- | --- | --- |
-| Windows x64 | [ZIP](https://github.com/justStellaxo/Job-FAInder/releases/download/v0.1.2/JobFINDER-0.1.2-Windows-AMD64.zip) | `JobFINDER\jobfinder.exe` |
-| Linux x86_64 | [TAR.GZ](https://github.com/justStellaxo/Job-FAInder/releases/download/v0.1.2/JobFINDER-0.1.2-Linux-x86_64.tar.gz) | `./JobFINDER/jobfinder` |
-| macOS mit Apple Silicon | [TAR.GZ](https://github.com/justStellaxo/Job-FAInder/releases/download/v0.1.2/JobFINDER-0.1.2-Darwin-arm64.tar.gz) | `JobFINDER.app` |
-
-Die [Release-Seite](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.1.2)
-enthält die zugehörigen SHA-256-Dateien. Die Pakete haben keine Herausgebersignatur.
-macOS verwendet eine Ad-hoc-Signatur ohne Notarisierung. Beim Start sind
-Sicherheitswarnungen oder eine Blockierung möglich. Die [Anleitung der
-öffentlichen Vorabversion](https://github.com/justStellaxo/Job-FAInder/blob/v0.1.2/docs/rust-desktop.md)
-beschreibt die bisherigen Menüs.
+</details>
 
 ## Entwickeln
 

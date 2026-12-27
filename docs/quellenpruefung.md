@@ -232,6 +232,11 @@ Der optimierte Test `live_version_check` aus dem Paketstand meldete
 „Version 0.2.0 ist aktuell.“ Damit bot die App für die lokal installierte
 neuere Fassung keinen Wechsel zur älteren öffentlichen Version an.
 
+Nach der [Freigabe von 0.2.0](rust-abnahme.md#020-als-öffentliche-vorabversion)
+am selben Tag um 18:51 UTC enthielt die öffentliche Liste 0.2.0, 0.1.2
+und 0.1.0 mit jeweils sechs Dateien. Der Entwurf 0.1.1 blieb verborgen.
+Der erneute Test aus 0.2.0 meldete „Version 0.2.0 ist aktuell.“
+
 ## Externe Links für Deutschland, Österreich und die Schweiz
 
 Die automatischen Tests prüfen alle [116 Portale](portale.md) auf HTTPS, Zuordnung zur Hostliste
