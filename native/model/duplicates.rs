@@ -120,10 +120,22 @@ impl Job {
         {
             return false;
         }
+        self.details_disagree(other, false)
+    }
+
+    /// Search services sometimes return just the page name as the title.
+    /// An actual difference must be reviewed before attaching an existing draft.
+    pub(crate) fn hint_disagrees(&self, full: &Job) -> bool {
+        let generic = matches!(self.source.as_str(), "SearXNG" | "Websuche" | "Jobalarm")
+            && fold(self.title.trim()) == "suche";
+        self.details_disagree(full, generic)
+    }
+
+    fn details_disagree(&self, other: &Job, ignore_title: bool) -> bool {
         let (title, place) = title_place(self);
         let (other_title, other_place) = title_place(other);
         let different = |a: &str, b: &str| !a.is_empty() && !b.is_empty() && a != b;
-        different(&title, &other_title)
+        (!ignore_title && different(&title, &other_title))
             || different(&place, &other_place)
             || matches!(
                 (self.employer_name(None).and_then(employer), other.employer_name(None).and_then(employer)),

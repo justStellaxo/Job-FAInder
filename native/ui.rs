@@ -1165,6 +1165,7 @@ impl App {
     fn open_page(&mut self, page: Page) {
         self.reminders.agenda = false;
         if page != self.page {
+            self.finder.cancel_comparison();
             self.data.confirmed = false;
             self.run_notice = false;
             if self.page == Page::Resume {

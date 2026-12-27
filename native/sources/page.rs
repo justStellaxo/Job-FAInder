@@ -300,38 +300,39 @@ pub(crate) fn postings(url: &Url, html: &str) -> Vec<Job> {
                 .enumerate()
                 .any(|(j, link)| j != i && link == &links[i])
         {
-            // Never fabricate a fragment or contact the JSON-LD identifier.
-            // Reordering a page must not create another copy of a saved job.
-            // This local key is persisted. Keep its encoding independent of
-            // the architecture and of Rust's internal hash implementation.
-            // Some pages use a recruiting campaign's ID for multiple jobs.
-            use sha2::{Digest, Sha256};
-            let id = identifier.as_str().unwrap_or_default().trim();
-            let text = if id.is_empty() {
-                &job.description[..]
-            } else {
-                ""
-            };
-            let mut digest = Sha256::new();
-            for value in [
-                links[i].as_str(),
-                id,
-                &job.title,
-                &job.company,
-                &job.location,
-                text,
-            ] {
-                digest.update((value.len() as u64).to_le_bytes());
-                digest.update(value.as_bytes());
-            }
-            job.id = format!("page:{:x}", digest.finalize());
-            if !id.is_empty() {
-                job.id.push(':');
-                job.id.extend(id.chars().take(120));
-            }
+            job.assign_page_id(&links[i], identifier.as_str().unwrap_or_default().trim());
         }
     }
     jobs.into_iter().map(|(job, _, _)| job).collect()
+}
+
+impl Job {
+    /// Keep a second role on the same page independent, including when
+    /// the user recognises that a site has reused a single-job URL.
+    pub(crate) fn assign_page_id(&mut self, link: &str, id: &str) {
+        // Never fabricate a fragment or contact the JSON-LD identifier.
+        // Reordering a page must not create another copy of a saved job.
+        // This local key is persisted. Keep its encoding independent of
+        // the architecture and of Rust's internal hash implementation.
+        // Some pages use a recruiting campaign's ID for multiple jobs.
+        use sha2::{Digest, Sha256};
+
+        let text = if id.is_empty() {
+            &self.description[..]
+        } else {
+            ""
+        };
+        let mut digest = Sha256::new();
+        for value in [link, id, &self.title, &self.company, &self.location, text] {
+            digest.update((value.len() as u64).to_le_bytes());
+            digest.update(value.as_bytes());
+        }
+        self.id = format!("page:{:x}", digest.finalize());
+        if !id.is_empty() {
+            self.id.push(':');
+            self.id.extend(id.chars().take(120));
+        }
+    }
 }
 
 fn visit(

@@ -1,3 +1,4 @@
+mod compare;
 mod portals;
 mod saved;
 
@@ -26,6 +27,7 @@ pub(super) struct State {
     seen: (Option<[usize; 3]>, i64, Vec<Source>),
     /// Postings read from a pasted link, waiting for a decision.
     found: Vec<Job>,
+    comparison: Option<compare::Pending>,
     truncated: bool,
     /// Where the user found a job entered by hand.
     origin: String,
@@ -54,6 +56,7 @@ impl State {
     /// Keep the one session credential on the active page. Neither the
     /// credential nor unfinished password inputs belong in a profile draft.
     pub(super) fn replace_inputs(&mut self, mut next: Self) -> Self {
+        self.cancel_comparison();
         self.app_id = String::new();
         self.app_key = String::new();
         // A parked draft cannot even consult the Windows credential store.
@@ -823,6 +826,7 @@ impl App {
         );
         self.finder.truncated = jobs.len() > sources::PREVIEW_LIMIT;
         jobs.truncate(sources::PREVIEW_LIMIT);
+        self.finder.cancel_comparison();
         self.finder.found = jobs;
         self.status = "Stelle gelesen. Angaben prüfen, dann übernehmen.".into();
         Ok(())
@@ -832,6 +836,8 @@ impl App {
         let mut read = false;
         let mut add = false;
         let mut take = None;
+        let mut pending = self.finder.comparison.take().filter(|p| p.current(self));
+        let mut decision = None;
         section(
             ui,
             "Eigene Stelle erfassen: per Link oder von Hand",
@@ -862,7 +868,16 @@ impl App {
                             let text: String = job.description.chars().take(400).collect();
                             ui.label(format!("{text} …"));
                             ui.small(format!("Fundort: {}", job.url));
-                            if ui.button("Diese Stelle auf die Merkliste setzen").clicked() {
+                            if let Some(p) = pending.as_mut().filter(|p| p.preview == Some(i)) {
+                                match p.show(ui) {
+                                    compare::Action::Wait => (),
+                                    compare::Action::Cancel => pending = None,
+                                    compare::Action::Save(choice) => {
+                                        decision = Some(choice);
+                                        take = Some(i);
+                                    }
+                                }
+                            } else if ui.button("Diese Stelle auf die Merkliste setzen").clicked() {
                                 take = Some(i);
                             }
                         });
@@ -895,9 +910,24 @@ impl App {
                 ui.checkbox(&mut self.manual.remote, "Remote möglich");
                 text_area(ui, "Stellentext", &mut self.manual.description, 4);
                 ui.small("Für einen gespeicherten Suchhinweis mit demselben Link kannst du hier den vollständigen Text ergänzen. Der Bewerbungsstand bleibt erhalten.");
-                add = ui.button("Auf die Merkliste setzen").clicked();
+                if let Some(p) = pending
+                    .as_mut()
+                    .filter(|p| p.preview.is_none() && p.current(self))
+                {
+                    match p.show(ui) {
+                        compare::Action::Wait => (),
+                        compare::Action::Cancel => pending = None,
+                        compare::Action::Save(choice) => {
+                            decision = Some(choice);
+                            add = true;
+                        }
+                    }
+                } else {
+                    add = ui.button("Auf die Merkliste setzen").clicked();
+                }
             },
         );
+        self.finder.comparison = pending.filter(|p| !read && p.current(self));
         if read {
             self.task_free()?;
             let link = self.manual.url.clone();
@@ -909,14 +939,10 @@ impl App {
         if let Some(i) = take {
             let job = self.finder.found[i].clone();
             let same_link = !job.url.is_empty() && job.url.trim() == self.manual.url.trim();
-            let origin = if same_link && !self.finder.origin.trim().is_empty() {
-                self.finder.origin.clone()
-            } else {
-                web_url(&job.url)
-                    .and_then(|url| url.host_str().map(str::to_owned))
-                    .unwrap_or_default()
-            };
-            self.capture(job, &origin, false)?;
+            let origin = self.preview_origin(&job);
+            if !self.save_selection(job, &origin, false, Some(i), decision)? {
+                return Ok(());
+            }
             self.finder.found.remove(i);
             // A pasted address alone is consumed. Never split a partly entered manual job.
             if same_link
@@ -934,7 +960,15 @@ impl App {
         }
         if add {
             let origin = self.finder.origin.clone();
-            self.capture(self.manual.clone(), &origin, self.finder.initiative)?;
+            if !self.save_selection(
+                self.manual.clone(),
+                &origin,
+                self.finder.initiative,
+                None,
+                decision,
+            )? {
+                return Ok(());
+            }
             self.manual = Job::default();
             self.finder.origin.clear();
             self.finder.initiative = false;
@@ -1074,6 +1108,8 @@ impl App {
 
 #[cfg(test)]
 mod tests {
+    mod reused;
+
     mod directories;
     mod scheduled_input;
 

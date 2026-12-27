@@ -137,10 +137,93 @@ fn complete_hint(old: &Entry, mut job: Job, origin: &str, profile: &Profile) -> 
     Ok(updated)
 }
 
+/// A decision is valid for one input, posting and profile only.
+#[derive(Debug)]
+pub(in crate::ui) struct Comparison {
+    pub profile: i64,
+    pub key: String,
+    pub previous: Job,
+    pub status: String,
+    pub entered: Job,
+    pub origin: String,
+}
+
+#[derive(Debug)]
+pub(in crate::ui) enum Outcome {
+    Saved,
+    Compare(Box<Comparison>),
+}
+
+#[derive(Clone, Copy)]
+pub(in crate::ui) enum Decision {
+    Same,
+    Separate,
+}
+
+impl Comparison {
+    pub(in crate::ui) fn current(&self, app: &App) -> bool {
+        self.profile == app.id
+            && app
+                .w
+                .entries
+                .get(&self.key)
+                .is_some_and(|e| e.job == self.previous)
+            && self.status == app.w.task_status(&self.key)
+    }
+}
+
 impl App {
-    /// Puts a job on the watch list and opens it. `origin` names where it was found.
-    pub fn capture(&mut self, mut job: Job, origin: &str, initiative: bool) -> Result<()> {
-        job.url = job.url.trim().into();
+    /// A new posting cannot inherit facts, drafts or notes from a former tenant of its URL.
+    fn own_entry(&self, job: Job, origin: &str, initiative: bool) -> Result<(String, Entry)> {
+        ensure!(
+            !job.title.trim().is_empty() && !job.company.trim().is_empty(),
+            "Titel und Arbeitgeber eintragen."
+        );
+        let mut e = Entry {
+            job,
+            status: "Merkliste".into(),
+            origin: origin.trim().into(),
+            initiative,
+            ..Default::default()
+        };
+        let link = if e.job.url.is_empty() {
+            "ohne Link"
+        } else {
+            &e.job.url
+        };
+        let text = format!("Selbst erfasst: {link}");
+        log(&mut e, text);
+        outside(&self.w.profile, |k| self.w.entries.contains_key(k), e).context(KNOWN)
+    }
+
+    pub(in crate::ui) fn capture(
+        &mut self,
+        job: Job,
+        origin: &str,
+        initiative: bool,
+    ) -> Result<Outcome> {
+        self.capture_reviewed(job, origin, initiative, None)
+    }
+
+    pub(in crate::ui) fn capture_reviewed(
+        &mut self,
+        mut job: Job,
+        origin: &str,
+        initiative: bool,
+        reviewed: Option<(&Comparison, Decision)>,
+    ) -> Result<Outcome> {
+        const CHANGED: &str = "Die Angaben haben sich geändert. Bitte die Stelle erneut prüfen.";
+        if let Some((review, _)) = reviewed {
+            ensure!(
+                !initiative
+                    && review.current(self)
+                    && review.entered == job
+                    && review.origin == origin,
+                CHANGED
+            );
+        }
+        let entered_url = std::mem::take(&mut job.url);
+        job.url = entered_url.trim().into();
         if initiative && job.title.trim().is_empty() {
             job.title = "Initiativbewerbung".into();
         }
@@ -150,30 +233,52 @@ impl App {
         );
         let (key, e) = if let Some((key, old)) = hint_at(&self.w, &job)? {
             ensure!(!initiative, KNOWN);
-            (
-                key.clone(),
-                complete_hint(old, job, origin.trim(), &self.w.profile)?,
-            )
-        } else {
-            ensure!(
-                !job.title.trim().is_empty() && !job.company.trim().is_empty(),
-                "Titel und Arbeitgeber eintragen."
-            );
-            let mut e = Entry {
-                job,
-                status: "Merkliste".into(),
-                origin: origin.trim().into(),
-                initiative,
-                ..Default::default()
-            };
-            let link = if e.job.url.is_empty() {
-                "ohne Link"
+            let mut updated = complete_hint(old, job.clone(), origin.trim(), &self.w.profile)?;
+            let mismatch = old.job.hint_disagrees(&updated.job);
+            if let Some((review, _)) = reviewed {
+                ensure!(mismatch && &review.key == key, CHANGED);
+            } else if mismatch {
+                job.url = entered_url;
+                return Ok(Outcome::Compare(Box::new(Comparison {
+                    profile: self.id,
+                    key: key.clone(),
+                    previous: old.job.clone(),
+                    status: self.w.task_status(key).into(),
+                    entered: job,
+                    origin: origin.into(),
+                })));
+            }
+            if matches!(reviewed, Some((_, Decision::Separate))) {
+                ensure!(
+                    job.employer_name(None).is_some(),
+                    "Bitte für die weitere Stelle den Arbeitgeber von Hand eintragen."
+                );
+                job.source = "Manuell".into();
+                job.assign_page_id(&job.key(), "");
+                self.own_entry(job, origin, false)?
             } else {
-                &e.job.url
-            };
-            let text = format!("Selbst erfasst: {link}");
-            log(&mut e, text);
-            outside(&self.w.profile, |k| self.w.entries.contains_key(k), e).context(KNOWN)?
+                if mismatch {
+                    log(
+                        &mut updated,
+                        "Abweichende Angaben geprüft und dieselbe Stelle bestätigt.".into(),
+                    );
+                }
+                if old.status == "Neu" && self.w.task_status(key) == "Neu" {
+                    updated.decision_revision = self
+                        .w
+                        .group(key)
+                        .iter()
+                        .map(|k| self.w.entries[k].decision_revision)
+                        .max()
+                        .unwrap_or_default()
+                        .saturating_add(1);
+                    set_status(&mut updated, "Merkliste");
+                }
+                (key.clone(), updated)
+            }
+        } else {
+            ensure!(reviewed.is_none(), CHANGED);
+            self.own_entry(job, origin, initiative)?
         };
         self.db.save_entry(self.id, &key, &e)?;
         self.unsaved.remove(&key);
@@ -185,7 +290,7 @@ impl App {
         self.open_page(Page::Results);
         self.filter = Filter::default();
         self.select(Some(key));
-        Ok(())
+        Ok(Outcome::Saved)
     }
 }
 
