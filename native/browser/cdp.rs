@@ -61,8 +61,8 @@ fn profile(browser: &Path) -> Result<TempDir> {
     let root = snap_folder()
         .filter(|_| browser.starts_with("/snap"))
         .unwrap_or_else(std::env::temp_dir);
-    fs::create_dir_all(&root)?;
-    Ok(tempfile::Builder::new().prefix(PROFILE).tempdir_in(root)?)
+    crate::private_files::create_dir_all(&root)?;
+    Ok(crate::private_files::tempdir_in(&root, PROFILE)?)
 }
 
 pub(super) fn cleanup() {
@@ -377,6 +377,15 @@ mod tests {
         );
         page.socket.get_mut().shutdown(std::net::Shutdown::Both)?;
         assert_eq!(peer.read(&mut [0_u8])?, 0);
+        Ok(())
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn temporary_browser_profile_is_private_before_launch() -> Result<()> {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = profile(Path::new("synthetic-browser"))?;
+        assert_eq!(dir.path().metadata()?.permissions().mode() & 0o777, 0o700);
         Ok(())
     }
 

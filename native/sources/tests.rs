@@ -1443,12 +1443,12 @@ fn local_adzuna_acceptance() -> Result<()> {
     let dirs = directories::ProjectDirs::from("dev", "JobFAInder", "JobFAInder")
         .ok_or_else(|| anyhow!("Kein lokales Datenverzeichnis."))?;
     let dir = dirs.data_local_dir();
-    std::fs::create_dir_all(dir).map_err(|_| anyhow!("Datenverzeichnis nicht verfügbar."))?;
-    let lock = std::fs::File::options()
+    crate::private_files::create_dir_all(dir)
+        .map_err(|_| anyhow!("Datenverzeichnis nicht verfügbar."))?;
+    let lock = crate::private_files::writable()
         .create(true)
         .truncate(false)
         .read(true)
-        .write(true)
         .open(dir.join("workspace.lock"))
         .map_err(|_| anyhow!("Arbeitsbereich nicht verfügbar."))?;
     fs2::FileExt::try_lock_exclusive(&lock)

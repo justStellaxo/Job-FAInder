@@ -222,6 +222,125 @@ fn unusable_legacy_files_change_nothing() -> Result<()> {
 }
 
 #[test]
+#[cfg(unix)]
+fn new_workspace_and_backups_are_private_without_changing_existing_directories() -> Result<()> {
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt;
+    let mode = |path: &Path| -> Result<u32> { Ok(path.metadata()?.permissions().mode() & 0o777) };
+    let root = tempfile::tempdir()?;
+    let existing = root.path().join("existing");
+    fs::create_dir(&existing)?;
+    fs::set_permissions(&existing, fs::Permissions::from_mode(0o750))?;
+    let dir = existing.join("new").join("workspace");
+    let db = Store::open(&dir)?;
+    db.remember_profile(0)?;
+    let saved = restore::rescue(&db.db, &dir, "test")?;
+    let manual = existing.join("manual.sqlite3");
+    db.backup(&manual)?;
+    for folder in [&dir, &existing.join("new"), &db.backups()] {
+        assert_eq!(mode(folder)?, 0o700);
+    }
+    for file in [
+        dir.join("workspace.sqlite3"),
+        dir.join("workspace.lock"),
+        dir.join("last-profile"),
+        saved,
+        manual,
+    ] {
+        assert_eq!(mode(&file)?, 0o600, "{file:?}");
+    }
+    drop(db);
+    drop(Store::open(&existing)?);
+    assert_eq!(mode(&existing)?, 0o750);
+    assert_eq!(mode(&existing.join("workspace.sqlite3"))?, 0o600);
+    Ok(())
+}
+
+#[test]
+fn json_upgrade_backs_up_version_two_and_blocks_older_writers() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let dir = root.path();
+    let path = dir.join("workspace.sqlite3");
+    let backups = dir.join("backups");
+    let previous = &SCHEMA[..2];
+    let key = "https://jobs.lever.co/a/1";
+    let version =
+        |db: &Connection| db.query_row("PRAGMA user_version", [], |row| row.get::<_, usize>(0));
+    sql_file(&path, V1)?;
+    let mut old = Connection::open(&path)?;
+    migrate(&mut old, previous, None)?;
+    assert_eq!(version(&old)?, 2);
+    old.execute(
+        "INSERT INTO files(profile,name,data) VALUES(3,'old.pdf',?1)",
+        [b"old".as_slice()],
+    )?;
+    drop(old);
+
+    // Even a version-only migration must leave the entire old workspace alone
+    // if its automatic backup cannot be created.
+    let before = std::fs::read(&path)?;
+    std::fs::write(&backups, b"blocked")?;
+    assert!(message(Store::open(dir)).contains("Daten unverändert"));
+    assert_eq!(std::fs::read(&path)?, before);
+    std::fs::remove_file(&backups)?;
+    let db = Store::open(dir)?;
+    assert_eq!(version(&db.db)?, SCHEMA.len());
+    let saved = std::fs::read_dir(&backups)?.next().unwrap()?.path();
+    let copy = Connection::open(&saved)?;
+    assert_eq!(version(&copy)?, 2);
+    assert_eq!(
+        copy.query_row("SELECT data FROM files", [], |r| r.get::<_, Vec<u8>>(0))?,
+        b"old"
+    );
+    drop(copy);
+    let preview = Candidate::open(&saved)?;
+    assert_eq!(
+        (
+            preview.profiles[0].jobs,
+            preview.profiles[0].files,
+            preview.attempts
+        ),
+        (1, 1, 1)
+    );
+    assert_eq!(version(&Connection::open(&saved)?)?, 2);
+
+    let mut w = db.load(3)?;
+    let e = w.entries.get_mut(key).unwrap();
+    assert_eq!(e.notes, "Ü");
+    e.next_task = "Anrufen".into();
+    e.mail_draft = Some(MailDraft {
+        body: "Testentwurf".into(),
+        ..Default::default()
+    });
+    e.versions.push(Version {
+        file: Some(db.add_file(3, "new.pdf", b"new")?),
+        time: "2026-01-02".into(),
+        label: "PDF".into(),
+        text: "Test".into(),
+    });
+    db.save_entry(3, key, e)?;
+    drop(db);
+
+    // The old application uses this same version check before reading JSON.
+    let upgraded = std::fs::read(&path)?;
+    let mut old = Connection::open(&path)?;
+    assert!(message(migrate(&mut old, previous, Some(dir))).contains("Neuere"));
+    drop(old);
+    assert_eq!(std::fs::read(&path)?, upgraded);
+    let db = Store::open(dir)?;
+    let w = db.load(3)?;
+    let e = &w.entries[key];
+    assert_eq!(e.next_task, "Anrufen");
+    assert_eq!(e.mail_draft.as_ref().unwrap().body, "Testentwurf");
+    assert_eq!(
+        db.version_file(3, e.versions[0].file.as_ref().unwrap())?,
+        b"new"
+    );
+    assert_eq!(std::fs::read_dir(backups)?.count(), 1);
+    Ok(())
+}
+
+#[test]
 fn existing_data_is_saved_before_a_schema_upgrade() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let file = dir.path().join("workspace.sqlite3");
@@ -252,17 +371,24 @@ fn existing_data_is_saved_before_a_schema_upgrade() -> Result<()> {
     let w = db.load(3)?;
     assert_eq!(w.entries["https://jobs.lever.co/a/1"].notes, "Ü");
     assert_eq!(w.runs.len(), 1);
+    // The failed upgrade targeted version 2. The real upgrade targets the
+    // current version. Require one pre-upgrade backup for each attempt.
+    let mut expected = vec![broken.len(), SCHEMA.len()];
     for saved in std::fs::read_dir(&backups)? {
         let saved = saved?;
-        assert!(
-            saved
-                .file_name()
-                .to_string_lossy()
-                .ends_with(&format!("vor-schema-{}.sqlite3", SCHEMA.len()))
-        );
+        let name = saved.file_name();
+        let index = expected
+            .iter()
+            .position(|v| {
+                name.to_string_lossy()
+                    .ends_with(&format!("vor-schema-{v}.sqlite3"))
+            })
+            .expect("Unerwartete Sicherung");
+        expected.remove(index);
         assert_eq!(version(&saved.path())?, 1);
         assert_eq!(Candidate::open(&saved.path())?.profiles[0].jobs, 1);
     }
+    assert!(expected.is_empty());
     assert_eq!(std::fs::read_dir(&backups)?.count(), 2);
     drop(db);
     // The current version opens without another backup.
@@ -1182,4 +1308,44 @@ impl Store {
         }))?;
         Ok(reads)
     }
+}
+
+#[test]
+fn export_cannot_replace_the_database_or_any_of_its_control_files() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let db = Store::open(dir.path())?;
+    db.create(&Profile {
+        name: "Beispiel".into(),
+        ..Default::default()
+    })?;
+    let path = dir.path().join("workspace.sqlite3");
+    let before = std::fs::read(&path)?;
+    for name in [
+        "workspace.lock",
+        "workspace.sqlite3",
+        "workspace.sqlite3-journal",
+        "workspace.sqlite3-shm",
+        "workspace.sqlite3-wal",
+        "WORKSPACE.SQLITE3",
+    ] {
+        let target = dir.path().join(name);
+        let mut publish = false;
+        let result = crate::documents::write_when(&target, b"synthetic", || {
+            publish = true;
+            Ok(())
+        });
+        assert!(message(result).contains("Arbeitsbereich"), "{name}");
+        assert!(!publish);
+        assert!(db.backup(&target).is_err(), "{name}");
+        assert_eq!(std::fs::read(&path)?, before);
+    }
+    let other = tempfile::tempdir()?;
+    db.backup(&other.path().join("workspace.sqlite3"))?;
+    let ordinary = dir.path().join("Bewerbungen.csv");
+    crate::documents::write(&ordinary, b"week")?;
+    crate::documents::write(&ordinary, b"month")?;
+    assert_eq!(std::fs::read(&ordinary)?, b"month");
+    assert_eq!(db.profiles()?[0].1, "Beispiel");
+    assert!(Store::open(dir.path()).is_err());
+    Ok(())
 }

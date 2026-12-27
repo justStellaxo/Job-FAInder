@@ -53,6 +53,19 @@ technische Prüfung. Eine Beobachtung mit Testpersonen steht aus.
 | 3 | Gestaltung und Lesbarkeit aller Seiten | Neue Bildschirmbilder für große und kleine Fenster, Tastatur, Vergrößerung und Bildschirmleser prüfen |
 | 4 | Auslieferung | 5.000 Stellen messen, Paketwechsel und alle Plattformläufe am selben Stand nachweisen. Nur einen Entwurf vorbereiten |
 
+## Prüfungen am 27.12.2026
+
+- Die Linux-Programme 0.1.0 und 0.1.2 wurden mit je einem eigenen
+  Testprofil über `packaging/linux/upgrade.py` geprüft. Der neue
+  Entwicklungsstand sicherte jeweils das alte Format 2 vor der Umstellung.
+  Nach dem Neustart stimmten Profil, Stellen, Suchlauf, Bewerbung, Notizen,
+  Datei und Sperre mit der Ausgangskopie überein. Beide älteren Programme
+  lehnten den neuen Stand 3 ab und ließen die Datei bytegleich.
+- Der Test `first_steps_and_search_actions_remain_visible_with_three_notices`
+  prüft Einstieg und Suchaktionen bei 850 × 590. Im isolierten Linux-Fenster
+  bestätigte Orca die Reihenfolge vom Fehler beim Anlegen über die
+  Offline-Demo bis zur Bearbeitung der Notizen.
+
 ## Leitlinien und überprüfbare Ziele
 
 Die Maße sind eigene Ziele für JobFINDER. Auf den alten Bildern bei

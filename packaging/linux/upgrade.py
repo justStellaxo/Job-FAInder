@@ -1,10 +1,12 @@
-"""Exercise an upgrade from 0.1.0 in a private Xvfb display and disposable HOME."""
+"""Exercise an upgrade from schema 2 and verify rejection by the older executable."""
 
 import argparse
 from contextlib import closing
 import json
+import os
 from pathlib import Path
 import sqlite3
+import subprocess
 import tempfile
 import time
 
@@ -70,12 +72,29 @@ def applications(d, exe, root):
         time.sleep(0.6)
 
 
+def check_old_writer(root, old, path):
+    # Older releases suppress the error dialog for arguments beginning with
+    # "--". An unknown option still opens the normal, disposable workspace.
+    env = dict(os.environ, HOME=str(root), XDG_DATA_HOME=str(root / "data"),
+               WINIT_X11_SCALE_FACTOR="1", LIBGL_ALWAYS_SOFTWARE="1", LP_NUM_THREADS="1")
+    env.pop("WAYLAND_DISPLAY", None)
+    before = path.read_bytes()
+    result = subprocess.run([old, "--upgrade-check"], cwd=root, env=env,
+                            capture_output=True, timeout=15)
+    if result.returncode != 1 or b"Neuere Datenbankversion" not in result.stderr:
+        raise RuntimeError("The old app did not reject the upgraded database")
+    if path.read_bytes() != before:
+        raise RuntimeError("The old app changed the upgraded database")
+
+
 def upgrade(d, root, old, new):
     # Keep one connection open across exercise() so Xvfb does not reset
     # between closing its last client and starting the next version.
     exercise(root, old, legacy=True)
     path = root / "data" / "jobfainder" / "workspace.sqlite3"
     with closing(sqlite3.connect(path)) as db:
+        if db.execute("PRAGMA user_version").fetchone() != (2,):
+            raise RuntimeError("Expected a previous release with database version 2")
         seed(db)
         applications(d, old, root)
         before = snapshot(db)
@@ -89,7 +108,20 @@ def upgrade(d, root, old, new):
                 raise RuntimeError(f"No profile update during {phase}")
             if snapshot(db) != before:
                 raise RuntimeError(f"Stored user data changed during {phase}")
-    print("Upgrade and restart preserved profile, jobs, notes, application, file and send lock")
+        version, = db.execute("PRAGMA user_version").fetchone()
+        if version < 3:
+            raise RuntimeError("The new app left the old database version in place")
+        saved, = (path.parent / "backups").glob(f"workspace-*-vor-schema-{version}.sqlite3")
+        with closing(sqlite3.connect(saved.as_uri() + "?mode=ro", uri=True)) as backup:
+            if backup.execute("PRAGMA user_version").fetchone() != (2,) or snapshot(backup) != before:
+                raise RuntimeError("Incorrect pre-upgrade backup")
+        db.execute("UPDATE entries SET data=json_set(data,'$.next_task','Test',"
+                   "'$.mail_draft',json_object('body','Entwurf')) WHERE json_extract(data,'$.status')='Beworben'")
+        db.commit()
+        if db.execute("SELECT changes()").fetchone() != (1,):
+            raise RuntimeError("Missing test application")
+    check_old_writer(root, old, path)
+    print("Upgrade, backup, restart and refusal by the old program preserved all test data")
 
 
 if __name__ == "__main__":

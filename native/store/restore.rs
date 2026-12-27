@@ -52,7 +52,7 @@ pub(super) fn rescue_with(
 ) -> Result<PathBuf> {
     transfer.check()?;
     let dir = dir.join("backups");
-    std::fs::create_dir_all(&dir)?;
+    crate::private_files::create_dir_all(&dir)?;
     let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S-%6f");
     let path = dir.join(format!("workspace-{stamp}-{reason}.sqlite3"));
     // Retaining the pre-restore safety copy does not commit the restore itself.
@@ -77,11 +77,13 @@ pub(super) fn closed(source: &Path) -> Result<()> {
 fn private_copy(source: &Path, transfer: &Transfer) -> Result<(TempDir, PathBuf)> {
     transfer.check()?;
     closed(source)?;
-    let temp = tempfile::tempdir()?;
+    let temp = crate::private_files::tempdir_in(&std::env::temp_dir(), "jobfinder-restore-")?;
     let path = temp.path().join("copy.sqlite3");
     let mut input = File::open(source)
         .context("Datei konnte nicht gelesen werden. Bitte die Leserechte prüfen.")?;
-    let mut output = File::create(&path)?;
+    let mut output = crate::private_files::writable()
+        .create_new(true)
+        .open(&path)?;
     let mut buffer = vec![0; 128 * 1024];
     loop {
         transfer.check()?;
@@ -96,6 +98,24 @@ fn private_copy(source: &Path, transfer: &Transfer) -> Result<(TempDir, PathBuf)
         )?;
     }
     Ok((temp, path))
+}
+
+#[test]
+#[cfg(unix)]
+fn restore_preview_uses_a_private_copy_and_preserves_source_permissions() -> Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    let root = tempfile::tempdir()?;
+    let source = root.path().join("backup.sqlite3");
+    std::fs::write(&source, b"synthetic")?;
+    std::fs::set_permissions(&source, std::fs::Permissions::from_mode(0o644))?;
+    let (temp, path) = private_copy(&source, &Transfer::default())?;
+    assert_eq!(temp.path().metadata()?.permissions().mode() & 0o777, 0o700);
+    assert_eq!(path.metadata()?.permissions().mode() & 0o777, 0o600);
+    assert_eq!(std::fs::read(&path)?, b"synthetic");
+    drop(temp);
+    assert!(!path.exists());
+    assert_eq!(source.metadata()?.permissions().mode() & 0o777, 0o644);
+    Ok(())
 }
 
 /// The kind of each schema object: a view or trigger in a prepared file must not take part.

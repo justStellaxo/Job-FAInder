@@ -14,7 +14,7 @@ pub use review::{Evidence, evidence, placeholders, questions, requirements};
 
 use anyhow::{Context, Result, bail, ensure};
 use std::{
-    fs::{self, OpenOptions},
+    fs,
     io::{Read, Write},
     path::Path,
     process::Command,
@@ -34,14 +34,14 @@ pub fn write(path: &Path, bytes: &[u8]) -> Result<()> {
 /// The last cancellable moment is after the temporary file has reached disk
 /// but before the replacement becomes visible.
 pub fn write_when(path: &Path, bytes: &[u8], publish: impl FnOnce() -> Result<()>) -> Result<()> {
+    crate::private_files::check_output(path)?;
     let mut name = path
         .file_name()
         .context("Der Dateiname fehlt.")?
         .to_os_string();
     name.push(format!(".{}.tmp", std::process::id()));
     let temporary = path.with_file_name(name);
-    let mut file = OpenOptions::new()
-        .write(true)
+    let mut file = crate::private_files::writable()
         .create_new(true)
         .open(&temporary)
         .context("Im Zielordner kann nicht geschrieben werden. Bitte einen anderen Ordner mit Schreibzugriff wählen.")?;
@@ -200,6 +200,27 @@ pub fn open(path: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[cfg(unix)]
+    fn export_is_private_before_and_after_publication() -> Result<()> {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("Bewerbung.eml");
+        fs::write(&path, b"old")?;
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o644))?;
+        write_when(&path, b"new", || {
+            let temporary = dir
+                .path()
+                .join(format!("Bewerbung.eml.{}.tmp", std::process::id()));
+            assert_eq!(temporary.metadata()?.permissions().mode() & 0o777, 0o600);
+            assert_eq!(fs::read(&path)?, b"old");
+            Ok(())
+        })?;
+        assert_eq!(path.metadata()?.permissions().mode() & 0o777, 0o600);
+        assert_eq!(fs::read(path)?, b"new");
+        Ok(())
+    }
 
     /// End-to-end check with an independent PDF renderer and MIME implementation.
     #[test]

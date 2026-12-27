@@ -15,7 +15,7 @@ use crate::model::*;
 use anyhow::{Context, Result, ensure};
 use rusqlite::{Connection, OpenFlags, params};
 use std::{
-    fs::{File, OpenOptions},
+    fs::File,
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -27,6 +27,9 @@ const SCHEMA: &[&str] = &[
     CREATE TABLE IF NOT EXISTS runs(id INTEGER PRIMARY KEY, profile INTEGER REFERENCES profiles ON DELETE CASCADE, data TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS attempts(target TEXT PRIMARY KEY);",
     "CREATE TABLE files(id INTEGER PRIMARY KEY AUTOINCREMENT, profile INTEGER NOT NULL REFERENCES profiles ON DELETE CASCADE, name TEXT NOT NULL, data BLOB NOT NULL);",
+    // Version 3 protects the JSON fields added since 0.1.0. No row rewrite is
+    // needed. Older programs must refuse to overwrite drafts and archived file IDs.
+    "",
 ];
 
 pub struct Store {
@@ -122,16 +125,28 @@ fn configure(db: &Connection) -> Result<()> {
 
 impl Store {
     pub fn open(dir: &Path) -> Result<Self> {
-        std::fs::create_dir_all(dir)?;
-        let lock = OpenOptions::new()
+        crate::private_files::create_dir_all(dir)?;
+        let lock = crate::private_files::writable()
             .create(true)
             .truncate(false)
             .read(true)
-            .write(true)
             .open(dir.join("workspace.lock"))?;
         fs2::FileExt::try_lock_exclusive(&lock).context("Arbeitsbereich bereits geöffnet")?;
         let lock = Arc::new(WorkspaceLock(lock));
-        let mut db = Connection::open(dir.join("workspace.sqlite3"))?;
+        // SQLite's default creation mode permits other readers on Unix. Create
+        // an empty file under the workspace lock before handing it to SQLite.
+        let path = dir.join("workspace.sqlite3");
+        if let Err(error) = crate::private_files::writable()
+            .create_new(true)
+            .open(&path)
+            && error.kind() != std::io::ErrorKind::AlreadyExists
+        {
+            return Err(error).context("Datenbank konnte nicht angelegt werden. Bitte Schreibrechte und freien Speicher prüfen.");
+        }
+        let mut db = Connection::open_with_flags(
+            path,
+            OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )?;
         configure(&db)?;
         migrate(&mut db, SCHEMA, Some(dir))?;
         Ok(Self {
@@ -193,6 +208,7 @@ impl Store {
     }
 
     pub fn backup(&self, path: &Path) -> Result<()> {
+        crate::private_files::check_output(path)?;
         ensure!(
             !path.exists(),
             "Neuen Dateinamen wählen. Bestehende Dateien werden nicht überschrieben."

@@ -6,6 +6,7 @@ mod cv;
 mod documents;
 mod mail;
 mod model;
+mod private_files;
 mod search;
 mod sources;
 mod store;
@@ -24,7 +25,9 @@ fn run() -> Result<()> {
         return search::smoke();
     }
     let smoke = std::env::args().any(|s| s == "--smoke-test");
-    let temp = smoke.then(tempfile::tempdir).transpose()?;
+    let temp = smoke
+        .then(|| private_files::tempdir_in(&std::env::temp_dir(), "jobfinder-smoke-"))
+        .transpose()?;
     let dir = if let Some(tmp) = &temp {
         tmp.path().to_owned()
     } else {

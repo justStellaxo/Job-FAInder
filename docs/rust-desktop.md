@@ -141,6 +141,21 @@ entfernt. Die Datei nicht von Hand als `workspace.sqlite3` austauschen, sonst
 können neuere Sperren verloren gehen. Vor Änderungen am Datenbankformat
 entsteht automatisch eine Sicherung.
 
+**Wechsel von 0.1.x auf den aktuellen Entwicklungsstand.** Beim ersten Start
+sichert die App den alten Arbeitsbereich, bevor sie das Datenformat auf Stand 3
+anhebt. Ist die Sicherung nicht möglich, bleibt der alte Stand erhalten.
+Versionen bis einschließlich 0.1.2 öffnen den aktualisierten Arbeitsbereich
+danach nicht mehr. So können sie beim Speichern keine neuen Felder verlieren.
+Eine Rückkehr zum alten Programm erfordert eine getrennte Kopie der vorherigen
+Sicherung und enthält keine späteren Änderungen.
+
+Unter Linux und macOS legt die App neue Datenordner, Sicherungen, temporäre
+Browserprofile und ausgegebene Unterlagen nur für das eigene Benutzerkonto an.
+Vorhandene Ordner und Quelldateien behalten ihre Rechte. Bei einem geteilten
+Rechner die Zugriffsrechte älterer Bestände separat prüfen. Datenbank,
+Sperrdatei und Datenbankjournale lassen sich im Arbeitsbereich nicht als
+Ziel einer Ausgabe wählen.
+
 **Automatische Sicherungen** liegen im Ordner `backups` und werden nicht
 aufgeräumt. Sie enthalten auch Daten, die später in der App gelöscht wurden.
 Wer Daten vollständig entfernen will, muss diese Dateien ebenfalls löschen.

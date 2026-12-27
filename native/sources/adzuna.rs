@@ -140,8 +140,7 @@ pub(super) fn spend(dir: Option<&Path>, now: i64) -> Result<()> {
     }
     admit(&mut used, now)?;
     if let (Some(dir), Some(file)) = (dir, file) {
-        std::fs::create_dir_all(dir)
-            .and_then(|()| std::fs::write(file, json!(*used).to_string()))
+        super::cache::save_bytes(dir, &file, json!(*used).to_string().as_bytes())
             .map_err(|_| {
                 anyhow!("Anfragezähler nicht speicherbar, deshalb kein Abruf. Freien Speicherplatz prüfen.")
             })?;
