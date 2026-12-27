@@ -1,6 +1,8 @@
 # Aufgabenliste
 
-Stand 27.12.2026. Die Rust-App liegt als 0.1.1 auf `master`. Die [öffentliche Vorabversion 0.1.0](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.1.0)
+Stand 27.12.2026. Die Rust-App liegt als 0.1.1 auf `master`. Die geprüften
+[Pakete für drei Betriebssysteme](rust-abnahme.md#011-als-entwurf) sind als Entwurf gesichert.
+Die [öffentliche Vorabversion 0.1.0](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.1.0)
 enthält den Programmstand `e430454`. Windows und Linux sind feste Testplattformen.
 Die [Abnahme](rust-abnahme.md) nennt die geprüften Abläufe und ihre Grenzen.
 
@@ -100,7 +102,7 @@ Die [Abnahme](rust-abnahme.md) nennt die geprüften Abläufe und ihre Grenzen.
 | Paketbau für Windows mit dem neuen Stand | ✅ [ZIP 0.1.1](https://github.com/justStellaxo/Job-FAInder/actions/runs/52042807614) entpackt, mit lokaler SearXNG-Abfrage und echtem Fenster auf dem Windows-Testsystem geprüft |
 | Durchklicken der App mit einem Testprofil | ✅ Offline-Ablauf in egui und echte Fenster. [Windows](https://github.com/justStellaxo/Job-FAInder/actions/runs/52042807614) mit UI Automation und Sichtprüfung der Fensterbilder. Linux mit Maus, Tastatur und [Orca](screenreaderpruefung.md). |
 | Paketbau für Linux | ✅ [Archiv 0.1.1](https://github.com/justStellaxo/Job-FAInder/actions/runs/52042807614) mit SearXNG, grafischer Profilerstellung und Neustart unter Ubuntu 24.04 und 26.04 geprüft |
-| macOS-Paket | ✅ [Apple-Silicon-Archiv](https://github.com/justStellaxo/Job-FAInder/actions/runs/52021234353) mit nativem Fenster und lokaler Suche. Keine Herausgebersignatur. |
+| macOS-Paket | ✅ [Apple-Silicon-Archiv 0.1.1](https://github.com/justStellaxo/Job-FAInder/actions/runs/52042832604) entpackt, Ad-hoc-Signatur, natives Fenster und lokale Suche geprüft. Keine Herausgebersignatur. |
 | Signatur (Windows) und Notarisierung (macOS) | 🟡 [Optionale Signierung und Notarisierung](signierung.md) implementiert, zehn Paket- und Signaturtests erfolgreich. Echte Zertifikate fehlen. |
 
 ## Noch fehlende Prüfmittel

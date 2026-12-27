@@ -247,6 +247,38 @@ beendet sich nach drei Bildern.
 
 ## Paketprüfung und Freigabe
 
+### 0.1.1 als Entwurf
+
+Am 27.12.2026 wurden die Archive von [Windows und Linux](https://github.com/justStellaxo/Job-FAInder/actions/runs/52042807614)
+und [macOS mit Apple Silicon](https://github.com/justStellaxo/Job-FAInder/actions/runs/52042832604)
+mit den drei Prüfsummendateien als unveröffentlichter GitHub-Entwurf
+`v0.1.1` hinterlegt. Alle Pakete stammen aus
+[`4dafe85`](https://github.com/justStellaxo/Job-FAInder/tree/4dafe8507018a5a555045d4a1e4ce8489cf202b9).
+Auch die [Prüfung der Abhängigkeiten](https://github.com/justStellaxo/Job-FAInder/actions/runs/52042835213)
+bestand für diesen Stand.
+
+Dem ersten macOS-Lauf konnte GitHub innerhalb von 15 Minuten keinen
+Rechner zuweisen. Beim zweiten Versuch bestanden auf macOS 26 für ARM64
+248 reguläre Tests, drei Chrome-Tests und zehn Pakettests. Im entpackten
+Archiv prüfte der Lauf die Ad-hoc-Signatur mit `codesign --verify --strict`,
+die lokale Suche und den Start des nativen Fensters.
+
+| Archiv | SHA-256 |
+| --- | --- |
+| `JobFINDER-0.1.1-Linux-x86_64.tar.gz` | `b6e8e623a118210bd80f33c860bb4925ebf4cb1f2aebe21d40ed5c741b26fbcd` |
+| `JobFINDER-0.1.1-Windows-AMD64.zip` | `80e3b8c422b1c7d086b32524511d69f1dadd48bf2f416674df751dda34eaf295` |
+| `JobFINDER-0.1.1-Darwin-arm64.tar.gz` | `cc566b792cc98cba87d3c1ffb3d557f32e46a0d0d1e2f87073010539509f6b92` |
+
+Nach dem Herunterladen wurden Prüfsummen, Plattform, Programmversion,
+Suchdienst, Anleitungen, lokale Verweise und Lizenzdateien kontrolliert.
+Nach dem Hochladen stimmten Zielcommit, Größen und SHA-256-Werte aller
+sechs Dateien mit den lokalen Daten überein. Die öffentliche GitHub-API
+zeigte weiterhin nur `v0.1.0` mit sechs Dateien. Die App aus dem Entwurf
+meldete „Version 0.1.1 ist aktuell.“ Die Pakete haben keine
+Herausgebersignatur und die macOS-App ist nicht notarisiert.
+
+### 0.1.0 als öffentliche Vorabversion
+
 Der [Abhängigkeitscheck](https://github.com/justStellaxo/Job-FAInder/actions/runs/52018979864)
 bestand mit den dokumentierten Ausnahmen für die Build-Abhängigkeit `quick-xml 0.30`.
 Der [Entwurf zu e430454](https://github.com/justStellaxo/Job-FAInder/actions/runs/52020846747)
@@ -288,16 +320,16 @@ wurde mit simulierten Werkzeugen geprüft.
 Testdatei lief mit einem Testthread auf einem System mit sechs logischen
 CPUs und 24 GB RAM. Das Profil hatte fünf Kenntnisse und die Beschreibungen
 waren durchschnittlich 4 KB groß. Die Messwerte stammen aus einem einzelnen
-Lauf unter wechselnder Systemlast.
+Lauf mit `4dafe85` bei niedriger Priorität und wechselnder Systemlast.
 
 | Vorgang | 1.500 Stellen | 10.000 Stellen |
 | --- | ---: | ---: |
-| Aufnehmen und bewerten | 455 ms | 2,23 s |
-| Erneut abrufen, aus lokalen Testdaten | 326 ms | 2,22 s |
-| Nach Profiländerung neu bewerten | 107 ms | 868 ms |
-| Trefferliste, erstes Bild | 29,97 ms | 43,91 ms |
-| Trefferliste, Folgebild | 0,19 ms | 0,21 ms |
-| Textfilter, erstes Bild | 2,15 ms | 14,66 ms |
+| Aufnehmen und bewerten | 1,01 s | 2,71 s |
+| Erneut abrufen, aus lokalen Testdaten | 715 ms | 3,81 s |
+| Nach Profiländerung neu bewerten | 132 ms | 1,24 s |
+| Trefferliste, erstes Bild | 36,57 ms | 50,32 ms |
+| Trefferliste, Folgebild | 0,23 ms | 0,22 ms |
+| Textfilter, erstes Bild | 2,59 ms | 18,87 ms |
 
 Laden und Speichern der Datenbank sind darin nicht enthalten. Neubewertung, Import und
 Wiederherstellung laufen im Oberflächenthread. Bei sehr großen Beständen steht das Fenster dabei kurz
@@ -320,6 +352,12 @@ dieser Phase rund 377 MiB. Auf `8fc91ae` bestätigte ein weiterer Lauf mit
 50.000 Stellen 28 MiB beim Sichern und Prüfen sowie 378 MiB beim erneuten
 Öffnen. Der gesamte Test dauerte 30,22 Sekunden. Auf `a3b6192` dauerte er
 24,76 Sekunden und erreichte in den beiden Phasen 29 und 378 MiB.
+
+Beim Entwurfsstand `4dafe85` dauerte der gesamte Test 32,27 Sekunden.
+Davon entfielen 1,63 Sekunden auf die Sicherung, 0,96 auf die Prüfung,
+8,09 auf die Wiederherstellung einschließlich automatischer Rücksicherung
+und 1,39 auf das erneute Öffnen. Die beobachteten Spitzenwerte lagen bei
+28 MiB beim Sichern und Prüfen sowie 378 MiB beim Wiederherstellen und Öffnen.
 
 Mit einer Kopie dieser Sicherung lief **das entpackte Linux-Paket** zweimal
 unter X11 mit Softwaregrafik und ohne Netzwerk. Die Trefferliste umfasste
