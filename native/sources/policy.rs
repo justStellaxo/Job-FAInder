@@ -123,8 +123,32 @@ const fn reviewed(
     }
 }
 
-const fn unchecked(name: &'static str, hosts: &'static str) -> Policy {
-    external(name, hosts, "Bedingungen nicht einzeln geprüft", "")
+const PORTAL_REVIEW: &str = "27.12.2026";
+
+const fn browser_only(name: &'static str, hosts: &'static str, rule: &'static str) -> Policy {
+    Policy {
+        checked: PORTAL_REVIEW,
+        ..external(name, hosts, "JobFINDER öffnet nur den Browser", rule)
+    }
+}
+
+// Where the provider's public material doesn't establish a permission, link
+// the decision and its source together, without claiming a provider ban.
+macro_rules! own_rule {
+    ($name:literal, $hosts:literal, $anchor:literal) => {
+        Policy {
+            limit: "Eigene Regel von JobFINDER · keine Freigabe für automatische Abrufe belegt",
+            ..browser_only(
+                $name,
+                $hosts,
+                concat!(
+                    env!("CARGO_PKG_REPOSITORY"),
+                    "/blob/master/docs/zugriffsregeln.md#",
+                    $anchor
+                ),
+            )
+        }
+    };
 }
 
 const ONE: (&str, usize) = ("", 1);
@@ -375,24 +399,64 @@ pub const POLICIES: &[Policy] = &[
         "keine Crawler, Scraper oder Bots (§ 7, Stand Dezember 2025)",
         "https://www.jobs.ch/en/terms/",
     ),
-    unchecked("XING", "xing.com"),
-    unchecked("Jobware", "jobware.de"),
-    unchecked("stellenanzeigen.de", "stellenanzeigen.de"),
-    unchecked("meinestadt.de", "meinestadt.de"),
-    unchecked("kimeta", "kimeta.de"),
-    unchecked("jobvector", "jobvector.de"),
-    unchecked("greenjobs", "greenjobs.de"),
+    browser_only(
+        "XING",
+        "xing.com",
+        "https://www.xing.com/legal/api/pages/terms_and_conditions/xing.html",
+    ),
+    browser_only(
+        "Jobware",
+        "jobware.de",
+        "https://www.jobware.de/datenschutz",
+    ),
+    browser_only(
+        "stellenanzeigen.de",
+        "stellenanzeigen.de",
+        "https://www.stellenanzeigen.de/ueber-uns/agb/",
+    ),
+    browser_only(
+        "meinestadt.de",
+        "meinestadt.de",
+        "https://www.meinestadt.de/agb-stellenmarkt",
+    ),
+    own_rule!("kimeta", "kimeta.de", "kimeta-de"),
+    browser_only(
+        "jobvector",
+        "jobvector.de",
+        "https://www.jobvector.de/agb.html",
+    ),
+    browser_only(
+        "greenjobs",
+        "greenjobs.de",
+        "https://www.greenjobs.de/startseite/agb.html",
+    ),
     reviewed(
         "hokify",
         "hokify.de hokify.at hokify.com",
         "kein automatisierter Zugriff",
         "https://hokify.at/disclaimer/general-terms-and-conditions",
     ),
-    unchecked("English Jobs", "englishjobs.de"),
-    unchecked("Randstad", "randstad.de"),
-    unchecked("Jobijoba", "jobijoba.de"),
-    unchecked("academics", "academics.de"),
-    unchecked("INTERAMT", "interamt.de"),
+    browser_only(
+        "English Jobs",
+        "englishjobs.de",
+        "https://englishjobs.de/terms",
+    ),
+    browser_only(
+        "Randstad",
+        "randstad.de",
+        "https://www.randstad.de/nutzungsbedingungen/",
+    ),
+    browser_only("Jobijoba", "jobijoba.de", "https://www.jobijoba.de/agb"),
+    browser_only(
+        "academics",
+        "academics.de academics.com jobs.zeit.de",
+        "https://www.academics.de/info/nutzungsbedingungen",
+    ),
+    browser_only(
+        "INTERAMT",
+        "interamt.de",
+        "https://karriere.interamt.de/footer/nutzungsbedingungen",
+    ),
     reviewed(
         "AMS",
         "ams.at",
@@ -405,7 +469,7 @@ pub const POLICIES: &[Policy] = &[
         "einfache Suche ohne Konto möglich",
         "https://www.karriere.at/nutzungsbedingungen",
     ),
-    unchecked("jobs.at", "jobs.at"),
+    own_rule!("jobs.at", "jobs.at", "jobs-at"),
     reviewed(
         "JobScout24",
         "jobscout24.ch",
@@ -442,124 +506,288 @@ pub const POLICIES: &[Policy] = &[
         "individuelle Suche, kein Auslesen zur Weiterveröffentlichung",
         "https://www.stepstone.at/Ueber-StepStone/Rechtliche-Hinweise/nutzungsbedingungen/",
     ),
-    unchecked("Karriere Bund", "karriere.bund.de"),
-    unchecked("Make it in Germany", "make-it-in-germany.com"),
-    unchecked("Jobs beim Staat", "jobs-beim-staat.de"),
-    unchecked("Karriereportal Berlin", "berlin.de"),
-    unchecked("Jobs in Berlin", "jobsinberlin.eu"),
-    unchecked("Karriere Südwestfalen", "karriere-suedwestfalen.de"),
-    unchecked("jobstimme", "jobstimme.de"),
-    unchecked("Jobbörse-direkt", "jobboerse-direkt.de"),
-    unchecked("Ausbildung.de", "ausbildung.de"),
-    unchecked("Azubiyo", "azubiyo.de"),
-    unchecked("AUBI-plus", "aubi-plus.de"),
-    unchecked("Praktikum.info", "praktikum.info"),
-    unchecked("Absolventa", "absolventa.de"),
-    unchecked("StudentJob DE", "studentjob.de"),
-    unchecked("jobmensa", "jobmensa.de"),
-    unchecked("stellenwerk", "stellenwerk.de"),
-    unchecked("GermanTechJobs", "germantechjobs.de"),
-    unchecked("DEVjobs.de", "devjobs.de"),
-    unchecked("heise jobs", "jobs.heise.de"),
-    unchecked("Golem Jobs", "jobs.golem.de"),
-    unchecked("get in IT", "get-in-it.de"),
-    unchecked("get in Engineering", "get-in-engineering.de"),
-    unchecked("Berlin Startup Jobs", "berlinstartupjobs.com"),
-    unchecked("Ärztestellen", "aerztestellen.aerzteblatt.de"),
-    unchecked("praktischArzt", "praktischarzt.de"),
-    unchecked("Pflegia", "pflegia.de"),
-    unchecked("HandwerkerStellen", "handwerkerstellen.de"),
-    unchecked("HOGAPAGE", "hogapage.de"),
-    unchecked("TalentRocket", "talentrocket.de"),
-    unchecked("GoodJobs", "goodjobs.eu"),
-    unchecked("NachhaltigeJobs", "nachhaltigejobs.de"),
-    unchecked("JOBVERDE", "jobverde.de"),
-    unchecked("Jobbörse Republik Österreich", "jobboerse.gv.at"),
-    unchecked("Stadt Wien", "jobs.wien.gv.at"),
+    own_rule!("Karriere Bund", "karriere.bund.de", "karriere-bund-de"),
+    own_rule!(
+        "Make it in Germany",
+        "make-it-in-germany.com",
+        "make-it-in-germany-com"
+    ),
+    own_rule!(
+        "Jobs beim Staat",
+        "jobs-beim-staat.de",
+        "jobs-beim-staat-de"
+    ),
+    own_rule!("Karriereportal Berlin", "berlin.de", "berlin-de"),
+    own_rule!("Jobs in Berlin", "jobsinberlin.eu", "jobsinberlin-eu"),
+    own_rule!(
+        "Karriere Südwestfalen",
+        "karriere-suedwestfalen.de",
+        "karriere-suedwestfalen-de"
+    ),
+    own_rule!("jobstimme", "jobstimme.de", "jobstimme-de"),
+    own_rule!(
+        "Jobbörse-direkt",
+        "jobboerse-direkt.de",
+        "jobboerse-direkt-de"
+    ),
+    browser_only(
+        "Ausbildung.de",
+        "ausbildung.de",
+        "https://www.ausbildung.de/nutzungsbedingungen/",
+    ),
+    browser_only(
+        "Azubiyo",
+        "azubiyo.de",
+        "https://www.azubiyo.de/nutzungsbedingungen/",
+    ),
+    browser_only(
+        "AUBI-plus",
+        "aubi-plus.de",
+        "https://www.aubi-plus.de/nutzungsbedingungen/",
+    ),
+    own_rule!("Praktikum.info", "praktikum.info", "praktikum-info"),
+    own_rule!("Absolventa", "absolventa.de", "absolventa-de"),
+    browser_only(
+        "StudentJob DE",
+        "studentjob.de",
+        "https://www.studentjob.de/info/allgemeine-geschaftsbedingungnen",
+    ),
+    browser_only("jobmensa", "jobmensa.de", "https://www.jobmensa.de/agb"),
+    own_rule!("stellenwerk", "stellenwerk.de", "stellenwerk-de"),
+    browser_only(
+        "GermanTechJobs",
+        "germantechjobs.de",
+        "https://static.germantechjobs.de/documents/Terms-And-Conditions-2026.pdf",
+    ),
+    own_rule!("DEVjobs.de", "devjobs.de", "devjobs-de"),
+    own_rule!("heise jobs", "jobs.heise.de", "jobs-heise-de"),
+    own_rule!("Golem Jobs", "jobs.golem.de", "jobs-golem-de"),
+    own_rule!("get in IT", "get-in-it.de", "get-in-it-de"),
+    own_rule!(
+        "get in Engineering",
+        "get-in-engineering.de",
+        "get-in-engineering-de"
+    ),
+    own_rule!(
+        "Berlin Startup Jobs",
+        "berlinstartupjobs.com",
+        "berlinstartupjobs-com"
+    ),
+    own_rule!(
+        "Ärztestellen",
+        "aerztestellen.aerzteblatt.de",
+        "aerztestellen-aerzteblatt-de"
+    ),
+    own_rule!("praktischArzt", "praktischarzt.de", "praktischarzt-de"),
+    browser_only(
+        "Pflegia",
+        "pflegia.de",
+        "https://www.pflegia.de/imprint-privacy",
+    ),
+    own_rule!(
+        "HandwerkerStellen",
+        "handwerkerstellen.de",
+        "handwerkerstellen-de"
+    ),
+    browser_only(
+        "HOGAPAGE",
+        "hogapage.de",
+        "https://www.hogapage.de/%C3%BCber-uns/agb",
+    ),
+    browser_only(
+        "TalentRocket",
+        "talentrocket.de",
+        "https://www.talentrocket.de/nutzungsvereinbarung",
+    ),
+    own_rule!("GoodJobs", "goodjobs.eu", "goodjobs-eu"),
+    own_rule!(
+        "NachhaltigeJobs",
+        "nachhaltigejobs.de",
+        "nachhaltigejobs-de"
+    ),
+    own_rule!("JOBVERDE", "jobverde.de", "jobverde-de"),
+    own_rule!(
+        "Jobbörse Republik Österreich",
+        "jobboerse.gv.at",
+        "jobboerse-gv-at"
+    ),
+    own_rule!("Stadt Wien", "jobs.wien.gv.at", "jobs-wien-gv-at"),
     reviewed(
         "DER STANDARD Jobs",
         "jobs.derstandard.at",
         "kein automatisierter Abruf",
         "https://about.derstandard.at/agb/",
     ),
-    unchecked("METAJob", "metajob.at"),
-    unchecked("jobswype", "jobswype.at"),
-    unchecked("DEVjobs.at", "devjobs.at"),
-    unchecked("itstellen.at", "itstellen.at"),
-    unchecked("English Jobs AT", "englishjobsearch.at"),
-    unchecked("Lehrberuf.info", "lehrberuf.info"),
-    unchecked("Lehrlingsportal", "lehrlingsportal.at"),
-    unchecked("StudentJob AT", "studentjob.at"),
-    unchecked("Unijobs", "unijobs.at"),
-    unchecked("jobwald.at", "jobwald.at"),
-    unchecked("salzburgerjobs.at", "salzburgerjobs.at"),
-    unchecked("tirolerjobs.at", "tirolerjobs.at"),
-    unchecked("steirerjobs.at", "steirerjobs.at"),
-    unchecked("wienerjobs.at", "wienerjobs.at"),
-    unchecked("ländlejob.at", "laendlejob.at"),
-    unchecked("Stellenportal Bund CH", "jobs.admin.ch"),
-    unchecked("publicjobs.ch", "publicjobs.ch"),
-    unchecked("Jobwinner", "jobwinner.ch"),
+    own_rule!("METAJob", "metajob.at", "metajob-at"),
+    own_rule!("jobswype", "jobswype.at", "jobswype-at"),
+    own_rule!("DEVjobs.at", "devjobs.at", "devjobs-at"),
+    browser_only(
+        "itstellen.at",
+        "itstellen.at",
+        "https://www.itstellen.at/agb",
+    ),
+    browser_only(
+        "English Jobs AT",
+        "englishjobsearch.at",
+        "https://englishjobsearch.at/terms",
+    ),
+    own_rule!("Lehrberuf.info", "lehrberuf.info", "lehrberuf-info"),
+    own_rule!(
+        "Lehrlingsportal",
+        "lehrlingsportal.at",
+        "lehrlingsportal-at"
+    ),
+    browser_only(
+        "StudentJob AT",
+        "studentjob.at",
+        "https://www.studentjob.at/info/allgemeine-geschaftsbedingungnen",
+    ),
+    own_rule!("Unijobs", "unijobs.at", "unijobs-at"),
+    own_rule!("jobwald.at", "jobwald.at", "jobwald-at"),
+    own_rule!(
+        "salzburgerjobs.at",
+        "salzburgerjobs.at",
+        "salzburgerjobs-at"
+    ),
+    own_rule!("tirolerjobs.at", "tirolerjobs.at", "tirolerjobs-at"),
+    own_rule!("steirerjobs.at", "steirerjobs.at", "steirerjobs-at"),
+    own_rule!("wienerjobs.at", "wienerjobs.at", "wienerjobs-at"),
+    own_rule!("ländlejob.at", "laendlejob.at", "laendlejob-at"),
+    own_rule!(
+        "Stellenportal Bund CH",
+        "jobs.admin.ch stelle.admin.ch",
+        "jobs-admin-ch"
+    ),
+    browser_only(
+        "publicjobs.ch",
+        "publicjobs.ch",
+        "https://publicjobs.ch/ueber-uns/agbs",
+    ),
+    own_rule!("Jobwinner", "jobwinner.ch", "jobwinner-ch"),
     reviewed(
         "SwissDevJobs",
         "swissdevjobs.ch",
         "keine automatisierten Abrufe oder Bewerbungstools",
         "https://static.swissdevjobs.ch/documents/Terms-And-Conditions-2026.pdf",
     ),
-    unchecked("English Jobs CH", "englishjobsearch.ch"),
-    unchecked("Yousty", "yousty.ch"),
-    unchecked("StudentJob CH", "studentjob.ch"),
-    unchecked("medicjobs.ch", "medicjobs.ch"),
-    unchecked("Gastrojob", "gastrojob.ch"),
-    unchecked("Job Watch", "jobwatch.ch"),
-    unchecked("ostjob.ch", "ostjob.ch"),
-    unchecked("zentraljob.ch", "zentraljob.ch"),
-    unchecked("Liechtensteinjobs", "liechtensteinjobs.li"),
-    unchecked("Job4You", "job4you.ch"),
-    unchecked("EURAXESS", "euraxess.ec.europa.eu"),
-    unchecked("EU Careers", "eu-careers.europa.eu"),
-    unchecked("EuroBrussels", "eurobrussels.com"),
-    unchecked("RemoteJobs.de", "remotejobs.de"),
-    unchecked("Remotely.de", "remotely.de"),
-    unchecked("EU Remote Jobs", "euremotejobs.com"),
-    unchecked("Euro Remote", "euroremotejobs.com"),
+    browser_only(
+        "English Jobs CH",
+        "englishjobsearch.ch",
+        "https://englishjobsearch.ch/terms",
+    ),
+    browser_only(
+        "Yousty",
+        "yousty.ch",
+        "https://cf-images.yousty.ch/pages%2F25%2Fdocuments%2Fgqpjl7bic4kdrejf3d0we%2FNutzungsbestimmungen_l_Yousty_AG_l_DE_l_2019-06-01.pdf#page=1",
+    ),
+    own_rule!("StudentJob CH", "studentjob.ch", "studentjob-ch"),
+    own_rule!("medicjobs.ch", "medicjobs.ch", "medicjobs-ch"),
+    own_rule!("Gastrojob", "gastrojob.ch", "gastrojob-ch"),
+    browser_only(
+        "Job Watch",
+        "jobwatch.ch",
+        "https://www.jobwatch.ch/page/jobwatch-sa/cg",
+    ),
+    browser_only(
+        "ostjob.ch",
+        "ostjob.ch",
+        "https://www.ostjob.ch/nutzungsbedingungen",
+    ),
+    browser_only(
+        "zentraljob.ch",
+        "zentraljob.ch",
+        "https://www.ostjob.ch/nutzungsbedingungen",
+    ),
+    browser_only(
+        "Liechtensteinjobs",
+        "liechtensteinjobs.li",
+        "https://www.liechtensteinjobs.li/ueber-uns/nutzungsbedingungen",
+    ),
+    own_rule!("Job4You", "job4you.ch", "job4you-ch"),
+    own_rule!("EURAXESS", "euraxess.ec.europa.eu", "euraxess-ec-europa-eu"),
+    own_rule!("EU Careers", "eu-careers.europa.eu", "eu-careers-europa-eu"),
+    own_rule!("EuroBrussels", "eurobrussels.com", "eurobrussels-com"),
+    own_rule!("RemoteJobs.de", "remotejobs.de", "remotejobs-de"),
+    own_rule!("Remotely.de", "remotely.de", "remotely-de"),
+    browser_only(
+        "EU Remote Jobs",
+        "euremotejobs.com",
+        "https://euremotejobs.com/tos/",
+    ),
+    own_rule!("Euro Remote", "euroremotejobs.com", "euroremotejobs-com"),
     reviewed(
         "NoDesk",
         "nodesk.co",
         "nur die Startseite verlinken (§ 11)",
         "https://nodesk.co/legal/terms/",
     ),
-    unchecked("Remote.co", "remote.co"),
-    unchecked("Remote.io", "remote.io"),
+    browser_only("Remote.co", "remote.co", "https://remote.co/tos"),
+    own_rule!("Remote.io", "remote.io", "remote-io"),
     reviewed(
         "Jobspresso",
         "jobspresso.co",
         "nur zur vorübergehenden privaten, nicht gewerblichen Ansicht",
         "https://jobspresso.co/terms-and-conditions/",
     ),
-    unchecked("Remote Rocketship", "remoterocketship.com"),
-    unchecked("RemoteFront", "remotefront.com"),
-    unchecked("Real Work From Anywhere", "realworkfromanywhere.com"),
-    unchecked("Jobgether", "jobgether.com"),
-    unchecked("RemoteJobs.org", "remotejobs.org"),
-    unchecked("FlexJobs", "flexjobs.com"),
+    browser_only(
+        "Remote Rocketship",
+        "remoterocketship.com",
+        "https://www.remoterocketship.com/gb/privacy-policy/",
+    ),
+    browser_only(
+        "RemoteFront",
+        "remotefront.com",
+        "https://www.remotefront.com/terms-of-service",
+    ),
+    own_rule!(
+        "Real Work From Anywhere",
+        "realworkfromanywhere.com",
+        "realworkfromanywhere-com"
+    ),
+    browser_only(
+        "Jobgether",
+        "jobgether.com",
+        "https://jobgether.com/terms-of-use",
+    ),
+    browser_only(
+        "RemoteJobs.org",
+        "remotejobs.org",
+        "https://remotejobs.org/terms",
+    ),
+    browser_only(
+        "FlexJobs",
+        "flexjobs.com",
+        "https://www.flexjobs.com/termsofuse.aspx",
+    ),
     // Match the more specific EU hosts above before their shared parent domain.
-    unchecked("EURES", "europa.eu"),
-    unchecked("Google Jobs", "google.com google.de"),
+    browser_only(
+        "EURES",
+        "europa.eu",
+        "https://eures.europa.eu/eures-legal-notice_en",
+    ),
+    browser_only(
+        "Google Jobs",
+        "google.com google.de",
+        "https://policies.google.com/terms?hl=de",
+    ),
     reviewed(
         "Startup Jobs",
         "startup.jobs",
         "nur verlinken, Anzeigen nicht auslesen",
         "https://startup.jobs/terms",
     ),
-    unchecked("JobTeaser", "jobteaser.com"),
+    own_rule!("JobTeaser", "jobteaser.com", "jobteaser-com"),
     reviewed(
         "Glassdoor",
         "glassdoor.de glassdoor.com",
         "keine direkten Unterseiten ohne Zustimmung",
         "https://www.glassdoor.de/about/terms",
     ),
-    unchecked("Y Combinator", "ycombinator.com"),
+    browser_only(
+        "Y Combinator",
+        "ycombinator.com",
+        "https://www.ycombinator.com/legal",
+    ),
 ];
 
 pub(super) fn policy(name: &str) -> Option<&'static Policy> {
@@ -569,14 +797,56 @@ pub(super) fn policy(name: &str) -> Option<&'static Policy> {
 /// The external portal a host belongs to.
 pub(super) fn portal(host: &str) -> Option<&'static Policy> {
     // A fully qualified DNS name with a final dot still names the same portal.
-    let host = host.trim_end_matches('.');
+    let host = host.trim_end_matches('.').to_ascii_lowercase();
     // Old saved URLs remain manual even after removal from the launcher.
     const RETIRED: &[Policy] = &[
-        unchecked("Welcome to the Jungle", "welcometothejungle.com"),
-        unchecked("Remote.com", "remote.com"),
+        external(
+            "Welcome to the Jungle",
+            "welcometothejungle.com",
+            "Früherer Portallink",
+            "",
+        ),
+        external("Remote.com", "remote.com", "Früherer Portallink", ""),
     ];
     POLICIES
         .iter()
         .chain(RETIRED)
-        .find(|p| p.access == Access::External && p.covers(host))
+        .find(|p| p.access == Access::External && p.covers(&host))
+        .or_else(|| country_portal(&host))
 }
+
+// The launcher links only selected countries. A pasted address can use the
+// same brand under any two-letter country domain, including e.g. .co.uk.
+// Match whole domain labels only, after checking exact regional policies.
+fn country_portal(host: &str) -> Option<&'static Policy> {
+    let mut labels = host.rsplit('.');
+    let country = labels.next()?;
+    if country.len() != 2 || !country.bytes().all(|b| b.is_ascii_alphabetic()) {
+        return None;
+    }
+    let brand = match labels.next()? {
+        "co" | "com" => labels.next()?,
+        other => other,
+    };
+    policy(match brand {
+        "linkedin" => "LinkedIn",
+        "indeed" => "Indeed",
+        "stepstone" => "StepStone",
+        "xing" => "XING",
+        "glassdoor" => "Glassdoor",
+        "google" => "Google Jobs",
+        "randstad" => "Randstad",
+        "jobijoba" => "Jobijoba",
+        "jobscout24" => "JobScout24",
+        "jobteaser" => "JobTeaser",
+        "hokify" => "hokify",
+        "metajob" => "METAJob",
+        "jobswype" => "jobswype",
+        "studentjob" => "StudentJob DE",
+        "devjobs" => "DEVjobs.de",
+        _ => return None,
+    })
+}
+
+#[cfg(test)]
+mod tests;

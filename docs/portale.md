@@ -1,6 +1,6 @@
 # Externe Stellenportale
 
-Stand 26.12.2026. Unter „Weitere Portale im Browser öffnen“ stehen 116 Portale
+Stand 27.12.2026. Unter „Weitere Portale im Browser öffnen“ stehen 116 Portale
 in sieben Gruppen. Ein Klick öffnet den gewählten Link im Browser. Die App ruft weder
 Trefferlisten noch eingefügte Anzeigenlinks dieser Portale ab. Die Portale erhöhen
 die Auswahl für die eigene Recherche. Für automatische Treffer sind die
@@ -59,9 +59,11 @@ zusätzlich geprüft.
   Die [Nutzungsbedingungen](https://jobspresso.co/terms-and-conditions/) beschränken
   die Ansicht auf vorübergehende persönliche, nicht gewerbliche Nutzung.
 
-Für einen Teil der Portale sind die Bedingungen nicht einzeln belegt. Die App öffnet auch
-diese Angebote ausschließlich auf Klick. Maßgeblich sind die Bedingungen des
-jeweiligen Anbieters.
+Die [ergänzende Prüfung](zugriffsregeln.md) dokumentiert die 94 bisher offenen
+Zugriffsregeln. In 40 Fällen verlinkt die App direkt auf Hinweise des Anbieters.
+Wo keine belastbare Freigabe erkennbar ist, verlinkt sie auf die eigene Regel
+mit der jeweiligen Fundstelle. Alle 116 Angebote öffnen sich nur auf Klick.
+Maßgeblich sind die Bedingungen des jeweiligen Anbieters.
 
 ## 84 neue Zielseiten für die manuelle Suche
 

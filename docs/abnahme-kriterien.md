@@ -27,7 +27,11 @@ zusätzlich den jeweiligen Bericht.
 
 | Kennung | Prüfkriterium | Stand | Beleg |
 | --- | --- | --- | --- |
+| A-05.1 | Jede Quelle hat Zugriffsart, Regel-Link und Prüfdatum. Eigene Regeln und Vorgaben der Anbieter sind unterscheidbar. | Erfüllt | `every_external_portal_has_a_dated_rule_and_stays_manual`, `portal_decisions_link_the_evidence_for_the_right_portal`, [Portalprüfung vom 27.12.2026](zugriffsregeln.md) |
+| A-05.2 | Portale für die manuelle Suche werden auch unter Länderadressen nicht ausgelesen. | Erfüllt | `every_source_has_a_rule_and_external_portals_are_never_fetched`, `closed_portals_and_private_addresses_are_never_contacted`, `regional_portal_addresses_are_blocked_without_matching_other_companies` |
 | A-05.3 | Der Link zur Anzeige und der Anbieter bleiben neben dem eigenen Fundort in den Exporten erhalten. | Erfüllt | `report_keeps_submission_source_and_url_beside_origin_in_every_format`, `public_service_credit_remains_in_proof_and_job_exports`, `csv_is_safe_for_spreadsheets` |
+| A-05.4 | Abrufgrenzen gelten über einen Neustart und nach fehlgeschlagenen Versuchen. | Erfüllt | `feed_interval_survives_restart_and_damaged_files`, `failed_attempts_always_reserve_the_full_feed_interval`, `counter_survives_a_restart` |
+| A-05.5 | Die App respektiert Abrufsperren, Login und CAPTCHA. | Erfüllt | `robots_and_redirects_are_respected`, `redirects_are_blocked_and_cancel_stops_a_slow_body`, `offline_chrome` |
 
 ## A-06 · Eigene Angaben bestätigen
 

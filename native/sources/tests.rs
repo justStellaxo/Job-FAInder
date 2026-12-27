@@ -1121,6 +1121,13 @@ fn every_source_has_a_rule_and_external_portals_are_never_fetched() {
         names.len(),
         2 + BOARDS.len() + FEEDS.len() + portals("", "").len()
     );
+    for rule in POLICIES {
+        assert!(
+            rule.rule.starts_with("https://") && !rule.checked.is_empty(),
+            "{}",
+            rule.name
+        );
+    }
     for source in BOARDS.iter().chain(FEEDS) {
         let rule = policy(source).unwrap();
         assert!(rule.permits(&endpoint(source, "acme").unwrap()), "{source}");
@@ -1145,6 +1152,10 @@ fn every_source_has_a_rule_and_external_portals_are_never_fetched() {
         assert_eq!(policy::portal(&format!("{host}.")).unwrap().name, name);
         assert_eq!(rule.access, Access::External);
         assert_eq!(rule.rule.is_empty(), rule.checked.is_empty());
+        assert!(
+            rule.rule.starts_with("https://") && !rule.checked.is_empty(),
+            "{name}"
+        );
         assert!(!rule.permits(&Url::parse(&url).unwrap()));
         let err = fetch(name, "", &context(&cancel)).unwrap_err().to_string();
         assert!(err.contains("nur extern"), "{err}");
