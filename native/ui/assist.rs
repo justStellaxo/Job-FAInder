@@ -467,7 +467,11 @@ impl App {
             "Chrome oder Chromium fehlt. Die Stelle bleibt für die Assistenz verfügbar."
         );
         let (name, bytes, text) = match &p.cv_file {
-            Some(file) if !draft => (file.name.clone(), self.db.file(file.id)?, p.cv.clone()),
+            Some(file) if !draft => (
+                file.name.clone(),
+                self.db.profile_file(self.id, file)?,
+                p.cv.clone(),
+            ),
             _ => (
                 "Lebenslauf.docx".into(),
                 cv::render(std::path::Path::new("Lebenslauf.docx"), &e.draft)?,

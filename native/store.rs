@@ -227,7 +227,11 @@ impl Store {
     }
 
     pub fn save_profile(&self, id: i64, p: &Profile) -> Result<()> {
-        let changed = self.db.execute(
+        Self::write_profile(&self.db, id, p)
+    }
+
+    fn write_profile(db: &Connection, id: i64, p: &Profile) -> Result<()> {
+        let changed = db.execute(
             "UPDATE profiles SET data=? WHERE id=?",
             params![serde_json::to_string(p)?, id],
         ).context("Profil noch nicht gespeichert. Bitte freien Speicher und Schreibrechte prüfen und erneut speichern.")?;
@@ -317,15 +321,65 @@ impl Store {
         })
     }
 
+    /// Labels of profile attachments can be edited. Check ownership and length
+    /// against the original file even when an older backup lost some files.
+    pub fn profile_file(&self, profile: i64, file: &Attachment) -> Result<Vec<u8>> {
+        self.db.query_row(
+            "SELECT data FROM files WHERE id=? AND profile=? AND length(data)=?",
+            params![file.id, profile, file.bytes], |row| row.get(0),
+        ).context("Die Datei fehlt in diesem Profil oder hat eine andere Größe. Bitte die Sicherung prüfen oder die Datei erneut hinzufügen.")
+    }
+
+    #[cfg(test)]
     pub fn file(&self, id: i64) -> Result<Vec<u8>> {
         self.db
             .query_row("SELECT data FROM files WHERE id=?", [id], |r| r.get(0))
             .context("Die Datei ist nicht mehr gespeichert, etwa nach einer Wiederherstellung. Bitte erneut hinzufügen.")
     }
 
-    pub fn delete_file(&self, id: i64) -> Result<()> {
-        self.db.execute("DELETE FROM files WHERE id=?", [id])
+    pub fn delete_file(&self, profile: i64, id: i64) -> Result<()> {
+        self.db.execute("DELETE FROM files WHERE id=? AND profile=?", params![id, profile])
             .context("Die lokale Dateikopie konnte nicht gelöscht werden. Bitte freien Speicher und Schreibrechte prüfen.")?;
+        Ok(())
+    }
+
+    /// Remove the file and every selection of it together. In particular a
+    /// failed write must leave the document available in the live profile.
+    pub fn remove_document(&mut self, id: i64, w: &mut Workspace, index: usize) -> Result<()> {
+        const FAILED: &str = "Anlage nicht gelöscht. Bitte freien Speicher und Schreibrechte prüfen und erneut versuchen.";
+        let mut p = w.profile.clone();
+        let file = p
+            .documents
+            .get(index)
+            .context("Die Anlage fehlt. Bitte die Liste erneut öffnen.")?
+            .id;
+        p.documents.remove(index);
+        let tx = self.db.transaction().context(FAILED)?;
+        Self::write_profile(&tx, id, &p).context(FAILED)?;
+        for (key, e) in &w.entries {
+            if e.documents.contains(&file) {
+                let mut copy = e.clone();
+                copy.documents.retain(|d| *d != file);
+                Self::write(&tx, id, key, &copy).context(FAILED)?;
+            }
+        }
+        let retained = p.documents.iter().chain(&p.cv_file).any(|f| f.id == file)
+            || w.entries
+                .values()
+                .flat_map(|e| &e.versions)
+                .any(|v| v.file.as_ref().is_some_and(|f| f.id == file));
+        if !retained {
+            tx.execute(
+                "DELETE FROM files WHERE id=? AND profile=?",
+                params![file, id],
+            )
+            .context(FAILED)?;
+        }
+        tx.commit().context(FAILED)?;
+        w.profile = p;
+        for e in w.entries.values_mut() {
+            e.documents.retain(|d| *d != file);
+        }
         Ok(())
     }
 

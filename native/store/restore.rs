@@ -128,6 +128,8 @@ pub struct Candidate {
     pub file: PathBuf,
     pub profiles: Vec<Summary>,
     pub attempts: usize,
+    /// Also includes deleted files and dangling selections from earlier versions.
+    last_file: i64,
 }
 
 impl Candidate {
@@ -177,6 +179,11 @@ impl Candidate {
                 .is_none(),
             "Sicherung enthält Stellen, Suchläufe oder Dateien ohne Profil."
         );
+        let mut last_file: i64 = db.query_row(
+            "SELECT coalesce(max(seq), 0) FROM sqlite_sequence WHERE name='files'",
+            [],
+            |r| r.get(0),
+        )?;
         let mut profiles = Vec::new();
         for (id, name) in db
             .prepare("SELECT id,name FROM profiles ORDER BY id")?
@@ -185,8 +192,26 @@ impl Candidate {
         {
             transfer.check()?;
             let (mut jobs, mut runs) = (0, 0);
-            let profile = read_profile(&db, id, Some(transfer), |_, _| jobs += 1, |_| runs += 1)
-                .with_context(|| format!("Profil „{name}“ ist nicht lesbar."))?;
+            let profile = read_profile(
+                &db,
+                id,
+                Some(transfer),
+                |_, e| {
+                    jobs += 1;
+                    for file in e
+                        .documents
+                        .into_iter()
+                        .chain(e.versions.into_iter().filter_map(|v| v.file.map(|f| f.id)))
+                    {
+                        last_file = last_file.max(file);
+                    }
+                },
+                |_| runs += 1,
+            )
+            .with_context(|| format!("Profil „{name}“ ist nicht lesbar."))?;
+            for file in profile.documents.iter().chain(&profile.cv_file) {
+                last_file = last_file.max(file.id);
+            }
             profiles.push(Summary {
                 name,
                 jobs,
@@ -205,6 +230,7 @@ impl Candidate {
             file: file.into(),
             profiles,
             attempts,
+            last_file,
         })
     }
 }
@@ -223,14 +249,14 @@ impl Store {
         transfer.check()?;
         let path = backup.path.to_str().context("Pfad nicht lesbar.")?;
         self.db.execute("ATTACH DATABASE ?1 AS backup", [path])?;
-        let result = self.replace(&transfer);
+        let result = self.replace(&transfer, backup.last_file);
         let detached = self.db.execute_batch("DETACH DATABASE backup");
         result.context("Wiederherstellung fehlgeschlagen. Daten unverändert.")?;
         detached?;
         Ok(saved)
     }
 
-    fn replace(&mut self, transfer: &Transfer) -> Result<()> {
+    fn replace(&mut self, transfer: &Transfer, last_file: i64) -> Result<()> {
         transfer.check()?;
         let tx = self.db.transaction()?;
         let recent: BTreeSet<String> = tx
@@ -245,6 +271,17 @@ impl Store {
             INSERT INTO main.runs(id,profile,data) SELECT id,profile,data FROM backup.runs;
             INSERT INTO main.files(id,profile,name,data) SELECT id,profile,name,data FROM backup.files;
             INSERT OR IGNORE INTO main.attempts(target) SELECT target FROM backup.attempts;",
+        )?;
+        // Copying only live rows would let a new PDF take a deleted file's
+        // number in an empty workspace. Never lower the destination counter.
+        tx.execute(
+            "INSERT INTO main.sqlite_sequence(name,seq) SELECT 'files', ?1
+             WHERE NOT EXISTS (SELECT 1 FROM main.sqlite_sequence WHERE name='files')",
+            [last_file],
+        )?;
+        tx.execute(
+            "UPDATE main.sqlite_sequence SET seq=?1 WHERE name='files' AND seq<?1",
+            [last_file],
         )?;
         // The backup is immutable during the scan. Reading it directly keeps
         // memory bounded while updating the destination in the same transaction.

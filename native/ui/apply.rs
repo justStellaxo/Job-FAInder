@@ -681,13 +681,13 @@ impl App {
             parts.push(made("Anschreiben", &e.letter)?);
         }
         if let Some(file) = self.original_pdf().filter(|_| self.uses_original(e)) {
-            parts.push((file.name.clone(), self.db.file(file.id)?));
+            parts.push((file.name.clone(), self.db.profile_file(self.id, file)?));
         } else if !e.draft.trim().is_empty() {
             parts.push(made("Lebenslauf", &e.draft)?);
         }
         for file in &self.w.profile.documents {
             if e.documents.contains(&file.id) {
-                parts.push((file.name.clone(), self.db.file(file.id)?));
+                parts.push((file.name.clone(), self.db.profile_file(self.id, file)?));
             }
         }
         Ok(parts)
@@ -891,4 +891,43 @@ impl App {
         self.unsaved.remove(key);
         Ok(())
     }
+}
+
+#[test]
+fn restored_old_selection_cannot_attach_the_next_pdf_to_the_application() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let saved = dir.path().join("Sicherung.sqlite3");
+    let mut db = Store::open(dir.path())?;
+    let p = Profile {
+        name: "Beispiel".into(),
+        ..Default::default()
+    };
+    let id = db.create(&p)?;
+    let old = db.add_file(id, "Alt.pdf", &documents::pdf("Alt", "Frühere Anlage")?)?;
+    let e = Entry {
+        documents: vec![old.id],
+        draft: "Lebenslauf".into(),
+        ..Default::default()
+    };
+    db.save_entry(id, "alt", &e)?;
+    // A prior version removed the file, but left the application selection.
+    db.delete_file(id, old.id)?;
+    db.backup(&saved)?;
+    let other = tempfile::tempdir()?;
+    db = Store::open(other.path())?;
+    db.restore(&crate::store::Candidate::open(&saved)?)?;
+    let mut app = App::new(db, false)?;
+    let new_pdf = documents::pdf("Neu", "Nur nach neuer Auswahl")?;
+    let new = app.db.add_file(id, "Neu.pdf", &new_pdf)?;
+    app.w.profile.documents.push(new.clone());
+    let e = &app.w.entries["alt"];
+    let parts = app.parts(e)?;
+    assert_eq!(parts.len(), 1);
+    assert_eq!(parts[0].0, "Lebenslauf");
+    assert!(!app.contents(e).0.contains(&new.name));
+    app.w.entries.get_mut("alt").unwrap().documents.push(new.id);
+    let parts = app.parts(&app.w.entries["alt"])?;
+    assert_eq!(parts.len(), 2);
+    assert_eq!(parts[1], (new.name, new_pdf));
+    Ok(())
 }

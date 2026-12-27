@@ -567,7 +567,7 @@ fn files_survive_backup_and_restore_and_go_with_their_profile() -> Result<()> {
     assert_eq!((cv.name.as_str(), cv.bytes), ("Lebenslauf.pdf", 13));
     let saved = dir.path().join("sicherung.sqlite3");
     db.backup(&saved)?;
-    db.delete_file(cv.id)?;
+    db.delete_file(id, cv.id)?;
     assert!(db.file(cv.id).is_err());
     db.restore(&Candidate::open(&saved)?)?;
     assert_eq!(db.file(cv.id)?, b"%PDF-1.4 Test");
@@ -634,6 +634,112 @@ fn files_are_deleted_with_the_cv_and_lost_ones_are_tolerated() -> Result<()> {
     let w = db.load(id)?;
     assert_eq!(w.profile.cv_file, Some(cv.clone()));
     assert!(message(db.file(cv.id)).contains("nicht mehr gespeichert"));
+    Ok(())
+}
+
+#[test]
+fn restored_file_numbers_never_reuse_deleted_or_missing_attachments() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let db = Store::open(dir.path())?;
+    let mut p = Profile {
+        name: "Beispiel".into(),
+        ..Default::default()
+    };
+    let id = db.create(&p)?;
+    let first = db.add_file(id, "weg.pdf", b"alte Anlage")?;
+    let second = db.add_file(id, "auch-weg.pdf", b"anderes Dokument")?;
+    db.delete_file(id, first.id)?;
+    db.delete_file(id, second.id)?;
+    // Historical backups may contain a selection or an original without the bytes.
+    p.cv_file = Some(first.clone());
+    db.save_profile(id, &p)?;
+    db.save_entry(
+        id,
+        "alt",
+        &Entry {
+            documents: vec![first.id],
+            ..Default::default()
+        },
+    )?;
+    let saved = dir.path().join("leer.sqlite3");
+    db.backup(&saved)?;
+
+    let destination = tempfile::tempdir()?;
+    let mut fresh = Store::open(destination.path())?;
+    fresh.restore(&Candidate::open(&saved)?)?;
+    let other = fresh.create(&Profile {
+        name: "Zweites".into(),
+        ..Default::default()
+    })?;
+    let new = fresh.add_file(other, "weg.pdf", b"neue Anlage")?;
+    assert!(new.id > second.id);
+    assert!(fresh.profile_file(id, &first).is_err());
+    assert!(fresh.profile_file(id, &new).is_err());
+    fresh.delete_file(id, new.id)?;
+    assert_eq!(fresh.profile_file(other, &new)?, b"neue Anlage");
+
+    // Earlier restores could already have dropped sqlite_sequence. Respect
+    // missing references and the destination's own highest number, too.
+    let mut e = db.load(id)?.entries.remove("alt").unwrap();
+    e.documents.push(new.id + 4);
+    db.save_entry(id, "alt", &e)?;
+    let saved = dir.path().join("fehlende-datei.sqlite3");
+    db.backup(&saved)?;
+    Connection::open(&saved)?.execute_batch("DELETE FROM sqlite_sequence")?;
+    let candidate = Candidate::open(&saved)?;
+    fresh.restore(&candidate)?;
+    let next = fresh.add_file(id, "neu.pdf", b"Anlage")?;
+    assert!(next.id > new.id + 4);
+    fresh.restore(&candidate)?;
+    assert!(fresh.add_file(id, "neu2.pdf", b"B")?.id > next.id);
+    Ok(())
+}
+
+#[test]
+fn document_deletion_rolls_back_the_profile_file_and_every_selection_together() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut store = Store::open(dir.path())?;
+    let mut w = Workspace::default();
+    w.profile.name = "Beispiel".into();
+    let id = store.create(&w.profile)?;
+    let kept = store.add_file(id, "behalten.pdf", b"Dokument")?;
+    let file = store.add_file(id, "entfernen.pdf", b"Anlage")?;
+    w.profile.documents = vec![kept.clone(), file.clone()];
+    store.save_profile(id, &w.profile)?;
+    for key in ["a", "b"] {
+        let e = Entry {
+            documents: vec![file.id, kept.id],
+            notes: key.into(),
+            ..Default::default()
+        };
+        store.save_entry(id, key, &e)?;
+        w.entries.insert(key.into(), e);
+    }
+    store.db.execute_batch(
+        "CREATE TRIGGER refused BEFORE DELETE ON files BEGIN SELECT RAISE(ABORT,'voll'); END;",
+    )?;
+    assert!(message(store.remove_document(id, &mut w, 1)).contains("Anlage nicht gelöscht"));
+    for state in [&w, &store.load(id)?] {
+        assert_eq!(state.profile.documents, [kept.clone(), file.clone()]);
+        assert!(
+            state
+                .entries
+                .values()
+                .all(|e| e.documents == [file.id, kept.id])
+        );
+    }
+    assert_eq!(store.profile_file(id, &file)?, b"Anlage");
+    store.db.execute_batch("DROP TRIGGER refused")?;
+    store.remove_document(id, &mut w, 1)?;
+    for state in [&w, &store.load(id)?] {
+        assert_eq!(state.profile.documents, std::slice::from_ref(&kept));
+        for (k, e) in &state.entries {
+            assert_eq!(e.documents, [kept.id]);
+            assert_eq!(e.notes, *k);
+        }
+    }
+    assert!(store.profile_file(id, &file).is_err());
+    assert_eq!(store.profile_file(id, &kept)?, b"Dokument");
     Ok(())
 }
 

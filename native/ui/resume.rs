@@ -75,7 +75,7 @@ impl App {
                 if ui.button("Original speichern unter").clicked()
                     && let Some(path) = self.dialog.clone().set_file_name(&file.name).save_file()
                 {
-                    documents::write(&path, &self.db.file(file.id)?)?;
+                    documents::write(&path, &self.db.profile_file(self.id, &file)?)?;
                     self.saved("Original gespeichert");
                 }
                 Ok(())
@@ -249,7 +249,7 @@ impl App {
         let new = p.cv_file.clone();
         if let Err(err) = self.db.save_profile(self.id, &p) {
             if let Some(file) = new {
-                self.db.delete_file(file.id)?;
+                self.db.delete_file(self.id, file.id)?;
             }
             return Err(err);
         }
@@ -260,7 +260,7 @@ impl App {
         self.assist.invalidate();
         self.approved = false;
         if let Some(file) = old {
-            self.db.delete_file(file.id)?;
+            self.db.delete_file(self.id, file.id)?;
         }
         Ok(())
     }
@@ -335,14 +335,10 @@ impl App {
             changed = true;
         }
         if let Some(i) = delete {
-            let mut p = self.w.profile.clone();
-            let file = p.documents.remove(i);
-            self.db.save_profile(self.id, &p)?;
-            self.w.profile = p;
+            self.db.remove_document(self.id, &mut self.w, i)?;
             self.apply.resume.remove = None;
             self.apply.saved_mail = None;
             self.approved = false;
-            self.db.delete_file(file.id)?;
             self.saved(
                 "Anlage gelöscht · Sicherungen und frühere Fassungen können sie weiter enthalten",
             );
@@ -365,7 +361,8 @@ impl App {
                     let result = file.and_then(|(name, bytes)| {
                         // This list already includes earlier choices from the same dialog.
                         for known in &app.w.profile.documents {
-                            if known.bytes == bytes.len() as u64 && app.db.file(known.id)? == bytes
+                            if known.bytes == bytes.len() as u64
+                                && app.db.profile_file(app.id, known)? == bytes
                             {
                                 return Ok(Some(name));
                             }
@@ -374,7 +371,7 @@ impl App {
                         app.w.profile.documents.push(file.clone());
                         if let Err(err) = app.db.save_profile(app.id, &app.w.profile) {
                             app.w.profile.documents.pop();
-                            app.db.delete_file(file.id)?;
+                            app.db.delete_file(app.id, file.id)?;
                             return Err(err);
                         }
                         Ok(None)
