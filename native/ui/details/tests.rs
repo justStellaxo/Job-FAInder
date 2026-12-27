@@ -203,6 +203,51 @@ fn posting_is_frozen_when_the_application_is_sent() {
 }
 
 #[test]
+fn cautions_keep_a_manual_job_visible_and_its_score_unchanged() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut app = App::new(Store::open(dir.path())?, false)?;
+    let ctx = egui::Context::default();
+    style(&ctx);
+    app.new_name = "Test".into();
+    app.create()?;
+    app.w.profile.query = "Koch".into();
+    let mut posting = job("Koch", "");
+    let (score, reasons) = app.w.profile.judge(&posting).unwrap();
+    assert_eq!(score, 100);
+    posting
+        .description
+        .push_str(" Für das Arbeitsmaterial treten Sie bitte in Vorkasse.");
+    app.capture(posting, "Aushang", false)?;
+    let key = app.selected.clone().unwrap();
+    for part in [
+        "Vor der Bewerbung genauer prüfen",
+        "Vorkasse, Kaution oder Gebühr",
+        "„Für das Arbeitsmaterial treten Sie bitte in Vorkasse.“",
+        "Ein Treffer beweist nichts, und ohne Treffer ist eine Anzeige nicht geprüft.",
+        "Passung zum Profil: 100 %",
+    ] {
+        assert!(sees(&mut app, &ctx, part), "{part}");
+    }
+    assert!(!sees(&mut app, &ctx, "Betrüger"));
+    click(&mut app, &ctx, "← Zur Liste");
+    assert!(app.selected.is_none());
+    for part in [
+        "1 Stelle",
+        "Koch",
+        "Beispiel GmbH",
+        "Passung zum Profil: 100 %",
+    ] {
+        assert!(sees(&mut app, &ctx, part), "{part}");
+    }
+    let saved = app.db.load(app.id)?;
+    let entry = &saved.entries[&key];
+    assert_eq!(entry.score, score);
+    assert_eq!(entry.reasons, reasons);
+    assert_eq!(entry.status, "Merkliste");
+    Ok(())
+}
+
+#[test]
 fn details_name_origin_changes_and_suspicious_passages() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let mut app = App::new(Store::open(dir.path())?, false)?;

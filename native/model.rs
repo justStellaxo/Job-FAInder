@@ -492,6 +492,15 @@ impl Job {
 }
 
 impl Workspace {
+    /// A preview has been completed by hand. Rebuild both indexes even when
+    /// the URL and count are unchanged but the provider and full text changed.
+    pub fn capture(&mut self, key: String, entry: Entry) {
+        if self.entries.insert(key, entry).is_some() {
+            self.ids = Ids::default();
+            self.invalidate_groups();
+        }
+    }
+
     pub fn add(&mut self, mut job: Job, source: Option<Source>) -> Option<String> {
         let mut key = job.key();
         let id = (job.source.clone(), job.id.clone());

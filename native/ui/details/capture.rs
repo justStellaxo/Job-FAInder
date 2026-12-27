@@ -67,10 +67,45 @@ impl App {
         };
         let text = format!("Selbst erfasst: {link}");
         log(&mut e, text);
-        let (key, e) = outside(&self.w.profile, |k| self.w.entries.contains_key(k), e)
+        // Only a new full description may complete a search or mail excerpt.
+        // Leave an existing posting, and all prior tracking data, untouched.
+        let complete = !initiative && e.job.has_description() && !e.job.excerpt();
+        let taken = |k: &str| {
+            self.w.entries.get(k).is_some_and(|old| {
+                !complete || !matches!(old.job.source.as_str(), "SearXNG" | "Websuche" | "Jobalarm")
+            })
+        };
+        let (key, mut e) = outside(&self.w.profile, taken, e)
             .context("Diese Stelle ist bereits unter „Treffer“ gespeichert. Die Eingaben bleiben hier stehen.")?;
+        if let Some(old) = self.w.entries.get(&key) {
+            let source = if old.origin.is_empty() {
+                &old.job.source
+            } else {
+                &old.origin
+            };
+            let mut updated = old.clone();
+            log(
+                &mut updated,
+                format!("Suchhinweis aus „{source}“ durch die geprüfte Anzeige ergänzt."),
+            );
+            if !e.origin.is_empty() {
+                updated.origin = e.origin;
+            } else if updated.origin.is_empty() {
+                updated.origin.clone_from(source);
+            }
+            updated.board = None;
+            updated.job = e.job;
+            updated.score = e.score;
+            updated.reasons = e.reasons;
+            e = updated;
+        }
         self.db.save_entry(self.id, &key, &e)?;
-        self.w.entries.insert(key.clone(), e);
+        self.unsaved.remove(&key);
+        self.w.capture(key.clone(), e);
+        self.detail.invalidate();
+        self.view.basis = None;
+        self.error.clear();
+        self.status = "Stelle gespeichert".into();
         self.page = Page::Results;
         self.filter = Filter::default();
         self.select(Some(key));
@@ -114,5 +149,61 @@ fn jobs_without_a_link_stay_apart() -> Result<()> {
     assert_eq!((e.origin.as_str(), &e.first_seen), ("Aushang", &today));
     let initiative = w.entries.values().find(|e| e.initiative).unwrap();
     assert_eq!(initiative.job.title, "Initiativbewerbung");
+    Ok(())
+}
+
+#[test]
+fn a_known_external_link_accepts_pasted_text_without_losing_its_history() -> Result<()> {
+    for source in ["SearXNG", "Jobalarm", "Websuche"] {
+        let dir = tempfile::tempdir()?;
+        let mut app = App::new(Store::open(dir.path())?, false)?;
+        app.new_name = "Test".into();
+        app.create()?;
+        let link = "https://www.stepstone.de/stellenangebote--beispiel.html";
+        let hint = Job {
+            url: link.into(),
+            title: "Suche".into(),
+            source: source.into(),
+            company: "Siehe Anzeige".into(),
+            description: "Kurz".into(),
+            ..Default::default()
+        };
+        let key = app.w.add(hint.clone(), None).unwrap();
+        app.decide(&key, "In Arbeit")?;
+        let e = app.w.entries.get_mut(&key).unwrap();
+        e.notes = "Telefonat".into();
+        e.draft = "Meine Fassung".into();
+        e.follow_up = "2028-04-04".into();
+        e.origin = format!("Hinweis von {source}");
+        let mut typed = Job {
+            url: format!("{link}?utm_source=mail"),
+            title: "Pflegefachkraft".into(),
+            company: "Klinik".into(),
+            ..Default::default()
+        };
+        assert!(app.capture(typed.clone(), "Portal", false).is_err());
+        typed.description = "Du arbeitest in einem kleinen Team. Homeoffice nicht möglich.".into();
+        app.capture(typed.clone(), "Portal", false)?;
+        assert_eq!(app.selected.as_deref(), Some(key.as_str()));
+        let w = app.db.load(app.id)?;
+        assert_eq!(w.entries.len(), 1);
+        let saved = &w.entries[&key];
+        assert!(!saved.job.excerpt() && saved.board.is_none());
+        assert_eq!(
+            (&saved.job.title, &saved.job.company, &saved.job.description),
+            (&typed.title, &typed.company, &typed.description)
+        );
+        assert_eq!(saved.job.mode(), Mode::Onsite);
+        assert_eq!(saved.status, "In Arbeit");
+        assert_eq!(saved.notes, "Telefonat");
+        assert_eq!(saved.follow_up, "2028-04-04");
+        assert_eq!(saved.draft, "Meine Fassung");
+        assert_eq!(saved.origin, "Portal");
+        assert!(saved.activity.iter().any(|a| a.text.contains(source)));
+        assert!(saved.activity.iter().any(|a| a.text.contains("In Arbeit")));
+        assert!(app.capture(typed.clone(), "Portal", false).is_err());
+        app.w.add(hint, None);
+        assert_eq!(app.w.entries[&key].job.description, typed.description);
+    }
     Ok(())
 }

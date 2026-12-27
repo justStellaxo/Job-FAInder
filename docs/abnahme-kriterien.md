@@ -84,6 +84,15 @@ zusätzlich den jeweiligen Bericht.
 | B-05.3 | „Zurückgezogen“ und „Keine Antwort“ sind auswählbar und bleiben gespeichert. | Erfüllt | `both_final_statuses_can_be_chosen_with_application_details` |
 | B-05.5 | Termine lassen sich mit dauerhafter Kennung in den Kalender übernehmen. | Erfüllt | `calendar_files_are_escaped_and_folded`, `deleting_appointments_preserves_old_calendar_ids_and_never_reuses_them`, `calendar_write_failure_names_a_remedy_without_personal_details` |
 
+## B-06 · Eigene Stellen
+
+| Kennung | Prüfkriterium | Stand | Beleg |
+| --- | --- | --- | --- |
+| B-06.1 | Titel, Firma, Link und eigener Text reichen aus. Eine Stelle ohne Link ist möglich. | Erfüllt | `jobs_without_a_link_stay_apart`, `a_known_external_link_accepts_pasted_text_without_losing_its_history` |
+| B-06.2 | Eine frei lesbare Stellenanzeige erscheint zunächst zur Prüfung. | Erfüllt | `page_becomes_a_manual_job`, `found_jobs_and_mail_links_need_a_click` |
+| B-06.3 | Ein bekannter Suchhinweis lässt sich ohne Abruf mit eigenem Text vervollständigen. | Erfüllt | `a_known_external_link_accepts_pasted_text_without_losing_its_history`, `closed_portals_and_private_addresses_are_never_contacted` |
+| B-06.4 | Bewertung, Gruppierung und Nachverfolgung funktionieren bei eigenen Stellen. | Erfüllt | `cautions_keep_a_manual_job_visible_and_its_score_unchanged`, `earlier_applications_and_lookalikes_are_shown` |
+
 ## B-08 · Monatlicher Nachweis
 
 | Kennung | Prüfkriterium | Stand | Beleg |
@@ -102,6 +111,13 @@ zusätzlich den jeweiligen Bericht.
 | B-09c | Teilwerte, fehlende Angaben und Unsicherheiten bleiben erkennbar. | Erfüllt | `skills_count_only_when_the_posting_asks_for_them`, `lookalikes_are_reported_as_not_found_in_the_posting`, `remote_filter_keeps_unclear_jobs_marked` |
 | B-09d | Die KI-Antwort steht getrennt neben der unveränderten Bewertung. | Erfüllt | `ai_assessment_and_rule_based_score_remain_separate` |
 | B-09e | Anzeige und Export heißen „Passung zum Profil“. | Erfüllt | `csv_is_safe_for_spreadsheets`, `ai_assessment_and_rule_based_score_remain_separate` |
+
+## B-12 · Auffällige Anzeigen
+
+| Kennung | Prüfkriterium | Stand | Beleg |
+| --- | --- | --- | --- |
+| B-12a | Bei Vorkasse, Ausweisfoto und Video-Ident zeigt die App die betreffende Textstelle. | Erfüllt | `suspicious_passages_are_quoted`, `long_passages_keep_the_warning_in_view`, `ordinary_postings_stay_without_hint` |
+| B-12b | Ein Hinweis ist kein Urteil. Anzeige und Bewertung bleiben erhalten. | Erfüllt | `cautions_keep_a_manual_job_visible_and_its_score_unchanged` |
 
 ## C-01 · Anschreiben
 
