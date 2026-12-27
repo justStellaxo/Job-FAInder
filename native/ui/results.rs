@@ -28,10 +28,54 @@ pub(super) struct View {
 #[derive(Default)]
 struct Listing {
     keys: Vec<String>,
-    total: usize,
+    counts: Counts,
     /// Position from which all entries lack a publication date.
     undated: usize,
     ignored: usize,
+}
+
+#[derive(Default)]
+pub(super) struct Counts {
+    pub(super) total: usize,
+    hints: usize,
+}
+
+impl Counts {
+    pub(super) fn add(&mut self, job: &Job) {
+        self.total += 1;
+        self.hints += usize::from(job.excerpt());
+    }
+
+    pub(super) fn plural(&self) -> &'static str {
+        match self.hints {
+            0 => "Stellen",
+            n if n == self.total => "Suchhinweise",
+            _ => "Treffer",
+        }
+    }
+
+    pub(super) fn new_items(&self) -> String {
+        match (self.total, self.hints) {
+            (1, 0) => "1 neue Stelle".into(),
+            (1, _) => "1 neuer Suchhinweis".into(),
+            (n, _) => format!("{n} neue {}", self.plural()),
+        }
+    }
+
+    fn label(&self, shown: usize) -> String {
+        let noun = match (self.hints, self.total, shown == self.total) {
+            (0, 1, _) => "Stelle",
+            (1, 1, _) => "Suchhinweis",
+            (0, _, _) | (_, _, true) => self.plural(),
+            (n, total, _) if n == total => "Suchhinweisen",
+            _ => "Treffern",
+        };
+        if shown == self.total {
+            format!("{shown} {noun}")
+        } else {
+            format!("{shown} von {} {noun}", self.total)
+        }
+    }
 }
 
 pub(super) fn choice<'a>(
@@ -156,7 +200,6 @@ impl App {
             {
                 continue;
             }
-            out.total += 1;
             let fits = |k: &&String| {
                 let e = &w.entries[*k];
                 e.score >= f.criteria.min_score && matcher.includes(&e.job)
@@ -170,6 +213,10 @@ impl App {
                             .or_else(|| members.iter().find(fits))
                     })
             });
+            // The denominator includes filtered groups. Count the displayed source
+            // where available, otherwise the group's leading source.
+            let e = &w.entries[shown.unwrap_or(lead)];
+            out.counts.add(&e.job);
             let Some(shown) = shown else {
                 continue;
             };
@@ -181,7 +228,6 @@ impl App {
                 out.ignored += 1;
                 continue;
             }
-            let e = &w.entries[shown];
             let date = parse_date(&e.job.details.published).filter(|_| f.criteria.newest);
             let due = if applications && !e.follow_up.is_empty() {
                 e.follow_up.as_str()
@@ -378,16 +424,7 @@ impl App {
         let page = &mut self.filter.page;
         *page = (*page).min(count.saturating_sub(1) / PER_PAGE);
         ui.horizontal_wrapped(|ui| {
-            let noun = if v.list.total == 1 {
-                "Stelle"
-            } else {
-                "Stellen"
-            };
-            let mut text = if count == v.list.total {
-                format!("{count} {noun}")
-            } else {
-                format!("{count} von {} {noun}", v.list.total)
-            };
+            let mut text = v.list.counts.label(count);
             if v.list.ignored > 0 {
                 text.push_str(&format!(" · {} ignoriert ausgeblendet", v.list.ignored));
             }
@@ -407,7 +444,11 @@ impl App {
             }
         });
         if count == 0 {
-            ui.label("Keine passenden Stellen. Filter oder Suchquellen prüfen.");
+            ui.label(if v.list.counts.hints > 0 {
+                "Keine passenden Treffer. Filter oder Suchquellen prüfen."
+            } else {
+                "Keine passenden Stellen. Filter oder Suchquellen prüfen."
+            });
         }
         let first = *page * PER_PAGE;
         if v.saved.get(&self.page) != Some(&self.filter) {
@@ -446,8 +487,11 @@ impl App {
                         {
                             select = Some(key.clone());
                         }
-                        ui.label(status);
-                        if v.fresh.contains(key) {
+                        let fresh = v.fresh.contains(key);
+                        if !fresh || status != "Neu" {
+                            ui.label(status);
+                        }
+                        if fresh {
                             ui.colored_label(ACCENT, RichText::new("neu gefunden").strong());
                         }
                         if !e.changed_on.is_empty() {
@@ -710,6 +754,53 @@ mod tests {
     }
 
     #[test]
+    fn scheduled_hints_are_named_on_the_notice_list_and_history_buttons() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let ctx = egui::Context::default();
+        let mut app = App::new(Store::open(dir.path())?, false)?;
+        app.new_name = "Test".into();
+        app.create()?;
+        app.w.profile.schedule.min_score = 0;
+        let a = add(&mut app, "Pflege", "SearXNG", |_| ());
+        let b = add(&mut app, "Hilfe", "SearXNG", |_| ());
+        let mut keys = vec![a.clone(), b.clone()];
+        keys.sort();
+        let run = Run {
+            scheduled: true,
+            fresh: keys.clone(),
+            keys,
+            ..Default::default()
+        };
+        app.schedule.finished(&run, &app.w);
+        app.w.runs.push(run);
+        app.page = Page::History;
+        let items = frame(&mut app, &ctx, vec![]);
+        assert!(
+            items
+                .iter()
+                .any(|(s, _)| s.starts_with("2 neue Suchhinweise · geplante Suche"))
+        );
+        assert!(sees(&mut app, &ctx, "Nur neue Treffer anzeigen"));
+        // A full posting can replace an excerpt while the notice is open.
+        app.w.entries.get_mut(&b).unwrap().job.source = "Lever".into();
+        assert!(sees(&mut app, &ctx, "Neue Treffer ansehen"));
+        app.w.entries.get_mut(&b).unwrap().job.source = "SearXNG".into();
+        click(&mut app, &ctx, "Neue Suchhinweise ansehen");
+        assert!(sees(&mut app, &ctx, "2 Suchhinweise"));
+        app.filter.text = "Pflege".into();
+        assert!(sees(&mut app, &ctx, "1 von 2 Suchhinweisen"));
+        app.w.entries.get_mut(&a).unwrap().status = "Merkliste".into();
+        assert!(sees(&mut app, &ctx, "Merkliste"));
+        assert!(sees(&mut app, &ctx, "neu gefunden"));
+
+        app.w.entries.get_mut(&b).unwrap().job.source = "Lever".into();
+        app.page = Page::History;
+        click(&mut app, &ctx, "Nur neue Treffer anzeigen");
+        assert!(sees(&mut app, &ctx, "2 Treffer"));
+        Ok(())
+    }
+
+    #[test]
     fn filters_stay_with_their_list_and_marks_are_shown() -> Result<()> {
         let dir = tempfile::tempdir()?;
         let ctx = egui::Context::default();
@@ -727,6 +818,9 @@ mod tests {
         e.job.details.updated = "2026-12-23".into();
         e.missing_since = "2026-12-25".into();
         app.page = Page::Results;
+        let items = frame(&mut app, &ctx, vec![]);
+        // Only the second card has the ordinary status beside its title.
+        assert_eq!(items.iter().filter(|(s, _)| s == "Neu").count(), 1);
         for mark in [
             "neu gefunden",
             "Textänderung erkannt am 2026-12-24",
@@ -742,7 +836,7 @@ mod tests {
         );
         app.filter.text = "Koch".into();
         app.filter.stage = "Neu".into();
-        assert!(sees(&mut app, &ctx, "1 von 2 Stellen"));
+        assert!(sees(&mut app, &ctx, "1 von 2 Treffern"));
         click(&mut app, &ctx, "Bewerbungen");
         assert!(app.filter.text.is_empty() && app.filter.stage.is_empty());
         click(&mut app, &ctx, "Treffer");

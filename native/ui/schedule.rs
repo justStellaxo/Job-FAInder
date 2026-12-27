@@ -1,5 +1,6 @@
 //! Repeated searches while the app is open. They only read sources, nothing is ever sent.
 
+use super::results::Counts;
 use super::*;
 
 const HOURS: &[(u32, &str)] = &[
@@ -16,24 +17,51 @@ pub(super) struct State {
     unseen: Vec<usize>,
 }
 
+struct Notice {
+    min_score: u32,
+    all: Counts,
+    matching: Counts,
+}
+
 impl State {
     /// Called before `run` becomes the newest one.
     pub(super) fn finished(&mut self, run: &Run, w: &Workspace) {
         for n in &mut self.unseen {
             *n += 1;
         }
-        if run.scheduled && news(run, w) > 0 {
+        if run.scheduled && Notice::for_run(run, w).is_some() {
             self.unseen.insert(0, 0);
             self.unseen.truncate(3);
         }
     }
 }
 
-fn news(run: &Run, w: &Workspace) -> usize {
-    let scores = run.fresh.iter().filter_map(|k| w.entries.get(k));
-    scores
-        .filter(|e| e.score >= w.profile.schedule.min_score)
-        .count()
+impl Notice {
+    fn for_run(run: &Run, w: &Workspace) -> Option<Self> {
+        let min_score = w.profile.schedule.min_score;
+        let mut all = Counts::default();
+        let mut matching = Counts::default();
+        // Opening the run shows all fresh results, even below the notice threshold.
+        for entry in run.fresh.iter().filter_map(|k| w.entries.get(k)) {
+            all.add(&entry.job);
+            if entry.score >= min_score {
+                matching.add(&entry.job);
+            }
+        }
+        (matching.total > 0).then_some(Self {
+            min_score,
+            all,
+            matching,
+        })
+    }
+
+    fn text(&self) -> String {
+        let mut text = self.matching.new_items();
+        if self.min_score > 0 {
+            text.push_str(&format!(" ab {} %", self.min_score));
+        }
+        text
+    }
 }
 
 fn next(s: &Schedule) -> Option<i64> {
@@ -61,19 +89,6 @@ fn day_and_time(stamp: i64) -> String {
         .unwrap_or_default()
 }
 
-fn notice(count: usize, min_score: u32) -> String {
-    let jobs = if count == 1 {
-        "neue Stelle"
-    } else {
-        "neue Stellen"
-    };
-    if min_score == 0 {
-        format!("{count} {jobs}")
-    } else {
-        format!("{count} {jobs} ab {min_score} %")
-    }
-}
-
 impl App {
     /// Called once per frame; starts a due run.
     pub(super) fn scheduled(&mut self) -> Result<()> {
@@ -98,7 +113,10 @@ impl App {
             let Some(run) = self.w.runs.get(n) else {
                 continue;
             };
-            let text = notice(news(run, &self.w), self.w.profile.schedule.min_score);
+            let Some(notice) = Notice::for_run(run, &self.w) else {
+                continue;
+            };
+            let text = notice.text();
             egui::Frame::group(ui.style())
                 .fill(Color32::WHITE)
                 .show(ui, |ui| {
@@ -108,7 +126,10 @@ impl App {
                     );
                     announce(&label, accesskit::Live::Polite);
                     ui.horizontal_wrapped(|ui| {
-                        if ui.button("Neue Stellen ansehen").clicked() {
+                        if ui
+                            .button(format!("Neue {} ansehen", notice.all.plural()))
+                            .clicked()
+                        {
                             open = Some(n);
                             done = Some(at);
                         }
@@ -228,9 +249,8 @@ mod tests {
             w.entries.insert(key.into(), e);
             run.fresh.push(key.into());
         }
-        assert_eq!(notice(news(&run, &w), 60), "2 neue Stellen ab 60 %");
-        assert_eq!(notice(1, 60), "1 neue Stelle ab 60 %");
-        assert_eq!(notice(3, 0), "3 neue Stellen");
+        let text = |w: &Workspace| Notice::for_run(&run, w).unwrap().text();
+        assert_eq!(text(&w), "2 neue Stellen ab 60 %");
         let mut state = State::default();
         state.finished(&run, &w);
         state.finished(&Run::default(), &w);
@@ -238,5 +258,15 @@ mod tests {
         w.profile.schedule.min_score = 90;
         state.finished(&run, &w);
         assert_eq!(state.unseen, [2]);
+        w.profile.schedule.min_score = 0;
+        assert_eq!(text(&w), "3 neue Stellen");
+        w.entries.get_mut("a").unwrap().job.source = "SearXNG".into();
+        assert_eq!(text(&w), "3 neue Treffer");
+        w.profile.schedule.min_score = 80;
+        let notice = Notice::for_run(&run, &w).unwrap();
+        assert_eq!(notice.text(), "1 neuer Suchhinweis ab 80 %");
+        assert_eq!(notice.all.plural(), "Treffer");
+        w.profile.schedule.min_score = 90;
+        assert!(Notice::for_run(&run, &w).is_none());
     }
 }

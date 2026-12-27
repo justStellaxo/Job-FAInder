@@ -48,7 +48,7 @@ impl App {
                 ui.label(log);
             }
             if excluded > 0 {
-                egui::CollapsingHeader::new(format!("Ausgeschlossene Stellen · {excluded}"))
+                egui::CollapsingHeader::new(format!("Ausgeschlossene Treffer · {excluded}"))
                     .id_salt(("excluded", index))
                     .show(ui, |ui| {
                         for group in &run.excluded {
@@ -68,7 +68,7 @@ impl App {
                 if ui.button("Treffer anzeigen").clicked() {
                     open = Some((index, false));
                 }
-                if !run.fresh.is_empty() && ui.button("Nur neue Stellen anzeigen").clicked() {
+                if !run.fresh.is_empty() && ui.button("Nur neue Treffer anzeigen").clicked() {
                     open = Some((index, true));
                 }
                 if !run.failed.is_empty()

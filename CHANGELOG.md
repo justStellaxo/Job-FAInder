@@ -14,6 +14,8 @@
   wurden ersetzt und die Suche bei Jobware sowie Randstad angepasst.
 - Die Websuche fragt gezielt nach Stellenangeboten. Sie lässt bekannte Lexika
   und erkennbare Berufsratgeber aus und zählt sie im Suchverlauf separat.
+- Die Trefferliste und die Meldung nach einer geplanten Suche unterscheiden
+  Stellen von Suchhinweisen. Gemischte Ergebnisse heißen „Treffer“.
 - Der Import von [Jobalarm-Mails](docs/jobalarmpruefung.md) erkennt die Titellinks von
   zehn Anbietern einschließlich PeelJobs. Zieladressen lassen sich vor der Übernahme
   aufklappen. Der Aktivitätsverlauf enthält keine zusätzliche Kopie des Links.
