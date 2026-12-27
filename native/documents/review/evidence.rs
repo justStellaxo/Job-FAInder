@@ -173,12 +173,18 @@ pub fn evidence(e: &Entry, p: &Profile, today: NaiveDate) -> Evidence {
     }
     for (document, text) in documents {
         for line in review_lines(text) {
+            // A previously neutral template remains valid when a contact is chosen later.
+            if matches!(document, "Anschreiben" | "E-Mail-Text")
+                && matches!(
+                    line,
+                    "Sehr geehrte Damen und Herren," | "Guten Tag," | "Guten Tag"
+                )
+            {
+                continue;
+            }
             if document == "E-Mail-Text"
                 && (template.lines().any(|l| l.trim() == line)
-                    || matches!(
-                        line,
-                        "Guten Tag" | "Guten Tag," | "Viele Grüße" | "Freundliche Grüße"
-                    ))
+                    || matches!(line, "Viele Grüße" | "Freundliche Grüße"))
             {
                 continue;
             }

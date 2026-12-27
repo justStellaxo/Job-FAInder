@@ -238,10 +238,10 @@ Dienst noch persönliche Unterlagen.
 
 | Kennung | Prüfkriterium | Stand | Beleg |
 | --- | --- | --- | --- |
-| C-01a | Der Briefrahmen enthält nur bekannte Angaben. Neue Aussagen sind einzeln zu bestätigen. | Erfüllt | `frame_uses_only_known_facts`, `only_personal_claims_outside_the_cv_need_separate_checks`, `denying_a_skill_is_not_evidence_for_a_new_claim_or_an_interview_answer` |
+| C-01a | Der Briefrahmen enthält nur bekannte Angaben. Neue Aussagen sind einzeln zu bestätigen. | Erfüllt | `frame_uses_only_known_facts`, `only_personal_claims_outside_the_cv_need_separate_checks`, `denying_a_skill_is_not_evidence_for_a_new_claim_or_an_interview_answer`, `initiative_uses_the_captured_title_only_once`, `recipient_determines_both_greeting_and_letter_address`, `a_neutral_greeting_stays_valid_after_choosing_a_contact` |
 | C-01b | Jede neue Aussage zeigt ihre Fundstelle oder weist auf fehlenden Nachweis hin. | Erfüllt | `only_personal_claims_outside_the_cv_need_separate_checks`, `new_figure_and_degree_are_blocked_even_if_the_general_box_was_checked`, `cv_passages_and_whole_copies_require_only_the_general_document_review` |
 | C-01c | Ein bestätigtes Anschreiben lässt sich als Word-Datei ausgeben. | Erfüllt | `answers_and_exports_stay_with_their_job` |
-| C-01d | Ohne Freigabe kein Export, auch beim direkten Aufruf. | Erfüllt | `exports_require_finished_documents_and_explicit_approval`, `literal_cv_and_title_brackets_allow_review_but_never_replace_consent` |
+| C-01d | Ohne Freigabe kein Export, auch beim direkten Aufruf. | Erfüllt | `exports_require_finished_documents_and_explicit_approval`, `literal_cv_and_title_brackets_allow_review_but_never_replace_consent`, `changing_the_recipient_never_silently_rewrites_the_greeting`, `mail_reopening_requires_the_reviewed_data_and_exact_archived_file`, `replacing_a_recipient_without_saved_contacts_revokes_mail_approval` |
 
 ## C-02 · PDF-Dokumente
 

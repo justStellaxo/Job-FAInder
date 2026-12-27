@@ -32,9 +32,9 @@ static RULES: LazyLock<[Rule; 5]> = LazyLock::new(|| {
     [
         Rule::new(
             "Vorkasse, Kaution oder Gebühr",
-            r"vorkasse|vorauskasse|(?P<request>kaution|(?:start|anmelde|registrierungs|schulungs|bearbeitungs)gebühr|(?:registration|training) fee|security deposit)",
+            r"vorkasse|vorauskasse|(?P<request>vorauszahlung|kaution|(?:start|anmelde|registrierungs|schulungs|bearbeitungs)gebühr|(?:registration|training) fee|security deposit)",
             Some(
-                r"(?:zahl|bezahl|überweis|hinterleg|leist|entricht|fällig|verlang|pay|transfer)\w*",
+                r"(?:zahl|bezahl|überweis|hinterleg|leist|entricht|fällig|verlang|erforderlich|notwendig|pay|transfer|required)\w*",
             ),
         ),
         Rule::new(
@@ -48,10 +48,10 @@ static RULES: LazyLock<[Rule; 5]> = LazyLock::new(|| {
                 r"(?:personal)?ausweis[ -]?(?:foto|bild|kopie|scan)|passkopie|",
                 r"(?:foto|scan|kopie) (?:von )?(?:deine[mns]|ihre[mns]|des|dem|vom) (?:personal)?ausweis\w*|",
                 r"(?:personal)?ausweis als (?:foto|bild|scan|kopie)|copy of your (?:id|passport)|",
-                r"(?P<request>bankdaten|kontodaten|iban|bank details)"
+                r"(?P<request>(?P<bank>bankdaten|kontodaten|bankverbindung|iban|bank details))"
             ),
             Some(
-                r"(?:(?:zu|mit|ein)?(?:send|schick)|übermittl|übermittel|einreich|benötig|upload|vorab)\w*",
+                r"(?:(?:zu|mit|ein)?(?:send|schick)|übermittl|übermittel|einreich|benötig|upload|vorab|an(?:zu)?geb|mit(?:zu)?teil|ein(?:zu)?trag|hinterleg|erforderlich|provide|share)\w*",
             ),
         ),
         Rule::new(
@@ -73,25 +73,70 @@ static RULES: LazyLock<[Rule; 5]> = LazyLock::new(|| {
 /// Only a denial of this request matters. "Keine Erfahrung nötig" elsewhere is unrelated.
 static DENIED_BEFORE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(concat!(
-        r"(?i)\b(?:kein(?:e[nrms]?)?|nicht|nie|niemals|ohne|never|not|no|don['’]t)\s+",
+        r"(?i)\b(?:kein(?:e[nrms]?)?|nicht(?:\s+(?:nötig|erforderlich|notwendig),?)?|nie|niemals|ohne|never|not|no|don['’]t)\s+",
         r"(?:(?:ein(?:e[nrms]?)?|ihre?[nrms]?|deine?[nrms]?|die|den|das|per|via|in|mit|",
         r"send\w*|schick\w*|zahl\w*|überweis\w*|sie|uns|a|an|your|any|pay)\s+){0,5}",
-        r"(?:(?:vorkasse|kaution|ausweiskopie|ausweisfoto|bankdaten|kontodaten)\s+(?:und|oder)\s+)?$",
+        r"(?:(?:vorkasse|vorauszahlung|kaution|ausweiskopie|ausweisfoto|bankdaten|kontodaten|iban)\s+(?:und|oder)\s+)?$",
     ))
     .unwrap()
 });
 
 static DENIED_AFTER: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(concat!(
-        r"(?i)^\s+(?:(?:ist|sind|wird|werden|is|are)\s+)?",
-        r"(?:nicht|nie|niemals|not|never)\s+",
+        r"(?i)^\s+(?:(?:ist|sind|wird|werden|is|are|müssen|sollen|dürfen|brauchen)(?:\s+(?:sie|wir|ihr))?\s+)?",
+        r"(?:bitte\s+)?(?:nicht|nie|niemals|keinesfalls|not|never)\s+",
         r"(?:nötig|notwendig|erforderlich|verlangt|gefordert|benötigt|erhoben|vorgesehen|",
-        r"fällig|bezahlen|zahlen|senden|schicken|needed|required|requested)\b",
+        r"fällig|bezahlen|zahlen|senden|schicken|an(?:zu)?geben|mit(?:zu)?teilen|ein(?:zu)?tragen|",
+        r"an|mit|ein|übermitteln|hinterlegen|needed|required|requested)\b",
     ))
     .unwrap()
 });
 
 const QUOTE_LENGTH: usize = 240;
+
+/// German requests can put half of the verb after the account information.
+/// Require the matching particle, rather than treating every "geben" as a request.
+fn bank_request(before: &str, after: &str, action: &Regex) -> bool {
+    static SPLIT: LazyLock<[(Regex, Regex); 3]> = LazyLock::new(|| {
+        [
+            (r"gib|geben|gebt", "an"),
+            (r"teil(?:e|en|t)?", "mit"),
+            (r"trag(?:e|en|t)?", "ein"),
+        ]
+        .map(|(verb, particle)| {
+            (
+                Regex::new(&format!(r"(?i)\b(?:{verb})\b")).unwrap(),
+                Regex::new(&format!(r"(?i)\b{particle}\b")).unwrap(),
+            )
+        })
+    });
+    static CUSTOMERS: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)^\s+(?:(?:der|des|von|unserer|unseres|unseren|ihrer|ihres)\s+)?kund\w*\b")
+            .unwrap()
+    });
+    static REIMBURSEMENT: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(concat!(
+            r"(?i)\b(?:(?:reise|fahrt|bewerbungs|übernachtungs)?kosten(?:rück)?erstattung|auslagenerstattung|",
+            r"erstatt\w*.{0,35}(?:(?:reise|fahrt|bewerbungs|übernachtungs)kosten|auslagen)|",
+            r"(?:(?:reise|fahrt|bewerbungs|übernachtungs)kosten|auslagen).{0,35}erstatt\w*)\b"
+        )).unwrap()
+    });
+    static APPLICATION: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)\b(?:vorab|bewerbungsformular|bewerbungsportal|mit\s+(?:der|ihrer|deiner)\s+bewerbung)\b").unwrap()
+    });
+    if CUSTOMERS.is_match(after)
+        || (REIMBURSEMENT.is_match(before) || REIMBURSEMENT.is_match(after))
+            && !APPLICATION.is_match(before)
+            && !APPLICATION.is_match(after)
+    {
+        return false;
+    }
+    action.is_match(before)
+        || action.is_match(after)
+        || SPLIT
+            .iter()
+            .any(|(verb, particle)| verb.is_match(before) && particle.is_match(after))
+}
 
 /// Dots only end a sentence before whitespace, so addresses stay whole.
 /// Bound both scans even for a long list of repeated, negated terms without punctuation.
@@ -133,7 +178,7 @@ fn quote(before: &str, feature: &str, after: &str) -> String {
 }
 
 pub fn hints(job: &Job) -> Vec<Hint> {
-    let text = format!("{}\n{}", job.description, job.details.email);
+    let text = format!("{}\n{}\n{}", job.title, job.description, job.details.email);
     RULES
         .iter()
         .enumerate()
@@ -153,7 +198,13 @@ pub fn hints(job: &Job) -> Vec<Hint> {
                 {
                     let start = before.char_indices().rev().nth(79).map_or(0, |(i, _)| i);
                     let end = after.char_indices().nth(80).map_or(after.len(), |(i, _)| i);
-                    if !action.is_match(&before[start..]) && !action.is_match(&after[..end]) {
+                    let (left, right) = (&before[start..], &after[..end]);
+                    let requested = if hit.name("bank").is_some() {
+                        bank_request(left, right, action)
+                    } else {
+                        action.is_match(left) || action.is_match(right)
+                    };
+                    if !requested {
                         return None;
                     }
                 }
@@ -183,6 +234,65 @@ mod tests {
                 (n, h.passage)
             })
             .collect()
+    }
+
+    #[test]
+    fn requests_for_bank_data_and_advance_payments_in_titles_or_text() {
+        for (index, text) in [
+            (2, "Bitte geben Sie Ihre IBAN im Bewerbungsformular an."),
+            (2, "Teilen Sie uns Ihre Kontodaten mit."),
+            (2, "Bitte Ihre Bankdaten angeben."),
+            (2, "Tragen Sie Ihre IBAN hier ein."),
+            (2, "Bitte die Kontodaten mitteilen."),
+            (2, "Keine Erfahrung nötig, bitte Ihre IBAN angeben."),
+            (
+                2,
+                "Für die Erstattung der Fahrtkosten bitte Ihre IBAN im Bewerbungsformular angeben.",
+            ),
+            (0, "Vorkasse erforderlich"),
+            (0, "Kaution erforderlich"),
+            (0, "Vorab ist eine Vorauszahlung fällig."),
+        ] {
+            for title in [true, false] {
+                let mut job = Job::default();
+                if title {
+                    job.title = text.into()
+                } else {
+                    job.description = text.into()
+                }
+                let found = hints(&job);
+                assert_eq!(found.len(), 1, "{text}");
+                assert_eq!(found[0].label, RULES[index].label);
+                assert_eq!(found[0].passage, text);
+            }
+        }
+    }
+
+    #[test]
+    fn denials_reimbursements_and_routine_accounting_are_not_requests() {
+        for text in [
+            "Bitte geben Sie Ihre IBAN nicht an.",
+            "Teilen Sie uns Ihre Kontodaten niemals mit.",
+            "Bitte keine IBAN angeben.",
+            "Ihre IBAN bitte nicht angeben.",
+            "Es ist nicht erforderlich, Ihre IBAN anzugeben.",
+            "Ihre IBAN wird nicht benötigt.",
+            "Ihre Kontodaten müssen Sie nicht mitteilen.",
+            "Keine Vorkasse erforderlich.",
+            "Vorauszahlung nicht erforderlich.",
+            "Wir erstatten die Reisekosten, bitte teilen Sie uns dafür Ihre IBAN mit.",
+            "Bitte geben Sie für die Erstattung der Fahrtkosten Ihre IBAN an.",
+            "Für die Reisekostenerstattung benötigen wir Ihre Kontodaten.",
+            "Sie geben die IBAN unserer Kunden in das System ein.",
+            "Du teilst die Kontodaten der Kunden vertraulich mit der Buchhaltung.",
+        ] {
+            assert!(labels(text).is_empty(), "{text}");
+        }
+        assert_eq!(
+            labels("Fahrtkosten werden erstattet. Bitte Ihre IBAN im Bewerbungsformular angeben.")
+                .len(),
+            1
+        );
     }
 
     #[test]

@@ -9,19 +9,102 @@ fn full_name(contact: &Contact) -> String {
         .into()
 }
 
-/// A name says nothing about the form of address, so it is used without one.
-fn salutation(entry: &Entry) -> String {
-    match entry.people.iter().find(|p| !p.name.trim().is_empty()) {
-        Some(person) => format!("Guten Tag {},", person.name.trim()),
-        None => "Sehr geehrte Damen und Herren,".into(),
+/// A saved draft wins even when the recipient was deliberately left blank.
+/// With no address in the posting, offer only an unambiguous contact address.
+pub fn recipient(entry: &Entry) -> &str {
+    if let Some(mail) = &entry.mail_draft {
+        return super::address(&mail.to).unwrap_or_default();
+    }
+    if let Some(to) = super::address(&entry.job.details.email) {
+        return to;
+    }
+    let mut emails = entry.people.iter().filter_map(|p| super::address(&p.email));
+    let Some(to) = emails.next() else { return "" };
+    if emails.all(|a| a.eq_ignore_ascii_case(to)) {
+        to
+    } else {
+        ""
     }
 }
 
+fn addressee(entry: &Entry) -> &str {
+    let to = recipient(entry);
+    if to.is_empty() {
+        return match entry.people.as_slice() {
+            [only]
+                if only.email.trim().is_empty()
+                    && entry
+                        .mail_draft
+                        .as_ref()
+                        .is_none_or(|m| m.to.trim().is_empty()) =>
+            {
+                only.name.trim()
+            }
+            _ => "",
+        };
+    }
+    let mut people = entry
+        .people
+        .iter()
+        .filter(|p| p.email.trim().eq_ignore_ascii_case(to));
+    match (people.next(), people.next()) {
+        (Some(p), None) => p.name.trim(),
+        _ => "",
+    }
+}
+
+/// Never rewrite existing text. Flag a different known contact in either
+/// template, including the recipient block of an attached cover letter.
+pub fn conflicting_addressee(entry: &Entry) -> bool {
+    let Some(mail) = &entry.mail_draft else {
+        return false;
+    };
+    let chosen = addressee(entry);
+    entry.people.iter().any(|p| {
+        let name = p.name.trim();
+        if name.is_empty() || name == chosen {
+            return false;
+        }
+        let greeting = format!("Guten Tag {name},");
+        mail.body
+            .lines()
+            .chain(entry.letter.lines())
+            .any(|line| line.trim() == greeting)
+            || entry
+                .letter
+                .lines()
+                .zip(entry.letter.lines().skip(1))
+                .any(|(company, line)| {
+                    line.trim() == name && Some(company.trim()) == entry.employer()
+                })
+    })
+}
+
+/// A name says nothing about the form of address, so it is used without one.
+fn salutation(entry: &Entry) -> String {
+    match addressee(entry) {
+        "" => "Sehr geehrte Damen und Herren,".into(),
+        name => format!("Guten Tag {name},"),
+    }
+}
+
+fn initiative_title(title: &str) -> bool {
+    title
+        .split(|c: char| !c.is_alphabetic())
+        .next()
+        .is_some_and(|s| s.eq_ignore_ascii_case("Initiativbewerbung"))
+}
+
 pub fn subject(entry: &Entry) -> String {
-    if entry.initiative && entry.job.title.trim().is_empty() {
+    let title = entry.job.title.trim();
+    if initiative_title(title) {
+        title.into()
+    } else if !entry.initiative {
+        format!("Bewerbung als {title}")
+    } else if title.is_empty() {
         "Initiativbewerbung".into()
     } else {
-        format!("Bewerbung als {}", entry.job.title.trim())
+        format!("Initiativbewerbung als {title}")
     }
 }
 
@@ -35,7 +118,7 @@ pub fn letter(contact: &Contact, entry: &Entry, today: NaiveDate) -> String {
         .filter(|s| !s.is_empty())
         .collect::<Vec<_>>()
         .join(" · ");
-    let person = entry.people.first().map_or("", |p| p.name.trim());
+    let person = addressee(entry);
     let block = |lines: &[&str]| {
         lines
             .iter()
@@ -77,8 +160,8 @@ pub fn letter(contact: &Contact, entry: &Entry, today: NaiveDate) -> String {
 }
 
 pub fn mail_text(contact: &Contact, entry: &Entry) -> String {
-    let what = if entry.initiative {
-        "meine Initiativbewerbung".to_owned()
+    let what = if entry.initiative || initiative_title(entry.job.title.trim()) {
+        format!("meine {}", subject(entry))
     } else {
         format!(
             "meine Bewerbungsunterlagen für die Stelle „{}“",
@@ -105,6 +188,122 @@ mod tests {
     use super::*;
     use crate::documents::placeholders;
     use crate::model::{Job, Person};
+
+    #[test]
+    fn initiative_uses_the_captured_title_only_once() {
+        let mut entry = Entry {
+            initiative: true,
+            ..Default::default()
+        };
+        let date = NaiveDate::from_ymd_opt(2027, 1, 5).unwrap();
+        for (title, expected) in [
+            ("", "Initiativbewerbung"),
+            (" Initiativbewerbung ", "Initiativbewerbung"),
+            ("Pflegefachkraft", "Initiativbewerbung als Pflegefachkraft"),
+            (
+                "Initiativbewerbung als Pflegefachkraft",
+                "Initiativbewerbung als Pflegefachkraft",
+            ),
+        ] {
+            entry.job.title = title.into();
+            assert_eq!(subject(&entry), expected);
+            let letter = letter(&Contact::default(), &entry, date);
+            assert!(letter.contains(&format!("**{expected}**")));
+            let mail = mail_text(&Contact::default(), &entry);
+            assert!(mail.contains(&format!("meine {expected}.")));
+            assert_eq!(mail.matches("Initiativbewerbung").count(), 1);
+        }
+        entry.initiative = false;
+        entry.job.title = "Initiativbewerbung: Pflege".into();
+        assert_eq!(subject(&entry), entry.job.title);
+        assert!(
+            mail_text(&Contact::default(), &entry).contains("meine Initiativbewerbung: Pflege.")
+        );
+    }
+
+    #[test]
+    fn recipient_determines_both_greeting_and_letter_address() {
+        let mut e = Entry::default();
+        let person = |name: &str, email: &str| Person {
+            name: name.into(),
+            email: email.into(),
+            ..Default::default()
+        };
+        e.people = vec![
+            person("Kim A", "a@example.invalid"),
+            person("Kim B", "b@example.invalid"),
+        ];
+        let check = |e: &Entry, name: &str| {
+            let letter = letter(
+                &Contact::default(),
+                e,
+                NaiveDate::from_ymd_opt(2027, 1, 5).unwrap(),
+            );
+            let mail = mail_text(&Contact::default(), e);
+            let greeting = if name.is_empty() {
+                "Sehr geehrte Damen und Herren,".into()
+            } else {
+                format!("Guten Tag {name},")
+            };
+            assert!(mail.starts_with(&greeting), "{mail}");
+            assert!(letter.contains(&greeting), "{letter}");
+            for other in ["Kim A", "Kim B"].into_iter().filter(|n| *n != name) {
+                assert!(!letter.contains(other), "{letter}");
+            }
+            if !name.is_empty() {
+                assert!(letter.lines().any(|line| line == name));
+            }
+        };
+        assert_eq!(recipient(&e), "");
+        check(&e, "");
+        e.job.details.email = " b@EXAMPLE.invalid ".into();
+        check(&e, "Kim B");
+        e.mail_draft = Some(crate::model::MailDraft::default());
+        for (address, name) in [
+            ("", ""),
+            ("team@example.invalid", ""),
+            ("a@example.invalid", "Kim A"),
+        ] {
+            e.mail_draft.as_mut().unwrap().to = address.into();
+            check(&e, name);
+        }
+        e.people[1].email = "a@example.invalid".into();
+        check(&e, "");
+    }
+
+    #[test]
+    fn a_neutral_greeting_stays_valid_after_choosing_a_contact() {
+        let mut entry = Entry {
+            people: vec![
+                Person {
+                    name: "Kim A".into(),
+                    email: "a@example.invalid".into(),
+                    ..Default::default()
+                },
+                Person {
+                    name: "Kim B".into(),
+                    email: "b@example.invalid".into(),
+                    ..Default::default()
+                },
+            ],
+            letter: "Sehr geehrte Damen und Herren,".into(),
+            mail_draft: Some(crate::model::MailDraft {
+                to: "b@example.invalid".into(),
+                subject: "Bewerbung".into(),
+                body: "Sehr geehrte Damen und Herren,".into(),
+            }),
+            ..Default::default()
+        };
+        assert!(!conflicting_addressee(&entry));
+        let today = NaiveDate::from_ymd_opt(2027, 1, 5).unwrap();
+        let evidence = crate::documents::evidence(&entry, &Default::default(), today);
+        assert!(evidence.statements.is_empty());
+        entry.letter = "Guten Tag Kim A,".into();
+        assert!(conflicting_addressee(&entry));
+        entry.job.company = "Beispiel GmbH".into();
+        entry.letter = "Beispiel GmbH\nKim A\n\nGuten Tag Kim B,".into();
+        assert!(conflicting_addressee(&entry));
+    }
 
     #[test]
     fn letters_never_address_a_board_id_as_the_employer() {

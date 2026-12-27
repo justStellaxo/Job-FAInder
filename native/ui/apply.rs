@@ -15,8 +15,30 @@ pub(super) struct State {
     /// Use the original PDF although there is a draft.
     original: bool,
     pub(super) saved_mail: Option<PathBuf>,
+    mail_proof: Option<MailProof>,
+    /// An empty address is permitted in an unsent local draft.
+    approved_to: Option<String>,
     review: Option<(u64, Review)>,
 }
+
+/// In-memory link between one approved export and its immutable archive copy.
+struct MailProof {
+    path: PathBuf,
+    file: Attachment,
+    draft: MailDraft,
+    bundle: MailBundle,
+}
+
+#[derive(PartialEq)]
+struct MailBundle {
+    review: u64,
+    job: Job,
+    board: Option<Source>,
+    original: Option<Attachment>,
+    documents: Vec<Attachment>,
+}
+
+const WRONG_PERSON: &str = "Anrede oder Anschrift passt nicht zum Empfänger. Bitte den Kontakt in Anschreiben und E-Mail prüfen und den Namen anpassen oder neutral formulieren.";
 
 /// Hints computed from the texts, kept until one of them changes.
 struct Review {
@@ -131,12 +153,22 @@ impl App {
         {
             self.approved = false;
             self.apply.saved_mail = None;
+            self.apply.mail_proof = None;
         }
         if self.text_hints(ui) {
-            ui.checkbox(
-                &mut self.approved,
-                "Ich habe die Unterlagen und ihre Aussagen für diese Stelle geprüft.",
-            );
+            let to = documents::recipient(&self.w.entries[key]);
+            if !to.is_empty() {
+                ui.label(format!("E-Mail an {to}"));
+            }
+            if ui
+                .checkbox(
+                    &mut self.approved,
+                    "Ich habe die Unterlagen und ihre Aussagen für diese Stelle geprüft.",
+                )
+                .changed()
+            {
+                self.apply.approved_to = (self.approved && !to.is_empty()).then(|| to.to_owned());
+            }
         } else {
             self.approved = false;
         }
@@ -371,6 +403,11 @@ impl App {
         let (e, p) = (&self.w.entries[key], &self.w.profile);
         let mut hash = DefaultHasher::new();
         (&e.draft, &e.letter, today, e.initiative).hash(&mut hash);
+        // The recipient controls which name is part of the unedited frame.
+        e.job.details.email.hash(&mut hash);
+        if !e.people.is_empty() {
+            documents::recipient(e).hash(&mut hash);
+        }
         // Opening the unedited template must preserve the checks already made.
         if let Some(m) = &e.mail_draft
             && (m.subject != documents::subject(e) || m.body != documents::mail_text(&p.contact, e))
@@ -406,9 +443,23 @@ impl App {
         let (e, p) = (&self.w.entries[key], &self.w.profile);
         let today = chrono::Local::now().date_naive();
         let hash = self.review_id(key, today);
+        // The destination is separate from the factual review. Changing it
+        // revokes approval without discarding confirmations about the CV.
+        if self
+            .apply
+            .approved_to
+            .as_deref()
+            .is_some_and(|to| to != documents::recipient(e))
+        {
+            self.approved = false;
+            self.apply.approved_to = None;
+            self.apply.saved_mail = None;
+            self.apply.mail_proof = None;
+        }
         if self.apply.review.as_ref().is_none_or(|(h, _)| *h != hash) {
             self.approved = false;
             self.apply.saved_mail = None;
+            self.apply.mail_proof = None;
             self.apply.review = Some((hash, Review::new(e, p, today)));
         }
     }
@@ -609,16 +660,13 @@ impl App {
         let e = self.w.entries.get_mut(key).unwrap();
         let mut changed = false;
         let mut export = false;
+        let mut reopen = false;
         egui::CollapsingHeader::new("E-Mail-Entwurf")
             .id_salt(("mail", self.id, key))
             .show(ui, |ui| {
                 if e.mail_draft.is_none() {
                     e.mail_draft = Some(MailDraft {
-                        to: std::iter::once(&e.job.details.email)
-                            .chain(e.people.iter().map(|p| &p.email))
-                            .find_map(|a| documents::address(a))
-                            .unwrap_or_default()
-                            .into(),
+                        to: documents::recipient(e).into(),
                         subject: documents::subject(e),
                         body: documents::mail_text(contact, e),
                     });
@@ -626,23 +674,27 @@ impl App {
                 }
                 let mail = e.mail_draft.as_mut().unwrap();
                 ui.label("Änderungen bleiben bei dieser Stelle gespeichert. Die Datei enthält die Bewerbungsmappe als Anhang. Die App verschickt nichts.");
-                changed |= field(ui, "Empfänger", &mut mail.to);
+                if field(ui, "Empfänger", &mut mail.to) {
+                    changed = true;
+                    self.approved = false;
+                }
                 changed |= field(ui, "Betreff", &mut mail.subject);
                 changed |= text_area(ui, "Text der E-Mail", &mut mail.body, 7);
                 if changed {
                     self.apply.saved_mail = None;
+                    self.apply.mail_proof = None;
+                }
+                if documents::conflicting_addressee(e) {
+                    ui.colored_label(Color32::DARK_RED, WRONG_PERSON);
+                    return;
                 }
                 if !self.approved {
                     ui.label("Prüfe die Aussagen und bestätige anschließend die Unterlagen, um die E-Mail als Datei zu speichern.");
                     return;
                 }
                 export = ui.button("E-Mail-Entwurf speichern (.eml)").clicked();
-                if let Some(path) = &self.apply.saved_mail {
-                    if ui.button("Gespeicherten Entwurf im Mailprogramm öffnen").clicked()
-                        && let Err(err) = documents::open(path)
-                    {
-                        self.error = err.to_string();
-                    }
+                if self.apply.saved_mail.is_some() {
+                    reopen = ui.button("Gespeicherten Entwurf im Mailprogramm öffnen").clicked();
                     ui.small("Zeigt das Mailprogramm den Entwurf nur zum Lesen, dort „Als neue Nachricht bearbeiten“ oder „Weiterleiten“ wählen.");
                 }
             });
@@ -650,12 +702,71 @@ impl App {
             self.refresh_review(key);
             self.save(key)?;
         }
+        if reopen {
+            let path = self.checked_mail_path(key)?;
+            documents::open(&path)?;
+        }
         Ok(export && self.approved)
+    }
+
+    /// Validate on the explicit click. A file at the same path may have been
+    /// replaced after export, even by another draft of exactly the same size.
+    pub(super) fn checked_mail_path(&self, key: &str) -> Result<PathBuf> {
+        use std::io::Read;
+        const STALE: &str = "Der Entwurf gehört nicht zu den aktuell bestätigten Unterlagen. Bitte die E-Mail erneut prüfen und speichern.";
+        const CHANGED: &str = "Die gespeicherte E-Mail fehlt oder wurde verändert. Bitte den Entwurf erneut als .eml speichern.";
+        let proof = self
+            .apply
+            .mail_proof
+            .as_ref()
+            .ok_or_else(|| anyhow!(STALE))?;
+        let e = self.w.entries.get(key).ok_or_else(|| anyhow!(STALE))?;
+        ensure!(
+            self.apply.owner.0 == self.id
+                && self.apply.owner.1 == key
+                && self.selected.as_deref() == Some(key)
+                && self.approved
+                && self
+                    .apply
+                    .review
+                    .as_ref()
+                    .is_some_and(|(id, review)| *id == proof.bundle.review && review.ready())
+                && self.apply.saved_mail.as_ref() == Some(&proof.path)
+                && e.mail_draft.as_ref() == Some(&proof.draft)
+                && !documents::conflicting_addressee(e)
+                && proof.bundle == self.mail_bundle(key)
+                && e.versions
+                    .iter()
+                    .any(|v| v.file.as_ref() == Some(&proof.file)),
+            STALE
+        );
+        let path = &proof.path;
+        ensure!(
+            path.is_absolute()
+                && path
+                    .extension()
+                    .is_some_and(|s| s.eq_ignore_ascii_case("eml"))
+                && path
+                    .symlink_metadata()
+                    .is_ok_and(|info| info.is_file() && info.len() == proof.file.bytes),
+            CHANGED
+        );
+        let archived = self.db.version_file(self.id, &proof.file)?;
+        ensure!(archived.starts_with(b"X-Unsent: 1\r\n"), CHANGED);
+        let mut saved = std::fs::File::open(path).map_err(|_| anyhow!(CHANGED))?;
+        let mut buffer = [0; 16 * 1024];
+        for expected in archived.chunks(buffer.len()) {
+            let actual = &mut buffer[..expected.len()];
+            saved.read_exact(actual).map_err(|_| anyhow!(CHANGED))?;
+            ensure!(actual == expected, CHANGED);
+        }
+        ensure!(matches!(saved.read(&mut buffer), Ok(0)), CHANGED);
+        Ok(path.clone())
     }
 
     /// Attachments are immutable. Their order, names and the CV selection can
     /// change while an older, already approved version is being written.
-    fn mail_bundle(&self, key: &str) -> (u64, bool, Vec<Attachment>) {
+    fn mail_bundle(&self, key: &str) -> MailBundle {
         let e = &self.w.entries[key];
         let files = self
             .w
@@ -665,11 +776,16 @@ impl App {
             .filter(|file| e.documents.contains(&file.id))
             .cloned()
             .collect();
-        (
-            self.review_id(key, chrono::Local::now().date_naive()),
-            self.uses_original(e),
-            files,
-        )
+        MailBundle {
+            review: self.review_id(key, chrono::Local::now().date_naive()),
+            job: e.job.clone(),
+            board: e.board.clone(),
+            original: self
+                .original_pdf()
+                .filter(|_| self.uses_original(e))
+                .cloned(),
+            documents: files,
+        }
     }
 
     /// Parts of the combined PDF in their fixed order, and the size of the stored files.
@@ -793,6 +909,7 @@ impl App {
             }
             Export::Bundle => None,
             Export::Mail => {
+                ensure!(!documents::conflicting_addressee(e), WRONG_PERSON);
                 let draft = e
                     .mail_draft
                     .as_ref()
@@ -874,11 +991,22 @@ impl App {
                     && app.selected.as_deref() == Some(&key)
                     && app.approved
                     && let Some((to, subject, body)) = &mail
-                    && bundle.as_ref() == Some(&app.mail_bundle(&key))
+                    && let Some(bundle) = bundle
+                    && bundle == app.mail_bundle(&key)
                     && let Some(current) =
                         app.w.entries.get(&key).and_then(|e| e.mail_draft.as_ref())
                     && (&current.to, &current.subject, &current.body) == (to, subject, body)
+                    && let Some(file) = app.w.entries[&key]
+                        .versions
+                        .last()
+                        .and_then(|v| v.file.as_ref())
                 {
+                    app.apply.mail_proof = Some(MailProof {
+                        path: path.clone(),
+                        file: file.clone(),
+                        draft: current.clone(),
+                        bundle,
+                    });
                     app.apply.saved_mail = Some(path);
                 }
                 app.status = format!(

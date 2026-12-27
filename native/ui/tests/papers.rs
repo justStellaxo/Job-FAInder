@@ -876,6 +876,114 @@ fn cv_deletion_waits_for_a_search_still_using_its_skills() -> Result<()> {
 }
 
 #[test]
+fn mail_reopening_requires_the_reviewed_data_and_exact_archived_file() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    click(&mut app, &ctx, "Rust Developer");
+    let key = app.selected.clone().unwrap();
+    let e = app.w.entries.get_mut(&key).unwrap();
+    e.letter = "Mit freundlichen Grüßen".into();
+    let draft = MailDraft {
+        to: "team@example.invalid".into(),
+        subject: "Bewerbung".into(),
+        body: "Guten Tag".into(),
+    };
+    e.mail_draft = Some(draft.clone());
+    press_named(&mut app, &ctx, "Ich habe die Unterlagen");
+    let path = dir.path().join("Entwurf.eml");
+    app.export_to(&key, Export::Mail, path.clone())?;
+    finish(&mut app)?;
+    assert_eq!(app.checked_mail_path(&key)?, path);
+    app.approved = false;
+    assert!(app.checked_mail_path(&key).is_err());
+    app.approved = true;
+    let original_url = app.w.entries[&key].job.url.clone();
+    app.w.entries.get_mut(&key).unwrap().job.url = "https://example.invalid/andere-stelle".into();
+    assert!(app.checked_mail_path(&key).is_err());
+    app.w.entries.get_mut(&key).unwrap().job.url = original_url;
+    for changed in [
+        MailDraft {
+            to: "other@example.invalid".into(),
+            ..draft.clone()
+        },
+        MailDraft {
+            subject: "Anderer Betreff".into(),
+            ..draft.clone()
+        },
+        MailDraft {
+            body: "Neuer Satz.".into(),
+            ..draft.clone()
+        },
+    ] {
+        app.w.entries.get_mut(&key).unwrap().mail_draft = Some(changed);
+        assert!(app.checked_mail_path(&key).is_err());
+    }
+    app.w.entries.get_mut(&key).unwrap().mail_draft = Some(draft);
+    let archived = app.w.entries.get_mut(&key).unwrap().versions.pop().unwrap();
+    assert!(app.checked_mail_path(&key).is_err());
+    app.w
+        .entries
+        .get_mut(&key)
+        .unwrap()
+        .versions
+        .push(archived.clone());
+    let mut altered = std::fs::read(&path)?;
+    altered[0] = b'Z';
+    std::fs::write(&path, &altered)?;
+    assert!(app.checked_mail_path(&key).is_err());
+    let file = archived.file.unwrap();
+    let bytes = app.db.version_file(app.id, &file)?;
+    assert_ne!(bytes, altered);
+    std::fs::write(&path, bytes)?;
+    assert_eq!(app.checked_mail_path(&key)?, path);
+    app.db.delete_file(app.id, file.id)?;
+    assert!(app.checked_mail_path(&key).is_err());
+    Ok(())
+}
+
+#[test]
+fn changing_the_recipient_never_silently_rewrites_the_greeting() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    click(&mut app, &ctx, "Rust Developer");
+    let key = app.selected.clone().unwrap();
+    let e = app.w.entries.get_mut(&key).unwrap();
+    e.letter = "Mit freundlichen Grüßen".into();
+    e.job.details.email = "b@example.invalid".into();
+    for name in ["a", "b"] {
+        e.people.push(Person {
+            name: format!("Kim {name}"),
+            email: format!("{name}@example.invalid"),
+            ..Default::default()
+        });
+    }
+    press_named(&mut app, &ctx, "Ich habe die Unterlagen");
+    open(&mut app, &ctx, "E-Mail-Entwurf");
+    let m = app
+        .w
+        .entries
+        .get_mut(&key)
+        .unwrap()
+        .mail_draft
+        .as_mut()
+        .unwrap();
+    assert_eq!(m.to, "b@example.invalid");
+    assert!(m.body.starts_with("Guten Tag Kim b,"));
+    let before = m.body.clone();
+    m.to = "a@example.invalid".into();
+    let path = dir.path().join("Mail.eml");
+    assert!(app.export_to(&key, Export::Mail, path.clone()).is_err());
+    let texts = shown(&mut app, &ctx).join("\n");
+    assert!(texts.contains("Anrede"), "{texts}");
+    assert_eq!(
+        app.w.entries[&key].mail_draft.as_ref().unwrap().body,
+        before
+    );
+    assert!(!path.exists() && app.pending.is_none());
+    Ok(())
+}
+
+#[test]
 fn a_mail_export_only_reopens_for_the_same_approved_documents_in_the_same_order() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let (mut app, ctx) = demo_app(dir.path())?;
@@ -1139,5 +1247,35 @@ fn interview_preparation_uses_only_a_resolved_employer() -> Result<()> {
         assert!(questions.contains(question), "{questions}");
         assert!(!questions.contains(&format!("Warum {board}?")));
     }
+    Ok(())
+}
+
+#[test]
+fn replacing_a_recipient_without_saved_contacts_revokes_mail_approval() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    click(&mut app, &ctx, "Rust Developer");
+    let key = app.selected.clone().unwrap();
+    let e = app.w.entries.get_mut(&key).unwrap();
+    assert!(e.people.is_empty());
+    e.letter = "Mit freundlichen Grüßen".into();
+    e.mail_draft = Some(MailDraft {
+        to: "team@example.invalid".into(),
+        subject: "Bewerbung".into(),
+        body: "Guten Tag".into(),
+    });
+    press_named(&mut app, &ctx, "Ich habe die Unterlagen");
+    assert!(app.approved);
+    app.w
+        .entries
+        .get_mut(&key)
+        .unwrap()
+        .mail_draft
+        .as_mut()
+        .unwrap()
+        .to = "other@example.invalid".into();
+    let path = dir.path().join("Entwurf.eml");
+    assert!(app.export_to(&key, Export::Mail, path.clone()).is_err());
+    assert!(!app.approved && !path.exists() && app.pending.is_none());
     Ok(())
 }

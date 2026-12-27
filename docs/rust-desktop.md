@@ -74,7 +74,11 @@ und unter Linux ein Desktop mit Dateiauswahldienst (XDG-Portal) werden benötigt
    Der **E-Mail-Entwurf** bleibt bei dieser Stelle gespeichert. Änderst du
    Betreff oder Nachricht, prüfe die zusätzlichen Angaben vor dem Speichern
    als `.eml`-Datei. Solange Angaben offen sind, kannst du sie auch direkt im
-   Entwurf korrigieren. Die App verschickt nichts.
+   Entwurf korrigieren. Bei mehreren Kontakten schlägt die App nur eine
+   eindeutig zugeordnete Anrede vor. Stimmen gespeicherte Anrede und Empfänger
+   nach einem Wechsel nicht mehr überein, bleibt der Text zur Korrektur stehen.
+   Beim Öffnen über die App muss der gespeicherte Entwurf mit der freigegebenen
+   Archivkopie übereinstimmen. Die App verschickt nichts.
 7. **Bewerben:** über die Originalanzeige oder mit der [Browserassistenz](rust-browser.md). Auch „Nur
    ausfüllen“ kann Daten an den Arbeitgeber übertragen. Die App warnt, wenn es für die Stelle schon eine
    Bewerbung gibt, auch in anderen Profilen. Bei „Versand prüfen“ zuerst beim Anbieter nachsehen. Eine zu
