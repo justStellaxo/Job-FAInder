@@ -45,8 +45,11 @@ verwenden eine simulierte Inferenz. Der echte Tokenizer hat die 40 für
 das Modell vorgesehenen Anfragen der ersten Fassung vollständig verarbeitet.
 Bei abgelehntem Zugang verlangt die App eine frische Verbindungsprobe.
 Der lokale Dienst und die App melden zu lange oder abgelehnte Antworten
-ohne Wiedergabe des übermittelten Textes. Als Nächstes
-folgen die Messung auf dem Gerät und die fachliche Bewertung der Ausgaben.
+ohne Wiedergabe des übermittelten Textes. Geprüft sind auch vertauschte
+Tätigkeiten, Adresszeilen, fremde Erfahrung und widersprüchliche
+Anforderungen. Alle 40 überarbeiteten Modellanfragen passen vollständig
+in das Standardprofil. Als Nächstes folgen die Kontrolle neuer Aussagen
+im Dokumententwurf, der Lauf auf dem Gerät und die fachliche Bewertung.
 
 ## Was noch offen ist
 

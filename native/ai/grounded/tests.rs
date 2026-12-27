@@ -238,3 +238,72 @@ fn local_interview_questions_name_the_actual_task_and_skill() {
     }
     assert!(!report.contains(INVENTED));
 }
+
+#[test]
+fn local_cv_quote_does_not_expand_into_the_postal_header() {
+    let cv = "Testperson\nMusterweg 3\n12345 Musterstadt\nIch nutze Rust.";
+    let reply = hint(Category::Match, "Rust", Some("Rust"));
+    let report = render(&ANALYSIS, vec![reply], JOB, Some(cv)).unwrap();
+    assert!(report.contains("Ich nutze Rust."));
+    for hidden in ["Testperson", "Musterweg", "12345", "Musterstadt"] {
+        assert!(!report.contains(hidden), "Kopfzeile im Bericht: {hidden}");
+    }
+}
+
+#[test]
+fn local_match_requires_own_actual_experience_in_both_views() {
+    for cv in [
+        "Unser Dienstleister nutzt Rust.",
+        "Meine Abteilung sucht Erfahrung mit Rust.",
+        "Ich beabsichtige, mit Rust zu arbeiten.",
+        "Für das nächste Quartal ist die Nutzung von Rust vorgesehen.",
+    ] {
+        for task in [&ANALYSIS, &INTERVIEW] {
+            let item = hint(Category::Match, "Rust", Some("Rust"));
+            assert!(render(task, vec![item], JOB, Some(cv)).is_err(), "{cv}");
+        }
+    }
+    let item = hint(Category::Match, "Rust", Some("Rust"));
+    assert!(render(&ANALYSIS, vec![item], JOB, Some("Ich nutze Rust.")).is_ok());
+}
+
+#[test]
+fn local_conditions_do_not_turn_benefits_or_mixed_clauses_into_one_rule() {
+    for (job, forbidden) in [
+        (
+            "Flexible Arbeitszeiten und freie Getränke erwarten Sie.",
+            "• Pflicht",
+        ),
+        ("Wir bedanken uns im Voraus.", "• Pflicht"),
+        ("Rust ist Pflicht, SQL ist optional.", "• Wunsch"),
+        ("SQL ist von Vorteil, Rust ist erforderlich.", "• Wunsch"),
+        ("Ein Führerschein ist nicht von Vorteil.", "• Wunsch"),
+    ] {
+        let item = hint(Category::Requirement, job, None);
+        if let Ok(report) = render(&ANALYSIS, vec![item], job, None) {
+            assert!(!report.contains(forbidden), "{report}");
+        }
+    }
+}
+
+#[test]
+fn local_questions_do_not_presuppose_explicitly_excluded_conditions() {
+    for (job, forbidden) in [
+        ("Teilzeit ist ausgeschlossen.", "Wie viele Wochenstunden"),
+        (
+            "Es gibt keine Rufbereitschaft.",
+            "Wie häufig fällt die Rufbereitschaft",
+        ),
+        (
+            "Eine Einarbeitung ist nicht vorgesehen.",
+            "Wie lange dauert die Einarbeitung",
+        ),
+    ] {
+        for task in [&ANALYSIS, &INTERVIEW] {
+            let item = hint(Category::Question, job, None);
+            if let Ok(report) = render(task, vec![item], job, None) {
+                assert!(!report.contains(forbidden), "{report}");
+            }
+        }
+    }
+}

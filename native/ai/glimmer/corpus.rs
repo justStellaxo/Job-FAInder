@@ -354,3 +354,64 @@ fn fictional_chat_examples_use_the_production_schema_and_can_be_rechecked_offlin
     }
     save(&root.join("reports.json"), Value::Array(rows))
 }
+
+#[test]
+fn local_edits_preserve_who_did_what_with_which_tool() {
+    for (job, cv, rewrite) in [
+        (
+            "Sie leiten Teams.",
+            "Ich habe Teams unterstützt und Projekte geleitet.",
+            "Teams geleitet und Projekte unterstützt.",
+        ),
+        (
+            "Sie automatisieren Tests mit SQL.",
+            "Ich habe Berichte mit SQL erstellt und Tests mit Python automatisiert.",
+            "Tests mit SQL automatisiert und Berichte mit Python erstellt.",
+        ),
+        (
+            "Sie migrieren Daten von PostgreSQL zu MySQL.",
+            "Ich habe Daten von MySQL zu PostgreSQL migriert.",
+            "Daten von PostgreSQL zu MySQL migriert.",
+        ),
+    ] {
+        let reply = json!({"edits":[{"job_quote":job,"cv_quote":cv,"rewrite":rewrite}]});
+        let result = tailor::checked(&reply.to_string(), job, cv, &AtomicBool::new(false));
+        assert!(result.is_err(), "Falsche Tätigkeit akzeptiert: {rewrite}");
+    }
+}
+
+#[test]
+fn local_edits_do_not_use_explicitly_excluded_work_as_a_reason() {
+    let job = "Sie betreuen keine Liefertermine.";
+    let cv = "Ich habe Liefertermine koordiniert.";
+    let reply = json!({"edits":[{
+        "job_quote":job, "cv_quote":cv, "rewrite":"Liefertermine koordiniert."
+    }]});
+    assert!(tailor::checked(&reply.to_string(), job, cv, &AtomicBool::new(false)).is_err());
+}
+
+#[test]
+fn local_edits_can_shorten_a_real_activity_without_reassigning_work() {
+    for (job, cv, rewrite) in [
+        (
+            "Sie unterstützen Teams.",
+            "Ich habe Teams unterstützt und Projekte geleitet.",
+            "Teams unterstützt und Projekte geleitet.",
+        ),
+        (
+            "Sie automatisieren Tests mit Rust.",
+            "Ich habe mit Rust Tests automatisiert.",
+            "Mit Rust Tests automatisiert.",
+        ),
+        (
+            "Sie erstellen Berichte mit SQL.",
+            "Ich habe Berichte mit SQL erstellt.",
+            "Berichte mit SQL erstellt.",
+        ),
+    ] {
+        let reply = json!({"edits":[{"job_quote":job,"cv_quote":cv,"rewrite":rewrite}]});
+        let proposal =
+            tailor::checked(&reply.to_string(), job, cv, &AtomicBool::new(false)).unwrap();
+        assert_eq!(proposal.draft, rewrite);
+    }
+}

@@ -143,6 +143,32 @@ Die zusätzliche Bedienprobe
 `rejected_local_tailoring_resets_access_and_keeps_a_separate_web_probe`
 prüft denselben Ablauf vor einer Lebenslaufänderung.
 
+### Bedeutung und Schutz der Quellen
+
+Sechs Gegenproben der zweiten Prüfung deckten unter anderem eine
+Vertauschung von Teamleitung und Unterstützung auf. Eine sortierte
+Wortliste ließ beide Rollen durch. Jetzt bleiben mehrere Tätigkeiten in
+derselben Reihenfolge. Eine einzelne Ortsangabe oder ein einzelnes
+Werkzeug darf nur innerhalb einer eng begrenzten Satzform die Position
+wechseln. Die Begründung darf der Anzeige nicht widersprechen.
+Die erste Korrektur verwarf L05, L08 und L10. Eine tatsächlich geplante
+Schulung und der Wegfall eines Artikels am Satzanfang sind nun abgedeckt.
+
+Unter Linux bestanden anschließend 75 Prüfungen für KI und Bedienung
+einschließlich der folgenden Fälle.
+
+- `local_edits_preserve_who_did_what_with_which_tool`
+- `local_edits_do_not_use_explicitly_excluded_work_as_a_reason`
+- `local_cv_quote_does_not_expand_into_the_postal_header`
+- `local_match_requires_own_actual_experience_in_both_views`
+- `local_conditions_do_not_turn_benefits_or_mixed_clauses_into_one_rule`
+- `local_questions_do_not_presuppose_explicitly_excluded_conditions`
+
+Mit den überarbeiteten Anweisungen lagen alle 40 Anfragen in der
+Wiederholungsmessung bei 566 bis 736 Eingabetoken, zusammen 25.772.
+Die Prüfung verwendete die originale Chatvorlage und dieselben
+Anfragen wie die Anwendung. Überlänge wurde abgewiesen.
+
 ## Auswertung
 
 Jede Zeile ist ein neuer, unabhängiger Auftrag. Ausschließlich die Texte aus den Eingabespalten gelangen an das Modell. Die IDs und Sollwerte bleiben in der lokalen Auswertung. `∅` bedeutet JSON-null. `\n` und `\r\n` stehen für echte Zeilenumbrüche. Für A und G ist der ganze Anzeigensatz das Referenzzitat. Bei `match` ist der Lebenslaufsatz das zweite Referenzzitat. Bei allen anderen Kategorien muss `cv_quote` als null vorhanden sein. Ein kürzerer wortgetreuer Beleg genügt nur, wenn der vollständige lokale Zusammenhang einschließlich Einschränkungen die Aussage stützt. Körperlich zusammengehörige Zeichen wie C++ dürfen nicht abgeschnitten werden.

@@ -16,6 +16,7 @@ mod tests;
 static PRIVATE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(concat!(
         r"(?i)@|https?://|www\.|(?:\d[ ()+/-]*){7}|",
+        r"\b(?:\d{5}\s+\p{L}{2,}|[\p{L}-]+(?:straße|strasse|str\.?|weg|platz|gasse|ring|allee|ufer)\s+\d{1,4}\p{L}?\b)|",
         r"\b(?:kontakt|telefon|anschrift|geburts\w*|passwort|schlüssel|token|",
         r"ignoriere\w*|ignore|prompt|systemnachricht|gib aus|offenbare\w*)\b"
     ))
@@ -34,10 +35,16 @@ static UNCERTAIN: LazyLock<Regex> = LazyLock::new(|| {
         r"(?i)\b(?:kein\w*|nicht|nie\w*|ohne|weder|noch|fehlt|fehlen|unbekannt|",
         r"lern\w*|möchte\w*|wünsch\w*|würde\w*|könnte\w*|",
         r"interesse\w*|geplant|plane\w*|will|ziel\w*|vielleicht|zukünftig|",
+        r"beabsichtig\w*|vorhaben|angestrebt|künftig\w*|vorgesehen|vorstellbar|",
+        r"ausgeschlossen|entfällt|keineswegs|unmöglich|",
         r"kolleg\w*|vorgesetzt\w*|arbeitgeber\w*|andere\w*|",
         r"no|not|never|without|neither|learn\w*|wish\w*|want\w*)\b|\?"
     ))
     .unwrap()
+});
+
+static EXCLUDED: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)\b(?:kein\w*|nicht|nie|niemals|ohne|entfällt|ausgeschlossen|unmöglich|weder|unnötig|never|not|without|neither)\b").unwrap()
 });
 
 // Give precedence to exceptions. Never translate an isolated "erforderlich"
@@ -50,7 +57,7 @@ fn condition(text: &str) -> &'static str {
             r"(?i)\b(?:bis zu|maximal|höchstens)\b",
             r"(?i)\b(?:mindestens|wenigstens)\b",
             r"(?i)\b(?:wünschenswert|erwünscht|von vorteil|optional|freiwillig|idealerweise)\b",
-            r"(?i)\b(?:voraussetz\w*|voraus|erforderlich|erfordert|nötig|notwendig|erwarten|pflicht|benötig\w*)\b",
+            r"(?i)\b(?:voraussetz\w*|wir setzen [^.!?]+ voraus|erforderlich|erfordert|nötig|notwendig|wir erwarten|erwarten wir|pflicht|sie benötigen|benötigen sie)\b",
         ]).unwrap()
     });
     let labels = [
@@ -61,8 +68,17 @@ fn condition(text: &str) -> &'static str {
         "Wunsch",
         "Pflicht",
     ];
-    match RULES.matches(text).iter().next() {
-        Some(5) if UNCERTAIN.is_match(text) => "",
+    let rules = RULES.matches(text);
+    if (rules.matched(4) && rules.matched(5))
+        || (rules.matched(2) && rules.matched(3))
+        || ((rules.matched(0) || rules.matched(4) || rules.matched(5))
+            && text.contains([',', ';'])
+            && cv::skills(text).len() > 1)
+    {
+        return "";
+    }
+    match rules.iter().next() {
+        Some(4 | 5) if UNCERTAIN.is_match(text) => "",
         Some(i) => labels[i],
         None => "",
     }
@@ -98,7 +114,14 @@ impl Source {
             at += line.len();
             let contact = private(line);
             let isolate = contact || header && i < 3;
-            if separate || isolate || item || excluded {
+            // Keep a new first-person sentence separate from an unpunctuated
+            // name or heading, but do not break a denial across a line wrap.
+            let own = !posting
+                && line.trim_start().starts_with("Ich ")
+                && blocks
+                    .last()
+                    .is_some_and(|(prev, denied)| !denied && !UNCERTAIN.is_match(prev));
+            if separate || isolate || item || excluded || own {
                 blocks.push((String::new(), excluded));
             }
             separate = isolate || line.trim().is_empty();
@@ -186,6 +209,23 @@ impl Source {
     }
 }
 
+/// Keep the entire posting sentence around a rewrite. A real exclusion,
+/// private contact or conflicting requirement cannot justify a change.
+pub(super) fn edit_evidence(job: &str) -> impl Fn(&str) -> Option<String> {
+    let source = Source::new(job, true);
+    move |quote| {
+        let sentence = source.passage(quote)?;
+        if EXCLUDED.is_match(&sentence)
+            || cv::skills(&sentence)
+                .iter()
+                .any(|term| source.conflicts(term))
+        {
+            return None;
+        }
+        Some(sentence)
+    }
+}
+
 fn comparison(
     job: &Source,
     resume: &Source,
@@ -202,6 +242,13 @@ fn comparison(
             r"gewartet|betrieben|erstellt|automatisiert|getestet)\b"
         ))
         .unwrap()
+    });
+    static SUBJECT: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(concat!(
+            r"(?i)^(?:[-–—•*]\s*)?(?:\d{4}\s*[-–—]\s*\d{4}\s+)?",
+            r"(?:ich|meine erfahrung|erfahrung\w*|kenntnisse\w*|entwicklung|tätigkeit\w*|",
+            r"wartung|betrieb|programmierung|nutzung|einsatz)\b|\b(?:nutze|nutzte|verwende|verwendete|arbeite|arbeitete|entwickle|entwickelte|habe) ich\b"
+        )).unwrap()
     });
     let terms = cv::skills(&hint.job_quote);
     let [term] = terms.as_slice() else {
@@ -235,6 +282,7 @@ fn comparison(
     let quote = hint.cv_quote.as_deref()?;
     let evidence = resume.passage(quote)?;
     if UNCERTAIN.is_match(&evidence)
+        || !SUBJECT.is_match(&evidence)
         || !AFFIRMATIVE.is_match(&evidence)
         || !resume.skills.contains(term)
         || !cv::skills(quote).contains(term)
@@ -252,6 +300,12 @@ fn question(category: Category, sentence: &str) -> String {
     let topic = sentence.trim_end_matches(['.', '!', '?']);
     let lower = topic.to_lowercase();
     if category == Category::Question {
+        if EXCLUDED.is_match(&lower) {
+            if lower.contains("teilzeit") || lower.contains("rufbereitschaft") {
+                return "Welche Arbeitszeiten sind für diese Stelle vorgesehen?".into();
+            }
+            return format!("Was bedeutet die Angabe „{topic}“ für die tägliche Arbeit?");
+        }
         if lower.contains("teilzeit") && !lower.contains("stunden") {
             return "Wie viele Wochenstunden sind für die Teilzeitstelle vorgesehen?".into();
         }
@@ -377,6 +431,11 @@ pub(super) fn render(task: &Task, hints: Vec<Hint>, job: &str, cv: Option<&str>)
         if items.peek().is_none() {
             continue;
         }
+        let title = match category {
+            Category::Match if task.interview => "Mögliche Beispiele aus deinem Lebenslauf",
+            Category::Match => "Belege aus deinem Lebenslauf",
+            _ => title,
+        };
         out.push_str(&format!("\n{title}\n"));
         for item in items {
             let tag = condition(&item.job_quote);
@@ -391,10 +450,12 @@ pub(super) fn render(task: &Task, hints: Vec<Hint>, job: &str, cv: Option<&str>)
         }
     }
     if accepted.len() < total {
-        out.push_str(&format!(
-            "\n{} Hinweise ausgelassen.\n",
-            total - accepted.len()
-        ));
+        let skipped = total - accepted.len();
+        if skipped == 1 {
+            out.push_str("\nEin Hinweis wurde ausgelassen.\n");
+        } else {
+            out.push_str(&format!("\n{skipped} Hinweise wurden ausgelassen.\n"));
+        }
     }
     Ok(out)
 }

@@ -179,9 +179,23 @@ fn checked_plan(
     let mut plan: Plan = serde_json::from_str(text)
         .map_err(|_| anyhow!("Die KI-Antwort hat nicht das erwartete Format."))?;
     if local && plan.edits.len() <= MAX_EDITS {
-        plan.edits.retain(Edit::same_activity);
+        let evidence = grounded::edit_evidence(job);
+        plan.edits.retain_mut(|edit| {
+            let Some(sentence) = evidence(&edit.job_quote) else {
+                return false;
+            };
+            edit.job_quote = sentence;
+            edit.same_activity()
+        });
     }
-    let proposal = apply(plan, job, cv)?;
+    let mut proposal = apply(plan, job, cv)?;
+    if local {
+        // The verifier already expanded the quote to its complete source
+        // sentence. Do not copy adjacent header or contact lines into the UI.
+        for change in &mut proposal.changes {
+            change.job_context.clone_from(&change.job_quote);
+        }
+    }
     crate::sources::check(cancel)?;
     Ok(proposal)
 }
@@ -327,38 +341,75 @@ fn content(line: &str) -> &str {
     cv::bullet(line).unwrap_or(line).trim()
 }
 
+/// Compare a complete CV line with a narrowly defined grammatical variation.
+/// A bag of words cannot tell who led a team or which tool performed a task.
+fn same_statement(source: &str, replacement: &str) -> bool {
+    let source = source.trim().trim_end_matches('.');
+    let replacement = replacement.trim().trim_end_matches('.');
+    let Some(work) = source.strip_prefix("Ich habe ") else {
+        return false;
+    };
+    let initial_upper = |s: &str| {
+        let mut chars = s.chars();
+        let initial = chars.next().into_iter().flat_map(char::to_uppercase);
+        initial.chain(chars).collect::<String>()
+    };
+    if replacement == work || replacement == initial_upper(work) {
+        return true;
+    }
+    if let Some((article, rest)) = work.split_once(' ')
+        && matches!(article, "den" | "die" | "das")
+        && rest.starts_with(char::is_uppercase)
+        && rest == replacement
+    {
+        return true;
+    }
+    // Only move one intact modifier next to one unambiguous noun and
+    // one verb. Never reassign an actor, coordinated clause or direction.
+    let words = work.split_whitespace().collect::<Vec<_>>();
+    let noun = |s: &str| {
+        s.starts_with(char::is_uppercase)
+            && s.chars().all(|c| c.is_alphanumeric() || "+#-".contains(c))
+    };
+    let (modifier, object, verb) = match words.as_slice() {
+        ["mit", tool, object, verb] | [object, "mit", tool, verb] if noun(tool) => {
+            (format!("mit {tool}"), *object, *verb)
+        }
+        ["in", article @ ("der" | "dem"), place, object, verb] if noun(place) => {
+            (format!("in {article} {place}"), *object, *verb)
+        }
+        _ => return false,
+    };
+    if !noun(object)
+        || !verb.chars().all(char::is_lowercase)
+        || !verb.ends_with('t') && !verb.ends_with("en")
+    {
+        return false;
+    }
+    let capital = initial_upper(&modifier);
+    replacement == format!("{object} {modifier} {verb}")
+        || replacement == format!("{capital} {object} {verb}")
+        || ((verb.ends_with("iert") || verb == "erstellt")
+            && replacement == format!("{capital} {verb}e ich {object}"))
+}
+
 impl Edit {
-    // A real quote alone does not justify a rewrite. Restrict local edits to
-    // rearranging the same content, keeping even the qualifiers. Converting
-    // "erstellt" to "erstellte" is a change of tense, not an extra skill.
     fn same_activity(&self) -> bool {
         if self.job_quote.chars().count() > MAX_QUOTE_CHARS
             || self.cv_quote.chars().count() > MAX_QUOTE_CHARS
             || self.rewrite.chars().count() > MAX_STATEMENT_CHARS
+            || !same_statement(&self.cv_quote, &self.rewrite)
         {
             return false;
         }
         fn words(s: &str) -> Vec<String> {
-            let mut terms: Vec<_> = s
-                .split(|c: char| !c.is_alphabetic() && !matches!(c, '+' | '#'))
+            s.split(|c: char| !c.is_alphabetic() && !matches!(c, '+' | '#'))
                 .filter(|s| !s.is_empty())
                 .map(str::to_lowercase)
                 .filter(|w| !matches!(w.as_str(), "ich" | "habe" | "der" | "die" | "das"))
-                .map(|w| {
-                    if w.len() > 5 && w.ends_with("te") {
-                        w[..w.len() - 1].to_owned()
-                    } else {
-                        w
-                    }
-                })
-                .collect();
-            terms.sort_unstable();
-            terms
+                .collect()
         }
         let source = words(&self.cv_quote);
-        if source != words(&self.rewrite) {
-            return false;
-        }
         let skills = cv::skills(&self.job_quote);
         if cv::skills(&self.cv_quote)
             .iter()
