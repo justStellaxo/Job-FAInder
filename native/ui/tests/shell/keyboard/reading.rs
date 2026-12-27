@@ -69,6 +69,7 @@ fn skill_selection_is_explained_before_the_first_box_and_leaves_the_cv_intact() 
     let cv = app.w.profile.cv.clone();
     app.open_page(Page::Resume);
     let size = egui::vec2(425., 1300.);
+    press_at(&mut app, &ctx, size, "Kenntnisse prüfen");
     let out = settled(&mut app, &ctx, size);
     let confirmed = visible(&out, "Der Lebenslauftext ist bereits bestätigt.");
     let voluntary = visible(

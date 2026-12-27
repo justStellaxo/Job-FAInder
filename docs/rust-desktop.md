@@ -196,8 +196,11 @@ die letzte Entscheidung zurück. Wischen verschickt keine Bewerbung.
 2. Unter **Lebenslauf** kannst du TXT, Markdown, DOCX oder PDF mit Textebene
    importieren. Die Grenze liegt bei 20 MB für die Datei und 2 MB für den Text.
    PDF und DOCX bis 10 MB bleiben auch als Original erhalten. Ergänze
-   Kontaktdaten und PDF-Anlagen. Wenn du von einer Stelle kommst, führt
-   die Schaltfläche mit ihrem Titel zurück.
+   Kontaktdaten über **Zum Kontakt** und PDF-Dateien über **Anlagen**.
+   **Kenntnisse prüfen** öffnet die freiwillige Auswahl für die Suche.
+   Nach dem Dateiimport erscheint diese Auswahl einmal automatisch.
+   **Zum Anfang** schließt den geöffneten Bereich. Wenn du von einer Stelle
+   kommst, führt die Schaltfläche mit ihrem Titel zurück.
 3. **Dein Lebenslauftext ist bereits bestätigt.** Die Auswahl erkannter
    Kenntnisse ist freiwillig. Sie ergänzt die gewünschten Kenntnisse für
    die Passung. Verwende für die Stelle passende Passagen, die Vorlage

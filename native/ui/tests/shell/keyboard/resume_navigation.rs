@@ -46,6 +46,10 @@ fn resume_links_bypass_expanded_text_and_keep_edits_in_the_active_profile() -> R
         app.db
             .add_document(owner, &mut app.w.profile, "Kurs.pdf", b"A")?;
         app.open_page(Page::Resume);
+        // Open the contact editor, then return to the header without closing it.
+        press_at(&mut app, &ctx, size, "Zum Kontakt");
+        press(&mut app, &ctx, size, Modifiers::COMMAND, Key::Num5);
+        expect_focus(&mut app, &ctx, size, "Lebenslauf ersetzen");
         press_at(&mut app, &ctx, size, "Ausgelesener Text");
         let out = settled(&mut app, &ctx, size);
         visible_actions(&out, "Lebenslauf ersetzen", "Anlagen (1)");
@@ -167,5 +171,141 @@ fn moving_between_resume_sections_cancels_destructive_choices() -> Result<()> {
     let saved = app.db.load(app.id)?;
     assert_eq!(saved.profile.cv, cv);
     assert_eq!(saved.profile.documents[0].name, "Kurs.pdf");
+    Ok(())
+}
+
+fn compact_resume(out: &FullOutput, has_cv: bool) {
+    for label in ["Zum Kontakt", "Anlagen (", "Profil einfügen"] {
+        assert_eq!(find(out, label).unwrap().role(), Role::Button, "{label}");
+    }
+    assert_eq!(find(out, "Kenntnisse prüfen").is_some(), has_cv);
+    assert!(find(out, "Anlage hinzufügen").is_none());
+    assert!(find(out, "Rust").is_none());
+    assert!(find(out, "Zum Anfang").is_none());
+    assert!(
+        nodes(out)
+            .values()
+            .all(|n| !matches!(n.role(), Role::TextInput | Role::MultilineTextInput))
+    );
+    assert!(unnamed(out).is_empty());
+}
+
+#[test]
+fn compact_resume_only_opens_the_requested_fields_and_returns_by_keyboard() -> Result<()> {
+    for size in [ZOOMED, MINIMUM, NORMAL] {
+        let dir = tempfile::tempdir()?;
+        let (mut app, ctx) = demo_app(dir.path())?;
+        ctx.style_mut(|s| s.scroll_animation = egui::style::ScrollAnimation::none());
+        app.db
+            .add_document(app.id, &mut app.w.profile, "Kurs.pdf", b"A")?;
+        press(&mut app, &ctx, size, Modifiers::COMMAND, Key::Num5);
+        for (link, target, hidden) in [
+            (
+                "Zum Kontakt",
+                "Vorname",
+                ["Anlage hinzufügen", "Kenntnis ergänzen"],
+            ),
+            (
+                "Anlagen (1)",
+                "Anlage hinzufügen",
+                ["Vorname", "Kenntnis ergänzen"],
+            ),
+            (
+                "Kenntnisse prüfen",
+                "Rust",
+                ["Vorname", "Anlage hinzufügen"],
+            ),
+        ] {
+            expect_focus(&mut app, &ctx, size, "Lebenslauf ersetzen");
+            compact_resume(&settled(&mut app, &ctx, size), true);
+            assert_eq!(
+                find(&settled(&mut app, &ctx, size), link)
+                    .unwrap()
+                    .is_expanded(),
+                Some(false)
+            );
+            tab_to(&mut app, &ctx, size, link);
+            press(&mut app, &ctx, size, Modifiers::NONE, Key::Enter);
+            expect_focus(&mut app, &ctx, size, target);
+            let out = settled(&mut app, &ctx, size);
+            assert!(unnamed(&out).is_empty());
+            assert_eq!(find(&out, link).unwrap().is_expanded(), Some(true));
+            for label in hidden {
+                assert!(find(&out, label).is_none(), "{label}");
+            }
+            assert!(app.w.profile.confirmed.is_empty() && !app.busy());
+            press(&mut app, &ctx, size, Modifiers::SHIFT, Key::Tab);
+            expect_focus(&mut app, &ctx, size, "Zum Anfang");
+            press(&mut app, &ctx, size, Modifiers::NONE, Key::Enter);
+        }
+        expect_focus(&mut app, &ctx, size, "Lebenslauf ersetzen");
+        compact_resume(&settled(&mut app, &ctx, size), true);
+        let profile = app.db.load(app.id)?.profile;
+        assert!(profile.confirmed.is_empty() && profile.contact.first.is_empty());
+        assert_eq!(profile.documents[0].name, "Kurs.pdf");
+    }
+    Ok(())
+}
+
+#[test]
+fn compact_resume_keeps_paste_and_manual_skills_reachable_without_any_suggestions() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    ctx.style_mut(|s| s.scroll_animation = egui::style::ScrollAnimation::none());
+    app.w.profile.cv.clear();
+    app.persist_profile()?;
+    app.navigate(Page::Resume, true);
+    compact_resume(&settled(&mut app, &ctx, NORMAL), false);
+    press_at(&mut app, &ctx, NORMAL, "Zum Kontakt");
+    expect_focus(&mut app, &ctx, NORMAL, "Vorname");
+    press_at(&mut app, &ctx, NORMAL, "Profil einfügen");
+    expect_focus(&mut app, &ctx, NORMAL, "Profiltext");
+    press_at(&mut app, &ctx, NORMAL, "Abbrechen");
+    expect_focus(&mut app, &ctx, NORMAL, "Lebenslauf laden");
+    compact_resume(&settled(&mut app, &ctx, NORMAL), false);
+
+    app.w.profile.cv = "Seit 2018 Korbflechten in der Werkstatt".into();
+    app.persist_profile()?;
+    tab_to(&mut app, &ctx, ZOOMED, "Kenntnisse prüfen");
+    press(&mut app, &ctx, ZOOMED, Modifiers::NONE, Key::Enter);
+    expect_focus(&mut app, &ctx, ZOOMED, "Kenntnis ergänzen");
+    output(
+        &mut app,
+        &ctx,
+        ZOOMED,
+        vec![Input::Text("Korbflechten".into())],
+    );
+    assert!(
+        find(
+            &settled(&mut app, &ctx, ZOOMED),
+            "Diese Kenntnis bestätigen"
+        )
+        .is_some()
+    );
+    app.open_page(Page::Search);
+    app.navigate(Page::Resume, true);
+    expect_focus(&mut app, &ctx, ZOOMED, "Lebenslauf ersetzen");
+    compact_resume(&settled(&mut app, &ctx, ZOOMED), true);
+    assert!(app.db.load(app.id)?.profile.confirmed.is_empty());
+    Ok(())
+}
+
+#[test]
+fn compact_resume_offers_skill_review_once_after_a_file_import() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    app.open_page(Page::Resume);
+    let path = dir.path().join("Kurzprofil.txt");
+    std::fs::write(&path, "Entwicklung mit Rust und SQL")?;
+    app.import_cv(&path);
+    finish(&mut app)?;
+    let out = settled(&mut app, &ctx, NORMAL);
+    assert_eq!(find(&out, "Rust").unwrap().role(), Role::CheckBox);
+    assert!(find(&out, "Vorname").is_none());
+    assert!(find(&out, "Anlage hinzufügen").is_none());
+    app.open_page(Page::Results);
+    app.open_page(Page::Resume);
+    compact_resume(&settled(&mut app, &ctx, NORMAL), true);
+    assert!(app.db.load(app.id)?.profile.confirmed.is_empty());
     Ok(())
 }

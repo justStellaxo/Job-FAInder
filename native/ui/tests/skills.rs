@@ -107,6 +107,7 @@ fn manual_skill_is_confirmed_individually_reranked_and_sourced_after_restart() -
     app.page = Page::Resume;
     assert_eq!(app.w.profile.confirmed, ["Korbflechten"]);
     assert_eq!(app.w.entries[&key].score, 50);
+    press_at(&mut app, &ctx, TALL, "Kenntnisse prüfen");
     let shown = frame_of(TALL.y, &mut app, &ctx, vec![]);
     assert!(shown.iter().any(|(s, _)| s == passage));
     assert!(!shown.iter().any(|(s, _)| s.contains("nicht gefunden")));
@@ -195,6 +196,7 @@ fn a_long_cv_passage_can_be_deselected_without_adopting_an_ai_claim() -> Result<
     let key = app.w.entries.keys().next().unwrap().clone();
     app.keep_answer(app.id, &key, false, "Die KI vermutet Cobol.".into())?;
     app.open_page(Page::Resume);
+    press_at(&mut app, &ctx, TALL, "Kenntnisse prüfen");
     let out = output(&mut app, &ctx, TALL, vec![]);
     let skill = find(&out, "Rust").unwrap();
     assert_eq!(skill.role(), accesskit::Role::CheckBox);

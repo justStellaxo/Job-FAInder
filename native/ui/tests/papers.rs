@@ -148,6 +148,7 @@ fn letter_bundle_and_mail_draft() -> Result<()> {
 
     // The order of the profile is the order in the file.
     app.page = Page::Resume;
+    press_named(&mut app, &ctx, "Anlagen (2)");
     press_named(&mut app, &ctx, "Nach oben: Kurs.pdf");
     let names = |app: &App| -> Vec<String> {
         app.w
@@ -898,6 +899,7 @@ fn bundle_survives_replacement_deletion_and_restore_byte_for_byte() -> Result<()
     std::fs::write(&cv, pdf("Original", "Alex Beispiel\nZweite Fassung")?)?;
     app.import_cv(&cv);
     finish(&mut app)?;
+    press_named(&mut app, &ctx, "Anlagen (1)");
     press_named(&mut app, &ctx, "Löschen: Bescheinigung.pdf");
     press_named(&mut app, &ctx, "Endgültig löschen: Bescheinigung.pdf");
     assert!(app.db.file(old).is_err() && app.db.file(certificate).is_err());
@@ -1799,6 +1801,7 @@ fn indirect_navigation_cancels_destructive_controls_in_the_resume() -> Result<()
         app.db
             .add_document(app.id, &mut app.w.profile, "Anlage.pdf", b"A")?;
         app.open_page(Page::Resume);
+        press_named(&mut app, &ctx, "Anlagen (1)");
         press_named(&mut app, &ctx, "Löschen: Anlage.pdf");
         assert!(find(&screen(&mut app, &ctx), "Endgültig löschen: Anlage.pdf").is_some());
         if from_notice {
@@ -1808,7 +1811,9 @@ fn indirect_navigation_cancels_destructive_controls_in_the_resume() -> Result<()
         }
         assert_eq!(app.page, Page::Results);
         app.open_page(Page::Resume);
+        press_named(&mut app, &ctx, "Anlagen (1)");
         assert!(find(&screen(&mut app, &ctx), "Endgültig löschen: Anlage.pdf").is_none());
+        assert!(find(&screen(&mut app, &ctx), "Löschen: Anlage.pdf").is_some());
         assert_eq!(app.db.load(app.id)?.profile.documents.len(), 1);
     }
     Ok(())

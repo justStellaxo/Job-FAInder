@@ -1560,6 +1560,18 @@ impl App {
                     self.focus_content,
                     Some(PageFocus::Data(_) | PageFocus::Run(_))
                 );
+                let resume_top = self.page == Page::Resume
+                    && self.profile_text.is_none()
+                    && (matches!(self.focus_content, Some(PageFocus::First))
+                        || !self.apply.resume.opened);
+                if resume_top {
+                    // A previously focused editor can still have a scroll
+                    // animation queued. Reset that target as well as the offset.
+                    egui::scroll_area::State::default().store(ctx, area);
+                    if let Some(id) = ctx.memory(|m| m.focused()) {
+                        ctx.memory_mut(|m| m.surrender_focus(id));
+                    }
+                }
                 let content = egui::ScrollArea::vertical()
                     .animated(!returning)
                     .drag_to_scroll(touch)

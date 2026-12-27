@@ -87,6 +87,7 @@ fn shared_passage_shown_once_with_independent_choices_and_unchanged_cv() -> Resu
     assert!(empty.iter().any(|(s, _)| s == "Lebenslauf laden"));
     assert!(!empty.iter().any(|(s, _)| s == REMOVE_CV));
     app.w.profile.cv = SAMPLE.into();
+    press(&mut app, &ctx, "Kenntnisse prüfen");
     for width in [425., 850., 1180.] {
         frame(&mut app, &ctx, [width, 800.], vec![]);
         let shown = frame(&mut app, &ctx, [width, 800.], vec![]);
@@ -188,11 +189,15 @@ fn returning_to_resume_cannot_confirm_an_earlier_attachment_deletion() -> Result
     let id = file.id;
     app.w.profile.documents.push(file);
     app.persist_profile()?;
+    press(&mut app, &ctx, "Anlagen (1)");
     press(&mut app, &ctx, "Löschen");
     assert_eq!(app.apply.resume.remove, Some(id));
     app.open_page(Page::Search);
     app.open_page(Page::Resume);
+    assert_eq!(app.apply.resume.remove, None);
+    press(&mut app, &ctx, "Anlagen (1)");
     let list = frame(&mut app, &ctx, NORMAL, vec![]);
+    assert!(list.iter().any(|(s, _)| s == "Löschen"));
     assert_eq!(app.apply.resume.remove, None);
     assert!(!list.iter().any(|(s, _)| s == "Endgültig löschen"));
     assert_eq!(app.db.load(app.id)?.profile.documents[0].id, id);

@@ -24,7 +24,8 @@ pub(super) struct Origin {
 #[derive(Default)]
 pub(super) struct State {
     /// The shell remembers each profile's scroll offset, even after leaving.
-    opened: bool,
+    pub(super) opened: bool,
+    panel: Option<Panel>,
     replace: bool,
     skill: String,
     passage: Option<String>,
@@ -33,11 +34,27 @@ pub(super) struct State {
 }
 
 impl State {
+    fn section_link(&self, ui: &mut Ui, panel: Panel, label: &str) -> bool {
+        let active = self.panel == Some(panel);
+        let button = ui.add(egui::Button::new(label).selected(active));
+        ui.ctx()
+            .accesskit_node_builder(button.id, |node| node.set_expanded(active));
+        button.clicked()
+    }
+
     pub(super) fn cancel_confirmations(&mut self) {
         self.opened = false;
+        self.panel = None;
         self.replace = false;
         self.remove = None;
     }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Panel {
+    Contact,
+    Documents,
+    Skills,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -45,8 +62,7 @@ enum Action {
     None,
     Load,
     Replace,
-    Contact,
-    Documents,
+    Open(Panel),
     Paste,
 }
 
@@ -132,15 +148,7 @@ impl App {
     }
 
     pub(super) fn resume(&mut self, ui: &mut Ui) -> Result<()> {
-        if !self.apply.resume.opened {
-            self.apply.resume.opened = true;
-            if ui.cursor().top() < ui.clip_rect().top() {
-                ui.scroll_to_cursor_animation(
-                    Some(egui::Align::TOP),
-                    egui::style::ScrollAnimation::none(),
-                );
-            }
-        }
+        self.apply.resume.opened = true;
         if let Some(origin) = self.detail.returning.take()
             && origin.profile == self.id
             && let Some(entry) = self.w.entries.get(&origin.key)
@@ -173,34 +181,61 @@ impl App {
             } else if !self.apply.resume.replace && primary(ui, "Lebenslauf ersetzen") {
                 action = Action::Replace;
             }
-            if ui.button("Zum Kontakt").clicked() {
-                action = Action::Contact;
+            if self
+                .apply
+                .resume
+                .section_link(ui, Panel::Contact, "Zum Kontakt")
+            {
+                action = Action::Open(Panel::Contact);
             }
             let count = self.w.profile.documents.len();
-            if ui.button(format!("Anlagen ({count})")).clicked() {
-                action = Action::Documents;
+            if self
+                .apply
+                .resume
+                .section_link(ui, Panel::Documents, &format!("Anlagen ({count})"))
+            {
+                action = Action::Open(Panel::Documents);
             }
             if self.profile_text_button(ui) {
                 action = Action::Paste;
             }
+            if !self.w.profile.cv.is_empty()
+                && self
+                    .apply
+                    .resume
+                    .section_link(ui, Panel::Skills, "Kenntnisse prüfen")
+            {
+                action = Action::Open(Panel::Skills);
+            }
         });
         if action != Action::None {
             self.cancel_resume_actions();
-            self.apply.resume.replace = action == Action::Replace;
-        }
-        if action == Action::Paste {
-            return Ok(());
+            match action {
+                Action::Open(panel) => self.apply.resume.panel = Some(panel),
+                Action::Paste => return Ok(()),
+                Action::Replace => self.apply.resume.replace = true,
+                _ => {}
+            }
         }
         self.cv_section(ui, action)?;
-        ui.separator();
-        self.contact_section(ui, action == Action::Contact)?;
-        ui.separator();
-        self.documents_section(ui, action == Action::Documents)
+        let requested = matches!(action, Action::Open(_));
+        match self.apply.resume.panel {
+            Some(Panel::Contact) => {
+                ui.separator();
+                self.contact_section(ui, requested)
+            }
+            Some(Panel::Documents) => {
+                ui.separator();
+                self.documents_section(ui, requested)
+            }
+            _ => Ok(()),
+        }
     }
 
     fn cancel_resume_actions(&mut self) {
         self.confirm_delete = false;
         self.erase = Erase::default();
+        self.apply.resume.panel = None;
         self.apply.resume.replace = false;
         self.apply.resume.remove = None;
     }
@@ -307,8 +342,17 @@ impl App {
             .id_salt(("cv_text", self.id))
             .show(ui, |ui| design::paragraph(ui, &self.w.profile.cv));
         design::hint(ui, "Der Lebenslauftext ist bereits bestätigt.");
-        ui.separator();
-        self.skills_section(ui)?;
+        if self.apply.resume.panel == Some(Panel::Skills) {
+            ui.separator();
+            let top = ui.cursor().top();
+            ui.horizontal_wrapped(|ui| {
+                ui.heading("Kenntnisse für die Stellensuche");
+                self.resume_top(ui);
+            });
+            focus_group(ui, action == Action::Open(Panel::Skills), top, |ui| {
+                self.skills_section(ui)
+            })?;
+        }
         ui.separator();
         self.remove_cv_section(ui)
     }
@@ -423,7 +467,6 @@ impl App {
             cv::skill_passages(&p.cv, &p.confirmed)
         });
         let mut confirmed = p.confirmed.clone();
-        ui.heading("Kenntnisse für die Stellensuche");
         design::paragraph(
             ui,
             "Die Auswahl ist freiwillig und ändert deinen Lebenslauf nicht.",
@@ -548,6 +591,9 @@ impl App {
                 } = import?;
                 app.db.replace_cv(app.id, &mut app.w, text, original)?;
                 app.cv_replaced();
+                // Offer one review after reading a file. Nothing is selected
+                // automatically, and the next visit starts on the overview.
+                app.apply.resume.panel = Some(Panel::Skills);
                 app.status = if too_large {
                     "Lebenslauf importiert · Original über 10 MB, nur der Text wurde gespeichert"
                 } else {

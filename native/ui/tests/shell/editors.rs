@@ -55,11 +55,13 @@ fn undo_cannot_move_a_first_name_between_profiles() -> Result<()> {
     app.w.profile.contact.first = "Anna".into();
     app.persist_profile()?;
     app.open_page(Page::Resume);
+    press_at(&mut app, &ctx, TALL, "Zum Kontakt");
     press_at(&mut app, &ctx, TALL, "Vorname");
     assert!(typing(&ctx));
     app.new_name = "Süd".into();
     app.create()?;
     app.open_page(Page::Resume);
+    press_at(&mut app, &ctx, TALL, "Zum Kontakt");
     undo_in(&mut app, &ctx, "Vorname");
     assert_eq!(app.db.load(first)?.profile.contact.first, "Anna");
     assert!(app.w.profile.contact.first.is_empty());
@@ -150,6 +152,7 @@ fn replacing_a_profile_with_the_same_number_clears_input_history() -> Result<()>
     app.w.profile.contact.first = "Anna".into();
     app.persist_profile()?;
     app.open_page(Page::Resume);
+    press_at(&mut app, &ctx, TALL, "Zum Kontakt");
     press_at(&mut app, &ctx, TALL, "Vorname");
     assert!(typing(&ctx));
     app.open_page(Page::Settings);
@@ -166,6 +169,7 @@ fn replacing_a_profile_with_the_same_number_clears_input_history() -> Result<()>
     assert_eq!(id, app.id);
     assert!(app.w.profile.contact.first.is_empty());
     app.open_page(Page::Resume);
+    press_at(&mut app, &ctx, TALL, "Zum Kontakt");
     undo_in(&mut app, &ctx, "Vorname");
     assert!(app.db.load(app.id)?.profile.contact.first.is_empty());
     Ok(())
@@ -180,6 +184,7 @@ fn document_names_do_not_jump_when_the_list_is_reordered() -> Result<()> {
     app.db
         .add_document(app.id, &mut app.w.profile, "Zwei.pdf", b"B")?;
     app.open_page(Page::Resume);
+    press_at(&mut app, &ctx, TALL, "Anlagen (2)");
     press_at(&mut app, &ctx, TALL, "Anlage 1");
     assert!(typing(&ctx));
     press_at(&mut app, &ctx, TALL, "Nach unten: Eins.pdf");
@@ -220,6 +225,7 @@ fn undo_in_the_current_editor_remains_available_and_local() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let (mut app, ctx) = demo_app(dir.path())?;
     app.open_page(Page::Resume);
+    press_at(&mut app, &ctx, TALL, "Zum Kontakt");
     type_in(&mut app, &ctx, "Vorname", "Alex");
     assert_eq!(app.w.profile.contact.first, "Alex");
     press(&mut app, &ctx, TALL, Modifiers::COMMAND, Key::Z);
