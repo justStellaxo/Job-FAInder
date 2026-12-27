@@ -664,6 +664,24 @@ impl Job {
         self.id.splitn(3, ':').nth(2)
     }
 
+    /// Only a scoped board identifier can prove that a posting has moved.
+    /// Two different such IDs stay distinct even on a shared landing page.
+    pub(crate) fn same_board_posting(&self, other: &Job) -> Option<bool> {
+        if self.source != other.source || !crate::sources::BOARDS.contains(&self.source.as_str()) {
+            return None;
+        }
+        let scoped = |job: &Job| {
+            let id = PostingId::new(job, None);
+            id.external
+                .strip_prefix(&job.source)
+                .and_then(|s| s.strip_prefix(':'))
+                .and_then(|s| s.split_once(':'))
+                .is_some_and(|(board, external)| !board.is_empty() && !external.is_empty())
+                .then_some(id)
+        };
+        Some(scoped(self)? == scoped(other)?)
+    }
+
     fn independent_listing(&self) -> bool {
         self.source != "Manuell"
             && (!self.excerpt()

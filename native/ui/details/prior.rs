@@ -54,13 +54,16 @@ fn same(a: &Job, b: &Job) -> bool {
     if a.page_item() && b.page_item() {
         return a.id == b.id;
     }
+    if let Some(matches) = a.same_board_posting(b) {
+        return matches;
+    }
     let (x, y) = (a.key(), b.key());
     let shared = x == y && !a.url.is_empty()
         || !x.contains(['?', '#']) && !y.contains(['?', '#']) && {
             let (x, y) = (target(&a.url), target(&b.url));
             !x.is_empty() && x == y
         };
-    shared && !a.conflicts_with_manual(b) && !b.conflicts_with_manual(a)
+    shared && (a.source.is_empty() && b.source.is_empty() || !a.link_conflicts(b))
 }
 
 fn similar(a: &Job, b: &Job, employer: &str) -> bool {

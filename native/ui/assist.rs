@@ -361,10 +361,12 @@ impl App {
             return Ok(());
         }
         self.assist.show(self.review_form(key, &target, draft));
-        let repeated = self.detail.applied_before();
+        let repeated = self.detail.restrict_submission();
         ui.separator();
-        if repeated {
+        if self.detail.applied_before() {
             ui.label("Für diese Stelle gibt es schon eine Bewerbung. Die App kann nur ausfüllen. Prüfe, ob du dich erneut bewerben möchtest.");
+        } else if repeated {
+            ui.label("Für diesen Formularlink ist bereits eine Bewerbung vermerkt. Die App kann nur ausfüllen. Prüfe im Browser, ob der Link zur neuen Stelle führt.");
         } else if !target.submits() {
             ui.label("Die Anzeige liegt auf der Seite des Arbeitgebers. Das Greenhouse-Formular kannst du ausfüllen lassen und im Browser selbst absenden.");
         }
@@ -513,7 +515,7 @@ impl App {
             ) && self.assist.checked
                 && self.assist.reviewed.as_ref() == Some(&self.review_form(key, &target, draft))
                 && (!draft || self.approved)
-                && (!send || target.submits() && !self.detail.applied_before()),
+                && (!send || target.submits() && !self.detail.restrict_submission()),
             "Bitte die Stelle, Kontaktdaten und Datei erneut prüfen."
         );
         let p = &self.w.profile;
@@ -652,6 +654,7 @@ impl App {
 #[cfg(test)]
 mod tests {
     mod channel;
+    mod previous;
 
     use super::*;
     use crate::store::Erase;

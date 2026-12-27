@@ -32,6 +32,8 @@ pub(super) struct State {
     /// Applications of the other profiles. They change only with the profile.
     others: Option<Vec<(String, Entry)>>,
     prior: Vec<prior::Prior>,
+    /// A form address can have been used for a different vacancy.
+    form_used: bool,
     cautions: Vec<caution::Hint>,
     repeats: Vec<String>,
     pay_region: Option<usize>,
@@ -46,6 +48,10 @@ impl State {
     /// The same posting was already applied for, here or in another profile.
     pub(super) fn applied_before(&self) -> bool {
         self.prior.iter().any(|p| p.same)
+    }
+
+    pub(super) fn restrict_submission(&self) -> bool {
+        self.form_used || self.applied_before()
     }
 
     /// Recompute hints and groups on the next frame, keeping the other profiles.
@@ -365,7 +371,20 @@ impl App {
             .map(|(k, e)| (Some(k.as_str()), self.w.profile.name.as_str(), e));
         let others = self.detail.others.iter().flatten();
         let others = others.map(|(profile, e)| (None, profile.as_str(), e));
-        let prior = prior::find(&e.job, own.chain(others));
+        let form = e
+            .board
+            .as_ref()
+            .and_then(|board| browser::posting_target(board, &e.job))
+            .map(|form| target(form.address()));
+        let mut used = false;
+        let sent = own.chain(others).inspect(|(_, _, old)| {
+            if let Some(address) = &form {
+                let snapshot = old.applied_job.as_ref().unwrap_or(&old.job);
+                used |= target(&snapshot.url) == *address || target(&old.form_address) == *address;
+            }
+        });
+        let prior = prior::find(&e.job, sent);
+        self.detail.form_used = used;
         let mut repeats = self.w.group(key);
         repeats.retain(|k| k != key);
         self.detail.cautions = caution::hints(&e.job);

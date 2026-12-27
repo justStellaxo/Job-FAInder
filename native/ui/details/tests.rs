@@ -331,3 +331,59 @@ fn tables_add_jobs_and_never_change_existing_ones() -> Result<()> {
     assert!(new.applied_job.is_some() && new.job.source == "Manuell");
     Ok(())
 }
+
+#[test]
+fn a_new_board_id_at_a_shared_link_can_be_prepared_in_either_profile() -> Result<()> {
+    for different_profile in [false, true] {
+        let dir = tempfile::tempdir()?;
+        let mut app = App::new(Store::open(dir.path())?, false)?;
+        let ctx = egui::Context::default();
+        style(&ctx);
+        app.new_name = "Alt".into();
+        app.create()?;
+        let board = Source::new("Lever", "beispiel");
+        let add = |app: &mut App, id: &str, title: &str, url: &str| {
+            let item = Job {
+                id: format!("Lever:beispiel:{id}"),
+                source: "Lever".into(),
+                ..job(title, url)
+            };
+            app.w.add(item, Some(board.clone())).unwrap()
+        };
+        let url = "https://example.org/stellen";
+        let old = add(&mut app, "a", "Koch", url);
+        app.decide(&old, "Beworben")?;
+        if different_profile {
+            app.new_name = "Neu".into();
+            app.create()?;
+        }
+        let current = add(&mut app, "b", "Gärtner", url);
+        app.open_page(Page::Results);
+        app.select(Some(current.clone()));
+        assert!(!sees(
+            &mut app,
+            &ctx,
+            "Für diese Stelle gibt es schon eine Bewerbung"
+        ));
+        assert!(!app.detail.applied_before());
+        assert!(sees(&mut app, &ctx, "Bewerbung vorbereiten"));
+        assert_eq!(app.w.entries[&current].status, "Neu");
+        let similar = add(&mut app, "c", "Koch", url);
+        app.select(Some(similar));
+        assert!(sees(&mut app, &ctx, "Ähnliche Bewerbung"));
+        assert!(!app.detail.applied_before());
+        if different_profile {
+            let moved = add(&mut app, "a", "Küchenleitung", "https://example.org/neu");
+            app.select(Some(moved));
+            assert!(sees(
+                &mut app,
+                &ctx,
+                "Für diese Stelle gibt es schon eine Bewerbung"
+            ));
+            assert!(app.detail.applied_before());
+        } else {
+            assert_eq!(app.w.entries[&old].status, "Beworben");
+        }
+    }
+    Ok(())
+}
