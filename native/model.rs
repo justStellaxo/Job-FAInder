@@ -9,6 +9,7 @@ mod rank;
 pub mod salary;
 
 pub use facts::LEVELS;
+pub use labels::LANGUAGES;
 pub use matching::negated;
 pub use mode::Mode;
 use serde::{Deserialize, Serialize};
@@ -1343,6 +1344,35 @@ mod tests {
         }
         assert_eq!((run.excluded.len(), run.excluded[0].count), (1, 2));
         assert_eq!(run.excluded[0].examples, ["Stelle a", "Stelle d"]);
+    }
+
+    #[test]
+    fn a_pasted_workplace_label_also_reaches_the_remote_filter() {
+        let p = Profile {
+            remote: true,
+            ..Default::default()
+        };
+        for (s, mode) in [
+            ("Vor Ort", Mode::Onsite),
+            ("Präsenz", Mode::Onsite),
+            ("Arbeitsmodell: Vor Ort.", Mode::Onsite),
+            ("On-site", Mode::Onsite),
+            ("Remote", Mode::Remote),
+            ("Hybrid", Mode::Hybrid),
+            ("Unsere Ansprechpartner vor Ort helfen dir.", Mode::Unknown),
+            ("Remote Desktop", Mode::Unknown),
+        ] {
+            let mut job = Job {
+                title: "Koch".into(),
+                location: "Köln".into(),
+                description: s.into(),
+                source: "Manuell".into(),
+                ..Default::default()
+            };
+            job.settle_mode();
+            assert_eq!(job.mode(), mode, "{s}");
+            assert_eq!(p.rank(&job).is_none(), mode == Mode::Onsite, "{s}");
+        }
     }
 
     #[test]

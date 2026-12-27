@@ -30,18 +30,32 @@ fn contract(code: &str) -> &'static str {
     }
 }
 
+pub const LANGUAGES: &[(&str, &[&str])] = &[
+    ("Deutsch", &["de", "deu", "ger", "german", "deutsch"]),
+    ("Englisch", &["en", "eng", "english", "englisch"]),
+    (
+        "Französisch",
+        &["fr", "fra", "fre", "french", "französisch"],
+    ),
+    ("Italienisch", &["it", "ita", "italian", "italienisch"]),
+    (
+        "Niederländisch",
+        &["nl", "nld", "dut", "dutch", "niederländisch"],
+    ),
+    ("Polnisch", &["pl", "pol", "polish", "polnisch"]),
+    ("Spanisch", &["es", "spa", "spanish", "spanisch"]),
+    (
+        "Portugiesisch",
+        &["pt", "por", "portuguese", "portugiesisch"],
+    ),
+];
+
 fn language(code: &str) -> &'static str {
-    match code.to_ascii_lowercase().as_str() {
-        "de" | "deu" | "ger" | "german" => "Deutsch",
-        "en" | "eng" | "english" => "Englisch",
-        "fr" | "fra" | "fre" | "french" => "Französisch",
-        "it" | "ita" | "italian" => "Italienisch",
-        "nl" | "nld" | "dut" | "dutch" => "Niederländisch",
-        "pl" | "pol" | "polish" => "Polnisch",
-        "es" | "spa" | "spanish" => "Spanisch",
-        "pt" | "por" | "portuguese" => "Portugiesisch",
-        _ => "",
-    }
+    let lower = code.to_lowercase();
+    LANGUAGES
+        .iter()
+        .find_map(|(name, codes)| codes.contains(&lower.as_str()).then_some(*name))
+        .unwrap_or_default()
 }
 
 /// Preserve separators and unrecognised parts of a mixed list.

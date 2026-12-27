@@ -439,6 +439,7 @@ fn collect(
     let mut batch = Batch::default();
     let mut url = base.clone();
     let mut bytes = 0;
+    let mut unstable_total = false;
     loop {
         let page = get(&url).and_then(|body| {
             bytes += body.len() as u64;
@@ -453,7 +454,15 @@ fn collect(
             }
         };
         batch.pages += 1;
-        batch.total = page.total;
+        if policy.name == "SmartRecruiters" {
+            // Finish all available pages but never infer removals from a
+            // result whose total disappeared or changed between requests.
+            unstable_total |= page.total.is_none_or(|n| n < batch.loaded as i64)
+                || batch.total.is_some() && page.total != batch.total;
+            batch.total = batch.total.max(page.total);
+        } else {
+            batch.total = page.total;
+        }
         let stalled = page.repeated && policy.access != Access::Search;
         let Some(next) = page.next.filter(|_| !page.repeated) else {
             if stalled || page.total.is_some_and(|total| total > batch.loaded as i64) {
@@ -477,6 +486,8 @@ fn collect(
     if policy.name == "SmartRecruiters" && batch.error.is_none() {
         if batch.loaded == 0 {
             batch.error = Some(EMPTY_SMART_BOARD.into());
+        } else if unstable_total && !batch.notes.iter().any(|n| n.starts_with("gekürzt")) {
+            batch.error = Some("SmartRecruiters meldet keine verlässliche Gesamtzahl. Die Liste kann Lücken haben. Bitte die Quelle erneut abrufen.".into());
         } else if batch.repeated > 0 {
             // The offset counts rows, even when the board shifts between requests.
             // Reaching totalFound with repeated IDs cannot prove a job is missing.

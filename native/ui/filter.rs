@@ -1,6 +1,6 @@
 use super::{RichText, Ui, describe_combo, reveal_focus, row_combo};
 use crate::model::{
-    Criteria, Job, Mode, geo, parse_date,
+    Criteria, Job, LANGUAGES, Mode, geo, parse_date,
     salary::{self, Salary},
 };
 use chrono::{Days, Local, NaiveDate};
@@ -31,15 +31,6 @@ pub(super) const CONTRACTS: Classes = &[
         "Freie Mitarbeit",
         &["freelance", "freiberuf", "freiemitarbeit", "contractor"],
     ),
-];
-pub(super) const LANGUAGES: Classes = &[
-    ("Deutsch", &["de", "deu", "ger", "german", "deutsch"]),
-    ("Englisch", &["en", "eng", "english", "englisch"]),
-    ("Französisch", &["fr", "french", "französisch"]),
-    ("Italienisch", &["it", "italian", "italienisch"]),
-    ("Niederländisch", &["nl", "dutch", "niederländisch"]),
-    ("Polnisch", &["pl", "polish", "polnisch"]),
-    ("Spanisch", &["es", "spanish", "spanisch"]),
 ];
 pub(super) const AGES: &[(u32, &str)] = &[
     (0, "Beliebiges Datum"),
@@ -174,7 +165,7 @@ fn speaks(text: &str, wanted: &str) -> Option<bool> {
     let words = LANGUAGES.iter().find(|(label, _)| *label == wanted)?.1;
     let text = text.to_lowercase();
     let mut named = text
-        .split([',', ';', '/', ' '])
+        .split([',', ';', '/', '|', ' '])
         .filter_map(|s| s.split(['-', '_']).next())
         .filter(|s| !s.is_empty())
         .peekable();
@@ -583,6 +574,22 @@ mod tests {
         f.criteria.hide_missing = false;
         f.criteria.currency = "CHF".into();
         assert!(!f.includes(&j));
+    }
+
+    #[test]
+    fn translated_language_codes_match_the_same_filter() {
+        for (name, codes) in LANGUAGES {
+            let f = with(|c| {
+                c.language = name.to_string();
+                c.hide_missing = true;
+            });
+            for code in *codes {
+                let j = job(|j| j.details.language = format!("{}-AT|xx", code.to_uppercase()));
+                assert!(j.details.language_label().starts_with(name), "{code}");
+                assert!(f.includes(&j), "{code}");
+                assert!(!f.includes(&job(|j| j.details.language = "xx".into())));
+            }
+        }
     }
 
     #[test]

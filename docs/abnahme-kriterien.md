@@ -11,7 +11,7 @@ zusätzlich den jeweiligen Bericht.
 | Kennung | Prüfkriterium | Stand | Beleg |
 | --- | --- | --- | --- |
 | A-01.1 | Homeoffice und mobiles Arbeiten werden auch beim Altimport und in benachbarten Listenpunkten erkannt. | Erfüllt | `legacy_import_keeps_decisions_notes_and_locks`, `adjacent_benefits_cannot_negate_home_office`, `separate_provider_fields_cannot_negate_offered_home_office`, `bilingual_work_modes` |
-| A-01.2 | Tage, Anteile und Absagen ergeben Vor Ort, Hybrid oder Remote. | Erfüllt | `contradictions_and_limits`, `denied_remote_and_hybrid_work_in_short_and_long_postings` |
+| A-01.2 | Tage, Anteile und Absagen ergeben Vor Ort, Hybrid oder Remote. | Erfüllt | `contradictions_and_limits`, `denied_remote_and_hybrid_work_in_short_and_long_postings`, `a_pasted_workplace_label_also_reaches_the_remote_filter` |
 | A-01.3 | Office im Berufstitel oder in einem Programmnamen bestimmt keinen Arbeitsort. | Erfüllt | `office_titles_do_not_override_the_personio_description`, `bilingual_work_modes` |
 | A-01.4 | Mehr als 30 kurze und lange Formulierungen sind geprüft. | Erfüllt | `bilingual_work_modes`, `long_texts_need_a_clear_statement`, `contradictions_and_limits` |
 | A-01.5 | Ohne Aussage zur Präsenz bleibt der Arbeitsort unklar und im Filter sichtbar. | Erfüllt | `unflagged_jobs_without_a_work_arrangement_stay_visible`, `a_provider_default_is_not_an_office_requirement_in_the_remote_search`, `remote_filter_keeps_unclear_jobs_marked` |
@@ -30,7 +30,7 @@ zusätzlich den jeweiligen Bericht.
 
 | Kennung | Prüfkriterium | Stand | Beleg |
 | --- | --- | --- | --- |
-| A-03.1 | Zeitraum, Arbeitszeit, Vertrag, Sprache, Mindestgehalt und Quelle funktionieren einzeln und zusammen. | Erfüllt | `each_of_six_filters_survives_restart_and_excludes_only_its_mismatch`, `six_filters_together_keep_only_the_common_match_after_restart` |
+| A-03.1 | Zeitraum, Arbeitszeit, Vertrag, Sprache, Mindestgehalt und Quelle funktionieren einzeln und zusammen. | Erfüllt | `each_of_six_filters_survives_restart_and_excludes_only_its_mismatch`, `six_filters_together_keep_only_the_common_match_after_restart`, `translated_language_codes_match_the_same_filter` |
 | A-03.2 | Nach Neuheit sortiert stehen Stellen ohne Datum am Ende. Auch Titel und Firmen lassen sich alphabetisch ordnen. | Erfüllt | `newest_first_separates_undated_and_links_repeats`, `alphabetical_orders_survive_restart_and_leave_application_reminders_first` |
 | A-03.3 | Anzeigen ohne Gehalt bleiben standardmäßig erhalten und lassen sich ausblenden. | Erfüllt | `missing_values_are_kept_unless_hidden` |
 | A-03.4 | Die Liste zeigt Anzahl und aktive Filter. Jeder Filter lässt sich einzeln entfernen. | Erfüllt | `active_filters_are_removed_one_by_one`, `each_of_six_filters_survives_restart_and_excludes_only_its_mismatch` |
@@ -135,7 +135,7 @@ zusätzlich den jeweiligen Bericht.
 | Kennung | Prüfkriterium | Stand | Beleg |
 | --- | --- | --- | --- |
 | B-04.1 | Eine abgelaufene Frist oder eine Schließung durch die Firma ist gekennzeichnet. | Erfüllt | `deadline_day_is_open_and_further_sites_count`, `closed_and_expired_postings_are_distinct_from_missing_jobs` |
-| B-04.2 | Nur eine vollständige Arbeitgeberliste belegt, dass eine Stelle fehlt. Leere SmartRecruiters-Antworten bleiben offen. | Erfüllt | `board_status_requires_positive_evidence_or_a_complete_board`, `overlapping_smartrecruiters_pages_cannot_prove_a_posting_is_missing`, `incomplete_boards_and_empty_smartrecruiters_never_remove_a_saved_job` |
+| B-04.2 | Nur eine vollständige Arbeitgeberliste belegt, dass eine Stelle fehlt. Leere SmartRecruiters-Antworten bleiben offen. | Erfüllt | `board_status_requires_positive_evidence_or_a_complete_board`, `overlapping_smartrecruiters_pages_cannot_prove_a_posting_is_missing`, `incomplete_boards_and_empty_smartrecruiters_never_remove_a_saved_job`, `absent_or_changing_totals_never_prove_a_smartrecruiters_job_is_gone` |
 | B-04.3 | Text, Fundort, Datum und Notizen bleiben auch bei verschwundenen Anzeigen gespeichert. | Erfüllt | `incomplete_boards_and_empty_smartrecruiters_never_remove_a_saved_job`, `closed_and_expired_postings_are_distinct_from_missing_jobs` |
 | B-04.4 | Vor Originalanzeige und Formular prüft die App die Arbeitgeberliste. Danach ist ein neuer Klick nötig. | Erfüllt | `the_board_is_checked_before_any_form_reservation`, `a_new_or_changed_posting_cannot_reuse_the_checked_form`, `the_original_link_requires_a_current_check_only_for_employer_boards`, `repeated_omission_of_the_description_warns_without_an_endless_search_loop` |
 
@@ -235,7 +235,7 @@ zusätzlich den jeweiligen Bericht.
 | Kennung | Prüfkriterium | Stand | Beleg |
 | --- | --- | --- | --- |
 | C-03a | Eine Firma wird mit ihrer Stellenliste im Profil gespeichert. | Erfüllt | `starters_and_boards_are_saved_only_after_a_decision`, `employer_name_replaces_only_the_board_id` |
-| C-03b | Neu gefundene Stellen erscheinen im Verlauf und in Hinweisen der geplanten Suche. | Erfüllt | `a_due_schedule_searches_once_and_reports_new_jobs`, `scheduled_notice_survives_restart_until_opened` |
+| C-03b | Neu gefundene Stellen erscheinen im Verlauf und in Hinweisen der geplanten Suche. | Erfüllt | `a_due_schedule_searches_once_and_reports_new_jobs`, `scheduled_notice_survives_restart_until_opened`, `a_complete_board_marks_missing_jobs`, `first_sighting_counts_a_group_once_across_sources_and_only_in_its_first_run` |
 
 ## C-04 · Zahlen zu Bewerbungen
 
@@ -305,7 +305,7 @@ zusätzlich den jeweiligen Bericht.
 | U-11 | Treffer aktualisieren sich schon während des Laufs. Eine laufende Eingabe wird bei Abschluss nicht unterbrochen. | Erfüllt | `open_results_refresh_before_the_search_finishes`, `finishing_a_search_preserves_typing_focus_and_offers_the_saved_run` |
 | U-12 | Die Einordnung berücksichtigt Absagen, Hybrid und Angaben der Quelle. | Erfüllt | `denied_remote_and_hybrid_work_in_short_and_long_postings`, `a_false_remote_flag_does_not_overrule_the_text`, `a_provider_default_is_not_an_office_requirement_in_the_remote_search` |
 | U-13 | Wortteile und verneinte Kenntnisse zählen nicht als eigener Beleg. | Erfüllt | `ignores_lookalikes`, `negated_skills_are_no_evidence`, `own_skill_requires_a_positive_whole_mention`, `negation_of_a_following_skill_does_not_consume_the_previous_one` |
-| U-14 | Nach dem Wechsel des Lebenslaufs erscheinen die neuen Fundstellen und die Bewertung wird aktualisiert. | Erfüllt | `replacing_the_cv_keeps_everything_else`, `manual_skill_is_confirmed_individually_reranked_and_sourced_after_restart` |
+| U-14 | Nach dem Wechsel des Lebenslaufs sind neue und fehlende Fundstellen erkennbar. Änderungen der bestätigten Kenntnisse aktualisieren die Bewertung. | Erfüllt | `replacing_the_cv_keeps_everything_else`, `manual_skill_is_confirmed_individually_reranked_and_sourced_after_restart` |
 | U-15 | Für Portal-Links lassen sich Titel und Ort einzeln wählen. Suchbegriffe im Profil bleiben unverändert. | Erfüllt | `external_portal_uses_selected_title_and_place_without_changing_the_profile`, `portals_search_the_first_title_in_the_first_place` |
 | U-16 | Bewerbungen, Aufgaben und Termine bleiben über den Neustart hinweg zugänglich. | Erfüllt | `due_jobs_at_start_and_typed_text_survives`, `startup_opens_last_profile_and_links_due_tasks_to_their_owners` |
 | U-17 | Statuskorrektur, eigener Lebenslauftext und bearbeitbares Anschreiben sind möglich. | Erfüllt | `resume_to_reviewed_draft_and_delete`, `letter_bundle_and_mail_draft`, `keyboard_review_and_undo` |

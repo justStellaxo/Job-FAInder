@@ -137,12 +137,28 @@ impl Mode {
         let text = NEGATED.replace_all(&text, " · ");
         let head = LIMITED.replace_all(&head, " · ");
         let head = NEGATED.replace_all(&head, " · ");
-        let hybrid = limited
+        // A pasted posting may consist of a label alone. Only full lines
+        // count here, never a passing mention such as "Kunden vor Ort".
+        pattern!(
+            LABEL,
+            r"(?m)^[ \t]*(?:(?:arbeitsmodell|arbeitsort|workplace|work model) *: *)?",
+            r"(vor ort|präsenz|on ?site|in office|remote|hybrid)[. \t\r]*$"
+        );
+        let (mut remote_line, mut hybrid_line, mut office_line) = (false, false, false);
+        for found in LABEL.captures_iter(&text) {
+            match &found[1] {
+                "remote" => remote_line = true,
+                "hybrid" => hybrid_line = true,
+                _ => office_line = true,
+            }
+        }
+        let hybrid = hybrid_line
+            || limited
             || HYBRID.is_match(&text)
             || SHARE.is_match(&text)
             || BARE_HYBRID.is_match(&head);
-        let remote = REMOTE.is_match(&text) || BARE_REMOTE.is_match(&head);
-        let office = OFFICE.is_match(&text) || BARE_OFFICE.is_match(&head);
+        let remote = remote_line || REMOTE.is_match(&text) || BARE_REMOTE.is_match(&head);
+        let office = office_line || OFFICE.is_match(&text) || BARE_OFFICE.is_match(&head);
         match (hybrid, remote, office, negated) {
             (true, ..) => Self::Hybrid,
             (_, true, _, true) => Self::Unknown,

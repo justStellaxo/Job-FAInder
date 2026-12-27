@@ -1384,6 +1384,50 @@ pub(crate) fn pages(
 }
 
 #[test]
+fn absent_or_changing_totals_never_prove_a_smartrecruiters_job_is_gone() -> Result<()> {
+    let source = Source::new("SmartRecruiters", "acme");
+    for initial in [false, true] {
+        for total in [
+            "",
+            r#""totalFound":null,"#,
+            r#""totalFound":"?","#,
+            r#""totalFound":-1,"#,
+            r#""totalFound":0,"#,
+            r#""totalFound":2,"#,
+        ] {
+            if !initial && total.contains(":2,") {
+                continue;
+            }
+            let mut first = initial;
+            let batch = pages("SmartRecruiters", &idle(), |_| {
+                if std::mem::take(&mut first) {
+                    return Ok(r#"{"totalFound":3,"content":[{"id":"a","name":"A"}]}"#.into());
+                }
+                Ok(format!(r#"{{{total}"content":[{{"id":"b","name":"B"}}]}}"#))
+            })?;
+            assert!(!batch.complete(), "{total}");
+            assert!(batch.report(0, 0, Duration::ZERO).contains("unvollständig"));
+            assert_eq!(
+                batch.listing(&source, "SmartRecruiters:acme:b"),
+                Listing::Open
+            );
+            assert_eq!(
+                batch.listing(&source, "SmartRecruiters:acme:c"),
+                Listing::Unknown
+            );
+            if initial {
+                assert_eq!(batch.total, Some(3));
+                assert_eq!(
+                    batch.listing(&source, "SmartRecruiters:acme:a"),
+                    Listing::Open
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn overlapping_smartrecruiters_pages_cannot_prove_a_posting_is_missing() -> Result<()> {
     let source = Source::new("SmartRecruiters", "acme");
     for overlap in [true, false] {
