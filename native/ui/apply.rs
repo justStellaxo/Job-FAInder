@@ -18,9 +18,21 @@ pub(super) struct State {
     original: bool,
     pub(super) saved_mail: Option<PathBuf>,
     mail_proof: Option<MailProof>,
+    open_mail: bool,
+    discard_mail: bool,
     /// An empty address is permitted in an unsent local draft.
     approved_to: Option<String>,
     review: Option<(u64, Review)>,
+}
+
+impl State {
+    pub(super) fn leave_entry(&mut self) {
+        self.open_mail = false;
+        self.discard_mail = false;
+        self.saved_mail = None;
+        self.mail_proof = None;
+        self.approved_to = None;
+    }
 }
 
 /// In-memory link between one approved export and its immutable archive copy.
@@ -180,13 +192,33 @@ impl App {
         self.interview(ui, key)?;
         let e = &self.w.entries[key];
         let draft = !e.draft.trim().is_empty();
-        if !draft && e.letter.trim().is_empty() && self.original_pdf().is_none() {
+        if !self.has_documents(e) {
+            self.approved = false;
+            self.apply.approved_to = None;
+            self.apply.saved_mail = None;
+            self.apply.mail_proof = None;
+            if e.mail_draft.is_some() {
+                return details::Section::Review.show(ui, request, |ui| {
+                    ui.separator();
+                    ui.heading("E-Mail-Entwurf");
+                    if self.w.profile.cv_file.is_some() {
+                        self.missing_cv(ui);
+                    }
+                    design::hint(ui, "Der Entwurf bleibt hier gespeichert. Für eine E-Mail-Datei fehlt die PDF-Mappe. Ergänze oben einen Lebenslauf oder ein Anschreiben und prüfe die Unterlagen. JobFINDER versendet keine E-Mail.");
+                    self.mail_editor(ui, key, false)
+                });
+            }
             if self.w.profile.cv_file.is_some() {
                 self.missing_cv(ui);
             }
             return Ok(());
         }
         details::Section::Review.show(ui, request, |ui| self.review_outputs(ui, key, draft))
+    }
+
+    /// Enclosures and a saved message alone do not make an application packet.
+    pub(super) fn has_documents(&self, e: &Entry) -> bool {
+        !e.draft.trim().is_empty() || !e.letter.trim().is_empty() || self.original_pdf().is_some()
     }
 
     fn review_outputs(&mut self, ui: &mut Ui, key: &str, draft: bool) -> Result<()> {
@@ -228,10 +260,7 @@ impl App {
         {
             self.export(key, export)?;
         }
-        if self.mail_editor(ui, key)? {
-            self.export(key, Export::Mail)?;
-        }
-        Ok(())
+        self.mail_editor(ui, key, true)
     }
 
     /// Optional requests to OpenAI. Each needs its own click, the CV its own check mark.
@@ -727,66 +756,122 @@ impl App {
         export
     }
 
-    fn mail_editor(&mut self, ui: &mut Ui, key: &str) -> Result<bool> {
-        let contact = &self.w.profile.contact;
+    fn mail_editor(&mut self, ui: &mut Ui, key: &str, with_documents: bool) -> Result<()> {
         let e = self.w.entries.get_mut(key).unwrap();
+        // An expanded section can survive both discarding a draft and erasing a CV.
+        // Only a deliberate click may put a message back on the applications list.
+        if e.mail_draft.is_none() {
+            let title = if self.approved {
+                "E-Mail-Entwurf anlegen"
+            } else {
+                "E-Mail vorbereiten · optional"
+            };
+            if with_documents && ui.button(title).clicked() {
+                e.mail_draft = Some(MailDraft {
+                    to: documents::recipient(e).into(),
+                    subject: documents::subject(e),
+                    body: documents::mail_text(&self.w.profile.contact, e),
+                });
+                self.apply.open_mail = true;
+                self.refresh_review(key);
+                self.save(key)?;
+            }
+            return Ok(());
+        }
+
         let mut changed = false;
+        let mut discard = false;
         let mut export = false;
         let mut reopen = false;
-        let title = if self.approved || e.mail_draft.is_some() {
-            "E-Mail-Entwurf"
-        } else {
-            "E-Mail vorbereiten · optional"
+        let fields = |ui: &mut Ui| {
+            let mail = e.mail_draft.as_mut().unwrap();
+            if with_documents {
+                design::hint(
+                    ui,
+                    "Der Text bleibt bei dieser Stelle gespeichert. Die PDF-Mappe wird beim Speichern der E-Mail angehängt.",
+                );
+            }
+            changed |= field(ui, "Empfänger", &mut mail.to);
+            changed |= field(ui, "Betreff", &mut mail.subject);
+            changed |= text_area(ui, "Text der E-Mail", &mut mail.body, 7);
+            if changed {
+                self.apply.discard_mail = false;
+            }
+            if self.apply.discard_mail {
+                ui.label("Nur diesen E-Mail-Entwurf verwerfen? Frühere Fassungen und gespeicherte Dateien bleiben erhalten.");
+                ui.horizontal_wrapped(|ui| {
+                    if ui.button("Entwurf behalten").clicked() {
+                        self.apply.discard_mail = false;
+                    }
+                    discard = ui.button("Endgültig verwerfen").clicked();
+                });
+                return;
+            }
+            if ui.button("E-Mail-Entwurf verwerfen").clicked() {
+                self.apply.discard_mail = true;
+                return;
+            }
+            if documents::conflicting_addressee(e) {
+                ui.colored_label(ui.visuals().error_fg_color, WRONG_PERSON);
+                return;
+            }
+            if !with_documents {
+                return;
+            }
+            if changed || !self.approved {
+                design::hint(
+                    ui,
+                    "Prüfe oben die Angaben und bestätige die Unterlagen. Dann kannst du die E-Mail als Datei speichern.",
+                );
+                return;
+            }
+            if e.mail_draft.as_ref().is_some_and(|mail| {
+                !mail.to.trim().is_empty() && documents::address(&mail.to).is_none()
+            }) {
+                return;
+            }
+            export = ui.button("E-Mail-Entwurf speichern (.eml)").clicked();
+            if self.apply.saved_mail.is_some() {
+                reopen = ui
+                    .button("Gespeicherten Entwurf im Mailprogramm öffnen")
+                    .clicked();
+                ui.small("Zeigt das Mailprogramm den Entwurf nur zum Lesen, dort „Als neue Nachricht bearbeiten“ oder „Weiterleiten“ wählen.");
+            }
         };
-        egui::CollapsingHeader::new(design::bold(ui, title, 18.))
-            .id_salt(("mail", self.id, key))
-            .show(ui, |ui| {
-                if e.mail_draft.is_none() {
-                    e.mail_draft = Some(MailDraft {
-                        to: documents::recipient(e).into(),
-                        subject: documents::subject(e),
-                        body: documents::mail_text(contact, e),
-                    });
-                    changed = true;
-                }
-                let mail = e.mail_draft.as_mut().unwrap();
-                design::hint(ui, "Der Text bleibt bei dieser Stelle gespeichert. Die PDF-Mappe wird beim Speichern der E-Mail angehängt.");
-                if field(ui, "Empfänger", &mut mail.to) {
-                    changed = true;
-                    self.approved = false;
-                }
-                changed |= field(ui, "Betreff", &mut mail.subject);
-                changed |= text_area(ui, "Text der E-Mail", &mut mail.body, 7);
-                if changed {
-                    self.apply.saved_mail = None;
-                    self.apply.mail_proof = None;
-                }
-                if documents::conflicting_addressee(e) {
-                    ui.colored_label(ui.visuals().error_fg_color, WRONG_PERSON);
-                    return;
-                }
-                if !self.approved {
-                    design::hint(ui, "Prüfe oben die Angaben und bestätige die Unterlagen. Dann kannst du die E-Mail als Datei speichern.");
-                    return;
-                }
-                if e.mail_draft.as_ref().is_some_and(|mail| !mail.to.trim().is_empty() && documents::address(&mail.to).is_none()) {
-                    return;
-                }
-                export = ui.button("E-Mail-Entwurf speichern (.eml)").clicked();
-                if self.apply.saved_mail.is_some() {
-                    reopen = ui.button("Gespeicherten Entwurf im Mailprogramm öffnen").clicked();
-                    ui.small("Zeigt das Mailprogramm den Entwurf nur zum Lesen, dort „Als neue Nachricht bearbeiten“ oder „Weiterleiten“ wählen.");
-                }
-            });
-        if changed {
+        if with_documents {
+            let response = egui::CollapsingHeader::new(design::bold(ui, "E-Mail-Entwurf", 18.))
+                .id_salt(("mail", self.id, key))
+                .open(std::mem::take(&mut self.apply.open_mail).then_some(true))
+                .show(ui, fields);
+            if response.header_response.clicked() {
+                self.apply.discard_mail = false;
+            }
+        } else {
+            ui.push_id(("mail", self.id, key), fields);
+        }
+        if discard {
+            e.mail_draft = None;
+            self.apply.leave_entry();
+            self.forget_editors = true;
+        }
+        if changed || discard {
+            self.assist.invalidate();
+            self.approved = false;
+            self.apply.approved_to = None;
+            self.apply.saved_mail = None;
+            self.apply.mail_proof = None;
             self.refresh_review(key);
             self.save(key)?;
-        }
-        if reopen {
+            if discard {
+                self.saved("E-Mail-Entwurf verworfen");
+            }
+        } else if reopen {
             let path = self.checked_mail_path(key)?;
             documents::open(&path)?;
+        } else if export {
+            self.export(key, Export::Mail)?;
         }
-        Ok(export && self.approved)
+        Ok(())
     }
 
     /// Validate on the explicit click. A file at the same path may have been
@@ -806,6 +891,7 @@ impl App {
                 && self.apply.owner.1 == key
                 && self.selected.as_deref() == Some(key)
                 && self.approved
+                && self.has_documents(e)
                 && self
                     .apply
                     .review
@@ -889,6 +975,7 @@ impl App {
                 && self.apply.owner.0 == self.id
                 && self.apply.owner.1 == key
                 && self.approved
+                && self.has_documents(e)
                 && self
                     .apply
                     .review

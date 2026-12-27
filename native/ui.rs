@@ -614,7 +614,7 @@ impl App {
         self.detail.returning = None;
         self.detail.request = None;
         self.report.leave_details();
-        self.apply.saved_mail = None;
+        self.apply.leave_entry();
         self.assist = self.assist.for_selection();
         self.detail.clear_link();
         self.comparison = None;

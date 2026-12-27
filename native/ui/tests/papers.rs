@@ -1553,3 +1553,235 @@ fn drafts_can_be_erased_without_first_importing_a_resume() -> Result<()> {
     assert!(find(&screen(&mut app, &ctx), remove).is_none());
     Ok(())
 }
+
+#[test]
+fn mail_without_documents_can_be_resumed_and_discarded_after_restart() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    press_named(&mut app, &ctx, "Rust Developer");
+    let key = app.selected.clone().unwrap();
+    press_named(&mut app, &ctx, "Vollständigen CV als Entwurf übernehmen");
+    press_named(&mut app, &ctx, "Ich habe die Unterlagen");
+    open(&mut app, &ctx, "E-Mail-Entwurf");
+    let path = dir.path().join("Entwurf.eml");
+    app.export_to(&key, Export::Mail, path.clone())?;
+    finish(&mut app)?;
+    let bytes = std::fs::read(&path)?;
+    let original = app.w.entries[&key].mail_draft.clone().unwrap();
+    let version = app.w.entries[&key].versions[0].clone();
+    assert_eq!(app.checked_mail_path(&key)?, path);
+    press_named(&mut app, &ctx, "Eigener Entwurf");
+    for pressed in [true, false] {
+        let select = Input::Key {
+            key: Key::A,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers: Modifiers::COMMAND,
+        };
+        output(&mut app, &ctx, TALL, vec![select]);
+    }
+    output(&mut app, &ctx, TALL, vec![Input::Cut]);
+    assert!(app.db.load(app.id)?.entries[&key].draft.is_empty());
+    assert!(!app.approved && app.checked_mail_path(&key).is_err());
+    drop(app);
+
+    let mut app = App::new(Store::open(dir.path())?, false)?;
+    let ctx = egui::Context::default();
+    style(&ctx);
+    press_named(&mut app, &ctx, "Bewerbungen");
+    press_named(&mut app, &ctx, "Rust Developer");
+    assert_eq!(app.selected.as_ref(), Some(&key));
+    let out = output(&mut app, &ctx, TALL, vec![]);
+    assert_eq!(
+        find(&out, "Betreff").unwrap().value(),
+        Some(original.subject.as_str())
+    );
+    assert_eq!(
+        find(&out, "Text der E-Mail").unwrap().value(),
+        Some(original.body.as_str())
+    );
+    press_named(&mut app, &ctx, "Zum E-Mail-Entwurf");
+    let text = shown(&mut app, &ctx).join("\n");
+    assert!(
+        text.contains("fehlt die PDF-Mappe") && text.contains("Lebenslauf oder ein Anschreiben")
+    );
+    for field in ["Empfänger", "Betreff", "Text der E-Mail"] {
+        press_named(&mut app, &ctx, field);
+        output(&mut app, &ctx, TALL, vec![Input::Text("Zusatz".into())]);
+    }
+    let edited = app.db.load(app.id)?.entries[&key]
+        .mail_draft
+        .clone()
+        .unwrap();
+    assert!(
+        [&edited.to, &edited.subject, &edited.body]
+            .iter()
+            .all(|s| s.contains("Zusatz"))
+    );
+    let out = output(&mut app, &ctx, TALL, vec![]);
+    for action in [
+        "Zur Prüfung und Ausgabe",
+        "Ich habe die Unterlagen",
+        "Bewerbungsmappe als eine PDF",
+        "E-Mail-Entwurf speichern",
+        "Gespeicherten Entwurf im Mailprogramm öffnen",
+    ] {
+        assert!(find(&out, action).is_none(), "{action}");
+    }
+    assert!(!app.approved && !app.busy());
+    press_named(&mut app, &ctx, "E-Mail-Entwurf verwerfen");
+    press_named(&mut app, &ctx, "Entwurf behalten");
+    assert_eq!(
+        app.db.load(app.id)?.entries[&key].mail_draft.as_ref(),
+        Some(&edited)
+    );
+    press_named(&mut app, &ctx, "E-Mail-Entwurf verwerfen");
+    press_named(&mut app, &ctx, "Endgültig verwerfen");
+    let e = &app.db.load(app.id)?.entries[&key];
+    assert!(e.mail_draft.is_none() && e.applied_on.is_empty());
+    assert_eq!(e.status, "Neu");
+    assert_eq!(e.versions.len(), 1);
+    assert_eq!(e.versions[0].text, version.text);
+    assert_eq!(e.versions[0].file, version.file);
+    assert_eq!(
+        app.db
+            .version_file(app.id, version.file.as_ref().unwrap())?,
+        bytes
+    );
+    assert_eq!(std::fs::read(&path)?, bytes);
+    press_named(&mut app, &ctx, "← Zur Liste");
+    assert!(find(&screen(&mut app, &ctx), "Rust Developer").is_none());
+    Ok(())
+}
+
+#[test]
+fn discarding_the_generated_mail_revokes_approval_and_never_recreates_it_on_redraw() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    press_named(&mut app, &ctx, "Rust Developer");
+    let key = app.selected.clone().unwrap();
+    press_named(&mut app, &ctx, "Vollständigen CV als Entwurf übernehmen");
+    press_named(&mut app, &ctx, "Ich habe die Unterlagen");
+    open(&mut app, &ctx, "E-Mail-Entwurf");
+    assert!(app.approved && app.w.entries[&key].mail_draft.is_some());
+    press_named(&mut app, &ctx, "E-Mail-Entwurf verwerfen");
+    press_named(&mut app, &ctx, "Endgültig verwerfen");
+    let out = screen(&mut app, &ctx);
+    assert!(find(&out, "E-Mail vorbereiten").is_some());
+    assert!(find(&out, "Text der E-Mail").is_none());
+    assert!(!app.approved && app.apply.saved_mail.is_none());
+    let saved = app.db.load(app.id)?;
+    assert_eq!(saved.entries[&key].draft, app.w.profile.cv);
+    assert!(saved.entries.values().all(|e| e.mail_draft.is_none()));
+    assert!(
+        app.export_to(&key, Export::Bundle, dir.path().join("Mappe.pdf"))
+            .is_err()
+    );
+    press_named(&mut app, &ctx, "E-Mail vorbereiten");
+    assert!(find(&screen(&mut app, &ctx), "Text der E-Mail").is_some());
+    assert_eq!(
+        app.db
+            .load(app.id)?
+            .entries
+            .values()
+            .filter(|e| e.mail_draft.is_some())
+            .count(),
+        1
+    );
+    Ok(())
+}
+
+#[test]
+fn an_enclosure_alone_never_allows_export_of_a_mail_or_packet() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    let file = app
+        .db
+        .add_file(app.id, "Anlage.pdf", &pdf("Kurs", "Beispiel")?)?;
+    app.w.profile.documents.push(file);
+    press_named(&mut app, &ctx, "Rust Developer");
+    let key = app.selected.clone().unwrap();
+    open(&mut app, &ctx, "Verlangte Unterlagen und Anlagen");
+    press_named(&mut app, &ctx, "Anlage.pdf");
+    press_named(&mut app, &ctx, "Vollständigen CV als Entwurf übernehmen");
+    open(&mut app, &ctx, "E-Mail vorbereiten");
+    app.w.entries.get_mut(&key).unwrap().draft.clear();
+    let out = screen(&mut app, &ctx);
+    assert!(find(&out, "Ich habe die Unterlagen").is_none());
+    let entry = &app.w.entries[&key];
+    assert_eq!(entry.documents, [app.w.profile.documents[0].id]);
+    assert!(entry.draft.is_empty() && entry.letter.is_empty());
+    assert!(app.w.profile.cv_file.is_none());
+    for (export, name) in [(Export::Mail, "Brief.eml"), (Export::Bundle, "Mappe.pdf")] {
+        // Even a stale approval cannot bypass the check at the export boundary.
+        app.approved = true;
+        let path = dir.path().join(name);
+        assert!(app.export_to(&key, export, path.clone()).is_err());
+        assert!(!path.exists() && app.pending.is_none());
+    }
+    Ok(())
+}
+
+#[test]
+fn closing_the_view_cancels_confirmation_to_discard_mail() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    ctx.style_mut(|s| s.animation_time = 0.);
+    press_named(&mut app, &ctx, "Rust Developer");
+    let key = app.selected.clone().unwrap();
+    press_named(&mut app, &ctx, "Vollständigen CV als Entwurf übernehmen");
+    press_named(&mut app, &ctx, "E-Mail vorbereiten");
+    press_named(&mut app, &ctx, "E-Mail-Entwurf verwerfen");
+    assert!(find(&screen(&mut app, &ctx), "Endgültig verwerfen").is_some());
+    press_named(&mut app, &ctx, "← Zur Liste");
+    press_named(&mut app, &ctx, "Rust Developer");
+    assert!(find(&screen(&mut app, &ctx), "Endgültig verwerfen").is_none());
+    assert!(app.db.load(app.id)?.entries[&key].mail_draft.is_some());
+    Ok(())
+}
+
+#[test]
+fn discarding_mail_clears_the_undo_buffer_of_the_next_message() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    ctx.style_mut(|s| s.animation_time = 0.);
+    press_named(&mut app, &ctx, "Rust Developer");
+    let key = app.selected.clone().unwrap();
+    press_named(&mut app, &ctx, "Vollständigen CV als Entwurf übernehmen");
+    let original = documents::subject(&app.w.entries[&key]);
+    app.w.entries.get_mut(&key).unwrap().mail_draft = Some(MailDraft {
+        subject: "Verworfener Betreff".into(),
+        ..Default::default()
+    });
+    app.save(&key)?;
+    press_named(&mut app, &ctx, "E-Mail-Entwurf");
+    press_named(&mut app, &ctx, "Betreff");
+    assert!(typing(&ctx));
+    press_named(&mut app, &ctx, "E-Mail-Entwurf verwerfen");
+    press_named(&mut app, &ctx, "Endgültig verwerfen");
+    press_named(&mut app, &ctx, "E-Mail vorbereiten");
+    press_named(&mut app, &ctx, "Betreff");
+    assert!(typing(&ctx));
+    output(
+        &mut app,
+        &ctx,
+        TALL,
+        vec![Input::Key {
+            key: Key::Z,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::COMMAND,
+            physical_key: None,
+        }],
+    );
+    assert_eq!(
+        app.db.load(app.id)?.entries[&key]
+            .mail_draft
+            .as_ref()
+            .unwrap()
+            .subject,
+        original
+    );
+    Ok(())
+}

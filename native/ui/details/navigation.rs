@@ -123,9 +123,11 @@ impl App {
         let entry = &self.w.entries[key];
         let available =
             !entry.closed && entry.missing_since.is_empty() && !entry.job.details.expired();
-        let ready = !entry.draft.trim().is_empty()
-            || !entry.letter.trim().is_empty()
-            || self.original_pdf().is_some();
+        let review = if self.has_documents(entry) {
+            Some("Zur Prüfung und Ausgabe")
+        } else {
+            entry.mail_draft.as_ref().map(|_| "Zum E-Mail-Entwurf")
+        };
         let mut start = false;
         ui.horizontal_wrapped(|ui| {
             if available && matches!(status, "Neu" | "Merkliste") && !self.detail.applied_before() {
@@ -140,7 +142,7 @@ impl App {
             } else if section_link(ui, "Zu den Unterlagen") {
                 *request = Some(Section::Documents);
             }
-            if ready && section_link(ui, "Zur Prüfung und Ausgabe") {
+            if review.is_some_and(|label| section_link(ui, label)) {
                 *request = Some(Section::Review);
             }
             if section_link(ui, "Zu Notizen und Terminen") {
