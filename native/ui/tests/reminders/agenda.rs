@@ -210,3 +210,115 @@ fn search_reminder_returns_to_its_original_profile_and_page_without_mixing_tasks
     assert!(find(&screen(&mut app, &ctx), "← Zur Liste").is_some());
     Ok(())
 }
+
+#[test]
+fn the_chosen_appointment_survives_removal_of_an_earlier_one_in_another_profile() -> Result<()> {
+    for uid in [None, Some(u64::MAX)] {
+        let dir = tempfile::tempdir()?;
+        let ctx = context();
+        ctx.style_mut(|s| s.animation_time = 0.);
+        let mut app = start(dir.path())?;
+        let home = create(&mut app, "Mitte")?;
+        let north = create(&mut app, "Nord")?;
+        let wanted = task(&mut app, 1, "", "")?;
+        let day = Local::now().date_naive();
+        let entry = app.w.entries.get_mut(&wanted).unwrap();
+        for (index, title) in ["Vorbesprechung", "Zweites Treffen", "Drittes Treffen"]
+            .into_iter()
+            .enumerate()
+        {
+            entry.appointments.push(Appointment {
+                uid: uid.map(|_| {
+                    if index == 1 {
+                        u64::MAX
+                    } else {
+                        index as u64 + 1
+                    }
+                }),
+                title: title.into(),
+                time: format!("{day} 1{index}:30"),
+                place: "Vertraulicher Ort".into(),
+            });
+        }
+        app.save(&wanted)?;
+        app.switch(home)?;
+        let row = format!("{day} 11:30 · Zweites Treffen");
+        press_at(&mut app, &ctx, TALL, &row);
+        assert_eq!(app.id, north);
+        // Opening the old editor assigns legacy identifiers before a deletion.
+        press_at(&mut app, &ctx, TALL, "Kontakte und Termine");
+        output(&mut app, &ctx, TALL, vec![]);
+        let appointments = &mut app.w.entries.get_mut(&wanted).unwrap().appointments;
+        assert!(appointments.iter().all(|a| a.uid.is_some()));
+        appointments.remove(0);
+        let id = appointments[0].uid;
+        app.save(&wanted)?;
+        press_at(&mut app, &ctx, TALL, "← Zur Suche · Profil „Mitte“");
+        assert_eq!(app.id, home);
+        assert_focus(&mut app, &ctx, TALL, &row);
+        let projection = app.db.other_reminders(home)?;
+        let projected = &projection[0].appointments[0];
+        assert_eq!(projected.uid, id);
+        assert!(projected.place.is_empty());
+    }
+    Ok(())
+}
+
+#[test]
+fn the_appointment_shortcut_opens_the_selected_date_and_leaves_other_events_untouched() -> Result<()>
+{
+    for size in [ZOOMED, egui::vec2(850., 590.)] {
+        let dir = tempfile::tempdir()?;
+        let ctx = context();
+        if size == ZOOMED {
+            ctx.style_mut(|s| s.animation_time = 0.);
+        }
+        let mut app = start(dir.path())?;
+        create(&mut app, "Mitte")?;
+        let wanted = task(&mut app, 1, "", "")?;
+        let day = Local::now().date_naive();
+        let entry = app.w.entries.get_mut(&wanted).unwrap();
+        for n in 1..=3 {
+            entry.appointments.push(Appointment {
+                uid: Some(n),
+                title: format!("Termin {n}"),
+                time: format!("{day} 1{n}:30"),
+                ..Default::default()
+            });
+        }
+        app.save(&wanted)?;
+        press_at(&mut app, &ctx, TALL, &format!("{day} 12:30 · Termin 2"));
+        press_at(&mut app, &ctx, size, "Zum Termin");
+        for _ in 0..24 {
+            output(&mut app, &ctx, size, vec![]);
+        }
+        let out = output(&mut app, &ctx, size, vec![]);
+        assert!(app.detail.request.is_none());
+        let update = out.platform_output.accesskit_update.as_ref().unwrap();
+        let node = update
+            .nodes
+            .iter()
+            .find(|(id, _)| *id == update.focus)
+            .unwrap();
+        assert_eq!(node.1.role(), accesskit::Role::TextInput);
+        let date = format!("{day} 12:30");
+        assert_eq!(node.1.value(), Some(date.as_str()));
+        let b = node.1.bounds().unwrap();
+        assert!(b.y0 >= 0. && b.y1 <= f64::from(size.y) - 25., "{b:?}");
+        key(&mut app, &ctx, size, Modifiers::NONE, Key::Tab);
+        key(&mut app, &ctx, size, Modifiers::COMMAND, Key::A);
+        output(
+            &mut app,
+            &ctx,
+            size,
+            vec![Input::Text("Besichtigung".into())],
+        );
+        let saved = app.db.load(app.id)?;
+        let appointments = &saved.entries[&wanted].appointments;
+        assert_eq!(appointments[0].title, "Termin 1");
+        assert_eq!(appointments[1].title, "Besichtigung");
+        assert_eq!(appointments[2].title, "Termin 3");
+        assert!(!app.approved && !app.busy());
+    }
+    Ok(())
+}

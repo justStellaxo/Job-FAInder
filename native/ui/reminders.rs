@@ -33,10 +33,7 @@ impl Anchor {
         match (self.kind, row.kind) {
             // Moving an appointment or deleting a different one may change
             // both its time and position. Prefer its durable calendar ID.
-            (Kind::Appointment(_, _, Some(before)), Kind::Appointment(_, _, Some(after))) => {
-                before == after
-            }
-            (Kind::Appointment(_, before, _), Kind::Appointment(_, after, _)) => before == after,
+            (Kind::Appointment(_, _, before), Kind::Appointment(_, _, after)) => before == after,
             (
                 Kind::FollowUp | Kind::Undated | Kind::Invalid,
                 Kind::FollowUp | Kind::Undated | Kind::Invalid,
@@ -99,7 +96,7 @@ struct Posting<'a> {
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 enum Kind {
-    Appointment(NaiveTime, usize, Option<u64>),
+    Appointment(NaiveTime, usize, u64),
     Deadline,
     FollowUp,
     Undated,
@@ -196,7 +193,7 @@ impl<'a> Posting<'a> {
                 };
                 out.push(Due {
                     day: Some(start.date()),
-                    kind: Kind::Appointment(start.time(), index, a.uid),
+                    kind: Kind::Appointment(start.time(), index, a.calendar_id(self.key, index)),
                     what,
                     posting: self,
                 });
@@ -246,6 +243,24 @@ impl App {
                 .push_str(" · Externen Kalender bei Bedarf selbst aktualisieren");
         }
         Ok(())
+    }
+
+    pub(super) fn selected_appointment(&self) -> Option<u64> {
+        let row = &self.reminders.origin.as_ref()?.row;
+        let Kind::Appointment(_, _, uid) = row.kind else {
+            return None;
+        };
+        if row.profile != self.id || self.selected.as_ref() != Some(&row.key) {
+            return None;
+        }
+        self.w
+            .entries
+            .get(&row.key)?
+            .appointments
+            .iter()
+            .enumerate()
+            .any(|(index, a)| a.calendar_id(&row.key, index) == uid)
+            .then_some(uid)
     }
 
     pub(super) fn reminder_back_label(&self) -> Option<String> {

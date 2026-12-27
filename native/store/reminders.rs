@@ -59,6 +59,8 @@ impl Store {
                 coalesce(json_extract(e.data,'$.shared_follow_up'),'{}'),
                 CASE WHEN json_array_length(e.data,'$.appointments')>0 THEN (
                     SELECT json_group_array(json_object(
+                        -- -> preserves all 64 bits even above SQLite's signed integer range.
+                        'uid', a.value -> '$.uid',
                         'time', coalesce(json_extract(a.value,'$.time'),''),
                         'title', coalesce(json_extract(a.value,'$.title'),'')
                     )) FROM json_each(e.data, '$.appointments') a

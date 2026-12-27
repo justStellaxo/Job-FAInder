@@ -26,6 +26,11 @@ impl App {
             }
             leave = back.clicked();
             if reminder.is_some() {
+                if let Some(uid) = self.selected_appointment()
+                    && design::link(ui, "Zum Termin").clicked()
+                {
+                    self.detail.request = Some(Section::Appointment(uid));
+                }
                 to_list = design::link(ui, "← Zur Liste")
                     .on_hover_text("Alle Bewerbungen des aktuellen Profils anzeigen")
                     .clicked();
@@ -82,6 +87,7 @@ impl App {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(in crate::ui) enum Section {
     Tracking,
+    Appointment(u64),
     ProofDate,
     ProofEmployer,
     ProofTitle,

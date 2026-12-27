@@ -46,6 +46,12 @@ impl App {
 }
 
 impl Appointment {
+    /// Older calendars used the original appointment number instead of a stored ID.
+    pub(in crate::ui) fn calendar_id(&self, key: &str, index: usize) -> u64 {
+        self.uid
+            .unwrap_or_else(|| calendar::legacy_id(&format!("{key} {}", index + 1)))
+    }
+
     pub(in crate::ui) fn starts_at(&self) -> Option<NaiveDateTime> {
         moment(&self.time)
     }
@@ -83,14 +89,21 @@ impl Appointment {
 
 impl App {
     /// Return edits and any calendar export. Save edits before opening the file dialog.
-    pub(super) fn contacts(&mut self, ui: &mut Ui, key: &str) -> (bool, Option<String>) {
+    pub(super) fn contacts(
+        &mut self,
+        ui: &mut Ui,
+        key: &str,
+        request: Option<Section>,
+    ) -> (bool, Option<String>) {
         let e = self.w.entries.get_mut(key).unwrap();
         let columns = if ui.available_width() < 420. { 1 } else { 2 };
         let count = e.people.len() + e.appointments.len();
         let mut changed = false;
         let mut save = None;
-        egui::CollapsingHeader::new(format!("Kontakte und Termine · {count}"))
+        let jump = matches!(request, Some(Section::Appointment(_)));
+        let panel = egui::CollapsingHeader::new(format!("Kontakte und Termine · {count}"))
             .id_salt("contacts")
+            .open(jump.then_some(true))
             .show(ui, |ui| {
                 let mut index = 0;
                 e.people.retain_mut(|p| {
@@ -119,16 +132,15 @@ impl App {
                 // Freeze every legacy ID before deleting anything. The next edit saves the
                 // IDs and the changed list together, even if the first edit is a removal.
                 for (index, a) in e.appointments.iter_mut().enumerate() {
-                    a.uid.get_or_insert_with(|| calendar::legacy_id(&format!("{key} {}", index + 1)));
+                    a.uid = Some(a.calendar_id(key, index));
                 }
                 e.appointments.retain_mut(|a| {
                     ui.push_id(("appointment", a.uid), |ui| {
                         ui.columns(columns, |cols| {
-                            changed |= field(
-                                &mut cols[0],
-                                "Termin (JJJJ-MM-TT HH:MM)",
-                                &mut a.time,
-                            );
+                            let target = Section::Appointment(a.uid.unwrap());
+                            changed |= target.show(&mut cols[0], request, |ui| {
+                                field(ui, "Termin (JJJJ-MM-TT HH:MM)", &mut a.time)
+                            });
                             changed |=
                                 field(&mut cols[columns - 1], "Anlass", &mut a.title);
                         });
@@ -165,6 +177,12 @@ impl App {
                     ui.small("Zeiten gelten für Deutschland, Österreich und die Schweiz. Der Kalendereintrag dauert eine Stunde.");
                 }
             });
+        // The first animation frame clips the expanded fields. Repeat the
+        // jump once they are reachable at their final position.
+        if jump && panel.openness < 1. {
+            self.detail.request = request;
+            ui.ctx().request_repaint();
+        }
         (changed, save)
     }
 

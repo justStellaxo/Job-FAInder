@@ -665,7 +665,7 @@ impl App {
             self.approved = false;
             self.save(application)?;
         }
-        let (contact_changed, appointment) = self.contacts(ui, key);
+        let (contact_changed, appointment) = self.contacts(ui, key, request);
         let e = self.w.entries.get_mut(key).unwrap();
         if !e.activity.is_empty() {
             egui::CollapsingHeader::new(format!("Verlauf · {}", e.activity.len()))
