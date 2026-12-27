@@ -145,17 +145,14 @@ pub(super) fn external(ui: &mut Ui, title: &str, url: impl ToString) -> Response
 }
 
 pub(super) fn fields(ui: &mut Ui, a: (&str, &mut String), b: (&str, &mut String)) -> bool {
-    if ui.available_width() < 500. {
-        let first = super::field(ui, a.0, a.1);
-        let second = super::field(ui, b.0, b.1);
+    // Keep the column scope at both widths. Editor IDs inherit it along with
+    // the profile and posting, so a resize preserves focus and text undo.
+    let columns = if ui.available_width() < 500. { 1 } else { 2 };
+    ui.columns(columns, |cols| {
+        let first = super::field(&mut cols[0], a.0, a.1);
+        let second = super::field(&mut cols[columns - 1], b.0, b.1);
         first || second
-    } else {
-        ui.columns(2, |cols| {
-            let first = super::field(&mut cols[0], a.0, a.1);
-            let second = super::field(&mut cols[1], b.0, b.1);
-            first || second
-        })
-    }
+    })
 }
 
 pub(super) fn primary(ui: &mut Ui, label: &str) -> bool {

@@ -232,22 +232,26 @@ fn focus_first(ui: &Ui, start: usize) {
     }
 }
 
-/// egui does not scroll to a control reached by keyboard.
+/// Reveal keyboard focus when it moves or a resize or zoom reflows the page.
+/// Scrolling alone must still let the reader move away from the focused control.
 fn reveal_focus(ui: &mut Ui) {
     let ctx = ui.ctx().clone();
     let state = ui.id().with("focus");
-    let seen = ui.data(|d| d.get_temp::<Option<egui::Id>>(state).flatten());
     let focus = ctx.memory(|m| m.focused());
+    let current = (focus, ctx.screen_rect().size());
+    let previous = ui.data_mut(|d| std::mem::replace(d.get_temp_mut_or_default(state), current));
     let pointer = ui.input(|i| i.pointer.any_down() || i.pointer.any_released());
-    if focus != seen
+    if current != previous
         && !pointer
         && let Some(r) = focus.and_then(|id| ctx.read_response(id))
         && !r.interact_rect.contains_rect(r.rect)
         && ui.min_rect().contains(r.rect.center())
     {
-        ui.scroll_to_rect(r.rect.expand(8.), None);
+        // The footer may wrap and reduce the viewport once more on the
+        // following pass. Leave room on both sides when resizing.
+        let align = (previous.0 == focus).then_some(egui::Align::Center);
+        ui.scroll_to_rect(r.rect.expand(8.), align);
     }
-    ui.data_mut(|d| d.insert_temp(state, focus));
 }
 
 fn page_keys(ui: &mut Ui) {

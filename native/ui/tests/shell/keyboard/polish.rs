@@ -117,3 +117,81 @@ fn notice_actions_stay_together_and_zoomed_dismissal_preserves_the_page() -> Res
     assert!(!app.db.load(app.id)?.runs[0].unread);
     Ok(())
 }
+
+// A change of width can wrap the footer and change the viewport again
+// during layout. Check both the final drawing and the previous pass used
+// for keyboard hit testing once both scroll adjustments have settled.
+fn reflow(app: &mut App, ctx: &egui::Context, size: Vec2) -> FullOutput {
+    settled(app, ctx, size);
+    let out = settled(app, ctx, size);
+    let id = ctx
+        .memory(|m| m.focused())
+        .expect("Fokus nach Größenwechsel");
+    let control = ctx.read_response(id).unwrap();
+    assert!(
+        control.interact_rect.contains_rect(control.rect),
+        "{control:?}"
+    );
+    out
+}
+
+#[test]
+fn zoom_reveals_the_tab_target_without_undoing_manual_scrolling() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    ctx.style_mut(|s| s.scroll_animation = egui::style::ScrollAnimation::none());
+    press(&mut app, &ctx, MINIMUM, Modifiers::COMMAND, Key::Num1);
+    let label = "Gespeicherte Suchen";
+    let target = tab_to(&mut app, &ctx, MINIMUM, label);
+
+    // Keep focus on the same button while the page reflows under it.
+    let out = reflow(&mut app, &ctx, ZOOMED);
+    assert_eq!(focused(&ctx, &out).0, target);
+    painted(&out, label);
+
+    // Page Up deliberately moves away from the focused button.
+    press(&mut app, &ctx, ZOOMED, Modifiers::NONE, Key::PageUp);
+    settled(&mut app, &ctx, ZOOMED);
+    let id = ctx.memory(|m| m.focused()).unwrap();
+    assert_eq!(NodeId(id.value()), target);
+    assert!(!ctx.read_response(id).unwrap().interact_rect.is_positive());
+    Ok(())
+}
+
+#[test]
+fn search_fields_keep_focus_and_local_undo_across_column_changes() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    ctx.style_mut(|s| s.scroll_animation = egui::style::ScrollAnimation::none());
+    let key = app.w.runs[0].keys[0].clone();
+    app.decide(&key, "Merkliste")?;
+    press(&mut app, &ctx, MINIMUM, Modifiers::COMMAND, Key::Num1);
+    for label in ["Rolle oder Stichwörter", "Ort oder Region"] {
+        let read = |app: &App| {
+            if label == "Ort oder Region" {
+                app.w.profile.region.clone()
+            } else {
+                app.w.profile.query.clone()
+            }
+        };
+        let (id, _, name) = focused(&ctx, &settled(&mut app, &ctx, MINIMUM));
+        assert_eq!(name, label);
+        let before = read(&app);
+        output(&mut app, &ctx, MINIMUM, vec![Input::Text("X".into())]);
+        let edited = read(&app);
+        assert_ne!(edited, before);
+
+        let out = reflow(&mut app, &ctx, ZOOMED);
+        assert_eq!(focused(&ctx, &out).0, id);
+        press(&mut app, &ctx, ZOOMED, Modifiers::COMMAND, Key::Z);
+        assert_eq!(read(&app), before);
+        assert_eq!(app.w.entries[&key].status, "Merkliste");
+
+        let out = reflow(&mut app, &ctx, MINIMUM);
+        assert_eq!(focused(&ctx, &out).0, id);
+        press(&mut app, &ctx, MINIMUM, Modifiers::COMMAND, Key::Y);
+        assert_eq!(read(&app), edited);
+        press(&mut app, &ctx, MINIMUM, Modifiers::NONE, Key::Tab);
+    }
+    Ok(())
+}
