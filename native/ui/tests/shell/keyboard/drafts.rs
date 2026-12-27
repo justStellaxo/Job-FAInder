@@ -248,3 +248,44 @@ fn empty_or_unavailable_postings_never_offer_to_continue_a_draft() -> Result<()>
     assert!(find(&out, "Zu den Unterlagen").is_some());
     Ok(())
 }
+
+#[test]
+fn mac_draft_navigation_to_start_and_end_accepts_native_and_full_size_keyboard_shortcuts()
+-> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    ctx.set_os(egui::os::OperatingSystem::Mac);
+    ctx.style_mut(|s| s.scroll_animation = egui::style::ScrollAnimation::none());
+    let key = rust_job(&app);
+    let text = "Erste Zeile\nMittlere Zeile\nLetzte Zeile";
+    app.w.entries.get_mut(&key).unwrap().draft = text.into();
+    app.save(&key)?;
+    app.select(Some(key.clone()));
+    settled(&mut app, &ctx, NORMAL);
+    press_named(&mut app, &ctx, "Entwurf weiterbearbeiten");
+    settled(&mut app, &ctx, NORMAL);
+    let id = ctx.memory(|m| m.focused()).unwrap();
+    let end = text.chars().count();
+    let mac = Modifiers {
+        mac_cmd: true,
+        command: true,
+        ..Default::default()
+    };
+    for (modifiers, key, index) in [
+        (mac, Key::ArrowUp, 0),
+        (mac, Key::ArrowDown, end),
+        (Modifiers::CTRL, Key::Home, 0),
+        (Modifiers::CTRL, Key::End, end),
+    ] {
+        press(&mut app, &ctx, NORMAL, modifiers, key);
+        let cursor = egui::TextEdit::load_state(&ctx, id)
+            .unwrap()
+            .cursor
+            .char_range()
+            .unwrap();
+        assert_eq!(cursor.primary.index, index, "{key:?}");
+        assert_eq!(cursor.secondary.index, index);
+    }
+    assert_eq!(app.db.load(app.id)?.entries[&key].draft, text);
+    Ok(())
+}

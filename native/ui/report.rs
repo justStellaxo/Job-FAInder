@@ -50,7 +50,7 @@ fn month(e: &Entry) -> Option<String> {
 }
 
 /// A later refresh must not rewrite the posting the applicant actually answered.
-fn posting(e: &Entry) -> &Job {
+pub(super) fn posting(e: &Entry) -> &Job {
     e.applied_job.as_ref().unwrap_or(&e.job)
 }
 

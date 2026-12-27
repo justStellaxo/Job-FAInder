@@ -193,3 +193,67 @@ fn checking_delivery_reopens_the_exact_entry_and_preserves_the_month_without_con
     assert!(!app.approved && !app.busy());
     Ok(())
 }
+
+#[test]
+fn resolving_an_uncertain_status_from_the_report_shows_and_corrects_the_proposed_date() -> Result<()>
+{
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    ctx.style_mut(|s| {
+        s.animation_time = 0.;
+        s.scroll_animation = egui::style::ScrollAnimation::none();
+    });
+    let key = "Koch";
+    app.w
+        .entries
+        .insert(key.into(), application(key, "Versand prüfen", ""));
+    app.save(key)?;
+    app.open_page(Page::Report);
+    let today = chrono::Local::now().date_naive();
+    let earlier = today - chrono::Days::new(32);
+    press_named(&mut app, &ctx, "Versand prüfen · Koch");
+    let out = settled(&mut app, &ctx, NORMAL);
+    let hint = format!(
+        "Bei „Beworben“ gilt der {} (heute).",
+        today.format("%d.%m.%Y")
+    );
+    let visible = |out: &FullOutput, text: &str| {
+        out.shapes.iter().any(|s| {
+            matches!(&s.shape, Shape::Text(t)
+        if t.galley.text() == text && s.clip_rect.contains_rect(t.visual_bounding_rect()))
+        })
+    };
+    assert!(visible(&out, &hint));
+    press_named(&mut app, &ctx, "Versanddatum bearbeiten");
+    settled(&mut app, &ctx, NORMAL);
+    let out = settled(&mut app, &ctx, NORMAL);
+    assert_eq!(focused(&ctx, &out).2, "Beworben am (JJJJ-MM-TT)");
+    output(
+        &mut app,
+        &ctx,
+        NORMAL,
+        vec![Input::Text(earlier.to_string())],
+    );
+    assert_eq!(app.db.load(app.id)?.entries[key].status, "Versand prüfen");
+    let tall = egui::vec2(1180., 5200.);
+    let out = settled(&mut app, &ctx, tall);
+    assert!(visible(
+        &out,
+        &format!("Bei „Beworben“ gilt der {}.", earlier.format("%d.%m.%Y"))
+    ));
+    press_at(&mut app, &ctx, tall, "Status");
+    press_at(&mut app, &ctx, tall, "Beworben");
+    let saved = app.db.load(app.id)?;
+    assert_eq!(saved.entries[key].status, "Beworben");
+    assert_eq!(saved.entries[key].applied_on, earlier.to_string());
+    press_at(&mut app, &ctx, tall, "← Zum Nachweis");
+    assert_eq!(app.page, Page::Report);
+    assert!(
+        find(
+            &settled(&mut app, &ctx, NORMAL),
+            &format!("{} · Koch", earlier.format("%d.%m.%Y"))
+        )
+        .is_some()
+    );
+    Ok(())
+}

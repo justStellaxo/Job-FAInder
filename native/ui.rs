@@ -242,10 +242,17 @@ fn focus_first(ui: &Ui, start: usize) -> Option<egui::Rect> {
 /// Reveal keyboard focus when it moves or a resize or zoom reflows the page.
 /// Scrolling alone must still let the reader move away from the focused control.
 fn reveal_focus(ui: &mut Ui) {
+    reveal_page_focus(ui, 0);
+}
+
+// A page may have its own saved scroll offset even if the focused
+// control and the window size are unchanged. Compare the page whose
+// scroll area is actually being drawn, before any navigation inside it.
+fn reveal_page_focus(ui: &mut Ui, page: usize) {
     let ctx = ui.ctx().clone();
     let state = ui.id().with("focus");
     let focus = ctx.memory(|m| m.focused());
-    let current = (focus, ctx.screen_rect().size());
+    let current = (focus, ctx.screen_rect().size(), page);
     let previous = ui.data_mut(|d| std::mem::replace(d.get_temp_mut_or_default(state), current));
     let pointer = ui.input(|i| i.pointer.any_down() || i.pointer.any_released());
     if current != previous
@@ -1340,7 +1347,32 @@ impl App {
         // egui treats repeated Enter and Space as clicks, including on a
         // new button that took the previous one's place. One press must
         // never start a second action. Preserve repeats inside text edits.
-        if !typing(ctx) {
+        let editing = typing(ctx);
+        if editing && ctx.os() == egui::os::OperatingSystem::Mac {
+            // egui on macOS reserves Control for Emacs-style editing and
+            // ignores Ctrl+Home/End. Support full-size keyboards alongside
+            // the usual Command+Up/Down, without changing unrelated keys.
+            ctx.input_mut(|input| {
+                for event in &mut input.events {
+                    if let egui::Event::Key { key, modifiers, .. } = event
+                        && modifiers.ctrl
+                        && !modifiers.alt
+                        && !modifiers.mac_cmd
+                    {
+                        *key = match *key {
+                            Key::Home => Key::ArrowUp,
+                            Key::End => Key::ArrowDown,
+                            _ => continue,
+                        };
+                        *modifiers = Modifiers {
+                            shift: modifiers.shift,
+                            ..Modifiers::MAC_CMD | Modifiers::COMMAND
+                        };
+                    }
+                }
+            });
+        }
+        if !editing {
             ctx.input_mut(|input| {
                 input.events.retain(|event| {
                     !matches!(
@@ -1503,7 +1535,7 @@ impl App {
                                 focus_first(ui, start);
                             }
                         });
-                        reveal_focus(ui);
+                        reveal_page_focus(ui, page);
                         // Keep the draft heading when it fits. For a taller editor,
                         // leave space below the caret in the actual page viewport.
                         if let Some(mut target) = self.apply.draft_scroll.take() {

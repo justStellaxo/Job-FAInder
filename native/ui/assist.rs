@@ -471,23 +471,11 @@ impl App {
         ui.label("Die App erkennt spätere Schritte im Browser nicht. Hier vermerkst du das Ergebnis, ohne etwas zu versenden.");
         let entry = &self.w.entries[key];
         if entry.status == "Versand prüfen" {
-            let when = date(&entry.applied_on);
+            let valid = proposed_date(ui, entry, "Für den Nachweis gilt der");
             if entry.applied_on.is_empty() {
-                let today = chrono::Local::now().format("%d.%m.%Y");
-                ui.label(format!("Für den Nachweis gilt der {today} (heute)."));
                 design::hint(
                     ui,
                     "Wenn du die Bewerbung früher abgeschickt hast, ändere zuerst das Datum.",
-                );
-            } else if let Some(day) = when {
-                ui.label(format!(
-                    "Für den Nachweis gilt der {}.",
-                    day.format("%d.%m.%Y")
-                ));
-            } else {
-                ui.colored_label(
-                    ui.visuals().error_fg_color,
-                    "Bitte korrigiere zuerst das Bewerbungsdatum.",
                 );
             }
             if design::link(ui, "Bewerbungsdatum ändern").clicked() {
@@ -495,7 +483,7 @@ impl App {
             }
             if ui
                 .add_enabled(
-                    !self.assist.unsent && (entry.applied_on.is_empty() || when.is_some()),
+                    !self.assist.unsent && valid,
                     egui::Button::new("Ich habe die Bewerbung abgesendet"),
                 )
                 .clicked()

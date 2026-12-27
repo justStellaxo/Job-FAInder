@@ -6,8 +6,10 @@ innerhalb der jeweiligen Quelle. Arbeitnow lieferte elf Wiederholungen, We Work 
 eine. Keine Antwort scheiterte beim Abruf oder beim Einlesen der Listen.
 
 Seitdem kamen [Pinpoint](boards.md) und [vier weitere Feeds](feeds.md) hinzu.
-Am 27.12.2026 lieferte die Prüfung der [50 auswählbaren Arbeitgeber](arbeitgeber.md)
-bei jeder Firma mindestens eine verwertbare Stelle. Die Ergebnisse überschneiden
+Am 27.12.2026 lieferte die Prüfung der 50 damals auswählbaren Arbeitgeber
+bei jeder Firma mindestens eine verwertbare Stelle. Das erweiterte
+[Verzeichnis mit 88 Arbeitgebern](arbeitgeber.md) wurde anschließend
+ebenfalls vollständig abgefragt. Die Ergebnisse überschneiden
 sich mit den hier dokumentierten Listen. Die erste Seite von Karriere.NRW
 lieferte zehn Angebote. Unter Linux waren alle zehn nach einem Neustart der
 App weiterhin im Testprofil vorhanden.
@@ -17,6 +19,52 @@ Board und die Zusammenfassung vor dem Speichern. Sie verwenden höchstens zwei S
 pro Quelle, ohne Profilfilter, Bewerberdaten, Login oder Formularversand.
 Die Zahlen sind eine Momentaufnahme. Das gleiche Stellenangebot kann auf mehreren
 Plattformen erscheinen.
+
+## Wiederholung mit 0.2.0 am 27.12.2026
+
+Zwischen 11:25:14 und 11:25:23 UTC bestand der optimierte Linux-Test
+`live_sources` des [Quellstands `bcf23d3`](https://github.com/justStellaxo/Job-FAInder/commit/bcf23d3).
+Er las jeweils ein Beispiel für elf Arbeitgeber-Schnittstellen und alle
+zehn öffentlichen Feeds. Die Abfragen enthielten weder Profilangaben
+noch Suchbegriffe.
+
+Aus 1.901 Einträgen übernahm der Test **1.900**. Eine Kennung bei We Work
+Remotely kam doppelt vor. Auf die elf Arbeitgeber entfielen 440, auf die
+zehn Feeds 1.460 übernommene Einträge. Gleiche Stellen aus verschiedenen
+Quellen können enthalten sein. Die 88 Arbeitgeber aus dem Verzeichnis
+überschneiden sich mit diesen Beispielen. Die Zahlen lassen sich daher
+nicht zu einem Gesamtbestand addieren.
+
+| Stichprobe | Geladen | Übernommen |
+| --- | ---: | ---: |
+| Greenhouse | 12 | 12 |
+| Lever | 42 | 42 |
+| Ashby | 57 | 57 |
+| SmartRecruiters | 200 | 200 |
+| Personio | 68 | 68 |
+| Recruitee | 8 | 8 |
+| Workable | 7 | 7 |
+| Teamtailor | 13 | 13 |
+| Lever EU | 11 | 11 |
+| softgarden | 3 | 3 |
+| Pinpoint | 19 | 19 |
+| Arbeitnow | 600 | 600 |
+| Jobicy | 200 | 200 |
+| Remote OK | 100 | 100 |
+| Remotive | 11 | 11 |
+| We Work Remotely | 100 | 99 |
+| Himalayas | 40 | 40 |
+| Nomado24 | 200 | 200 |
+| Euro Remote Talent | 100 | 100 |
+| Remote Backend Jobs | 100 | 100 |
+| Karriere.NRW | 10 | 10 |
+
+Bei SmartRecruiters, Arbeitnow, Jobicy, Himalayas, Nomado24 und Remote
+Backend Jobs endete die Stichprobe nach zwei Seiten. Bei Karriere.NRW
+enthielt die erste Seite zehn von 1.368 gemeldeten Stellen. Der Test
+kennzeichnete diese sieben Antworten als gekürzt. Diese Begrenzung ist
+im [Prüfprogramm](../native/sources/tests.rs) und in der
+[Einzelprüfung der neueren Feeds](feeds.md) erläutert.
 
 ## Treffer und Feldabdeckung
 

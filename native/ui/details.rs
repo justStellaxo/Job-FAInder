@@ -93,6 +93,23 @@ pub(super) fn date(text: &str) -> Option<NaiveDate> {
     NaiveDate::parse_from_str(text.trim(), "%Y-%m-%d").ok()
 }
 
+/// A manual status change and a browser handoff record the same day.
+pub(super) fn proposed_date(ui: &mut Ui, e: &Entry, prefix: &str) -> bool {
+    if e.applied_on.is_empty() {
+        let today = Local::now().format("%d.%m.%Y");
+        ui.label(format!("{prefix} {today} (heute)."));
+    } else if let Some(day) = date(&e.applied_on) {
+        ui.label(format!("{prefix} {}.", day.format("%d.%m.%Y")));
+    } else {
+        ui.colored_label(
+            ui.visuals().error_fg_color,
+            "Bitte korrigiere zuerst das Bewerbungsdatum.",
+        );
+        return false;
+    }
+    true
+}
+
 pub(super) fn now() -> String {
     Local::now().format("%Y-%m-%d %H:%M").to_string()
 }
@@ -664,6 +681,18 @@ impl App {
             );
         }
         let mut request = self.detail.request.take();
+        if !ambiguous
+            && !handing_over
+            && e.status == "Versand prüfen"
+            && report::posting(e).source != "Demo"
+        {
+            ui.horizontal_wrapped(|ui| {
+                proposed_date(ui, e, "Bei „Beworben“ gilt der");
+                if design::link(ui, "Versanddatum bearbeiten").clicked() {
+                    request = Some(Section::ProofDate);
+                }
+            });
+        }
         if self.jump_links(ui, key, &e.status, &mut request) {
             decision = Some("In Arbeit".into());
         }

@@ -190,3 +190,134 @@ fn returning_to_the_review_finds_the_next_unchecked_claim_with_its_context() -> 
     assert!(!app.approved);
     Ok(())
 }
+
+const PREPARE: &str = "E-Mail vorbereiten · optional";
+
+fn ready_letter(path: &std::path::Path) -> Result<(App, egui::Context, String)> {
+    let (mut app, ctx) = demo_app(path)?;
+    ctx.style_mut(|s| {
+        s.animation_time = 0.;
+        s.scroll_animation = egui::style::ScrollAnimation::none();
+    });
+    let key = app.w.entries.keys().next().unwrap().clone();
+    app.w.entries.get_mut(&key).unwrap().letter = "Rust und SQL".into();
+    app.select(Some(key.clone()));
+    Ok((app, ctx, key))
+}
+
+#[test]
+fn a_fast_second_click_on_prepare_email_does_not_approve_the_application() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx, key) = ready_letter(dir.path())?;
+    let size = egui::vec2(1180., 5500.);
+    let out = settled(&mut app, &ctx, size);
+    let b = find(&out, PREPARE).unwrap().bounds().unwrap();
+    let pos = Pos2::new((b.x0 + b.x1) as f32 / 2., (b.y0 + b.y1) as f32 / 2.);
+    let button = |pressed| Input::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    for _ in 0..2 {
+        let out = output(
+            &mut app,
+            &ctx,
+            size,
+            vec![Input::PointerMoved(pos), button(true), button(false)],
+        );
+        assert!(app.w.entries[&key].mail_draft.is_some());
+        assert!(
+            !app.approved,
+            "A click on the previous mail button cannot grant approval"
+        );
+        assert!(find(&out, "Anschreiben als PDF").is_none());
+    }
+    let out = settled(&mut app, &ctx, size);
+    assert_eq!(
+        find(&out, "Ich habe die Unterlagen").unwrap().toggled(),
+        Some(accesskit::Toggled::False)
+    );
+    assert!(app.db.load(app.id)?.entries[&key].mail_draft.is_some());
+    assert!(app.w.entries[&key].versions.is_empty() && !app.busy());
+    Ok(())
+}
+
+#[test]
+fn creating_optional_mail_with_the_keyboard_continues_in_the_recipient_field() -> Result<()> {
+    for size in [NORMAL, ZOOMED] {
+        let dir = tempfile::tempdir()?;
+        let (mut app, ctx, key) = ready_letter(dir.path())?;
+        settled(&mut app, &ctx, size);
+        app.detail.request = Some(details::Section::Review);
+        settled(&mut app, &ctx, size);
+        settled(&mut app, &ctx, size);
+        tab_to(&mut app, &ctx, size, PREPARE);
+        press(&mut app, &ctx, size, Modifiers::NONE, Key::Enter);
+        settled(&mut app, &ctx, size);
+        let out = settled(&mut app, &ctx, size);
+        let (_, role, name) = focused(&ctx, &out);
+        assert_eq!((role, name.as_str()), (Role::TextInput, "Empfänger"));
+        assert!(!app.approved && !app.busy() && find(&out, "Anschreiben als PDF").is_none());
+        assert!(app.db.load(app.id)?.entries[&key].mail_draft.is_some());
+    }
+    Ok(())
+}
+#[test]
+fn after_editing_mail_a_click_on_the_previous_claim_can_never_confirm_the_replacement() -> Result<()>
+{
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx, key) = ready_letter(dir.path())?;
+    let size = egui::vec2(1180., 5500.);
+    app.w.entries.get_mut(&key).unwrap().mail_draft = Some(MailDraft {
+        to: "team@example.invalid".into(),
+        subject: "Bewerbung".into(),
+        body: "Ich habe einen Master.".into(),
+    });
+    let _ = settled(&mut app, &ctx, size);
+    app.detail.request = Some(details::Section::Mail);
+    settled(&mut app, &ctx, size);
+    press_at(&mut app, &ctx, size, "Text der E-Mail");
+    press(&mut app, &ctx, size, Modifiers::COMMAND, Key::A);
+    let text = "Ich habe einen Bachelorabschluss.";
+    let out = output(&mut app, &ctx, size, vec![Input::Paste(text.into())]);
+    assert_eq!(
+        app.db.load(app.id)?.entries[&key]
+            .mail_draft
+            .as_ref()
+            .unwrap()
+            .body,
+        text
+    );
+    let old = find(&out, "Aussage 1 bestätigen · Master").unwrap();
+    assert_eq!(old.toggled(), Some(accesskit::Toggled::False));
+    let b = old.bounds().unwrap();
+    let pos = Pos2::new((b.x0 + 8.) as f32, (b.y0 + b.y1) as f32 / 2.);
+    let button = |pressed| Input::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    output(
+        &mut app,
+        &ctx,
+        size,
+        vec![Input::PointerMoved(pos), button(true), button(false)],
+    );
+    let out = settled(&mut app, &ctx, size);
+    let replacement = "Aussage 1 bestätigen · Bachelor";
+    assert_eq!(
+        find(&out, replacement).unwrap().toggled(),
+        Some(accesskit::Toggled::False)
+    );
+    assert!(find(&out, "Ich habe die Unterlagen").is_none() && !app.approved);
+    press_at(&mut app, &ctx, size, replacement);
+    let out = settled(&mut app, &ctx, size);
+    assert_eq!(
+        find(&out, replacement).unwrap().toggled(),
+        Some(accesskit::Toggled::True)
+    );
+    assert!(find(&out, "Ich habe die Unterlagen").is_some() && !app.approved);
+    Ok(())
+}

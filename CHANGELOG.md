@@ -28,6 +28,8 @@ Versionen können die aktualisierte Datenbank nicht öffnen.
 - Jede neue Aussage im Anschreiben wird mit ihrem Satz gezeigt.
   Bei einer Unterbrechung geht es mit der nächsten offenen Angabe weiter.
   Gedrückt gehaltene Tasten lösen keine weiteren Bestätigungen aus.
+  Auch ein Doppelklick beim Anlegen der E-Mail gibt die Unterlagen nicht
+  frei. Die Eingabe beginnt im Empfängerfeld.
 - Die Bewerbungsübersicht führt direkt zu Aufgaben, Fristen, Gesprächen und
   ungeklärten Übergaben. Ändert sich die Anzeige, bleiben die ursprünglichen
   Angaben erkennbar, auch in Erinnerungen und im Kalender. Fehlende Angaben

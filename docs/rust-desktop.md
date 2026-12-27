@@ -20,6 +20,8 @@ Mit `Strg+1` bis `Strg+7` wechselst du zwischen Suche, Treffern, Bewerbungen,
 Nachweis, Lebenslauf, Verlauf und Einstellungen. Mit `Tab` gehst du vor,
 mit `Umschalt+Tab` zurück. `Strg` und `+` oder `−` ändern die Größe, `Strg+0`
 setzt sie zurück. Auf dem Mac steht `⌘` anstelle von `Strg`.
+In einem längeren Entwurf springst du mit `Strg+Pos1` zum Anfang und
+mit `Strg+Ende` zum Schluss. Auf dem Mac gehen auch `⌘+↑` und `⌘+↓`.
 
 ## Stellen finden
 

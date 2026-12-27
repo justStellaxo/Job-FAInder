@@ -40,7 +40,6 @@ pub(super) struct State {
     defer_mail: bool,
     pub(super) saved_mail: Option<PathBuf>,
     mail_proof: Option<MailProof>,
-    open_mail: bool,
     discard_mail: bool,
     /// An empty address is permitted in an unsent local draft.
     approved_to: Option<String>,
@@ -78,7 +77,6 @@ impl State {
     }
 
     pub(super) fn leave_entry(&mut self) {
-        self.open_mail = false;
         self.defer_mail = false;
         self.discard_mail = false;
         self.saved_mail = None;
@@ -334,11 +332,24 @@ impl App {
         let ready = self.text_hints(ui, jump);
         self.packet_summary(ui, &self.w.entries[key]);
         if ready {
-            let to = documents::recipient(&self.w.entries[key]);
-            let approval = ui.checkbox(
-                &mut self.approved,
-                "Ich habe die Unterlagen und ihre Aussagen für diese Stelle geprüft.",
-            );
+            // egui resolves pointer targets using the previous frame. A click
+            // on a disappearing control must never become consent, and consent
+            // is tied to the exact draft, destination and selected documents.
+            let entry = &self.w.entries[key];
+            let to = documents::recipient(entry);
+            let revision = self.apply.review.as_ref().map(|(revision, _)| *revision);
+            let mail_to = entry.mail_draft.as_ref().map(|mail| &mail.to);
+            let approval = ui
+                .push_id(
+                    ("approve packet", revision, to, mail_to, &entry.documents),
+                    |ui| {
+                        ui.checkbox(
+                            &mut self.approved,
+                            "Ich habe die Unterlagen und ihre Aussagen für diese Stelle geprüft.",
+                        )
+                    },
+                )
+                .inner;
             if jump {
                 approval.request_focus();
             }
@@ -755,7 +766,7 @@ impl App {
     }
 
     fn text_hints(&mut self, ui: &mut Ui, mut focus_pending: bool) -> bool {
-        let Some((_, review)) = &mut self.apply.review else {
+        let Some((revision, review)) = &mut self.apply.review else {
             return false;
         };
         let evidence = &mut review.evidence;
@@ -812,8 +823,9 @@ impl App {
                 }
             });
             let mut index = 0;
-            for statement in &mut evidence.statements {
-                ui.scope(|ui| {
+            for (position, statement) in evidence.statements.iter_mut().enumerate() {
+                // Editing the message can replace a claim at the same position.
+                ui.push_id(("claim", *revision, position), |ui| {
                     ui.spacing_mut().item_spacing.y = 4.;
                     ui.label(design::bold(ui, statement.document, 16.).color(ACCENT));
                     ui.label(&statement.text);
@@ -904,13 +916,18 @@ impl App {
             } else {
                 "E-Mail vorbereiten · optional"
             };
-            if with_documents && ui.button(title).clicked() {
+            if with_documents
+                && ui
+                    .push_id("prepare mail", |ui| ui.button(title))
+                    .inner
+                    .clicked()
+            {
                 e.mail_draft = Some(MailDraft {
                     to: documents::recipient(e).into(),
                     subject: documents::subject(e),
                     body: documents::mail_text(&self.w.profile.contact, e),
                 });
-                self.apply.open_mail = true;
+                self.detail.request = Some(Section::Mail);
                 self.refresh_review(key);
                 self.save(key)?;
             }
@@ -986,10 +1003,7 @@ impl App {
         if with_documents {
             let response = egui::CollapsingHeader::new(design::bold(ui, "E-Mail-Entwurf", 18.))
                 .id_salt(("mail", self.id, key))
-                .open(
-                    (std::mem::take(&mut self.apply.open_mail) || request == Some(Section::Mail))
-                        .then_some(true),
-                )
+                .open((request == Some(Section::Mail)).then_some(true))
                 .show(ui, fields);
             if response.header_response.clicked() {
                 self.apply.discard_mail = false;
