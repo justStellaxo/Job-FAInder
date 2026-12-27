@@ -371,6 +371,9 @@ impl App {
         }
         let e = self.w.entries.get_mut(key).unwrap();
         ui.heading(&e.job.title);
+        if let Some(reference) = e.job.page_reference() {
+            ui.small(format!("Stellenkennung: {reference}"));
+        }
         ui.strong(format!(
             "{}   /   {}   /   {}   /   {}",
             e.employer_label(),
@@ -418,6 +421,13 @@ impl App {
             ui.label("Kein Anzeigentext vorhanden. Bitte die Originalanzeige öffnen und prüfen.");
         } else if e.job.excerpt() {
             ui.label("Suchhinweis · Der Text ist nur ein Ausschnitt. Ausschreibung und Arbeitgeber direkt auf der Zielseite prüfen.");
+        }
+        if let Some(hint) = &e.original_hint {
+            ui.collapsing("Ursprünglicher Suchhinweis", |ui| {
+                ui.label(&hint.source);
+                ui.label(hint.text());
+                ui.small(hint.details.summary());
+            });
         }
         let owner = self.w.status_key(key);
         let tracker = self.w.tracker(key);

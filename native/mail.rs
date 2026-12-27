@@ -345,7 +345,13 @@ fn listing(title: ElementRef<'_>, link: ElementRef<'_>) -> Option<(String, Strin
     let title: String = text.join(" ").chars().take(200).collect();
     let lower = title.to_lowercase();
     let letters = title.chars().filter(|c| c.is_alphabetic()).count();
-    if letters < 4
+    // Keep established three-letter job titles without admitting generic
+    // links such as FAQ, App, AGB or three-letter company names.
+    let short_role = matches!(
+        lower.as_str(),
+        "ceo" | "cfo" | "cto" | "coo" | "cio" | "cmo" | "cpo" | "cso" | "cdo" | "cxo"
+    );
+    if (letters < 4 && !short_role)
         || title.contains("://")
         || BUTTONS.contains(&lower.as_str())
         || PHRASES.iter().any(|s| lower.contains(s))
@@ -424,6 +430,26 @@ mod tests {
 
     fn titles(leads: &[Lead]) -> Vec<&str> {
         leads.iter().map(|l| l.title.as_str()).collect()
+    }
+
+    #[test]
+    fn short_job_titles_survive_without_admitting_footer_links() {
+        let page = concat!(
+            "<a class='font-bold text-md' href='https://example.org/1'>CTO</a>",
+            "<a class='font-bold text-md' href='https://example.org/2'>CFO</a>",
+            "<a class='font-bold text-md' href='https://example.org/3'>Pflegekraft</a>",
+            "<a class='font-bold text-md' href='https://example.org/4'>AGB</a>",
+            "<a class='font-bold text-md' href='https://example.org/5'>FAQ</a>",
+            "<a class='font-bold text-md' href='https://example.org/6'>App</a>",
+            "<a class='font-bold text-md' href='mailto:test@example.org'>CEO</a>"
+        );
+        for sender in ["linkedin.com", "example.org"] {
+            let mail = format!("From: alert@{sender}\r\nContent-Type: text/html\r\n\r\n{page}");
+            assert_eq!(
+                titles(&parse(mail.as_bytes())),
+                ["CTO", "CFO", "Pflegekraft"]
+            );
+        }
     }
 
     #[test]

@@ -51,6 +51,9 @@ fn alike(a: &str, b: &str) -> bool {
 }
 
 fn same(a: &Job, b: &Job) -> bool {
+    if a.page_item() && b.page_item() {
+        return a.id == b.id;
+    }
     let (x, y) = (a.key(), b.key());
     let shared = x == y && !a.url.is_empty()
         || !x.contains(['?', '#']) && !y.contains(['?', '#']) && {
@@ -137,6 +140,18 @@ mod tests {
         assert_eq!(another.len(), 1);
         assert!(!another[0].same);
         assert!(hits(entry("Vertrieb", "Heute", second).job).is_empty());
+    }
+
+    #[test]
+    fn two_postings_on_the_same_list_are_not_the_same_application() {
+        let mut a = entry("Koch", "Küche", "https://example.org/jobs").job;
+        a.source = "Manuell".into();
+        a.id = "page:abc:1".into();
+        let mut b = a.clone();
+        assert!(same(&a, &b));
+        b.id = "page:def:2".into();
+        assert!(!same(&a, &b));
+        assert!(similar(&a, &b, "Küche"));
     }
 
     #[test]

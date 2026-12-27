@@ -24,6 +24,7 @@ pub(super) struct State {
     seen: (Option<[usize; 3]>, i64, Vec<Source>),
     /// Postings read from a pasted link, waiting for a decision.
     found: Vec<Job>,
+    truncated: bool,
     /// Where the user found a job entered by hand.
     origin: String,
     initiative: bool,
@@ -672,11 +673,13 @@ impl App {
 
     /// Keep a previous preview until a new page actually contains postings.
     fn show_postings(&mut self, result: Result<Vec<Job>>) -> Result<()> {
-        let jobs = result?;
+        let mut jobs = result?;
         ensure!(
             !jobs.is_empty(),
             "Keine Stelle gefunden. Bitte den Link prüfen oder die Stelle von Hand erfassen."
         );
+        self.finder.truncated = jobs.len() > sources::PREVIEW_LIMIT;
+        jobs.truncate(sources::PREVIEW_LIMIT);
         self.finder.found = jobs;
         self.status = "Stelle gelesen. Angaben prüfen, dann übernehmen.".into();
         Ok(())
@@ -690,12 +693,18 @@ impl App {
             field(ui, "Link zur Stelle, falls vorhanden", &mut self.manual.url);
             ui.label("„Stelle aus dem Link lesen“ ruft die Seite einmal ab, sofern sie das erlaubt. Portale wie LinkedIn, StepStone oder Indeed werden nicht gelesen.");
             read = ui.button("Stelle aus dem Link lesen").clicked();
+            if self.finder.truncated && !self.finder.found.is_empty() {
+                ui.label(format!("Vorschau gekürzt. Nur die ersten {} Stellen werden angezeigt. Weitere Stellen bitte über den jeweiligen Direktlink oder von Hand erfassen.", sources::PREVIEW_LIMIT));
+            }
             for (i, job) in self.finder.found.iter().enumerate() {
                 egui::Frame::group(ui.style())
                     .fill(Color32::WHITE)
                     .show(ui, |ui| {
                         ui.set_width(ui.available_width());
                         ui.strong(&job.title);
+                        if let Some(reference) = job.page_reference() {
+                            ui.small(format!("Stellenkennung: {reference}"));
+                        }
                         ui.label(format!("{} · {}", job.company, job.location));
                         ui.label(job.details.summary());
                         let text: String = job.description.chars().take(400).collect();
@@ -722,6 +731,7 @@ impl App {
             field(ui, "Ort", &mut self.manual.location);
             ui.checkbox(&mut self.manual.remote, "Remote möglich");
             text_area(ui, "Stellentext", &mut self.manual.description, 4);
+            ui.small("Für einen gespeicherten Suchhinweis mit demselben Link kannst du hier den vollständigen Text ergänzen. Der Bewerbungsstand bleibt erhalten.");
             add = ui.button("Auf die Merkliste setzen").clicked();
         });
         if read {
@@ -1308,6 +1318,96 @@ mod tests {
             company: "Beispiel GmbH".into(),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn preview_link_completes_the_matching_feed_without_replacing_its_details() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let (mut app, ctx) = start(dir.path())?;
+        let url = url::Url::parse("https://example.org/stelle")?;
+        let mut hint = preview_job("Service", url.as_str());
+        hint.source = "Karriere.NRW".into();
+        hint.id = "Karriere.NRW:latest:1".into();
+        hint.details.expires = "2099-03-01".into();
+        hint.location = "Bonn".into();
+        let key = app
+            .w
+            .add(hint, Some(Source::new("Karriere.NRW", "")))
+            .unwrap();
+        let html = r#"<script type="application/ld+json">{"@type":"JobPosting","title":"Service",
+            "description":"Im Team arbeiten Sie in Teilzeit.","employmentType":"PART_TIME"}</script>"#;
+        app.manual.url = url.to_string();
+        app.show_postings(Ok(sources::sample_postings(&url, html)))?;
+        click(&mut app, &ctx, ALL[3]);
+        click(&mut app, &ctx, "Diese Stelle auf die Merkliste setzen");
+        let saved = app.db.load(app.id)?;
+        assert_eq!(saved.entries.len(), 1);
+        let job = &saved.entries[&key].job;
+        assert!(!job.excerpt());
+        assert_eq!(job.company, "Beispiel GmbH");
+        assert_eq!(job.location, "Bonn");
+        assert_eq!(job.source, "Karriere.NRW");
+        assert_eq!(job.details.contract, "Teilzeit");
+        assert_eq!(job.details.expires, "2099-03-01");
+        assert!(job.description.starts_with("Im Team"));
+        Ok(())
+    }
+
+    #[test]
+    fn postings_sharing_a_page_keep_separate_keys_and_decisions_after_restart() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let (mut app, _) = start(dir.path())?;
+        let url = url::Url::parse("https://example.org/jobs")?;
+        let html = r#"<script type="application/ld+json">[
+            {"@type":"JobPosting","identifier":{"value":"123"},"title":"Koch","hiringOrganization":"Beispiel"},
+            {"@type":"JobPosting","identifier":{"value":"124"},"title":"Koch","hiringOrganization":"Beispiel"},
+            {"@type":"JobPosting","title":"Service","hiringOrganization":"Beispiel"},
+            {"@type":"JobPosting","title":"Empfang","hiringOrganization":"Beispiel"}]</script>"#;
+        let jobs = sources::sample_postings(&url, html);
+        assert_eq!(jobs.len(), 4);
+        assert_eq!(jobs[0].page_reference(), Some("123"));
+        assert_eq!(jobs[1].page_reference(), Some("124"));
+        for job in jobs {
+            assert_eq!(job.url, url.as_str());
+            app.capture(job, "Seite", false)?;
+        }
+        let key = app.selected.clone().unwrap();
+        app.decide(&key, "In Arbeit")?;
+        app.w = app.db.load(app.id)?;
+        assert_eq!(app.w.entries.len(), 4);
+        for (k, e) in &app.w.entries {
+            assert_eq!(app.w.group(k).len(), 1);
+            assert_eq!(e.status, if k == &key { "In Arbeit" } else { "Merkliste" });
+        }
+        let reversed = html
+            .replace("123", "XXX")
+            .replace("124", "123")
+            .replace("XXX", "124");
+        for job in sources::sample_postings(&url, &reversed) {
+            assert!(app.capture(job, "Seite", false).is_err());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn preview_marks_only_pages_that_exceed_the_limit() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let (mut app, ctx) = start(dir.path())?;
+        let url = url::Url::parse("https://example.org/jobs")?;
+        click(&mut app, &ctx, ALL[3]);
+        for count in [21, 20] {
+            let rows: Vec<_> = (0..count)
+                .map(|id| serde_json::json!({"@type":"JobPosting","title":format!("Stelle {id}")}))
+                .collect();
+            let html = format!(
+                r#"<script type="application/ld+json">{}</script>"#,
+                serde_json::to_string(&rows)?
+            );
+            app.show_postings(Ok(sources::sample_postings(&url, &html)))?;
+            assert_eq!(app.finder.found.len(), 20);
+            assert_eq!(sees(&mut app, &ctx, "Vorschau gekürzt"), count > 20);
+        }
+        Ok(())
     }
 
     #[test]

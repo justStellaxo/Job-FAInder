@@ -2164,6 +2164,7 @@ dependencies = [
  "scraper",
  "serde",
  "serde_json",
+ "sha2",
  "subsetter",
  "tempfile",
  "ttf-parser",

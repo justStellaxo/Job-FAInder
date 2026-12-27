@@ -14,7 +14,9 @@ pub fn outside(
     e.job.settle_mode();
     e.prepare_facts();
     let key = if web_url(&e.job.url).is_some() {
-        e.job.id = e.job.key();
+        if !e.job.page_item() {
+            e.job.id = e.job.key();
+        }
         if known(&e.job.id) {
             return None;
         }
@@ -39,6 +41,102 @@ pub fn outside(
     Some((key, e))
 }
 
+const KNOWN: &str =
+    "Diese Stelle ist bereits unter „Treffer“ gespeichert. Die Eingaben bleiben hier stehen.";
+
+/// Storage keys may outlive a provider's old URL. Compare current links,
+/// including entries with secondary keys, before completing a search hint.
+fn hint_at<'a>(w: &'a Workspace, job: &Job) -> Result<Option<(&'a String, &'a Entry)>> {
+    if job.url.is_empty() || job.page_item() {
+        return Ok(None);
+    }
+    let url = job.key();
+    let mut same = w.entries.iter().filter(|(_, entry)| entry.job.key() == url);
+    let found = same.next();
+    ensure!(
+        same.next().is_none(),
+        "Für diesen Link sind mehrere Stellen gespeichert. Bitte den direkten Link zur einzelnen Stelle verwenden. Die Eingaben bleiben hier stehen."
+    );
+    Ok(found)
+}
+
+fn complete_hint(old: &Entry, mut job: Job, origin: &str, profile: &Profile) -> Result<Entry> {
+    let hint = &old.job;
+    ensure!(hint.excerpt() && !job.excerpt(), KNOWN);
+    // A public page without hiringOrganization falls back to the host.
+    // Never use that fallback in place of a company already named by the feed.
+    let url = web_url(&job.url);
+    let host = url.as_ref().and_then(|u| u.host_str()).unwrap_or_default();
+    if job.source == "Manuell" && job.company == host {
+        job.company.clear();
+    }
+    if job.company.trim().is_empty() {
+        let employer = old.employer().filter(|name| {
+            !name.starts_with("Siehe Anzeige")
+                && *name != "latest"
+                && *name != host
+                && *name != host.trim_start_matches("www.")
+        });
+        job.company = employer
+            .context("Bitte den Arbeitgeber aus der vollständigen Anzeige eintragen.")?
+            .into();
+    }
+    job.fill_missing(hint);
+    ensure!(
+        job.has_description()
+            && job
+                .description
+                .split_whitespace()
+                .ne(hint.description.split_whitespace()),
+        "Bitte den vollständigen Anzeigentext ergänzen. Der bisherige Suchhinweis bleibt erhalten."
+    );
+    ensure!(
+        !job.title.trim().is_empty() && !job.company.trim().is_empty(),
+        "Titel und Arbeitgeber eintragen."
+    );
+    let mut updated = old.clone();
+    updated.original_hint = Some(Box::new(hint.clone()));
+    let source = if old.origin.is_empty() {
+        &hint.source
+    } else {
+        &old.origin
+    };
+    log(
+        &mut updated,
+        format!("Suchhinweis aus „{source}“ durch die geprüfte Anzeige ergänzt."),
+    );
+    if matches!(hint.source.as_str(), "SearXNG" | "Websuche" | "Jobalarm") {
+        job.source = "Manuell".into();
+        job.id = job.key();
+        updated.board = None;
+        if !origin.is_empty() {
+            origin.clone_into(&mut updated.origin);
+        } else if updated.origin.is_empty() {
+            updated.origin.clone_from(source);
+        }
+    } else {
+        // Keep the provider's id, country, link and licence for display,
+        // exports and matching later refreshes (including after a restart).
+        job.source.clone_from(&hint.source);
+        job.id.clone_from(&hint.id);
+        job.url.clone_from(&hint.url);
+        job.details.completed_excerpt = true;
+        if updated.origin.is_empty() {
+            origin.clone_into(&mut updated.origin);
+        }
+    }
+    job.settle_mode();
+    if job.mode() == Mode::Unknown && Mode::detect(&job.description) == Mode::Unknown {
+        job.work_mode = Some(hint.mode());
+        job.remote = matches!(hint.mode(), Mode::Remote | Mode::Hybrid);
+    }
+    updated.job = job;
+    updated.prepare_facts();
+    updated.matching = None;
+    updated.rate(profile);
+    Ok(updated)
+}
+
 impl App {
     /// Puts a job on the watch list and opens it. `origin` names where it was found.
     pub fn capture(&mut self, mut job: Job, origin: &str, initiative: bool) -> Result<()> {
@@ -47,61 +145,36 @@ impl App {
             job.title = "Initiativbewerbung".into();
         }
         ensure!(
-            !job.title.trim().is_empty() && !job.company.trim().is_empty(),
-            "Titel und Arbeitgeber eintragen."
-        );
-        ensure!(
             job.url.is_empty() || web_url(&job.url).is_some(),
             "Link vollständig mit https:// eintragen oder das Feld leer lassen."
         );
-        let mut e = Entry {
-            job,
-            status: "Merkliste".into(),
-            origin: origin.trim().into(),
-            initiative,
-            ..Default::default()
-        };
-        let link = if e.job.url.is_empty() {
-            "ohne Link"
+        let (key, e) = if let Some((key, old)) = hint_at(&self.w, &job)? {
+            ensure!(!initiative, KNOWN);
+            (
+                key.clone(),
+                complete_hint(old, job, origin.trim(), &self.w.profile)?,
+            )
         } else {
-            &e.job.url
-        };
-        let text = format!("Selbst erfasst: {link}");
-        log(&mut e, text);
-        // Only a new full description may complete a search or mail excerpt.
-        // Leave an existing posting, and all prior tracking data, untouched.
-        let complete = !initiative && e.job.has_description() && !e.job.excerpt();
-        let taken = |k: &str| {
-            self.w.entries.get(k).is_some_and(|old| {
-                !complete || !matches!(old.job.source.as_str(), "SearXNG" | "Websuche" | "Jobalarm")
-            })
-        };
-        let (key, mut e) = outside(&self.w.profile, taken, e)
-            .context("Diese Stelle ist bereits unter „Treffer“ gespeichert. Die Eingaben bleiben hier stehen.")?;
-        if let Some(old) = self.w.entries.get(&key) {
-            let source = if old.origin.is_empty() {
-                &old.job.source
-            } else {
-                &old.origin
-            };
-            let mut updated = old.clone();
-            log(
-                &mut updated,
-                format!("Suchhinweis aus „{source}“ durch die geprüfte Anzeige ergänzt."),
+            ensure!(
+                !job.title.trim().is_empty() && !job.company.trim().is_empty(),
+                "Titel und Arbeitgeber eintragen."
             );
-            if !e.origin.is_empty() {
-                updated.origin = e.origin;
-            } else if updated.origin.is_empty() {
-                updated.origin.clone_from(source);
-            }
-            updated.board = None;
-            updated.job = e.job;
-            updated.extracted = e.extracted;
-            updated.matching = e.matching;
-            updated.score = e.score;
-            updated.reasons = e.reasons;
-            e = updated;
-        }
+            let mut e = Entry {
+                job,
+                status: "Merkliste".into(),
+                origin: origin.trim().into(),
+                initiative,
+                ..Default::default()
+            };
+            let link = if e.job.url.is_empty() {
+                "ohne Link"
+            } else {
+                &e.job.url
+            };
+            let text = format!("Selbst erfasst: {link}");
+            log(&mut e, text);
+            outside(&self.w.profile, |k| self.w.entries.contains_key(k), e).context(KNOWN)?
+        };
         self.db.save_entry(self.id, &key, &e)?;
         self.unsaved.remove(&key);
         self.w.capture(key.clone(), e);
@@ -152,6 +225,161 @@ fn jobs_without_a_link_stay_apart() -> Result<()> {
     assert_eq!((e.origin.as_str(), &e.first_seen), ("Aushang", &today));
     let initiative = w.entries.values().find(|e| e.initiative).unwrap();
     assert_eq!(initiative.job.title, "Initiativbewerbung");
+    Ok(())
+}
+
+#[test]
+fn completed_provider_hints_keep_their_credit_application_and_text_after_refresh() -> Result<()> {
+    for source in [
+        "Karriere.NRW",
+        "Adzuna",
+        "Nomado24",
+        "Euro Remote Talent",
+        "Remote Backend Jobs",
+    ] {
+        let dir = tempfile::tempdir()?;
+        let mut app = App::new(Store::open(dir.path())?, false)?;
+        app.new_name = "Test".into();
+        app.create()?;
+        app.w.profile.skills = "Rust".into();
+        app.persist_profile()?;
+        let board = Some(Source::new(
+            source,
+            if source == "Adzuna" { "de" } else { "" },
+        ));
+        let hint = Job {
+            id: format!("{source}:latest:123"),
+            source: source.into(),
+            title: "Entwicklung".into(),
+            company: "Beispiel GmbH".into(),
+            location: "Bonn".into(),
+            url: "https://example.org/stelle?job=123".into(),
+            description: "Kurz".into(),
+            details: Metadata {
+                published: "2026-03-01".into(),
+                expires: "2099-03-01".into(),
+                salary: "58000 EUR".into(),
+                contract: "Vollzeit".into(),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let key = app.w.add(hint.clone(), board.clone()).unwrap();
+        let entry = app.w.entries.get_mut(&key).unwrap();
+        let original = entry.job.clone();
+        entry.status = "Beworben".into();
+        entry.applied_job = Some(original.clone());
+        entry.applied_on = "2026-03-02".into();
+        entry.notes = "Rückfrage".into();
+        entry.origin = "Bisheriger Fundort".into();
+        let full = Job {
+            url: format!("{}&utm_source=mail", hint.url),
+            description: "Sie entwickeln in Rust. Homeoffice möglich.".into(),
+            ..Default::default()
+        };
+        app.capture(full.clone(), "", false)?;
+        assert_eq!(app.selected.as_ref(), Some(&key));
+        assert!(app.capture(full.clone(), "", false).is_err());
+        let mut w = app.db.load(app.id)?;
+        let mut next = hint.clone();
+        next.description = "Neuer Ausschnitt".into();
+        next.details.expires = "2099-04-01".into();
+        assert_eq!(w.add(next, board.clone()).as_ref(), Some(&key));
+        assert_eq!(w.entries.len(), 1);
+        assert!(w.changes.fresh.is_empty());
+        let e = &w.entries[&key];
+        assert_eq!(e.job.source, source);
+        assert_eq!(e.board, board);
+        assert_eq!(e.job.id, hint.id);
+        assert_eq!(e.job.location, "Bonn");
+        assert_eq!(e.job.details.salary, "58000 EUR");
+        assert_eq!(e.job.details.published, "2026-03-01");
+        assert_eq!(e.job.details.contract, "Vollzeit");
+        assert_eq!(e.job.details.expires, "2099-04-01");
+        assert!(!e.job.excerpt());
+        assert_eq!(e.job.description, full.description);
+        assert_eq!(e.job.mode(), Mode::Remote);
+        assert_eq!(e.score, 100);
+        assert!(
+            e.reasons
+                .iter()
+                .any(|r| r.starts_with("In der Anzeige: rust"))
+        );
+        assert_eq!(e.original_hint.as_deref(), Some(&original));
+        assert_eq!(e.applied_job.as_ref(), Some(&original));
+        assert_eq!(e.applied_on, "2026-03-02");
+        assert_eq!(e.status, "Beworben");
+        assert_eq!(e.origin, "Bisheriger Fundort");
+        assert_eq!(e.notes, "Rückfrage");
+        if source == "Karriere.NRW" {
+            assert!(crate::store::csv([e]).contains(sources::NRW_LICENSE));
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn completing_a_moved_hint_uses_the_current_url_and_preserves_the_storage_key() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut app = App::new(Store::open(dir.path())?, false)?;
+    app.new_name = "Test".into();
+    app.create()?;
+    let mut hint = Job {
+        source: "Karriere.NRW".into(),
+        id: "Karriere.NRW:latest:1".into(),
+        title: "Koch".into(),
+        company: "Küche".into(),
+        url: "https://example.org/alt".into(),
+        ..Default::default()
+    };
+    let board = Some(Source::new("Karriere.NRW", ""));
+    let key = app.w.add(hint.clone(), board.clone()).unwrap();
+    let mut pasted = Job {
+        url: hint.url.clone(),
+        description: "Wir suchen einen Koch für die Kantine.".into(),
+        ..Default::default()
+    };
+    hint.url = "https://example.org/neu".into();
+    assert_eq!(app.w.add(hint.clone(), board).as_ref(), Some(&key));
+    assert!(app.capture(pasted.clone(), "", false).is_err());
+    pasted.url = hint.url;
+    app.capture(pasted, "", false)?;
+    assert_eq!(app.selected.as_ref(), Some(&key));
+    assert_eq!(app.db.load(app.id)?.entries.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn ambiguous_links_and_unchanged_snippets_cannot_complete_a_hint() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut app = App::new(Store::open(dir.path())?, false)?;
+    app.new_name = "Test".into();
+    app.create()?;
+    let mut hint = Job {
+        source: "Nomado24".into(),
+        id: "Nomado24:latest:1".into(),
+        title: "Koch".into(),
+        company: "Küche".into(),
+        description: "Ein Ausschnitt".into(),
+        url: "https://example.org/jobs".into(),
+        ..Default::default()
+    };
+    let board = Some(Source::new("Nomado24", ""));
+    let first = app.w.add(hint.clone(), board.clone()).unwrap();
+    let mut pasted = Job {
+        source: "Manuell".into(),
+        description: " Ein\nAusschnitt ".into(),
+        ..hint.clone()
+    };
+    assert!(app.capture(pasted.clone(), "", false).is_err());
+    hint.id = "Nomado24:latest:2".into();
+    hint.url.push_str("?utm_medium=test");
+    let second = app.w.add(hint, board).unwrap();
+    assert_ne!(first, second);
+    pasted.description = "Wir suchen einen Koch für die Kantine.".into();
+    let error = app.capture(pasted, "", false).unwrap_err();
+    assert!(error.to_string().contains("mehrere"));
+    assert!(app.w.entries.values().all(|e| e.job.excerpt()));
     Ok(())
 }
 

@@ -34,7 +34,9 @@ mod posting;
 mod xml;
 pub use employers::{EMPLOYERS, employer_name};
 pub use link::{detect, hint};
-pub use page::read as read_page;
+#[cfg(test)]
+pub(crate) use page::postings as sample_postings;
+pub use page::{POSTINGS as PREVIEW_LIMIT, read as read_page};
 pub use policy::{Access, NRW_CREDIT, NRW_DATASET, NRW_LICENSE, POLICIES};
 use policy::{Policy, policy};
 pub use portals::portals;

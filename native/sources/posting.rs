@@ -186,8 +186,21 @@ fn row(job: &Value, company: String) -> Value {
         .filter(|kind| !kind.is_empty())
         .collect();
     let id = name(&job["identifier"]["value"]);
+    // A public page can contain several postings with no individual URL.
+    // Keep an explicit identifier separate from the feed's URL fallback.
+    let page_id = if !id.is_empty() {
+        id.clone()
+    } else {
+        job["identifier"]
+            .as_str()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+            .unwrap_or_else(|| name(&job["@id"]))
+    };
     json!({
         "id": if id.is_empty() { name(&job["url"]) } else { id },
+        "page_id": page_id,
         "title": name(&job["title"]),
         "company": company,
         "url": name(&job["url"]),

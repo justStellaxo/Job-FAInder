@@ -14,7 +14,7 @@ use std::time::Duration;
 use url::{Host, Url};
 
 const AGENT: &str = "job-fainder";
-const POSTINGS: usize = 20;
+pub const POSTINGS: usize = 20;
 
 struct Reply {
     status: u16,
@@ -260,7 +260,7 @@ fn permitted(robots: &str, url: &Url) -> Result<Duration> {
     Ok(delay)
 }
 
-fn postings(url: &Url, html: &str) -> Vec<Job> {
+pub(crate) fn postings(url: &Url, html: &str) -> Vec<Job> {
     let doc = Html::parse_document(html);
     let mut rows = Vec::new();
     for script in doc.select(&Selector::parse("script").unwrap()) {
@@ -274,17 +274,64 @@ fn postings(url: &Url, html: &str) -> Vec<Job> {
             }
         }
     }
-    rows.truncate(POSTINGS);
     let single = rows.len() == 1;
     let host = url.host_str().unwrap_or_default();
-    rows.into_iter()
+    let mut jobs: Vec<_> = rows
+        .into_iter()
         .filter_map(|mut row| {
-            let own = row["url"].as_str().and_then(|link| url.join(link).ok());
+            let own = row["url"]
+                .as_str()
+                .filter(|s| !s.is_empty())
+                .and_then(|link| url.join(link).ok());
             let link = own.filter(|link| !single && link.scheme() == "https");
             row["url"] = link.as_ref().unwrap_or(url).as_str().into();
-            listings::posting("Manuell", "", host, &row)
+            let job = listings::posting("Manuell", "", host, &row)?;
+            let shared = !single && link.as_ref().is_none_or(|link| link == url);
+            Some((job, shared, row["page_id"].take()))
         })
-        .collect()
+        // One extra usable row tells the UI to show a truncation notice.
+        .take(POSTINGS + 1)
+        .collect();
+    let links: Vec<_> = jobs.iter().map(|(job, _, _)| job.key()).collect();
+    for (i, (job, shared, identifier)) in jobs.iter_mut().enumerate() {
+        if *shared
+            || links
+                .iter()
+                .enumerate()
+                .any(|(j, link)| j != i && link == &links[i])
+        {
+            // Never fabricate a fragment or contact the JSON-LD identifier.
+            // Reordering a page must not create another copy of a saved job.
+            // This local key is persisted. Keep its encoding independent of
+            // the architecture and of Rust's internal hash implementation.
+            // Some pages use a recruiting campaign's ID for multiple jobs.
+            use sha2::{Digest, Sha256};
+            let id = identifier.as_str().unwrap_or_default().trim();
+            let text = if id.is_empty() {
+                &job.description[..]
+            } else {
+                ""
+            };
+            let mut digest = Sha256::new();
+            for value in [
+                links[i].as_str(),
+                id,
+                &job.title,
+                &job.company,
+                &job.location,
+                text,
+            ] {
+                digest.update((value.len() as u64).to_le_bytes());
+                digest.update(value.as_bytes());
+            }
+            job.id = format!("page:{:x}", digest.finalize());
+            if !id.is_empty() {
+                job.id.push(':');
+                job.id.extend(id.chars().take(120));
+            }
+        }
+    }
+    jobs.into_iter().map(|(job, _, _)| job).collect()
 }
 
 fn visit(
@@ -604,5 +651,24 @@ mod tests {
         assert!(error(200, 302, "/intern/2").contains("robots.txt"));
         assert!(error(200, 302, "/jobs/1").contains("zu oft"));
         assert_eq!(error(200, 301, "/2"), "");
+    }
+    #[test]
+    fn ambiguous_reference_codes_do_not_merge_independent_jobs() {
+        let url = Url::parse("https://example.org/stellen").unwrap();
+        let jobs = |names: [&str; 2]| {
+            let rows = names.map(|title| serde_json::json!({"@type":"JobPosting","title":title,"identifier":{"value":"Gruppen-ID"}}));
+            postings(
+                &url,
+                &format!(
+                    r#"<script type="application/ld+json">{}</script>"#,
+                    serde_json::to_string(&rows).unwrap()
+                ),
+            )
+        };
+        let items = jobs(["Büro", "Montage"]);
+        assert_eq!(items.len(), 2);
+        assert_ne!(items[0].id, items[1].id);
+        assert_eq!(items[1].id, jobs(["Montage", "Büro"])[0].id);
+        assert_eq!(items[0].page_reference(), Some("Gruppen-ID"));
     }
 }

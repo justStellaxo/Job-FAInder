@@ -61,7 +61,8 @@ impl Store {
                         'time', coalesce(json_extract(a.value,'$.time'),''),
                         'title', coalesce(json_extract(a.value,'$.title'),'')
                     )) FROM json_each(e.data, '$.appointments') a
-                ) ELSE '[]' END
+                ) ELSE '[]' END,
+                coalesce(json_extract(e.data,'$.job.details.completed_excerpt'),0)
             FROM entries e WHERE e.profile=?",
         )?;
         let mut rows = st.query([id])?;
@@ -79,6 +80,10 @@ impl Store {
                     company: text(4)?,
                     location: text(5)?,
                     url: text(6)?,
+                    details: Metadata {
+                        completed_excerpt: row.get(17)?,
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
                 status: text(7)?,

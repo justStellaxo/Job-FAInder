@@ -135,6 +135,9 @@ impl Job {
 /// The same page under another host or with "/apply". Addresses that need their query
 /// may hold different jobs.
 fn page(job: &Job) -> Option<String> {
+    if job.page_item() {
+        return None;
+    }
     let page = target(&job.url);
     (!page.is_empty() && !job.key().contains(['?', '#'])).then_some(page)
 }
@@ -168,6 +171,9 @@ fn distance(e: &Entry) -> u8 {
 /// Different IDs from the same employer platform must not share notes or
 /// decisions, even for imported postings without a saved board.
 fn distinct_board_jobs(a: &Entry, b: &Entry) -> bool {
+    if a.job.page_item() || b.job.page_item() {
+        return a.job.id != b.job.id && a.job.key() == b.job.key();
+    }
     a.job.source == b.job.source
         && distance(a) == 0
         && distance(b) == 0

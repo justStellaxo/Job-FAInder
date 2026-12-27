@@ -38,6 +38,9 @@ pub struct Job {
 #[derive(Default, Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Metadata {
+    /// Full text confirmed by the user, with the original provider and its credit.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub completed_excerpt: bool,
     /// The latest board response contained no text. Keep the last known one.
     pub retained_description: bool,
     /// Some providers default a missing remote flag to office. It is not a
@@ -271,6 +274,9 @@ pub struct Criteria {
 #[serde(default)]
 pub struct Entry {
     pub job: Job,
+    /// The original source fields, kept apart from the text supplied by the user.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub original_hint: Option<Box<Job>>,
     /// Derived only from the public posting, never from the user's profile.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub extracted: Option<facts::Extracted>,
@@ -635,31 +641,67 @@ pub(crate) fn names_job(fragment: &str) -> bool {
 }
 
 impl Job {
+    /// Separate postings on a single page have a local id, never a made-up URL.
+    pub fn page_item(&self) -> bool {
+        self.source == "Manuell" && self.id.starts_with("page:")
+    }
+
+    pub fn page_reference(&self) -> Option<&str> {
+        self.page_item().then_some(())?;
+        self.id.splitn(3, ':').nth(2)
+    }
+
     fn independent_listing(&self) -> bool {
         self.source != "Manuell"
-            && (!self.excerpt() || crate::sources::FEEDS.contains(&self.source.as_str()))
+            && (!self.excerpt()
+                || self.source == "Adzuna"
+                || crate::sources::FEEDS.contains(&self.source.as_str()))
     }
 
     fn employer_board(&self, source: Option<&Source>) -> bool {
         crate::sources::BOARDS.contains(&self.source.as_str())
             || (self.independent_listing()
+                && self.source != "Adzuna"
                 && !crate::sources::FEEDS.contains(&self.source.as_str())
                 && source.is_some_and(|s| !s.board.is_empty()))
     }
 
     /// The source only delivers a part of the text, sometimes none.
     pub fn excerpt(&self) -> bool {
-        matches!(
-            self.source.as_str(),
-            "SearXNG"
-                | "Websuche"
-                | "Adzuna"
-                | "Jobalarm"
-                | "Nomado24"
-                | "Euro Remote Talent"
-                | "Remote Backend Jobs"
-                | "Karriere.NRW"
-        )
+        !self.details.completed_excerpt
+            && matches!(
+                self.source.as_str(),
+                "SearXNG"
+                    | "Websuche"
+                    | "Adzuna"
+                    | "Jobalarm"
+                    | "Nomado24"
+                    | "Euro Remote Talent"
+                    | "Remote Backend Jobs"
+                    | "Karriere.NRW"
+            )
+    }
+
+    /// A pasted description or a partial refresh may omit structured fields.
+    pub fn fill_missing(&mut self, previous: &Job) {
+        let (d, old) = (&mut self.details, &previous.details);
+        for (field, fallback) in [
+            (&mut self.title, &previous.title),
+            (&mut self.company, &previous.company),
+            (&mut self.location, &previous.location),
+            (&mut d.published, &old.published),
+            (&mut d.updated, &old.updated),
+            (&mut d.expires, &old.expires),
+            (&mut d.salary, &old.salary),
+            (&mut d.contract, &old.contract),
+            (&mut d.language, &old.language),
+            (&mut d.level, &old.level),
+            (&mut d.email, &old.email),
+        ] {
+            if field.trim().is_empty() {
+                field.clone_from(fallback);
+            }
+        }
     }
 
     pub fn has_description(&self) -> bool {
@@ -784,6 +826,22 @@ impl Workspace {
         let id = PostingId::new(&job, source.as_ref());
         let key = self.ids.resolve(&self.entries, &job, &id);
         let known = self.entries.get(&key);
+        // A later search provides updated dates and terms, never replacement
+        // text for a user-completed listing. A reused URL alone is insufficient.
+        if let Some(old) = known
+            && old.job.details.completed_excerpt
+            && job.excerpt()
+            && job.source == old.job.source
+            && job.id == old.job.id
+        {
+            job.title.clone_from(&old.job.title);
+            job.company.clone_from(&old.job.company);
+            job.description.clone_from(&old.job.description);
+            job.work_mode = old.job.work_mode;
+            job.remote = old.job.remote;
+            job.details.completed_excerpt = true;
+            job.fill_missing(&old.job);
+        }
         // A board can omit descriptions on a later fetch. Only carry text
         // across an unambiguous match, never across a reused URL.
         if let Some(old) = known
