@@ -73,7 +73,7 @@ def applications(d, exe, root):
 def upgrade(d, root, old, new):
     # Keep one connection open across exercise() so Xvfb does not reset
     # between closing its last client and starting the next version.
-    exercise(root, old)
+    exercise(root, old, legacy=True)
     path = root / "data" / "jobfainder" / "workspace.sqlite3"
     with closing(sqlite3.connect(path)) as db:
         seed(db)

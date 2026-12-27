@@ -373,6 +373,32 @@ impl App {
         Ok(())
     }
 
+    pub(super) fn choose_backup(&mut self, ui: &mut Ui) -> Result<()> {
+        if ui.button("Sicherung wiederherstellen").clicked()
+            && let Some(path) = self
+                .dialog
+                .clone()
+                .add_filter("Sicherung", &["sqlite3"])
+                .add_filter("Alle Dateien", &["*"])
+                .pick_file()
+        {
+            self.check_backup(&path)?;
+            self.page = Page::Settings;
+        }
+        Ok(())
+    }
+
+    pub(super) fn choose_legacy(&mut self, ui: &mut Ui) -> Result<bool> {
+        if ui.button("Alte Datenbank importieren").clicked()
+            && let Some(path) = self.dialog.clone().pick_file()
+        {
+            self.import_file(&path)?;
+            self.page = Page::Settings;
+            return Ok(true);
+        }
+        Ok(false)
+    }
+
     /// True after the workspace was replaced or extended: the caller must not go on drawing.
     pub(super) fn data(&mut self, ui: &mut Ui) -> Result<bool> {
         ui.horizontal_wrapped(|ui| -> Result<()> {
@@ -385,16 +411,7 @@ impl App {
             {
                 self.create_backup(&path)?;
             }
-            if ui.button("Sicherung wiederherstellen").clicked()
-                && let Some(path) = self
-                    .dialog
-                    .clone()
-                    .add_filter("Sicherung", &["sqlite3"])
-                    .add_filter("Alle Dateien", &["*"])
-                    .pick_file()
-            {
-                self.check_backup(&path)?;
-            }
+            self.choose_backup(ui)?;
             Ok(())
         })
         .inner?;
@@ -494,10 +511,7 @@ impl App {
         }
         ui.add_space(8.);
         ui.label("Daten der bisherigen Version: Programm beenden, die SQLite-Datenbank (Stand 0008) kopieren und die Kopie auswählen. Sie wird nur gelesen.");
-        if ui.button("Alte Datenbank importieren").clicked()
-            && let Some(path) = self.dialog.clone().pick_file()
-        {
-            self.import_file(&path)?;
+        if self.choose_legacy(ui)? {
             return Ok(true);
         }
         for c in &self.data.report {

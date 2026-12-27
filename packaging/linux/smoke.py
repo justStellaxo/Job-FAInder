@@ -10,7 +10,7 @@ import tarfile
 import tempfile
 import time
 
-from Xlib import X, display, protocol
+from Xlib import X, XK, display, protocol
 from Xlib.ext import xtest
 
 
@@ -45,7 +45,7 @@ def window(d, exe, root):
                 app.kill()
 
 
-def create_profile(d, w):
+def create_profile(d, w, legacy):
     def click(x, y):
         pos = d.screen().root.translate_coords(w, x, y)
         xtest.fake_input(d, X.MotionNotify, x=pos.x, y=pos.y)
@@ -54,24 +54,40 @@ def create_profile(d, w):
         d.sync()
         time.sleep(0.25)
 
-    # At the default scale, enter the profile name and press "Profil anlegen".
-    click(270, 120)
+    # 0.1.0 uses the original fixed positions. In current builds exercise
+    # keyboard focus and form submission, independent of the window size.
+    if legacy:
+        click(270, 120)
+    else:
+        ctrl, one = (d.keysym_to_keycode(k) for k in (XK.XK_Control_L, XK.XK_1))
+        for event, code in [(X.KeyPress, ctrl), (X.KeyPress, one),
+                            (X.KeyRelease, one), (X.KeyRelease, ctrl)]:
+            xtest.fake_input(d, event, code)
+        d.sync()
+        time.sleep(0.25)
     for letter in "linux":
         code = d.keysym_to_keycode(ord(letter))
         xtest.fake_input(d, X.KeyPress, code)
         xtest.fake_input(d, X.KeyRelease, code)
     d.sync()
     time.sleep(0.25)
-    click(280, 155)
+    if legacy:
+        click(280, 155)
+    else:
+        code = d.keysym_to_keycode(XK.XK_Return)
+        xtest.fake_input(d, X.KeyPress, code)
+        xtest.fake_input(d, X.KeyRelease, code)
+        d.sync()
+        time.sleep(0.25)
 
 
-def exercise(root, exe):
+def exercise(root, exe, *, legacy=False):
     d = display.Display()
     if d.screen().root.query_tree().children or not os.getenv("XAUTHORITY", "").endswith("/Xauthority"):
         raise RuntimeError("Use a new private display with xvfb-run -a")
     db_path = root / "data" / "jobfainder" / "workspace.sqlite3"
     with window(d, exe, root) as w:
-        create_profile(d, w)
+        create_profile(d, w, legacy)
     with closing(sqlite3.connect(db_path)) as db:
         profile = db.execute("SELECT data FROM profiles WHERE name='linux'").fetchone()
         if not profile:

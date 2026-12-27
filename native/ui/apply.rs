@@ -283,6 +283,15 @@ impl App {
             }
             return Ok(());
         }
+        let mut edit = false;
+        if e.draft.is_empty()
+            && ui
+                .button("Vollständigen CV als Entwurf übernehmen")
+                .clicked()
+        {
+            e.draft = cv.clone();
+            edit = true;
+        }
         let comparison = self.comparison.get_or_insert_with(|| {
             let text = e.job.text();
             let missing = cv::gaps(cv, &text);
@@ -302,7 +311,6 @@ impl App {
             comparison.missing.join(", ")
         ));
         ui.small("Text aus deinem Lebenslauf gilt für die Unterlagen als bestätigt. Die Auswahl der Kenntnisse für die Stellensuche bleibt davon unabhängig.");
-        let mut edit = false;
         ui.collapsing("Belegte Passagen für den Entwurf auswählen", |ui| {
             for passage in &comparison.evidence {
                 if !cv.contains(passage) {
@@ -318,14 +326,6 @@ impl App {
                 }
             }
         });
-        if e.draft.is_empty()
-            && ui
-                .button("Vollständigen CV als Entwurf übernehmen")
-                .clicked()
-        {
-            e.draft = cv.clone();
-            edit = true;
-        }
         edit |= text_area(
             ui,
             "Eigener Entwurf für diese Stelle · Änderungen werden lokal gespeichert",

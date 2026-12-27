@@ -122,27 +122,19 @@ fn last_success(source: &Source, runs: &[Run]) -> String {
 
 impl App {
     pub(super) fn search_page(&mut self, ui: &mut Ui) -> Result<()> {
-        ui.heading("Stellen suchen");
-        ui.label("Titel und Region bestimmen die Reihenfolge. Präsenzstellen lassen sich ausblenden, ausgeschlossene Firmen erscheinen nicht.");
+        design::title(ui, "Stellen suchen");
+        design::hint(
+            ui,
+            "Mehrere Rollen oder Orte mit Kommas trennen. Die beste Passung steht zuerst.",
+        );
+        let access = self.finder.access().is_some();
         let p = &mut self.w.profile;
-        let mut changed = false;
-        ui.columns(2, |cols| {
-            changed |= field(&mut cols[0], "Rolle oder Stichwörter", &mut p.query);
-            changed |= field(&mut cols[1], "Ort oder Region", &mut p.region);
-        });
+        let mut changed = design::fields(
+            ui,
+            ("Rolle oder Stichwörter", &mut p.query),
+            ("Ort oder Region", &mut p.region),
+        );
         changed |= filter::radius(ui, &mut p.region, &mut p.radius);
-        ui.columns(2, |cols| {
-            changed |= field(
-                &mut cols[0],
-                "Gewünschte Kenntnisse, kommagetrennt",
-                &mut p.skills,
-            );
-            changed |= field(
-                &mut cols[1],
-                "Firmen ausschließen, kommagetrennt",
-                &mut p.exclude,
-            );
-        });
         ui.horizontal_wrapped(|ui| {
             changed |= ui
                 .checkbox(&mut p.require_title, "Alle Suchwörter im Titel")
@@ -154,68 +146,91 @@ impl App {
                 .checkbox(&mut p.remote, "Reine Präsenzstellen ausblenden")
                 .changed();
         });
-        ui.separator();
-        ui.heading("Live-Quellen");
-        ui.label("Nur SearXNG und Adzuna erhalten Suchbegriffe und Region; SearXNG gibt sie an Suchmaschinen weiter, je Titel eine Anfrage, höchstens drei. Feeds und Arbeitgeberboards werden ohne Suchbegriffe geladen und lokal gefiltert. Der Lebenslauf bleibt lokal.");
-        if p.sources.is_empty() {
-            ui.label("Noch keine Quelle gewählt. Für den Anfang eignen sich die lokale Websuche und die öffentlichen Feeds, darunter viele internationale Remote-Stellen. Firmen aus der Region ergänzt du unten als Board.");
-            if ui.button("Startquellen übernehmen").clicked() {
-                p.sources.extend(starters());
-                changed = true;
-            }
-        }
-        ui.horizontal_wrapped(|ui| {
-            for source in starters() {
-                let mut on = p.sources.contains(&source);
-                if ui.checkbox(&mut on, &source.name).changed() {
-                    if on {
-                        p.sources.push(source);
-                    } else {
-                        p.sources.retain(|s| s != &source);
-                    }
-                    changed = true;
-                }
-            }
-        });
-        if p.sources.iter().any(|source| source.name == "Karriere.NRW") {
-            ui.horizontal_wrapped(|ui| {
-                ui.small("Karriere.NRW liefert die erste Seite.");
-                as_link(ui.hyperlink_to(
-                    "Alle Angebote bei Karriere.NRW öffnen",
-                    "https://karriere.nrw/",
-                ));
-            });
-        }
-        if changed {
-            self.persist_profile()?;
-        }
-        self.boards(ui)?;
-        self.adzuna(ui)?;
-        ui.add_space(8.);
-        let access = self.finder.access().is_some();
-        let p = &self.w.profile;
-        let usable = |s: &&Source| access || s.name != "Adzuna";
-        let ready: Vec<Source> = p.sources.iter().filter(usable).cloned().collect();
+        let ready: Vec<Source> = p
+            .sources
+            .iter()
+            .filter(|s| access || s.name != "Adzuna")
+            .cloned()
+            .collect();
         if ready.len() < p.sources.len() {
             ui.label("Adzuna wird ausgelassen, weil die Zugangsdaten fehlen.");
+        }
+        let web = ready.iter().any(|s| s.name == "SearXNG");
+        let adzuna = ready.iter().any(|s| s.name == "Adzuna");
+        if web || adzuna {
+            design::hint(
+                ui,
+                match (web, adzuna) {
+                    (true, true) => {
+                        "SearXNG und Adzuna erhalten Titel und Ort. SearXNG fragt damit Suchmaschinen an, einmal je Titel, höchstens dreimal. Der Lebenslauf bleibt lokal."
+                    }
+                    (true, false) => {
+                        "SearXNG gibt Titel und Ort an Suchmaschinen weiter, einmal je Titel, höchstens dreimal. Der Lebenslauf bleibt lokal."
+                    }
+                    _ => "Adzuna erhält Titel und Ort. Der Lebenslauf bleibt lokal.",
+                },
+            );
+        } else if ready.is_empty() {
+            design::hint(
+                ui,
+                "Wähle unten einzelne Quellen oder beginne mit der Websuche und den öffentlichen Stellenlisten.",
+            );
+        } else {
+            design::hint(
+                ui,
+                "Die ausgewählten Stellenlisten werden ohne Suchbegriffe abgerufen und auf diesem Rechner gefiltert.",
+            );
         }
         let mut selected = None;
         ui.horizontal_wrapped(|ui| {
             if self.run.is_some() {
                 ui.disable();
             }
-            let noun = if ready.len() == 1 {
-                "Quelle"
-            } else {
-                "Quellen"
-            };
-            if primary(ui, &format!("Live suchen  ·  {} {noun}", ready.len())) {
-                selected = Some(ready);
+            if p.sources.is_empty() {
+                if primary(ui, "Startquellen übernehmen") {
+                    p.sources.extend(starters());
+                    changed = true;
+                }
+            } else if !ready.is_empty() {
+                let noun = if ready.len() == 1 {
+                    "Quelle"
+                } else {
+                    "Quellen"
+                };
+                if primary(ui, &format!("Live suchen  ·  {} {noun}", ready.len())) {
+                    selected = Some(ready);
+                }
             }
             if ui.button("Offline-Demo starten").clicked() {
                 selected = Some(vec![Source::new("Demo", "")]);
             }
         });
+        if changed {
+            self.persist_profile()?;
+        }
+        if let Some(s) = selected {
+            return self.search(s);
+        }
+        // Keep the search and demo above the fold even with pending reminders.
+        self.notices(ui);
+        if self.page != Page::Search || self.due(ui)? {
+            return Ok(());
+        }
+        ui.add_space(10.);
+        ui.separator();
+        ui.heading("Suchvorgaben");
+        let p = &mut self.w.profile;
+        let mut changed = design::fields(
+            ui,
+            ("Gewünschte Kenntnisse, kommagetrennt", &mut p.skills),
+            ("Firmen ausschließen, kommagetrennt", &mut p.exclude),
+        );
+        ui.add_space(6.);
+        ui.heading("Live-Quellen");
+        design::hint(
+            ui,
+            "Stellenlisten von Firmen und Portalen werden lokal gefiltert. Ausgeschlossene Firmen erscheinen nicht.",
+        );
         ui.collapsing("Regeln und Obergrenzen der Quellen", |ui| {
             // Include earlier runs even for boards that are no longer in the profile.
             let known: BTreeSet<_> = p
@@ -250,6 +265,35 @@ impl App {
                 }
             }
         });
+        ui.horizontal_wrapped(|ui| {
+            for source in starters() {
+                let mut on = p.sources.contains(&source);
+                if ui.checkbox(&mut on, &source.name).changed() {
+                    if on {
+                        p.sources.push(source);
+                    } else {
+                        p.sources.retain(|s| s != &source);
+                    }
+                    changed = true;
+                }
+            }
+        });
+        if p.sources.iter().any(|source| source.name == "Karriere.NRW") {
+            ui.horizontal_wrapped(|ui| {
+                ui.small("Karriere.NRW liefert die erste Seite.");
+                as_link(ui.hyperlink_to(
+                    "Alle Angebote bei Karriere.NRW öffnen",
+                    "https://karriere.nrw/",
+                ));
+            });
+        }
+        if changed {
+            self.persist_profile()?;
+        }
+        self.boards(ui)?;
+        self.adzuna(ui)?;
+        ui.add_space(8.);
+        let p = &self.w.profile;
         ui.separator();
         ui.collapsing("Weitere Portale im Browser öffnen", |ui| {
             ui.label("Links mit * öffnen die Portalseite zur manuellen Suche. Andere Links übernehmen je nach Anbieter den gewählten Titel und Ort.");
@@ -288,9 +332,6 @@ impl App {
         });
         self.own_job(ui)?;
         self.alerts(ui)?;
-        if let Some(s) = selected {
-            self.search(s)?;
-        }
         Ok(())
     }
 

@@ -33,7 +33,10 @@ impl App {
 
     fn cv_section(&mut self, ui: &mut Ui) -> Result<()> {
         let known = !self.w.profile.cv.is_empty();
-        ui.label("PDF und DOCX bleiben als Original unverändert gespeichert, dazu der ausgelesene Text für Abgleich und Entwürfe. Alles bleibt auf diesem Rechner.");
+        design::hint(
+            ui,
+            "PDF und DOCX werden zusammen mit dem erkannten Text lokal gespeichert.",
+        );
         let state = &mut self.apply.resume;
         let mut choose = false;
         if !known {
@@ -83,7 +86,6 @@ impl App {
         }
         self.skills_section(ui)?;
         egui::CollapsingHeader::new("Ausgelesener Text")
-            .default_open(true)
             .show(ui, |ui| ui.label(&self.w.profile.cv));
         ui.checkbox(
             &mut self.confirm_delete,
@@ -138,8 +140,11 @@ impl App {
             cv::skill_passages(&p.cv, &p.confirmed)
         });
         let mut confirmed = p.confirmed.clone();
-        ui.strong("Kenntnisse bestätigen");
-        ui.label("Gewünschte Kenntnisse aus der Suche und bestätigte Kenntnisse aus dem Lebenslauf zählen für die Passung. Bitte die Fundstellen prüfen. Ein erwähnter Begriff kann etwas anderes meinen.");
+        ui.heading("Kenntnisse für die Stellensuche");
+        design::hint(
+            ui,
+            "Gewünschte Kenntnisse aus der Suche und bestätigte Kenntnisse aus dem Lebenslauf zählen für die Passung. Prüfe jede Fundstelle.",
+        );
         ui.small(
             "Fehlt eine Kenntnis in der Liste? Gib sie wie im Lebenslauf ein, bis zu 100 Zeichen.",
         );

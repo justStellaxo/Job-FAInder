@@ -76,6 +76,11 @@ def exercise(d, exe, root):
         press(*"rust")
         reach("Ort oder Region", "entry")
         press(*"berlin")
+        # Source selection follows the primary action. Check its active
+        # value, then use the page shortcut to return to the search.
+        reach("Plattform", "combo box")
+        press("ctrl+1")
+        reach("Rolle oder Stichwörter", "entry")
         reach("Offline-Demo starten", "button")
         press("Return")
         pump(1.5)

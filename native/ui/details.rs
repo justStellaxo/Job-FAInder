@@ -435,12 +435,16 @@ impl App {
         let mut advance = false;
         ui.horizontal_wrapped(|ui| {
             let mut stage = e.status.as_str();
-            let combo = row_combo(ui, "review", stage).show_ui(ui, |ui| {
-                for &name in STAGES {
-                    ui.selectable_value(&mut stage, name, name);
-                }
-                reveal_focus(ui);
-            });
+            let combo = row_combo(ui, "review", stage)
+                .height((ui.ctx().screen_rect().height() - 110.).clamp(170., 520.))
+                .show_ui(ui, |ui| {
+                    ui.spacing_mut().interact_size.y = 30.;
+                    ui.spacing_mut().item_spacing.y = 3.;
+                    for &name in STAGES {
+                        ui.selectable_value(&mut stage, name, name);
+                    }
+                    reveal_focus(ui);
+                });
             describe_combo(&combo.response, "Status", &e.status);
             if stage != e.status {
                 if sent(&e.status) && !sent(stage) {

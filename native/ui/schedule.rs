@@ -117,7 +117,10 @@ impl App {
     pub(super) fn scheduled(&mut self) -> Result<()> {
         let now = chrono::Utc::now().timestamp();
         let p = &mut self.w.profile;
-        if !due(&p.schedule, now) || p.sources.is_empty() || p.query.trim().is_empty() {
+        if !due(&p.schedule, now)
+            || p.sources.is_empty()
+            || sources::terms(&p.query).next().is_none()
+        {
             return Ok(());
         }
         let sources = p.sources.clone();
@@ -223,11 +226,13 @@ impl App {
         }
         let p = &self.w.profile;
         if let Some(time) = next(&p.schedule) {
-            ui.label(if p.sources.is_empty() || p.query.trim().is_empty() {
-                "Es fehlen noch Suchbegriff oder Quellen auf der Seite „Suche“.".into()
-            } else {
-                format!("Nächste Suche ab {}", day_and_time(time))
-            });
+            ui.label(
+                if p.sources.is_empty() || sources::terms(&p.query).next().is_none() {
+                    "Es fehlen noch Suchbegriff oder Quellen auf der Seite „Suche“.".into()
+                } else {
+                    format!("Nächste Suche ab {}", day_and_time(time))
+                },
+            );
         }
         Ok(())
     }

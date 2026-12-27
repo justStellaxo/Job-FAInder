@@ -17,6 +17,14 @@ impl App {
             self.schedule_settings(ui)?;
         }
         ui.separator();
+        ui.heading("Darstellung und Speicherort");
+        ui.label(if cfg!(target_os = "macos") {
+            "Schriftgröße mit ⌘ und + oder − ändern. ⌘ und 0 setzt sie zurück."
+        } else {
+            "Schriftgröße mit Strg und + oder − ändern. Strg und 0 setzt sie zurück."
+        });
+        ui.label("Profile, Stellen und Unterlagen liegen lokal in einer SQLite-Datenbank.");
+        ui.separator();
         ui.heading("SearXNG");
         field(
             ui,

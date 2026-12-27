@@ -611,3 +611,28 @@ fn closed_and_expired_postings_are_distinct_from_missing_jobs() -> Result<()> {
     assert!(!mark(&mut app, "geschlossen"));
     Ok(())
 }
+
+#[test]
+fn empty_separated_terms_do_not_trigger_manual_or_scheduled_requests() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut app = App::new(Store::open(dir.path())?, false)?;
+    app.new_name = "Test".into();
+    app.create()?;
+    let source = Source::new("SearXNG", "");
+    app.local_url = "https://example.invalid".into();
+    app.w.profile.sources.push(source.clone());
+    app.w.profile.query = " , ; , ".into();
+    app.w.profile.schedule.hours = 6;
+    app.w.profile.schedule.last = 1;
+    app.scheduled()?;
+    assert!(app.live.is_none());
+    assert_eq!(app.w.profile.schedule.last, 1);
+    assert!(
+        app.search(vec![source])
+            .unwrap_err()
+            .to_string()
+            .contains("Suchbegriff")
+    );
+    assert!(app.live.is_none());
+    Ok(())
+}

@@ -3,6 +3,9 @@ mod adzuna;
 mod apply;
 mod assist;
 mod data;
+mod design;
+use design::primary;
+pub use design::style;
 mod details;
 mod employers;
 mod filter;
@@ -88,53 +91,26 @@ const UNDO_KEY: &str = if cfg!(target_os = "macos") {
     "Strg+Z"
 };
 
-pub fn style(ctx: &egui::Context) {
-    // The default proportional fonts lack the arrows in review controls and history.
-    let mut fonts = egui::FontDefinitions::default();
-    fonts
-        .families
-        .entry(egui::FontFamily::Proportional)
-        .or_default()
-        .push("Hack".into());
-    ctx.set_fonts(fonts);
-    // Keep the high-contrast palette and control sizes on the first frame
-    // and after the OS reports a different theme.
-    ctx.set_theme(egui::Theme::Light);
-    let mut v = egui::Visuals::light();
-    v.panel_fill = Color32::from_rgb(244, 247, 248);
-    v.override_text_color = Some(NAVY);
-    v.selection.bg_fill = Color32::from_rgb(180, 227, 217);
-    v.widgets.inactive.bg_fill = Color32::from_rgb(224, 233, 236);
-    v.hyperlink_color = ACCENT;
-    // Without an outline white text fields disappear on the light panel.
-    v.widgets.inactive.bg_stroke = egui::Stroke::new(1_f32, Color32::from_rgb(110, 128, 138));
-    ctx.set_visuals(v);
-    ctx.style_mut(|s| {
-        s.spacing.item_spacing = egui::vec2(10., 9.);
-        s.spacing.button_padding = egui::vec2(11., 7.);
-        s.spacing.interact_size.y = 29.;
-        for font in s.text_styles.values_mut() {
-            font.size += 2.;
-        }
-    });
-}
-
-fn primary(ui: &mut Ui, label: &str) -> bool {
-    ui.add(egui::Button::new(RichText::new(label).strong().color(Color32::WHITE)).fill(ACCENT))
-        .clicked()
-}
-
 fn field(ui: &mut Ui, name: &str, value: &mut String) -> bool {
-    let label = ui.label(name).id;
-    ui.add(egui::TextEdit::singleline(value).desired_width(f32::INFINITY))
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 4.;
+        let label = ui.label(design::bold(ui, name, 16.)).id;
+        ui.add(
+            egui::TextEdit::singleline(value)
+                .margin(egui::Margin::symmetric(10, 7))
+                .desired_width(f32::INFINITY),
+        )
         .labelled_by(label)
         .changed()
+    })
+    .inner
 }
 
 fn text_area(ui: &mut Ui, name: &str, value: &mut String, rows: usize) -> bool {
     let label = ui.label(name).id;
     ui.add(
         egui::TextEdit::multiline(value)
+            .margin(egui::Margin::same(9))
             .desired_rows(rows)
             .desired_width(f32::INFINITY),
     )
@@ -757,7 +733,7 @@ impl App {
         );
         let p = &self.w.profile;
         ensure!(
-            !p.query.trim().is_empty() || sources[0].name == "Demo",
+            sources::terms(&p.query).next().is_some() || sources[0].name == "Demo",
             "Bitte Suchbegriff eintragen."
         );
         self.persist_profile()?;
@@ -951,76 +927,97 @@ impl App {
         Ok(())
     }
 
-    fn navigation(&mut self, ui: &mut Ui, compact: bool) -> Result<()> {
-        if !compact {
-            ui.add_space(18.);
+    fn profile_chooser(&mut self, ui: &mut Ui) -> Result<()> {
+        if self.id == 0 {
+            return Ok(());
         }
-        ui.label(RichText::new("JobFINDER").size(26.).strong().color(ACCENT));
-        if !compact {
-            ui.small("Persönlicher Arbeitsbereich");
+        let mut id = self.id;
+        let width = ui.available_width();
+        let combo = ui
+            .add_enabled_ui(!self.busy(), |ui| {
+                ui.set_width(width);
+                egui::ComboBox::from_id_salt("profile")
+                    .width(width)
+                    .selected_text(&self.w.profile.name)
+                    .truncate()
+                    .show_ui(ui, |ui| {
+                        for (i, name) in &self.profiles {
+                            ui.selectable_value(&mut id, *i, name);
+                        }
+                        reveal_focus(ui);
+                    })
+            })
+            .inner;
+        describe_combo(&combo.response, "Suchprofil", &self.w.profile.name);
+        if id != self.id {
+            self.save_all()?;
+            self.switch(id)?;
+        }
+        Ok(())
+    }
+
+    fn navigation(&mut self, ui: &mut Ui) -> Result<()> {
+        ui.add_space(6.);
+        design::brand(ui);
+        ui.add_space(14.);
+        if self.id != 0 {
+            design::hint(ui, "Suchprofil");
+            self.profile_chooser(ui)?;
             ui.add_space(10.);
         }
-        if self.id != 0 {
-            let mut id = self.id;
-            let combo = ui
-                .add_enabled_ui(!self.busy(), |ui| {
-                    egui::ComboBox::from_id_salt("profile")
-                        .width(ui.available_width())
-                        .selected_text(&self.w.profile.name)
-                        .show_ui(ui, |ui| {
-                            for (i, name) in &self.profiles {
-                                ui.selectable_value(&mut id, *i, name);
-                            }
-                            reveal_focus(ui);
-                        })
-                })
-                .inner;
-            describe_combo(&combo.response, "Suchprofil", &self.w.profile.name);
-            if id != self.id {
-                self.save_all()?;
-                self.switch(id)?;
-            }
-        }
         ui.separator();
-        if compact {
-            ui.horizontal_wrapped(|ui| self.page_buttons(ui, 0.));
-        } else {
-            self.page_buttons(ui, ui.available_width());
-            ui.add_space(12.);
-        }
-        ui.separator();
-        ui.small(if self.token.is_empty() {
-            "KI aus · lokale Regeln"
-        } else {
-            "KI auf Einzelanfrage"
-        });
-        ui.small("SQLite · lokal");
-        ui.small(if cfg!(target_os = "macos") {
-            "Schriftgröße: ⌘ mit +, − oder 0"
-        } else {
-            "Schriftgröße: Strg mit +, − oder 0"
-        });
+        ui.add_space(4.);
+        self.page_buttons(ui, false);
         Ok(())
+    }
+
+    fn compact_bar(&mut self, ui: &mut Ui) {
+        ui.horizontal(|ui| {
+            let menu = ui.menu_button("Menü", |ui| {
+                ui.set_width(188.);
+                self.page_buttons(ui, true);
+            });
+            if self.focus_content.is_some() {
+                menu.response.request_focus();
+            }
+            if self.id == 0 {
+                design::brand(ui);
+            } else if let Err(err) = self.profile_chooser(ui) {
+                self.error = err.to_string();
+            }
+        });
     }
 
     fn page_enabled(&self, page: Page) -> bool {
         self.id != 0 || matches!(page, Page::Settings | Page::Search)
     }
 
-    fn page_buttons(&mut self, ui: &mut Ui, width: f32) {
+    fn page_buttons(&mut self, ui: &mut Ui, popup: bool) {
         const NEED_PROFILE: &str = "Zuerst unter „Suche“ ein Profil anlegen.";
-        for &(page, label) in PAGES {
+        ui.spacing_mut().item_spacing.y = 4.;
+        for (i, &(page, label)) in PAGES.iter().enumerate() {
+            if page == Page::Settings && !popup {
+                let bottom = ui.clip_rect().bottom();
+                let gap = (bottom - ui.cursor().top() - 70.).max(12.);
+                ui.add_space(gap);
+                ui.separator();
+                ui.add_space(4.);
+            }
             let enabled = self.page_enabled(page);
             let current = page == self.page;
-            let mut button = egui::Button::new(label)
-                .selected(current)
-                .min_size([width, 36.].into());
-            if current {
-                button = button.stroke(egui::Stroke::new(2_f32, ACCENT));
-            }
             let button = ui
-                .add_enabled(enabled, button)
-                .on_disabled_hover_text(NEED_PROFILE);
+                .add_enabled_ui(enabled, |ui| design::page_button(ui, page, label, current))
+                .inner
+                .on_disabled_hover_text(NEED_PROFILE)
+                .on_hover_text(format!(
+                    "{label}  ·  {}+{}",
+                    if cfg!(target_os = "macos") {
+                        "⌘"
+                    } else {
+                        "Strg"
+                    },
+                    i + 1
+                ));
             ui.ctx().accesskit_node_builder(button.id, |node| {
                 if !enabled {
                     node.set_description(NEED_PROFILE);
@@ -1032,11 +1029,13 @@ impl App {
                 });
             });
             if current && self.focus_content.is_some() {
-                // A page without controls (for example an empty history) keeps this stop.
                 button.request_focus();
             }
             if button.clicked() {
                 self.navigate(page, !button.clicked_by(egui::PointerButton::Primary));
+                if popup {
+                    ui.close_menu();
+                }
             }
         }
     }
@@ -1096,28 +1095,54 @@ impl App {
         self.save_entries()
     }
 
+    fn welcome(&mut self, ui: &mut Ui) -> Result<()> {
+        let space = ui.available_width();
+        let width = space.min(500.);
+        ui.add_space(((ui.clip_rect().height() - 490.) * 0.32).max(0.));
+        ui.horizontal_top(|ui| {
+            if space > width + 24. {
+                ui.add_space((space - width) / 2. - ui.spacing().item_spacing.x);
+            }
+            ui.vertical(|ui| -> Result<()> {
+                ui.set_width(width);
+                design::title(ui, "Erstes Suchprofil einrichten");
+                ui.label("Dein Profil speichert Stellen, Bewerbungen und Unterlagen auf diesem Rechner.");
+                ui.add_space(8.);
+                let label = ui.label(design::bold(ui, "Profilname", 16.)).id;
+                let name=ui.add(egui::TextEdit::singleline(&mut self.new_name)
+                    .hint_text(RichText::new("z. B. Berufseinstieg Köln").color(design::MUTED))
+                    .margin(egui::Margin::symmetric(10,7)).desired_width(width)).labelled_by(label);
+                if primary(ui,"Profil anlegen") || (name.lost_focus() && pressed_once(ui.ctx(), Modifiers::NONE, Key::Enter)) {
+                    return self.create();
+                }
+                design::hint(ui,"Kein Konto nötig. Nach dem Anlegen kannst du die Offline-Demo starten.");
+                ui.add_space(14.);
+                ui.separator();
+                ui.add_space(6.);
+                ui.label(design::bold(ui,"Vorhandene Daten verwenden",18.));
+                ui.horizontal_wrapped(|ui| -> Result<()> {
+                    self.choose_backup(ui)?;
+                    self.choose_legacy(ui)?;
+                    Ok(())
+                }).inner?;
+                design::hint(ui, "Für die alte Version eine Kopie der geschlossenen SQLite-Datenbank (Stand 0008) auswählen.");
+                Ok(())
+            }).inner
+        }).inner
+    }
+
     fn content(&mut self, ui: &mut Ui) -> Result<()> {
         if self.id == 0 && self.page != Page::Settings {
-            ui.heading("Erstes Suchprofil einrichten");
-            ui.label("Ein Profil trennt Treffer, Bewerbungen und Lebenslauf. Du kannst weitere Profile in den Einstellungen anlegen.");
-            field(ui, "Profilname", &mut self.new_name);
-            if primary(ui, "Profil anlegen") {
-                self.create()?;
-            }
-            if ui.button("Vorhandene SQLite-Daten importieren").clicked() {
-                self.page = Page::Settings;
-            }
-            return Ok(());
+            return self.welcome(ui);
         }
         if self.selected.is_some() || matches!(self.page, Page::Results | Page::Applications) {
             self.update_scores()?;
         }
-        self.notices(ui);
+        if self.page != Page::Search || self.selected.is_some() {
+            self.notices(ui);
+        }
         if let Some(key) = self.selected.clone() {
             return self.details(ui, &key);
-        }
-        if self.page == Page::Search && self.due(ui)? {
-            return Ok(());
         }
         match self.page {
             Page::Search => self.search_page(ui),
@@ -1172,15 +1197,28 @@ impl App {
                 }
             }
         }
-        let compact = ctx.screen_rect().width() < 640.;
+        let compact = ctx.screen_rect().width() < 760.;
         self.status_bar(ctx);
-        if !compact {
+        if compact {
+            egui::TopBottomPanel::top("compact")
+                .frame(
+                    egui::Frame::NONE
+                        .fill(design::RAIL)
+                        .inner_margin(egui::Margin::symmetric(12, 5)),
+                )
+                .show(ctx, |ui| self.compact_bar(ui));
+        } else {
             egui::SidePanel::left("nav")
-                .exact_width(205.)
+                .frame(
+                    egui::Frame::NONE
+                        .fill(design::RAIL)
+                        .inner_margin(egui::Margin::symmetric(14, 14)),
+                )
+                .exact_width(210.)
                 .resizable(false)
                 .show(ctx, |ui| {
                     let nav = egui::ScrollArea::vertical().show(ui, |ui| {
-                        if let Err(err) = self.navigation(ui, false) {
+                        if let Err(err) = self.navigation(ui) {
                             self.error = err.to_string();
                         }
                         reveal_focus(ui);
@@ -1188,37 +1226,53 @@ impl App {
                     describe_scroll(ctx, nav.id, "Seitennavigation");
                 });
         }
-        egui::CentralPanel::default().show(ctx, |ui| {
-            let id = (self.page, self.selected.clone(), self.filter.page, self.id);
-            let content = egui::ScrollArea::vertical().id_salt(id).show(ui, |ui| {
-                let margin = if compact { 8. } else { 18. };
-                egui::Frame::NONE.inner_margin(margin).show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    if compact {
-                        if let Err(err) = self.navigation(ui, true) {
-                            self.error = err.to_string();
-                        }
-                        ui.separator();
-                    }
-                    let start = self.focus_content.as_ref().map(|_| {
-                        let layer = ui.layer_id();
-                        ctx.viewport(|v| v.this_pass.widgets.get_layer(layer).count())
+        egui::CentralPanel::default()
+            .frame(egui::Frame::NONE.fill(Color32::WHITE))
+            .show(ctx, |ui| {
+                let id = (self.page, self.selected.clone(), self.filter.page, self.id);
+                // Mouse presses over disabled controls must not drag the page.
+                // Keep egui's keyboard stop even without the touch gesture.
+                let touch = ctx.input(|i| i.any_touches());
+                let area = ui.make_persistent_id(egui::Id::new(id.clone()));
+                if !touch && ctx.read_response(area.with(1_usize)).is_some() {
+                    ui.interact(
+                        ui.available_rect_before_wrap(),
+                        area.with("area"),
+                        egui::Sense::focusable_noninteractive(),
+                    );
+                }
+                let content = egui::ScrollArea::vertical()
+                    .drag_to_scroll(touch)
+                    .id_salt(id)
+                    .show(ui, |ui| {
+                        let margin = if compact {
+                            14
+                        } else if ui.available_width() < 760. {
+                            18
+                        } else {
+                            28
+                        };
+                        egui::Frame::NONE.inner_margin(margin).show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            let start = self.focus_content.as_ref().map(|_| {
+                                let layer = ui.layer_id();
+                                ctx.viewport(|v| v.this_pass.widgets.get_layer(layer).count())
+                            });
+                            if let Err(err) = self.content(ui) {
+                                self.error = err.to_string();
+                            }
+                            // The list consumes the request if it can restore a matching link.
+                            if let Some(start) = start
+                                && self.focus_content.take().is_some()
+                            {
+                                focus_first(ui, start);
+                            }
+                        });
+                        reveal_focus(ui);
+                        page_keys(ui);
                     });
-                    if let Err(err) = self.content(ui) {
-                        self.error = err.to_string();
-                    }
-                    // The list consumes the request if it can restore a matching link.
-                    if let Some(start) = start
-                        && self.focus_content.take().is_some()
-                    {
-                        focus_first(ui, start);
-                    }
-                });
-                reveal_focus(ui);
-                page_keys(ui);
+                describe_scroll(ctx, content.id, "Seiteninhalt");
             });
-            describe_scroll(ctx, content.id, "Seiteninhalt");
-        });
         if self.closing && self.data.transfer.is_none() {
             self.ask_to_close(ctx);
         }
@@ -1227,23 +1281,31 @@ impl App {
 
     fn status_bar(&mut self, ctx: &egui::Context) {
         let height = (ctx.screen_rect().height() / 3.).clamp(72., 160.);
-        egui::TopBottomPanel::bottom("status").show(ctx, |ui| {
-            // The previous frame may have needed only one line.
-            ui.set_max_height(height);
-            let scroll = egui::ScrollArea::vertical()
-                .max_height(height)
-                .min_scrolled_height(0.)
-                .auto_shrink([false, true])
-                .show(ui, |ui| {
-                    ui.horizontal_wrapped(|ui| {
-                        if let Err(err) = self.status_controls(ui) {
-                            self.error = err.to_string();
-                        }
+        egui::TopBottomPanel::bottom("status")
+            .frame(
+                egui::Frame::NONE
+                    .inner_margin(egui::Margin::symmetric(16, 5))
+                    .fill(Color32::WHITE),
+            )
+            .show(ctx, |ui| {
+                ui.style_mut().override_text_style = Some(egui::TextStyle::Small);
+                ui.spacing_mut().interact_size.y = 23.;
+                // The previous frame may have needed only one line.
+                ui.set_max_height(height);
+                let scroll = egui::ScrollArea::vertical()
+                    .max_height(height)
+                    .min_scrolled_height(0.)
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| {
+                        ui.horizontal_wrapped(|ui| {
+                            if let Err(err) = self.status_controls(ui) {
+                                self.error = err.to_string();
+                            }
+                        });
+                        reveal_focus(ui);
                     });
-                    reveal_focus(ui);
-                });
-            describe_scroll(ctx, scroll.id, "Status und Meldungen");
-        });
+                describe_scroll(ctx, scroll.id, "Status und Meldungen");
+            });
     }
 
     fn status_controls(&mut self, ui: &mut Ui) -> Result<()> {

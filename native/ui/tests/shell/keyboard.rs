@@ -218,3 +218,68 @@ fn returning_after_a_status_change_falls_back_to_the_visible_list_controls() -> 
     assert_eq!(focused(&ctx, &out).2, "Alle Läufe");
     Ok(())
 }
+
+#[test]
+fn first_steps_and_search_actions_remain_visible_with_three_notices() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let ctx = egui::Context::default();
+    style(&ctx);
+    let mut app = App::new(Store::open(dir.path())?, false)?;
+    let visible = |out: &FullOutput, label: &str, size: Vec2| {
+        let control = find(out, label).unwrap_or_else(|| panic!("Fehlt: {label}"));
+        let b = control.bounds().unwrap();
+        assert!(
+            b.x0 >= 0.
+                && b.y0 >= 0.
+                && b.x1 <= f64::from(size.x)
+                && b.y1 <= f64::from(size.y) - 30.,
+            "{label}: {b:?} – {size:?}"
+        );
+        assert!(out.shapes.iter().any(|s| matches!(&s.shape, Shape::Text(t)
+            if t.galley.text().starts_with(label) && s.clip_rect.contains_rect(t.visual_bounding_rect()))),"{label}");
+    };
+    let out = settled(&mut app, &ctx, MINIMUM);
+    for label in [
+        "Profil anlegen",
+        "Sicherung wiederherstellen",
+        "Alte Datenbank importieren",
+    ] {
+        visible(&out, label, MINIMUM);
+    }
+    press(&mut app, &ctx, MINIMUM, Modifiers::COMMAND, Key::Num1);
+    output(&mut app, &ctx, MINIMUM, vec![Input::Text("Start".into())]);
+    press(&mut app, &ctx, MINIMUM, Modifiers::NONE, Key::Enter);
+    assert_ne!(app.id, 0);
+    app.w.profile.query = "Rust".into();
+    for _ in 0..3 {
+        app.search(vec![Source::new("Demo", "")])?;
+        finish(&mut app)?;
+        let run = &mut app.w.runs[0];
+        run.scheduled = true;
+        run.unread = true;
+        run.fresh = run.keys.clone();
+    }
+    app.schedule = schedule::State::load(&app.w);
+    app.open_page(Page::Search);
+    for size in [MINIMUM, egui::vec2(1024., 697.), NORMAL] {
+        let out = settled(&mut app, &ctx, size);
+        for label in ["Startquellen übernehmen", "Offline-Demo starten"] {
+            visible(&out, label, size);
+        }
+        let tree = nodes(&out);
+        assert_eq!(
+            tree.values()
+                .filter(|n| name(&tree, n) == "Hinweis ausblenden")
+                .count(),
+            3
+        );
+    }
+    app.w.profile.sources = vec![Source::new("Arbeitnow", "")];
+    let out = settled(&mut app, &ctx, MINIMUM);
+    for label in ["Live suchen", "Offline-Demo starten"] {
+        visible(&out, label, MINIMUM);
+    }
+    let out = settled(&mut app, &ctx, ZOOMED);
+    visible(&out, "Menü", ZOOMED);
+    Ok(())
+}
