@@ -1100,14 +1100,15 @@ impl App {
         self.w.entries.extend(added);
         // The database write above must have succeeded before dismissing selected links.
         self.finder.leads.retain(|(chosen, _)| !chosen);
-        self.open_page(Page::Results);
-        self.filter = Filter::default();
+        self.open_profile_results(None);
         Ok(())
     }
 }
 
 #[cfg(test)]
 mod tests {
+    mod profile_filters;
+
     mod reused;
 
     mod directories;

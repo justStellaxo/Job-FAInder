@@ -1005,11 +1005,11 @@ impl App {
             && !self.confirm_delete
             && !self.data.confirmed
         {
-            self.open_page(if empty { Page::History } else { Page::Results });
-            self.filter = Filter {
-                run: Some(0),
-                ..Default::default()
-            };
+            if empty {
+                self.open_page(Page::History);
+            } else {
+                self.open_profile_results(Some(0));
+            }
         }
         Ok(())
     }

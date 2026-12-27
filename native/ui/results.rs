@@ -482,6 +482,20 @@ impl App {
         rest.find(open).cloned()
     }
 
+    /// Direct searches and imports start with the profile's list filters.
+    /// A captured job opens in details before the list gets a chance to
+    /// remember its new filter. Do not revive a previously viewed history run.
+    pub(super) fn open_profile_results(&mut self, run: Option<usize>) {
+        self.open_page(Page::Results);
+        self.filter = Filter {
+            run,
+            ..Filter::from_profile(&self.w.profile)
+        };
+        // Only pin a run after someone has actually seen that list. A new
+        // scheduled run can complete before the first frame is drawn.
+        self.view.reset_results();
+    }
+
     /// Opens a list with the filter it had before.
     pub(super) fn open_list(&mut self, page: Page) {
         self.filter = self

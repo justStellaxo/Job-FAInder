@@ -176,7 +176,7 @@ fn speaks(text: &str, wanted: &str) -> Option<bool> {
 }
 
 /// Results retain the chosen filters per profile, applications have an independent view.
-/// Selecting a specific run starts without a preceding text or status restriction.
+/// Only runs reopened from history or a notice start without profile filters.
 #[derive(Default, Clone, PartialEq)]
 pub(super) struct Filter {
     pub text: String,

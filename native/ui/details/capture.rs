@@ -287,8 +287,7 @@ impl App {
         self.view.basis = None;
         self.error.clear();
         self.status = "Stelle gespeichert".into();
-        self.open_page(Page::Results);
-        self.filter = Filter::default();
+        self.open_profile_results(None);
         self.select(Some(key));
         Ok(Outcome::Saved)
     }
