@@ -551,7 +551,14 @@ impl App {
             p.radius = f.radius;
             p.region.clone_from(&f.region);
             if place_changed {
+                // A disambiguation can be the first targeted search on a
+                // legacy profile. Keep an explicitly paused role filter paused.
+                let first = !p.targeted && !p.require_title;
                 p.focus_search(true);
+                self.filter.require_region = p.require_region;
+                if first && p.has_query() {
+                    self.filter.query.clone_from(&p.query);
+                }
             }
             self.update_scores()?;
         } else if changed {
@@ -1371,6 +1378,11 @@ mod tests {
         assert!(sees(&mut app, &ctx, "Koch Hürth") && !sees(&mut app, &ctx, "Koch Berlin"));
         assert_eq!(app.w.entries[&keys[0]].score, 100);
         app.w.profile.region = "Neustadt".into();
+        for title in ["Koch vor Ort", "Bäcker vor Ort"] {
+            add(&mut app, title, "Lever", |j| {
+                j.location = "Neustadt an der Weinstraße".into()
+            });
+        }
         assert!(sees(
             &mut app,
             &ctx,
@@ -1382,6 +1394,9 @@ mod tests {
             "Neustadt an der Weinstraße · 67433, Rheinland-Pfalz",
         );
         assert_eq!(app.w.profile.region, "Neustadt an der Weinstraße");
+        assert!(sees(&mut app, &ctx, "Koch vor Ort"));
+        assert!(!sees(&mut app, &ctx, "Bäcker vor Ort"));
+        assert!(sees(&mut app, &ctx, "Suche: Koch ×"));
         // Rated and saved with the new place.
         let saved = app.db.load(app.id)?;
         assert_eq!(saved.profile.region, "Neustadt an der Weinstraße");

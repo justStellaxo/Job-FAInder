@@ -140,6 +140,9 @@ impl Editor {
                 reset = true;
             }
         } else if edited
+            // Ctrl+A puts every term back into the editor. Its old commas
+            // must not move the cursor when correcting an earlier term.
+            && ui.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Text(t) if t.contains([',', ';', '\n']))))
             && let Some(n) = self.draft.rfind([',', ';', '\n'])
             && sources::terms(&self.draft[..n]).next().is_some()
         {

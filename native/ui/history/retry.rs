@@ -47,7 +47,10 @@ fn recipients(ui: &mut Ui, profile: &Profile, sources: &[Source]) {
         );
     }
     for source in sources.iter().filter(|s| s.name == "Adzuna") {
-        let place = sources::terms(&profile.region).next().unwrap_or_default();
+        let place = sources::places(&profile.region)
+            .first()
+            .copied()
+            .unwrap_or_default();
         design::hint(
             ui,
             format!(

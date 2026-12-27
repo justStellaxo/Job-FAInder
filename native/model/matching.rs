@@ -197,6 +197,15 @@ impl<'a> Text<'a> {
         self.search(term, |_, _| true)
     }
 
+    /// Targeted searches pass the employer to exclude both employer names
+    /// and negated requirements. Apply the same rule to every profession alias.
+    pub fn role_word(&self, term: &Term, employer: Option<&Term>) -> Option<&'a str> {
+        match employer {
+            Some(company) => self.stated(term, company),
+            None => self.find(term),
+        }
+    }
+
     /// Digits belong to the company name, unlike a skill's version number.
     pub fn names_company(&self, name: &Term) -> bool {
         self.search(name, |_, end| !self.letter(end)).is_some()

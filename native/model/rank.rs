@@ -100,7 +100,7 @@ fn stamp(input: impl Hash) -> u64 {
 fn text_rules(p: &Profile) -> u64 {
     stamp((
         env!("CARGO_PKG_VERSION"),
-        5_u8, // Rule revision within a release series.
+        6_u8, // Rule revision within a release series.
         [&p.query, &p.skills, &p.exclude],
         &p.confirmed,
         p.targeted,
@@ -161,14 +161,12 @@ impl<'a> Rating<'a> {
             .enumerate()
             .map(|(i, (word, term))| {
                 let profession = role.professions.iter().find(|p| p.words.contains(&i));
-                if let Some(found) = title.find(term)
+                if let Some(found) = title.role_word(term, employer)
                     && profession.is_none_or(|p| p.allows(title))
                 {
                     Hit::Title(shown(word, found))
-                } else if let Some(found) = match employer {
-                    Some(company) if profession.is_none() => body.stated(term, company),
-                    _ => body.find(term),
-                } && profession.is_none_or(|p| p.allows(body))
+                } else if let Some(found) = body.role_word(term, employer)
+                    && profession.is_none_or(|p| p.allows(body))
                 {
                     Hit::Text(shown(word, found))
                 } else {
@@ -181,12 +179,12 @@ impl<'a> Rating<'a> {
             if own.iter().all(|h| matches!(h, Hit::Title(_))) {
                 continue;
             }
-            let found = if let Some(found) = p.find(title) {
+            let found = if let Some(found) = p.find(title, employer) {
                 own.fill(Hit::Joined(true));
                 own[0] = Hit::Title(p.name.clone());
                 found
             } else if let Some(first) = own.iter().position(|h| *h == Hit::Missing)
-                && let Some(found) = p.find(body)
+                && let Some(found) = p.find(body, employer)
             {
                 for hit in own.iter_mut().filter(|h| **h == Hit::Missing) {
                     *hit = Hit::Joined(false);
@@ -830,6 +828,36 @@ mod tests {
         p.require_title = true;
         assert!(p.judge(&posting).is_err());
         assert!(p.judge(&job("Python", "")).is_ok());
+    }
+
+    #[test]
+    fn targeted_titles_and_profession_aliases_must_be_affirmative() {
+        for (role, title, body) in [
+            ("Koch", "Küchenhilfe", "Sie müssen kein Koch sein."),
+            ("Koch", "Service", "No cook required."),
+            ("Koch", "Kein Koch erforderlich", ""),
+            ("Koch", "No Cook required", ""),
+            ("Python", "Data Analyst – Python nicht erforderlich", ""),
+            ("Entwickler", "Support", "Kein Programmierer nötig."),
+        ] {
+            let mut p = profile(role, "");
+            p.focus_search(false);
+            assert!(
+                p.judge(&job(title, body)).is_err(),
+                "{role} · {title} · {body}"
+            );
+        }
+        let mut p = profile("Koch", "");
+        p.focus_search(false);
+        assert!(
+            p.judge(&job(
+                "Küche",
+                "Kein Koch? Wir bieten eine Ausbildung zum Koch."
+            ))
+            .is_ok()
+        );
+        assert!(p.judge(&job("Cook", "Keine Erfahrung notwendig.")).is_ok());
+        assert!(p.judge(&job("Jungkoch", "")).is_ok());
     }
 
     #[test]

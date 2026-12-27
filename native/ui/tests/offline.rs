@@ -317,6 +317,16 @@ fn history_retry_shows_the_actual_recipients_and_rechecks_each_adzuna_country() 
             "{part} · {shown:?}"
         );
     }
+    app.w.profile.region = "Halle, NRW; Bonn".into();
+    let shown = frame(&mut app, &ctx, vec![]);
+    let hint = shown
+        .iter()
+        .find(|(s, _)| s.contains("Zugangsdaten"))
+        .unwrap();
+    assert!(
+        hint.0.contains("Halle, NRW") && !hint.0.contains("Bonn"),
+        "{hint:?}"
+    );
     click(&mut app, &ctx, "Nur Adzuna at wiederholen");
     let shown = frame(&mut app, &ctx, vec![]);
     assert!(

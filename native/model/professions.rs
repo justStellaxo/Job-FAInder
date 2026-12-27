@@ -361,13 +361,13 @@ impl Profession {
     }
 
     /// Another name of the profession as written in the text.
-    pub fn find<'a>(&self, text: &Text<'a>) -> Option<&'a str> {
+    pub fn find<'a>(&self, text: &Text<'a>, employer: Option<&Term>) -> Option<&'a str> {
         self.groups.iter().map(|&id| &TABLE.0[id]).find_map(|g| {
             if !g.allows(text) {
                 return None;
             }
             // "Line Cook" rather than "Cook".
-            let hits = g.names.iter().filter_map(|t| text.find(t));
+            let hits = g.names.iter().filter_map(|t| text.role_word(t, employer));
             hits.max_by_key(|s| s.len())
         })
     }
@@ -381,7 +381,7 @@ mod tests {
         let title = plain(title);
         let words = words(role);
         let all = Profession::all(&words);
-        let hit = all.first()?.find(&Text::heading(&title))?;
+        let hit = all.first()?.find(&Text::heading(&title), None)?;
         Some(hit.to_owned())
     }
 

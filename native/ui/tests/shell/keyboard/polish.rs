@@ -291,6 +291,26 @@ fn a_pending_role_is_included_on_the_first_click_and_never_moves_the_button() ->
 }
 
 #[test]
+fn correcting_the_start_of_a_selected_list_keeps_the_caret_in_the_edited_role() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    app.w.profile.query = "Rust, Java".into();
+    press(&mut app, &ctx, NORMAL, Modifiers::COMMAND, Key::Num1);
+    settled(&mut app, &ctx, NORMAL);
+    press(&mut app, &ctx, NORMAL, Modifiers::COMMAND, Key::A);
+    press(&mut app, &ctx, NORMAL, Modifiers::NONE, Key::Home);
+    for text in ["S", "e", "nior "] {
+        output(&mut app, &ctx, NORMAL, vec![Input::Text(text.into())]);
+    }
+    assert_eq!(app.db.load(app.id)?.profile.query, "Senior Rust, Java");
+    press(&mut app, &ctx, NORMAL, Modifiers::NONE, Key::Enter);
+    let out = settled(&mut app, &ctx, NORMAL);
+    assert!(find(&out, "Senior Rust entfernen").is_some());
+    assert!(find(&out, "Java entfernen").is_some());
+    Ok(())
+}
+
+#[test]
 fn replacing_all_roles_or_switching_profiles_never_leaves_old_chips() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let (mut app, ctx) = demo_app(dir.path())?;
