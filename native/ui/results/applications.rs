@@ -5,14 +5,7 @@ use super::*;
 pub(super) const DRAFT: &str = "Entwurf";
 
 fn has_draft(e: &Entry) -> bool {
-    !e.draft.trim().is_empty()
-        || !e.letter.trim().is_empty()
-        || !e.documents.is_empty()
-        || e.mail_draft.as_ref().is_some_and(|mail| {
-            [&mail.to, &mail.subject, &mail.body]
-                .iter()
-                .any(|s| !s.trim().is_empty())
-        })
+    !e.documents.is_empty() || apply::draft_section(e).is_some()
 }
 
 /// Re-imported listings may have changed since the application was sent.

@@ -871,11 +871,18 @@ impl App {
                             ui.label(
                                 design::bold(ui, status, 16.).color(ui.visuals().warn_fg_color),
                             );
-                        } else if !fresh || status != "Neu" {
+                        } else if status != "Neu" {
+                            ui.label(status);
+                        }
+                        let draft = matches!(status, "Neu" | "Merkliste" | "In Arbeit")
+                            && apply::draft_section(e).is_some();
+                        if draft {
+                            ui.label(design::bold(ui, applications::DRAFT, 16.).color(ACCENT));
+                        } else if !fresh && status == "Neu" {
                             ui.label(status);
                         }
                         if fresh {
-                            if unclear {
+                            if unclear || draft {
                                 design::hint(ui, "neu gefunden");
                             } else {
                                 ui.label(design::bold(ui, "neu gefunden", 15.).color(ACCENT));

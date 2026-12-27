@@ -7,6 +7,24 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 
 mod packet;
 
+/// Only text belonging to this posting can be resumed. A profile PDF or
+/// a selected enclosure by itself has no editor in the application.
+pub(super) fn draft_section(e: &Entry) -> Option<Section> {
+    if !e.draft.trim().is_empty() {
+        Some(Section::Draft)
+    } else if !e.letter.trim().is_empty() {
+        Some(Section::Letter)
+    } else if e.mail_draft.as_ref().is_some_and(|mail| {
+        [&mail.to, &mail.subject, &mail.body]
+            .iter()
+            .any(|s| !s.trim().is_empty())
+    }) {
+        Some(Section::Mail)
+    } else {
+        None
+    }
+}
+
 /// Inputs of the application section that are not saved with the entry.
 #[derive(Default)]
 pub(super) struct State {
@@ -193,11 +211,11 @@ impl App {
                 ..Default::default()
             };
         }
-        details::Section::Documents.show(ui, request, |ui| self.compare(ui, key))?;
+        details::Section::Documents.show(ui, request, |ui| self.compare(ui, key, request))?;
         if self.selected.is_none() {
             return Ok(());
         }
-        self.letter(ui, key)?;
+        self.letter(ui, key, request)?;
         self.refresh_review(key);
         self.analysis(ui, key)?;
         self.checklist(ui, key)?;
@@ -217,7 +235,7 @@ impl App {
                         self.missing_cv(ui);
                     }
                     design::hint(ui, "Der Entwurf bleibt hier gespeichert. Für eine E-Mail-Datei fehlt die PDF-Mappe. Ergänze oben einen Lebenslauf oder ein Anschreiben und prüfe die Unterlagen. JobFINDER versendet keine E-Mail.");
-                    self.mail_editor(ui, key, false)
+                    self.mail_editor(ui, key, false, request)
                 });
             }
             if self.w.profile.cv_file.is_some() {
@@ -225,7 +243,9 @@ impl App {
             }
             return Ok(());
         }
-        details::Section::Review.show(ui, request, |ui| self.review_outputs(ui, key, draft))
+        details::Section::Review.show(ui, request, |ui| {
+            self.review_outputs(ui, key, draft, request)
+        })
     }
 
     /// Enclosures and a saved message alone do not make an application packet.
@@ -233,7 +253,13 @@ impl App {
         !e.draft.trim().is_empty() || !e.letter.trim().is_empty() || self.original_pdf().is_some()
     }
 
-    fn review_outputs(&mut self, ui: &mut Ui, key: &str, draft: bool) -> Result<()> {
+    fn review_outputs(
+        &mut self,
+        ui: &mut Ui,
+        key: &str,
+        draft: bool,
+        request: Option<Section>,
+    ) -> Result<()> {
         ui.add_space(6.);
         ui.separator();
         ui.heading("Prüfen und ausgeben");
@@ -272,7 +298,7 @@ impl App {
         {
             self.export(key, export)?;
         }
-        self.mail_editor(ui, key, true)
+        self.mail_editor(ui, key, true, request)
     }
 
     /// Optional requests to OpenAI. Each needs its own click, the CV its own check mark.
@@ -391,7 +417,7 @@ impl App {
         self.save(key)
     }
 
-    fn compare(&mut self, ui: &mut Ui, key: &str) -> Result<()> {
+    fn compare(&mut self, ui: &mut Ui, key: &str, request: Option<Section>) -> Result<()> {
         let e = self.w.entries.get_mut(key).unwrap();
         let cv = &self.w.profile.cv;
         ui.separator();
@@ -405,7 +431,7 @@ impl App {
                 ui,
                 "Du kannst auch hier einen Entwurf schreiben. Angaben ohne Beleg im Lebenslauf bestätigst du vor der Ausgabe einzeln.",
             );
-            return self.draft_editor(ui, key, false);
+            return Section::Draft.show(ui, request, |ui| self.draft_editor(ui, key, false));
         }
         let mut edit = false;
         if e.draft.is_empty()
@@ -456,7 +482,7 @@ impl App {
                 }
             }
         });
-        self.draft_editor(ui, key, edit)
+        Section::Draft.show(ui, request, |ui| self.draft_editor(ui, key, edit))
     }
 
     fn draft_editor(&mut self, ui: &mut Ui, key: &str, mut edit: bool) -> Result<()> {
@@ -474,12 +500,13 @@ impl App {
         Ok(())
     }
 
-    fn letter(&mut self, ui: &mut Ui, key: &str) -> Result<()> {
+    fn letter(&mut self, ui: &mut Ui, key: &str, request: Option<Section>) -> Result<()> {
         let e = self.w.entries.get_mut(key).unwrap();
         let contact = &self.w.profile.contact;
         let mut edit = false;
         egui::CollapsingHeader::new(design::bold(ui, "Anschreiben", 18.))
             .default_open(!e.letter.is_empty())
+            .open((request == Some(Section::Letter)).then_some(true))
             .show(ui, |ui| {
                 if e.letter.trim().is_empty() {
                     design::hint(ui, "Das Gerüst ergänzt Briefkopf, Datum, Betreff, Anrede und Gruß. Den persönlichen Text schreibst du selbst.");
@@ -492,7 +519,9 @@ impl App {
                         edit = true;
                     }
                 }
-                edit |= text_area(ui, "Text des Anschreibens", &mut e.letter, 14);
+                edit |= Section::Letter.show(ui, request, |ui| {
+                    text_area(ui, "Text des Anschreibens", &mut e.letter, 14)
+                });
                 design::hint(ui, "Für Fettdruck in PDF und Word den Text mit ** markieren.");
             });
         if edit {
@@ -768,7 +797,13 @@ impl App {
         export
     }
 
-    fn mail_editor(&mut self, ui: &mut Ui, key: &str, with_documents: bool) -> Result<()> {
+    fn mail_editor(
+        &mut self,
+        ui: &mut Ui,
+        key: &str,
+        with_documents: bool,
+        request: Option<Section>,
+    ) -> Result<()> {
         let e = self.w.entries.get_mut(key).unwrap();
         // An expanded section can survive both discarding a draft and erasing a CV.
         // Only a deliberate click may put a message back on the applications list.
@@ -803,7 +838,7 @@ impl App {
                     "Der Text bleibt bei dieser Stelle gespeichert. Die PDF-Mappe wird beim Speichern der E-Mail angehängt.",
                 );
             }
-            changed |= field(ui, "Empfänger", &mut mail.to);
+            changed |= Section::Mail.show(ui, request, |ui| field(ui, "Empfänger", &mut mail.to));
             changed |= field(ui, "Betreff", &mut mail.subject);
             changed |= text_area(ui, "Text der E-Mail", &mut mail.body, 7);
             if changed {
@@ -853,7 +888,10 @@ impl App {
         if with_documents {
             let response = egui::CollapsingHeader::new(design::bold(ui, "E-Mail-Entwurf", 18.))
                 .id_salt(("mail", self.id, key))
-                .open(std::mem::take(&mut self.apply.open_mail).then_some(true))
+                .open(
+                    (std::mem::take(&mut self.apply.open_mail) || request == Some(Section::Mail))
+                        .then_some(true),
+                )
                 .show(ui, fields);
             if response.header_response.clicked() {
                 self.apply.discard_mail = false;

@@ -142,6 +142,9 @@ pub(in crate::ui) enum Section {
     ProofChannel,
     ProofOrigin,
     Documents,
+    Draft,
+    Letter,
+    Mail,
     Review,
     Form,
 }
@@ -182,14 +185,34 @@ impl App {
         let entry = &self.w.entries[key];
         let available =
             !entry.closed && entry.missing_since.is_empty() && !entry.job.details.expired();
-        let review = if self.has_documents(entry) {
+        let draft = apply::draft_section(entry);
+        let prepare = available && !self.detail.applied_before();
+        let resume =
+            draft.filter(|_| prepare && matches!(status, "Neu" | "Merkliste" | "In Arbeit"));
+        let documents = self.has_documents(entry);
+        let review = if documents {
             Some("Zur Prüfung und Ausgabe")
+        } else if draft == Some(Section::Mail) && resume.is_none() {
+            Some("Zum E-Mail-Entwurf")
         } else {
-            entry.mail_draft.as_ref().map(|_| "Zum E-Mail-Entwurf")
+            None
         };
         let mut start = false;
         ui.horizontal_wrapped(|ui| {
-            if available && matches!(status, "Neu" | "Merkliste") && !self.detail.applied_before() {
+            if let Some(editor) = resume {
+                let label = if editor == Section::Mail {
+                    "Zum E-Mail-Entwurf"
+                } else {
+                    "Entwurf weiterbearbeiten"
+                };
+                if primary(ui, label) {
+                    // Without a packet, also show why the email cannot be exported.
+                    *request = Some(if documents { editor } else { Section::Review });
+                }
+                if editor == Section::Mail && design::link(ui, "Zu den Unterlagen").clicked() {
+                    *request = Some(Section::Documents);
+                }
+            } else if prepare && matches!(status, "Neu" | "Merkliste") {
                 if primary(ui, "Bewerbung vorbereiten") {
                     start = true;
                     *request = Some(Section::Documents);
