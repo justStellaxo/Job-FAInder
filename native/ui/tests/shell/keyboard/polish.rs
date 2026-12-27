@@ -461,3 +461,69 @@ fn result_and_application_filters_start_compact_and_keep_their_own_selection() -
     }
     Ok(())
 }
+
+#[test]
+fn select_all_replaces_roles_and_the_unfinished_term_even_in_one_frame() -> Result<()> {
+    for partial in [false, true] {
+        for paste in [false, true] {
+            let dir = tempfile::tempdir()?;
+            let (mut app, ctx) = demo_app(dir.path())?;
+            app.w.profile.query = "Rust, Java".into();
+            press(&mut app, &ctx, NORMAL, Modifiers::COMMAND, Key::Num1);
+            let out = settled(&mut app, &ctx, NORMAL);
+            assert!(find(&out, "Rust entfernen").is_some());
+            assert!(find(&out, "Java entfernen").is_some());
+            if partial {
+                output(&mut app, &ctx, NORMAL, vec![Input::Text("Pfleg".into())]);
+                assert_eq!(app.w.profile.query, "Rust, Java, Pfleg");
+            }
+            let select = |pressed| Input::Key {
+                key: Key::A,
+                physical_key: None,
+                pressed,
+                repeat: false,
+                modifiers: Modifiers::COMMAND,
+            };
+            let (insert, expected) = if paste {
+                (
+                    Input::Paste("Koch, Küchenhilfe".into()),
+                    "Koch, Küchenhilfe",
+                )
+            } else {
+                (Input::Text("Koch".into()), "Koch")
+            };
+            output(
+                &mut app,
+                &ctx,
+                NORMAL,
+                vec![select(true), select(false), insert],
+            );
+            assert_eq!(
+                app.db.load(app.id)?.profile.query,
+                expected,
+                "partial={partial}, paste={paste}"
+            );
+            if !paste {
+                output(&mut app, &ctx, NORMAL, vec![Input::Text("hilfe".into())]);
+                assert_eq!(app.w.profile.query, "Kochhilfe");
+                press(&mut app, &ctx, NORMAL, Modifiers::NONE, Key::Enter);
+            }
+            let out = settled(&mut app, &ctx, NORMAL);
+            assert_eq!(focused(&ctx, &out).2, "Rolle oder Stichwörter");
+            assert!(find(&out, "Rust entfernen").is_none());
+            assert!(find(&out, "Java entfernen").is_none());
+            assert!(
+                find(
+                    &out,
+                    if paste {
+                        "Küchenhilfe entfernen"
+                    } else {
+                        "Kochhilfe entfernen"
+                    }
+                )
+                .is_some()
+            );
+        }
+    }
+    Ok(())
+}

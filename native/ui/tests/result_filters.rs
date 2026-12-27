@@ -1124,3 +1124,45 @@ fn a_new_role_filters_saved_results_without_removing_applications_or_web_history
     assert_eq!(app.row_count(), 3);
     Ok(())
 }
+
+#[test]
+fn first_live_search_on_a_legacy_profile_refreshes_saved_results_even_without_hits() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut w = Workspace::default();
+    let key = w
+        .add(
+            Job {
+                title: "Koch".into(),
+                company: "Küche".into(),
+                location: "Berlin".into(),
+                source: "Manuell".into(),
+                ..Default::default()
+            },
+            None,
+        )
+        .unwrap();
+    w.profile.name = "Altprofil".into();
+    w.profile.query = "Rust".into();
+    w.profile.region = "Berlin".into();
+    // Exercise the real live button with a local source and exclude its one Rust job.
+    w.profile.sources = vec![Source::new("Demo", "")];
+    w.profile.exclude = "Nordlicht Beispiel GmbH".into();
+    save(dir.path(), &w)?;
+    let (mut app, ctx) = open(dir.path())?;
+    assert!(!app.w.profile.targeted);
+    assert!(shown(&mut app, &ctx).contains(&"Koch".into()));
+    app.open_page(Page::Search);
+    press_at(&mut app, &ctx, TALL, "Live suchen");
+    finish(&mut app)?;
+    assert!(app.w.runs[0].keys.is_empty());
+    assert!(app.w.profile.targeted && app.w.profile.require_region);
+
+    app.open_page(Page::Results);
+    shown(&mut app, &ctx);
+    assert_eq!(app.row_count(), 0);
+    assert_eq!(app.filter.query, "Rust");
+    assert!(app.db.load(app.id)?.entries.contains_key(&key));
+    press_at(&mut app, &ctx, TALL, "Suche: Rust ×");
+    assert!(shown(&mut app, &ctx).contains(&"Koch".into()));
+    Ok(())
+}

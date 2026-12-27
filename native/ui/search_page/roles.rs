@@ -22,13 +22,27 @@ fn insert(terms: &mut Vec<String>, input: &str) {
     );
 }
 
-fn edit(ui: &mut Ui, value: &mut String) -> egui::Response {
+fn edit(ui: &mut Ui, editor: &mut Editor, loaded: bool) -> egui::Response {
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing.y = 4.;
         let label = ui.label(design::bold(ui, "Rolle oder Stichwörter", 16.)).id;
+        let id = ui.make_persistent_id("role-input");
+        // TextEdit processes all events in order. Put the complete query in
+        // the field before Ctrl+A so a same-frame paste or keystroke replaces
+        // both the chips and any unfinished term.
+        let select = !editor.terms.is_empty()
+            && ui.memory(|m| m.has_focus(id))
+            && pressed_once(ui.ctx(), Modifiers::COMMAND, Key::A);
+        if select {
+            editor.draft.clone_from(&editor.last);
+            editor.terms.clear();
+        }
+        if loaded || select {
+            egui::text_edit::TextEditState::default().store(ui.ctx(), id);
+        }
         let r = ui.add(
-            egui::TextEdit::singleline(value)
-                .id_salt("role-input")
+            egui::TextEdit::singleline(&mut editor.draft)
+                .id(id)
                 .hint_text(RichText::new("Begriff mit Enter hinzufügen").color(design::MUTED))
                 .margin(egui::Margin::symmetric(10, 7))
                 .desired_width(f32::INFINITY),
@@ -40,14 +54,10 @@ fn edit(ui: &mut Ui, value: &mut String) -> egui::Response {
     }).inner
 }
 
-fn cursor(r: &egui::Response, text: &str, select: bool) {
+fn cursor(r: &egui::Response, text: &str) {
     let end = CCursor::new(text.chars().count());
     let mut state = egui::text_edit::TextEditState::default();
-    state.cursor.set_char_range(Some(if select {
-        CCursorRange::two(CCursor::new(0), end)
-    } else {
-        CCursorRange::one(end)
-    }));
+    state.cursor.set_char_range(Some(CCursorRange::one(end)));
     state.store(&r.ctx, r.id);
     r.ctx.request_repaint();
 }
@@ -104,23 +114,15 @@ impl Editor {
         let empty = self.draft.is_empty();
         let columns = if ui.available_width() < 500. { 1 } else { 2 };
         let (r, place_changed) = ui.columns(columns, |cols| {
-            let r = edit(&mut cols[0], &mut self.draft);
+            let r = edit(&mut cols[0], self, loaded);
             (r, field(&mut cols[columns - 1], "Ort oder Region", region))
         });
         let enter = r.lost_focus() && pressed_once(ui.ctx(), Modifiers::NONE, Key::Enter);
         let paste = r.changed()
             && ui.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Paste(_))));
         let mut edited = r.changed();
-        let mut reset = loaded;
-        let select = empty
-            && !r.changed()
-            && r.has_focus()
-            && pressed_once(ui.ctx(), Modifiers::COMMAND, Key::A);
-        if select {
-            self.draft.clone_from(query);
-            self.terms.clear();
-            reset = true;
-        } else if empty
+        let mut reset = false;
+        if empty
             && self.draft.is_empty()
             && r.has_focus()
             && pressed_once(ui.ctx(), Modifiers::NONE, Key::Backspace)
@@ -162,7 +164,7 @@ impl Editor {
             r.request_focus();
         }
         if reset {
-            cursor(&r, &self.draft, select);
+            cursor(&r, &self.draft);
         }
         if edited {
             self.last = self.terms.join(", ");

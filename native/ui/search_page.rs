@@ -326,8 +326,11 @@ impl App {
                     "Quellen"
                 };
                 if primary(ui, &format!("Live suchen  ·  {} {noun}", ready.len())) {
-                    if p.has_query() {
+                    if p.has_query() && !p.targeted {
                         p.focus_search(false);
+                        // A first live search also changes the filters of a legacy
+                        // profile when an empty run opens history instead of results.
+                        self.view.reset_results();
                     }
                     selected = Some(ready);
                 }
