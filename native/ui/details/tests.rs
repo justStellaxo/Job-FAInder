@@ -55,6 +55,101 @@ fn job(title: &str, url: &str) -> Job {
 }
 
 #[test]
+fn both_calendar_exports_follow_the_application_until_status_correction() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut app = App::new(Store::open(dir.path())?, false)?;
+    app.new_name = "Nord".into();
+    app.create()?;
+    app.capture(
+        job("Planung", "https://example.invalid/alt"),
+        "Portal",
+        false,
+    )?;
+    let key = app.selected.clone().unwrap();
+    let day = Local::now().date_naive();
+    let e = app.w.entries.get_mut(&key).unwrap();
+    e.follow_up = day.to_string();
+    e.appointments.push(Appointment {
+        uid: Some(19),
+        title: "Vorstellung".into(),
+        time: format!("{day} 12:00"),
+        ..Default::default()
+    });
+    set_status(e, "Beworben");
+    e.job = job("Leitung", "https://example.invalid/neu");
+    e.job.company = "Mitte".into();
+
+    // Click the real appointment export but intercept its result before the file dialog.
+    let appointment = |app: &mut App| {
+        let ctx = egui::Context::default();
+        style(&ctx);
+        ctx.style_mut(|s| s.animation_time = 0.);
+        let mut draw = |events| {
+            let mut export = None;
+            let input = RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, [1180., 1000.].into())),
+                events,
+                ..Default::default()
+            };
+            let out = ctx.run(input, |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    if let Some(text) = app.contacts(ui, &key, Some(Section::Appointment(19))).1 {
+                        export = Some(text);
+                    }
+                });
+            });
+            (out, export)
+        };
+        draw(vec![]);
+        let pos = draw(vec![])
+            .0
+            .shapes
+            .into_iter()
+            .find_map(|s| match s.shape {
+                Shape::Text(t) if t.galley.text() == "Termin als Kalenderdatei (ICS)" => {
+                    Some(t.visual_bounding_rect().center())
+                }
+                _ => None,
+            })
+            .unwrap();
+        let button = |pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        draw(vec![egui::Event::PointerMoved(pos), button(true)]);
+        draw(vec![button(false)]).1.unwrap()
+    };
+    for (status, title, path) in [
+        ("Beworben", "Planung · Beispiel GmbH", "alt"),
+        ("In Arbeit", "Leitung · Mitte", "neu"),
+        ("Gespräch", "Leitung · Mitte", "neu"),
+    ] {
+        let e = app.w.entries.get_mut(&key).unwrap();
+        if status == "In Arbeit" {
+            set_status(e, status);
+            assert!(e.applied_job.is_some());
+        } else if status == "Gespräch" {
+            // Some imported applications have no snapshot.
+            e.status = status.into();
+            e.applied_job = None;
+        }
+        let follow_up = app.follow_up_calendar(&key, day)?;
+        let meeting = appointment(&mut app);
+        for event in [follow_up, meeting] {
+            let text = event.replace("\r\n ", "");
+            assert!(text.contains(&format!(": {title}\r\n")), "{text}");
+            assert!(
+                text.contains(&format!("https://example.invalid/{path}\r\n")),
+                "{text}"
+            );
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn title_only_listing_points_to_the_original_and_retains_credits() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let mut app = App::new(Store::open(dir.path())?, false)?;

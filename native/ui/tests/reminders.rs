@@ -533,6 +533,94 @@ fn inactive_profile_checks_the_group_status_and_distinct_job_descriptions() -> R
 }
 
 #[test]
+fn shared_follow_up_uses_the_snapshot_of_the_only_application() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut app = start(dir.path())?;
+    let south = create(&mut app, "Süd")?;
+    create(&mut app, "Nord")?;
+    let [tracker, owner] = two_sources(&mut app)?;
+    app.decide(&owner, "Beworben")?;
+    let e = app.w.entries.get_mut(&owner).unwrap();
+    e.follow_up.clear();
+    e.next_task.clear();
+    let original = e.applied_job.as_mut().unwrap();
+    original.title = "Büroassistenz".into();
+    original.url = "https://example.invalid/alt".into();
+    app.save(&owner)?;
+    let day = details::date(&app.w.entries[&tracker].follow_up).unwrap();
+    for key in [&tracker, &owner] {
+        let text = app.follow_up_calendar(key, day)?.replace("\r\n ", "");
+        assert!(text.contains("SUMMARY:Rückruf: Büroassistenz · Beispiel GmbH"));
+        assert!(text.contains("https://example.invalid/alt"));
+    }
+    let reminders = app.db.other_reminders(south)?;
+    assert_eq!(reminders.len(), 1);
+    assert_eq!(reminders[0].key, tracker);
+    assert_eq!(reminders[0].title, "Büroassistenz");
+    Ok(())
+}
+
+#[test]
+fn reminders_keep_the_application_after_a_refresh_in_both_profiles() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let ctx = egui::Context::default();
+    style(&ctx);
+    let mut app = start(dir.path())?;
+    let south = create(&mut app, "Süd")?;
+    let north = create(&mut app, "Nord")?;
+    let key = task(&mut app, 1, "2020-03-01", "Anrufen")?;
+    let e = app.w.entries.get_mut(&key).unwrap();
+    e.job.title = "Bauplanung".into();
+    e.job.source = "Lever".into();
+    e.job.id = "Lever:netlight:1".into();
+    e.board = Some(Source::new("Lever", "netlight"));
+    // Older postings sometimes contain only the employer's board identifier.
+    e.job.company = "netlight".into();
+    details::set_status(e, "Gespräch");
+    e.job.title = "Bauleitung".into();
+    e.job.company = "Büro Mitte".into();
+    let tomorrow = chrono::Local::now().date_naive() + chrono::Days::new(1);
+    e.appointments.push(Appointment {
+        title: "Vorstellung".into(),
+        time: format!("{tomorrow} 12:00"),
+        place: "Privater Raum".into(),
+        ..Default::default()
+    });
+    app.save(&key)?;
+    for (status, label) in [
+        ("Gespräch", "Bauplanung · Netlight"),
+        ("In Arbeit", "Bauleitung · Büro Mitte"),
+    ] {
+        if status == "In Arbeit" {
+            let e = app.w.entries.get_mut(&key).unwrap();
+            details::set_status(e, status);
+            assert!(e.applied_job.is_some());
+            app.save(&key)?;
+        }
+        for id in [south, north] {
+            app.switch(id)?;
+            let out = screen(&mut app, &ctx);
+            for when in [
+                "2020-03-01 · Anrufen".to_owned(),
+                format!("{tomorrow} 12:00 · Vorstellung"),
+            ] {
+                let expected = format!("{when} · Profil „Nord“ · {label} · {status}");
+                assert!(find(&out, &expected).is_some(), "{id}: {expected}");
+            }
+        }
+        let others = app.db.other_reminders(south)?;
+        assert!(others[0].appointments[0].place.is_empty());
+        app.open_page(Page::Applications);
+        app.reminders.agenda = true;
+        let out = screen(&mut app, &ctx);
+        for event in ["Anrufen", "Vorstellung"] {
+            assert!(find(&out, &format!("{event} · {label}")).is_some());
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn reminders_use_resolved_names_in_the_current_and_other_profiles() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let ctx = egui::Context::default();

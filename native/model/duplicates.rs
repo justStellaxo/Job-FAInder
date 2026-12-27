@@ -641,12 +641,29 @@ impl Workspace {
 
     /// When two applications exist, a third posting cannot be assigned to
     /// either of them. Its own appointments must survive a rejection elsewhere.
-    pub(crate) fn task_status(&self, key: &str) -> &str {
+    fn task_owner(&self, key: &str) -> &Entry {
         if self.separate_applications(key) {
-            &self.entries[key].status
+            &self.entries[key]
         } else {
-            &self.entries[&self.status_key(key)].status
+            &self.entries[&self.status_key(key)]
         }
+    }
+
+    pub(crate) fn task_status(&self, key: &str) -> &str {
+        &self.task_owner(key).status
+    }
+
+    /// A shared task can live at a different source from the application.
+    /// After a correction the snapshot is history, not the current vacancy.
+    pub(crate) fn task_posting(&self, key: &str) -> (&Job, Option<&super::Source>) {
+        let owner = self.task_owner(key);
+        if super::application_status(&owner.status)
+            && let Some(job) = &owner.applied_job
+        {
+            return (job, owner.board.as_ref());
+        }
+        let local = &self.entries[key];
+        (&local.job, local.board.as_ref())
     }
 
     pub fn tracker(&self, key: &str) -> String {

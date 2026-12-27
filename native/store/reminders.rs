@@ -83,7 +83,12 @@ impl Store {
                 json_extract(e.data,'$.job.details.expires'),
                 coalesce(json_extract(e.data,'$.closed'),0),
                 coalesce(json_extract(e.data,'$.initiative'),0),
-                json_extract(e.data,'$.missing_since')
+                json_extract(e.data,'$.missing_since'),
+                json_extract(e.data,'$.applied_job.title'),
+                json_extract(e.data,'$.applied_job.company'),
+                json_extract(e.data,'$.applied_job.source'),
+                json_extract(e.data,'$.applied_job.id'),
+                json_extract(e.data,'$.applied_job.url')
             FROM entries e WHERE e.profile=?",
         )?;
         let mut rows = st.query([id])?;
@@ -121,6 +126,20 @@ impl Store {
                 follow_up_revision: row.get(14)?,
                 shared_follow_up: serde_json::from_str(row.get_ref(15)?.as_str()?)?,
                 appointments: serde_json::from_str(row.get_ref(16)?.as_str()?)?,
+                // The old id and URL can resolve an employer even without a board.
+                // Keep the live job separate for grouping and deadline checks.
+                applied_job: if let Some(title) = row.get(22)? {
+                    Some(Job {
+                        title,
+                        company: text(23)?,
+                        source: text(24)?,
+                        id: text(25)?,
+                        url: text(26)?,
+                        ..Default::default()
+                    })
+                } else {
+                    None
+                },
                 ..Default::default()
             };
             w.entries.insert(row.get(0)?, entry);
@@ -160,12 +179,13 @@ impl Store {
             let w = self.reminder_workspace(profile)?;
             for item in w.reminder_entries() {
                 let e = item.entry;
+                let (job, board) = w.task_posting(item.key);
                 out.push(Reminder {
                     profile,
                     name: name.clone(),
                     key: item.key.to_owned(),
-                    title: e.job.title.clone(),
-                    company: e.reminder_employer().to_owned(),
+                    title: job.title.clone(),
+                    company: job.reminder_employer(board).to_owned(),
                     status: item.status.to_owned(),
                     follow_up: item.follow_up.to_owned(),
                     deadline: item.deadline,

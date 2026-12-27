@@ -27,6 +27,7 @@ impl App {
         }
         let entry = &self.w.entries[&tracker];
         let status = self.w.task_status(key);
+        let (job, board) = self.w.task_posting(&tracker);
         let task = match entry.next_task.trim() {
             "" => "Wiedervorlage",
             text => text,
@@ -34,13 +35,9 @@ impl App {
         Ok(ics(&Meeting {
             id,
             when: When::Day(day),
-            title: format!(
-                "{task}: {} · {}",
-                entry.job.title,
-                entry.reminder_employer()
-            ),
+            title: format!("{task}: {} · {}", job.title, job.reminder_employer(board)),
             place: "",
-            text: format!("Status: {status}\n{}", entry.job.url),
+            text: format!("Status: {status}\n{}", job.url),
         }))
     }
 }
@@ -75,12 +72,7 @@ impl Appointment {
         Some(ics(&Meeting {
             id: self.uid?,
             when: When::Hour(self.starts_at()?),
-            title: format!(
-                "{what}: {} · {}",
-                job.title,
-                job.employer_name(None)
-                    .unwrap_or("Arbeitgeber nicht angegeben")
-            ),
+            title: format!("{what}: {} · {}", job.title, job.reminder_employer(None)),
             place: &self.place,
             text: text.trim().into(),
         }))
@@ -134,6 +126,9 @@ impl App {
                 for (index, a) in e.appointments.iter_mut().enumerate() {
                     a.uid = Some(a.calendar_id(key, index));
                 }
+                if !e.appointments.is_empty() {
+                    ui.small("Die Kalenderdatei enthält Anlass, Zeit, Ort, Stelle, Arbeitgeber, vollständigen Stellenlink und alle hier eingetragenen Kontakte einschließlich Telefon und E-Mail.");
+                }
                 e.appointments.retain_mut(|a| {
                     ui.push_id(("appointment", a.uid), |ui| {
                         ui.columns(columns, |cols| {
@@ -156,7 +151,7 @@ impl App {
                             if time.is_some()
                                 && ui.button("Termin als Kalenderdatei (ICS)").clicked()
                             {
-                                save = a.calendar(&e.job.with_employer(e.board.as_ref()), &e.people);
+                                save = Some(a.clone());
                             }
                             let remove = ui.button("Termin entfernen").clicked();
                             self.forget_editors |= remove;
@@ -183,7 +178,11 @@ impl App {
             self.detail.request = request;
             ui.ctx().request_repaint();
         }
-        (changed, save)
+        let export = save.and_then(|appointment| {
+            let (job, board) = self.w.task_posting(key);
+            appointment.calendar(&job.with_employer(board), &self.w.entries[key].people)
+        });
+        (changed, export)
     }
 
     pub(super) fn save_calendar(&mut self, name: &str, text: &str) -> Result<()> {

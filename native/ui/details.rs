@@ -723,6 +723,9 @@ impl App {
             );
         });
         let follow_up = date(&e.follow_up);
+        if follow_up.is_some() {
+            ui.small("Die Kalenderdatei enthält die Aufgabe mit Datum, Stelle, Arbeitgeber, Status und vollständigem Stellenlink.");
+        }
         let export_follow_up =
             follow_up.filter(|_| ui.button("Wiedervorlage als Kalenderdatei (ICS)").clicked());
         if !e.follow_up.is_empty() && follow_up.is_none() {

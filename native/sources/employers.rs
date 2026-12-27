@@ -442,15 +442,16 @@ impl crate::model::Job {
         }
         (!company.is_empty()).then_some(company)
     }
+
+    pub fn reminder_employer(&self, board: Option<&Source>) -> &str {
+        self.employer_name(board)
+            .unwrap_or("Arbeitgeber nicht angegeben")
+    }
 }
 
 impl Entry {
     pub fn employer(&self) -> Option<&str> {
         self.job.employer_name(self.board.as_ref())
-    }
-
-    pub fn reminder_employer(&self) -> &str {
-        self.employer().unwrap_or("Arbeitgeber nicht angegeben")
     }
 
     pub fn employer_label(&self) -> Cow<'_, str> {

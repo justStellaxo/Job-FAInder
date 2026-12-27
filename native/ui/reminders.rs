@@ -125,13 +125,14 @@ struct Window {
 }
 
 impl<'a> Posting<'a> {
-    fn local(profile: i64, name: &'a str, key: &'a str, e: &'a Entry, status: &'a str) -> Self {
+    fn local(profile: i64, w: &'a Workspace, key: &'a str, status: &'a str) -> Self {
+        let (job, board) = w.task_posting(key);
         Self {
             profile,
-            name,
+            name: &w.profile.name,
             key,
-            title: &e.job.title,
-            company: e.reminder_employer(),
+            title: &job.title,
+            company: job.reminder_employer(board),
             status,
         }
     }
@@ -335,7 +336,7 @@ impl App {
         ui.ctx().request_repaint_after(Duration::from_secs(60));
         for item in self.w.reminder_entries() {
             let e = item.entry;
-            Posting::local(self.id, &self.w.profile.name, item.key, e, item.status).collect(
+            Posting::local(self.id, &self.w, item.key, item.status).collect(
                 &mut due,
                 window,
                 item.follow_up,
@@ -365,7 +366,7 @@ impl App {
                             day: None,
                             kind: Kind::Undated,
                             what: e.next_task.trim(),
-                            posting: Posting::local(self.id, &self.w.profile.name, key, e, status),
+                            posting: Posting::local(self.id, &self.w, key, status),
                         });
                     }
                 }

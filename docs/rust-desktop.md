@@ -164,7 +164,7 @@ dass eine Anzeige echt ist.
 
 ## Nachfassen und Nachweis erstellen
 
-- Unter **Bewerbungen** findest du Entwürfe, Zusagen, Absagen und offene
+- Unter **Bewerbungen** findest du Entwürfe, Angebote, Absagen und offene
   Rückmeldungen. Pflege Status, Bewerbungsdatum, Weg, Kontakte und Termine
   an der Stelle. Eine Statuskorrektur kann Datum und Weg in den Verlauf
   verschieben. Sie zieht keine versandte Bewerbung zurück.
@@ -176,9 +176,13 @@ dass eine Anzeige echt ist.
   die Termine und Fristen der nächsten sieben Tage auch aus anderen Profilen.
   Achte beim Öffnen auf den Profilnamen.
 - Wiedervorlagen und Termine lassen sich als Kalenderdatei (`.ics`) speichern.
-  Die erste Ausgabe speichert eine Kennung für die Wiedervorlage. Prüfe bei
-  bereits früher importierten Wiedervorlagen den Kalender einmal auf doppelte
-  Einträge. Termine behalten ihre Kennungen. Es gibt keine Systembenachrichtigung.
+  Bei einer Bewerbung verwendet die App die damals gespeicherte Anzeige,
+  auch wenn Titel oder Firma inzwischen anders lauten. Die Kalenderdateien
+  enthalten den vollständigen Link, eine Termindatei außerdem die Kontakte
+  der Stelle samt Telefon und E-Mail. Prüfe vor dem Import, wer deinen
+  Kalender sehen kann. Die erste Ausgabe speichert eine Kennung für die
+  Wiedervorlage. Prüfe früher importierte Wiedervorlagen einmal auf
+  doppelte Einträge. Termine behalten ihre Kennungen. Es gibt keine Systembenachrichtigung.
 - Unter **Nachweis** wählst du den Monat und öffnest fehlende Angaben direkt
   bei der Bewerbung. Ohne gültiges Datum erscheint sie nur unter **Alle Monate**.
   Die Übersicht als CSV, PDF oder Word zählt bestätigte Bewerbungen.
@@ -309,8 +313,8 @@ KI-Antworten. Ob exportierte Fassungen und Anlagen ebenfalls verschwinden, fragt
 die App. Löschen eines Profils entfernt auch Treffer und Verlauf. Davor entsteht
 eine Sicherung, die das Profil noch enthält. Hat ein verbleibendes Profil
 einen Zeitplan, warten die Suchen bis zur nächsten Profilwahl. Die
-formularbezogenen Versandsperren bleiben erhalten. Exportierte Dokumente und von Dritten empfangene Daten müssen
-separat behandelt werden.
+formularbezogenen Versandsperren bleiben erhalten. Exportierte Dokumente
+und von Dritten empfangene Daten müssen separat behandelt werden.
 
 ## Lizenz und Quellcode
 
