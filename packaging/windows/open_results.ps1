@@ -70,6 +70,11 @@ if ($ProfileSetup) {
 $null = Get-VerifiedJobControl 'Suche' $button $true 'On'
 $null = Get-VerifiedJobControl 'Suchprofil' $combo
 $null = Get-VerifiedJobControl 'Ort oder Region' $edit
+if ($env:JOBFINDER_TEST_BUILT_ZIP -eq '1') {
+    $options = Get-VerifiedJobControl 'Suchoptionen' $button $true 'Off'
+    $options.Toggle()
+    $null = Get-VerifiedJobControl 'Suchoptionen' $button $true 'On'
+}
 $null = Get-VerifiedJobControl 'Zielregion erforderlich' $checkbox $true 'Off'
 $results = Get-VerifiedJobControl 'Treffer' $button $true 'Off'
 $results.Toggle()

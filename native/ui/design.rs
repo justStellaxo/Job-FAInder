@@ -155,6 +155,20 @@ pub(super) fn fields(ui: &mut Ui, a: (&str, &mut String), b: (&str, &mut String)
     })
 }
 
+/// An action that reveals additional controls without navigating or fetching.
+pub(super) fn toggle(ui: &mut Ui, label: &str, open: &mut bool) -> Response {
+    let r = ui.add(egui::Button::new(label).selected(*open));
+    if r.clicked() {
+        *open = !*open;
+    }
+    r.widget_info(|| {
+        egui::WidgetInfo::selected(egui::WidgetType::Button, ui.is_enabled(), *open, label)
+    });
+    ui.ctx()
+        .accesskit_node_builder(r.id, |node| node.set_expanded(*open));
+    r
+}
+
 pub(super) fn primary(ui: &mut Ui, label: &str) -> bool {
     primary_response(ui, label).clicked()
 }

@@ -48,7 +48,8 @@ def exercise(d, exe, root):
         if d.get_input_focus().focus != app:
             raise RuntimeError("JobFINDER lost keyboard focus")
         subprocess.run(["xdotool", "key", *keys], check=True)
-        pump(0.65)
+        # Give Orca time to switch accessibility trees on page shortcuts.
+        pump(1.25 if keys[0].startswith("ctrl+") else 0.7)
 
     def reach(name, role):
         for _ in range(60):
@@ -72,6 +73,10 @@ def exercise(d, exe, root):
         reach("Profil anlegen", "button")
         press("Return")
         pump(0.6)
+        # Exercise the scroll view even when the optional controls are folded.
+        app.configure(width=850, height=590)
+        d.sync()
+        pump(0.7)
         # Compare the complete demo with a real place and role input.
         reach("Offline-Demo starten", "button")
         press("Return")
@@ -79,9 +84,19 @@ def exercise(d, exe, root):
         reach("Statusfilter", "combo box")
         press("ctrl+1")
         reach("Rolle oder Stichwörter", "entry")
+        press("Tab")
+        reach("Ort oder Region", "entry")
+        press("shift+Tab")
+        reach("Rolle oder Stichwörter", "entry")
         press(*"rust")
         reach("Ort oder Region", "entry")
         press(*"berlin")
+        reach("Suchoptionen", "toggle button")
+        press("Return")
+        reach("Alle Suchwörter im Titel", "check box")
+        reach("Zielregion erforderlich", "check box")
+        reach("Arbeitgeber hinzufügen", "button")
+        press("Return")
         # Source selection follows the primary action. Check its active
         # value, then use the page shortcut to return to the search.
         reach("Plattform", "combo box")
@@ -135,7 +150,8 @@ def session(exe):
         "Fehler: Profilname fehlt.", "Schließen", "Bereit", "Suchprofil", "combo box.",
         "test.", "Seiteninhalt", "Offline-Demo starten", "3 Treffer · 3 neu · 0 Quellenfehler · 0 gekürzt",
         "Statusfilter", "Rolle oder Stichwörter", "Ort oder Region", "Nur Ortsname.",
-        "Alle Suchwörter im Titel", "check box not checked.", "Greenhouse.",
+        "Suchoptionen", "Alle Suchwörter im Titel", "check box not checked.",
+        "Zielregion erforderlich", "check box checked.", "Arbeitgeber hinzufügen", "Greenhouse.",
         "Offline-Demo starten", "1 Treffer · 0 neu · 0 Quellenfehler · 0 gekürzt",
         "Treffer", "toggle button pressed.", "Statusfilter", "combo box.", "Alle Status.",
         "Rust Developer", "link.", "Status", "Neu.", "Rust Developer: Merkliste",

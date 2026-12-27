@@ -29,7 +29,9 @@ mit `Strg+Ende` zum Schluss. Auf dem Mac gehen auch `⌘+↑` und `⌘+↓`.
    Rollen mit Enter oder Komma. Du kannst auch eine ganze Liste einfügen.
    Für jede Rolle erscheint eine kleine Schaltfläche. Das × entfernt sie.
    Mit der Rücktaste im leeren Feld bearbeitest du die letzte Rolle.
-   Mehrere Orte trennst du mit Kommas.
+   Mehrere Orte trennst du mit Kommas. **Suchoptionen** öffnet die
+   Einstellungen für Titel, Zielregion, Präsenzstellen, Kenntnisse und Firmen.
+   Ein Hinweis erinnert beim Zuklappen an aktive Einschränkungen.
    Eine Rolle muss vollständig im Titel oder Text
    vorkommen. „Rust Developer, Python“ findet eine Entwicklerstelle mit Rust
    oder eine Stelle mit Python. Nur „Developer“ genügt hier nicht. Bei
@@ -69,8 +71,9 @@ mit `Strg+Ende` zum Schluss. Auf dem Mac gehen auch `⌘+↑` und `⌘+↓`.
 ### Woher kommen die Stellen?
 
 - **Arbeitgeber wählen** öffnet [88 Vorschläge](arbeitgeber.md). Suche nach
-  Firma oder Branche, aktiviere einzelne Firmen oder füge eine Karriereadresse
-  ein. Erst die Auswahl ruft eine Stellenliste ab. Bei großen Firmen kann
+  Firma oder Branche und aktiviere einzelne Firmen. Über **Arbeitgeber
+  hinzufügen** kannst du eine Karriereadresse einfügen. Die Auswahl siehst
+  du unter **Aktive Firmenquellen**. Bei großen Firmen kann
   diese gekürzt sein. Einen übernommenen früheren Anzeigentext erkennst du
   am Hinweis in der Stelle.
 - Die [öffentlichen Stellenlisten](feeds.md) und Arbeitgeberlisten werden

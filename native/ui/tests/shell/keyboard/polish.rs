@@ -322,3 +322,56 @@ fn replacing_all_roles_or_switching_profiles_never_leaves_old_chips() -> Result<
     }
     Ok(())
 }
+
+#[test]
+fn the_search_starts_with_exactly_two_inputs_and_discloses_the_rest_locally() -> Result<()> {
+    for size in [NORMAL, MINIMUM, ZOOMED] {
+        let dir = tempfile::tempdir()?;
+        let (mut app, ctx) = demo_app(dir.path())?;
+        ctx.style_mut(|s| {
+            s.animation_time = 0.;
+            s.scroll_animation = egui::style::ScrollAnimation::none()
+        });
+        app.w.profile.region = "Berlin".into();
+        app.w.profile.require_region = true;
+        app.w.profile.targeted = true;
+        app.w.profile.sources = vec![Source::new("SearXNG", ""), Source::new("Lever", "firma")];
+        app.navigate(Page::Search, true);
+        let out = settled(&mut app, &ctx, size);
+        let tree = nodes(&out);
+        let inputs = tree
+            .values()
+            .filter(|n| n.role() == Role::TextInput)
+            .map(|n| name(&tree, n))
+            .collect::<BTreeSet<_>>();
+        assert_eq!(
+            inputs,
+            BTreeSet::from(["Ort oder Region".into(), "Rolle oder Stichwörter".into()])
+        );
+        assert_eq!(
+            tree.values().filter(|n| n.role() == Role::CheckBox).count(),
+            0
+        );
+        let button = find(&out, "Suchoptionen").unwrap();
+        assert_eq!(button.is_expanded(), Some(false));
+        assert_eq!(button.toggled(), Some(accesskit::Toggled::False));
+        tab_to(&mut app, &ctx, size, "Suchoptionen");
+        press(&mut app, &ctx, size, Modifiers::NONE, Key::Enter);
+        let out = settled(&mut app, &ctx, size);
+        assert!(find(&out, "Suchoptionen").unwrap().is_expanded().unwrap());
+        for label in [
+            "Alle Suchwörter im Titel",
+            "Zielregion erforderlich",
+            "Reine Präsenzstellen ausblenden",
+            "Gewünschte Kenntnisse",
+            "Firmen ausschließen",
+        ] {
+            assert!(find(&out, label).is_some(), "{label}");
+        }
+        let region = find(&out, "Zielregion erforderlich").unwrap();
+        assert_eq!(region.toggled(), Some(accesskit::Toggled::True));
+        assert!(!app.busy() && app.w.runs.len() == 1);
+        assert_nothing_cut(&out, "Suchoptionen");
+    }
+    Ok(())
+}

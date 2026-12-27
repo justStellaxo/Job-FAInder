@@ -179,6 +179,7 @@ fn an_empty_manual_search_leaves_the_previous_run_and_filters_in_place() -> Resu
 fn the_company_exclusion_hint_explains_what_happens_to_saved_jobs() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let (mut app, ctx) = start(dir.path())?;
+    click(&mut app, &ctx, "Suchoptionen");
     assert!(sees(
         &mut app,
         &ctx,

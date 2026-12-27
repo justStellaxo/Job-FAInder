@@ -110,6 +110,7 @@ fn filtering_active_boards_keeps_hidden_sources_when_removing_a_match() -> Resul
         .employers
         .insert("Lever firma-3".into(), "Büro Mitte".into());
     app.finder.board_filter = "buero lever".into();
+    click(&mut app, &ctx, "Aktive Firmenquellen");
     assert!(sees(&mut app, &ctx, "1 von 8 Firmenquellen angezeigt"));
     assert!(sees(&mut app, &ctx, "Lever firma-3 · noch kein"));
     assert!(!sees(&mut app, &ctx, "Lever firma-1 · noch kein"));

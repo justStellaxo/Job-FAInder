@@ -168,6 +168,7 @@ fn selecting_the_first_usable_source_leaves_time_to_review_it() -> Result<()> {
         if action == "SearXNG" {
             app.finder.access = OnceCell::from(None);
             app.w.profile.sources.push(Source::new("Adzuna", "de"));
+            click(&mut app, &ctx, "Live-Quellen wählen");
         } else if action == "Deutschland" {
             app.finder.set_test_access(Access::new("Test", "NurTest")?);
             click(&mut app, &ctx, ALL[1]);

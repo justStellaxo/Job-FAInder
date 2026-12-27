@@ -14,6 +14,8 @@ type BoardProbe = fn(&Source, &AtomicBool) -> Result<String>;
 #[derive(Default)]
 pub(super) struct State {
     roles: roles::Editor,
+    options: bool,
+    show_sources: bool,
     saved: saved::Editor,
     /// The name belongs only to the board being added. Store it with the
     /// profile once the check succeeds or the user accepts a failed check.
@@ -162,12 +164,18 @@ enum Jump {
     Manual,
 }
 
-fn shortcuts(ui: &mut Ui) -> Jump {
+fn shortcuts(ui: &mut Ui, show_sources: &mut bool) -> Jump {
     let mut jump = Jump::None;
     ui.horizontal_wrapped(|ui| {
-        if design::link(ui, "Live-Quellen wählen").clicked() {
-            jump = Jump::Sources;
+        let sources = design::link(ui, "Live-Quellen wählen");
+        if sources.clicked() {
+            *show_sources = !*show_sources;
+            if *show_sources {
+                jump = Jump::Sources;
+            }
         }
+        ui.ctx()
+            .accesskit_node_builder(sources.id, |node| node.set_expanded(*show_sources));
         if design::link(ui, "Arbeitgeber wählen").clicked() {
             jump = Jump::Employers;
         }
@@ -269,26 +277,6 @@ impl App {
             p.focus_search(p.region != previous_place);
         }
         changed |= radius_changed;
-        ui.horizontal_wrapped(|ui| {
-            changed |= ui
-                .checkbox(&mut p.require_title, "Alle Suchwörter im Titel")
-                .changed();
-            if ui
-                .checkbox(&mut p.require_region, "Zielregion erforderlich")
-                .changed()
-            {
-                p.targeted = true;
-                changed = true;
-            }
-            changed |= ui
-                .checkbox(&mut p.remote, "Reine Präsenzstellen ausblenden")
-                .changed();
-        });
-        if changed {
-            // A paused place or a run reopened from history should not win
-            // over a new search. The applications list has its own filters.
-            self.view.reset_results();
-        }
         let ready = self.finder.ready_sources(&p.sources);
         if ready.len() < p.sources.len() {
             ui.label("Adzuna wird ausgelassen, weil die Zugangsdaten fehlen.");
@@ -347,8 +335,58 @@ impl App {
             if ui.button("Offline-Demo starten").clicked() {
                 selected = Some(vec![Source::new("Demo", "")]);
             }
+            design::toggle(ui, "Suchoptionen", &mut self.finder.options);
         });
+        if self.finder.options {
+            ui.horizontal_wrapped(|ui| {
+                changed |= ui
+                    .checkbox(&mut p.require_title, "Alle Suchwörter im Titel")
+                    .changed();
+                if ui
+                    .checkbox(&mut p.require_region, "Zielregion erforderlich")
+                    .changed()
+                {
+                    p.targeted = true;
+                    changed = true;
+                }
+                changed |= ui
+                    .checkbox(&mut p.remote, "Reine Präsenzstellen ausblenden")
+                    .changed();
+            });
+            changed |= design::fields(
+                ui,
+                ("Gewünschte Kenntnisse, kommagetrennt", &mut p.skills),
+                ("Firmen ausschließen, kommagetrennt", &mut p.exclude),
+            );
+            design::hint(
+                ui,
+                "Neue Suchläufe lassen ausgeschlossene Firmen aus. Bereits gespeicherte Stellen bleiben erhalten.",
+            );
+        } else {
+            let mut active = Vec::new();
+            if p.require_title {
+                active.push("Alle Suchwörter im Titel");
+            }
+            if p.targeted && !p.require_region && !p.region.trim().is_empty() {
+                active.push("Auch außerhalb der Zielregion");
+            }
+            if p.remote {
+                active.push("Ohne reine Präsenzstellen");
+            }
+            if !p.skills.trim().is_empty() {
+                active.push("Kenntnisse gewichtet");
+            }
+            if !p.exclude.trim().is_empty() {
+                active.push("Firmen ausgeschlossen");
+            }
+            if !active.is_empty() {
+                design::hint(ui, active.join("  ·  "));
+            }
+        }
         if changed {
+            // A paused place or a run reopened from history should not win
+            // over a new search. The applications list has its own filters.
+            self.view.reset_results();
             self.save_search_edit(was_complete)?;
         }
         if let Some(s) = selected {
@@ -361,27 +399,20 @@ impl App {
         }
         // Keep the search and demo above the fold even with pending reminders.
         self.saved_searches(ui)?;
-        let jump = shortcuts(ui);
+        let jump = shortcuts(ui, &mut self.finder.show_sources);
+        if self.finder.show_sources {
+            self.select_sources(ui, jump == Jump::Sources)?;
+        }
         self.notices(ui);
         if self.page != Page::Search || self.due(ui)? {
             return Ok(());
         }
-        ui.add_space(10.);
+        ui.add_space(4.);
         ui.separator();
-        ui.heading("Suchvorgaben");
-        let p = &mut self.w.profile;
-        let was_complete = self.finder.complete(p);
-        let mut changed = design::fields(
-            ui,
-            ("Gewünschte Kenntnisse, kommagetrennt", &mut p.skills),
-            ("Firmen ausschließen, kommagetrennt", &mut p.exclude),
-        );
-        ui.add_space(6.);
-        ui.heading("Live-Quellen");
-        design::hint(
-            ui,
-            "SearXNG sucht im Web. Stellenlisten von Firmen und Jobbörsen filtert die App auf diesem Rechner. Neue Suchläufe lassen ausgeschlossene Firmen aus. Bereits gespeicherte Stellen bleiben erhalten.",
-        );
+        ui.heading("Quellen");
+        self.boards(ui, jump == Jump::Employers)?;
+        self.adzuna(ui)?;
+        let p = &self.w.profile;
         ui.collapsing("Regeln und Obergrenzen der Quellen", |ui| {
             // Include earlier runs even for boards that are no longer in the profile.
             let known: BTreeSet<_> = p
@@ -423,11 +454,27 @@ impl App {
                 }
             }
         });
+        ui.separator();
+        ui.heading("Weitere Stellen");
+        let capture = self.portals(ui, jump == Jump::Portals);
+        self.own_job(ui, capture || jump == Jump::Manual)?;
+        self.alerts(ui)?;
+        Ok(())
+    }
+
+    fn select_sources(&mut self, ui: &mut Ui, focus: bool) -> Result<()> {
+        let p = &mut self.w.profile;
+        let was_complete = self.finder.complete(p);
+        let mut changed = false;
+        design::hint(
+            ui,
+            "Nur SearXNG übermittelt hier deine Suchbegriffe. Alle Stellenlisten werden lokal gefiltert.",
+        );
         ui.horizontal_wrapped(|ui| {
             for source in starters() {
                 let mut on = p.sources.contains(&source);
                 let checkbox = ui.checkbox(&mut on, &source.name);
-                if jump == Jump::Sources && source.name == "SearXNG" {
+                if focus && source.name == "SearXNG" {
                     checkbox.request_focus();
                     checkbox.scroll_to_me(Some(egui::Align::Center));
                 }
@@ -454,58 +501,45 @@ impl App {
         if changed {
             self.save_search_edit(was_complete)?;
         }
-        self.boards(ui, jump == Jump::Employers)?;
-        self.adzuna(ui)?;
-        ui.add_space(8.);
-        ui.separator();
-        ui.heading("Im Browser suchen");
-        design::hint(
-            ui,
-            "Die Live-Suche ruft diese Portale nicht ab. Übernimm gefundene Stellen von Hand.",
-        );
-        let capture = self.portals(ui, jump == Jump::Portals);
-        ui.separator();
-        ui.heading("Stellen übernehmen");
-        self.own_job(ui, capture || jump == Jump::Manual)?;
-        self.alerts(ui)?;
         Ok(())
     }
 
     fn boards(&mut self, ui: &mut Ui, jump: bool) -> Result<()> {
         let mut check = None;
         let mut input = None;
-        ui.strong("Arbeitgeber hinzufügen");
-        ui.horizontal_wrapped(|ui| {
-            let label = ui
-                .label("Adresse der Karriereseite, einer Stelle oder Board-ID")
-                .id;
-            ui.add(
-                egui::TextEdit::singleline(&mut self.board)
-                    .id_salt("board-url")
-                    .hint_text("z. B. jobs.lever.co/firma")
-                    .desired_width(260.),
-            )
-            .labelled_by(label);
-            let combo = row_combo(ui, "platform", &self.platform).show_ui(ui, |ui| {
-                for &name in sources::BOARDS {
-                    ui.selectable_value(&mut self.platform, name.into(), name);
+        section(ui, "Arbeitgeber hinzufügen", false, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                let label = ui
+                    .label("Adresse der Karriereseite, einer Stelle oder Board-ID")
+                    .id;
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.board)
+                        .id_salt("board-url")
+                        .hint_text("z. B. jobs.lever.co/firma")
+                        .desired_width(260.),
+                )
+                .labelled_by(label);
+                let combo = row_combo(ui, "platform", &self.platform).show_ui(ui, |ui| {
+                    for &name in sources::BOARDS {
+                        ui.selectable_value(&mut self.platform, name.into(), name);
+                    }
+                    reveal_focus(ui);
+                });
+                describe_combo(&combo.response, "Plattform", &self.platform);
+                if ui.button("Prüfen und hinzufügen").clicked() && !self.board.trim().is_empty() {
+                    check = Some(board(&self.platform, self.board.trim()));
+                    input = Some((self.platform.clone(), self.board.clone()));
                 }
-                reveal_focus(ui);
             });
-            describe_combo(&combo.response, "Plattform", &self.platform);
-            if ui.button("Prüfen und hinzufügen").clicked() && !self.board.trim().is_empty() {
-                check = Some(board(&self.platform, self.board.trim()));
-                input = Some((self.platform.clone(), self.board.clone()));
-            }
+            match sources::detect(&self.board) {
+                Some(source) => ui.label(format!("Erkannt: {}", source.label())),
+                None => ui.label(format!(
+                    "Bei {} steht die ID in der Adresse: {}. Ist die Adresse vollständig, erkennt die App die Plattform selbst.",
+                    self.platform,
+                    sources::hint(&self.platform)
+                )),
+            };
         });
-        match sources::detect(&self.board) {
-            Some(source) => ui.label(format!("Erkannt: {}", source.label())),
-            None => ui.label(format!(
-                "Bei {} steht die ID in der Adresse: {}. Ist die Adresse vollständig, erkennt die App die Plattform selbst.",
-                self.platform,
-                sources::hint(&self.platform)
-            )),
-        };
         if let Some(source) = employers::choose(
             ui,
             &self.w.profile.sources,
@@ -560,93 +594,100 @@ impl App {
         let mut changed = false;
         let board = |s: &Source| !s.board.is_empty() && s.name != "Adzuna";
         let count = sources.iter().filter(|s| board(s)).count();
-        let filter = &mut self.finder.board_filter;
-        let name_id = ui.make_persistent_id(("board-name", self.id));
-        let query = if count > 6 || !filter.is_empty() {
-            field(
-                ui,
-                "Aktive Firmenquellen nach Name, Plattform oder ID filtern",
-                filter,
-            );
-            fold(filter)
-        } else {
-            String::new()
-        };
-        let filtered = if query.is_empty() {
-            None
-        } else {
-            let shown: BTreeSet<_> = sources
-                .iter()
-                .filter(|s| board(s))
-                .filter_map(|s| {
-                    let label = s.label();
-                    let name = employers
-                        .get(&label)
-                        .map(String::as_str)
-                        .or_else(|| sources::employer_name(s))
-                        .unwrap_or_default();
-                    // Keep the row while a name that matched the filter is edited.
-                    (directory_match(&query, &label, name)
-                        || ui.memory(|m| m.has_focus(name_id.with(&label))))
-                    .then_some(label)
-                })
-                .collect();
-            ui.horizontal_wrapped(|ui| {
-                design::hint(
-                    ui,
-                    format!(
-                        "{} von {count} Firmenquellen angezeigt · alle bleiben aktiv",
-                        shown.len()
-                    ),
-                );
-                if ui.small_button("Firmenfilter zurücksetzen").clicked() {
-                    filter.clear();
-                }
-            });
-            Some(shown)
-        };
-        sources.retain(|s| {
-            if !board(s) {
-                return true;
-            }
-            let label = s.label();
-            if filtered
-                .as_ref()
-                .is_some_and(|shown| !shown.contains(&label))
-            {
-                return true;
-            }
-            let remove = ui
-                .horizontal_wrapped(|ui| {
-                    if sources::NAMELESS.contains(&s.name.as_str()) {
-                        let name = employers.entry(label.clone()).or_insert_with(|| {
-                            sources::employer_name(s).unwrap_or_default().into()
-                        });
-                        let id = ui.label(format!("{label} · Name des Arbeitgebers")).id;
-                        changed |= ui
-                            .add(
-                                egui::TextEdit::singleline(name)
-                                    .id(name_id.with(&label))
-                                    .hint_text(sources::employer_name(s).unwrap_or("Name ergänzen"))
-                                    .desired_width(180.),
-                            )
-                            .labelled_by(id)
-                            .changed();
-                    }
-                    ui.label(last_success(s, runs));
-                    let button = ui.small_button("Entfernen");
-                    ui.ctx().accesskit_node_builder(button.id, |node| {
-                        node.set_label(format!("Entfernen: {label}"));
+        if count > 0 {
+            section(ui, "Aktive Firmenquellen", false, |ui| {
+                let filter = &mut self.finder.board_filter;
+                let name_id = ui.make_persistent_id(("board-name", self.id));
+                let query = if count > 6 || !filter.is_empty() {
+                    field(
+                        ui,
+                        "Aktive Firmenquellen nach Name, Plattform oder ID filtern",
+                        filter,
+                    );
+                    fold(filter)
+                } else {
+                    String::new()
+                };
+                let filtered = if query.is_empty() {
+                    None
+                } else {
+                    let shown: BTreeSet<_> = sources
+                        .iter()
+                        .filter(|s| board(s))
+                        .filter_map(|s| {
+                            let label = s.label();
+                            let name = employers
+                                .get(&label)
+                                .map(String::as_str)
+                                .or_else(|| sources::employer_name(s))
+                                .unwrap_or_default();
+                            // Keep the row while a name that matched the filter is edited.
+                            (directory_match(&query, &label, name)
+                                || ui.memory(|m| m.has_focus(name_id.with(&label))))
+                            .then_some(label)
+                        })
+                        .collect();
+                    ui.horizontal_wrapped(|ui| {
+                        design::hint(
+                            ui,
+                            format!(
+                                "{} von {count} Firmenquellen angezeigt · alle bleiben aktiv",
+                                shown.len()
+                            ),
+                        );
+                        if ui.small_button("Firmenfilter zurücksetzen").clicked() {
+                            filter.clear();
+                        }
                     });
-                    button.clicked()
-                })
-                .inner;
-            if remove {
-                employers.remove(&label);
-            }
-            changed |= remove;
-            !remove
-        });
+                    Some(shown)
+                };
+                sources.retain(|s| {
+                    if !board(s) {
+                        return true;
+                    }
+                    let label = s.label();
+                    if filtered
+                        .as_ref()
+                        .is_some_and(|shown| !shown.contains(&label))
+                    {
+                        return true;
+                    }
+                    let remove = ui
+                        .horizontal_wrapped(|ui| {
+                            if sources::NAMELESS.contains(&s.name.as_str()) {
+                                let name = employers.entry(label.clone()).or_insert_with(|| {
+                                    sources::employer_name(s).unwrap_or_default().into()
+                                });
+                                let id = ui.label(format!("{label} · Name des Arbeitgebers")).id;
+                                changed |= ui
+                                    .add(
+                                        egui::TextEdit::singleline(name)
+                                            .id(name_id.with(&label))
+                                            .hint_text(
+                                                sources::employer_name(s)
+                                                    .unwrap_or("Name ergänzen"),
+                                            )
+                                            .desired_width(180.),
+                                    )
+                                    .labelled_by(id)
+                                    .changed();
+                            }
+                            ui.label(last_success(s, runs));
+                            let button = ui.small_button("Entfernen");
+                            ui.ctx().accesskit_node_builder(button.id, |node| {
+                                node.set_label(format!("Entfernen: {label}"));
+                            });
+                            button.clicked()
+                        })
+                        .inner;
+                    if remove {
+                        employers.remove(&label);
+                    }
+                    changed |= remove;
+                    !remove
+                });
+            });
+        }
         if changed {
             self.persist_profile()?;
         }
@@ -1303,6 +1344,7 @@ mod tests {
             } else {
                 |_, _| Ok("Gefunden".into())
             });
+            click(&mut app, &ctx, "Arbeitgeber hinzufügen");
             click(&mut app, &ctx, "Prüfen und hinzufügen");
             // Do not process the queued response until after the next edit.
             if let Some(next) = replacement {
@@ -1482,6 +1524,7 @@ mod tests {
 
         let names = &mut app.w.profile.employers;
         names.insert(source.label(), "Firma GmbH".into());
+        click(&mut app, &ctx, "Aktive Firmenquellen");
         click(&mut app, &ctx, "Entfernen");
         let p = app.db.load(app.id)?.profile;
         assert!(!p.sources.contains(&source) && p.employers.is_empty());
@@ -1909,6 +1952,7 @@ mod tests {
                 ..Default::default()
             },
         ];
+        click(&mut app, &ctx, "Aktive Firmenquellen");
         for label in [
             "Lever alpha · zuletzt erfolgreich 07.12.2026",
             "Lever beta · zuletzt erfolgreich 01.11.2026",
