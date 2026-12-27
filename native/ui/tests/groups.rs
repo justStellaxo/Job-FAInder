@@ -322,6 +322,131 @@ fn applying_through_another_source_creates_one_real_application_and_keeps_its_lo
     Ok(())
 }
 
+fn follow_up_export(app: &mut App, key: &str) -> Result<String> {
+    let task = &app.w.entries[&app.w.tracker(key)];
+    let day = details::date(&task.follow_up).unwrap();
+    Ok(app.follow_up_calendar(key, day)?.replace("\r\n ", ""))
+}
+
+fn calendar_uid(text: &str) -> &str {
+    let mut ids = text.lines().filter_map(|s| s.strip_prefix("UID:"));
+    let id = ids.next().unwrap();
+    assert!(!id.is_empty() && ids.next().is_none());
+    id
+}
+
+#[test]
+fn follow_up_calendar_uses_the_shared_status_from_either_source() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = app(dir.path())?;
+    let feed = job("Arbeitnow").key();
+    let own = job("Personio").key();
+    run(&mut app, &["Arbeitnow"], false)?;
+    app.select(Some(feed.clone()));
+    edit(&mut app, &ctx, "Nächste Aufgabe", "Anrufen");
+    edit(&mut app, &ctx, "Wiedervorlage (", "2029-01-03");
+    app.decide(&feed, "Merkliste")?;
+    let before = follow_up_export(&mut app, &feed)?;
+    assert!(before.contains("DESCRIPTION:Status: Merkliste\\n"));
+    app.select(None);
+    run(&mut app, &["Personio"], false)?;
+    app.decide(&own, "Beworben")?;
+    drop(app);
+    let mut app = App::new(Store::open(dir.path())?, false)?;
+    assert_eq!(app.w.entries[&feed].status, "Merkliste");
+    assert_eq!(app.w.tracker(&own), feed);
+    assert_eq!(app.w.status_key(&feed), own);
+    for key in [&feed, &own] {
+        let text = follow_up_export(&mut app, key)?;
+        assert_eq!(calendar_uid(&text), calendar_uid(&before));
+        assert!(text.contains("SUMMARY:Anrufen: "));
+        assert!(text.contains("DTSTART;VALUE=DATE:20290103\r\n"));
+        assert!(text.contains("DESCRIPTION:Status: Beworben\\n"));
+        assert!(!text.contains("Merkliste"));
+    }
+    app.decide(&feed, "Gespräch")?;
+    let updated = follow_up_export(&mut app, &own)?;
+    assert_eq!(calendar_uid(&updated), calendar_uid(&before));
+    assert!(updated.contains("DESCRIPTION:Status: Gespräch\\n"));
+    Ok(())
+}
+
+#[test]
+fn follow_up_uids_survive_restart_and_stay_separate_across_profiles() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, _) = app(dir.path())?;
+    let key = job("Arbeitnow").key();
+    let prepare = |app: &mut App, text: &str, date: &str| -> Result<()> {
+        let e = app.w.entries.get_mut(&key).unwrap();
+        assert_eq!(e.job.url, job("Arbeitnow").url);
+        e.next_task = text.into();
+        e.follow_up = date.into();
+        app.save(&key)
+    };
+    let first = app.id;
+    run(&mut app, &["Arbeitnow"], false)?;
+    prepare(&mut app, "Anrufen", "2029-01-03")?;
+    let north = follow_up_export(&mut app, &key)?;
+    app.new_name = "Süd".into();
+    app.create()?;
+    let second = app.id;
+    assert_ne!(first, second);
+    run(&mut app, &["Arbeitnow"], false)?;
+    prepare(&mut app, "Nachfragen", "2029-01-04")?;
+    let south = follow_up_export(&mut app, &key)?;
+    assert_ne!(calendar_uid(&north), calendar_uid(&south));
+    drop(app);
+    let mut app = App::new(Store::open(dir.path())?, false)?;
+    assert_eq!(app.id, second);
+    prepare(&mut app, "Anrufen", "2029-01-03")?;
+    let updated = follow_up_export(&mut app, &key)?;
+    assert!(updated.contains("DTSTART;VALUE=DATE:20290103\r\n"));
+    assert!(updated.contains("SUMMARY:Anrufen: "));
+    assert_eq!(calendar_uid(&updated), calendar_uid(&south));
+    app.switch(first)?;
+    assert_eq!(
+        calendar_uid(&follow_up_export(&mut app, &key)?),
+        calendar_uid(&north)
+    );
+    // Recreating a profile with the same name can reuse its local database ID.
+    app.switch(second)?;
+    app.delete_profile()?;
+    finish(&mut app)?;
+    app.new_name = "Süd".into();
+    app.create()?;
+    run(&mut app, &["Arbeitnow"], false)?;
+    prepare(&mut app, "Anrufen", "2029-01-03")?;
+    let replacement = follow_up_export(&mut app, &key)?;
+    assert_ne!(calendar_uid(&replacement), calendar_uid(&north));
+    assert_ne!(calendar_uid(&replacement), calendar_uid(&south));
+    Ok(())
+}
+
+#[test]
+fn follow_up_export_waits_for_a_durable_uid() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, _) = app(dir.path())?;
+    run(&mut app, &["Arbeitnow"], false)?;
+    let key = job("Arbeitnow").key();
+    app.w.entries.get_mut(&key).unwrap().follow_up = "2029-01-03".into();
+    app.save(&key)?;
+    let db = rusqlite::Connection::open(dir.path().join("workspace.sqlite3"))?;
+    db.execute_batch(
+        "CREATE TRIGGER full BEFORE INSERT ON entries BEGIN SELECT RAISE(ABORT,'voll'); END;",
+    )?;
+    for _ in 0..2 {
+        assert!(follow_up_export(&mut app, &key).is_err());
+        assert!(app.unsaved.contains(&key));
+        assert!(app.db.load(app.id)?.entries[&key].follow_up_uid.is_none());
+    }
+    db.execute_batch("DROP TRIGGER full;")?;
+    let text = follow_up_export(&mut app, &key)?;
+    assert!(!app.unsaved.contains(&key));
+    let id = app.db.load(app.id)?.entries[&key].follow_up_uid.unwrap();
+    assert_eq!(calendar_uid(&text), format!("{id:016x}@jobfinder"));
+    Ok(())
+}
+
 #[test]
 fn two_already_sent_applications_keep_their_own_records_when_split() -> Result<()> {
     let dir = tempfile::tempdir()?;

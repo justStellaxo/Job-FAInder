@@ -174,7 +174,7 @@ fn previous_notes_and_next_task_survive_restart() -> Result<()> {
     assert_eq!(e.activity[1].text, "Vorherige Notiz: Rückruf");
     assert!(e.activity.iter().all(|a| !a.time.is_empty()));
     let day = details::date(&e.follow_up).unwrap();
-    let calendar = e.follow_up_calendar(&key, day).replace("\r\n ", "");
+    let calendar = app.follow_up_calendar(&key, day)?.replace("\r\n ", "");
     assert!(calendar.contains("SUMMARY:Anrufen\\, Termin klären: Rust Developer"));
     assert!(calendar.contains("DTSTART;VALUE=DATE:20290314\r\n"));
     app.page = Page::Results;

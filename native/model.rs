@@ -232,6 +232,9 @@ pub struct Entry {
     pub shared_follow_up: BTreeMap<String, u64>,
     pub draft: String,
     pub follow_up: String,
+    /// Assigned on first export. Another profile can track the same job independently.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub follow_up_uid: Option<u64>,
     /// What to do on the follow-up date. Can also be recorded before a date is known.
     pub next_task: String,
     pub score: u32,

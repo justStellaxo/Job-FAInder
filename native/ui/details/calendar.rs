@@ -44,7 +44,7 @@ fn escape(s: &str) -> String {
         .replace(['\r', '\n'], "\\n")
 }
 
-/// Keep the same ID as earlier versions for existing appointments and follow-ups.
+/// Keep the same ID as earlier versions for existing appointments without a stored ID.
 pub fn legacy_id(key: &str) -> u64 {
     let mut uid = DefaultHasher::new();
     key.hash(&mut uid);

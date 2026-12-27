@@ -550,13 +550,13 @@ fn reminders_use_resolved_names_in_the_current_and_other_profiles() -> Result<()
         e.job.company = board.into();
         e.job.id = format!("Lever:{board}:{n}");
         let day = details::date(&e.follow_up).unwrap();
-        let follow_up = e.follow_up_calendar(&key, day).replace("\r\n ", "");
         let appointment = Appointment {
             time: "2027-01-05 10:00".into(),
             uid: Some(u64::from(n)),
             ..Default::default()
         };
         let meeting = appointment.calendar(&e.job, &e.people).unwrap();
+        let follow_up = app.follow_up_calendar(&key, day)?.replace("\r\n ", "");
         for event in [follow_up, meeting.replace("\r\n ", "")] {
             assert!(
                 event.contains(&format!("Stelle {n} · {company}\r\n")),

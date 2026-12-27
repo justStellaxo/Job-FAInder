@@ -501,12 +501,8 @@ impl App {
             task_changed |= field(&mut cols[columns - 1], "Nächste Aufgabe", &mut e.next_task);
         });
         let follow_up = date(&e.follow_up);
-        let mut calendar = None;
-        if let Some(day) = follow_up
-            && ui.button("Wiedervorlage als Kalenderdatei (ICS)").clicked()
-        {
-            calendar = Some(e.follow_up_calendar(&tracker, day));
-        }
+        let export_follow_up =
+            follow_up.filter(|_| ui.button("Wiedervorlage als Kalenderdatei (ICS)").clicked());
         if !e.follow_up.is_empty() && follow_up.is_none() {
             ui.colored_label(
                 Color32::DARK_RED,
@@ -636,7 +632,8 @@ impl App {
         if let Some(status) = decision {
             self.decide(key, &status)?;
         }
-        if let Some(text) = calendar {
+        if let Some(day) = export_follow_up {
+            let text = self.follow_up_calendar(key, day)?;
             self.save_calendar("Wiedervorlage.ics", &text)?;
         }
         if let Some(text) = appointment {

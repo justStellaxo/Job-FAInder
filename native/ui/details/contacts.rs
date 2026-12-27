@@ -8,19 +8,40 @@ fn moment(text: &str) -> Option<NaiveDateTime> {
     NaiveDateTime::parse_from_str(text.trim(), "%Y-%m-%d %H:%M").ok()
 }
 
-impl Entry {
-    pub(in crate::ui) fn follow_up_calendar(&self, key: &str, day: NaiveDate) -> String {
-        let task = match self.next_task.trim() {
+impl App {
+    pub(in crate::ui) fn follow_up_calendar(
+        &mut self,
+        key: &str,
+        day: NaiveDate,
+    ) -> Result<String> {
+        let tracker = self.w.tracker(key);
+        // A posting key can occur in multiple profiles, and a deleted profile's
+        // number can be reused. Save the ID before handing the event to a calendar.
+        let entry = self.w.entries.get_mut(&tracker).unwrap();
+        let new_id = entry.follow_up_uid.is_none();
+        let id = *entry.follow_up_uid.get_or_insert_with(|| {
+            RandomState::new().hash_one((self.id, &tracker, Utc::now().timestamp_nanos_opt()))
+        });
+        if new_id || self.unsaved.contains(&tracker) {
+            self.save(&tracker)?;
+        }
+        let entry = &self.w.entries[&tracker];
+        let status = &self.w.entries[&self.w.status_key(key)].status;
+        let task = match entry.next_task.trim() {
             "" => "Wiedervorlage",
             text => text,
         };
-        ics(&Meeting {
-            id: calendar::legacy_id(key),
+        Ok(ics(&Meeting {
+            id,
             when: When::Day(day),
-            title: format!("{task}: {} · {}", self.job.title, self.reminder_employer()),
+            title: format!(
+                "{task}: {} · {}",
+                entry.job.title,
+                entry.reminder_employer()
+            ),
             place: "",
-            text: format!("Status: {}\n{}", self.status, self.job.url),
-        })
+            text: format!("Status: {status}\n{}", entry.job.url),
+        }))
     }
 }
 
