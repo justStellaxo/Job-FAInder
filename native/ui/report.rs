@@ -2,7 +2,7 @@
 
 use super::details::sent;
 use super::*;
-use crate::store::table;
+use crate::store::{MONTHLY_REPORT as HEADER, table};
 use std::collections::BTreeMap;
 
 #[derive(Default)]
@@ -13,19 +13,6 @@ pub(super) struct State {
     basis: i64,
     gap_page: usize,
 }
-
-const HEADER: [&str; 10] = [
-    "Datum",
-    "Arbeitgeber",
-    "Stelle",
-    "Ort",
-    "Bewerbungsweg",
-    "Fundort",
-    "Ergebnis",
-    "Quelle",
-    "Originallink",
-    "Quellenhinweis",
-];
 
 /// An unclear submission is no application yet.
 fn counts(e: &Entry) -> bool {

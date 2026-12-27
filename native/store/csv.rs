@@ -2,7 +2,7 @@ use super::Transfer;
 use crate::{cv, model::*};
 use anyhow::{Context, Result, ensure};
 
-const HEADER: [&str; 24] = [
+const HEADER: [&str; 25] = [
     "Status",
     "Titel",
     "Arbeitgeber",
@@ -26,6 +26,21 @@ const HEADER: [&str; 24] = [
     "Aktualisiert laut Quelle",
     "Textänderung erkannt am",
     "Ort, Vergütung oder Frist geändert am",
+    "Quellenhinweis",
+    "Nächste Aufgabe",
+];
+
+// Only this exact report format uses a display label for "Beworben".
+pub(crate) const MONTHLY_REPORT: [&str; 10] = [
+    "Datum",
+    "Arbeitgeber",
+    "Stelle",
+    "Ort",
+    "Bewerbungsweg",
+    "Fundort",
+    "Ergebnis",
+    "Quelle",
+    "Originallink",
     "Quellenhinweis",
 ];
 
@@ -65,48 +80,102 @@ pub fn csv_with_scores<'a>(
     entries: impl IntoIterator<Item = &'a Entry>,
     score: impl Fn(&Entry) -> u32,
 ) -> String {
-    let rows = entries.into_iter().map(|e| {
-        let (job, d) = (&e.job, &e.job.details);
-        let score = score(e).to_string();
-        let credit = crate::sources::export_credit(&job.source);
-        let row: [&str; HEADER.len()] = [
-            &e.status,
-            &job.title,
-            // Retain the source field verbatim, including leading control
-            // characters which cell() must escape for spreadsheet readers.
-            match e.employer() {
-                Some(name) if name == job.company.trim() => &job.company,
-                other => other.unwrap_or_default(),
-            },
-            &job.location,
-            job.mode().label(),
-            &job.source,
-            &e.origin,
-            &job.url,
-            &score,
-            &e.applied_on,
-            &e.channel,
-            &e.follow_up,
-            &e.notes,
-            &d.published,
-            &d.expires,
-            &d.contract_label(),
-            &d.language_label(),
-            &d.salary_label(),
-            &e.first_seen,
-            &e.last_seen,
-            &d.updated,
-            &e.changed_on,
-            &e.details_changed_on,
-            &credit,
-        ];
-        row.map(str::to_owned)
-    });
+    let rows = entries
+        .into_iter()
+        .map(|e| cells(e, &e.job, e, &e.follow_up, score(e)));
     table(HEADER, rows)
 }
 
+impl Workspace {
+    /// One row per decision, but never merge two actual submissions.
+    pub(crate) fn application_csv(&self, transfer: &Transfer) -> String {
+        let current = self.profile.ranked == rules(&self.profile);
+        let rows = self
+            .entries
+            .iter()
+            .take_while(|_| !transfer.cancelled())
+            .filter_map(|(key, e)| {
+                if matches!(e.status.as_str(), "Neu" | "Ignoriert") || self.status_key(key) != *key
+                {
+                    return None;
+                }
+                let job = if application_status(&e.status) {
+                    e.applied_job.as_ref().unwrap_or(&e.job)
+                } else {
+                    &e.job
+                };
+                let shared = self.tracker(key);
+                // A second submission has its own record. Never put its
+                // notes or a superseded follow-up on this application.
+                let tracker = if application_status(&self.entries[&shared].status) {
+                    key
+                } else {
+                    &shared
+                };
+                let tracking = &self.entries[tracker];
+                let follow_up = if self.follow_up_visible(tracker) {
+                    tracking.follow_up.as_str()
+                } else {
+                    ""
+                };
+                let score = if current && job == &e.job {
+                    e.score
+                } else {
+                    self.profile.judge(job).map_or(0, |(score, _)| score)
+                };
+                Some(cells(e, job, tracking, follow_up, score))
+            });
+        table(HEADER, rows)
+    }
+}
+
+fn cells(
+    e: &Entry,
+    job: &Job,
+    tracking: &Entry,
+    follow_up: &str,
+    score: u32,
+) -> [String; HEADER.len()] {
+    let d = &job.details;
+    let score = score.to_string();
+    let credit = crate::sources::export_credit(&job.source);
+    let row: [&str; HEADER.len()] = [
+        &e.status,
+        &job.title,
+        // Retain the source field verbatim, including leading control
+        // characters which cell() must escape for spreadsheet readers.
+        match job.employer_name(e.board.as_ref()) {
+            Some(name) if name == job.company.trim() => &job.company,
+            other => other.unwrap_or_default(),
+        },
+        &job.location,
+        job.mode().label(),
+        &job.source,
+        &e.origin,
+        &job.url,
+        &score,
+        &e.applied_on,
+        &e.channel,
+        follow_up,
+        &tracking.notes,
+        &d.published,
+        &d.expires,
+        &d.contract_label(),
+        &d.language_label(),
+        &d.salary_label(),
+        &e.first_seen,
+        &e.last_seen,
+        &d.updated,
+        &e.changed_on,
+        &e.details_changed_on,
+        &credit,
+        &tracking.next_task,
+    ];
+    row.map(str::to_owned)
+}
+
 /// Fields of the import with the usual headings of other tables, in lower case.
-pub const FIELDS: [(&str, &[&str]); 10] = [
+pub const FIELDS: [(&str, &[&str]); 11] = [
     (
         "Titel",
         &[
@@ -153,6 +222,7 @@ pub const FIELDS: [(&str, &[&str]); 10] = [
         "Notizen",
         &["notizen", "notiz", "bemerkung", "bemerkungen", "notes"],
     ),
+    ("Nächste Aufgabe", &["nächste aufgabe"]),
 ];
 
 const MAX_BYTES: usize = 10_000_000;
@@ -176,6 +246,34 @@ fn clean(value: &str) -> String {
     text.chars()
         .filter(|c| !c.is_control() || matches!(c, '\n' | '\t'))
         .collect()
+}
+
+// Count only separators outside quoted headings. An escaped pair of
+// quotes toggles twice, leaving the quote state unchanged.
+fn separator(text: &str) -> char {
+    let mut counts = [0; 3];
+    let (mut quoted, mut started) = (false, false);
+    for c in text.chars() {
+        started |= !c.is_whitespace();
+        match c {
+            '"' => quoted = !quoted,
+            _ if quoted => (),
+            '\r' | '\n' if started => break,
+            '\r' | '\n' => counts = [0; 3],
+            '\t' => counts[0] += 1,
+            ',' => counts[1] += 1,
+            ';' => counts[2] += 1,
+            _ => (),
+        }
+    }
+    let [tabs, commas, semicolons] = counts;
+    if semicolons >= tabs.max(commas) {
+        ';'
+    } else if commas >= tabs {
+        ','
+    } else {
+        '\t'
+    }
 }
 
 impl Sheet {
@@ -273,17 +371,8 @@ impl Sheet {
         ensure!(data.len() <= MAX_BYTES, "Die Tabelle ist größer als 10 MB.");
         let text = cv::decode_text(data)?;
         let text = text.trim_start_matches('\u{feff}');
-        let first = text
-            .split(['\r', '\n'])
-            .find(|s| !s.trim().is_empty())
-            .unwrap_or_default();
-        let separator = [';', ',', '\t']
-            .into_iter()
-            .rev()
-            .max_by_key(|c| first.matches(*c).count())
-            .unwrap_or(';');
         let mut sheet = Self::default();
-        sheet.split(text, separator, transfer)?;
+        sheet.split(text, separator(text), transfer)?;
         ensure!(
             !sheet.records.is_empty() && sheet.header.len() > 1,
             "Keine Tabelle erkannt. Erwartet werden Überschriften in der ersten Zeile und mindestens zwei Spalten."
@@ -314,8 +403,19 @@ impl Sheet {
         self.checked_entry(row).map(|(entry, _)| entry)
     }
 
+    pub fn extra_values(&self, row: &[String]) -> bool {
+        row.iter()
+            .skip(self.header.len())
+            .any(|cell| !cell.is_empty())
+    }
+
     /// Entry without key or score, with the values that only fit in the notes.
     pub fn checked_entry(&self, row: &[String]) -> Option<(Entry, Vec<String>)> {
+        // A shifted status could otherwise look like a blank status and
+        // turn a date into a submission. Empty trailing cells are harmless.
+        if self.extra_values(row) {
+            return None;
+        }
         let [
             title,
             company,
@@ -327,6 +427,7 @@ impl Sheet {
             origin,
             follow_up,
             notes,
+            next_task,
         ] = self.map.each_ref().map(|name| {
             self.columns
                 .get(name)
@@ -347,6 +448,7 @@ impl Sheet {
             channel,
             origin,
             notes,
+            next_task,
             ..Default::default()
         };
         // What does not fit its field stays readable in the notes.
@@ -377,6 +479,14 @@ impl Sheet {
                 odd("Link", &url);
             }
         }
+        let status = if status == "Noch keine Antwort"
+            && self.map[4] == "Ergebnis"
+            && self.header == MONTHLY_REPORT
+        {
+            "Beworben"
+        } else {
+            status.as_str()
+        };
         let known = if status.is_empty() {
             None
         } else {
@@ -384,7 +494,7 @@ impl Sheet {
             STAGES.iter().find(|s| s.to_lowercase() == lower)
         };
         if known.is_none() && !status.is_empty() {
-            odd("Status", &status);
+            odd("Status", status);
         }
         e.status = match known {
             Some(s) => s.to_string(),
@@ -404,6 +514,71 @@ impl Sheet {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn csv_pending_reply_is_only_a_submission_in_our_monthly_report() -> Result<()> {
+        let report = "Datum;Arbeitgeber;Stelle;Ort;Bewerbungsweg;Fundort;Ergebnis;Quelle;Originallink;Quellenhinweis";
+        for (header, result, mapping, sent) in [
+            (report, "Noch keine Antwort", "Ergebnis", true),
+            (report, "noch keine Antwort", "Ergebnis", false),
+            (report, "Noch keine Antwort", "Fundort", false),
+            (report, "Unklar", "Ergebnis", false),
+            (
+                report.trim_end_matches(";Quellenhinweis"),
+                "Noch keine Antwort",
+                "Ergebnis",
+                false,
+            ),
+            (
+                "Datum;Firma;Stelle;Ort;Bewerbungsweg;Fundort;Ergebnis;Quelle;Originallink;Quellenhinweis",
+                "Noch keine Antwort",
+                "Ergebnis",
+                false,
+            ),
+        ] {
+            let text = format!(
+                "{header}\n05.01.2026;Meyer;Koch;Bonn;Portal;Noch keine Antwort;{result};Personio;;"
+            );
+            let mut sheet = Sheet::read(text.as_bytes())?;
+            if mapping != "Ergebnis" {
+                sheet.map[4] = mapping.into();
+            }
+            let (entry, warnings) = sheet.checked_entry(&sheet.rows[0]).unwrap();
+            if sent {
+                assert_eq!(entry.status, "Beworben");
+                assert_eq!(entry.applied_on, "2026-01-05");
+                assert!(warnings.is_empty());
+            } else {
+                assert_eq!(entry.status, "Merkliste");
+                assert!(entry.applied_on.is_empty());
+                assert!(
+                    entry
+                        .notes
+                        .contains(&format!("Status laut Import: {result}"))
+                );
+                assert!(!warnings.is_empty());
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn csv_separator_ignores_punctuation_in_quoted_headings() -> Result<()> {
+        for (separator, heading) in [
+            (';', "Ort, Land, Straße, PLZ"),
+            (',', "A;B;C"),
+            ('\t', "A;B;C"),
+            (',', "A\nB;C"),
+        ] {
+            let text = format!(
+                "\t \r\nFirma{separator}\"{heading}\"{separator}Titel\nMeyer{separator}Bonn{separator}Koch"
+            );
+            let sheet = Sheet::read(text.as_bytes())?;
+            assert_eq!(sheet.header, ["Firma", heading, "Titel"]);
+            assert_eq!(sheet.entry(&sheet.rows[0]).unwrap().job.title, "Koch");
+        }
+        Ok(())
+    }
 
     #[test]
     fn csv_dates_cannot_override_a_conflicting_or_unknown_status() -> Result<()> {

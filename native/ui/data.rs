@@ -45,6 +45,7 @@ struct Preview {
 #[derive(Clone, Copy, PartialEq)]
 enum Problem {
     Empty,
+    Extra,
     Missing,
     Existing,
     Duplicate(usize),
@@ -74,17 +75,49 @@ impl Preview {
     fn new(w: &Workspace, sheet: &Sheet, transfer: &Transfer) -> Result<Self> {
         use std::collections::HashMap;
         // Without a link the same application is recognised by its details.
-        let identity = |e: &Entry| {
-            let job = &e.job;
-            [&job.title, &job.company, &job.location, &e.applied_on]
-                .map(|s| s.trim().to_lowercase())
+        let identity = |job: &Job, applied_on: &str| {
+            [
+                job.title.as_str(),
+                job.company.as_str(),
+                job.location.as_str(),
+                applied_on,
+            ]
+            .map(|s| s.trim().to_lowercase())
         };
-        let mut seen = HashMap::with_capacity(w.entries.len());
-        for entry in w.entries.values() {
-            transfer.check()?;
-            seen.insert(identity(entry), Problem::Existing);
+        fn previous<K: Eq + std::hash::Hash>(
+            seen: &mut HashMap<K, Problem>,
+            key: K,
+            line: usize,
+        ) -> Option<Problem> {
+            use std::collections::hash_map::Entry;
+            match seen.entry(key) {
+                Entry::Occupied(value) => Some(*value.get()),
+                Entry::Vacant(slot) => {
+                    slot.insert(Problem::Duplicate(line));
+                    None
+                }
+            }
         }
+        let mut seen = HashMap::with_capacity(w.entries.len());
         let mut links = HashMap::new();
+        for (key, entry) in &w.entries {
+            transfer.check()?;
+            // A provider can move a posting while its storage key stays
+            // fixed. Both exports must be recognised when read back.
+            let mut remember = |job: &Job| {
+                seen.insert(identity(job, &entry.applied_on), Problem::Existing);
+                if !job.url.is_empty() && job.url != *key {
+                    links.insert(job.key(), Problem::Existing);
+                }
+            };
+            remember(&entry.job);
+            if application_status(&entry.status)
+                && let Some(job) = &entry.applied_job
+                && job != &entry.job
+            {
+                remember(job);
+            }
+        }
         let mut preview = Self::default();
         for (record, &(line, index)) in sheet.records.iter().enumerate() {
             transfer.check()?;
@@ -93,27 +126,26 @@ impl Preview {
                 continue;
             };
             let Some((e, warnings)) = sheet.checked_entry(&sheet.rows[index]) else {
-                preview.issues.push((record, Problem::Missing));
+                let why = if sheet.extra_values(&sheet.rows[index]) {
+                    Problem::Extra
+                } else {
+                    Problem::Missing
+                };
+                preview.issues.push((record, why));
                 continue;
             };
             preview.mapped = true;
-            let previous = if e.job.url.is_empty() {
-                let key = identity(&e);
-                let found = seen.get(&key).copied();
-                if found.is_none() {
-                    seen.insert(key, Problem::Duplicate(line));
-                }
-                found
+            let duplicate = if e.job.url.is_empty() {
+                previous(&mut seen, identity(&e.job, &e.applied_on), line)
             } else {
                 let key = e.job.key();
                 if w.entries.contains_key(&key) {
                     Some(Problem::Existing)
                 } else {
-                    let first = *links.entry(key).or_insert(line);
-                    (first != line).then_some(Problem::Duplicate(first))
+                    previous(&mut links, key, line)
                 }
             };
-            if let Some(reason) = previous {
+            if let Some(reason) = duplicate {
                 preview.issues.push((record, reason));
                 continue;
             }
@@ -142,10 +174,10 @@ impl Preview {
     fn issue(sheet: &Sheet, (record, problem): (usize, Problem)) -> String {
         let (line, index) = sheet.records[record];
         let Some((e, warnings)) = index.and_then(|i| sheet.checked_entry(&sheet.rows[i])) else {
-            let why = if problem == Problem::Empty {
-                "leere Zeile"
-            } else {
-                "Titel und Arbeitgeber fehlen"
+            let why = match problem {
+                Problem::Empty => "leere Zeile",
+                Problem::Extra => "mehr Werte als Spalten · Trennzeichen und Überschriften prüfen",
+                _ => "Titel und Arbeitgeber fehlen",
             };
             return format!("Zeile {line} · ausgelassen · {why}");
         };
@@ -187,15 +219,13 @@ impl App {
         self.run_transfer(
             "CSV-Tabelle wird gespeichert …",
             move |_, transfer, w, _| {
-                let entries = w
-                    .entries
-                    .values()
-                    .take_while(|_| !transfer.cancelled())
-                    .filter(|e| all || !matches!(e.status.as_str(), "Neu" | "Ignoriert"));
+                let entries = w.entries.values().take_while(|_| !transfer.cancelled());
                 // A direct jump from Search to Settings bypasses the results
                 // view. Rate just the exported jobs here, on the CSV worker.
                 let profile = &w.profile;
-                let table = if profile.ranked == rules(profile) {
+                let table = if !all {
+                    w.application_csv(transfer)
+                } else if profile.ranked == rules(profile) {
                     csv(entries)
                 } else {
                     crate::store::csv_with_scores(entries, |e| {
@@ -561,6 +591,202 @@ mod tests {
                 .entries
                 .values()
                 .any(|e| e.job.title == "Testrolle")
+        );
+        Ok(())
+    }
+
+    fn duplicate_jobs(app: &mut App) -> [String; 2] {
+        ["Arbeitnow", "Personio"].map(|source| {
+            app.w
+                .add(
+                    Job {
+                        id: format!("{source}:test:10"),
+                        source: source.into(),
+                        title: "Koch".into(),
+                        company: "Beispielküche GmbH".into(),
+                        location: "Bonn".into(),
+                        url: format!("https://example.invalid/{source}/10"),
+                        ..Default::default()
+                    },
+                    None,
+                )
+                .unwrap()
+        })
+    }
+
+    #[test]
+    fn application_csv_uses_group_decision_tracker_and_original_posting() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let mut app = App::new(Store::open(dir.path())?, false)?;
+        app.new_name = "Test".into();
+        app.create()?;
+        let [feed, own] = duplicate_jobs(&mut app);
+        let path = dir.path().join("Liste.csv");
+        let tracker = app.w.entries.get_mut(&feed).unwrap();
+        tracker.status = "Merkliste".into();
+        tracker.tracking_revision = 1;
+        tracker.follow_up = "2026-03-20".into();
+        tracker.notes = "Kontakt im Büro".into();
+        tracker.next_task = "Anrufen".into();
+        let sent = app.w.entries.get_mut(&own).unwrap();
+        sent.status = "Beworben".into();
+        sent.applied_on = "2026-03-05".into();
+        sent.origin = "Jobbörse".into();
+        sent.channel = "Portal".into();
+        sent.applied_job = Some(Job {
+            title: "Küchenleitung".into(),
+            url: "https://example.invalid/alt".into(),
+            ..sent.job.clone()
+        });
+        assert_eq!(app.w.status_key(&feed), own);
+        assert_eq!(app.w.tracker(&own), feed);
+        app.export_csv(&path, false)?;
+        finish(&mut app)?;
+        let sheet = Sheet::read(&std::fs::read(&path)?)?;
+        assert_eq!(sheet.rows.len(), 1);
+        let entry = sheet.entry(&sheet.rows[0]).unwrap();
+        assert_eq!(entry.status, "Beworben");
+        assert_eq!(entry.applied_on, "2026-03-05");
+        assert_eq!(entry.channel, "Portal");
+        assert_eq!(entry.origin, "Jobbörse");
+        assert_eq!(entry.job.title, "Küchenleitung");
+        assert_eq!(entry.job.url, "https://example.invalid/alt");
+        assert_eq!(entry.notes, "Kontakt im Büro");
+        assert_eq!(entry.follow_up, "2026-03-20");
+        assert_eq!(entry.next_task, "Anrufen");
+
+        let corrected = app.w.entries.get_mut(&own).unwrap();
+        corrected.status = "Ignoriert".into();
+        corrected.decision_revision = 2;
+        app.export_csv(&path, false)?;
+        finish(&mut app)?;
+        assert_eq!(std::fs::read_to_string(&path)?.lines().count(), 1);
+        app.export_csv(&path, true)?;
+        finish(&mut app)?;
+        let all = Sheet::read(&std::fs::read(&path)?)?;
+        assert_eq!(all.rows.len(), 2);
+        assert!(
+            all.rows
+                .iter()
+                .all(|r| all.entry(r).unwrap().job.title == "Koch")
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn application_csv_keeps_two_submissions_and_their_own_records() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let mut app = App::new(Store::open(dir.path())?, false)?;
+        app.new_name = "Test".into();
+        app.create()?;
+        let [feed, own] = duplicate_jobs(&mut app);
+        assert_eq!(app.w.group(&feed).len(), 2);
+        for (key, status, date) in [
+            (&feed, "Beworben", "2026-01-03"),
+            (&own, "Gespräch", "2026-01-04"),
+        ] {
+            let e = app.w.entries.get_mut(key).unwrap();
+            e.status = status.into();
+            e.applied_on = date.into();
+            e.notes = format!("Notiz {date}");
+            e.next_task = format!("Aufgabe {date}");
+            e.follow_up = date.into();
+        }
+        let path = dir.path().join("Liste.csv");
+        app.export_csv(&path, false)?;
+        finish(&mut app)?;
+        let sheet = Sheet::read(&std::fs::read(&path)?)?;
+        assert_eq!(sheet.rows.len(), 2);
+        for row in &sheet.rows {
+            let e = sheet.entry(row).unwrap();
+            let original = &app.w.entries[&e.job.key()];
+            assert_eq!(e.status, original.status);
+            assert_eq!(e.applied_on, original.applied_on);
+            assert_eq!(e.notes, original.notes);
+            assert_eq!(e.next_task, original.next_task);
+            assert_eq!(e.follow_up, original.follow_up);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn csv_preview_recognises_moved_postings_and_submission_snapshots() -> Result<()> {
+        let mut w = Workspace::default();
+        let mut job = Job {
+            id: "Personio:test:10".into(),
+            source: "Personio".into(),
+            title: "Koch".into(),
+            company: "Meier".into(),
+            url: "https://example.invalid/start".into(),
+            ..Default::default()
+        };
+        let key = w.add(job.clone(), None).unwrap();
+        job.url = "https://example.invalid/gesendet".into();
+        let submission = w.entries.get_mut(&key).unwrap();
+        submission.applied_job = Some(job.clone());
+        submission.applied_on = "2026-03-01".into();
+        submission.status = "Beworben".into();
+        job.url = "https://example.invalid/heute".into();
+        job.title = "Küchenleitung".into();
+        assert_eq!(w.add(job, None).as_ref(), Some(&key));
+        let sheet = Sheet::read(
+            "Titel;Firma;Datum;Link\n\
+            Küchenleitung;Meier;2026-03-01;https://example.invalid/heute?utm_source=csv\n\
+            Koch;Meier;2026-03-01;https://example.invalid/gesendet\n\
+            Koch;Meier;2026-03-01;\n\
+            Koch;Meier;2026-03-01;https://example.invalid/weitere\n\
+            Koch;Meier;2026-03-04;\n"
+                .as_bytes(),
+        )?;
+        let preview = Preview::new(&w, &sheet, &Transfer::default())?;
+        assert_eq!(preview.accepted, [3, 4]);
+        assert_eq!(preview.issues.len(), 3);
+        assert!(
+            preview
+                .issues
+                .iter()
+                .all(|(_, problem)| *problem == Problem::Existing)
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn csv_preview_skips_extra_values_by_physical_line_before_inferring_status() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let mut app = App::new(Store::open(dir.path())?, false)?;
+        app.new_name = "Test".into();
+        app.create()?;
+        let path = dir.path().join("Liste.csv");
+        std::fs::write(
+            &path,
+            "Titel;Firma;Datum;Status\r\n\
+            Koch;\"Meyer\r\nGmbH\";;Merkliste\r\n\
+            Maler;Weiss;2026-03-01;;;Nicht beworben\r\n\
+            Lackierer;Maier;;Merkliste;;\r\n\
+            Bäcker;Schmidt\r\n",
+        )?;
+        app.read_table(&path)?;
+        finish(&mut app)?;
+        let table = app.data.table.as_ref().unwrap();
+        assert!(table.sheet.entry(&table.sheet.rows[1]).is_none());
+        let text = screen(&mut app, &egui::Context::default());
+        assert!(
+            text.contains("Zeile 4 · ausgelassen · mehr Werte als Spalten"),
+            "{text}"
+        );
+        assert!(
+            text.contains("3 Stellen übernommen · 1 Zeile ausgelassen"),
+            "{text}"
+        );
+        app.import_table()?;
+        finish(&mut app)?;
+        let saved = app.db.load(app.id)?;
+        assert_eq!(saved.entries.len(), 3);
+        assert!(
+            saved
+                .entries
+                .values()
+                .all(|e| e.status == "Merkliste" && e.applied_on.is_empty())
         );
         Ok(())
     }

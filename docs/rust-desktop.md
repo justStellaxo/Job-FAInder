@@ -161,8 +161,13 @@ aufgeräumt. Sie enthalten auch Daten, die später in der App gelöscht wurden.
 Wer Daten vollständig entfernen will, muss diese Dateien ebenfalls löschen.
 
 **CSV:** Stellen oder nur Bewerbungen lassen sich für Excel exportieren. Die
-Datei enthält Notizen und Bewerbungsstatus. Eigene Tabellen lassen sich mit
-Spaltenzuordnung und Vorschau importieren. Vorhandene Stellen ändert der Import nicht.
+Datei enthält auch Notizen, Bewerbungsstatus und nächste Aufgabe. Der
+Bewerbungsexport bündelt mehrere Fundorte derselben Stelle und verwendet für
+eine Bewerbung die damalige Anzeige. Zwei getrennte Bewerbungen bleiben zwei
+Zeilen. Der vollständige Stellenexport enthält weiterhin alle Fundorte.
+Eigene Tabellen lassen sich mit Spaltenzuordnung und Vorschau importieren.
+Zeilen mit mehr Werten als Spalten werden mit ihrer Zeilennummer angezeigt
+und ausgelassen. Vorhandene Stellen ändert der Import nicht.
 
 **Daten der früheren Python-Version:** Programm beenden, die Datenbank
 (Migrationsstand 0008) kopieren und die Kopie in **Einstellungen** auswählen.
