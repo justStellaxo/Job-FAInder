@@ -104,7 +104,7 @@ fn hand_over(e: &mut Entry, file: &str, text: String, send: bool) {
         &format!("Für Browserassistenz bereitgestellt · {file} · {mode}"),
         text,
     );
-    retain_unsent_date(e);
+    retain_unsent_details(e);
     log(e, format!("{} → Versand prüfen", e.status));
     if e.channel.is_empty() {
         e.channel = "Browserassistenz".into();
@@ -156,7 +156,9 @@ fn settle(e: &mut Entry, before: &Entry, contact: &Contact, outcome: &Outcome) {
                 log(e, format!("{} → {}", e.status, before.status));
                 e.status.clone_from(&before.status);
                 e.applied_job.clone_from(&before.applied_job);
-                if before.channel.is_empty() && e.channel == "Browserassistenz" {
+                if (before.channel.is_empty() || previous_channel(before))
+                    && e.channel == "Browserassistenz"
+                {
                     e.channel.clear();
                 }
             }
@@ -474,7 +476,7 @@ impl App {
             "Geprüft: Es wurde keine Bewerbung abgesendet",
         );
         ui.small(
-            "Lass die Sperre bei Unsicherheit bestehen, um eine doppelte Bewerbung zu vermeiden.",
+            "Lass die Sperre bei Unsicherheit bestehen, um eine doppelte Bewerbung zu vermeiden. Beim Aufheben speichert die App bisherige Angaben zu Datum und Bewerbungsweg im Verlauf.",
         );
         if ui
             .add_enabled(self.assist.unsent, egui::Button::new("Sperre aufheben"))
@@ -649,6 +651,8 @@ impl App {
 
 #[cfg(test)]
 mod tests {
+    mod channel;
+
     use super::*;
     use crate::store::Erase;
 

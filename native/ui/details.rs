@@ -99,10 +99,34 @@ fn notes(ui: &mut Ui, e: &mut Entry, editing: &mut bool, owner: (i64, &str)) -> 
     changed
 }
 
-/// Older workspaces can contain a date beside an unsent job. It is not
-/// evidence for a new application, but the original date must stay readable.
-pub(super) fn retain_unsent_date(e: &mut Entry) {
-    if !sent(&e.status) && !e.applied_on.is_empty() {
+fn archive_channel(e: &mut Entry) {
+    let prior = std::mem::take(&mut e.channel);
+    if !prior.trim().is_empty() {
+        log(e, format!("Bewerbungsweg vor der Korrektur: {prior}"));
+    }
+}
+
+/// An older version of the app could leave a previous application's
+/// channel in an unsubmitted entry. A deliberate import has no correction.
+pub(super) fn previous_channel(e: &Entry) -> bool {
+    !sent(&e.status)
+        && !e.channel.is_empty()
+        && e.applied_job.is_some()
+        && e.activity.iter().any(|a| {
+            a.text
+                .split_once(" → ")
+                .is_some_and(|(from, to)| sent(from) && STAGES.contains(&to) && !sent(to))
+        })
+}
+
+pub(super) fn retain_unsent_details(e: &mut Entry) {
+    if sent(&e.status) {
+        return;
+    }
+    if previous_channel(e) {
+        archive_channel(e);
+    }
+    if !e.applied_on.is_empty() {
         let prior = std::mem::take(&mut e.applied_on);
         if !e.notes.is_empty() {
             e.notes.push('\n');
@@ -115,24 +139,24 @@ pub(super) fn retain_unsent_date(e: &mut Entry) {
 }
 
 pub(super) fn set_status(e: &mut Entry, status: &str) {
-    retain_unsent_date(e);
-    if sent(&e.status) && !sent(status) && !e.applied_on.is_empty() {
-        let prior = std::mem::take(&mut e.applied_on);
-        log(e, format!("Bewerbungsdatum vor der Korrektur: {prior}"));
-    }
-    if sent(&e.status)
-        && !sent(status)
-        && (!e.proof_company.is_empty() || !e.proof_title.is_empty())
-    {
-        log(
-            e,
-            format!(
-                "Nachweis vor der Statuskorrektur · Arbeitgeber „{}“ · Stelle „{}“",
-                e.proof_company, e.proof_title
-            ),
-        );
-        e.proof_company.clear();
-        e.proof_title.clear();
+    retain_unsent_details(e);
+    if sent(&e.status) && !sent(status) {
+        if !e.applied_on.is_empty() {
+            let prior = std::mem::take(&mut e.applied_on);
+            log(e, format!("Bewerbungsdatum vor der Korrektur: {prior}"));
+        }
+        archive_channel(e);
+        if !e.proof_company.is_empty() || !e.proof_title.is_empty() {
+            log(
+                e,
+                format!(
+                    "Nachweis vor der Statuskorrektur · Arbeitgeber „{}“ · Stelle „{}“",
+                    e.proof_company, e.proof_title
+                ),
+            );
+            e.proof_company.clear();
+            e.proof_title.clear();
+        }
     }
     log(e, format!("{} → {status}", e.status));
     if sent(status) && !sent(&e.status) || status == "Beworben" && e.applied_job.is_none() {
@@ -594,7 +618,7 @@ impl App {
         }
         if let Some(stage) = self.correction.as_ref().map(|c| c.stage.clone()) {
             ui.strong(format!("Status auf „{stage}“ korrigieren?"));
-            ui.label("Das zieht keine versandte Bewerbung zurück. Eine Sperre der Browserassistenz bleibt bestehen. Das bisherige Bewerbungsdatum wird in den Verlauf verschoben.");
+            ui.label("Das zieht keine versandte Bewerbung zurück. Eine Sperre der Browserassistenz bleibt bestehen. Bisherige Angaben zu Datum und Bewerbungsweg werden in den Verlauf verschoben.");
             ui.horizontal_wrapped(|ui| {
                 if ui.button("Status korrigieren").clicked() {
                     decision = Some(stage);
