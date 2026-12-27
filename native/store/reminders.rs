@@ -9,6 +9,7 @@ pub struct Reminder {
     pub company: String,
     pub status: String,
     pub follow_up: String,
+    pub deadline: Option<chrono::NaiveDate>,
     pub next_task: String,
     pub appointments: Vec<Appointment>,
 }
@@ -62,7 +63,11 @@ impl Store {
                         'title', coalesce(json_extract(a.value,'$.title'),'')
                     )) FROM json_each(e.data, '$.appointments') a
                 ) ELSE '[]' END,
-                coalesce(json_extract(e.data,'$.job.details.completed_excerpt'),0)
+                coalesce(json_extract(e.data,'$.job.details.completed_excerpt'),0),
+                json_extract(e.data,'$.job.details.expires'),
+                coalesce(json_extract(e.data,'$.closed'),0),
+                coalesce(json_extract(e.data,'$.initiative'),0),
+                json_extract(e.data,'$.missing_since')
             FROM entries e WHERE e.profile=?",
         )?;
         let mut rows = st.query([id])?;
@@ -82,11 +87,15 @@ impl Store {
                     url: text(6)?,
                     details: Metadata {
                         completed_excerpt: row.get(17)?,
+                        expires: text(18)?,
                         ..Default::default()
                     },
                     ..Default::default()
                 },
                 status: text(7)?,
+                closed: row.get(19)?,
+                initiative: row.get(20)?,
+                missing_since: text(21)?,
                 follow_up: text(8)?,
                 next_task: text(9)?,
                 notes: text(10)?,
@@ -124,7 +133,8 @@ impl Store {
             "SELECT p.id, p.name FROM profiles p WHERE p.id<>? AND EXISTS (
                 SELECT 1 FROM entries e WHERE e.profile=p.id AND (
                     json_extract(e.data,'$.follow_up')<>''
-                    OR json_array_length(e.data,'$.appointments')>0))",
+                    OR json_array_length(e.data,'$.appointments')>0
+                    OR json_extract(e.data,'$.job.details.expires')<>''))",
         )?;
         let mut rows = st.query([id])?;
         let mut out = Vec::new();
@@ -132,15 +142,17 @@ impl Store {
             let profile = row.get(0)?;
             let name: String = row.get(1)?;
             let w = self.reminder_workspace(profile)?;
-            for (key, e, status, follow_up) in w.reminder_entries() {
+            for item in w.reminder_entries() {
+                let e = item.entry;
                 out.push(Reminder {
                     profile,
                     name: name.clone(),
-                    key: key.to_owned(),
+                    key: item.key.to_owned(),
                     title: e.job.title.clone(),
                     company: e.reminder_employer().to_owned(),
-                    status: status.to_owned(),
-                    follow_up: follow_up.to_owned(),
+                    status: item.status.to_owned(),
+                    follow_up: item.follow_up.to_owned(),
+                    deadline: item.deadline,
                     next_task: e.next_task.clone(),
                     appointments: e.appointments.clone(),
                 });

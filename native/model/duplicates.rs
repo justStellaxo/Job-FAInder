@@ -294,6 +294,14 @@ fn build(entries: &BTreeMap<String, Entry>) -> HashMap<String, Arc<Vec<String>>>
     of
 }
 
+pub(crate) struct ReminderEntry<'a> {
+    pub key: &'a str,
+    pub entry: &'a Entry,
+    pub status: &'a str,
+    pub follow_up: &'a str,
+    pub deadline: Option<chrono::NaiveDate>,
+}
+
 impl Workspace {
     /// Only these job descriptions can affect duplicate detection in another profile.
     pub(crate) fn duplicate_candidates(&self) -> BTreeSet<String> {
@@ -334,11 +342,35 @@ impl Workspace {
             })
     }
 
+    /// One deadline per saved vacancy, in the same source order as the list.
+    /// The employer's own date takes precedence even if a feed says otherwise.
+    /// The date window is applied at display time, also for inactive profiles.
+    fn deadline(&self, key: &str, status: &str) -> Option<chrono::NaiveDate> {
+        if !matches!(status, "Merkliste" | "In Arbeit") {
+            return None;
+        }
+        let known = |e: &Entry| {
+            if e.closed || e.initiative || !e.missing_since.is_empty() {
+                return None;
+            }
+            super::parse_date(&e.job.details.expires)
+        };
+        let groups = self.groups();
+        let Some(members) = groups.get(key) else {
+            return known(&self.entries[key]);
+        };
+        let (source, day) = members
+            .iter()
+            .find_map(|k| known(&self.entries[k]).map(|d| (k, d)))?;
+        (source == key).then_some(day)
+    }
+
     /// Identical view for the active workspace and the reduced startup projection.
     /// A real application keeps its own status, including for its appointments.
-    pub(crate) fn reminder_entries(&self) -> impl Iterator<Item = (&str, &Entry, &str, &str)> {
+    pub(crate) fn reminder_entries(&self) -> impl Iterator<Item = ReminderEntry<'_>> {
         self.entries.iter().filter_map(move |(key, e)| {
-            if e.follow_up.is_empty() && e.appointments.is_empty() {
+            let dated = !e.job.details.expires.is_empty();
+            if e.follow_up.is_empty() && e.appointments.is_empty() && !dated {
                 return None;
             }
             let follow_up = if self.follow_up_visible(key) {
@@ -346,11 +378,22 @@ impl Workspace {
             } else {
                 ""
             };
-            if follow_up.is_empty() && e.appointments.is_empty() {
+            let status = &self.entries[&self.status_key(key)].status;
+            let deadline = if dated {
+                self.deadline(key, status)
+            } else {
+                None
+            };
+            if follow_up.is_empty() && e.appointments.is_empty() && deadline.is_none() {
                 return None;
             }
-            let status = &self.entries[&self.status_key(key)].status;
-            Some((key.as_str(), e, status.as_str(), follow_up))
+            Some(ReminderEntry {
+                key,
+                entry: e,
+                status,
+                follow_up,
+                deadline,
+            })
         })
     }
 

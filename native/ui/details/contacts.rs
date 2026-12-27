@@ -46,6 +46,10 @@ impl App {
 }
 
 impl Appointment {
+    pub(in crate::ui) fn starts_at(&self) -> Option<NaiveDateTime> {
+        moment(&self.time)
+    }
+
     pub(in crate::ui) fn calendar(&self, job: &Job, people: &[Person]) -> Option<String> {
         let what = match self.title.trim() {
             "" => "Termin",
@@ -64,7 +68,7 @@ impl Appointment {
         }
         Some(ics(&Meeting {
             id: self.uid?,
-            when: When::Hour(moment(&self.time)?),
+            when: When::Hour(self.starts_at()?),
             title: format!(
                 "{what}: {} · {}",
                 job.title,
@@ -128,7 +132,7 @@ impl App {
                                 field(&mut cols[columns - 1], "Anlass", &mut a.title);
                         });
                         changed |= field(ui, "Ort, Telefon oder Link", &mut a.place);
-                        let time = moment(&a.time);
+                        let time = a.starts_at();
                         if time.is_none() && !a.time.trim().is_empty() {
                             ui.colored_label(
                                 Color32::DARK_RED,

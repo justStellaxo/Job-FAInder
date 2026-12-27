@@ -578,3 +578,215 @@ fn reminders_use_resolved_names_in_the_current_and_other_profiles() -> Result<()
     assert!(reminders.iter().any(|r| r.company == "Netlight"));
     Ok(())
 }
+
+#[test]
+fn today_precedes_backlog_and_invalid_times_are_never_announced() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let ctx = egui::Context::default();
+    style(&ctx);
+    let mut app = start(dir.path())?;
+    let first = create(&mut app, "Nord")?;
+    for n in 1..=5 {
+        task(&mut app, n, &format!("2020-01-0{n}"), "Alt")?;
+    }
+    let second = create(&mut app, "Süd")?;
+    let today = chrono::Local::now().date_naive();
+    let key = task(&mut app, 8, "", "")?;
+    let entry = app.w.entries.get_mut(&key).unwrap();
+    entry.job.details.expires = today.to_string();
+    for (time, title) in [
+        ("16:30", "Vorstellung"),
+        ("25:00", "Falsche Zeit"),
+        ("", "Uhrzeit fehlt"),
+        ("09:00", "Rückruf"),
+    ] {
+        entry.appointments.push(Appointment {
+            time: format!("{today} {time}"),
+            title: title.into(),
+            ..Default::default()
+        });
+    }
+    app.save(&key)?;
+    for id in [second, first] {
+        app.switch(id)?;
+        let visible = frame(&mut app, &ctx, vec![]);
+        let pos = |text: &str| visible.iter().position(|(s, _)| s.contains(text)).unwrap();
+        assert!(pos("09:00 · Rückruf") < pos("16:30 · Vorstellung"));
+        assert!(pos("16:30 · Vorstellung") < pos("Bewerbungsfrist laut Anzeige"));
+        assert!(pos("Bewerbungsfrist laut Anzeige") < pos("2020-01-01 · Alt"));
+        assert!(
+            !visible
+                .iter()
+                .any(|(s, _)| s.contains("Falsche Zeit") || s.contains("Uhrzeit fehlt"))
+        );
+        assert!(
+            visible
+                .iter()
+                .any(|(s, _)| s == "Aufgaben, Termine und Bewerbungsfristen: 8")
+        );
+    }
+    press_at(&mut app, &ctx, WINDOW, &format!("{today} 09:00 · Rückruf"));
+    assert_eq!(app.id, second);
+    assert_eq!(app.selected, Some(key));
+    Ok(())
+}
+
+#[test]
+fn deadlines_use_the_saved_group_status_and_link_to_the_authoritative_source() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let ctx = egui::Context::default();
+    style(&ctx);
+    let mut app = start(dir.path())?;
+    let south = create(&mut app, "Süd")?;
+    let north = create(&mut app, "Nord")?;
+    let [board, feed] = two_sources(&mut app)?;
+    let today = chrono::Local::now().date_naive();
+    let last = today + chrono::Days::new(7);
+    for (key, status, date) in [
+        (&board, "Neu", last.format("%d.%m.%Y").to_string()),
+        (&feed, "In Arbeit", today.to_string()),
+    ] {
+        let e = app.w.entries.get_mut(key).unwrap();
+        e.follow_up.clear();
+        e.next_task.clear();
+        e.status = status.into();
+        e.job.details.expires = date;
+        app.save(key)?;
+    }
+    let label = format!("{last} · Bewerbungsfrist laut Anzeige · Profil „Nord“ · Assistenz");
+    for id in [north, south] {
+        app.switch(id)?;
+        let visible = frame(&mut app, &ctx, vec![]);
+        assert_eq!(
+            visible
+                .iter()
+                .filter(|(s, _)| s.contains("Bewerbungsfrist laut Anzeige"))
+                .count(),
+            1
+        );
+        assert!(
+            visible
+                .iter()
+                .any(|(s, _)| s.starts_with(&label) && s.ends_with("In Arbeit"))
+        );
+    }
+    press_at(&mut app, &ctx, WINDOW, &label);
+    assert_eq!(app.id, north);
+    assert_eq!(app.selected.as_ref(), Some(&board));
+    app.decide(&feed, "Beworben")?;
+    for id in [north, south] {
+        app.switch(id)?;
+        assert!(find(&screen(&mut app, &ctx), &label).is_none());
+        assert!(app.db.other_reminders(south)?.is_empty());
+    }
+    Ok(())
+}
+
+#[test]
+fn only_open_saved_jobs_with_a_real_deadline_within_a_week_are_due() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let ctx = egui::Context::default();
+    style(&ctx);
+    let mut app = start(dir.path())?;
+    let south = create(&mut app, "Süd")?;
+    let north = create(&mut app, "Nord")?;
+    let today = chrono::Local::now().date_naive();
+    for n in 1..=10 {
+        let key = task(&mut app, n, "", "")?;
+        let e = app.w.entries.get_mut(&key).unwrap();
+        e.job.details.expires = today.to_string();
+        match n {
+            1 => e.closed = true,
+            2 => e.missing_since = today.to_string(),
+            3 => e.initiative = true,
+            4 => e.status = "Versand prüfen".into(),
+            5 => e.status = "Neu".into(),
+            6 => e.status = "Ignoriert".into(),
+            7 => e.job.details.expires = (today - chrono::Days::new(1)).to_string(),
+            8 => e.job.details.expires = (today + chrono::Days::new(8)).to_string(),
+            9 => {
+                e.job.details.expires = "bald".into();
+                e.job.details.published = today.to_string();
+            }
+            _ => (),
+        }
+        app.save(&key)?;
+    }
+    for id in [north, south] {
+        app.switch(id)?;
+        let visible = frame(&mut app, &ctx, vec![]);
+        let dates = visible
+            .iter()
+            .filter(|(s, _)| s.contains("Bewerbungsfrist laut Anzeige"))
+            .collect::<Vec<_>>();
+        assert_eq!(dates.len(), 1);
+        assert!(dates[0].0.contains("Stelle 10 ·"));
+    }
+    Ok(())
+}
+
+#[test]
+fn quick_actions_touch_only_the_selected_task_and_keep_calendar_identity_until_done() -> Result<()>
+{
+    let dir = tempfile::tempdir()?;
+    let ctx = egui::Context::default();
+    style(&ctx);
+    let mut app = start(dir.path())?;
+    let south = create(&mut app, "Süd")?;
+    let north = create(&mut app, "Nord")?;
+    let [a, b] = two_sources(&mut app)?;
+    app.w.entries.get_mut(&b).unwrap().follow_up_uid = Some(2);
+    app.save(&b)?;
+    let day = details::date(&app.w.entries[&a].follow_up).unwrap();
+    let before = app.follow_up_calendar(&a, day)?;
+    let uid = before
+        .lines()
+        .find(|line| line.starts_with("UID:"))
+        .unwrap();
+    let finish = "Erledigt · 2020-03-02 · Unterlagen";
+    let move_day = "Auf morgen · 2020-03-01 · Rückruf";
+    app.switch(south)?;
+    let out = screen(&mut app, &ctx);
+    assert!(find(&out, finish).is_none() && find(&out, move_day).is_none());
+    app.switch(north)?;
+    let db = rusqlite::Connection::open(dir.path().join("workspace.sqlite3"))?;
+    db.execute_batch(
+        "CREATE TRIGGER full BEFORE INSERT ON entries BEGIN SELECT RAISE(ABORT,'voll'); END;",
+    )?;
+    press_at(&mut app, &ctx, WINDOW, finish);
+    assert!(!app.error.is_empty());
+    assert_eq!(app.w.entries[&b].next_task, "Unterlagen");
+    assert!(app.w.entries[&b].activity.is_empty());
+    db.execute_batch("DROP TRIGGER full;")?;
+    drop(db);
+    press_at(&mut app, &ctx, WINDOW, finish);
+    assert!(app.error.is_empty());
+    assert_eq!(app.w.entries[&a].next_task, "Rückruf");
+    assert_eq!(app.w.entries[&a].follow_up, "2020-03-01");
+    press_at(&mut app, &ctx, WINDOW, move_day);
+    let tomorrow = chrono::Local::now().date_naive() + chrono::Days::new(1);
+    drop(app);
+    let mut app = start(dir.path())?;
+    assert_eq!(app.id, north);
+    let done = &app.w.entries[&b];
+    assert!(done.follow_up.is_empty() && done.next_task.is_empty());
+    assert_eq!(done.notes, "Notiz Arbeitnow");
+    assert_eq!(done.status, "Merkliste");
+    assert_eq!(done.follow_up_uid, None);
+    assert_eq!(done.activity.last().unwrap().text, finish);
+    let moved = &app.w.entries[&a];
+    assert_eq!(moved.follow_up, tomorrow.to_string());
+    assert_eq!(moved.next_task, "Rückruf");
+    assert_eq!(
+        moved.activity.last().unwrap().text,
+        format!("Auf {tomorrow} verschoben · 2020-03-01 · Rückruf")
+    );
+    assert!(
+        app.follow_up_calendar(&a, tomorrow)?
+            .lines()
+            .any(|line| line == uid)
+    );
+    let out = screen(&mut app, &ctx);
+    assert!(find(&out, "2020-03-").is_none());
+    Ok(())
+}
