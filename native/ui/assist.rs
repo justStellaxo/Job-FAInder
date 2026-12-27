@@ -469,15 +469,41 @@ impl App {
         design::hint(ui, format!("Versandsperre für: {address}"));
         ui.label(design::bold(ui, "Ergebnis festhalten", 18.));
         ui.label("Die App erkennt spätere Schritte im Browser nicht. Hier vermerkst du das Ergebnis, ohne etwas zu versenden.");
-        if self.w.entries[key].status == "Versand prüfen"
-            && ui
+        let entry = &self.w.entries[key];
+        if entry.status == "Versand prüfen" {
+            let when = date(&entry.applied_on);
+            if entry.applied_on.is_empty() {
+                let today = chrono::Local::now().format("%d.%m.%Y");
+                ui.label(format!("Für den Nachweis gilt der {today} (heute)."));
+                design::hint(
+                    ui,
+                    "Wenn du die Bewerbung früher abgeschickt hast, ändere zuerst das Datum.",
+                );
+            } else if let Some(day) = when {
+                ui.label(format!(
+                    "Für den Nachweis gilt der {}.",
+                    day.format("%d.%m.%Y")
+                ));
+            } else {
+                ui.colored_label(
+                    ui.visuals().error_fg_color,
+                    "Bitte korrigiere zuerst das Bewerbungsdatum.",
+                );
+            }
+            if design::link(ui, "Bewerbungsdatum ändern").clicked() {
+                self.detail.request = Some(Section::ProofDate);
+            }
+            if ui
                 .add_enabled(
-                    !self.assist.unsent,
+                    !self.assist.unsent && (entry.applied_on.is_empty() || when.is_some()),
                     egui::Button::new("Ich habe die Bewerbung abgesendet"),
                 )
                 .clicked()
-        {
-            return self.decide_with_form(key, "Beworben", Some(&address));
+            {
+                self.decide_with_form(key, "Beworben", Some(&address))?;
+                self.detail.request = Some(Section::ProofDate);
+                return Ok(());
+            }
         }
         ui.separator();
         ui.checkbox(

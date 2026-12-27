@@ -158,3 +158,76 @@ fn ownerless_locks_require_a_separate_check_after_deletion_or_restore() -> Resul
     }
     Ok(())
 }
+
+#[test]
+fn confirming_a_past_handoff_previews_the_date_and_edits_the_month_before_recording() -> Result<()>
+{
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    let key = show_form(&mut app, dir.path())?;
+    reserve(&mut app, &key)?;
+    let today = chrono::Local::now().date_naive();
+    let earlier = today - chrono::Days::new(32);
+    let read = |app: &mut App| {
+        let _ = frame_of(TALL.y, app, &ctx, vec![]);
+        frame_of(TALL.y, app, &ctx, vec![])
+            .into_iter()
+            .map(|(s, _)| s)
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    let before = read(&mut app);
+    assert!(before.contains(&format!(
+        "Für den Nachweis gilt der {} (heute).",
+        today.format("%d.%m.%Y")
+    )));
+    press_at(&mut app, &ctx, TALL, "Bewerbungsdatum ändern");
+    let out = output(&mut app, &ctx, TALL, vec![]);
+    let focus = out.platform_output.accesskit_update.as_ref().unwrap();
+    let node = &focus
+        .nodes
+        .iter()
+        .find(|(n, _)| *n == focus.focus)
+        .unwrap()
+        .1;
+    assert_eq!(node.role(), accesskit::Role::TextInput);
+    output(&mut app, &ctx, TALL, vec![Input::Text(earlier.to_string())]);
+    assert_eq!(
+        app.db.load(app.id)?.entries[&key].applied_on,
+        earlier.to_string()
+    );
+    assert_eq!(app.w.entries[&key].status, "Versand prüfen");
+    assert!(read(&mut app).contains(&format!(
+        "Für den Nachweis gilt der {}.",
+        earlier.format("%d.%m.%Y")
+    )));
+    press_at(&mut app, &ctx, TALL, CONFIRM);
+    let done = app.db.load(app.id)?;
+    assert_eq!(done.entries[&key].status, "Beworben");
+    assert_eq!(done.entries[&key].applied_on, earlier.to_string());
+    assert!(app.db.locked(ADDRESS)?);
+    app.open_page(Page::Report);
+    let month = read(&mut app);
+    assert!(
+        month.contains(&earlier.format("%d.%m.%Y").to_string()),
+        "{month}"
+    );
+    Ok(())
+}
+
+#[test]
+fn an_invalid_handoff_date_cannot_be_confirmed_and_keeps_the_lock() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    let key = show_form(&mut app, dir.path())?;
+    reserve(&mut app, &key)?;
+    app.w.entries.get_mut(&key).unwrap().applied_on = "2025-02-31".into();
+    app.save(&key)?;
+    let out = output(&mut app, &ctx, TALL, vec![]);
+    assert!(find(&out, CONFIRM).unwrap().is_disabled());
+    press_at(&mut app, &ctx, TALL, CONFIRM);
+    assert!(app.decide(&key, "Beworben").is_err());
+    assert_eq!(app.db.load(app.id)?.entries[&key].status, "Versand prüfen");
+    assert!(app.db.locked(ADDRESS)? && !app.busy());
+    Ok(())
+}

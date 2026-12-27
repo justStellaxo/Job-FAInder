@@ -74,8 +74,11 @@ sofort hochladen. Das Schließen des Fensters ruft diese Daten nicht zurück.
 
 - **Im Browser weiterarbeiten** heißt, dass du das Formular dort selbst
   prüfen und gegebenenfalls absenden musst. Die App erkennt deine späteren
-  Schritte im Browser nicht. **Ich habe die Bewerbung abgesendet** hält das
-  Ergebnis fest. Ein Klick darauf übermittelt keine Daten.
+  Schritte im Browser nicht. Prüfe vor **Ich habe die Bewerbung abgesendet**
+  das angezeigte Datum. Bei leerem Datumsfeld übernimmt die App den heutigen Tag.
+  Liegt der Versand zurück, wähle **Bewerbungsdatum ändern** und trage das
+  tatsächliche Datum ein. Die Bestätigung übernimmt dieses Datum für den
+  Nachweis. Sie übermittelt keine Daten.
 - Bei **Versand prüfen** kontrolliere das Portal und dein Postfach. Nur
   wenn du sicher bist, dass keine Bewerbung abgesendet wurde, darfst du
   **Sperre aufheben** wählen. Eine Statuskorrektur allein hebt die Sperre

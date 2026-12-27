@@ -5,9 +5,12 @@ pub(super) fn heading(ui: &mut Ui, e: &Entry, original: &Job, board: Option<&Sou
     // The title clicked in Applications can differ from today's listing,
     // including when the original application belongs to a related source.
     let original_employer = original.employer_name(board);
-    if original.title != e.job.title
-        || original_employer != e.employer()
-        || original.location != e.job.location
+    if changed_text(&original.title, &e.job.title)
+        || changed_text(
+            original_employer.unwrap_or_default(),
+            e.employer().unwrap_or_default(),
+        )
+        || changed_text(&original.location, &e.job.location)
     {
         let role = if original.title.trim().is_empty() {
             "Stelle ohne Titel"

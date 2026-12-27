@@ -230,7 +230,12 @@ impl App {
                     ui.visuals().warn_fg_color,
                     "Eingang klären, bevor du dich erneut bewirbst.",
                 );
-            } else if job != &e.job {
+            } else if job != &e.job
+                && details::differs(
+                    &job.with_employer(e.board.as_ref()),
+                    &e.job.with_employer(e.board.as_ref()),
+                )
+            {
                 design::hint(ui, "Die Anzeige hat sich seit der Bewerbung geändert.");
             }
             if !matches!(status, "Absage" | "Zurückgezogen")

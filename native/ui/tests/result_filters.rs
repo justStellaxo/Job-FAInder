@@ -927,3 +927,35 @@ fn a_selected_attachment_stays_visible_but_only_editable_text_counts_as_a_draft(
     assert_eq!(app.db.load(app.id)?.entries["Nord"].status, "Neu");
     Ok(())
 }
+
+#[test]
+fn the_application_list_and_details_agree_on_whitespace_and_actual_posting_changes() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    saved_job_for_review(dir.path())?;
+    let (mut app, ctx) = open(dir.path())?;
+    let e = app.w.entries.get_mut("Nord").unwrap();
+    e.job.description = "Im Büro arbeiten.".into();
+    details::set_status(e, "Beworben");
+    e.job.description = "Im  Büro\narbeiten. ".into();
+    e.job.location = " Essen  ".into();
+    e.job.title = "Bauzeichnerin ".into();
+    app.save("Nord")?;
+    app.open_page(Page::Applications);
+    let changed = "Die Anzeige hat sich seit der Bewerbung geändert.";
+    assert!(!shown(&mut app, &ctx).iter().any(|s| s == changed));
+    press_at(&mut app, &ctx, TALL, "Bauzeichnerin");
+    let details = shown(&mut app, &ctx).join("\n");
+    assert!(details.contains("Anzeige bei der Bewerbung · unverändert"));
+    assert!(!details.contains("Bei der Bewerbung\n") && !details.contains("Aktuelle Anzeige\n"));
+    press_at(&mut app, &ctx, TALL, "← Zur Liste");
+    app.w.entries.get_mut("Nord").unwrap().job.description = "Im Außendienst arbeiten.".into();
+    app.save("Nord")?;
+    assert!(shown(&mut app, &ctx).iter().any(|s| s == changed));
+    press_at(&mut app, &ctx, TALL, "Bauzeichnerin");
+    assert!(
+        shown(&mut app, &ctx)
+            .join("\n")
+            .contains("Anzeige bei der Bewerbung · Anzeigentext geändert")
+    );
+    Ok(())
+}

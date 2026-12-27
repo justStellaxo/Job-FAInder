@@ -223,6 +223,10 @@ pub(super) fn keep_text(e: &mut Entry, label: &str, text: String) {
     });
 }
 
+fn changed_text(before: &str, after: &str) -> bool {
+    before.split_whitespace().ne(after.split_whitespace())
+}
+
 /// The live board check and the saved application snapshot must agree on
 /// what changed. Compare the effective workplace, not the provider's raw flag.
 fn posting_changes(old: &Job, new: &Job) -> impl Iterator<Item = &'static str> {
@@ -246,12 +250,7 @@ fn posting_changes(old: &Job, new: &Job) -> impl Iterator<Item = &'static str> {
     ]
     .into_iter()
     // Line breaks and blanks vary between downloads of the same posting.
-    .filter_map(|(name, before, after)| {
-        before
-            .split_whitespace()
-            .ne(after.split_whitespace())
-            .then_some(name)
-    })
+    .filter_map(|(name, before, after)| changed_text(before, after).then_some(name))
     .chain((old.url != new.url).then_some("Zieladresse"))
     .chain(
         (a.retained_description != b.retained_description)
@@ -259,8 +258,7 @@ fn posting_changes(old: &Job, new: &Job) -> impl Iterator<Item = &'static str> {
     )
 }
 
-#[cfg(test)]
-fn differs(old: &Job, new: &Job) -> bool {
+pub(super) fn differs(old: &Job, new: &Job) -> bool {
     posting_changes(old, new).next().is_some()
 }
 
@@ -334,6 +332,12 @@ impl App {
         let e = self.w.entries.get_mut(&owner).unwrap();
         let previous = e.status.clone();
         let undated = e.applied_on.is_empty();
+        if previous == "Versand prüfen" && status == "Beworben" {
+            ensure!(
+                undated || date(&e.applied_on).is_some(),
+                "Bitte korrigiere zuerst das Bewerbungsdatum."
+            );
+        }
         if let Some(address) = address {
             // Validate against the stored reservation before changing the live
             // entry, the undo buffer or the list. A failed check is not retryable
@@ -746,8 +750,8 @@ impl App {
         }
         let application = if ambiguous { key } else { &owner };
         let e = self.w.entries.get_mut(application).unwrap();
-        let application_changed =
-            !proof_at_top && report::application_fields(ui, e, None, application, &mut self.undo);
+        let application_changed = !proof_at_top
+            && report::application_fields(ui, e, request, application, &mut self.undo);
         if let Some(old) = &e.applied_job {
             let old = old.with_employer(e.board.as_ref());
             let current = e.job.with_employer(e.board.as_ref());
