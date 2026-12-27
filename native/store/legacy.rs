@@ -1,6 +1,6 @@
 //! Small import from a copy of the previous version's SQLite database.
 
-use super::{Store, restore};
+use super::{Store, Transfer, restore};
 use crate::{model::*, sources};
 use anyhow::{Context, Result, ensure};
 use rusqlite::{Connection, OpenFlags, Row, params};
@@ -115,10 +115,16 @@ struct Totals {
 }
 
 /// Put each job once into the workspace. A repeated, unreviewed row never undoes a decision.
-fn jobs(rows: &mut rusqlite::Rows, w: &mut Workspace, totals: &mut Totals) -> Result<()> {
+fn jobs(
+    rows: &mut rusqlite::Rows,
+    w: &mut Workspace,
+    totals: &mut Totals,
+    transfer: &Transfer,
+) -> Result<()> {
     let exclude = std::mem::take(&mut w.profile.exclude);
     let mut progress: HashMap<String, u8> = HashMap::new();
     while let Some(r) = rows.next()? {
+        transfer.check()?;
         let source: String = r.get("source_name")?;
         let web = source == "web-search";
         let mode = match r.get::<_, String>("remote_type")?.as_str() {
@@ -178,12 +184,14 @@ fn jobs(rows: &mut rusqlite::Rows, w: &mut Workspace, totals: &mut Totals) -> Re
     Ok(())
 }
 
-fn add_sources(p: &mut Profile, boards: &[Source]) {
+fn add_sources(p: &mut Profile, boards: &[Source], transfer: &Transfer) -> Result<()> {
     for source in boards {
+        transfer.check()?;
         if !p.sources.contains(source) {
             p.sources.push(source.clone());
         }
     }
+    Ok(())
 }
 
 impl Store {
@@ -191,8 +199,11 @@ impl Store {
     /// Boards of a database without profiles go to `current`, or to a new profile.
     /// Returns the profile to show and the totals.
     pub fn import(&mut self, path: &Path, current: Option<i64>) -> Result<(i64, Vec<Count>)> {
+        let transfer = self.transfer.clone().unwrap_or_default();
+        transfer.check()?;
         restore::closed(path)?;
-        let old = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        let mut old = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        transfer.watch(&mut old)?;
         old.execute_batch("PRAGMA trusted_schema=OFF; BEGIN;")
             .context("Keine lesbare SQLite-Datenbank.")?;
         verify(&old)?;
@@ -204,6 +215,7 @@ impl Store {
             .prepare("SELECT name FROM job_boards ORDER BY name")?
             .query_map([], |r| r.get::<_, String>(0))?
         {
+            transfer.check()?;
             boards.extend(board(&name?));
         }
         let mut profiles = old.prepare(
@@ -236,18 +248,21 @@ impl Store {
         let (mut first, mut count, mut cvs, mut totals) = (None, 0, 0, Totals::default());
         let mut rows = profiles.query([])?;
         while let Some(row) = rows.next()? {
+            transfer.check()?;
             let mut w = Workspace {
                 profile: profile(row)?,
                 ..Default::default()
             };
-            add_sources(&mut w.profile, &boards);
+            add_sources(&mut w.profile, &boards, &transfer)?;
             let id = insert(&w.profile)?;
             jobs(
                 &mut results.query([row.get::<_, String>("id")?])?,
                 &mut w,
                 &mut totals,
+                &transfer,
             )?;
             for (k, e) in &w.entries {
+                transfer.check()?;
                 Self::write(&tx, id, k, e)?;
             }
             first.get_or_insert(id);
@@ -260,7 +275,7 @@ impl Store {
                 let json: String =
                     tx.query_row("SELECT data FROM profiles WHERE id=?", [id], |r| r.get(0))?;
                 let mut p: Profile = serde_json::from_str(&json)?;
-                add_sources(&mut p, &boards);
+                add_sources(&mut p, &boards, &transfer)?;
                 tx.execute(
                     "UPDATE profiles SET data=? WHERE id=?",
                     params![serde_json::to_string(&p)?, id],
@@ -278,6 +293,7 @@ impl Store {
             .prepare("SELECT target FROM application_attempts")?
             .query_map([], |r| r.get::<_, String>(0))?
         {
+            transfer.check()?;
             let target = target(&url?);
             // Without its lock a form could be sent twice. Better no import at all.
             ensure!(
@@ -340,6 +356,7 @@ impl Store {
                 "Stellen sind ohne Laufzuordnung übernommen.",
             ),
         ] {
+            transfer.check()?;
             report.push(Count {
                 name,
                 read: total(sql)?,
@@ -347,6 +364,7 @@ impl Store {
                 note,
             });
         }
+        transfer.commit()?;
         tx.commit()?;
         Ok((shown, report))
     }

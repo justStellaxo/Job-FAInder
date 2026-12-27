@@ -1,0 +1,239 @@
+//! Modal data operations: the worker owns the live workspace until it returns
+//! the result. No edits or scheduled searches may race a replacement.
+use super::*;
+use crate::search::Apply;
+
+struct Replacement {
+    profiles: Vec<(i64, String)>,
+    id: i64,
+    workspace: Workspace,
+    reminders: reminders::State,
+}
+
+impl Replacement {
+    fn load(db: &Store, select: Option<i64>) -> Result<Self> {
+        let profiles = db.profiles()?;
+        let id = select
+            .filter(|id| profiles.iter().any(|(i, _)| i == id))
+            .or_else(|| profiles.first().map(|(i, _)| *i))
+            .unwrap_or_default();
+        let workspace = if id == 0 {
+            Workspace::default()
+        } else {
+            db.load(id)?
+        };
+        let reminders = reminders::State::load(db, id, profiles.len());
+        Ok(Self {
+            profiles,
+            id,
+            workspace,
+            reminders,
+        })
+    }
+
+    fn install(self, app: &mut App) {
+        app.profiles = self.profiles;
+        app.data = Data::default();
+        app.apply = Default::default();
+        app.install(self.id, self.workspace, self.reminders);
+        app.page = Page::Settings;
+    }
+}
+
+impl App {
+    /// Called only on an unexpected disconnect. Never write the temporary empty
+    /// workspace back over a completed restore, even if reopening also fails.
+    pub(in crate::ui) fn recover_transfer(&mut self) {
+        self.closing = false;
+        match Replacement::load(&self.db, Some(self.id)) {
+            Ok(restored) => restored.install(self),
+            Err(_) => {
+                self.id = 0;
+                self.profiles.clear();
+                self.unsaved.clear();
+                self.profile_unsaved = false;
+                self.undo = None;
+                self.select(None);
+                self.page = Page::Settings;
+            }
+        }
+    }
+
+    /// The callback is applied on the UI thread after the worker connection
+    /// has closed. Losing a cancellation race can never hide a successful write.
+    pub(in crate::ui) fn run_transfer(
+        &mut self,
+        label: &str,
+        work: impl FnOnce(&mut Store, &Transfer, &mut Workspace, &mut Data) -> Result<Apply>
+        + Send
+        + 'static,
+    ) -> Result<()> {
+        self.settled()?;
+        let transfer = Transfer::default();
+        let mut db = self.db.worker(transfer.clone())?;
+        let mut workspace = std::mem::take(&mut self.w);
+        let mut data = std::mem::take(&mut self.data);
+        self.data.transfer = Some(transfer.clone());
+        let error = (self.profile_unsaved || !self.unsaved.is_empty()).then(|| self.error.clone());
+        self.launch_firm(label, move || {
+            let result = work(&mut db, &transfer, &mut workspace, &mut data);
+            drop(db);
+            Event::Done(Box::new(move |app| {
+                app.data = data;
+                app.w = workspace;
+                app.closing = false;
+                if let Some(error) = error {
+                    app.error = error;
+                }
+                if transfer.cancelled() {
+                    app.status = "Vorgang abgebrochen · bestehende Daten unverändert".into();
+                    return Ok(());
+                }
+                result?(app)
+            }))
+        });
+        Ok(())
+    }
+
+    pub(in crate::ui) fn transfer_panel(&self, ctx: &egui::Context) -> bool {
+        let Some(transfer) = &self.data.transfer else {
+            return false;
+        };
+        ctx.request_repaint_after(Duration::from_millis(80));
+        egui::CentralPanel::default().show(ctx, |ui| {
+            ui.heading("JobFINDER");
+            ui.spinner();
+            announce(&ui.label(&self.task.label), accesskit::Live::Polite);
+            if transfer.can_cancel() {
+                let cancel = ui.button("Vorgang abbrechen");
+                if ui.memory(|m| m.focused()) != Some(cancel.id) {
+                    cancel.request_focus();
+                }
+                if cancel.clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                    transfer.cancel();
+                }
+            } else if transfer.cancelled() {
+                announce(&ui.label("Abbruch läuft …"), accesskit::Live::Polite);
+            } else {
+                ui.label("Die Daten werden abschließend gespeichert und geöffnet. Bitte warten.");
+            }
+            if self.closing {
+                ui.label("Das Fenster bleibt bis zum Abschluss oder Abbruch geöffnet.");
+            }
+        });
+        focus_ring(ctx);
+        true
+    }
+
+    pub(in crate::ui) fn create_backup(&mut self, path: &Path) -> Result<()> {
+        self.settled()?;
+        self.save_all()?;
+        let path = path.to_owned();
+        self.run_transfer(
+            "Sicherung wird erstellt und geprüft …",
+            move |db, _, _, _| {
+                db.backup(&path)?;
+                Ok(Box::new(|app| {
+                    app.saved("SQLite-Sicherung erstellt · enthält persönliche Daten");
+                    Ok(())
+                }))
+            },
+        )
+    }
+
+    pub(in crate::ui) fn check_backup(&mut self, path: &Path) -> Result<()> {
+        self.settled()?;
+        self.data.backup = None;
+        self.data.confirmed = false;
+        let path = path.to_owned();
+        self.run_transfer("Sicherung wird geprüft …", move |_, transfer, _, _| {
+            let backup = Candidate::open_with(&path, transfer)?;
+            Ok(Box::new(move |app| {
+                app.data.backup = Some(backup);
+                app.saved("Sicherung geprüft · bitte die angezeigten Profile kontrollieren");
+                Ok(())
+            }))
+        })
+    }
+
+    pub(in crate::ui) fn restore_backup(&mut self) -> Result<()> {
+        self.settled()?;
+        if self.data.backup.is_none() {
+            return Ok(());
+        }
+        self.save_all()?;
+        self.data.confirmed = false;
+        self.run_transfer(
+            "Vorherigen Stand sichern und Sicherung wiederherstellen …",
+            |db, _, old, data| {
+                let backup = data.backup.as_ref().context("Bitte Sicherung auswählen.")?;
+                let saved = db.restore(backup)?;
+                *old = Workspace::default();
+                let state = Replacement::load(db, None);
+                Ok(Box::new(move |app| {
+                    app.install_replacement(state)?;
+                    app.status = format!(
+                        "Sicherung wiederhergestellt · Vorheriger Stand: {}",
+                        saved.display()
+                    );
+                    Ok(())
+                }))
+            },
+        )
+    }
+
+    pub(in crate::ui) fn import_file(&mut self, path: &Path) -> Result<()> {
+        self.settled()?;
+        self.save_all()?;
+        let current = (self.id != 0).then_some(self.id);
+        let path = path.to_owned();
+        self.run_transfer(
+            "Daten aus der früheren Version übernehmen …",
+            move |db, _, old, _| {
+                let (id, report) = db.import(&path, current)?;
+                *old = Workspace::default();
+                let state = Replacement::load(db, Some(id));
+                Ok(Box::new(move |app| {
+                    app.install_replacement(state)?;
+                    app.status = "Import abgeschlossen · Bericht prüfen".into();
+                    app.data.report = report;
+                    Ok(())
+                }))
+            },
+        )
+    }
+
+    pub(in crate::ui) fn delete_profile(&mut self) -> Result<()> {
+        self.settled()?;
+        self.save_all()?;
+        let id = self.id;
+        self.confirm_delete = false;
+        self.run_transfer(
+            "Sicherung erstellen und Profil löschen …",
+            move |db, _, old, _| {
+                let saved = db.delete(id)?;
+                *old = Workspace::default();
+                let state = Replacement::load(db, None);
+                Ok(Box::new(move |app| {
+                    app.install_replacement(state)?;
+                    app.status = format!(
+                        "Profil gelöscht · Die Sicherung davor enthält es noch: {}",
+                        saved.display()
+                    );
+                    Ok(())
+                }))
+            },
+        )
+    }
+
+    fn install_replacement(&mut self, state: Result<Replacement>) -> Result<()> {
+        match state {
+            Ok(state) => state.install(self),
+            Err(error) => {
+                self.recover_transfer();
+                return Err(error.context("Die Änderung ist gespeichert, aber die Anzeige konnte nicht geladen werden. Bitte JobFINDER neu starten."));
+            }
+        }
+        Ok(())
+    }
+}

@@ -151,7 +151,11 @@ fn startup_falls_back_after_deletion_and_refreshes_on_import_and_restore() -> Re
     style(&ctx);
     assert!(find(&screen(&mut app, &ctx), "2020-02-02").is_none());
     app.check_backup(&backup)?;
+    assert!(app.pending.is_some());
+    finish(&mut app)?;
     app.restore_backup()?;
+    assert!(app.pending.is_some());
+    finish(&mut app)?;
     app.page = Page::Search;
     assert!(
         find(
@@ -164,6 +168,8 @@ fn startup_falls_back_after_deletion_and_refreshes_on_import_and_restore() -> Re
     rusqlite::Connection::open(&old)?
         .execute_batch(&include_str!("../../store/legacy_0008.sql").replace("\r\n", "\n"))?;
     app.import_file(&old)?;
+    assert!(app.pending.is_some());
+    finish(&mut app)?;
     let imported = app.id;
     assert!(imported != first && imported != second);
     drop(app);

@@ -1,14 +1,16 @@
 //! Backups and their return. A chosen file is only ever read; checks and upgrades use a copy.
 
-use super::{SCHEMA, Store, migrate, read_profile};
+use super::{SCHEMA, Store, Transfer, migrate, read_profile};
 use crate::model::*;
 use anyhow::{Context, Result, ensure};
 use rusqlite::{Connection, OptionalExtension};
 use std::{
     collections::BTreeSet,
+    fs::File,
+    io::{Read, Write},
     path::{Path, PathBuf},
 };
-use tempfile::TempDir;
+use tempfile::{NamedTempFile, TempDir, TempPath};
 
 pub(super) fn check(db: &Connection) -> Result<()> {
     let state: String = db
@@ -18,22 +20,43 @@ pub(super) fn check(db: &Connection) -> Result<()> {
     Ok(())
 }
 
-/// Write a new file and read it back. Never overwrites.
-pub(super) fn snapshot(db: &Connection, path: &Path) -> Result<()> {
-    let name = path.to_str().context("Pfad nicht lesbar.")?;
+/// Build and verify in the destination directory. A dropped TempPath discards
+/// a partial database before it can ever appear under the requested name.
+pub(super) fn snapshot(db: &Connection, path: &Path, transfer: &Transfer) -> Result<TempPath> {
+    transfer.check()?;
+    let dir = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let temporary = NamedTempFile::new_in(dir)?.into_temp_path();
+    let name = temporary.to_str().context("Pfad nicht lesbar.")?;
     db.execute("VACUUM INTO ?1", [name])?;
-    check(&Connection::open_with_flags(
-        path,
-        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
-    )?)
+    transfer.check()?;
+    let mut copy =
+        Connection::open_with_flags(&temporary, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    transfer.watch(&mut copy)?;
+    check(&copy)?;
+    transfer.check()?;
+    Ok(temporary)
 }
 
 pub(super) fn rescue(db: &Connection, dir: &Path, reason: &str) -> Result<PathBuf> {
+    rescue_with(db, dir, reason, &Transfer::default())
+}
+
+pub(super) fn rescue_with(
+    db: &Connection,
+    dir: &Path,
+    reason: &str,
+    transfer: &Transfer,
+) -> Result<PathBuf> {
+    transfer.check()?;
     let dir = dir.join("backups");
     std::fs::create_dir_all(&dir)?;
-    let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S-%3f");
+    let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S-%6f");
     let path = dir.join(format!("workspace-{stamp}-{reason}.sqlite3"));
-    snapshot(db, &path)?;
+    // Retaining the pre-restore safety copy does not commit the restore itself.
+    snapshot(db, &path, transfer)?.persist_noclobber(&path)?;
     Ok(path)
 }
 
@@ -51,14 +74,27 @@ pub(super) fn closed(source: &Path) -> Result<()> {
     Ok(())
 }
 
-fn private_copy(source: &Path) -> Result<(TempDir, PathBuf)> {
+fn private_copy(source: &Path, transfer: &Transfer) -> Result<(TempDir, PathBuf)> {
+    transfer.check()?;
     closed(source)?;
     let temp = tempfile::tempdir()?;
     let path = temp.path().join("copy.sqlite3");
-    std::fs::copy(source, &path).context("Datei konnte nicht gelesen werden.")?;
-    let db = Connection::open(&path)?;
-    db.execute_batch("PRAGMA trusted_schema=OFF")?;
-    check(&db)?;
+    let mut input = File::open(source)
+        .context("Datei konnte nicht gelesen werden. Bitte die Leserechte prüfen.")?;
+    let mut output = File::create(&path)?;
+    let mut buffer = vec![0; 128 * 1024];
+    loop {
+        transfer.check()?;
+        let n = input.read(&mut buffer).context(
+            "Sicherung konnte nicht vollständig gelesen werden. Bitte eine andere Kopie wählen.",
+        )?;
+        if n == 0 {
+            break;
+        }
+        output.write_all(&buffer[..n]).context(
+            "Für die Prüfung fehlt eine Arbeitskopie. Bitte den freien Speicher prüfen.",
+        )?;
+    }
     Ok((temp, path))
 }
 
@@ -95,10 +131,18 @@ pub struct Candidate {
 }
 
 impl Candidate {
+    #[cfg(test)]
     pub fn open(file: &Path) -> Result<Self> {
-        let (temp, path) = private_copy(file)?;
+        Self::open_with(file, &Transfer::default())
+    }
+
+    pub fn open_with(file: &Path, transfer: &Transfer) -> Result<Self> {
+        let (temp, path) = private_copy(file, transfer)?;
         let mut db = Connection::open(&path)?;
-        db.execute_batch("PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF;")?;
+        transfer.watch(&mut db)?;
+        db.execute_batch("PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF;")
+            .context("Keine lesbare SQLite-Datenbank.")?;
+        check(&db)?;
         let found = schema(&db)?;
         ensure!(
             !found.iter().any(|(_, name)| name == "alembic_version"),
@@ -124,6 +168,7 @@ impl Candidate {
             found.iter().all(|(kind, _)| kind == "table"),
             "Sicherung enthält unbekannte Datenbankobjekte."
         );
+        transfer.check()?;
         migrate(&mut db, SCHEMA, None)
             .context("Sicherung lässt sich nicht auf den aktuellen Stand bringen.")?;
         ensure!(
@@ -138,8 +183,9 @@ impl Candidate {
             .query_map([], |r| Ok((r.get(0)?, r.get::<_, String>(1)?)))?
             .collect::<rusqlite::Result<Vec<_>>>()?
         {
+            transfer.check()?;
             let (mut jobs, mut runs) = (0, 0);
-            let profile = read_profile(&db, id, |_, _| jobs += 1, |_| runs += 1)
+            let profile = read_profile(&db, id, Some(transfer), |_, _| jobs += 1, |_| runs += 1)
                 .with_context(|| format!("Profil „{name}“ ist nicht lesbar."))?;
             profiles.push(Summary {
                 name,
@@ -152,6 +198,7 @@ impl Candidate {
             });
         }
         let attempts = locked(&db)?.len();
+        transfer.check()?;
         Ok(Self {
             _temp: temp,
             path,
@@ -170,18 +217,21 @@ impl Store {
     /// Replace all profiles in one transaction. Returns the automatic backup of the previous state.
     /// Locks are only ever added; jobs locked since the backup need a manual check.
     pub fn restore(&mut self, backup: &Candidate) -> Result<PathBuf> {
-        let saved = rescue(&self.db, &self.dir, "vor-wiederherstellung")
+        let transfer = self.transfer.clone().unwrap_or_default();
+        let saved = rescue_with(&self.db, &self.dir, "vor-wiederherstellung", &transfer)
             .context("Sicherung des aktuellen Stands fehlgeschlagen. Daten unverändert.")?;
+        transfer.check()?;
         let path = backup.path.to_str().context("Pfad nicht lesbar.")?;
         self.db.execute("ATTACH DATABASE ?1 AS backup", [path])?;
-        let result = self.replace();
+        let result = self.replace(&transfer);
         let detached = self.db.execute_batch("DETACH DATABASE backup");
         result.context("Wiederherstellung fehlgeschlagen. Daten unverändert.")?;
         detached?;
         Ok(saved)
     }
 
-    fn replace(&mut self) -> Result<()> {
+    fn replace(&mut self, transfer: &Transfer) -> Result<()> {
+        transfer.check()?;
         let tx = self.db.transaction()?;
         let recent: BTreeSet<String> = tx
             .prepare("SELECT target FROM main.attempts EXCEPT SELECT target FROM backup.attempts")?
@@ -202,6 +252,7 @@ impl Store {
             let mut statement = tx.prepare("SELECT profile,key,data FROM backup.entries")?;
             let mut rows = statement.query([])?;
             while let Some(row) = rows.next()? {
+                transfer.check()?;
                 let mut e: Entry = serde_json::from_str(row.get_ref(2)?.as_str()?)?;
                 if matches!(e.status.as_str(), "Neu" | "Merkliste" | "In Arbeit")
                     && recent.contains(&target(&e.job.url))
@@ -211,6 +262,7 @@ impl Store {
                 }
             }
         }
+        transfer.commit()?;
         tx.commit()?;
         Ok(())
     }

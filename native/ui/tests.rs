@@ -219,6 +219,8 @@ fn single_profile_backup_uses_singular_labels() -> Result<()> {
     let backup = dir.path().join("test.sqlite3");
     app.db.backup(&backup)?;
     app.check_backup(&backup)?;
+    assert!(app.pending.is_some());
+    finish(&mut app)?;
     app.select(None);
     app.page = Page::Settings;
     let ctx = egui::Context::default();
@@ -246,6 +248,8 @@ fn import_report_and_restore() -> Result<()> {
     let empty = dir.path().join("empty.sqlite3");
     app.db.backup(&empty)?;
     app.import_file(&old)?;
+    assert!(app.pending.is_some());
+    finish(&mut app)?;
     assert_eq!(app.page, Page::Settings);
     let shown = |app: &mut App, ctx: &egui::Context, part: &str| {
         frame(app, ctx, vec![])
@@ -263,14 +267,19 @@ fn import_report_and_restore() -> Result<()> {
     app.db.delete(app.id)?;
     app.switch(app.db.profiles()?[0].0)?;
     click(&mut app, &ctx, "Einstellungen");
-    assert!(app.check_backup(&old).is_err());
+    app.check_backup(&old)?;
+    assert!(app.pending.is_some());
+    assert!(finish(&mut app).is_err());
     app.check_backup(&backup)?;
+    assert!(app.pending.is_some());
+    finish(&mut app)?;
     assert!(shown(
         &mut app,
         &ctx,
         "Backend Köln (Import): 5 Stellen, 0 Suchläufe, mit Lebenslauf"
     ));
     click(&mut app, &ctx, "Jetzt wiederherstellen");
+    assert!(app.pending.is_none());
     assert_eq!(app.profiles.len(), 1);
     click(
         &mut app,
@@ -278,6 +287,8 @@ fn import_report_and_restore() -> Result<()> {
         "Aktuelle Daten durch diese Sicherung ersetzen",
     );
     click(&mut app, &ctx, "Jetzt wiederherstellen");
+    assert!(app.pending.is_some());
+    finish(&mut app)?;
     assert_eq!((app.profiles.len(), app.w.entries.len()), (2, 5));
 
     // An edit whose save failed must not end up in the restored data.
@@ -285,18 +296,26 @@ fn import_report_and_restore() -> Result<()> {
     app.w.entries.get_mut(&key).unwrap().notes = "Ungespeichert".into();
     app.unsaved.insert(key.clone());
     app.check_backup(&backup)?;
+    assert!(app.pending.is_some());
+    finish(&mut app)?;
     app.restore_backup()?;
+    assert!(app.pending.is_some());
+    finish(&mut app)?;
     assert_ne!(app.w.entries[&key].notes, "Ungespeichert");
     assert_ne!(app.db.load(app.id)?.entries[&key].notes, "Ungespeichert");
 
     // A backup without any profile must not leave the app on a missing one.
     app.check_backup(&empty)?;
+    assert!(app.pending.is_some());
+    finish(&mut app)?;
     click(
         &mut app,
         &ctx,
         "Aktuelle Daten durch diese Sicherung ersetzen",
     );
     click(&mut app, &ctx, "Jetzt wiederherstellen");
+    assert!(app.pending.is_some());
+    finish(&mut app)?;
     assert_eq!((app.id, app.profiles.len()), (0, 0));
     frame(&mut app, &ctx, vec![]);
     Ok(())

@@ -2,7 +2,9 @@
 
 use super::details::{capture::outside, log};
 use super::*;
-use crate::store::{Candidate, Count, FIELDS, Sheet, csv};
+use crate::store::{Candidate, Count, FIELDS, Sheet, Transfer, csv};
+
+mod transfer;
 use anyhow::Context;
 use std::path::Path;
 
@@ -12,6 +14,7 @@ pub(super) struct Data {
     backup: Option<Candidate>,
     confirmed: bool,
     table: Option<Table>,
+    pub(super) transfer: Option<Transfer>,
 }
 
 struct Table {
@@ -299,45 +302,6 @@ impl App {
         Ok(())
     }
 
-    pub(super) fn import_file(&mut self, path: &Path) -> Result<()> {
-        self.settled()?;
-        let current = (self.id != 0).then_some(self.id);
-        let (id, report) = self.db.import(path, current)?;
-        self.switch(id)?;
-        self.page = Page::Settings;
-        self.status = "Import abgeschlossen · Bericht prüfen".into();
-        self.data.report = report;
-        Ok(())
-    }
-
-    pub(super) fn check_backup(&mut self, path: &Path) -> Result<()> {
-        self.data.backup = None;
-        self.data.confirmed = false;
-        self.data.backup = Some(Candidate::open(path)?);
-        Ok(())
-    }
-
-    pub(super) fn restore_backup(&mut self) -> Result<()> {
-        self.settled()?;
-        let Some(backup) = self.data.backup.take() else {
-            return Ok(());
-        };
-        // Otherwise switch() would write pending edits over the restored entries.
-        if let Err(err) = self.save_all() {
-            self.data.backup = Some(backup);
-            return Err(err);
-        }
-        let saved = self.db.restore(&backup)?;
-        self.data = Data::default();
-        self.switch(self.db.profiles()?.first().map_or(0, |p| p.0))?;
-        self.page = Page::Settings;
-        self.status = format!(
-            "Sicherung wiederhergestellt · Vorheriger Stand: {}",
-            saved.display()
-        );
-        Ok(())
-    }
-
     /// True after the workspace was replaced or extended: the caller must not go on drawing.
     pub(super) fn data(&mut self, ui: &mut Ui) -> Result<bool> {
         ui.horizontal_wrapped(|ui| -> Result<()> {
@@ -348,8 +312,7 @@ impl App {
                     .set_file_name("JobFINDER-Backup.sqlite3")
                     .save_file()
             {
-                self.db.backup(&path)?;
-                self.saved("SQLite-Sicherung erstellt · enthält persönliche Daten");
+                self.create_backup(&path)?;
             }
             if ui.button("Sicherung wiederherstellen").clicked()
                 && let Some(path) = self
@@ -364,6 +327,9 @@ impl App {
             Ok(())
         })
         .inner?;
+        if self.data.transfer.is_some() {
+            return Ok(true);
+        }
         if let Some(backup) = &self.data.backup {
             let mut restore = false;
             let mut cancel = false;

@@ -3,18 +3,21 @@ mod csv;
 mod legacy;
 mod reminders;
 mod restore;
+mod transfer;
 
 pub use csv::{FIELDS, Sheet, csv, table};
 pub use legacy::Count;
 pub use reminders::Reminder;
 pub use restore::Candidate;
+pub use transfer::Transfer;
 
 use crate::model::*;
 use anyhow::{Context, Result, ensure};
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OpenFlags, params};
 use std::{
     fs::{File, OpenOptions},
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
 /// One step per schema version. Append only: existing files have already run the earlier ones.
@@ -30,7 +33,9 @@ pub struct Store {
     db: Connection,
     dir: PathBuf,
     // Drop after the connection to keep the workspace exclusive until SQLite closes.
-    _lock: WorkspaceLock,
+    _lock: Arc<WorkspaceLock>,
+    /// None for the long-lived UI connection. A worker carries one operation's token.
+    transfer: Option<Transfer>,
 }
 
 struct WorkspaceLock(File);
@@ -80,6 +85,7 @@ fn migrate(db: &mut Connection, schema: &[&str], dir: Option<&Path>) -> Result<(
 fn read_profile(
     db: &Connection,
     id: i64,
+    transfer: Option<&Transfer>,
     mut entry: impl FnMut(String, Entry),
     mut run: impl FnMut(Run),
 ) -> Result<Profile> {
@@ -88,6 +94,9 @@ fn read_profile(
     let mut st = db.prepare("SELECT key,data FROM entries WHERE profile=?")?;
     let mut rows = st.query([id])?;
     while let Some(row) = rows.next()? {
+        if let Some(transfer) = transfer {
+            transfer.check()?;
+        }
         entry(
             row.get(0)?,
             serde_json::from_str(row.get_ref(1)?.as_str()?)?,
@@ -96,9 +105,19 @@ fn read_profile(
     let mut st = db.prepare("SELECT data FROM runs WHERE profile=? ORDER BY id DESC")?;
     let mut rows = st.query([id])?;
     while let Some(row) = rows.next()? {
+        if let Some(transfer) = transfer {
+            transfer.check()?;
+        }
         run(serde_json::from_str(row.get_ref(0)?.as_str()?)?);
     }
     Ok(profile)
+}
+
+fn configure(db: &Connection) -> Result<()> {
+    db.execute_batch(
+        "PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON; PRAGMA trusted_schema=OFF;",
+    )?;
+    Ok(())
 }
 
 impl Store {
@@ -111,16 +130,33 @@ impl Store {
             .write(true)
             .open(dir.join("workspace.lock"))?;
         fs2::FileExt::try_lock_exclusive(&lock).context("Arbeitsbereich bereits geöffnet")?;
-        let lock = WorkspaceLock(lock);
+        let lock = Arc::new(WorkspaceLock(lock));
         let mut db = Connection::open(dir.join("workspace.sqlite3"))?;
-        db.execute_batch(
-            "PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON; PRAGMA trusted_schema=OFF;",
-        )?;
+        configure(&db)?;
         migrate(&mut db, SCHEMA, Some(dir))?;
         Ok(Self {
             db,
             dir: dir.into(),
             _lock: lock,
+            transfer: None,
+        })
+    }
+
+    /// Used exclusively while the UI suspends edits. Never initialize or migrate
+    /// here. The workspace remains locked until the last connection is dropped.
+    pub fn worker(&self, transfer: Transfer) -> Result<Self> {
+        transfer.check()?;
+        let mut db = Connection::open_with_flags(
+            self.dir.join("workspace.sqlite3"),
+            OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        ).context("Arbeitsbereich konnte nicht erneut geöffnet werden. Bitte Ordner und Schreibrechte prüfen.")?;
+        configure(&db)?;
+        transfer.watch(&mut db)?;
+        Ok(Self {
+            db,
+            dir: self.dir.clone(),
+            _lock: self._lock.clone(),
+            transfer: Some(transfer),
         })
     }
 
@@ -145,10 +181,14 @@ impl Store {
     }
 
     /// Returns the automatic backup, which still contains the profile.
-    pub fn delete(&self, id: i64) -> Result<PathBuf> {
-        let saved = restore::rescue(&self.db, &self.dir, "vor-profil-loeschung")
+    pub fn delete(&mut self, id: i64) -> Result<PathBuf> {
+        let transfer = self.transfer.clone().unwrap_or_default();
+        let saved = restore::rescue_with(&self.db, &self.dir, "vor-profil-loeschung", &transfer)
             .context("Sicherung vor dem Löschen fehlgeschlagen. Das Profil bleibt bestehen.")?;
-        self.db.execute("DELETE FROM profiles WHERE id=?", [id])?;
+        let tx = self.db.transaction()?;
+        tx.execute("DELETE FROM profiles WHERE id=?", [id])?;
+        transfer.commit()?;
+        tx.commit()?;
         Ok(saved)
     }
 
@@ -157,7 +197,14 @@ impl Store {
             !path.exists(),
             "Neuen Dateinamen wählen. Bestehende Dateien werden nicht überschrieben."
         );
-        restore::snapshot(&self.db, path)
+        let transfer = self.transfer.clone().unwrap_or_default();
+        let temporary = restore::snapshot(&self.db, path, &transfer)
+            .context("Sicherung fehlgeschlagen. Bitte freien Speicher prüfen oder einen anderen Ordner wählen.")?;
+        transfer.commit()?;
+        temporary.persist_noclobber(path).context(
+            "Sicherung konnte nicht gespeichert werden. Bitte einen anderen Namen oder Ordner wählen.",
+        )?;
+        Ok(())
     }
 
     pub fn load(&self, id: i64) -> Result<Workspace> {
@@ -165,6 +212,7 @@ impl Store {
         w.profile = read_profile(
             &self.db,
             id,
+            self.transfer.as_ref(),
             |key, e| {
                 w.entries.insert(key, e);
             },
@@ -292,13 +340,17 @@ impl Store {
 
     /// Adds new entries only: nothing is stored if one of the keys exists.
     pub fn add_entries(&mut self, id: i64, entries: &[(String, Entry)]) -> Result<()> {
+        let transfer = self.transfer.clone().unwrap_or_default();
+        transfer.check()?;
         let tx = self.db.transaction()?;
         for (key, e) in entries {
+            transfer.check()?;
             tx.execute(
                 "INSERT INTO entries(profile,key,data) VALUES(?,?,?)",
                 params![id, key, serde_json::to_string(e)?],
             )?;
         }
+        transfer.commit()?;
         tx.commit()?;
         Ok(())
     }

@@ -711,3 +711,264 @@ fn legacy_web_excerpts_only_become_postings_after_an_original_arrives() -> Resul
     assert_eq!(full.first_seen, first);
     Ok(())
 }
+
+#[test]
+fn transfer_has_one_winner_between_cancellation_and_commit() -> Result<()> {
+    let transfer = Transfer::default();
+    let worker = transfer.clone();
+    assert!(transfer.can_cancel());
+    assert!(transfer.cancel());
+    assert!(worker.cancelled() && worker.check().is_err());
+    assert!(worker.commit().is_err() && !transfer.can_cancel());
+
+    let transfer = Transfer::default();
+    let worker = transfer.clone();
+    worker.commit()?;
+    assert!(!transfer.cancel() && !transfer.cancelled() && !transfer.can_cancel());
+    assert!(worker.commit().is_err());
+    transfer.check()?;
+
+    let transfer = Transfer::default();
+    let worker = transfer.clone();
+    let thread = std::thread::spawn(move || worker.commit().is_ok());
+    let cancelled = transfer.cancel();
+    assert_ne!(thread.join().unwrap(), cancelled);
+    assert_eq!(transfer.cancelled(), cancelled);
+    assert!(!transfer.can_cancel());
+    Ok(())
+}
+
+#[test]
+fn worker_shares_the_workspace_lock_and_interrupts_only_its_own_sql() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let db = Store::open(dir.path())?;
+    let transfer = Transfer::default();
+    let worker = db.worker(transfer.clone())?;
+    for (name, value) in [
+        ("foreign_keys", 1),
+        ("trusted_schema", 0),
+        ("secure_delete", 1),
+    ] {
+        let actual: i64 = worker
+            .db
+            .query_row(&format!("PRAGMA {name}"), [], |r| r.get(0))?;
+        assert_eq!(actual, value);
+    }
+    assert!(transfer.cancel());
+    let long = "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<5000) SELECT sum(i) FROM n";
+    let query = |db: &Store| db.db.query_row(long, [], |r| r.get::<_, i64>(0));
+    assert!(query(&worker).is_err());
+    assert_eq!(query(&db)?, 12_502_500);
+    drop(db);
+    assert!(Store::open(dir.path()).is_err());
+    drop(worker);
+    drop(Store::open(dir.path())?);
+    Ok(())
+}
+
+/// Trigger cancellation from the first affected row, with the transaction
+/// still open. No wall-clock delays and no assumptions about machine speed.
+fn cancel_on_write(
+    worker: &mut Store,
+    transfer: &Transfer,
+    table: &'static str,
+) -> rusqlite::Result<()> {
+    let transfer = transfer.clone();
+    worker
+        .db
+        .update_hook(Some(move |_, schema: &str, updated: &str, _: i64| {
+            if schema == "main" && updated == table {
+                transfer.cancel();
+            }
+        }))
+}
+
+#[test]
+fn cancelled_import_and_csv_insert_rollback_rows_already_written() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let file = dir.path().join("Alt.sqlite3");
+    legacy(&file, "")?;
+    let bytes = std::fs::read(&file)?;
+    let db = Store::open(&dir.path().join("Büro 100%"))?;
+    let id = db.create(&Profile {
+        name: "Lokal".into(),
+        ..Default::default()
+    })?;
+    let transfer = Transfer::default();
+    let mut worker = db.worker(transfer.clone())?;
+    cancel_on_write(&mut worker, &transfer, "entries")?;
+    assert!(worker.import(&file, None).is_err());
+    assert!(transfer.cancelled());
+    drop(worker);
+    assert_eq!(std::fs::read(&file)?, bytes);
+    assert_eq!(total(&db)?, 1);
+    let transfer = Transfer::default();
+    let mut worker = db.worker(transfer.clone())?;
+    cancel_on_write(&mut worker, &transfer, "entries")?;
+    // A one-row operation has no second loop iteration to catch cancellation.
+    let rows = [("a".to_owned(), Entry::default())];
+    assert!(worker.add_entries(id, &rows).is_err());
+    assert!(transfer.cancelled());
+    drop(worker);
+    assert_eq!(total(&db)?, 1);
+    let transfer = Transfer::default();
+    db.worker(transfer.clone())?.add_entries(id, &rows)?;
+    assert!(!transfer.cancel());
+    assert_eq!(total(&db)?, 2);
+    let transfer = Transfer::default();
+    db.worker(transfer.clone())?.import(&file, None)?;
+    assert!(!transfer.cancel());
+    assert_eq!(db.profiles()?.len(), 3);
+    Ok(())
+}
+
+#[test]
+fn cancelled_candidate_and_restore_preserve_source_workspace_and_safety_copy() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let file = dir.path().join("Alt.sqlite3");
+    sql_file(&file, V1)?;
+    let original = std::fs::read(&file)?;
+    let cancelled = Transfer::default();
+    assert!(cancelled.cancel());
+    assert!(Candidate::open_with(&file, &cancelled).is_err());
+    let check = Transfer::default();
+    let candidate = Candidate::open_with(&file, &check)?;
+    assert!(check.can_cancel());
+    assert_eq!(candidate.profiles[0].jobs, 1);
+    let mut db = Store::open(&dir.path().join("Lokal"))?;
+    let id = db.create(&Profile {
+        name: "Vorher".into(),
+        ..Default::default()
+    })?;
+    let attachment = db.add_file(id, "Test.pdf", b"Fiktive Anlage")?;
+    let address = "https://example.invalid/job/1";
+    db.reserve(id, "vorher", &mut Entry::default(), address)?;
+    let transfer = Transfer::default();
+    let mut worker = db.worker(transfer.clone())?;
+    cancel_on_write(&mut worker, &transfer, "profiles")?;
+    assert!(worker.restore(&candidate).is_err());
+    assert!(transfer.cancelled());
+    drop(worker);
+    assert_eq!(db.profiles()?, [(id, "Vorher".to_owned())]);
+    assert_eq!(db.load(id)?.entries["vorher"].status, "Versand prüfen");
+    assert_eq!(db.file(attachment.id)?, b"Fiktive Anlage");
+    assert!(db.locked(address)?);
+    let rescue = std::fs::read_dir(db.backups())?.next().unwrap()?.path();
+    let saved = Candidate::open(&rescue)?;
+    assert_eq!(
+        (
+            saved.profiles[0].jobs,
+            saved.profiles[0].files,
+            saved.attempts
+        ),
+        (1, 1, 1)
+    );
+    let transfer = Transfer::default();
+    db.worker(transfer.clone())?.restore(&candidate)?;
+    assert!(!transfer.cancel());
+    assert_eq!(db.profiles()?, [(3, "Alt".to_owned())]);
+    assert!(db.locked(address)?);
+    assert_eq!(std::fs::read(&file)?, original);
+    Ok(())
+}
+
+#[test]
+fn worker_backup_discards_partial_output_and_never_overwrites_a_late_file() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let db = Store::open(&dir.path().join("Lokal"))?;
+    db.create(&Profile {
+        name: "Test".into(),
+        ..Default::default()
+    })?;
+    let output = dir.path().join("Büro 100%");
+    std::fs::create_dir(&output)?;
+    let file = output.join("Sicherung.sqlite3");
+    let transfer = Transfer::default();
+    let mut worker = db.worker(transfer.clone())?;
+    let cancel = transfer.clone();
+    worker.db.progress_handler(
+        1,
+        Some(move || {
+            cancel.cancel();
+            true
+        }),
+    )?;
+    assert!(worker.backup(&file).is_err());
+    assert!(transfer.cancelled());
+    assert_eq!(std::fs::read_dir(&output)?.count(), 0);
+    drop(worker);
+
+    // Another program creates the target after the initial existence check.
+    let mut worker = db.worker(Transfer::default())?;
+    let mut target = Some(file.clone());
+    worker.db.progress_handler(
+        1,
+        Some(move || {
+            if let Some(path) = target.take() {
+                let _ = std::fs::write(path, b"Vorhanden");
+            }
+            false
+        }),
+    )?;
+    assert!(worker.backup(&file).is_err());
+    assert_eq!(std::fs::read(&file)?, b"Vorhanden");
+    assert_eq!(std::fs::read_dir(&output)?.count(), 1);
+    drop(worker);
+
+    let file = output.join("Neue Sicherung.sqlite3");
+    let transfer = Transfer::default();
+    let worker = db.worker(transfer.clone())?;
+    std::thread::spawn(move || worker.backup(&file))
+        .join()
+        .unwrap()?;
+    assert!(!transfer.cancel());
+    assert_eq!(
+        Candidate::open(&output.join("Neue Sicherung.sqlite3"))?
+            .profiles
+            .len(),
+        1
+    );
+    assert_eq!(std::fs::read_dir(&output)?.count(), 2);
+    Ok(())
+}
+
+#[test]
+fn opening_a_worker_never_creates_or_migrates_a_workspace() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut db = Store::open(dir.path())?;
+    db.db.pragma_update(None, "user_version", 1)?;
+    let worker = db.worker(Transfer::default())?;
+    let version: usize = worker
+        .db
+        .query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    assert_eq!(version, 1);
+    assert!(!db.backups().exists());
+    drop(worker);
+
+    // Simulate a vanished database without moving a file held open by SQLite.
+    let empty = tempfile::tempdir()?;
+    db.dir = empty.path().into();
+    assert!(db.worker(Transfer::default()).is_err());
+    assert_eq!(std::fs::read_dir(empty.path())?.count(), 0);
+    Ok(())
+}
+
+#[test]
+fn cancel_during_profile_deletion_rolls_back_even_after_the_safety_copy() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let db = Store::open(dir.path())?;
+    let id = db.create(&Profile {
+        name: "Lokal".into(),
+        ..Default::default()
+    })?;
+    db.save_entry(id, "key", &Entry::default())?;
+    let transfer = Transfer::default();
+    let mut worker = db.worker(transfer.clone())?;
+    cancel_on_write(&mut worker, &transfer, "profiles")?;
+    assert!(worker.delete(id).is_err());
+    assert!(transfer.cancelled());
+    drop(worker);
+    assert_eq!(db.load(id)?.entries.len(), 1);
+    assert_eq!(std::fs::read_dir(db.backups())?.count(), 1);
+    Ok(())
+}

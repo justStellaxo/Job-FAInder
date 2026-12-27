@@ -493,6 +493,13 @@ impl App {
         } else {
             self.db.load(id)?
         };
+        let reminders = reminders::State::load(&self.db, id, self.profiles.len());
+        self.install(id, w, reminders);
+        Ok(())
+    }
+
+    /// The new workspace and its reminders may have been prepared on a worker.
+    fn install(&mut self, id: i64, w: Workspace, reminders: reminders::State) {
         self.profile_unsaved = false;
         self.close_unsaved = false;
         self.w = w;
@@ -512,13 +519,12 @@ impl App {
         self.erase = Default::default();
         self.late = None;
         self.schedule = schedule::State::load(&self.w);
-        self.reminders = reminders::State::load(&self.db, id, self.profiles.len());
+        self.reminders = reminders;
         if self.db.remember_profile(id).is_err() {
             self.error = "Zuletzt geöffnetes Profil konnte nicht gespeichert werden. Schreibrechte im Datenordner prüfen.".into();
         }
         self.run_notice = false;
         self.history = Default::default();
-        Ok(())
     }
 
     fn select(&mut self, key: Option<String>) {
@@ -720,6 +726,11 @@ impl App {
                 Err(mpsc::TryRecvError::Empty) => break,
                 Err(_) => {
                     self.pending = None;
+                    if self.data.transfer.take().is_some() {
+                        // A worker terminated before handing the workspace back.
+                        // Reload the committed state, never save a blank placeholder.
+                        self.recover_transfer();
+                    }
                     anyhow::bail!(
                         "Die Hintergrundaufgabe hat keine Antwort geliefert. Bitte die Eingaben prüfen und den Vorgang wiederholen."
                     )
@@ -1017,6 +1028,9 @@ impl App {
         if let Err(e) = self.receive() {
             self.error = e.to_string();
         }
+        if self.transfer_panel(ctx) {
+            return;
+        }
         if !self.smoke
             && let Err(err) = self.scheduled()
         {
@@ -1080,7 +1094,7 @@ impl App {
             });
             describe_scroll(ctx, content.id, "Seiteninhalt");
         });
-        if self.closing {
+        if self.closing && self.data.transfer.is_none() {
             self.ask_to_close(ctx);
         }
         focus_ring(ctx);
@@ -1247,6 +1261,10 @@ impl App {
 
     /// Nothing that is still running or unsaved may end silently.
     fn may_close(&mut self) -> bool {
+        if self.data.transfer.is_some() {
+            self.closing = true;
+            return false;
+        }
         if self.live.is_some() || self.pending.is_some() || self.unfinished_input() {
             self.closing = true;
             return false;

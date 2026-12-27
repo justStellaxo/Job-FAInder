@@ -24,7 +24,9 @@ fn backup_keeps_original_files_and_excludes_both_session_keys() -> Result<()> {
     app.w.profile.sources.push(Source::new("Adzuna", "de"));
     app.save_all()?;
     let backup = dir.path().join("Sicherung.sqlite3");
-    app.db.backup(&backup)?;
+    app.create_backup(&backup)?;
+    assert!(app.pending.is_some());
+    finish(&mut app)?;
     assert_eq!(app.token, DUMMY_TOKEN);
     assert!(app.finder.access().is_some());
     let bytes = std::fs::read(&backup)?;
@@ -139,7 +141,9 @@ fn empty_workspace_with_a_percent_path_restores_all_records_files_and_locks() ->
     assert_eq!(expected["files"].len(), 6);
     let fresh = tempfile::tempdir()?;
     let backup = fresh.path().join("Übertragung 100%.sqlite3");
-    app.db.backup(&backup)?;
+    app.create_backup(&backup)?;
+    assert!(app.pending.is_some());
+    finish(&mut app)?;
     assert_eq!(records(&backup)?, expected);
     drop(app);
     drop(old);
@@ -149,7 +153,11 @@ fn empty_workspace_with_a_percent_path_restores_all_records_files_and_locks() ->
     let mut restored = App::new(Store::open(&new)?, false)?;
     assert!(restored.db.profiles()?.is_empty());
     restored.check_backup(&backup)?;
+    assert!(restored.pending.is_some());
+    finish(&mut restored)?;
     restored.restore_backup()?;
+    assert!(restored.pending.is_some());
+    finish(&mut restored)?;
     assert_eq!(restored.profiles.len(), 2);
     for address in addresses {
         assert!(restored.db.locked(address)?);
@@ -170,5 +178,113 @@ fn empty_workspace_with_a_percent_path_restores_all_records_files_and_locks() ->
             reopened.file(w.profile.cv_file.unwrap().id)?
         );
     }
+    Ok(())
+}
+
+#[test]
+fn data_transfer_keeps_cancel_accessible_until_commit_and_blocks_edits_and_close() -> Result<()> {
+    for committed in [false, true] {
+        let dir = tempfile::tempdir()?;
+        let (mut app, ctx) = shell::demo_app(dir.path())?;
+        let id = app.id;
+        let expected = records(&dir.path().join("workspace.sqlite3"))?;
+        let (ready, waiting) = mpsc::channel();
+        let (go, gate) = mpsc::channel();
+        let path = dir.path().join("Test.sqlite3");
+        let target = path.clone();
+        let main = std::thread::current().id();
+        app.run_transfer("Langer Vorgang …", move |db, token, _, _| {
+            assert_ne!(std::thread::current().id(), main);
+            if committed {
+                db.backup(&target)?;
+            }
+            ready.send(())?;
+            gate.recv_timeout(Duration::from_secs(8))?;
+            if !committed {
+                db.backup(&target)?;
+            }
+            assert!(!token.cancel());
+            Ok(Box::new(|app| {
+                app.status = "Gespeichert".into();
+                Ok(())
+            }))
+        })?;
+        assert!(app.pending.is_some() && app.task.firm);
+        waiting.recv_timeout(Duration::from_secs(5))?;
+        assert!(app.switch(0).is_err());
+        assert!(!app.may_close());
+        let size = shell::ZOOMED;
+        let out = shell::output(&mut app, &ctx, size, vec![]);
+        assert!(shell::find(&out, "Suchen").is_none());
+        assert!(shell::find(&out, "Profil anlegen").is_none());
+        let button = "Vorgang abbrechen";
+        if committed {
+            assert!(shell::find(&out, button).is_none());
+        } else {
+            assert!(!shell::find(&out, button).unwrap().is_disabled());
+            shell::press_at(&mut app, &ctx, size, button);
+            assert!(app.data.transfer.as_ref().unwrap().cancelled());
+        }
+        go.send(())?;
+        finish(&mut app)?;
+        assert_eq!(path.is_file(), committed);
+        assert!(app.status.contains(if committed {
+            "Gespeichert"
+        } else {
+            "abgebrochen"
+        }));
+        assert!(app.data.transfer.is_none() && !app.closing && app.may_close());
+        assert_eq!(app.id, id);
+        assert_eq!(app.w.entries.len(), 3);
+        assert_eq!(records(&dir.path().join("workspace.sqlite3"))?, expected);
+    }
+    Ok(())
+}
+
+#[test]
+fn losing_a_data_worker_reloads_the_saved_profile_without_writing_the_placeholder() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, _) = shell::demo_app(dir.path())?;
+    let expected = records(&dir.path().join("workspace.sqlite3"))?;
+    let id = app.id;
+    let (tx, rx) = mpsc::channel();
+    app.w = Workspace::default();
+    app.data.transfer = Some(Default::default());
+    app.pending = Some(rx);
+    drop(tx);
+    assert!(app.receive().is_err());
+    assert_eq!(app.id, id);
+    assert_eq!(app.w.entries.len(), 3);
+    assert!(app.data.transfer.is_none() && app.may_close());
+    assert_eq!(records(&dir.path().join("workspace.sqlite3"))?, expected);
+    Ok(())
+}
+
+#[test]
+fn profile_deletion_uses_a_worker_and_restores_its_original_safety_copy() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = shell::demo_app(dir.path())?;
+    let expected = records(&dir.path().join("workspace.sqlite3"))?;
+    app.open_page(Page::Settings);
+    let size = egui::vec2(1180., 4000.);
+    shell::press_at(
+        &mut app,
+        &ctx,
+        size,
+        "Profil „Test“ samt Stellen und Lebenslauf löschen",
+    );
+    shell::press_at(&mut app, &ctx, size, "Endgültig löschen");
+    assert!(app.pending.is_some() && app.data.transfer.is_some());
+    finish(&mut app)?;
+    assert_eq!(app.id, 0);
+    assert!(app.profiles.is_empty() && app.w.entries.is_empty());
+    let saved = std::fs::read_dir(app.db.backups())?.next().unwrap()?.path();
+    assert_eq!(records(&saved)?, expected);
+    app.check_backup(&saved)?;
+    finish(&mut app)?;
+    app.restore_backup()?;
+    finish(&mut app)?;
+    assert_eq!(app.w.entries.len(), 3);
+    assert_eq!(records(&dir.path().join("workspace.sqlite3"))?, expected);
     Ok(())
 }

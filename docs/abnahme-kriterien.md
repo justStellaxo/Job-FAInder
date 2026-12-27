@@ -69,6 +69,16 @@ zusätzlich den jeweiligen Bericht.
 | A-08.5 | Ungewisser Versand bleibt gesperrt, auch nach einem Neustart. | Erfüllt | `lock_and_status_follow_the_result`, `workflow_survives_restart_and_isolates_profiles`, `releasing_a_moved_form_only_unlocks_the_original_attempt` |
 | A-08.6 | Die Freigabe gilt für ein Formular. Geplante Suchen starten keine Bewerbungen. | Erfüllt | `scheduled_search_neither_analyzes_nor_applies_even_with_one_form_reviewed`, `consent_expires_after_contact_cv_posting_and_profile_changes` |
 
+## A-09 · Wechsel aus der früheren Version
+
+| Kennung | Prüfkriterium | Stand | Beleg |
+| --- | --- | --- | --- |
+| A-09.1 | Die App liest eine Kopie der früheren Datenbank. Die Eingabedatei bleibt unverändert. | Erfüllt | `legacy_import_keeps_decisions_notes_and_locks`, `cancelled_import_and_csv_insert_rollback_rows_already_written` |
+| A-09.2 | Vollständige Übernahme aller alten Daten und identische Gesamtzahlen. | Bewusst entfallen | Der Nutzer hat den Umfang des Altimports ausdrücklich reduziert. Der Bericht weist übernommene und ausgelassene Mengen aus. Geprüft mit `import_report_and_restore`. |
+| A-09.3 | Vorhandene Versandsperren bleiben auch in anderen Profilen wirksam. | Erfüllt | `legacy_import_keeps_decisions_notes_and_locks`, `restore_replaces_data_but_never_a_lock` |
+| A-09.4 | Fehler und Abbruch hinterlassen keine teilweise übernommenen Datensätze. Ein neuer Versuch bleibt möglich. | Erfüllt | `unusable_legacy_files_change_nothing`, `cancelled_import_and_csv_insert_rollback_rows_already_written`, `cancelled_candidate_and_restore_preserve_source_workspace_and_safety_copy`, `import_report_and_restore` |
+| A-09.6 | Start, Suche und Neustart funktionieren ohne KI und Docker. | Erfüllt | `click_through_offline_workflow`, `workflow_survives_restart_and_isolates_profiles` |
+
 ## B-01 · Orte und Entfernungen
 
 | Kennung | Prüfkriterium | Stand | Beleg |
@@ -134,7 +144,7 @@ zusätzlich den jeweiligen Bericht.
 | --- | --- | --- | --- |
 | B-07a | Tabellen mit Umlauten und Schutz vor Formeln lassen sich für Excel speichern. | Erfüllt | `csv_is_safe_for_spreadsheets`, `csv_and_job_overview_use_the_same_german_labels` |
 | B-07b | Die Vorschau zeigt Zuordnung, ungültige Werte, ausgelassene Zeilen und Dubletten mit Zeilennummern. Vor der Übernahme wird neu geprüft. | Erfüllt | `csv_record_starts_follow_physical_lines`, `csv_preview_explains_every_problem_before_import`, `csv_preview_rechecks_mapping_and_existing_jobs`, `large_csv_preview_pages_all_hints_and_resets_after_remapping`, `tables_add_jobs_and_never_change_existing_ones` |
-| B-07c | Die Sicherung enthält die Originaldateien und keine Zugangsschlüssel der beiden optionalen Dienste. | Erfüllt | `backup_keeps_original_files_and_excludes_both_session_keys`, `files_survive_backup_and_restore_and_go_with_their_profile` |
+| B-07c | Die Sicherung enthält die Originaldateien und keine Zugangsschlüssel der beiden optionalen Dienste. | Erfüllt | `backup_keeps_original_files_and_excludes_both_session_keys`, `files_survive_backup_and_restore_and_go_with_their_profile`, `worker_backup_discards_partial_output_and_never_overwrites_a_late_file`, `profile_deletion_uses_a_worker_and_restores_its_original_safety_copy` |
 | B-07d | Im leeren Arbeitsbereich stimmen alle wiederhergestellten Datensätze, Dateien und Sperren mit dem Ausgangsbestand überein. | Erfüllt | `empty_workspace_with_a_percent_path_restores_all_records_files_and_locks` |
 | B-07e | Vor einer Änderung der Datenbankstruktur wird eine Sicherung erstellt. | Erfüllt | `existing_data_is_saved_before_a_schema_upgrade` |
 
