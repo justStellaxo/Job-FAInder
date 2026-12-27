@@ -131,7 +131,7 @@ impl Store {
                     name: name.clone(),
                     key: key.to_owned(),
                     title: e.job.title.clone(),
-                    company: e.job.company.clone(),
+                    company: e.reminder_employer().to_owned(),
                     status: status.to_owned(),
                     follow_up: follow_up.to_owned(),
                     next_task: e.next_task.clone(),

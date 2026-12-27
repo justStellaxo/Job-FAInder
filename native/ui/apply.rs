@@ -28,13 +28,14 @@ struct Review {
 
 impl Review {
     fn new(e: &Entry, p: &Profile, today: chrono::NaiveDate) -> Self {
-        let job = e.job.text();
+        let posting = e.job.with_employer(e.board.as_ref());
+        let job = posting.text();
         let texts = format!("{}\n\n{}", e.letter, e.draft);
         Self {
             evidence: documents::evidence(e, p, today),
             unsupported: documents::unsupported(&texts),
             requirements: documents::requirements(&job),
-            questions: documents::questions(&e.job, &p.cv, &p.confirmed),
+            questions: documents::questions(&posting, &p.cv, &p.confirmed),
         }
     }
     fn ready(&self) -> bool {
@@ -379,6 +380,7 @@ impl App {
         (
             &e.job.title,
             &e.job.company,
+            e.employer(),
             &e.job.description,
             &e.job.location,
         )
@@ -716,7 +718,7 @@ impl App {
     fn export(&mut self, key: &str, export: Export) -> Result<()> {
         let e = &self.w.entries[key];
         let last = self.w.profile.contact.last.trim();
-        let company = e.job.company.trim();
+        let company = e.employer().unwrap_or_default();
         let (kind, extension) = match &export {
             Export::Draft(format) | Export::Letter(format) => (
                 if matches!(export, Export::Draft(_)) {
@@ -814,7 +816,7 @@ impl App {
             &[
                 "Bewerbung",
                 self.w.profile.contact.last.trim(),
-                e.job.company.trim(),
+                e.employer().unwrap_or_default(),
             ],
             "pdf",
         );

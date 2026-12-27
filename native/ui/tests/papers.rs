@@ -1087,3 +1087,57 @@ fn revisiting_results_never_creates_work_or_moves_another_jobs_suggestion() -> R
     }
     Ok(())
 }
+
+#[test]
+fn mail_attachment_uses_only_a_resolved_employer() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    click(&mut app, &ctx, "Rust Developer");
+    let key = app.selected.clone().unwrap();
+    app.w.profile.contact.last = "Muster".into();
+    for (board, expected) in [
+        ("id-only", "Bewerbung_Muster.pdf"),
+        ("netlight", "Bewerbung_Muster_Netlight.pdf"),
+    ] {
+        let e = app.w.entries.get_mut(&key).unwrap();
+        e.board = Some(Source::new("Lever", board));
+        e.job.source = "Lever".into();
+        e.job.company = board.into();
+        e.letter = "Mit freundlichen Grüßen".into();
+        e.mail_draft = Some(MailDraft {
+            to: "team@example.org".into(),
+            subject: documents::subject(e),
+            body: documents::mail_text(&app.w.profile.contact, e),
+        });
+        press_named(&mut app, &ctx, "Ich habe die Unterlagen");
+        let path = dir.path().join("Entwurf.eml");
+        app.export_to(&key, Export::Mail, path.clone())?;
+        finish(&mut app)?;
+        let mail = std::fs::read_to_string(path)?;
+        assert!(mail.contains(&format!("filename=\"{expected}\"")));
+        assert_eq!(app.w.entries[&key].job.company, board);
+    }
+    Ok(())
+}
+
+#[test]
+fn interview_preparation_uses_only_a_resolved_employer() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    click(&mut app, &ctx, "Rust Developer");
+    let key = app.selected.clone().unwrap();
+    open(&mut app, &ctx, "Gespräch vorbereiten");
+    for (board, question) in [
+        ("id-only", "Warum dieses Unternehmen?"),
+        ("netlight", "Warum Netlight?"),
+    ] {
+        let e = app.w.entries.get_mut(&key).unwrap();
+        e.board = Some(Source::new("Lever", board));
+        e.job.source = "Lever".into();
+        e.job.company = board.into();
+        let questions = shown(&mut app, &ctx).join("\n");
+        assert!(questions.contains(question), "{questions}");
+        assert!(!questions.contains(&format!("Warum {board}?")));
+    }
+    Ok(())
+}

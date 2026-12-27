@@ -17,7 +17,7 @@ impl Entry {
         ics(&Meeting {
             id: calendar::legacy_id(key),
             when: When::Day(day),
-            title: format!("{task}: {} · {}", self.job.title, self.job.company),
+            title: format!("{task}: {} · {}", self.job.title, self.reminder_employer()),
             place: "",
             text: format!("Status: {}\n{}", self.status, self.job.url),
         })
@@ -44,7 +44,12 @@ impl Appointment {
         Some(ics(&Meeting {
             id: self.uid?,
             when: When::Hour(moment(&self.time)?),
-            title: format!("{what}: {} · {}", job.title, job.company),
+            title: format!(
+                "{what}: {} · {}",
+                job.title,
+                job.employer_name(None)
+                    .unwrap_or("Arbeitgeber nicht angegeben")
+            ),
             place: &self.place,
             text: text.trim().into(),
         }))
@@ -113,7 +118,7 @@ impl App {
                             if time.is_some()
                                 && ui.button("Termin als Kalenderdatei (ICS)").clicked()
                             {
-                                save = a.calendar(&e.job, &e.people);
+                                save = a.calendar(&e.job.with_employer(e.board.as_ref()), &e.people);
                             }
                             let remove = ui.button("Termin entfernen").clicked();
                             changed |= remove;

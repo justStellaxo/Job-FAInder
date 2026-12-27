@@ -28,6 +28,13 @@ macro_rules! flexible {
         r"(?:remote|hybrid\w*|home ?office\w*|mobil(?:e[rns]?)? ?arbeit\w*|telearbeit|telework|telecommut\w*|work(?:ing)? from home|arbeit\w* von zu ?hause)"
     };
 }
+// End an explicit offer before a second clause about another benefit.
+// Leave joint denials such as "Homeoffice und Teilzeit nicht möglich" intact.
+pattern!(
+    OFFER_END,
+    r"\b(?:möglich|vorgesehen|gestattet|erlaubt|angeboten|verfügbar|zulässig|possible|available|allowed|offered|permitted) ",
+    r"(?:und|aber|jedoch|and|but)\b"
+);
 pattern!(
     NEGATED,
     r"\b(?:(?:kein(?:e|en|es|er|em|erlei)?|nicht|no|not|ohne|without) (?:möglichkeit (?:zum|zur|für|auf|von) |im |in |für |a |any |eligible for )?",
@@ -43,7 +50,7 @@ pattern!(
     r"(?: \w+){0,3} (?:besteht|gibt es) (?:leider |hier )?nicht",
     r"|",
     flexible!(),
-    r"(?: work| arbeit\w*)?(?: is| ist| option)?(?: | *[:(] *)(?:ausgeschlossen|entfällt|nein|no|0 ?(?:tage?|days?|prozent|percent)))\b",
+    r"(?: work| arbeit\w*)?(?: is| ist| option)?(?: (?:leider|derzeit|hier|aktuell|generell|grundsätzlich|bei uns|für diese stelle|in dieser position)){0,3}(?: | *[:(] *)(?:ausgeschlossen|entfällt|nein|no|0 ?(?:tage?|days?|prozent|percent)))\b",
     r"|\b",
     flexible!(),
     r" *[:(]? *0 ?%"
@@ -128,6 +135,7 @@ impl Mode {
         let clean = |s: &str| {
             let lower = s.to_lowercase();
             let s = SPACING.replace_all(&lower, " ");
+            let s = OFFER_END.replace_all(&s, "$0 ·");
             UNRELATED.replace_all(&s, " · ").into_owned()
         };
         let (head, text) = (clean(head), clean(text));
@@ -357,6 +365,36 @@ mod tests {
         check(cases, str::to_owned);
         let filler = "Wir suchen Verstärkung für unser Team. ".repeat(10);
         check(cases, |s| format!("{filler}{s}. {filler}"));
+    }
+
+    #[test]
+    fn home_office_exclusions_and_other_benefits_stay_in_their_clause() {
+        let cases: &[(Mode, &[&str])] = &[
+            (
+                Onsite,
+                &[
+                    "Homeoffice ist leider ausgeschlossen.",
+                    "Homeoffice ist bei uns grundsätzlich ausgeschlossen.",
+                    "Mobiles Arbeiten ist für diese Stelle leider ausgeschlossen.",
+                    "Homeoffice und Teilzeit sind nicht möglich.",
+                ],
+            ),
+            (
+                Remote,
+                &[
+                    "Homeoffice ist möglich und Teilzeit ist nicht möglich.",
+                    "Mobiles Arbeiten ist erlaubt aber Teilzeit ist nicht vorgesehen.",
+                    "Working from home is permitted but part time is not possible.",
+                ],
+            ),
+            (
+                Hybrid,
+                &["2 Tage Homeoffice sind möglich und Teilzeit ist nicht möglich."],
+            ),
+        ];
+        check(cases, str::to_owned);
+        let filler = "Wir suchen Verstärkung für unser Team. ".repeat(10);
+        check(cases, |s| format!("{filler}{s} {filler}"));
     }
 
     #[test]

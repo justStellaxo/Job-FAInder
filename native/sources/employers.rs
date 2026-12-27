@@ -180,6 +180,20 @@ pub fn employer_name(source: &Source) -> Option<&'static str> {
 }
 
 impl crate::model::Job {
+    /// Pass a job to an output that has no board context of its own.
+    /// Only old postings with unresolved board names need a temporary copy.
+    pub fn with_employer(&self, board: Option<&Source>) -> Cow<'_, Self> {
+        let company = self.employer_name(board).unwrap_or_default();
+        if company == self.company {
+            Cow::Borrowed(self)
+        } else {
+            Cow::Owned(Self {
+                company: company.into(),
+                ..self.clone()
+            })
+        }
+    }
+
     /// Earlier searches kept the board id if the provider had no company
     /// name. Keep the saved data intact, but never address a letter to an id.
     pub fn employer_name(&self, board: Option<&Source>) -> Option<&str> {
@@ -211,6 +225,10 @@ impl crate::model::Job {
 impl Entry {
     pub fn employer(&self) -> Option<&str> {
         self.job.employer_name(self.board.as_ref())
+    }
+
+    pub fn reminder_employer(&self) -> &str {
+        self.employer().unwrap_or("Arbeitgeber nicht angegeben")
     }
 
     pub fn employer_label(&self) -> Cow<'_, str> {

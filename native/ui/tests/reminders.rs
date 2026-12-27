@@ -531,3 +531,50 @@ fn inactive_profile_checks_the_group_status_and_distinct_job_descriptions() -> R
     }
     Ok(())
 }
+
+#[test]
+fn reminders_use_resolved_names_in_the_current_and_other_profiles() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let ctx = egui::Context::default();
+    style(&ctx);
+    let mut app = start(dir.path())?;
+    create(&mut app, "Nord")?;
+    for (n, board, company) in [
+        (1, "id-only", "Arbeitgeber nicht angegeben"),
+        (2, "netlight", "Netlight"),
+    ] {
+        let key = task(&mut app, n, "2020-01-01", "Anrufen")?;
+        let e = app.w.entries.get_mut(&key).unwrap();
+        e.board = Some(Source::new("Lever", board));
+        e.job.source = "Lever".into();
+        e.job.company = board.into();
+        e.job.id = format!("Lever:{board}:{n}");
+        let day = details::date(&e.follow_up).unwrap();
+        let follow_up = e.follow_up_calendar(&key, day).replace("\r\n ", "");
+        let appointment = Appointment {
+            time: "2027-01-05 10:00".into(),
+            uid: Some(u64::from(n)),
+            ..Default::default()
+        };
+        let meeting = appointment.calendar(&e.job, &e.people).unwrap();
+        for event in [follow_up, meeting.replace("\r\n ", "")] {
+            assert!(
+                event.contains(&format!("Stelle {n} · {company}\r\n")),
+                "{event}"
+            );
+        }
+        app.save(&key)?;
+        let title = format!("2020-01-01 · Anrufen · Profil „Nord“ · Stelle {n} · {company}");
+        assert!(find(&screen(&mut app, &ctx), &title).is_some());
+    }
+    let south = create(&mut app, "Süd")?;
+    let reminders = app.db.other_reminders(south)?;
+    assert_eq!(reminders.len(), 2);
+    assert!(
+        reminders
+            .iter()
+            .any(|r| r.company == "Arbeitgeber nicht angegeben")
+    );
+    assert!(reminders.iter().any(|r| r.company == "Netlight"));
+    Ok(())
+}

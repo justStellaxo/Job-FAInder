@@ -109,7 +109,7 @@ impl App {
                 name: &self.w.profile.name,
                 key,
                 title: &e.job.title,
-                company: &e.job.company,
+                company: e.reminder_employer(),
                 status,
             }
             .collect(&mut due, today, follow_up, &e.next_task, &e.appointments);
