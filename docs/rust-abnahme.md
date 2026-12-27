@@ -54,6 +54,48 @@ E-Mail-Entwürfe.
 
 ### Paket und verwendete Funktionen am 27.12.2026
 
+**0.2.0 mit [Quellstand `416987d`](https://github.com/justStellaxo/Job-FAInder/tree/416987d4e574e9c123ac092172942af60c1205c8)**
+
+Der [Plattformlauf für Linux und Windows](https://github.com/justStellaxo/Job-FAInder/actions/runs/52096038837)
+bestand alle zehn Aufträge. Unter [Linux](https://github.com/justStellaxo/Job-FAInder/actions/runs/52096038837/job/161085841806)
+bestanden 791, unter [Windows](https://github.com/justStellaxo/Job-FAInder/actions/runs/52096038837/job/161085841576)
+784 reguläre Tests. Zusätzlich bestanden auf beiden Systemen jeweils vier
+Browserprüfungen. Unter Linux startete die [optimierte App](https://github.com/justStellaxo/Job-FAInder/actions/runs/52096038837/job/161085841801)
+mit X11 sowie mit Wayland ohne X11. Der lokale Suchdienst bestand die
+Prüfung mit einer Testseite. Die [Windows-Prüfung der Bedienelemente und
+der Durchgang mit Orca](screenreaderpruefung.md) verwendeten die entpackten
+Programme. Ebenfalls bestanden die [Dokumentenprüfung und beide Offline-Mailtests](dokumentenpruefung.md).
+
+**Sichtprüfung am entpackten Linux-Paket 0.2.0** unter Ubuntu 26.04.1
+mit X11, ohne externen Netzwerkzugriff. Alle Daten waren erfunden.
+
+- Die sieben Bereiche ließen sich mit `Strg+1` bis `Strg+7` bei 1.180 × 800,
+  1.024 × 697 und 850 × 590 Bildpunkten öffnen. Bei 850 × 590 und 200 %
+  blieben Menü und Profilwahl erreichbar. Der Wechsel auf eine Spalte
+  erhielt die Schreibposition. `Strg+Z` entfernte jeweils den letzten
+  Buchstaben aus „RustX“ und „BerlinY“. Die gespeicherten Suchen ließen
+  sich im vergrößerten Fenster per Tastatur aufklappen.
+- **A-06.2 bis A-06.4** Im Anschreiben erkannte die App „Ich arbeite mit
+  Rust und SQL.“ als wörtlichen Satz aus dem Lebenslauf. Für die Passung
+  war nur Rust ausgewählt. Die allgemeine Freigabe war verfügbar. Nach
+  Ergänzung von „Ich habe 5 Jahre Erfahrung und einen Master.“ verlangte
+  sie eine gesonderte Prüfung von Zahl, Abschluss und Erfahrungsangabe.
+  Nach den ersten beiden Bestätigungen war jeweils eine weniger offen.
+- **Bewerbungen und Nachweis** Die Bewerbung als Rust Developer in Berlin
+  blieb bei der Aufgabe und im Monatsnachweis erhalten. Nach Änderung
+  der Anzeige zeigte die Detailansicht die damalige Bewerbung über der
+  neuen Anzeige als Senior Rust Developer in Dresden. Der Hinweis auf den
+  fehlenden Fundort im Nachweis öffnete direkt das passende Eingabefeld.
+  Die Demo war in einem separaten Profil vom Nachweis ausgeschlossen.
+- **N-6** 5.000 gespeicherte Stellen ergaben 250 Seiten. Der Textfilter
+  „Pflegefachkraft Hamburg“ lieferte 250 Treffer auf 13 Seiten. Nach dem
+  Neustart waren Eingabe, Trefferzahl und erste Titel gleich. Nach dem
+  Leeren waren wieder alle 5.000 Stellen sichtbar. Der Vergleich mit der
+  Datenbank bestätigte beide Anzahlen und den gespeicherten Filter.
+  Die [Zeitmessung](lastpruefung.md) lief getrennt davon.
+
+**Früherer Paketstand 0.1.2**
+
 Für [0.1.2](#012-als-entwurf) bestanden am 27.12.2026 alle zehn Prüfaufträge
 für Windows und Linux sowie die gesonderte Prüfung für macOS. Aus den
 entpackten Archiven wurden Fenster und die lokale Suche gestartet.
@@ -209,8 +251,8 @@ Netzwerkzugriff.
 
 Der aktuelle Test für 0.2.0 prüft zusätzlich die vorherige Sicherung und
 den Schutz vor einem erneuten Schreiben durch die ältere Version. Der
-Linux-Entwicklungsstand bestand am 27.12.2026 alle drei Wechsel von 0.1.0,
-0.1.1 und 0.1.2. Zum Wiederholen mit Xvfb und `python3-xlib` je einen alten
+Linux-Entwicklungsstand und anschließend das [entpackte Linux-Paket aus `416987d`](https://github.com/justStellaxo/Job-FAInder/actions/runs/52096038837/job/161086573104)
+bestanden am 27.12.2026 alle drei Wechsel von 0.1.0, 0.1.1 und 0.1.2. Zum Wiederholen mit Xvfb und `python3-xlib` je einen alten
 und den neuen Programmordner angeben. Die Testdaten liegen getrennt vom
 eigenen Profil.
 

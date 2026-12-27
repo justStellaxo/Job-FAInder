@@ -9,6 +9,20 @@ Maildatei enthielt genau diese Mappe und den vollständigen Entwurf.
 Der Jobalarm lieferte die beiden erwarteten Stellen. Alle Angaben waren
 erfunden. Es wurde keine Nachricht verschickt.
 
+In Thunderbird 162.0 öffnete sich der Entwurf sowohl unter Linux als auch
+im [Windows-Test](https://github.com/justStellaxo/Job-FAInder/actions/runs/52096747847/job/161088064001)
+mit dem Export aus `416987d` zum Bearbeiten. Der [Fenstervergleich](../packaging/windows/thunderbird.py)
+prüfte den Offlinemodus, die Empfängeradresse, den vollständigen Betreff,
+den Text und den Namen der einzigen Anlage. Die beiden Fensterbilder
+zeigten die Umlaute in Köln, Düsseldorf und Müller sowie die
+`Bewerbung_Mueller.pdf` mit 29,7 kB.
+
+Unter Linux diente dafür die deutsche Mozilla-Version in einer vom Netzwerk
+getrennten Umgebung mit einem Wegwerfprofil. Beide Testprofile hatten
+keinen Postausgangsserver. Die zusätzliche Prüfung des öffentlichen ZIP
+unter Windows betraf weiterhin JobFINDER 0.1.2. Auf dem Windows-Testrechner
+waren weder Outlook noch die frühere Mail-App installiert.
+
 ## Frühere Prüfungen
 
 Am 26.12.2026 unter Linux mit fiktiven Daten geprüft. Der Test verwendet die Import- und
