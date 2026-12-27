@@ -5,7 +5,7 @@ mod reminders;
 mod restore;
 mod transfer;
 
-pub use csv::{FIELDS, Sheet, csv, table};
+pub use csv::{FIELDS, Sheet, csv, csv_with_scores, table};
 pub use legacy::Count;
 pub use reminders::Reminder;
 pub use restore::Candidate;

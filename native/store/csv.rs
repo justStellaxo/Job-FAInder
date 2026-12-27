@@ -58,9 +58,16 @@ pub fn table<const N: usize>(
 }
 
 pub fn csv<'a>(entries: impl IntoIterator<Item = &'a Entry>) -> String {
+    csv_with_scores(entries, |e| e.score)
+}
+
+pub fn csv_with_scores<'a>(
+    entries: impl IntoIterator<Item = &'a Entry>,
+    score: impl Fn(&Entry) -> u32,
+) -> String {
     let rows = entries.into_iter().map(|e| {
         let (job, d) = (&e.job, &e.job.details);
-        let score = e.score.to_string();
+        let score = score(e).to_string();
         let credit = crate::sources::export_credit(&job.source);
         let row: [&str; HEADER.len()] = [
             &e.status,

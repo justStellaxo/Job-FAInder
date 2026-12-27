@@ -192,7 +192,17 @@ impl App {
                     .values()
                     .take_while(|_| !transfer.cancelled())
                     .filter(|e| all || !matches!(e.status.as_str(), "Neu" | "Ignoriert"));
-                publish_csv(&path, &csv(entries), transfer)?;
+                // A direct jump from Search to Settings bypasses the results
+                // view. Rate just the exported jobs here, on the CSV worker.
+                let profile = &w.profile;
+                let table = if profile.ranked == rules(profile) {
+                    csv(entries)
+                } else {
+                    crate::store::csv_with_scores(entries, |e| {
+                        profile.judge(&e.job).map_or(0, |(score, _)| score)
+                    })
+                };
+                publish_csv(&path, &table, transfer)?;
                 Ok(Box::new(|app| {
                     app.saved("CSV exportiert · enthält Notizen und Bewerbungsstatus");
                     Ok(())
@@ -506,6 +516,54 @@ impl App {
 mod tests {
     use super::*;
     use crate::ui::tests::finish;
+
+    #[test]
+    fn csv_uses_current_rules_even_when_the_results_list_was_not_reopened() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let mut app = App::new(Store::open(dir.path())?, false)?;
+        app.new_name = "Test".into();
+        app.create()?;
+        app.w.profile.query = "Koch".into();
+        for title in ["Koch", "Bäcker"] {
+            let key = app
+                .w
+                .add(
+                    Job {
+                        id: title.into(),
+                        title: title.into(),
+                        source: "Manuell".into(),
+                        ..Default::default()
+                    },
+                    None,
+                )
+                .unwrap();
+            app.w.entries.get_mut(&key).unwrap().status = "Merkliste".into();
+        }
+        app.update_scores()?;
+        app.w.profile.query = "Bäcker".into();
+        app.w.profile.require_title = true;
+        app.persist_profile()?;
+        app.open_page(Page::Settings);
+        for all in [true, false] {
+            let path = dir.path().join(format!("Tabelle-{all}.csv"));
+            assert_eq!(app.w.entries["Manuell:Koch"].score, 100);
+            app.export_csv(&path, all)?;
+            finish(&mut app)?;
+            let sheet = Sheet::read(&std::fs::read(path)?)?;
+            let column = |label| sheet.header.iter().position(|v| v == label).unwrap();
+            let at = column("Passung zum Profil in %");
+            assert_eq!(sheet.rows.len(), 2);
+            for row in &sheet.rows {
+                let title = &row[column("Titel")];
+                assert_eq!(
+                    row[at],
+                    if title == "Bäcker" { "100" } else { "0" },
+                    "{title}"
+                );
+            }
+        }
+        Ok(())
+    }
 
     fn screen(app: &mut App, ctx: &egui::Context) -> String {
         let input = egui::RawInput {

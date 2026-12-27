@@ -181,11 +181,11 @@ zusätzlich den jeweiligen Bericht.
 
 | Kennung | Prüfkriterium | Stand | Beleg |
 | --- | --- | --- | --- |
-| B-09a | Profilangaben wirken in Bewertung oder Filtern. | Erfüllt | `a_changed_profile_rates_again_without_losing_jobs`, `scores_follow_the_profile`, `text_level_and_radius_fill_what_the_source_leaves_out` |
+| B-09a | Profilangaben wirken in Bewertung oder Filtern. | Erfüllt | `a_changed_profile_rates_again_without_losing_jobs`, `scores_follow_the_profile`, `text_level_and_radius_fill_what_the_source_leaves_out`, `csv_uses_current_rules_even_when_the_results_list_was_not_reopened` |
 | B-09b | Pflichtangaben, Wünsche und Ausschlussgründe sind unterscheidbar. | Erfüllt | `exclusions_name_their_reason` |
 | B-09c | Teilwerte, fehlende Angaben und Unsicherheiten bleiben erkennbar. | Erfüllt | `skills_count_only_when_the_posting_asks_for_them`, `lookalikes_are_reported_as_not_found_in_the_posting`, `remote_filter_keeps_unclear_jobs_marked` |
 | B-09d | Die KI-Antwort steht getrennt neben der unveränderten Bewertung. | Erfüllt | `ai_assessment_and_rule_based_score_remain_separate` |
-| B-09e | Anzeige und Export heißen „Passung zum Profil“. | Erfüllt | `csv_is_safe_for_spreadsheets`, `ai_assessment_and_rule_based_score_remain_separate` |
+| B-09e | Anzeige und Export heißen „Passung zum Profil“. | Erfüllt | `csv_is_safe_for_spreadsheets`, `ai_assessment_and_rule_based_score_remain_separate`, `csv_uses_current_rules_even_when_the_results_list_was_not_reopened` |
 
 ## B-10 · Quellen und Suchverlauf
 
