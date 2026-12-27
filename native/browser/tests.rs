@@ -100,6 +100,18 @@ fn documents_keep_their_name_and_match_their_type() {
 }
 
 #[test]
+fn an_open_question_overrides_an_inconsistent_completion_flag() {
+    let mut report = Report {
+        complete: true,
+        ..Report::default()
+    };
+    assert!(report.ready_to_submit());
+    report.open.push("Arbeitserlaubnis".into());
+    assert!(!report.ready_to_submit());
+    assert!(!Report::default().ready_to_submit());
+}
+
+#[test]
 fn page_labels_are_bounded() {
     let list = labels(vec!["a\u{7}b".into(), "x".repeat(500)]);
     assert_eq!((list[0].as_str(), list[1].len()), ("ab", 160));
@@ -223,6 +235,24 @@ fn offline_greenhouse_questions() -> Result<()> {
         ])
     );
 
+    let removed = GREENHOUSE.replace(
+        "</script>",
+        "form.resume.onchange = () => { form.resume.value = ''; };</script>",
+    );
+    let result = drive(&mut page, &local_page(&removed), args.clone(), true);
+    assert_eq!(result.stage, Stage::Filled);
+    assert!(!result.filled.iter().any(|label| label == "Lebenslauf"));
+    assert!(
+        result
+            .open
+            .iter()
+            .any(|label| label == "Lebenslauf selbst auswählen")
+    );
+    assert_eq!(
+        evaluate(&mut page, "[clicks, submissions, form.resume.files.length]")?,
+        json!([0, 0, 0])
+    );
+
     // A previous choice by the user must survive the second pass.
     let previous = GREENHOUSE.replace(
         "</script>",
@@ -281,6 +311,26 @@ fn offline_chrome() -> Result<()> {
     assert_eq!(evaluate(&mut page, "[count,correct]")?, json!([1, true]));
     assert_eq!(page.step("submit", Value::Null)?, "manual");
     assert_eq!(evaluate(&mut page, "count")?, 1);
+    // The form can change even after the initial report, before the final click.
+    for extra in [
+        "<div role=radiogroup aria-required=true aria-label=Arbeitserlaubnis></div>",
+        "<p>Mit dem Absenden willige ich in die Aufnahme in den Talentpool ein.</p>",
+        "<p>By submitting, I agree to receive marketing communications.</p>",
+    ] {
+        let html = FORM.replace("<button>", &format!("{extra}<button>"));
+        let outcome = drive(&mut page, &local_page(&html), args.clone(), true);
+        assert_eq!(evaluate(&mut page, "count")?, 0, "{extra}");
+        assert_eq!(outcome.stage, Stage::Filled);
+        assert!(!outcome.open.is_empty(), "{extra}");
+
+        assert!(entered(&mut page, &url, args.clone())?.complete);
+        evaluate(
+            &mut page,
+            &format!("document.forms[0].insertAdjacentHTML('beforeend', '{extra}')"),
+        )?;
+        assert_eq!(page.step("submit", Value::Null)?, "manual", "{extra}");
+        assert_eq!(evaluate(&mut page, "count")?, 0, "{extra}");
+    }
     // With send=false the user still has an editable tab after the driver returns.
     let manual = drive(&mut page, &url, args.clone(), false);
     assert_eq!(manual.stage, Stage::Filled);
@@ -336,6 +386,54 @@ fn offline_chrome() -> Result<()> {
     let (outcome, values) = run(&split, false, "[count,first_name.value,last_name.value]")?;
     assert_eq!(outcome.stage, Stage::Filled);
     assert_eq!(values, json!([0, "Demo", "O'Example"]));
+
+    // A different request on the same page must not receive the approved information.
+    let newsletter = "<form id=news><input name=name><input name=email type=email></form>";
+    let other = FORM.replace("</form>", &format!("</form>{newsletter}"));
+    for html in [
+        other.replace(
+            "method=post",
+            "method=post action='https://example.invalid'",
+        ),
+        other.replace("type=file", "type=file disabled"),
+        other.replace(
+            "name=email type=email required",
+            "name=email type=email required form=news",
+        ),
+        FORM.replace(
+            "name=email type=email",
+            "name=referral_email type=email aria-label='E-Mail der Referenzperson'",
+        ),
+        FORM.replace(
+            "name=email type=email",
+            "name=email type=email aria-label='Reference email'",
+        ),
+    ] {
+        let (outcome, values) = run(
+            &html,
+            true,
+            "[count,...Array.from(document.querySelectorAll('input'),e=>e.value).filter(Boolean)]",
+        )?;
+        assert_eq!(
+            (outcome.stage, values),
+            (Stage::Nothing, json!([0])),
+            "{html}"
+        );
+    }
+    for change in [
+        "document.querySelector('[type=file]').onchange = e => { window.seen = e.target.files.length; e.target.form.remove(); }",
+        "document.querySelector('[name=name]').oninput = e => { window.seen = Number(!!e.target.value); e.target.form.remove(); }",
+        "document.querySelector('[type=file]').onchange = e => { window.seen = e.target.files.length; setTimeout(()=>e.target.form.remove(), 15); }",
+    ] {
+        let html = other.replace("</script>", &format!("{change};</script>"));
+        let (outcome, values) = run(
+            &html,
+            false,
+            "[count,window.seen,news.querySelector('[name=name]').value,news.querySelector('[name=email]').value]",
+        )?;
+        assert_eq!(values, json!([0, 1, "", ""]), "{change}");
+        assert_eq!(outcome.stage, Stage::Unclear, "{change}");
+    }
 
     // An account, another recipient or a finished application: nothing is entered.
     let email = "[count,document.querySelector('[name=email]').value]";

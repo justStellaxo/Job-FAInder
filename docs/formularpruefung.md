@@ -9,6 +9,27 @@ Anbietern kein ausdrücklich frei zugängliches Testformular gefunden.
 | [Lever](https://hire.lever.co/developer/partner) | Der Anbieter richtet den Testzugang nach Freigabe der Partnerintegration ein. |
 | [Ashby](https://www.ashbyhq.com/integrations-directory) | Eine Testumgebung wird nach Prüfung und Freigabe der Integration bereitgestellt. |
 
+## Änderungen nach der Vorabversion 0.1.2
+
+In der Vorabversion 0.1.2 ist bei einer Pflichtfrage mit gruppierten
+Antworten ein Klick trotz offener Frage möglich. Für diese Version empfehlen
+wir, das Formular selbst auszufüllen und zu prüfen.
+
+Am 27.12.2026 zeigte `offline_chrome` vor der Korrektur einen Klick statt
+null. In der Entwicklungsversion sperren offene Angaben und sichtbare
+Einwilligungstexte das Absenden. Eine zweite Prüfung direkt vor dem Klick
+erfasst auch neu eingeblendete Fragen. Ein Newsletter daneben und die
+Adresse einer Referenzperson bleiben leer. Verschwindet das Formular nach
+einer Eingabe, bleibt der Versand ungeklärt und gesperrt. Der Bericht
+prüft, ob der angehängte Lebenslauf noch im Dateifeld steht.
+
+Der neue Prüflauf mit Chrome for Testing 159.0.8154.112 unter Linux nutzte
+ausschließlich lokale Testformulare und erfundene Daten. Bubblewrap trennte
+die Testumgebung vom Netzwerk. In diesem Lauf war die zusätzliche interne
+Chrome-Sandbox im Testbrowser deaktiviert. Die Startoptionen des Browsers in
+der Anwendung haben sich nicht geändert. Die beiden Formulartests und die
+Prüfung der Profilsperre waren erfolgreich.
+
 ## Eine echte Lever-Vorlage lokal ausfüllen
 
 Am 27.12. wurde die leere [Bewerbungsseite einer Unzer-Stelle](https://jobs.eu.lever.co/unzer/5f5eea30-bf44-4225-9cb6-56fd3397e1c8/apply)

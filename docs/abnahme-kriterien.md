@@ -105,8 +105,8 @@ Dienst noch persönliche Unterlagen.
 | A-08.1 | Die Freigabe zeigt Firma, Stelle, Zieladresse, Dokument und Kontaktdaten. | Erfüllt | `one_form_shows_the_target_file_and_contact_before_consent` |
 | A-08.2 | Eine Änderung an Profil, Anzeige, Ziel, Kontaktdaten oder Lebenslauf hebt die Freigabe auf. | Erfüllt | `consent_expires_after_contact_cv_posting_and_profile_changes`, `form_must_match_the_board_and_its_posting` |
 | A-08.3 | Wischen merkt eine Stelle vor oder verwirft sie. | Erfüllt | `click_through_offline_workflow` |
-| A-08.4 | Login, Sicherheitsabfragen, Zusatzfragen und Einwilligungen bleiben manuell. | Erfüllt | `offline_chrome`, `offline_greenhouse_questions` |
-| A-08.5 | Ungewisser Versand bleibt gesperrt, auch nach einem Neustart. | Erfüllt | `lock_and_status_follow_the_result`, `workflow_survives_restart_and_isolates_profiles`, `releasing_a_moved_form_only_unlocks_the_original_attempt` |
+| A-08.4 | Login, Sicherheitsabfragen, Zusatzfragen und Einwilligungen bleiben manuell. | Erfüllt | `offline_chrome`, `offline_greenhouse_questions`, `an_open_question_overrides_an_inconsistent_completion_flag` |
+| A-08.5 | Ungewisser Versand bleibt gesperrt, auch nach einem Neustart. | Erfüllt | `lock_and_status_follow_the_result`, `workflow_survives_restart_and_isolates_profiles`, `releasing_a_moved_form_only_unlocks_the_original_attempt`, `offline_chrome` |
 | A-08.6 | Die Freigabe gilt für ein Formular. Geplante Suchen starten keine Bewerbungen. | Erfüllt | `scheduled_search_neither_analyzes_nor_applies_even_with_one_form_reviewed`, `consent_expires_after_contact_cv_posting_and_profile_changes` |
 
 ## A-09 · Wechsel aus der früheren Version

@@ -26,10 +26,14 @@ target => {
     first: 'input#first_name,input[name=first_name]',
     last: 'input#last_name,input[name=last_name]',
     full: 'input[name=name],input#_systemfield_name,input[name=_systemfield_name]',
-    email: 'input[type=email],input#email,input[name=email],input#_systemfield_email,input[name=_systemfield_email]',
+    email: 'input#email,input[name=email],input#_systemfield_email,input[name=_systemfield_email]',
     phone: 'input#phone,input[name=phone],input#_systemfield_phone,input[name=_systemfield_phone]'
   };
   const names = {first:'Vorname', last:'Nachname', full:'Name', email:'E-Mail', phone:'Telefon'};
+  // A contact field for the referrer or another person is not an applicant field.
+  const otherPerson = /referr|reference|referenz|empfehl|headhun|recruit|rekrut|emergency|notfall|parent|guardian|supervisor|vorgesetzt|previous employer|arbeitgeber|manager|another person/i;
+  const personal = el => !otherPerson.test([el.name,el.id,el.placeholder,el.getAttribute('aria-label'),question(el)].join(' '));
+  const consent = () => /einwillig|einverstanden|einverständnis|stimme (?:ich )?(?:zu|der|den|dem|dies)|akzeptier|talent[\s-]*pool|newsletter|marketing|(?:i|you) (?:agree|accept)|consent|opt[- ]?in|subscribe/i.test(tidy(document.body.innerText));
   const submitText = /^(submit application|submit my application|bewerbung (absenden|senden))$/i;
   const success = /^(thank you for applying|thanks for applying|application submitted|your application has been (submitted|received)|we['’]ve received your application|vielen dank für (deine|ihre) bewerbung)[.!]?$/i;
   const named = /^(?:(?:thank you|thanks) for applying to |vielen dank für (?:deine|ihre) bewerbung bei )(.+)$/i;
@@ -93,7 +97,7 @@ target => {
       if (!found.length) continue;
       const el = found[0];
       if (found.length !== 1 || Object.values(inputs).includes(el) || el.form !== form ||
-          !visible(el) || disabled(el) || el.readOnly || !['text','email','tel'].includes(el.type)) return false;
+          !personal(el) || !visible(el) || disabled(el) || el.readOnly || !['text','email','tel'].includes(el.type)) return false;
       inputs[key] = el;
     }
     const {first,last,full,email} = inputs;
@@ -104,15 +108,15 @@ target => {
   const intact = () => scope() && all('h1').filter(visible).map(label).join('\n') === heading.join('\n')
     && Object.entries(inputs).every(([key,el]) => {
     const current = all(fields[key], container);
-    return current.length === 1 && current[0] === el && el.form === form && visible(el)
+    return current.length === 1 && current[0] === el && el.form === form && personal(el) && visible(el)
       && !disabled(el) && !el.readOnly && ['text','email','tel'].includes(el.type);
   });
   const matches = () => intact() && Object.entries(inputs).every(([key,el]) => el.value === expected[key])
     && upload.files.length === 1 && upload.files[0] === file;
 
   // Everything below up to `inspect` serves forms that are only filled in.
-  let area, given = false;
-  const writable = el => visible(el) && !disabled(el) && !el.readOnly
+  let area, owner, given = false, disclosed = false;
+  const writable = el => el.form === owner && personal(el) && visible(el) && !disabled(el) && !el.readOnly
     && ['text','email','tel'].includes(el.type) && !el.closest(captcha);
   const attachable = el => !disabled(el) && !el.closest(captcha);
   function foreign(root) {
@@ -125,29 +129,31 @@ target => {
       } catch { return true }
     });
   }
-  // A lone e-mail field may belong to a newsletter, a password means an account.
+  // The CV control identifies the application form. Never fall back to another form
+  // (e.g. a newsletter), even if the application disappears during an input event.
   function locate() {
-    if (all(login).some(visible)) return null;
-    const files = all(resume).filter(attachable);
-    const roots = files.map(el => el.form || el.closest('[role=tabpanel]'))
-      .concat(all(fields.email).filter(writable).map(el => el.form));
-    return roots.find(root => root && visible(root) && !foreign(root)
-      && all(fields.email, root).some(writable)
-      && (files.some(el => root.contains(el))
-        || ['first','last','full'].some(key => all(fields[key], root).some(writable)))) || null;
+    const files = all(resume);
+    if (!files.length || !files.every(attachable)) return false;
+    owner = files[0].form;
+    area = owner || (location.hostname === 'jobs.ashbyhq.com' && files[0].closest('[role=tabpanel]'));
+    return !!area && visible(area) && !foreign(area)
+      && files.every(el => el.form === owner && area.contains(el))
+      && all(fields.email, area).some(writable);
   }
-  const lost = () => possibleSubmit || moved() || !area.isConnected;
+  const lost = () => possibleSubmit || moved() || !area?.isConnected || !visible(area)
+    || foreign(area) || all(login).some(visible) || !!document.querySelector('base[target]');
 
   function inspect() {
     if (receipts().length || moved() || all(login).some(visible)) return 'manual';
     if (blocked()) tainted = true;
     if (document.readyState !== 'complete') return 'wait';
     if (document.querySelector(resume)) {
+      if (!locate()) return 'manual';
       strict = !tainted && survey();
       // As before, a form that once looked different never becomes a simple one.
       if (strict) return 'ready';
       tainted = true;
-      if (locate()) return 'ready';
+      return 'ready';
     }
     return 'wait';
   }
@@ -158,6 +164,7 @@ target => {
   function attach(control) {
     const transfer = new DataTransfer();
     transfer.items.add(file);
+    disclosed = true;
     control.files = transfer.files;
     given = true;
   }
@@ -170,6 +177,7 @@ target => {
     for (const [key,el] of Object.entries(inputs)) {
       if (!intact() || upload.files.length) return false;
       if (!el.value && expected[key]) {
+        disclosed = true;
         el.value = expected[key];
         change(el, intact);
       }
@@ -182,20 +190,20 @@ target => {
   }
   // Fills what is empty and unambiguous, leaves everything else alone.
   function fillKnown() {
-    area = locate();
-    if (!area) return false;
+    if (lost()) return false;
     let touched = given;
     for (const [key, selector] of Object.entries(fields)) {
       if (lost()) return touched;
       const found = all(selector, area).filter(writable);
       if (!expected[key] || found.length !== 1) continue;
       if (!found[0].value) {
+        disclosed = true;
         found[0].value = expected[key];
         change(found[0], () => !lost());
       }
       touched ||= found[0].value === expected[key];
     }
-    const files = lost() ? [] : all(resume, area).filter(attachable);
+    const files = lost() ? [] : all(resume, area).filter(el => el.form === owner && attachable(el));
     if (!given && files.length === 1 && !files[0].files.length) {
       attach(files[0]);
       change(files[0], () => !lost());
@@ -210,7 +218,9 @@ target => {
     file = new File([bytes],arg.name,{type:arg.mime});
     expected = {first:arg.first, last:arg.last, full:arg.first+' '+arg.last, email:arg.email, phone:arg.phone, title:arg.title, company:arg.company};
     if (strict) strict = fillStrict(arg);
-    return strict || fillKnown() ? 'filled' : 'manual';
+    const filled = strict || (!disclosed && fillKnown());
+    if (disclosed && lost()) return 'unclear';
+    return filled || disclosed ? 'filled' : 'manual';
   }
 
   function question(el) {
@@ -231,7 +241,7 @@ target => {
   }
   function report() {
     if (strict && !matches()) strict = false;
-    if (strict) area = container;
+    if (disclosed && lost()) return 'unclear';
     const filled = [], open = new Set(), known = new Set();
     if (!area?.isConnected) return JSON.stringify({complete:false, filled, open:['Formular hat sich geändert, alle Angaben prüfen']});
     for (const [key, selector] of Object.entries(fields)) {
@@ -243,8 +253,10 @@ target => {
     }
     const files = all(resume, area);
     for (const el of files) known.add(el);
-    if (given) filled.push('Lebenslauf');
+    if (given && files.length === 1 && files[0].form === owner
+        && files[0].files.length === 1 && files[0].files[0] === file) filled.push('Lebenslauf');
     else open.add('Lebenslauf selbst auswählen');
+    if (consent()) open.add('Hinweise zur Einwilligung prüfen');
     if (!strict) {
       const title = all('h1').filter(visible).map(label);
       if (!title.includes(tidy(expected.title))) {
@@ -253,7 +265,7 @@ target => {
       if (document.querySelector(captcha)) open.add('Sicherheitsabfrage (CAPTCHA), falls sie erscheint');
     }
     const controls = `input:not([type=hidden]),select,textarea,[role=combobox],[role=textbox],[role=listbox],
-      [role=radiogroup],[contenteditable]:not([contenteditable=false i])`;
+      [role=radiogroup],[role=checkbox],[role=switch],[role=radio],[contenteditable]:not([contenteditable=false i])`;
     for (const el of all(controls, area)) {
       if (known.has(el) || disabled(el) || el.closest(captcha)
           || ['submit','button','reset','image'].includes(el.type)) continue;
@@ -261,6 +273,7 @@ target => {
       const needed = el.required || el.getAttribute('aria-required') === 'true' || /[*✱]$/.test(text);
       if (needed && !answered(el)) open.add(text.replace(/[\s*✱]+$/, '').slice(0,160) || 'Pflichtfeld ohne Beschriftung');
     }
+    if (open.size) strict = false;
     return JSON.stringify({complete:strict, filled, open:[...open].slice(0,30)});
   }
   function submit() {
@@ -276,9 +289,18 @@ target => {
     const topmost = document.elementFromPoint(rect.left + rect.width/2,rect.top + rect.height/2);
     if (!button.contains(topmost) || !matches() || !visible(button) || disabled(button)
         || !submitText.test(label(button)) || !container.contains(button) || button.form !== form) return 'manual';
-    if (container.querySelector(`[aria-invalid=true],[aria-busy=true],[role=alert]:not(:empty),[role=combobox],
-        [role=checkbox],[role=radio],[role=textbox],[role=searchbox],[role=listbox],[role=switch],[role=slider],
+    if (consent() || container.querySelector(`[aria-invalid=true],[aria-busy=true],[role=alert]:not(:empty),[role=combobox],
+        [role=checkbox],[role=radio],[role=radiogroup],[role=textbox],[role=searchbox],[role=listbox],[role=switch],[role=slider],
         [role=spinbutton],[contenteditable]:not([contenteditable=false i])`)) return 'manual';
+    // A plain-text condition is not a form control. Only simple, known label text
+    // and the approved button may accompany the fields for a one-click submission.
+    const prose = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+    while (prose.nextNode()) {
+      const node = prose.currentNode;
+      if (button.contains(node) || node.parentElement.closest('script,style,template')) continue;
+      const text = tidy(node.textContent);
+      if (text && !/^(?:name|full name|first name|last name|vorname|nachname|e-?mail(?:[- ]?(?:adresse|address))?|phone(?: number)?|telefon(?:nummer)?|resume|cv|lebenslauf)?[\s:✱*]*$/i.test(text)) return 'manual';
+    }
     // Shadow trees and custom elements can hold questions that no selector sees.
     if (all('*', container).some(el => el.shadowRoot || el.localName.includes('-'))) return 'manual';
     const allowed = new Set([upload,button,...Object.values(inputs)]);

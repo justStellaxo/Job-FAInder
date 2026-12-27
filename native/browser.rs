@@ -269,7 +269,7 @@ fn drive(page: &mut cdp::Page, url: &str, args: Value, send: bool) -> Outcome {
         Entered::Nothing => return Outcome::new(Stage::Nothing, MANUAL),
         Entered::Unclear => return Outcome::new(Stage::Unclear, UNCLEAR),
         Entered::Known(report) => (
-            report.complete,
+            report.ready_to_submit(),
             Outcome {
                 filled: labels(report.filled),
                 open: labels(report.open),
@@ -330,6 +330,12 @@ struct Report {
     complete: bool,
     filled: Vec<String>,
     open: Vec<String>,
+}
+
+impl Report {
+    fn ready_to_submit(&self) -> bool {
+        self.complete && self.open.is_empty()
+    }
 }
 
 enum Entered {
