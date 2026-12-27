@@ -128,6 +128,47 @@ betreffen `quick-xml` beim Übersetzen der Bildschirmleseranbindung.
 Die oben beschriebenen Korrekturen gehören zum Stand 0.3.0. Das bereits
 veröffentlichte Linux-Paket 0.2.0 ist unverändert.
 
+### Speicherbedarf der Plattformprüfung
+
+Am 27.12.2026 wurden die [bisherige Prüfung](https://github.com/justStellaxo/Job-FAInder/actions/runs/52174632261)
+und der [erste Lauf mit einem Rechner je Plattform](https://github.com/justStellaxo/Job-FAInder/actions/runs/52178050120)
+verglichen. Der Quellcode von App und Paketbau blieb gleich. Beide
+Durchläufe bestanden unter Windows und Linux einschließlich der Tests
+mit den entpackten Archiven. Der neue Lauf bestätigte die 942 regulären
+Tests unter [Linux](https://github.com/justStellaxo/Job-FAInder/actions/runs/52178050120/job/161348685069)
+und die 933 unter [Windows](https://github.com/justStellaxo/Job-FAInder/actions/runs/52178050120/job/161348685406).
+Auf beiden Systemen kamen jeweils vier Browserprüfungen und 14 Prüfungen
+zum Paketbau ohne echte Signaturschlüssel hinzu.
+
+| Messwert bei GitHub | Vorher | Nachher |
+| --- | ---: | ---: |
+| Ausgeführte Aufträge | 10 | 2 |
+| Gespeicherte Testdateien | 7 | 3 |
+| Größe der Testdateien in Byte | 309.977.415 | 155.840.955 |
+| Aufbewahrung der automatisch gebauten Pakete | 90 Tage | 1 Tag |
+| Größe × Zeit bis zum Ablauf in GiB-Stunden | 313,96 | 3,48 |
+| Summe der Laufzeiten aller Aufträge | 20 min 57 s | 26 min 23 s |
+| Vom ersten Start bis zum letzten Ende | 8 min 23 s | 14 min 31 s |
+
+Die [Plattformprüfung](../.github/workflows/desktop-platform.yml) verwendet
+die gebaute App und den lokalen Suchdienst direkt auf demselben Rechner.
+Dadurch entfielen vier Zwischenarchive mit zusammen 155.300.416 Byte.
+Die beiden fertigen Pakete und die Windows-Bilder bleiben bei manuellen
+Prüfungen sieben Tage gespeichert. Dateien in Entwürfen und freigegebenen
+Versionen bleiben davon unberührt.
+
+Für den Vergleich zählen die von GitHub gemeldeten Größen der hochgeladenen
+Dateien ohne Protokolle oder Zwischenspeicher. Die Testdateien belegen
+zusammen 49,7 % weniger Platz. Multipliziert man für jede Datei die Größe
+mit der Zeit vom Hochladen bis zum vorgesehenen Ablauf und addiert die
+Werte, ergibt sich eine Verringerung um 98,9 %.
+
+Die Laufzeiten beruhen auf Beginn und Ende der einzelnen Aufträge.
+Die neue Prüfung dauerte beim ersten Mal länger. Auf beiden Systemen
+mussten die Rust-Bibliotheken neu gebaut werden. Beim vorherigen Lauf
+waren sie für den Bau der App bereits vorhanden.
+Aus diesen beiden Läufen lässt sich keine Geldersparnis ableiten.
+
 ### Durchsicht des Quellcodes und der Bedienwege
 
 Für 0.2.0 wurden zusammenhängende Abläufe getrennt untersucht. Vorrang
