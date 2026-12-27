@@ -427,6 +427,141 @@ fn cv_passages_and_whole_copies_require_only_the_general_document_review() -> Re
 }
 
 #[test]
+fn review_previews_the_actual_pdf_order_and_names_before_approval() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    click(&mut app, &ctx, "Rust Developer");
+    let key = app.selected.clone().unwrap();
+    app.w.profile.contact.last = "Muster".into();
+    let original = app
+        .db
+        .add_file(app.id, "Mein CV.pdf", &pdf("CV", "Eigene Fassung")?)?;
+    app.w.profile.cv_file = Some(original);
+    let mut ids = Vec::new();
+    for name in ["Kurs", "Zwischenzeugnis", "Diplom"] {
+        let file = app
+            .db
+            .add_file(app.id, &format!("{name}.pdf"), &pdf(name, name)?)?;
+        ids.push(file.id);
+        app.w.profile.documents.push(file);
+    }
+    app.persist_profile()?;
+    let e = app.w.entries.get_mut(&key).unwrap();
+    e.job.details.email = "jobs@example.invalid".into();
+    e.job.description = "Bitte die Zeugnisse beilegen.".into();
+    e.letter = "Mit freundlichen Grüßen".into();
+    e.ready.push("Zeugnisse".into());
+    e.documents = vec![ids[2], ids[0]];
+    let text = shown(&mut app, &ctx).join("\n");
+    let parts = text.split_once("Prüfen und ausgeben").unwrap().1;
+    let before = parts.split_once("Ich habe die Unterlagen").unwrap().0;
+    for value in [
+        "Rust Developer",
+        "Nordlicht Beispiel GmbH",
+        "Bewerbung_Muster_Nordlicht-Beispiel-GmbH.pdf",
+        "E-Mail an jobs@example.invalid",
+        "1. Anschreiben",
+        "2. Lebenslauf (Original-PDF) · Mein CV.pdf",
+        "3. Kurs.pdf",
+        "4. Diplom.pdf",
+    ] {
+        assert!(before.contains(value), "{value} fehlt in {before}");
+    }
+    assert!(!before.contains("Zwischenzeugnis.pdf"));
+    assert!(!app.approved && app.w.entries[&key].mail_draft.is_none());
+    let e = app.w.entries.get_mut(&key).unwrap();
+    e.draft = app.w.profile.cv.clone();
+    let text = shown(&mut app, &ctx).join("\n");
+    assert!(text.contains("2. Lebenslauf (Entwurf)"));
+    press_named(&mut app, &ctx, "Ich habe die Unterlagen");
+    press_named(&mut app, &ctx, "In der Mappe das Original-PDF");
+    assert!(!app.approved);
+    assert!(
+        shown(&mut app, &ctx)
+            .join("\n")
+            .contains("2. Lebenslauf (Original-PDF) · Mein CV.pdf")
+    );
+    Ok(())
+}
+
+#[test]
+fn docx_and_checklist_marks_do_not_silently_become_pdf_attachments() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    click(&mut app, &ctx, "Rust Developer");
+    let key = app.selected.clone().unwrap();
+    app.w.profile.cv_file = Some(Attachment {
+        id: 21,
+        name: "Profil.DOCX".into(),
+        bytes: 42,
+    });
+    let e = app.w.entries.get_mut(&key).unwrap();
+    e.job.description = "Bitte Zeugnisse und Anschreiben beifügen.".into();
+    e.job.details.email.clear();
+    e.letter = "Mit freundlichen Grüßen".into();
+    e.ready.push("Zeugnisse".into());
+    let text = shown(&mut app, &ctx).join("\n");
+    for part in [
+        "1. Anschreiben",
+        "Profil.DOCX",
+        "Lebenslauf fehlt",
+        "Keine Anlagen ausgewählt",
+        "Keine E-Mail-Adresse",
+    ] {
+        assert!(text.contains(part), "{part} fehlt in {text}");
+    }
+    assert!(!text.contains("2. Lebenslauf"));
+    assert!(app.w.entries[&key].documents.is_empty());
+    assert!(app.w.entries[&key].mail_draft.is_none());
+    open(&mut app, &ctx, "E-Mail vorbereiten");
+    assert!(
+        app.w.entries[&key]
+            .mail_draft
+            .as_ref()
+            .unwrap()
+            .to
+            .is_empty()
+    );
+    let out = output(&mut app, &ctx, TALL, vec![]);
+    assert!(find(&out, "Text der E-Mail").is_some());
+    for action in [
+        "E-Mail-Entwurf speichern",
+        "Bewerbungsmappe als eine PDF",
+        "Anschreiben als Word",
+    ] {
+        assert!(find(&out, action).is_none());
+    }
+    assert!(!app.approved && app.pending.is_none());
+    assert!(app.w.entries[&key].versions.is_empty());
+    Ok(())
+}
+
+#[test]
+fn one_shared_quote_keeps_individual_checks_for_each_claim() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    click(&mut app, &ctx, "Rust Developer");
+    let key = app.selected.clone().unwrap();
+    let e = app.w.entries.get_mut(&key).unwrap();
+    e.job.description = "Master und 5 Jahre Erfahrung gesucht.".into();
+    e.letter = "Den Master und die 5 Jahre erfülle ich. Ich habe einen Master.".into();
+    let texts = shown(&mut app, &ctx).join("\n");
+    assert_eq!(
+        texts
+            .matches("Nur in der Anzeige „Master und 5 Jahre Erfahrung gesucht.“")
+            .count(),
+        2,
+        "{texts}"
+    );
+    for (n, term) in [(1, "5"), (2, "Master"), (3, "Master")] {
+        assert!(find(&screen(&mut app, &ctx), "Ich habe die Unterlagen").is_none());
+        press_named(&mut app, &ctx, &format!("Aussage {n} bestätigen · {term}"));
+    }
+    assert!(find(&screen(&mut app, &ctx), "Ich habe die Unterlagen").is_some());
+    Ok(())
+}
+
+#[test]
 fn exports_require_finished_documents_and_explicit_approval() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let (mut app, ctx) = demo_app(dir.path())?;

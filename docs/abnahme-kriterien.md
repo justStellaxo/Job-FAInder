@@ -239,7 +239,7 @@ Dienst noch persönliche Unterlagen.
 | Kennung | Prüfkriterium | Stand | Beleg |
 | --- | --- | --- | --- |
 | C-01a | Der Briefrahmen enthält nur bekannte Angaben. Neue Aussagen sind einzeln zu bestätigen. | Erfüllt | `frame_uses_only_known_facts`, `only_personal_claims_outside_the_cv_need_separate_checks`, `denying_a_skill_is_not_evidence_for_a_new_claim_or_an_interview_answer`, `initiative_uses_the_captured_title_only_once`, `recipient_determines_both_greeting_and_letter_address`, `a_neutral_greeting_stays_valid_after_choosing_a_contact` |
-| C-01b | Jede neue Aussage zeigt ihre Fundstelle oder weist auf fehlenden Nachweis hin. | Erfüllt | `only_personal_claims_outside_the_cv_need_separate_checks`, `new_figure_and_degree_are_blocked_even_if_the_general_box_was_checked`, `cv_passages_and_whole_copies_require_only_the_general_document_review` |
+| C-01b | Jede neue Aussage zeigt ihre Fundstelle oder weist auf fehlenden Nachweis hin. | Erfüllt | `only_personal_claims_outside_the_cv_need_separate_checks`, `new_figure_and_degree_are_blocked_even_if_the_general_box_was_checked`, `cv_passages_and_whole_copies_require_only_the_general_document_review`, `one_shared_quote_keeps_individual_checks_for_each_claim`, `shared_quotes_preserve_claim_labels_and_distinct_source_types` |
 | C-01c | Ein bestätigtes Anschreiben lässt sich als Word-Datei ausgeben. | Erfüllt | `answers_and_exports_stay_with_their_job` |
 | C-01d | Ohne Freigabe kein Export, auch beim direkten Aufruf. | Erfüllt | `exports_require_finished_documents_and_explicit_approval`, `literal_cv_and_title_brackets_allow_review_but_never_replace_consent`, `changing_the_recipient_never_silently_rewrites_the_greeting`, `mail_reopening_requires_the_reviewed_data_and_exact_archived_file`, `replacing_a_recipient_without_saved_contacts_revokes_mail_approval` |
 
@@ -249,7 +249,7 @@ Dienst noch persönliche Unterlagen.
 | --- | --- | --- | --- |
 | C-02a | Text im PDF lässt sich auswählen und wieder einlesen. | Erfüllt | `exports_pdf_that_can_be_read_again`, `multilingual_lines_keep_their_text_and_font_subsets` |
 | C-02b | Umlaute, erweiterte lateinische und kyrillische Namen bleiben erhalten. Nur Dateinamen verwenden eine Umschrift. | Erfüllt | `multilingual_file_names_are_safe`, `mail_attachment_preserves_names_and_order`, [unabhängiger PDF-Test vom 27.12.2026](dokumentenpruefung.md#mehrsprachige-namen--27122026) |
-| C-02c | Lesereihenfolge und Reihenfolge der Anlagen sind geprüft. | Erfüllt | `letter_bundle_and_mail_draft`, `parts_keep_their_order_and_pages`, `wide_letters_and_long_character_maps_survive_line_breaks` |
+| C-02c | Lesereihenfolge und Reihenfolge der Anlagen sind geprüft. | Erfüllt | `letter_bundle_and_mail_draft`, `parts_keep_their_order_and_pages`, `wide_letters_and_long_character_maps_survive_line_breaks`, `review_previews_the_actual_pdf_order_and_names_before_approval`, `docx_and_checklist_marks_do_not_silently_become_pdf_attachments` |
 
 ## C-03 · Arbeitgeber beobachten
 

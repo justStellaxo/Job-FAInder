@@ -5,6 +5,8 @@ use super::*;
 use documents::Message;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
+mod packet;
+
 /// Inputs of the application section that are not saved with the entry.
 #[derive(Default)]
 pub(super) struct State {
@@ -53,8 +55,12 @@ impl Review {
         let posting = e.job.with_employer(e.board.as_ref());
         let job = posting.text();
         let texts = format!("{}\n\n{}", e.letter, e.draft);
+        let mut evidence = documents::evidence(e, p, today);
+        for statement in &mut evidence.statements {
+            compact_notes(&mut statement.notes);
+        }
         Self {
-            evidence: documents::evidence(e, p, today),
+            evidence,
             unsupported: documents::unsupported(&texts),
             requirements: documents::requirements(&job),
             questions: documents::questions(&posting, &p.cv, &p.confirmed),
@@ -104,6 +110,35 @@ impl Review {
     }
 }
 
+/// One citation per source and sentence. Keep separate source types (e.g.
+/// confirmed vs. unconfirmed skills) and never merge the confirmation controls.
+fn compact_notes(notes: &mut Vec<String>) {
+    if notes.len() < 2 {
+        return;
+    }
+    let mut groups = std::collections::HashMap::<String, (usize, bool)>::new();
+    for note in std::mem::take(notes) {
+        if let Some((term, source)) = note.split_once(" · ")
+            && source.contains('„')
+            && source.ends_with('“')
+        {
+            if let Some((index, repeated)) = groups.get_mut(source) {
+                let grouped = &mut notes[*index];
+                grouped.push_str(if *repeated {
+                    ", "
+                } else {
+                    "\nGleiche Fundstelle für "
+                });
+                grouped.push_str(term);
+                *repeated = true;
+                continue;
+            }
+            groups.insert(source.to_owned(), (notes.len(), false));
+        }
+        notes.push(note);
+    }
+}
+
 /// What an export button does.
 pub(super) enum Export {
     Draft(&'static str),
@@ -114,7 +149,10 @@ pub(super) enum Export {
 
 fn warning(ui: &mut Ui, title: &str, items: &[String]) {
     if !items.is_empty() {
-        ui.colored_label(Color32::DARK_RED, format!("{title}: {}", items.join(" · ")));
+        ui.colored_label(
+            ui.visuals().error_fg_color,
+            format!("{title}: {}", items.join(" · ")),
+        );
     }
 }
 
@@ -138,10 +176,15 @@ impl App {
         let e = &self.w.entries[key];
         let draft = !e.draft.trim().is_empty();
         if !draft && e.letter.trim().is_empty() && self.original_pdf().is_none() {
+            if self.w.profile.cv_file.is_some() {
+                self.missing_cv(ui);
+            }
             return Ok(());
         }
+        ui.add_space(6.);
         ui.separator();
         ui.heading("Prüfen und ausgeben");
+        let ready = self.text_hints(ui);
         if draft
             && self.original_pdf().is_some()
             && ui
@@ -155,11 +198,9 @@ impl App {
             self.apply.saved_mail = None;
             self.apply.mail_proof = None;
         }
-        if self.text_hints(ui) {
+        self.packet_summary(ui, &self.w.entries[key]);
+        if ready {
             let to = documents::recipient(&self.w.entries[key]);
-            if !to.is_empty() {
-                ui.label(format!("E-Mail an {to}"));
-            }
             if ui
                 .checkbox(
                     &mut self.approved,
@@ -172,16 +213,13 @@ impl App {
         } else {
             self.approved = false;
         }
-        // Keep an existing mail editable even when one of its own statements
-        // just revoked approval. Only reviewed content can leave the app.
+        // Preparing an optional message is independent of permission to export.
         if self.approved
-            && let Some(export) = self.outputs(ui, key)?
+            && let Some(export) = self.outputs(ui, key)
         {
             self.export(key, export)?;
         }
-        if (self.approved || self.w.entries[key].mail_draft.is_some())
-            && self.mail_editor(ui, key)?
-        {
+        if self.mail_editor(ui, key)? {
             self.export(key, Export::Mail)?;
         }
         Ok(())
@@ -337,12 +375,18 @@ impl App {
                 evidence: cv::evidence(cv, &text),
             }
         });
-        ui.label(format!("Im CV gefunden: {}", comparison.matched.join(", ")));
-        ui.label(format!(
-            "Im CV nicht erkannt: {}",
-            comparison.missing.join(", ")
-        ));
-        ui.small("Text aus deinem Lebenslauf gilt für die Unterlagen als bestätigt. Die Auswahl der Kenntnisse für die Stellensuche bleibt davon unabhängig.");
+        if !comparison.matched.is_empty() {
+            ui.label(design::bold(ui, "Im Lebenslauf gefunden", 17.));
+            ui.label(comparison.matched.join(", "));
+        }
+        if !comparison.missing.is_empty() {
+            ui.label(design::bold(ui, "Im Lebenslauf nicht erkannt", 17.));
+            ui.label(comparison.missing.join(", "));
+        }
+        design::hint(
+            ui,
+            "Übernommener Lebenslauftext ist bereits bestätigt. Die Auswahl für die Stellensuche bleibt unabhängig davon.",
+        );
         ui.collapsing("Belegte Passagen für den Entwurf auswählen", |ui| {
             for passage in &comparison.evidence {
                 if !cv.contains(passage) {
@@ -375,11 +419,11 @@ impl App {
         let e = self.w.entries.get_mut(key).unwrap();
         let contact = &self.w.profile.contact;
         let mut edit = false;
-        egui::CollapsingHeader::new("Anschreiben")
+        egui::CollapsingHeader::new(design::bold(ui, "Anschreiben", 18.))
             .default_open(!e.letter.is_empty())
             .show(ui, |ui| {
                 if e.letter.trim().is_empty() {
-                    ui.label("Das Gerüst enthält Absender, Firma, Datum, Betreff, Anrede und Gruß. Die Aussagen schreibst du selbst.");
+                    design::hint(ui, "Das Gerüst ergänzt Briefkopf, Datum, Betreff, Anrede und Gruß. Den persönlichen Text schreibst du selbst.");
                     if contact.last.trim().is_empty() {
                         ui.label("Name und Adresse kommen aus den Kontaktdaten auf der Seite Lebenslauf.");
                     }
@@ -390,7 +434,7 @@ impl App {
                     }
                 }
                 edit |= text_area(ui, "Text des Anschreibens", &mut e.letter, 14);
-                ui.small("**Text** wird in PDF und Word fett.");
+                design::hint(ui, "Für Fettdruck in PDF und Word den Text mit ** markieren.");
             });
         if edit {
             self.approved = false;
@@ -485,13 +529,14 @@ impl App {
                 wanted.len()
             )
         };
-        egui::CollapsingHeader::new(title)
+        egui::CollapsingHeader::new(design::bold(ui, title, 18.))
             .id_salt("wanted")
             .show(ui, |ui| {
                 if wanted.is_empty() {
-                    ui.label("In der Anzeige nicht erkannt. Bitte die Anzeige selbst prüfen.");
+                    design::hint(ui, "Keine Anforderungen erkannt. Prüfe bitte die Anzeige selbst.");
                 } else {
-                    ui.label("In der Anzeige erwähnt. Ob es Pflicht ist, steht in der Textstelle.");
+                    ui.label(design::bold(ui, "Prüfliste zur Anzeige", 17.));
+                    design::hint(ui, "Markiere, was du vorbereitet hast. Die Häkchen fügen keine Dateien hinzu.");
                 }
                 for (name, quote) in wanted {
                     let mut have = e.ready.iter().any(|r| r == name);
@@ -503,12 +548,14 @@ impl App {
                         }
                         edit = true;
                     }
-                    ui.small(format!("„{quote}“"));
+                    design::hint(ui, format!("„{quote}“"));
                 }
+                ui.separator();
                 if files.is_empty() {
-                    ui.label("Zeugnisse und weitere Anlagen auf der Seite Lebenslauf hinzufügen.");
+                    design::hint(ui, "Zeugnisse und weitere PDF-Dateien kannst du auf der Seite Lebenslauf hinzufügen.");
                 } else {
-                    ui.strong("Anlagen für diese Bewerbung");
+                    ui.label(design::bold(ui, "Anlagen für diese Bewerbung", 17.));
+                    design::hint(ui, "Ausgewählte Dateien stehen in dieser Reihenfolge am Ende der PDF-Mappe.");
                 }
                 for file in files {
                     let mut active = e.documents.contains(&file.id);
@@ -525,6 +572,7 @@ impl App {
             });
         if chosen {
             self.apply.saved_mail = None;
+            self.apply.mail_proof = None;
             self.approved = false;
         }
         if edit || chosen {
@@ -537,7 +585,7 @@ impl App {
         let Some((_, review)) = &self.apply.review else {
             return Ok(());
         };
-        egui::CollapsingHeader::new("Gespräch vorbereiten")
+        egui::CollapsingHeader::new(design::bold(ui, "Gespräch vorbereiten", 18.))
             .default_open(self.w.entries[key].status == "Gespräch")
             .show(ui, |ui| {
                 ui.label("Fragen aus Anzeige, bestätigten Kenntnissen und Lebenslauf. Die Vorbereitung läuft auf diesem Gerät.");
@@ -569,7 +617,7 @@ impl App {
         );
         if !review.unsupported.is_empty() {
             ui.colored_label(
-                Color32::DARK_RED,
+                ui.visuals().error_fg_color,
                 format!(
                     "Im PDF nicht darstellbar: {}. Bitte ersetzen, sonst nur als Word oder Text ausgeben.",
                     documents::list(&review.unsupported)
@@ -581,15 +629,32 @@ impl App {
             return false;
         }
         if !evidence.statements.is_empty() {
-            ui.strong("Aussagen und Fundstellen");
-            ui.small("Neue Angaben bitte einzeln prüfen. Eine Anforderung der Firma belegt keine eigene Erfahrung.");
+            let pending = evidence
+                .statements
+                .iter()
+                .flat_map(|s| &s.confirmations)
+                .filter(|(_, ok)| !ok)
+                .count();
+            let title = match pending {
+                0 => "Aussagen und Fundstellen".into(),
+                1 => "Aussagen und Fundstellen · 1 Bestätigung offen".into(),
+                n => format!("Aussagen und Fundstellen · {n} Bestätigungen offen"),
+            };
+            ui.label(design::bold(ui, title, 18.));
+            if pending > 0 {
+                design::hint(
+                    ui,
+                    "Prüfe jede neue Angabe einzeln. Eine Anforderung der Firma belegt keine eigene Erfahrung.",
+                );
+            }
             let mut index = 0;
             for statement in &mut evidence.statements {
-                ui.group(|ui| {
-                    ui.strong(statement.document);
+                ui.scope(|ui| {
+                    ui.spacing_mut().item_spacing.y = 4.;
+                    ui.label(design::bold(ui, statement.document, 16.).color(ACCENT));
                     ui.label(&statement.text);
                     for note in &statement.notes {
-                        ui.small(note);
+                        design::hint(ui, note.as_str());
                     }
                     for (label, checked) in &mut statement.confirmations {
                         index += 1;
@@ -610,10 +675,13 @@ impl App {
         self.original_pdf().is_some() && (self.apply.original || e.draft.trim().is_empty())
     }
 
-    fn outputs(&mut self, ui: &mut Ui, key: &str) -> Result<Option<Export>> {
+    fn outputs(&self, ui: &mut Ui, key: &str) -> Option<Export> {
         let mut export = None;
         let e = &self.w.entries[key];
         let (draft, letter) = (!e.draft.trim().is_empty(), !e.letter.trim().is_empty());
+        if primary(ui, "Bewerbungsmappe als eine PDF") {
+            export = Some(Export::Bundle);
+        }
         for (show, title, make, formats) in [
             (
                 draft,
@@ -638,21 +706,7 @@ impl App {
                 });
             }
         }
-        let (names, bytes) = self.contents(e);
-        if names.is_empty() {
-            return Ok(export);
-        }
-        ui.label(format!("Bewerbungsmappe: {}", names.join(", ")));
-        if bytes > documents::LARGE {
-            ui.strong(format!(
-                "Die Dateien haben zusammen {}. Manche Portale und Postfächer lehnen mehr als 5 MB ab.",
-                documents::size(bytes)
-            ));
-        }
-        if ui.button("Bewerbungsmappe als eine PDF").clicked() {
-            export = Some(Export::Bundle);
-        }
-        Ok(export)
+        export
     }
 
     fn mail_editor(&mut self, ui: &mut Ui, key: &str) -> Result<bool> {
@@ -661,7 +715,12 @@ impl App {
         let mut changed = false;
         let mut export = false;
         let mut reopen = false;
-        egui::CollapsingHeader::new("E-Mail-Entwurf")
+        let title = if self.approved || e.mail_draft.is_some() {
+            "E-Mail-Entwurf"
+        } else {
+            "E-Mail vorbereiten · optional"
+        };
+        egui::CollapsingHeader::new(design::bold(ui, title, 18.))
             .id_salt(("mail", self.id, key))
             .show(ui, |ui| {
                 if e.mail_draft.is_none() {
@@ -673,7 +732,7 @@ impl App {
                     changed = true;
                 }
                 let mail = e.mail_draft.as_mut().unwrap();
-                ui.label("Änderungen bleiben bei dieser Stelle gespeichert. Die Datei enthält die Bewerbungsmappe als Anhang. Die App verschickt nichts.");
+                design::hint(ui, "Der Text bleibt bei dieser Stelle gespeichert. Die PDF-Mappe wird beim Speichern der E-Mail angehängt.");
                 if field(ui, "Empfänger", &mut mail.to) {
                     changed = true;
                     self.approved = false;
@@ -685,11 +744,14 @@ impl App {
                     self.apply.mail_proof = None;
                 }
                 if documents::conflicting_addressee(e) {
-                    ui.colored_label(Color32::DARK_RED, WRONG_PERSON);
+                    ui.colored_label(ui.visuals().error_fg_color, WRONG_PERSON);
                     return;
                 }
                 if !self.approved {
-                    ui.label("Prüfe die Aussagen und bestätige anschließend die Unterlagen, um die E-Mail als Datei zu speichern.");
+                    design::hint(ui, "Prüfe oben die Angaben und bestätige die Unterlagen. Dann kannst du die E-Mail als Datei speichern.");
+                    return;
+                }
+                if e.mail_draft.as_ref().is_some_and(|mail| !mail.to.trim().is_empty() && documents::address(&mail.to).is_none()) {
                     return;
                 }
                 export = ui.button("E-Mail-Entwurf speichern (.eml)").clicked();
@@ -788,74 +850,12 @@ impl App {
         }
     }
 
-    /// Parts of the combined PDF in their fixed order, and the size of the stored files.
-    fn contents(&self, e: &Entry) -> (Vec<String>, usize) {
-        let mut names = Vec::new();
-        let mut bytes = 0;
-        if !e.letter.trim().is_empty() {
-            names.push("Anschreiben".to_owned());
-        }
-        if self.uses_original(e) {
-            names.push("Lebenslauf (Original-PDF)".into());
-            bytes += self.original_pdf().map_or(0, |f| f.bytes as usize);
-        } else if !e.draft.trim().is_empty() {
-            names.push("Lebenslauf (Entwurf)".into());
-        }
-        for file in self.w.profile.documents.iter() {
-            if e.documents.contains(&file.id) {
-                names.push(file.name.clone());
-                bytes += file.bytes as usize;
-            }
-        }
-        (names, bytes)
-    }
-
-    fn parts(&self, e: &Entry) -> Result<Vec<(String, Vec<u8>)>> {
-        let mut parts = Vec::new();
-        let made = |name: &str, text: &str| -> Result<_> {
-            Ok((name.to_owned(), documents::pdf(name, text)?))
-        };
-        if !e.letter.trim().is_empty() {
-            parts.push(made("Anschreiben", &e.letter)?);
-        }
-        if let Some(file) = self.original_pdf().filter(|_| self.uses_original(e)) {
-            parts.push((file.name.clone(), self.db.profile_file(self.id, file)?));
-        } else if !e.draft.trim().is_empty() {
-            parts.push(made("Lebenslauf", &e.draft)?);
-        }
-        for file in &self.w.profile.documents {
-            if e.documents.contains(&file.id) {
-                parts.push((file.name.clone(), self.db.profile_file(self.id, file)?));
-            }
-        }
-        Ok(parts)
-    }
-
     fn export(&mut self, key: &str, export: Export) -> Result<()> {
         let e = &self.w.entries[key];
-        let last = self.w.profile.contact.last.trim();
-        let company = e.employer().unwrap_or_default();
-        let (kind, extension) = match &export {
-            Export::Draft(format) | Export::Letter(format) => (
-                if matches!(export, Export::Draft(_)) {
-                    "Lebenslauf"
-                } else {
-                    "Anschreiben"
-                },
-                match *format {
-                    "PDF" => "pdf",
-                    "Word" => "docx",
-                    "Markdown" => "md",
-                    _ => "txt",
-                },
-            ),
-            Export::Bundle => ("Bewerbung", "pdf"),
-            Export::Mail => ("Bewerbung", "eml"),
-        };
         let Some(path) = self
             .dialog
             .clone()
-            .set_file_name(documents::file_name(&[kind, last, company], extension))
+            .set_file_name(self.output_name(e, &export))
             .save_file()
         else {
             return Ok(());
@@ -929,14 +929,7 @@ impl App {
         }
         let bundle = mail.as_ref().map(|_| self.mail_bundle(key));
         let parts = self.parts(e)?;
-        let name = documents::file_name(
-            &[
-                "Bewerbung",
-                self.w.profile.contact.last.trim(),
-                e.employer().unwrap_or_default(),
-            ],
-            "pdf",
-        );
+        let name = self.output_name(e, &Export::Bundle);
         // The text preview supplements the exact file saved below.
         let mut text = Vec::new();
         if let Some((to, subject, body)) = &mail {
@@ -1041,6 +1034,28 @@ impl App {
         self.unsaved.remove(key);
         Ok(())
     }
+}
+
+#[test]
+fn shared_quotes_preserve_claim_labels_and_distinct_source_types() {
+    let mut notes = vec![
+        "Rust · Eigene Angabe im Lebenslauf „Rust, SQL, Java, Kafka“".into(),
+        "SQL · Im Profil bestätigt · Lebenslauf „Rust, SQL, Java, Kafka“".into(),
+        "Java · Eigene Angabe im Lebenslauf „Rust, SQL, Java, Kafka“".into(),
+        "Kafka · Eigene Angabe im Lebenslauf „Rust, SQL, Java, Kafka“".into(),
+        "Master · Kein Beleg gefunden".into(),
+        "25 · Kein Beleg gefunden".into(),
+    ];
+    compact_notes(&mut notes);
+    assert_eq!(
+        notes,
+        [
+            "Rust · Eigene Angabe im Lebenslauf „Rust, SQL, Java, Kafka“\nGleiche Fundstelle für Java, Kafka",
+            "SQL · Im Profil bestätigt · Lebenslauf „Rust, SQL, Java, Kafka“",
+            "Master · Kein Beleg gefunden",
+            "25 · Kein Beleg gefunden",
+        ]
+    );
 }
 
 #[test]
