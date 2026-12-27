@@ -78,7 +78,9 @@ und unter Linux ein Desktop mit Dateiauswahldienst (XDG-Portal) werden benötigt
    Unrecht aufgehobene Sperre kann zu einer doppelten Bewerbung führen. Hinweise auf auffällige
    Textstellen sind kein Urteil, und ohne Hinweis ist eine Anzeige nicht geprüft.
 8. **Bewerbungen:** Status, Datum, Weg, Kontakte, Termine und Wiedervorlage pflegen. Fällige
-   Wiedervorlagen und Termine der nächsten 7 Tage stehen beim Start auf der Suchseite und lassen sich als
+   Wiedervorlagen und Termine der nächsten 7 Tage stehen beim Start mit Profilnamen auf der Suchseite.
+   Die App öffnet das zuletzt verwendete Profil. Ein Klick auf eine Aufgabe führt direkt zur richtigen
+   Stelle, auch in einem anderen Profil. Wiedervorlagen und Termine lassen sich als
    Kalenderdatei speichern. Es gibt keine Systembenachrichtigung.
 9. **Nachweis:** Bewerbungen je Monat als CSV, PDF oder Word. Fehlende Angaben sind aufgelistet. Ob eine
    Behörde die Übersicht anerkennt, bitte dort erfragen.

@@ -2,6 +2,7 @@ mod approval;
 mod background;
 mod groups;
 mod papers;
+mod reminders;
 mod shell;
 mod skills;
 mod tracking;

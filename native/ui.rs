@@ -9,6 +9,7 @@ mod filter;
 mod history;
 #[cfg(test)]
 mod load;
+mod reminders;
 mod report;
 mod results;
 mod resume;
@@ -330,6 +331,7 @@ pub(super) struct App {
     assist: assist::State,
     report: report::State,
     schedule: schedule::State,
+    reminders: reminders::State,
     history: history::State,
     about: about::State,
     smoke: bool,
@@ -374,12 +376,14 @@ struct Comparison {
 impl App {
     pub(super) fn new(db: Store, smoke: bool) -> Result<Self> {
         let profiles = db.profiles()?;
-        let id = profiles.first().map_or(0, |p| p.0);
+        let id = db.last_profile(&profiles);
         let w = if id == 0 {
             Workspace::default()
         } else {
             db.load(id)?
         };
+        let reminders = reminders::State::load(&db, id, profiles.len());
+        let schedule = schedule::State::load(&w);
         Ok(Self {
             feeds: None,
             dialog: Default::default(),
@@ -425,7 +429,8 @@ impl App {
             apply: Default::default(),
             assist: Default::default(),
             report: Default::default(),
-            schedule: Default::default(),
+            schedule,
+            reminders,
             history: Default::default(),
             about: Default::default(),
             smoke,
@@ -488,7 +493,11 @@ impl App {
         self.detail = Default::default();
         self.erase = Default::default();
         self.late = None;
-        self.schedule = Default::default();
+        self.schedule = schedule::State::load(&self.w);
+        self.reminders = reminders::State::load(&self.db, id, self.profiles.len());
+        if self.db.remember_profile(id).is_err() {
+            self.error = "Zuletzt geöffnetes Profil konnte nicht gespeichert werden. Schreibrechte im Datenordner prüfen.".into();
+        }
         self.history = Default::default();
         Ok(())
     }
@@ -579,6 +588,7 @@ impl App {
             ..Default::default()
         })?;
         self.switch(id)?;
+        self.reminders.show_others = false;
         self.status = "Profil angelegt".into();
         Ok(())
     }
@@ -814,9 +824,13 @@ impl App {
     }
 
     fn save_run(&mut self, from: Option<Page>) -> Result<()> {
-        let Some(run) = &self.run else {
+        let Some(run) = &mut self.run else {
             return Ok(());
         };
+        // Keep the notice and its run together even after a failed save and retry.
+        let mut schedule = self.schedule.clone();
+        let schedule::Update { notify, expired } = schedule.finished(run, &self.w);
+        run.unread = notify;
         self.db
             .save_run(self.id, &self.w, run)
             .map_err(|err| anyhow!("Suchlauf noch nicht gespeichert: {err}"))?;
@@ -838,7 +852,10 @@ impl App {
         let empty = run.keys.is_empty();
         // The open list and the notices count runs from the newest one.
         self.filter.run = self.filter.run.map(|n| n + 1);
-        self.schedule.finished(run, &self.w);
+        if let Some(index) = expired {
+            self.w.runs[index].unread = false;
+        }
+        self.schedule = schedule;
         self.w.runs.extend(self.run.take());
         self.w.runs.rotate_right(1);
         if from == Some(self.page) && self.selected.is_none() {
@@ -970,60 +987,6 @@ impl App {
         self.save_entries()
     }
 
-    fn due(&mut self, ui: &mut Ui) {
-        let today = chrono::Local::now().date_naive();
-        let week = today..=today + chrono::Days::new(7);
-        let mut due = Vec::new();
-        for (key, e) in &self.w.entries {
-            if e.status == "Ignoriert" {
-                continue;
-            }
-            if let Some(date) = details::date(&e.follow_up).filter(|d| *d <= today) {
-                due.push((date.to_string(), "Wiedervorlage", key, e));
-            }
-            if matches!(e.status.as_str(), "Absage" | "Zurückgezogen") {
-                continue;
-            }
-            for a in &e.appointments {
-                let time = a.time.trim();
-                let date = time.get(..10).and_then(details::date);
-                if date.is_some_and(|d| week.contains(&d)) {
-                    let title = a.title.trim();
-                    let title = if title.is_empty() { "Termin" } else { title };
-                    due.push((time.to_owned(), title, key, e));
-                }
-            }
-        }
-        if due.is_empty() {
-            return;
-        }
-        due.sort_by(|a, b| a.0.cmp(&b.0));
-        let mut open = None;
-        egui::Frame::group(ui.style())
-            .fill(Color32::WHITE)
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.strong(format!("Fällige Wiedervorlagen und Termine: {}", due.len()));
-                for (time, what, key, e) in due.iter().take(5) {
-                    let text = format!(
-                        "{time} · {what} · {} · {} · {}",
-                        e.job.title, e.job.company, e.status
-                    );
-                    if as_link(ui.link(text)).clicked() {
-                        open = Some((*key).clone());
-                    }
-                }
-                if due.len() > 5 {
-                    ui.label("Weitere stehen unter Bewerbungen, nach Datum sortiert.");
-                }
-            });
-        if open.is_some() {
-            self.page = Page::Applications;
-            self.filter = Filter::default();
-            self.select(open);
-        }
-    }
-
     fn content(&mut self, ui: &mut Ui) -> Result<()> {
         if self.id == 0 && self.page != Page::Settings {
             ui.heading("Erstes Suchprofil einrichten");
@@ -1044,8 +1007,8 @@ impl App {
         if let Some(key) = self.selected.clone() {
             return self.details(ui, &key);
         }
-        if self.page == Page::Search {
-            self.due(ui);
+        if self.page == Page::Search && self.due(ui)? {
+            return Ok(());
         }
         match self.page {
             Page::Search => self.search_page(ui),

@@ -346,6 +346,9 @@ pub struct Run {
     /// Started by the schedule instead of a click.
     #[serde(default)]
     pub scheduled: bool,
+    /// Only a new scheduled run that met the threshold can set this flag.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unread: bool,
 }
 
 /// Jobs left out for the same reason. Only some titles are kept.

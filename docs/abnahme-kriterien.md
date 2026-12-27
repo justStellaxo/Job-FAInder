@@ -86,6 +86,8 @@ zusätzlich den jeweiligen Bericht.
 
 | Kennung | Prüfkriterium | Stand | Beleg |
 | --- | --- | --- | --- |
+| B-03.1 | Die geplante Suche ist anfangs ausgeschaltet. Quellen und Mindestpassung sind je Profil getrennt. Hinweise überstehen einen Neustart. | Erfüllt | `due_after_the_interval_and_missed_runs_count_once`, `notice_counts_new_jobs_from_the_chosen_score`, `scheduled_notice_survives_restart_until_opened`, `pending_notices_are_profile_local_and_never_resurrect_after_retry_or_dismissal` |
+| B-03.3 | Ein verpasster Lauf wird höchstens einmal nachgeholt. | Erfüllt | `due_after_the_interval_and_missed_runs_count_once`, `a_due_schedule_searches_once_and_reports_new_jobs` |
 | B-03.4 | Beim ersten Fund zählt eine Gruppe einmal. Ein weiterer Fundort löst keine erneute Meldung aus. | Erfüllt | `first_sighting_counts_a_group_once_across_sources_and_only_in_its_first_run`, `a_new_source_never_announces_an_old_ignored_or_applied_job_as_fresh` |
 | B-03.5 | Geänderte Inhalte, Ort, Gehalt und Frist sind separat von neuen Stellen markiert. Variierende Suchauszüge zählen nicht. | Erfüllt | `search_snippets_are_not_changes_to_a_posting`, `changes_to_location_salary_and_deadline_are_recorded_separately`, `filters_stay_with_their_list_and_marks_are_shown` |
 
@@ -105,6 +107,7 @@ zusätzlich den jeweiligen Bericht.
 | B-05.1 | Nächste Aufgabe, Datum, Weg, Kontakte und Termine ergänzen einen Notizverlauf. | Erfüllt | `previous_notes_and_next_task_survive_restart`, `both_final_statuses_can_be_chosen_with_application_details`, `deleting_appointments_preserves_old_calendar_ids_and_never_reuses_them` |
 | B-05.2 | Jede neue Ausgabe bleibt als unveränderte Datei abrufbar. Die Browserassistenz hält ihre eigenen bestätigten Feldwerte fest. | Erfüllt | `bundle_survives_replacement_deletion_and_restore_byte_for_byte`, `browser_archive_keeps_the_file_and_only_the_answers_actually_filled`, `letter_bundle_and_mail_draft` |
 | B-05.3 | „Zurückgezogen“ und „Keine Antwort“ sind auswählbar und bleiben gespeichert. | Erfüllt | `both_final_statuses_can_be_chosen_with_application_details` |
+| B-05.4 | Beim Start sind Fälligkeiten aller Profile sichtbar und öffnen die richtige Stelle. Das zuletzt verwendete Profil wird wieder geöffnet. | Erfüllt | `startup_opens_last_profile_and_links_due_tasks_to_their_owners`, `startup_pages_reach_other_profiles_and_filter_appointments`, `startup_falls_back_after_deletion_and_refreshes_on_import_and_restore` |
 | B-05.5 | Termine lassen sich mit dauerhafter Kennung in den Kalender übernehmen. | Erfüllt | `calendar_files_are_escaped_and_folded`, `deleting_appointments_preserves_old_calendar_ids_and_never_reuses_them`, `calendar_write_failure_names_a_remedy_without_personal_details` |
 
 ## B-06 · Eigene Stellen
@@ -176,6 +179,13 @@ zusätzlich den jeweiligen Bericht.
 | C-02b | Umlaute, erweiterte lateinische und kyrillische Namen bleiben erhalten. Nur Dateinamen verwenden eine Umschrift. | Erfüllt | `multilingual_file_names_are_safe`, `mail_attachment_preserves_names_and_order`, [unabhängiger PDF-Test vom 27.12.2026](dokumentenpruefung.md#mehrsprachige-namen--27122026) |
 | C-02c | Lesereihenfolge und Reihenfolge der Anlagen sind geprüft. | Erfüllt | `letter_bundle_and_mail_draft`, `parts_keep_their_order_and_pages`, `wide_letters_and_long_character_maps_survive_line_breaks` |
 
+## C-03 · Arbeitgeber beobachten
+
+| Kennung | Prüfkriterium | Stand | Beleg |
+| --- | --- | --- | --- |
+| C-03a | Eine Firma wird mit ihrer Stellenliste im Profil gespeichert. | Erfüllt | `starters_and_boards_are_saved_only_after_a_decision`, `employer_name_replaces_only_the_board_id` |
+| C-03b | Neu gefundene Stellen erscheinen im Verlauf und in Hinweisen der geplanten Suche. | Erfüllt | `a_due_schedule_searches_once_and_reports_new_jobs`, `scheduled_notice_survives_restart_until_opened` |
+
 ## C-04 · Zahlen zu Bewerbungen
 
 | Kennung | Prüfkriterium | Stand | Beleg |
@@ -214,6 +224,7 @@ zusätzlich den jeweiligen Bericht.
 | U-13 | Wortteile und verneinte Kenntnisse zählen nicht als eigener Beleg. | Erfüllt | `ignores_lookalikes`, `negated_skills_are_no_evidence`, `own_skill_requires_a_positive_whole_mention`, `negation_of_a_following_skill_does_not_consume_the_previous_one` |
 | U-14 | Nach dem Wechsel des Lebenslaufs erscheinen die neuen Fundstellen und die Bewertung wird aktualisiert. | Erfüllt | `replacing_the_cv_keeps_everything_else`, `manual_skill_is_confirmed_individually_reranked_and_sourced_after_restart` |
 | U-15 | Für Portal-Links lassen sich Titel und Ort einzeln wählen. Suchbegriffe im Profil bleiben unverändert. | Erfüllt | `external_portal_uses_selected_title_and_place_without_changing_the_profile`, `portals_search_the_first_title_in_the_first_place` |
+| U-16 | Bewerbungen, Aufgaben und Termine bleiben über den Neustart hinweg zugänglich. | Erfüllt | `due_jobs_at_start_and_typed_text_survives`, `startup_opens_last_profile_and_links_due_tasks_to_their_owners` |
 | U-18 | Die Korrektur eines Bewerbungsstatus braucht eine eigene Bestätigung. | Erfüllt | `sent_application_is_never_undone_by_accident` |
 | U-20 | Eindeutiger Eingang auch mit passendem Firmennamen. Nach Weiterleitung oder bei Zweifeln bleibt der Versand offen. | Erfüllt | `offline_chrome`, `lock_and_status_follow_the_result` |
 | U-24 | Späte Ergebnisse bleiben bei der richtigen Bewerbung. | Erfüllt | `the_app_stays_usable_during_a_search`, `tasks_run_one_at_a_time_and_answer_the_right_job`, `a_completed_mail_export_never_opens_for_another_job` |

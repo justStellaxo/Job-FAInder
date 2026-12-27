@@ -1,10 +1,12 @@
 mod archive;
 mod csv;
 mod legacy;
+mod reminders;
 mod restore;
 
 pub use csv::{FIELDS, Sheet, csv, table};
 pub use legacy::Count;
+pub use reminders::Reminder;
 pub use restore::Candidate;
 
 use crate::model::*;
@@ -219,6 +221,16 @@ impl Store {
             "INSERT INTO runs(profile,data) VALUES(?,?)",
             params![id, serde_json::to_string(run)?],
         )?;
+        if run.unread {
+            // Evicted notices must not reappear after newer ones are dismissed.
+            tx.execute(
+                "UPDATE runs SET data=json_remove(data,'$.unread') WHERE id IN (
+                    SELECT id FROM runs WHERE profile=? AND json_extract(data,'$.unread')=1
+                    ORDER BY id DESC LIMIT -1 OFFSET 3
+                )",
+                [id],
+            )?;
+        }
         tx.commit()?;
         Ok(())
     }

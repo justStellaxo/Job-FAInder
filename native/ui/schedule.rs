@@ -11,10 +11,15 @@ const HOURS: &[(u32, &str)] = &[
 ];
 const SCORES: &[u32] = &[0, 40, 50, 60, 70, 80, 90];
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct State {
     /// Positions of scheduled runs with news, newest first.
     unseen: Vec<usize>,
+}
+
+pub(super) struct Update {
+    pub notify: bool,
+    pub expired: Option<usize>,
 }
 
 struct Notice {
@@ -24,15 +29,33 @@ struct Notice {
 }
 
 impl State {
-    /// Called before `run` becomes the newest one.
-    pub(super) fn finished(&mut self, run: &Run, w: &Workspace) {
+    pub(super) fn load(w: &Workspace) -> Self {
+        let unseen = w
+            .runs
+            .iter()
+            .enumerate()
+            .filter(|(_, run)| run.scheduled && run.unread)
+            .take(3)
+            .map(|(index, _)| index)
+            .collect();
+        Self { unseen }
+    }
+
+    /// Returns whether to notify, and the old index of a notice displaced by this one.
+    pub(super) fn finished(&mut self, run: &Run, w: &Workspace) -> Update {
+        let notify = run.scheduled && Notice::for_run(run, w).is_some();
+        let expired = if notify && self.unseen.len() == 3 {
+            self.unseen.pop()
+        } else {
+            None
+        };
         for n in &mut self.unseen {
             *n += 1;
         }
-        if run.scheduled && Notice::for_run(run, w).is_some() {
+        if notify {
             self.unseen.insert(0, 0);
-            self.unseen.truncate(3);
         }
+        Update { notify, expired }
     }
 }
 
@@ -140,6 +163,12 @@ impl App {
                 });
         }
         if let Some(at) = done {
+            let n = self.schedule.unseen[at];
+            if self.w.runs[n].unread && self.db.dismiss_notice(self.id, n).is_err() {
+                self.error = "Hinweis konnte nicht ausgeblendet werden. Bitte freien Speicher und Schreibrechte prüfen und erneut versuchen.".into();
+                return;
+            }
+            self.w.runs[n].unread = false;
             self.schedule.unseen.remove(at);
         }
         if let Some(n) = open {
