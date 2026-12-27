@@ -52,8 +52,9 @@ impl App {
         let (added, skipped) = fresh(&self.w, sheet);
         self.db.add_entries(self.id, &added)?;
         self.status = format!(
-            "{} Stellen übernommen · {skipped} Zeilen ausgelassen",
-            added.len()
+            "{} übernommen · {} ausgelassen",
+            counted(added.len(), "Stelle", "Stellen"),
+            counted(skipped, "Zeile", "Zeilen"),
         );
         self.w.entries.extend(added);
         self.view = Default::default();
@@ -68,7 +69,7 @@ impl App {
         };
         let (mut run, mut cancel) = (false, false);
         ui.group(|ui| {
-            ui.strong(format!("Tabelle mit {} Zeilen", sheet.rows.len()));
+            ui.strong(format!("Tabelle mit {}", counted(sheet.rows.len(), "Zeile", "Zeilen")));
             ui.label("Spalten zuordnen. Titel oder Arbeitgeber ist nötig, der Rest ist freiwillig.");
             for ((name, _), column) in FIELDS.iter().zip(&mut sheet.map) {
                 ui.horizontal_wrapped(|ui| {
@@ -153,7 +154,9 @@ impl App {
     pub(super) fn data(&mut self, ui: &mut Ui) -> Result<bool> {
         ui.horizontal_wrapped(|ui| -> Result<()> {
             if ui.button("Sicherung aller Profile erstellen").clicked()
-                && let Some(path) = rfd::FileDialog::new()
+                && let Some(path) = self
+                    .dialog
+                    .clone()
                     .set_file_name("JobFINDER-Backup.sqlite3")
                     .save_file()
             {
@@ -161,7 +164,9 @@ impl App {
                 self.status = "SQLite-Sicherung erstellt · enthält persönliche Daten".into();
             }
             if ui.button("Sicherung wiederherstellen").clicked()
-                && let Some(path) = rfd::FileDialog::new()
+                && let Some(path) = self
+                    .dialog
+                    .clone()
                     .add_filter("Sicherung", &["sqlite3"])
                     .add_filter("Alle Dateien", &["*"])
                     .pick_file()
@@ -179,18 +184,18 @@ impl App {
                 ui.label(backup.file.display().to_string());
                 for p in &backup.profiles {
                     ui.label(format!(
-                        "{}: {} Stellen, {} Suchläufe, {}, {} Dateien",
+                        "{}: {}, {}, {}, {}",
                         p.name,
-                        p.jobs,
-                        p.runs,
+                        counted(p.jobs, "Stelle", "Stellen"),
+                        counted(p.runs, "Suchlauf", "Suchläufe"),
                         if p.cv { "mit Lebenslauf" } else { "ohne Lebenslauf" },
-                        p.files
+                        counted(p.files, "Datei", "Dateien")
                     ));
                 }
                 ui.label(format!(
-                    "{} Profile, {} Versandsperren",
-                    backup.profiles.len(),
-                    backup.attempts
+                    "{}, {}",
+                    counted(backup.profiles.len(), "Profil", "Profile"),
+                    counted(backup.attempts, "Versandsperre", "Versandsperren")
                 ));
                 ui.label("Ersetzt alle aktuellen Profile, Stellen und Lebensläufe. Vorher wird der aktuelle Stand automatisch gesichert. Bestehende Versandsperren bleiben erhalten.");
                 ui.checkbox(
@@ -230,7 +235,7 @@ impl App {
                 ] {
                     if ui.button(label).clicked()
                         && let Some(path) =
-                            rfd::FileDialog::new().set_file_name(file).save_file()
+                            self.dialog.clone().set_file_name(file).save_file()
                     {
                         let entries = self.w.entries.values().filter(|e| {
                             all || !matches!(e.status.as_str(), "Neu" | "Ignoriert")
@@ -242,7 +247,7 @@ impl App {
                     }
                 }
                 if ui.button("Tabelle (CSV) importieren").clicked()
-                    && let Some(path) = rfd::FileDialog::new()
+                    && let Some(path) = self.dialog.clone()
                         .add_filter("CSV-Tabelle", &["csv", "txt", "tsv"])
                         .pick_file()
                 {
@@ -256,7 +261,7 @@ impl App {
         ui.add_space(8.);
         ui.label("Daten der bisherigen Version: Programm beenden, die SQLite-Datenbank (Stand 0008) kopieren und die Kopie auswählen. Sie wird nur gelesen.");
         if ui.button("Alte Datenbank importieren").clicked()
-            && let Some(path) = rfd::FileDialog::new().pick_file()
+            && let Some(path) = self.dialog.clone().pick_file()
         {
             self.import_file(&path)?;
             return Ok(true);

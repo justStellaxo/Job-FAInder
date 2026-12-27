@@ -57,12 +57,23 @@ OCR, mehrere Lebenslaufversionen und Modell-Evaluation.
 ## Prüfungen
 
 **Linux, 27.12.2026, Version 0.1.1**. Unter Ubuntu 26.04 bestanden die
-244 regulären Tests im Debug- und Release-Build, die Formatprüfung und Clippy.
+245 regulären Tests im Debug- und Release-Build, die Formatprüfung und Clippy.
 Die zusätzlichen Prüfungen decken die
 [originalen Jobalarme](jobalarmpruefung.md), [Karriere.NRW](feeds.md), die
 [Bewerbungsformulare](formularpruefung.md) und die Bedienung mit
 [Orca](screenreaderpruefung.md) ab. Die Live- und Lasttests laufen gezielt
 getrennt von den regulären Tests.
+
+Im [Plattformlauf zum Zwischenstand `8fc91ae`](https://github.com/justStellaxo/Job-FAInder/actions/runs/52038249822)
+bestanden unter Ubuntu 24.04 alle 244 regulären Tests und unter Windows
+alle 243. Der zusätzliche Unix-Test hält einen Dateideskriptor beim
+Schließen des Arbeitsbereichs offen. Pro System liefen drei weitere
+Chrome-Tests und zehn Pakettests. Die Prüfsummen beider Archive stimmten
+auch nach dem Download überein. Das entpackte Windows-ZIP zeigte nach einer
+geplanten Suche bei minimiertem Fenster die drei Demo-Treffer. Unter Ubuntu
+26.04 wurden das entpackte Linux-Archiv, SearXNG, die Profilanlage, die
+geplante Suche mit Neustart, drei Fensterbreiten unter X11, der native
+Wayland-Start und die Ausgabe über Orca geprüft.
 
 Im X11-Fenster übernahm eine geplante Suche alle zehn Einträge der
 zwischengespeicherten öffentlichen Antwort von Karriere.NRW. Sie blieben nach
@@ -71,6 +82,22 @@ Stellen und die Abrufzeit. Bei einer Dortmunder Ausbildungsstelle waren die
 Frist, die Quellenangabe, der Hinweis auf den fehlenden Volltext und die
 regionale Gehaltsorientierung mit dem Hinweis auf den Ausschluss von
 Auszubildenden sichtbar. Auch der native Wayland-Start ohne X11 gelang.
+
+### Dateidialoge unter Linux
+
+Unter Ubuntu 26.04 liefen das XDG-Desktop-Portal 1.21.1 und das GTK-Backend
+1.15.3 in einer eigenen Sitzung ohne Netzwerk. Zunächst meldete GTK beim
+Speichern und Öffnen eine fehlende Zuordnung zum Programmfenster. Seit der
+Korrektur stimmte unter X11 die von GTK gesetzte Fensterkennung
+`WM_TRANSIENT_FOR` beim Sichern, beim CSV-Export und beim Öffnen jeweils
+mit der Kennung des JobFINDER-Fensters überein.
+
+Der Test legte ein Profil mit drei Demo-Stellen an, prüfte die exportierte
+SQLite-Datei und verglich die drei Titel in der CSV-Datei. Danach änderte
+er den Suchbegriff von „Rust“ auf „python“. Die Vorschau der Sicherung
+zeigte ein Profil, drei Stellen und einen Suchlauf. Nach Bestätigung der
+Wiederherstellung und einem Neustart stand im Profil wieder „Rust“. Die
+automatisch angelegte Rücksicherung enthielt die neuere Angabe „python“.
 
 ### Versionswechsel unter Linux
 
@@ -84,7 +111,8 @@ Profildaten, die drei Stellen mit Status, Notizen und Entwürfen, die bei der
 Bewerbung gespeicherte Anzeige, die Anlage einschließlich Inhalt, die
 Versandsperre und den einmaligen Suchlauf. Zusätzlich prüft sie die Integrität
 der SQLite-Datenbank. Unter Ubuntu 26.04 bestanden drei aufeinanderfolgende
-Durchläufe mit jeweils frischem Testprofil.
+Durchläufe mit jeweils frischem Testprofil. Der Test bestand anschließend
+auch mit dem auf Ubuntu 24.04 gebauten [Linux-Archiv aus GitHub Actions](https://github.com/justStellaxo/Job-FAInder/actions/runs/52038249822).
 
 Zum Wiederholen mit Xvfb und `python3-xlib` die beiden entpackten Programme
 angeben. Sie laufen im privaten Testfenster mit einem eigenen Datenverzeichnis.
@@ -243,7 +271,9 @@ Spitzenwert des Prozessspeichers von 380 auf 28 MiB. Gemessen wurde unter
 Linux mit Stichproben von `VmRSS` etwa alle 18 ms, vor und nach der Umstellung
 auf zeilenweises Lesen. Beim erneuten Öffnen des gesamten Profils benötigt
 die App weiterhin Speicher für alle Stellen. Der Testprozess erreichte in
-dieser Phase rund 377 MiB.
+dieser Phase rund 377 MiB. Auf `8fc91ae` bestätigte ein weiterer Lauf mit
+50.000 Stellen 28 MiB beim Sichern und Prüfen sowie 378 MiB beim erneuten
+Öffnen. Der gesamte Test dauerte 30,22 Sekunden.
 
 Die [CI](../.github/workflows/desktop.yml) baut und prüft Windows und Ubuntu 24.04
 bei Codeänderungen. Reine Änderungen der Abnahmeberichte lösen keinen Paketbau aus.

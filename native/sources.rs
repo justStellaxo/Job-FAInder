@@ -609,9 +609,10 @@ fn summary(source: &Source, batch: &Batch) -> Result<String> {
         count > 0 || source.name != "SmartRecruiters",
         "Keine Stellen gefunden. SmartRecruiters antwortet auch bei einer falschen ID so; Schreibweise auf der Karriereseite prüfen."
     );
+    let noun = if count == 1 { "Stelle" } else { "Stellen" };
     Ok(match batch.jobs.first() {
         Some(job) => format!(
-            "{label}: {count} Stellen gefunden, zum Beispiel „{}“ bei {}",
+            "{label}: {count} {noun} gefunden, zum Beispiel „{}“ bei {}",
             job.title,
             if job.company == source.board {
                 employer_name(source).unwrap_or(&job.company)
@@ -619,7 +620,7 @@ fn summary(source: &Source, batch: &Batch) -> Result<String> {
                 &job.company
             }
         ),
-        None if count > 0 => format!("{label}: {count} Stellen gefunden, davon keine offen"),
+        None if count > 0 => format!("{label}: {count} {noun} gefunden, davon keine offen"),
         None => format!("{label}: Board gefunden, zurzeit ohne offene Stellen"),
     })
 }

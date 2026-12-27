@@ -195,6 +195,38 @@ fn resume_to_reviewed_draft_and_delete() -> Result<()> {
 }
 
 #[test]
+fn single_profile_backup_uses_singular_labels() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut app = App::new(Store::open(dir.path())?, false)?;
+    app.new_name = "Test".into();
+    app.create()?;
+    app.search(vec![Source::new("Demo", "")])?;
+    finish(&mut app)?;
+    let attachment = app.db.add_file(app.id, "Anlage.pdf", b"%PDF-1.6 test")?;
+    app.w.profile.documents.push(attachment);
+    app.db.save_profile(app.id, &app.w.profile)?;
+    let (key, entry) = app.w.entries.iter_mut().next().unwrap();
+    app.db
+        .reserve(app.id, key, entry, "https://example.org/stelle")?;
+    let backup = dir.path().join("test.sqlite3");
+    app.db.backup(&backup)?;
+    app.check_backup(&backup)?;
+    app.select(None);
+    app.page = Page::Settings;
+    let ctx = egui::Context::default();
+    style(&ctx);
+    frame(&mut app, &ctx, vec![]);
+    let view = frame(&mut app, &ctx, vec![]);
+    for label in [
+        "Test: 3 Stellen, 1 Suchlauf, ohne Lebenslauf, 1 Datei",
+        "1 Profil, 1 Versandsperre",
+    ] {
+        assert!(view.iter().any(|(s, _)| s == label), "{label}");
+    }
+    Ok(())
+}
+
+#[test]
 fn import_report_and_restore() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let old = dir.path().join("old.db");

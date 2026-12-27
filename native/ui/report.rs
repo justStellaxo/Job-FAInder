@@ -190,7 +190,9 @@ impl App {
         let unclear = unclear.filter(|e| e.status == "Versand prüfen").count();
         if unclear > 0 {
             ui.label(format!(
-                "{unclear} Bewerbungen mit ungeklärtem Versand sind nicht enthalten. Unter Bewerbungen nach „Versand prüfen“ filtern."
+                "{} mit ungeklärtem Versand {} nicht enthalten. Unter Bewerbungen nach „Versand prüfen“ filtern.",
+                counted(unclear, "Bewerbung", "Bewerbungen"),
+                if unclear == 1 { "ist" } else { "sind" }
             ));
         }
         // Without a date an application belongs to no month and would go unnoticed.
@@ -217,14 +219,14 @@ impl App {
                 }
             });
         }
-        ui.strong(format!("{} Bewerbungen", list.len()));
+        ui.strong(counted(list.len(), "Bewerbung", "Bewerbungen"));
         let mut message = None;
         if !list.is_empty() {
             let file = format!("Bewerbungen-{}", wanted.replace('/', "-"));
             let file = file.trim_end_matches('-');
             ui.horizontal_wrapped(|ui| -> Result<()> {
                 if ui.button("Als Tabelle (CSV) speichern").clicked()
-                    && let Some(path) = rfd::FileDialog::new()
+                    && let Some(path) = self.dialog.clone()
                         .set_file_name(format!("{file}.csv"))
                         .save_file()
                 {
@@ -237,7 +239,7 @@ impl App {
                     ("Als Word-Datei speichern", "Word", "docx"),
                 ] {
                     if ui.button(label).clicked()
-                        && let Some(path) = rfd::FileDialog::new()
+                        && let Some(path) = self.dialog.clone()
                             .add_filter(kind, &[extension])
                             .set_file_name(format!("{file}.{extension}"))
                             .save_file()
@@ -295,8 +297,10 @@ impl App {
                 ui.strong(title);
                 for (group, f) in groups {
                     ui.label(format!(
-                        "{group}: {} Bewerbungen · {} Antworten · {} Gespräche",
-                        f.applications, f.answers, f.interviews
+                        "{group}: {} · {} · {}",
+                        counted(f.applications, "Bewerbung", "Bewerbungen"),
+                        counted(f.answers, "Antwort", "Antworten"),
+                        counted(f.interviews, "Gespräch", "Gespräche")
                     ));
                 }
             }
@@ -460,10 +464,10 @@ mod tests {
         for part in [
             "2 Bewerbungen\n",
             "Angaben fehlen bei 2\n",
-            "1 Bewerbungen mit ungeklärtem Versand",
+            "1 Bewerbung mit ungeklärtem Versand ist nicht enthalten",
             "01.12.2026 · Gärtner",
-            "2026-12: 2 Bewerbungen · 1 Antworten · 1 Gespräche",
-            "Aushang: 1 Bewerbungen",
+            "2026-12: 2 Bewerbungen · 1 Antwort · 1 Gespräch",
+            "Aushang: 1 Bewerbung",
         ] {
             assert!(shown.contains(part), "{part} {shown}");
         }

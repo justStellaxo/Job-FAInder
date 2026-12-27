@@ -24,6 +24,9 @@
   wiederholt keine Formulareingaben und keinen Versand.
 - Die App benennt Fenster, Filter und Bildlaufleisten für Bildschirmleser. Bei schmalen
   Fenstern wechseln Auswahlfelder bei Bedarf in die nächste Zeile.
+- Dateidialoge erhalten das Hauptfenster als übergeordnetes Fenster. Die
+  Sicherungsvorschau, der CSV-Import und der Bewerbungsnachweis verwenden bei
+  einem Eintrag die Einzahl.
 - Die Prüfung großer Sicherungen liest Stellen und Suchläufe einzeln.
 - Beim Neustart unter Linux bleibt der Arbeitsbereich auch dann verfügbar,
   wenn ein gerade gestarteter Hilfsprozess noch einen Dateideskriptor hält.

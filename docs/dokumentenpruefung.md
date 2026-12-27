@@ -12,6 +12,12 @@ Exportfunktionen der Rust-App direkt. Der anschließende Sichttest lief in Thund
 | Jobalarm | Aus der künstlichen mehrteiligen Mail blieben zwei Stellen mit unterschiedlichen Adressen hinter `#` erhalten. Absenderdomain und Datum stimmen. Der Abmeldelink und ein Link in einer angehängten HTML-Datei wurden ausgelassen. |
 | Thunderbird unter Windows | Im [Windows-Test](https://github.com/justStellaxo/Job-FAInder/actions/runs/52031909346) öffnete Thunderbird 162.0 die Datei im Verfassen-Fenster. Der Empfänger, der Betreff, der Text und die einzige PDF-Anlage stimmten beim automatischen Vergleich und bei der Sichtprüfung. Auch der Wechsel zur Trefferliste in JobFINDER gelang per UI Automation. |
 
+Beim [erneuten Windows-Test am 27.12.](https://github.com/justStellaxo/Job-FAInder/actions/runs/52038435673)
+wurden die Unterlagen mit dem Rust-Export aus `8fc91ae` erstellt. Thunderbird
+162.0 zeigte Empfänger, Betreff mit Umlauten, alle Absätze und die einzige
+PDF-Anlage im Verfassen-Fenster. Der automatische Abgleich und die Sichtprüfung
+bestanden. Das zusätzlich geprüfte öffentliche JobFINDER-ZIP war Version 0.1.0.
+
 Auf dem Windows-Testsystem waren weder klassisches noch neues Outlook noch
 die frühere Mail-App installiert. Der [Import von Jobalarmen](jobalarmpruefung.md)
 wurde separat mit anonymisierten Originalnachrichten geprüft.

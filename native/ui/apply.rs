@@ -588,7 +588,9 @@ impl App {
             Export::Bundle => ("Bewerbung", "pdf"),
             Export::Mail => ("Bewerbung", "eml"),
         };
-        let Some(path) = rfd::FileDialog::new()
+        let Some(path) = self
+            .dialog
+            .clone()
             .set_file_name(documents::file_name(&[kind, last, company], extension))
             .save_file()
         else {

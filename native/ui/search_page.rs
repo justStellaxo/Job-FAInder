@@ -537,7 +537,7 @@ impl App {
         ui.collapsing("Jobalarm-Mails einlesen (.eml)", |ui| {
             ui.label("Speichere Jobalarme im Mailprogramm als .eml-Datei. Die App liest Titel, Link, Absender-Domain und Datum aus. Sie öffnet keinen Link.");
             if ui.button("Mails auswählen").clicked()
-                && let Some(paths) = rfd::FileDialog::new()
+                && let Some(paths) = self.dialog.clone()
                     .add_filter("E-Mail", &["eml"])
                     .pick_files()
             {

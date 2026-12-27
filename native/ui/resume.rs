@@ -51,7 +51,9 @@ impl App {
             });
         }
         if choose
-            && let Some(path) = rfd::FileDialog::new()
+            && let Some(path) = self
+                .dialog
+                .clone()
                 .add_filter("Lebenslauf", &["txt", "md", "docx", "pdf"])
                 .pick_file()
         {
@@ -69,7 +71,7 @@ impl App {
                     documents::size(file.bytes as usize)
                 ));
                 if ui.button("Original speichern unter").clicked()
-                    && let Some(path) = rfd::FileDialog::new().set_file_name(&file.name).save_file()
+                    && let Some(path) = self.dialog.clone().set_file_name(&file.name).save_file()
                 {
                     documents::write(&path, &self.db.file(file.id)?)?;
                     self.status = "Original gespeichert".into();
@@ -251,9 +253,7 @@ impl App {
         ui.strong("Zeugnisse und weitere Anlagen");
         ui.label("PDF-Dateien bis 10 MB. Sie stehen bei jeder Stelle in dieser Reihenfolge zur Auswahl. Fotos und Scans vorher als PDF speichern.");
         if ui.button("Anlage hinzufügen").clicked()
-            && let Some(paths) = rfd::FileDialog::new()
-                .add_filter("PDF", &["pdf"])
-                .pick_files()
+            && let Some(paths) = self.dialog.clone().add_filter("PDF", &["pdf"]).pick_files()
         {
             self.add_documents(paths);
             return Ok(());

@@ -258,7 +258,10 @@ fn tables_add_jobs_and_never_change_existing_ones() -> Result<()> {
             "Stelle;Firma;Datum;Link\nAnders;Anders;;{url}\nMaler;Beispiel;01.12.2026;\nMaler;Beispiel;01.12.2026;\n;;x;\n"
         ),
     )?;
-    for (added, skipped) in [(1, 3), (0, 4)] {
+    for expected in [
+        "1 Stelle übernommen · 3 Zeilen ausgelassen",
+        "0 Stellen übernommen · 4 Zeilen ausgelassen",
+    ] {
         app.read_table(&table)?;
         app.select(None);
         app.page = Page::Settings;
@@ -268,10 +271,7 @@ fn tables_add_jobs_and_never_change_existing_ones() -> Result<()> {
             "Maler · Beispiel · Beworben · 2026-12-01"
         ));
         click(&mut app, &ctx, "Zeilen übernehmen");
-        assert_eq!(
-            app.status,
-            format!("{added} Stellen übernommen · {skipped} Zeilen ausgelassen")
-        );
+        assert_eq!(app.status, expected);
     }
     let w = app.db.load(app.id)?;
     assert_eq!(

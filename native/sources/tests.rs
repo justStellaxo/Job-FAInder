@@ -37,7 +37,9 @@ fn board_probe_shows_the_employer_without_overwriting_company_data() {
         company: source.board.clone(),
         ..Default::default()
     }]);
-    assert!(summary(&source, &batch).unwrap().ends_with("bei Netlight"));
+    let summary_text = summary(&source, &batch).unwrap();
+    assert!(summary_text.contains("1 Stelle gefunden"));
+    assert!(summary_text.ends_with("bei Netlight"));
     batch.jobs[0].company = "Standort GmbH".into();
     assert!(
         summary(&source, &batch)

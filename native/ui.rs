@@ -42,6 +42,10 @@ use std::{
 const ACCENT: Color32 = Color32::from_rgb(16, 106, 91);
 const NAVY: Color32 = Color32::from_rgb(20, 42, 58);
 
+fn counted(n: usize, one: &str, many: &str) -> String {
+    format!("{n} {}", if n == 1 { one } else { many })
+}
+
 /// Keep credits with the listing, including snapshots saved for an application.
 fn attribution(ui: &mut Ui, job: &Job, board: Option<&Source>) {
     if job.source == "Adzuna" {
@@ -275,6 +279,8 @@ const PAGES: &[(Page, &str)] = &[
 
 pub(super) struct App {
     pub(super) feeds: Option<PathBuf>,
+    /// Parent for modal file pickers, set only while rendering the current frame.
+    dialog: rfd::FileDialog,
     db: Store,
     profiles: Vec<(i64, String)>,
     id: i64,
@@ -373,6 +379,7 @@ impl App {
         };
         Ok(Self {
             feeds: None,
+            dialog: Default::default(),
             db,
             profiles,
             id,
@@ -1225,8 +1232,10 @@ fn rules(p: &Profile) -> u64 {
 }
 
 impl eframe::App for App {
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        self.dialog = rfd::FileDialog::new().set_parent(frame);
         self.render(ctx);
+        self.dialog = Default::default();
         if ctx.input(|i| i.viewport().close_requested()) && !self.may_close() {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
         }

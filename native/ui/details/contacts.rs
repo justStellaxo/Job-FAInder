@@ -114,7 +114,7 @@ impl App {
     }
 
     pub(super) fn save_calendar(&mut self, name: &str, text: &str) -> Result<()> {
-        if let Some(path) = rfd::FileDialog::new().set_file_name(name).save_file() {
+        if let Some(path) = self.dialog.clone().set_file_name(name).save_file() {
             std::fs::write(path, text)?;
             self.status = "Kalenderdatei gespeichert".into();
         }
