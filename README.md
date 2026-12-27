@@ -101,7 +101,9 @@ JobFINDER ist freie Software unter der
 späteren Version (`AGPL-3.0-or-later`). Es gibt **keine Gewährleistung**.
 Wer eine veränderte Fassung weitergibt oder über ein Netzwerk anbietet, muss
 deren Quellcode bereitstellen. SearXNG und die Rust-Bibliotheken behalten ihre
-eigenen Lizenzen, die Texte liegen jedem Paket bei. Die Ortsdaten in
+eigenen Lizenzen. Für die bisherigen Pakete der Reihe 0.1.x gibt es zwei
+[ergänzende Schriftlizenzen für Hack und Emoji Icon Font](docs/schriftlizenzen-0.1.txt).
+Bei neu gebauten Paketen stehen sie in `licenses/rust-crates.txt`. Die Ortsdaten in
 `native/data/places.zip` stammen von [GeoNames](https://www.geonames.org)
 ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)) und wurden gekürzt.
 

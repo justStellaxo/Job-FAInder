@@ -1,6 +1,7 @@
 """Offline tests. No real signing tools, identities or network access."""
 
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -96,6 +97,48 @@ class SigningTests(unittest.TestCase):
                 product = bundle.assemble(self.root / platform, signing.Signing())
                 data = product / "Contents/Resources" if platform == "mac" else product
                 self.assertEqual((data / "licenses/Carlito-OFL.txt").read_bytes(), license_text)
+
+    def test_ui_font_notices_in_rust_licenses(self):
+        crate = self.root / "epaint_default_fonts"
+        fonts = crate / "fonts"
+        fonts.mkdir(parents=True)
+        notices = {
+            "Hack-Regular.txt": "Source Foundry Authors\nBitstream Vera License",
+            "emoji-icon-font-mit-license.txt": "MIT License\nJohn Slegers",
+            "OFL.txt": "SIL Open Font License",
+            "UFL.txt": "Ubuntu Font Licence",
+        }
+        for filename, text in notices.items():
+            (fonts / filename).write_text(text, encoding="utf-8")
+        (fonts / "Hack-Regular.ttf").write_bytes(b"binary font")
+        (crate / "LICENSE").write_text("crate notice", encoding="utf-8")
+        metadata = {
+            "resolve": {"root": "app", "nodes": [
+                {"id": "app", "deps": [{"pkg": "fonts", "dep_kinds": [{"kind": None}]}]},
+                {"id": "fonts", "deps": []},
+            ]},
+            "packages": [{
+                "id": "fonts", "name": crate.name, "version": "0.0.0", "source": "registry",
+                "manifest_path": str(crate / "Cargo.toml"), "license": "MIT",
+            }],
+        }
+        std = self.root / "share/doc/rust"
+        std.mkdir(parents=True)
+        (std / "COPYRIGHT-library.html").touch()
+        responses = ["host: test", json.dumps(metadata), str(self.root)]
+        with patch.object(bundle, "rust", side_effect=responses):
+            bundle.rust_licenses(self.dist / "licenses")
+        packaged = (self.dist / "licenses/rust-crates.txt").read_text("utf-8")
+        self.assertIn("crate notice", packaged)
+        self.assertNotIn("binary font", packaged)
+        for filename, text in notices.items():
+            with self.subTest(filename=filename):
+                self.assertEqual(packaged.count(text), 1)
+
+        (fonts / "Hack-Regular.txt").unlink()
+        with patch.object(bundle, "rust", side_effect=responses), self.assertRaises(FileNotFoundError):
+            bundle.rust_licenses(self.dist / "incomplete")
+        self.assertFalse((self.dist / "incomplete/rust-crates.txt").exists())
 
     def test_windows_verifies_both_executables_after_extraction(self):
         self.prepare(True)

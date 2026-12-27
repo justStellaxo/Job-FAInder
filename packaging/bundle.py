@@ -21,6 +21,7 @@ import signing
 ROOT = Path(__file__).resolve().parents[1]
 ICONS = ROOT / "packaging" / "windows"
 FONT_LICENSE = ROOT / "native" / "documents" / "pdf" / "OFL.txt"
+DEFAULT_FONT_NOTICES = ("Hack-Regular.txt", "emoji-icon-font-mit-license.txt", "OFL.txt", "UFL.txt")
 PACKAGE = tomllib.loads((ROOT / "Cargo.toml").read_text("utf-8"))["package"]
 VERSION = PACKAGE["version"]
 GUIDES = ("rust-desktop.md", "rust-browser.md", "adzuna.md", "feeds.md", "arbeitgeber.md", "boards.md")
@@ -58,14 +59,19 @@ def rust_licenses(target: Path) -> None:
         if crate["id"] not in linked or crate["source"] is None:
             continue
         name = f"{crate['name']} {crate['version']}"
-        files = [
+        root = Path(crate["manifest_path"]).parent
+        files = {
             item
-            for item in sorted(Path(crate["manifest_path"]).parent.rglob("*"))
+            for item in root.rglob("*")
             if item.is_file()
             and LICENSE.match(item.name)
             and item.suffix.lower() not in {".rs", ".toml", ".json"}
-        ]
-        for item in files:
+        }
+        if crate["name"] == "epaint_default_fonts":
+            # Hack and emoji notices start with the font name. Require the
+            # complete set even if a future package moves or drops a notice.
+            files.update(root / "fonts" / filename for filename in DEFAULT_FONT_NOTICES)
+        for item in sorted(files):
             text = "\n".join(item.read_text("utf-8", "replace").strip().splitlines())
             texts.setdefault(text, []).append(name)
         index.append(
