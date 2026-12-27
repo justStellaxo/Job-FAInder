@@ -75,6 +75,20 @@ zusätzlich den jeweiligen Bericht.
 | B-02.2 | Andere Standorte oder deutlich andere Texte bleiben getrennt. | Erfüllt | `repeats_are_linked_and_different_jobs_stay_separate`, `equally_long_rewrites_can_split_and_rejoin_a_group` |
 | B-02.5 | Eine falsche Zuordnung lässt sich dauerhaft und für beide Stellen trennen. | Erfüllt | `earlier_applications_and_lookalikes_are_shown`, `separating_two_postings_rolls_back_both_on_write_failure` |
 
+## B-03 · Geplante und wiederholte Suchen
+
+| Kennung | Prüfkriterium | Stand | Beleg |
+| --- | --- | --- | --- |
+| B-03.5 | Geänderte Inhalte, Ort, Gehalt und Frist sind separat von neuen Stellen markiert. Variierende Suchauszüge zählen nicht. | Erfüllt | `search_snippets_are_not_changes_to_a_posting`, `changes_to_location_salary_and_deadline_are_recorded_separately`, `filters_stay_with_their_list_and_marks_are_shown` |
+
+## B-04 · Gültigkeit der Anzeige
+
+| Kennung | Prüfkriterium | Stand | Beleg |
+| --- | --- | --- | --- |
+| B-04.1 | Eine abgelaufene Frist oder eine Schließung durch die Firma ist gekennzeichnet. | Erfüllt | `deadline_day_is_open_and_further_sites_count`, `closed_and_expired_postings_are_distinct_from_missing_jobs` |
+| B-04.2 | Nur eine vollständige Arbeitgeberliste belegt, dass eine Stelle fehlt. Leere SmartRecruiters-Antworten bleiben offen. | Erfüllt | `board_status_requires_positive_evidence_or_a_complete_board`, `incomplete_boards_and_empty_smartrecruiters_never_remove_a_saved_job` |
+| B-04.3 | Text, Fundort, Datum und Notizen bleiben auch bei verschwundenen Anzeigen gespeichert. | Erfüllt | `incomplete_boards_and_empty_smartrecruiters_never_remove_a_saved_job`, `closed_and_expired_postings_are_distinct_from_missing_jobs` |
+
 ## B-05 · Bewerbungen nachverfolgen
 
 | Kennung | Prüfkriterium | Stand | Beleg |

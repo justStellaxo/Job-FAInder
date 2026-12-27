@@ -421,11 +421,13 @@ fn csv_distinguishes_source_updates_from_observed_changes() -> Result<()> {
     entry.job.details.published = "2026-12-01".into();
     entry.job.details.updated = "2026-12-11".into();
     entry.changed_on = "2026-12-13".into();
+    entry.details_changed_on = "2026-12-15".into();
     let sheet = Sheet::read(csv([&entry, &Entry::default()]).as_bytes())?;
     for (label, expected) in [
         ("Veröffentlicht", "2026-12-01"),
         ("Aktualisiert laut Quelle", "2026-12-11"),
         ("Textänderung erkannt am", "2026-12-13"),
+        ("Ort, Vergütung oder Frist geändert am", "2026-12-15"),
     ] {
         let col = sheet.header.iter().position(|name| name == label).unwrap();
         assert_eq!(sheet.rows[0][col], expected);

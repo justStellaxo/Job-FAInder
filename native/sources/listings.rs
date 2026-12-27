@@ -2,7 +2,7 @@ use super::{Batch, adzuna, feeds, posting as schema, xml};
 use crate::Job;
 use crate::model::{Metadata, Mode};
 use anyhow::{Result, anyhow};
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, Local, NaiveDate};
 use regex::Regex;
 use scraper::Html;
 use serde_json::Value;
@@ -42,7 +42,7 @@ pub(super) fn read(source: &str, board: &str, body: &str, batch: &mut Batch) -> 
     };
     let rows = entries.as_array().ok_or_else(|| anyhow!(CHANGED))?;
     let employer = text(&data, &["name"]);
-    let today = Utc::now().date_naive().to_string();
+    let today = Local::now().date_naive().to_string();
     let before = batch.repeated;
     let mut count = 0;
     // Remote OK sends its terms as the first entry.
@@ -58,6 +58,9 @@ pub(super) fn read(source: &str, board: &str, body: &str, batch: &mut Batch) -> 
             batch.guides += 1;
         } else if !active(row, &job.details.expires, &today) {
             batch.inactive += 1;
+            if super::BOARDS.contains(&source) {
+                batch.closed.insert(job.id, job.details.expires);
+            }
         } else {
             batch.jobs.push(job);
         }
@@ -151,7 +154,7 @@ fn active(row: &Value, expires: &str, today: &str) -> bool {
     row["isListed"] != false
         && !matches!(
             text(row, &["status"]).to_ascii_lowercase().as_str(),
-            "draft" | "archived" | "closed"
+            "draft" | "archived" | "closed" | "expired"
         )
         // The deadline day itself still counts; unknown dates stay open.
         && (expires.is_empty() || expires >= today)

@@ -261,10 +261,20 @@ impl App {
         for (day, text) in [
             (&e.missing_since, "Seit diesem Tag nicht mehr gefunden"),
             (&e.changed_on, "Textänderung erkannt am"),
+            (
+                &e.details_changed_on,
+                "Ort, Vergütung oder Frist geändert am",
+            ),
         ] {
             if !day.is_empty() {
                 ui.colored_label(Color32::DARK_RED, format!("{text}: {day}"));
             }
+        }
+        if e.closed && !e.job.details.expired() {
+            ui.colored_label(
+                Color32::DARK_RED,
+                "Der Arbeitgeber hat die Anzeige geschlossen.",
+            );
         }
         let mut open = None;
         if !self.detail.prior.is_empty() {

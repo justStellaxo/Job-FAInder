@@ -13,7 +13,7 @@ pub use mode::Mode;
 use serde::{Deserialize, Serialize};
 use std::{
     cell::RefCell,
-    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashMap},
 };
 
 #[derive(Default, Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -233,6 +233,10 @@ pub struct Entry {
     pub ready: Vec<String>,
     /// Day on which title or text changed after the first run.
     pub changed_on: String,
+    /// Last change to a previously known location, salary or deadline.
+    pub details_changed_on: String,
+    /// A board still returned this posting, marked closed or past its deadline.
+    pub closed: bool,
     /// Day since which a complete run of the source no longer contained the job.
     pub missing_since: String,
     /// Keys the user declared to be different jobs.
@@ -491,6 +495,47 @@ impl Job {
     }
 }
 
+/// Evidence about one posting, independent of the profile's search filters.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Listing {
+    Open,
+    Closed { expires: String },
+    Missing,
+    Unknown,
+}
+
+impl Entry {
+    /// Update availability without replacing the saved posting by a closed stub.
+    pub fn record_listing(&mut self, status: &Listing, day: &str) -> bool {
+        if *status == Listing::Unknown {
+            return false;
+        }
+        let closed = matches!(status, Listing::Closed { .. });
+        let mut changed = self.closed != closed;
+        self.closed = closed;
+        if let Listing::Closed { expires } = status
+            && !expires.is_empty()
+            && self.job.details.expires != *expires
+        {
+            if !self.job.details.expires.is_empty() {
+                day.clone_into(&mut self.details_changed_on);
+            }
+            self.job.details.expires.clone_from(expires);
+            changed = true;
+        }
+        let missing = *status == Listing::Missing;
+        if missing == self.missing_since.is_empty() {
+            if missing {
+                day.clone_into(&mut self.missing_since);
+            } else {
+                self.missing_since.clear();
+            }
+            changed = true;
+        }
+        changed
+    }
+}
+
 impl Workspace {
     /// A preview has been completed by hand. Rebuild both indexes even when
     /// the URL and count are unchanged but the provider and full text changed.
@@ -564,14 +609,30 @@ impl Workspace {
             ..Default::default()
         });
         let today = chrono::Local::now().date_naive().to_string();
-        if entry.job.source == job.source && reworded(&entry.job, &job) {
-            entry.changed_on.clone_from(&today);
+        let old = &entry.job;
+        if old.source == job.source {
+            // Search snippets vary with the search term, even for an unchanged posting.
+            if !job.excerpt()
+                && (differs(&old.title, &job.title)
+                    || old.has_description()
+                        && job.has_description()
+                        && differs(&old.description, &job.description))
+            {
+                entry.changed_on.clone_from(&today);
+            }
+            if differs(&old.location, &job.location)
+                || differs(&old.details.salary, &job.details.salary)
+                || differs(&old.details.expires, &job.details.expires)
+            {
+                entry.details_changed_on.clone_from(&today);
+            }
         }
         entry.job = job;
         if entry.first_seen.is_empty() {
             entry.first_seen.clone_from(&today);
         }
         entry.last_seen = today;
+        entry.closed = false;
         entry.missing_since.clear();
         entry.board = source;
         let accepted = rank.is_ok();
@@ -581,20 +642,15 @@ impl Workspace {
         accepted.then_some(key)
     }
 
-    /// Marks the saved jobs of a board that its complete list no longer contains.
-    pub fn compare(&mut self, source: &Source, ids: &HashSet<String>) {
+    /// Reconcile only the employer's own saved postings, including filtered ones.
+    pub fn compare(&mut self, source: &Source, listing: impl Fn(&str) -> Listing) {
         let today = chrono::Local::now().date_naive().to_string();
         for (key, e) in &mut self.entries {
             if e.board.as_ref() != Some(source) || e.job.source != source.name {
                 continue;
             }
-            let missing = !ids.contains(&e.job.id);
-            if missing == e.missing_since.is_empty() {
-                e.missing_since = if missing {
-                    today.clone()
-                } else {
-                    String::new()
-                };
+            let status = listing(&e.job.id);
+            if e.record_listing(&status, &today) {
                 self.changes.touched.insert(key.clone());
             }
         }
@@ -606,14 +662,9 @@ pub fn excluded(reason: String) -> (u32, Vec<String>) {
     (0, vec![format!("Vom Profil ausgeschlossen: {reason}")])
 }
 
-/// Whether title or text differ in more than white space.
-fn reworded(old: &Job, new: &Job) -> bool {
-    let differ = |a: &str, b: &str| {
-        !a.trim().is_empty()
-            && !b.trim().is_empty()
-            && !a.split_whitespace().eq(b.split_whitespace())
-    };
-    differ(&old.title, &new.title) || differ(&old.description, &new.description)
+/// A missing value is not evidence of a change. Ignore differences in whitespace.
+fn differs(a: &str, b: &str) -> bool {
+    !a.trim().is_empty() && !b.trim().is_empty() && !a.split_whitespace().eq(b.split_whitespace())
 }
 
 pub fn demo() -> Vec<Job> {
@@ -815,6 +866,7 @@ mod tests {
         assert!(entry.job.overview().contains("früheren Abruf"));
         assert_eq!(entry.job.location, "Berlin");
         assert!(entry.changed_on.is_empty());
+        assert!(entry.details_changed_on.is_empty());
         job.description = "Neue Aufgaben".into();
         w.add(job.clone(), board.clone());
         assert!(!w.entries[&key].job.details.retained_description);
@@ -823,6 +875,60 @@ mod tests {
         job.description.clear();
         w.add(job, board);
         assert!(!w.entries[&key].job.has_description());
+    }
+
+    #[test]
+    fn search_snippets_are_not_changes_to_a_posting() {
+        for source in ["SearXNG", "Adzuna", "Websuche", "Nomado24", "Karriere.NRW"] {
+            let mut w = Workspace::default();
+            let board = Some(Source::new(source, ""));
+            let mut job = Job {
+                id: "1".into(),
+                source: source.into(),
+                url: "https://example.org/stelle".into(),
+                title: "Entwicklung".into(),
+                description: "… Marktführer für Bürosoftware …".into(),
+                ..Default::default()
+            };
+            let key = w.add(job.clone(), board.clone()).unwrap();
+            job.description = "… Arbeiten im Team mit Rust und SQL …".into();
+            job.title = "Entwicklung bei Acme …".into();
+            assert_eq!(w.add(job, board), Some(key.clone()));
+            let entry = &w.entries[&key];
+            assert!(entry.changed_on.is_empty(), "{source}");
+            assert!(entry.details_changed_on.is_empty(), "{source}");
+            assert_eq!(w.changes.fresh, [key]);
+        }
+    }
+
+    #[test]
+    fn changes_to_location_salary_and_deadline_are_recorded_separately() {
+        let today = chrono::Local::now().date_naive().to_string();
+        let board = Some(Source::new("Lever", "acme"));
+        let mut job = demo().remove(0);
+        job.source = "Lever".into();
+        job.location = "Bad Godesberg".into();
+        job.details.salary = "60.000 EUR".into();
+        job.details.expires = "2099-12-01".into();
+        for change in ["Ort", "Gehalt", "Frist"] {
+            let mut w = Workspace::default();
+            let key = w.add(job.clone(), board.clone()).unwrap();
+            let mut next = job.clone();
+            next.location = " Bad  Godesberg ".into();
+            next.details.salary = "60.000   EUR".into();
+            w.add(next.clone(), board.clone());
+            assert!(w.entries[&key].details_changed_on.is_empty());
+            match change {
+                "Ort" => next.location = "Hamburg".into(),
+                "Gehalt" => next.details.salary = "65.000 EUR".into(),
+                _ => next.details.expires = "2099-12-31".into(),
+            }
+            w.add(next, board.clone());
+            let e = &w.entries[&key];
+            assert_eq!(e.details_changed_on, today, "{change}");
+            assert!(e.changed_on.is_empty(), "{change}");
+            assert_eq!(w.changes.fresh, [key]);
+        }
     }
 
     #[test]
@@ -854,12 +960,24 @@ mod tests {
         assert_eq!(w.entries[&a].changed_on, today);
         assert!(w.changes.fresh.is_empty());
 
-        w.compare(&source, &["a".to_owned()].into());
+        w.compare(&source, |id| {
+            if id == "a" {
+                Listing::Open
+            } else {
+                Listing::Missing
+            }
+        });
         assert_eq!(w.entries[&a].missing_since, "");
         assert_eq!(w.entries[&b].missing_since, today);
         assert_eq!(w.entries[&other].missing_since, "");
         assert!(w.changes.touched.contains(&b));
-        w.compare(&source, &["a".to_owned(), "b".to_owned()].into());
+        w.compare(&source, |id| {
+            if matches!(id, "a" | "b") {
+                Listing::Open
+            } else {
+                Listing::Missing
+            }
+        });
         assert_eq!(w.entries[&b].missing_since, "");
 
         // An excluded job is not added, but a saved one stays with its reason.

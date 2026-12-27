@@ -397,3 +397,158 @@ fn closing_with_a_half_entered_job_requires_an_explicit_choice() -> Result<()> {
     assert!(app.may_close());
     Ok(())
 }
+
+const SMART_JOB: &str = r#"{"totalFound":1,"content":[{
+    "id":1,"name":"Rust Developer","company":{"name":"Acme"},"location":{"city":"Bonn"},
+    "description":"Rust und SQL im Entwicklungsteam","releasedDate":"2024-06-01","expiryDate":"2099-12-31"
+}]}"#;
+const SMART_NEXT: &str = r#"{"totalFound":2,"content":[{"id":2,"name":"Koch"}]}"#;
+const SMART_OTHER: &str = r#"{"totalFound":1,"content":[{"id":2,"name":"Koch"}]}"#;
+
+/// Replay the real page parser and polling loop. A missing next page simulates a failed request.
+fn smart(pages: &[&str]) -> Result<sources::Batch> {
+    let mut replies = pages.iter();
+    sources::sample_pages("SmartRecruiters", &AtomicBool::new(false), |_| {
+        replies
+            .next()
+            .map(|s| s.to_string())
+            .ok_or_else(|| anyhow!("Verbindungsfehler"))
+    })
+}
+
+fn deliver(app: &mut App, result: Result<sources::Batch>) -> Result<()> {
+    let source = Source::new("SmartRecruiters", "acme");
+    let tx = running(app, vec![source.clone()]);
+    tx.send(Event::Batch(source, result.map(Box::new), Duration::ZERO))
+        .unwrap();
+    tx.send(Event::Finished(false)).unwrap();
+    app.receive()?;
+    assert!(app.live.is_none());
+    Ok(())
+}
+
+#[test]
+fn incomplete_boards_and_empty_smartrecruiters_never_remove_a_saved_job() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, _) = app(dir.path())?;
+    deliver(&mut app, smart(&[SMART_JOB]))?;
+    let key = app.w.entries.keys().next().unwrap().clone();
+    let e = app.w.entries.get_mut(&key).unwrap();
+    e.status = "Merkliste".into();
+    e.notes = "Im März nachfragen".into();
+    e.first_seen = "2024-06-04".into();
+    e.last_seen = "2024-06-05".into();
+    let original = e.clone();
+    app.save(&key)?;
+    assert_eq!(original.job.details.published, "2024-06-01");
+    assert_eq!(original.job.description, "Rust und SQL im Entwicklungsteam");
+    assert_eq!(original.board, Some(Source::new("SmartRecruiters", "acme")));
+
+    let empty = smart(&[r#"{"totalFound":0,"content":[]}"#])?;
+    assert!(!empty.complete());
+    assert!(empty.error.as_deref().unwrap().contains("falschen ID"));
+    let partial = smart(&[SMART_NEXT])?;
+    assert!(partial.error.is_some() && partial.jobs.len() == 1);
+    let shortened = smart(&[SMART_NEXT, r#"{"totalFound":2,"content":[]}"#])?;
+    assert!(shortened.error.is_none());
+    assert!(shortened.report(1, 0, Duration::ZERO).contains("gekürzt"));
+    let rejected = smart(&[r#"{"totalFound":1,"content":[{"name":"ohne ID"}]}"#])?;
+    let failure = smart(&[]);
+    assert!(failure.is_err());
+    for result in [failure, Ok(empty), Ok(partial), Ok(shortened), Ok(rejected)] {
+        deliver(&mut app, result)?;
+        let saved = app.db.load(app.id)?;
+        let e = &saved.entries[&key];
+        assert!(!e.closed && e.missing_since.is_empty());
+        assert_eq!(e.job, original.job);
+        assert_eq!(e.last_seen, original.last_seen);
+    }
+
+    deliver(&mut app, smart(&[SMART_OTHER]))?;
+    let saved = app.db.load(app.id)?;
+    let e = &saved.entries[&key];
+    assert_eq!(
+        e.missing_since,
+        chrono::Local::now().date_naive().to_string()
+    );
+    assert!(!e.closed);
+    assert_eq!(e.job, original.job);
+    assert_eq!(e.board, original.board);
+    assert_eq!(e.first_seen, original.first_seen);
+    assert_eq!(e.last_seen, original.last_seen);
+    assert_eq!(e.status, original.status);
+    assert_eq!(e.notes, original.notes);
+    deliver(&mut app, smart(&[SMART_NEXT]))?;
+    assert_eq!(
+        app.db.load(app.id)?.entries[&key].missing_since,
+        e.missing_since
+    );
+    deliver(&mut app, smart(&[SMART_JOB]))?;
+    assert!(app.db.load(app.id)?.entries[&key].missing_since.is_empty());
+    Ok(())
+}
+
+#[test]
+fn closed_and_expired_postings_are_distinct_from_missing_jobs() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = app(dir.path())?;
+    let board = Source::new("SmartRecruiters", "acme");
+    deliver(&mut app, smart(&[SMART_JOB]))?;
+    let key = app.w.entries.keys().next().unwrap().clone();
+    let original = app.w.entries[&key].clone();
+    deliver(&mut app, smart(&[SMART_OTHER]))?;
+    assert!(!app.w.entries[&key].missing_since.is_empty());
+    let closed = smart(&[r#"{"totalFound":2,"content":[
+        {"id":1,"name":"Archiviert","status":"closed"},
+        {"id":3,"name":"Vergriffen","isListed":false}
+    ]}"#])?;
+    assert!(closed.complete() && closed.jobs.is_empty());
+    assert_eq!(
+        closed.listing(&board, &original.job.id),
+        Listing::Closed {
+            expires: String::new()
+        }
+    );
+    deliver(&mut app, Ok(closed))?;
+    let saved = app.db.load(app.id)?;
+    let e = &saved.entries[&key];
+    assert!(e.closed && e.missing_since.is_empty());
+    assert_eq!(e.job, original.job);
+    assert_eq!(saved.entries.len(), 2);
+    app.open_page(Page::Results);
+    let mark = |app: &mut App, text: &str| {
+        frame_of(2400., app, &ctx, vec![])
+            .iter()
+            .any(|(s, _)| s == text)
+    };
+    assert!(mark(&mut app, "geschlossen"));
+    deliver(&mut app, smart(&[SMART_NEXT]))?;
+    assert!(app.db.load(app.id)?.entries[&key].closed);
+
+    let expired = smart(&[r#"{"totalFound":1,"content":[
+        {"id":1,"name":"Archiviert","expiryDate":"2024-06-30"}
+    ]}"#])?;
+    assert!(expired.complete() && expired.jobs.is_empty());
+    deliver(&mut app, Ok(expired))?;
+    let saved = app.db.load(app.id)?;
+    let e = &saved.entries[&key];
+    assert!(e.job.details.expired() && e.missing_since.is_empty());
+    assert_eq!(e.job.details.expires, "2024-06-30");
+    assert_eq!(
+        e.details_changed_on,
+        chrono::Local::now().date_naive().to_string()
+    );
+    assert_eq!(e.job.description, original.job.description);
+    assert_eq!(e.job.details.published, original.job.details.published);
+    assert_eq!(e.board, original.board);
+    app.open_page(Page::Results);
+    assert!(mark(&mut app, "abgelaufen"));
+
+    deliver(&mut app, smart(&[SMART_JOB]))?;
+    let saved = app.db.load(app.id)?;
+    let e = &saved.entries[&key];
+    assert!(!e.closed && !e.job.details.expired() && e.missing_since.is_empty());
+    assert_eq!(e.job, original.job);
+    assert!(!mark(&mut app, "geschlossen"));
+    Ok(())
+}

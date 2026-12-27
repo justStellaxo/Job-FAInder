@@ -752,7 +752,6 @@ impl App {
         };
         self.w.changes = Changes::default();
         let jobs = std::mem::take(&mut batch.jobs);
-        let ids = jobs.iter().map(|job| job.id.clone()).collect();
         let count = jobs.len();
         let before = run.keys.len();
         std::mem::swap(&mut self.w.profile, &mut live.profile);
@@ -760,8 +759,8 @@ impl App {
             run.keys.extend(self.w.add(job, Some(source.clone())));
         }
         std::mem::swap(&mut self.w.profile, &mut live.profile);
-        if batch.complete() && sources::BOARDS.contains(&source.name.as_str()) {
-            self.w.compare(&source, &ids);
+        if sources::BOARDS.contains(&source.name.as_str()) {
+            self.w.compare(&source, |id| batch.listing(&source, id));
         }
         let accepted = run.keys.len() - before;
         run.logs.push(format!(

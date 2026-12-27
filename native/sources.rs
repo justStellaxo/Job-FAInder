@@ -8,7 +8,7 @@
 //! redirects, except for the single page a user pastes (see `page`).
 
 use crate::Job;
-use crate::model::Source;
+use crate::model::{Listing, Source};
 use anyhow::{Result, anyhow, bail, ensure};
 use reqwest::{
     blocking::{Client, ClientBuilder, Response},
@@ -41,6 +41,8 @@ pub use portals::portals;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+pub(crate) use tests::pages as sample_pages;
 
 pub const BOARDS: &[&str] = &[
     "Greenhouse",
@@ -286,6 +288,8 @@ pub struct Batch {
     pub error: Option<String>,
     loaded: usize,
     inactive: usize,
+    /// An expired or explicitly closed posting is still present on the board.
+    closed: BTreeMap<String, String>,
     repeated: usize,
     /// Valid web results that describe a profession instead of a vacancy.
     guides: usize,
@@ -302,6 +306,7 @@ impl From<Vec<Job>> for Batch {
     fn from(jobs: Vec<Job>) -> Self {
         Self {
             loaded: jobs.len(),
+            seen: jobs.iter().map(|j| j.id.clone()).collect(),
             pages: 1,
             jobs,
             ..Default::default()
@@ -360,6 +365,24 @@ impl Batch {
         self.error.is_none()
             && self.rejected == 0
             && !self.notes.iter().any(|n| n.starts_with("gekürzt"))
+    }
+
+    /// The ID index remains available after handing the active jobs to the workspace.
+    pub fn listing(&self, source: &Source, id: &str) -> Listing {
+        if id.is_empty() || !BOARDS.contains(&source.name.as_str()) {
+            return Listing::Unknown;
+        }
+        if let Some(expires) = self.closed.get(id) {
+            Listing::Closed {
+                expires: expires.clone(),
+            }
+        } else if self.seen.contains(id) {
+            Listing::Open
+        } else if self.complete() && (source.name != "SmartRecruiters" || self.loaded > 0) {
+            Listing::Missing
+        } else {
+            Listing::Unknown
+        }
     }
 
     /// Adds the result of a further search.
@@ -450,6 +473,9 @@ fn collect(
         wait(pause, cancel);
         url = base.clone();
         url.query_pairs_mut().append_pair(policy.param, &next);
+    }
+    if policy.name == "SmartRecruiters" && batch.loaded == 0 && batch.error.is_none() {
+        batch.error = Some(EMPTY_SMART_BOARD.into());
     }
     if !batch.engines.is_empty() && batch.loaded == 0 && batch.error.is_none() {
         batch.error = Some("Keine Antwort der Suchmaschinen. Später erneut versuchen.".into());
@@ -609,16 +635,18 @@ pub fn probe(source: &Source, cancel: &AtomicBool) -> Result<String> {
     summary(source, &batch)
 }
 
+const EMPTY_SMART_BOARD: &str = "Keine Stellen gefunden. SmartRecruiters antwortet auch bei einer falschen ID so. Schreibweise auf der Karriereseite prüfen.";
+
 fn summary(source: &Source, batch: &Batch) -> Result<String> {
     let label = source.label();
     let count = batch.total.unwrap_or_default().max(batch.loaded as i64);
     ensure!(
-        !batch.jobs.is_empty() || batch.complete(),
-        "Keine verwendbare Anzeige in der Antwort. Die Stellenliste ist unvollständig. Karriereseite im Browser prüfen."
+        count > 0 || source.name != "SmartRecruiters",
+        EMPTY_SMART_BOARD
     );
     ensure!(
-        count > 0 || source.name != "SmartRecruiters",
-        "Keine Stellen gefunden. SmartRecruiters antwortet auch bei einer falschen ID so; Schreibweise auf der Karriereseite prüfen."
+        !batch.jobs.is_empty() || batch.complete(),
+        "Keine verwendbare Anzeige in der Antwort. Die Stellenliste ist unvollständig. Karriereseite im Browser prüfen."
     );
     let noun = if count == 1 { "Stelle" } else { "Stellen" };
     Ok(match batch.jobs.first() {

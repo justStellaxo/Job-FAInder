@@ -281,7 +281,8 @@ impl App {
             let single = std::slice::from_ref(*k);
             let members = groups.get(*k).map_or(single, |g| g.as_slice());
             let lead = self.w.leading(members).and_then(|k| self.w.entries.get(k));
-            lead.is_some_and(|e| e.status == "Neu") && !self.w.entries[*k].job.details.expired()
+            let entry = &self.w.entries[*k];
+            lead.is_some_and(|e| e.status == "Neu") && !entry.closed && !entry.job.details.expired()
         };
         let mut rest = keys[at + 1..].iter().chain(&keys[..at]);
         rest.find(open).cloned()
@@ -496,6 +497,12 @@ impl App {
                         if !e.changed_on.is_empty() {
                             ui.strong(format!("Textänderung erkannt am {}", e.changed_on));
                         }
+                        if !e.details_changed_on.is_empty() {
+                            ui.strong(format!(
+                                "Ort, Vergütung oder Frist geändert am {}",
+                                e.details_changed_on
+                            ));
+                        }
                         if !e.missing_since.is_empty() {
                             ui.colored_label(
                                 Color32::DARK_RED,
@@ -504,6 +511,8 @@ impl App {
                         }
                         if d.expired() {
                             ui.colored_label(Color32::DARK_RED, "abgelaufen");
+                        } else if e.closed {
+                            ui.colored_label(Color32::DARK_RED, "geschlossen");
                         }
                         if e.job.excerpt() {
                             ui.strong("Suchhinweis");
@@ -814,6 +823,7 @@ mod tests {
         });
         let e = app.w.entries.get_mut(&key).unwrap();
         e.changed_on = "2026-12-24".into();
+        e.details_changed_on = "2026-12-22".into();
         e.job.details.updated = "2026-12-23".into();
         e.missing_since = "2026-12-25".into();
         app.page = Page::Results;
@@ -823,6 +833,7 @@ mod tests {
         for mark in [
             "neu gefunden",
             "Textänderung erkannt am 2026-12-24",
+            "Ort, Vergütung oder Frist geändert am 2026-12-22",
             "nicht mehr gefunden seit 2026-12-25",
             "Suchhinweis",
         ] {

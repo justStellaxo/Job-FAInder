@@ -1100,7 +1100,7 @@ fn missing_metadata_stays_empty() {
 
 #[test]
 fn deadline_day_is_open_and_further_sites_count() {
-    let today = chrono::Utc::now().date_naive();
+    let today = chrono::Local::now().date_naive();
     let body = format!(
         r#"{{"jobs":[{{"id":1,"title":"Heute","jobUrl":"https://example.org/1","expiryDate":"{today}","location":"Remote","secondaryLocations":[{{"location":"Berlin"}},{{"location":"Remote"}}]}},
         {{"id":2,"title":"Gestern","jobUrl":"https://example.org/2","application_deadline":"{}"}},
@@ -1282,13 +1282,58 @@ fn base(source: &str) -> Url {
     }
 }
 
-fn pages(
+pub(crate) fn pages(
     source: &str,
     cancel: &AtomicBool,
     get: impl FnMut(&Url) -> Result<String>,
 ) -> Result<Batch> {
     let rule = policy(source).unwrap();
     collect(rule, "acme", &base(source), Duration::ZERO, cancel, get)
+}
+
+#[test]
+fn board_status_requires_positive_evidence_or_a_complete_board() -> Result<()> {
+    let source = Source::new("Ashby", "acme");
+    let body = r#"{"jobs":[
+        {"id":"a","title":"Offen","jobUrl":"https://example.org/a"},
+        {"id":"b","title":"Geschlossen","jobUrl":"https://example.org/b","isListed":false},
+        {"id":"c","title":"Abgelaufen","jobUrl":"https://example.org/c","status":"expired","expiryDate":"2022-01-03"},
+        {"id":"d","title":"Nicht mehr offen","jobUrl":"https://example.org/d","status":"expired"}
+    ]}"#;
+    let mut batch = pages("Ashby", &idle(), |_| Ok(body.into()))?;
+    assert_eq!(batch.jobs.len(), 1);
+    let id = |suffix: &str| format!("Ashby:acme:{suffix}");
+    assert_eq!(batch.listing(&source, &id("a")), Listing::Open);
+    assert_eq!(batch.listing(&source, &id("f")), Listing::Missing);
+    assert_eq!(batch.listing(&source, ""), Listing::Unknown);
+    assert_eq!(
+        batch.listing(&Source::new("SearXNG", ""), &id("f")),
+        Listing::Unknown
+    );
+    batch.error = Some("Fehler beim Laden der Folgeseite".into());
+    assert_eq!(batch.listing(&source, &id("f")), Listing::Unknown);
+    assert_eq!(batch.listing(&source, &id("a")), Listing::Open);
+    for suffix in ["b", "d"] {
+        assert_eq!(
+            batch.listing(&source, &id(suffix)),
+            Listing::Closed {
+                expires: String::new()
+            }
+        );
+    }
+    assert_eq!(
+        batch.listing(&source, &id("c")),
+        Listing::Closed {
+            expires: "2022-01-03".into()
+        }
+    );
+    let empty = pages("Lever", &idle(), |_| Ok("[]".into()))?;
+    assert!(empty.complete());
+    assert_eq!(
+        empty.listing(&Source::new("Lever", "acme"), "Lever:acme:a"),
+        Listing::Missing
+    );
+    Ok(())
 }
 
 #[test]

@@ -1,7 +1,7 @@
 use crate::{cv, model::*};
 use anyhow::{Result, ensure};
 
-const HEADER: [&str; 23] = [
+const HEADER: [&str; 24] = [
     "Status",
     "Titel",
     "Arbeitgeber",
@@ -24,6 +24,7 @@ const HEADER: [&str; 23] = [
     "Zuletzt geladen",
     "Aktualisiert laut Quelle",
     "Textänderung erkannt am",
+    "Ort, Vergütung oder Frist geändert am",
     "Quellenhinweis",
 ];
 
@@ -83,6 +84,7 @@ pub fn csv<'a>(entries: impl IntoIterator<Item = &'a Entry>) -> String {
             &e.last_seen,
             &d.updated,
             &e.changed_on,
+            &e.details_changed_on,
             &credit,
         ];
         row.map(str::to_owned)
