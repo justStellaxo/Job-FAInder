@@ -82,15 +82,15 @@ pub(super) fn radius(ui: &mut Ui, region: &mut String, km: &mut u32) -> bool {
         describe_combo(&combo.response, "Umkreis", &radius_label(*km));
         ui.small("Ortsdaten: GeoNames (CC BY 4.0)");
     });
-    if *km == 0 {
-        return before != (region.clone(), *km);
-    }
     let targets = geo::targets(region);
-    if targets.is_empty() {
+    if *km > 0 && targets.is_empty() {
         ui.label("Für den Umkreis fehlt ein Ort oder eine Postleitzahl unter „Ort oder Region“.");
     }
     let mut chosen = None;
     for t in &targets {
+        if *km == 0 && t.places.len() < 2 {
+            continue;
+        }
         match t.places[..] {
             [] if t.is_area() => {
                 ui.small(format!(
@@ -105,7 +105,7 @@ pub(super) fn radius(ui: &mut Ui, region: &mut String, km: &mut u32) -> bool {
                 ));
             }
             [p] => {
-                ui.small(format!("{km} km Luftlinie um {}", p.describe()));
+                ui.small(format!("{km} km Luftlinie um {}", t.describe(p)));
             }
             _ => {
                 ui.horizontal_wrapped(|ui| {
@@ -114,8 +114,8 @@ pub(super) fn radius(ui: &mut Ui, region: &mut String, km: &mut u32) -> bool {
                             .strong(),
                     );
                     for p in t.places.iter().take(8) {
-                        if ui.small_button(p.describe()).clicked() {
-                            chosen = Some((t.range.clone(), p.label()));
+                        if ui.small_button(t.describe(p)).clicked() {
+                            chosen = Some((t.range.clone(), t.choice(p)));
                         }
                     }
                     if t.places.len() > 8 {
@@ -423,6 +423,65 @@ mod tests {
         };
         change(&mut j);
         j
+    }
+
+    #[test]
+    fn ambiguous_names_and_codes_offer_a_choice_even_without_radius() {
+        use eframe::egui::{self, Event, RawInput, Shape};
+
+        for km in [0, 25] {
+            for (from, button, to) in [
+                (
+                    "Frankfurt",
+                    "Frankfurt (Oder) · 15230, Brandenburg",
+                    "Frankfurt (Oder)",
+                ),
+                (
+                    "Köln, Neustadt",
+                    "Neustadt an der Weinstraße · 67433, Rheinland-Pfalz",
+                    "Köln, Neustadt an der Weinstraße",
+                ),
+                ("1010", "Wien, Innere Stadt · 1010, Wien (AT)", "AT-1010"),
+                ("1010", "Lausanne · 1010, Waadt (CH)", "CH-1010"),
+            ] {
+                let ctx = egui::Context::default();
+                let (mut region, mut distance) = (from.to_owned(), km);
+                let mut draw = |events| {
+                    let mut changed = false;
+                    let output = ctx.run(
+                        RawInput {
+                            events,
+                            ..Default::default()
+                        },
+                        |ctx| {
+                            egui::CentralPanel::default().show(ctx, |ui| {
+                                changed |= radius(ui, &mut region, &mut distance);
+                            });
+                        },
+                    );
+                    let pos = output.shapes.into_iter().find_map(|s| match s.shape {
+                        Shape::Text(t) if t.galley.text() == button => {
+                            Some(t.visual_bounding_rect().center())
+                        }
+                        _ => None,
+                    });
+                    (changed, pos)
+                };
+                let (changed, pos) = draw(vec![]);
+                assert!(!changed);
+                let pos = pos.unwrap_or_else(|| panic!("{button} fehlt bei {km} km"));
+                let click = |pressed| Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: Default::default(),
+                };
+                draw(vec![Event::PointerMoved(pos), click(true)]);
+                assert!(draw(vec![click(false)]).0);
+                assert!(draw(vec![]).1.is_none());
+                assert_eq!((region.as_str(), distance), (to, km));
+            }
+        }
     }
 
     #[test]

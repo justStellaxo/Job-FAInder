@@ -4,10 +4,10 @@ use regex::Regex;
 use std::sync::LazyLock;
 
 /// Names and English words that also start or end unrelated words
-/// (Java/JavaScript, Excel/Excellence, Spark/Sparkasse, Unity/Community).
+/// (Java/JavaScript, Spark/Sparkasse, Unity/Community).
 const NEVER_COMPOUND: &[&str] = &[
-    "access", "care", "dart", "data", "ember", "excel", "java", "node", "office", "perl", "react",
-    "rest", "ruby", "rust", "sales", "scala", "shell", "spark", "spring", "swift", "unity", "word",
+    "access", "care", "dart", "data", "ember", "java", "node", "perl", "react", "rest", "ruby",
+    "rust", "sales", "scala", "shell", "spark", "spring", "swift", "unity",
 ];
 const INFLECTIONS: &[&str] = &["e", "en", "er", "ern", "es", "in", "innen", "n", "s"];
 
@@ -63,7 +63,7 @@ static NEGATED_BEFORE: LazyLock<Regex> = LazyLock::new(|| {
 
 static NEGATED_AFTER: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r"(?i)^(?:[\s-]*(?:kenntnisse|erfahrung|experience|skills|knowledge))?\s*(?:(?:is|are|ist|sind)\s+|[:(–-]\s*)?(?:(?:noch\s+)?(?:keine?|nicht|not|no)\s+(?:erforderlich|notwendig|nötig|möglich|vorgesehen|required|possible|needed|necessary|vorhanden|erfahrung|experience|kenntnisse)|(?:keine?|none)\s*(?:$|[\n,;)]))",
+        r"(?i)^(?:[\s-]*(?:kenntnissen?|erfahrung|programmierung|experience|skills|knowledge))?\s*(?:(?:is|are|ist|sind)\s+|[:(–-]\s*)?(?:(?:noch\s+)?(?:keine?|nicht|not|no)\s+(?:erforderlich|notwendig|nötig|möglich|vorgesehen|required|possible|needed|necessary|vorhanden|erfahrung|experience|kenntnisse)|(?:keine?|none)\s*(?:$|[\n,;)]))",
     )
     .expect("negation pattern")
 });
@@ -99,6 +99,8 @@ pub fn fold(s: &str) -> String {
 #[derive(Clone, Copy, PartialEq)]
 enum Compound {
     No,
+    /// Only explicit skill suffixes, never e.g. "Excellence" or "WordPress".
+    Office,
     /// Any German compound with the term.
     Free,
     /// Only other endings of a profession; `true` also finds "Betriebselektriker".
@@ -123,7 +125,9 @@ impl Term {
             && !acronym
             && !NEVER_COMPOUND.contains(&folded.as_str());
         Self {
-            compound: if compound {
+            compound: if matches!(folded.as_str(), "excel" | "office" | "word") {
+                Compound::Office
+            } else if compound {
                 Compound::Free
             } else {
                 Compound::No
@@ -295,6 +299,14 @@ impl<'a> Text<'a> {
             return None;
         }
         let word = &self.src[self.at[left]..self.at[right]];
+        if kind == Compound::Office {
+            return (left == start
+                && matches!(
+                    rest.as_str(),
+                    "kenntnisse" | "kenntnissen" | "erfahrung" | "programmierung"
+                ))
+            .then_some(word);
+        }
         let noun = self.heading || word.starts_with(char::is_uppercase);
         let inflected = rest.is_empty() || INFLECTIONS.contains(&rest.as_str());
         let fits = match start - left {
@@ -376,6 +388,8 @@ mod tests {
             ("Java", "Java nicht erforderlich. Gut: Java", true),
             ("Java", "nicht nur Java", true),
             ("Excel", "ohne Berufserfahrung, Excel erwünscht", true),
+            ("Excel", "Excelkenntnisse sind nicht erforderlich", false),
+            ("Word", "keine Worderfahrung", false),
             ("Rust", "Die Rust Consulting sucht Köche", false),
             ("Rust", "Rust Consulting arbeitet mit Rust", true),
         ] {
@@ -414,6 +428,12 @@ mod tests {
             ("Schweissen", "SCHWEIẞEN", "SCHWEIẞEN"),
             ("Büro", "Buerokaufleute", "Buerokaufleute"),
             ("Strasse", "Straße", "Straße"),
+            ("Excel", "Gute Excelkenntnisse", "Excelkenntnisse"),
+            ("Office", "mit Officekenntnissen", "Officekenntnissen"),
+            ("Office", "Officekenntnisse", "Officekenntnisse"),
+            ("Word", "Wordkenntnisse", "Wordkenntnisse"),
+            ("WORD", "Worderfahrung", "Worderfahrung"),
+            ("Excel", "Excelprogrammierung", "Excelprogrammierung"),
         ] {
             assert_eq!(body(term, text).as_deref(), Some(found), "{term}");
         }
@@ -421,6 +441,9 @@ mod tests {
             ("Recht", "Du bist berechtigt und gerecht"),
             ("Maler", "ein normaler Tag"),
             ("Bau", "aufbauen"),
+            ("Excel", "Operational Excellence"),
+            ("Word", "WordPress und Passwort"),
+            ("Office", "Homeofficekenntnisse"),
         ] {
             assert_eq!(body(term, text), None, "{term} in {text}");
         }

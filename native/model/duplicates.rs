@@ -17,6 +17,7 @@ const LEGAL_FORMS: &[&str] = &[
     "co",
     "corp",
     "corporation",
+    "eg",
     "ek",
     "ev",
     "gbr",
@@ -51,15 +52,44 @@ fn tokens(s: &str) -> Vec<String> {
         .collect()
 }
 
+/// Remove legal forms only from the end. "GmbH & Co. KG" may contain
+/// several, while "Co" within a name belongs to the employer.
+fn employer(raw: &str) -> Option<String> {
+    let mut words = tokens(&fold(raw));
+    while let Some(last) = words.last() {
+        if LEGAL_FORMS.contains(&last.as_str())
+            || last == "haftungsbeschrankt" && words.len() >= 2 && words[words.len() - 2] == "ug"
+        {
+            words.pop();
+            continue;
+        }
+        // Periods and spaces both split "e. V.", "S.A." and similar forms.
+        if last.len() != 1 {
+            break;
+        }
+        let mut cut = words.len();
+        let mut suffix = String::new();
+        for (i, part) in words.iter().enumerate().rev().take(5) {
+            if part.len() != 1 {
+                break;
+            }
+            suffix.insert_str(0, part);
+            if LEGAL_FORMS.contains(&suffix.as_str()) {
+                cut = i;
+            }
+        }
+        if cut == words.len() {
+            break;
+        }
+        words.truncate(cut);
+    }
+    (!words.is_empty()).then(|| words.join(" "))
+}
+
 /// Title, employer and place without differences in spelling and order. `None` without title
 /// or employer.
 fn identity(job: &Job) -> Option<String> {
-    let mut company = tokens(&fold(&job.company).replace("e.v.", " ").replace("e.k.", " "));
-    let name = company
-        .iter()
-        .rposition(|w| !LEGAL_FORMS.contains(&w.as_str()))?;
-    company.truncate(name + 1);
-    // "GmbH & Co. KG" ends with several forms, "Co" inside a name stays.
+    let company = employer(&job.company)?;
     let mut place = tokens(&fold(&job.location));
     place.retain(|w| !NO_PLACE.contains(&w.as_str()));
     // "Koch in Köln" and "Koch", both in Köln
@@ -73,7 +103,7 @@ fn identity(job: &Job) -> Option<String> {
     place.sort();
     place.dedup();
     let place = geo::canonical(&job.location).unwrap_or_else(|| place.join(" "));
-    (!title.is_empty()).then(|| format!("{}|{}|{place}", title.join(" "), company.join(" ")))
+    (!title.is_empty()).then(|| format!("{}|{company}|{place}", title.join(" ")))
 }
 
 /// The same page under another host or with "/apply". Addresses that need their query
@@ -403,6 +433,31 @@ mod tests {
         same(("Java Entwickler", "X"), ("Entwickler (gn) Java", "X"));
         same(("Koch / m/w/x", "Hilfe e.V."), ("Koch", "Hilfe"));
         same(("Koch (all genders)", "X Inc."), ("Koch:in", "X"));
+        for (form, short) in [
+            ("Hilfe e. V.", "Hilfe"),
+            ("Müller UG (haftungsbeschränkt)", "Müller UG"),
+            ("Volksbank eG", "Volksbank"),
+            ("X S.A.", "X"),
+            ("X B.V.", "X"),
+            ("Test G.m.b.H.", "Test"),
+        ] {
+            same(("Koch", form), ("Koch", short));
+        }
+        for marker in [
+            "(mwd)",
+            "(m-w-d)",
+            "(m/w/i/t/d)",
+            "(m/f/diverse)",
+            "(männlich/weiblich/divers)",
+            "(alle Geschlechter)",
+        ] {
+            same((&format!("Koch {marker}"), "X"), ("Koch", "X"));
+        }
+        assert_ne!(employer("Nord Co West"), employer("Nord West"));
+        assert_ne!(
+            identity(&job("", "Koch (Vollzeit)", "X", "", "")),
+            identity(&job("", "Koch (Teilzeit)", "X", "", ""))
+        );
         assert_ne!(
             identity(&job("", "C++ Entwickler", "X", "", "")),
             identity(&job("", "C# Entwickler", "X", "", ""))

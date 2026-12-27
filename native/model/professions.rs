@@ -225,7 +225,10 @@ pub fn words(role: &str) -> Vec<&str> {
 
 static MARKERS: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r"(?i)\(?\b(?:[mwfdxi](?:\s?[/|,*]\s?(?:[mwfdxi]|gn|divers))+|all genders|gn)\b\)?|[*:_/]-?(?:in(?:nen)?|frau|mann|euse)\b|\(in(?:nen)?\)",
+        r"(?ix)
+            \(\s*(?:mwd|alle\s+geschlechter|männlich\s*/\s*weiblich\s*/\s*divers)\s*\)
+            | \(?\b(?:[mwfdxi](?:\s*[/|,*-]\s*(?:[mwfdxit]|gn|diverse?))+|all\s+genders|gn)\b\)?
+            | [*:_/]-?(?:in(?:nen)?|frau|mann|euse)\b|\(in(?:nen)?\)",
     )
     .expect("gender pattern")
 });

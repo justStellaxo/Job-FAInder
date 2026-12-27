@@ -39,6 +39,15 @@ zusätzlich den jeweiligen Bericht.
 | A-06.4 | Erfundene Zahl und erfundener Abschluss werden abgewiesen. | Erfüllt | `new_figure_and_degree_are_blocked_even_if_the_general_box_was_checked` |
 | A-06.5 | Vor dem KI-Aufruf sind Empfänger und Umfang sichtbar. Der lokale Weg bleibt möglich. | Erfüllt | `ai_consent_is_optional_and_interview_uses_live_local_sources`, `analysis_without_cv_sends_only_job`, `endpoint_is_fixed` |
 
+## A-07 · Berufe und Sprache
+
+| Kennung | Prüfkriterium | Stand | Beleg |
+| --- | --- | --- | --- |
+| A-07.1 | Eigene Begriffe, Umlaute und Zusammensetzungen werden ohne falsche Worttreffer erkannt. | Erfüllt | `german_compounds_and_spellings`, `whole_words_and_technical_names`, `negated_mentions_and_employer_names_do_not_count` |
+| A-07.2 | Fünf unterschiedliche Berufsfelder liefern nachvollziehbare Treffer. | Erfüllt | `professions_match_with_an_explanation` |
+| A-07.3 | Ohne vorgegebene Kenntnisse werden andere Merkmale stärker gewichtet. | Erfüllt | `alternatives_and_empty_criteria`, `local_language_and_professions` |
+| A-07.4 | Ein fehlender Begriff in der Anzeige gilt nicht als fehlende Fähigkeit. | Erfüllt | `lookalikes_are_reported_as_not_found_in_the_posting` |
+
 ## A-08 · Jede Bewerbung einzeln prüfen
 
 | Kennung | Prüfkriterium | Stand | Beleg |
@@ -47,6 +56,24 @@ zusätzlich den jeweiligen Bericht.
 | A-08.2 | Eine Änderung an Profil, Anzeige, Ziel, Kontaktdaten oder Lebenslauf hebt die Freigabe auf. | Erfüllt | `consent_expires_after_contact_cv_posting_and_profile_changes`, `form_must_match_the_board_and_its_posting` |
 | A-08.3 | Wischen merkt eine Stelle vor oder verwirft sie. | Erfüllt | `click_through_offline_workflow` |
 | A-08.5 | Ungewisser Versand bleibt gesperrt, auch nach einem Neustart. | Erfüllt | `lock_and_status_follow_the_result`, `workflow_survives_restart_and_isolates_profiles` |
+
+## B-01 · Orte und Entfernungen
+
+| Kennung | Prüfkriterium | Stand | Beleg |
+| --- | --- | --- | --- |
+| B-01.1 | Postleitzahl und Ort mit Umkreis funktionieren auch bei gleichen Codes in mehreren Ländern. | Erfüllt | `local_postal_codes_and_distances_use_the_embedded_atlas`, `shared_postal_codes_keep_every_country_until_chosen` |
+| B-01.2 | Im Umkreis von 25 km um Köln liegt Leverkusen, Berlin liegt außerhalb. | Erfüllt | `radius_around_a_city`, `radius_filters_rates_and_asks_for_the_right_place` |
+| B-01.3 | Bei Frankfurt und Neustadt erscheint die Ortsauswahl auch ohne Radius. | Erfüllt | `ambiguous_names_and_codes_offer_a_choice_even_without_radius`, `short_names_prefer_the_city_and_ask_when_unclear` |
+| B-01.4 | Auch kleine Orte neben einer Großstadt werden einzeln geprüft. | Erfüllt | `separate_locations_keep_small_towns` |
+| B-01.5 | Die Ortsauswertung arbeitet mit den eingebetteten Ortsdaten. | Erfüllt | `local_postal_codes_and_distances_use_the_embedded_atlas` |
+
+## B-02 · Mehrfach veröffentlichte Stellen
+
+| Kennung | Prüfkriterium | Stand | Beleg |
+| --- | --- | --- | --- |
+| B-02.1 | Rechtsformen, Geschlechterzusätze und Schreibweisen verhindern die Gruppierung nicht. | Erfüllt | `titles_and_employers_are_normalised` |
+| B-02.2 | Andere Standorte oder deutlich andere Texte bleiben getrennt. | Erfüllt | `repeats_are_linked_and_different_jobs_stay_separate`, `equally_long_rewrites_can_split_and_rejoin_a_group` |
+| B-02.5 | Eine falsche Zuordnung lässt sich dauerhaft und für beide Stellen trennen. | Erfüllt | `earlier_applications_and_lookalikes_are_shown`, `separating_two_postings_rolls_back_both_on_write_failure` |
 
 ## B-05 · Bewerbungen nachverfolgen
 
