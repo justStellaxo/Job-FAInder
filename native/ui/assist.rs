@@ -179,7 +179,14 @@ impl App {
             };
         }
         let e = &self.w.entries[key];
-        let open = matches!(e.status.as_str(), "Neu" | "Merkliste" | "In Arbeit");
+        let owner = self.w.status_key(key);
+        let status = &self.w.entries[&owner].status;
+        if owner != key && sent(status) {
+            self.assist.invalidate();
+            ui.small("Für einen anderen Fundort dieser Stelle gibt es schon eine Bewerbung oder einen ungeklärten Versand. Bitte dort prüfen.");
+            return Ok(());
+        }
+        let open = matches!(status.as_str(), "Neu" | "Merkliste" | "In Arbeit");
         let Some(target) = target(e) else {
             self.assist.invalidate();
             if open {
@@ -360,7 +367,10 @@ impl App {
     fn start(&mut self, key: &str, target: Target, draft: bool, send: bool) -> Result<()> {
         // Repeat the check at the boundary, before creating a document or taking a lock.
         ensure!(
-            self.assist.checked
+            matches!(
+                self.w.entries[&self.w.status_key(key)].status.as_str(),
+                "Neu" | "Merkliste" | "In Arbeit"
+            ) && self.assist.checked
                 && self.assist.reviewed.as_ref() == Some(&self.review_form(key, &target, draft))
                 && (!draft || self.approved)
                 && (!send || target.submits() && !self.detail.applied_before()),
@@ -377,9 +387,7 @@ impl App {
         let e = &self.w.entries[key];
         self.task_free()?;
         ensure!(
-            self.selected.as_deref() == Some(key)
-                && matches!(e.status.as_str(), "Neu" | "Merkliste" | "In Arbeit")
-                && !self.db.locked(target.address())?,
+            self.selected.as_deref() == Some(key) && !self.db.locked(target.address())?,
             "Diese Bewerbung ist bereits gesperrt. Bitte den Versand prüfen."
         );
         if !self

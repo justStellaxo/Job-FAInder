@@ -184,8 +184,8 @@ impl App {
         for key in w.entries.keys() {
             let single = std::slice::from_ref(key);
             let members = groups.get(key).map_or(single, |g| g.as_slice());
-            // The group is handled once, at its smallest key.
-            if members.iter().any(|k| k < key) {
+            // The first posting represents the group, independent of status.
+            if members.first() != Some(key) {
                 continue;
             }
             let Some(lead) = w.leading(members) else {
@@ -204,17 +204,15 @@ impl App {
                 e.score >= f.criteria.min_score && matcher.includes(&e.job)
             };
             let shown = kept.or_else(|| {
-                (f.stage.is_empty() || status == f.stage)
-                    .then_some(lead)
-                    .and_then(|lead| {
-                        Some(lead)
-                            .filter(fits)
-                            .or_else(|| members.iter().find(fits))
-                    })
+                if f.stage.is_empty() || status == f.stage {
+                    members.iter().find(fits)
+                } else {
+                    None
+                }
             });
             // The denominator includes filtered groups. Count the displayed source
-            // where available, otherwise the group's leading source.
-            let e = &w.entries[shown.unwrap_or(lead)];
+            // where available, otherwise the group's first posting.
+            let e = &w.entries[shown.unwrap_or(key)];
             out.counts.add(&e.job);
             let Some(shown) = shown else {
                 continue;
@@ -228,8 +226,11 @@ impl App {
                 continue;
             }
             let date = parse_date(&e.job.details.published).filter(|_| f.criteria.newest);
-            let due = if applications && !e.follow_up.is_empty() {
-                e.follow_up.as_str()
+            let due = if applications {
+                w.tracking(members)
+                    .map(|key| w.entries[key].follow_up.as_str())
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or("~")
             } else {
                 "~"
             };
@@ -475,6 +476,7 @@ impl App {
                 (e.job.overview(), pay)
             });
             let others = groups.get(key).map_or(&[][..], |g| g.as_slice());
+            let tracker = &self.w.entries[self.w.tracking(others).unwrap_or(key)];
             let status = self.w.leading(others).unwrap_or(key);
             let status = self.w.entries.get(status).map_or("", |e| &e.status);
             egui::Frame::group(ui.style())
@@ -487,7 +489,8 @@ impl App {
                         {
                             select = Some(key.clone());
                         }
-                        let fresh = v.fresh.contains(key);
+                        let fresh =
+                            v.fresh.contains(key) || others.iter().any(|k| v.fresh.contains(k));
                         if !fresh || status != "Neu" {
                             ui.label(status);
                         }
@@ -533,8 +536,14 @@ impl App {
                         e.job.source,
                         e.job.mode().label()
                     ));
-                    if !e.follow_up.is_empty() {
-                        ui.strong(format!("Wiedervorlage: {}", e.follow_up));
+                    if !tracker.follow_up.is_empty() {
+                        ui.strong(format!("Wiedervorlage: {}", tracker.follow_up));
+                    }
+                    if !tracker.next_task.is_empty() {
+                        ui.label(format!("Nächste Aufgabe: {}", tracker.next_task));
+                    }
+                    if !tracker.notes.is_empty() {
+                        ui.label(format!("Notiz: {}", tracker.notes));
                     }
                     ui.small(overview.as_str());
                     attribution(ui, &e.job, e.board.as_ref());
@@ -556,16 +565,18 @@ impl App {
                     if !others.is_empty() {
                         ui.horizontal_wrapped(|ui| {
                             ui.small("Vermutlich dieselbe Stelle, hier einmal gezählt:");
-                            for other in others.iter().filter(|k| *k != key).take(3) {
-                                if let Some(e) = self.w.entries.get(other)
-                                    && as_link(ui.link(format!("{} · {}", e.job.source, e.status)))
-                                        .clicked()
+                            for other in others {
+                                let source = &self.w.entries[other];
+                                let status = if details::sent(&source.status) {
+                                    &source.status
+                                } else {
+                                    status
+                                };
+                                if as_link(ui.link(format!("{} · {status}", source.job.source)))
+                                    .clicked()
                                 {
                                     select = Some(other.clone());
                                 }
-                            }
-                            if others.len() > 4 {
-                                ui.small(format!("und {} weitere", others.len() - 4));
                             }
                         });
                     }

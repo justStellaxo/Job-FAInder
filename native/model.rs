@@ -197,6 +197,10 @@ pub struct Entry {
     pub job: Job,
     pub status: String,
     pub notes: String,
+    /// Relative order of explicit decisions and tracker edits within a duplicate group.
+    /// The two may be on different postings when an application used another source.
+    pub decision_revision: u64,
+    pub tracking_revision: u64,
     pub draft: String,
     pub follow_up: String,
     /// What to do on the follow-up date. Can also be recorded before a date is known.
@@ -298,6 +302,19 @@ pub struct Reference {
     pub snippet: String,
 }
 
+pub fn application_status(status: &str) -> bool {
+    matches!(
+        status,
+        "Versand prüfen"
+            | "Beworben"
+            | "Gespräch"
+            | "Angebot"
+            | "Absage"
+            | "Zurückgezogen"
+            | "Keine Antwort"
+    )
+}
+
 pub const STAGES: &[&str] = &[
     "Neu",
     "Merkliste",
@@ -321,7 +338,7 @@ pub struct Run {
     #[serde(default)]
     pub ok: Vec<Source>,
     pub keys: Vec<String>,
-    /// Jobs seen for the first time in this run.
+    /// Sorted keys, one per group first seen in this run.
     #[serde(default)]
     pub fresh: Vec<String>,
     #[serde(default)]
@@ -343,7 +360,7 @@ pub struct Exclusion {
 impl Run {
     pub fn lists(&self, key: &str, only_fresh: bool) -> bool {
         self.keys.binary_search_by(|k| k.as_str().cmp(key)).is_ok()
-            && (!only_fresh || self.fresh.iter().any(|k| k == key))
+            && (!only_fresh || self.fresh.binary_search_by(|k| k.as_str().cmp(key)).is_ok())
     }
 
     pub fn exclude(&mut self, reason: String, title: String) {

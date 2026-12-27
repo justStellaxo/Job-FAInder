@@ -359,6 +359,8 @@ struct Search {
 
 struct Undo {
     key: String,
+    opened: String,
+    tracker: String,
     status: String,
     notes: String,
 }
@@ -800,6 +802,7 @@ impl App {
             keys.sort();
             keys.dedup();
         }
+        run.fresh = self.w.fresh_groups(&run.fresh);
         if cancelled {
             run.logs.push("Suche abgebrochen".into());
         }
@@ -943,13 +946,28 @@ impl App {
         let Some(e) = self.w.entries.get_mut(&undo.key) else {
             return Ok(());
         };
-        details::revert(e, undo.status, undo.notes)?;
+        details::revert(e, undo.status)?;
         self.status = format!("Zurückgenommen: {} ist wieder „{}“", e.job.title, e.status);
+        let group = self.w.group(&undo.key);
+        if group.contains(&undo.tracker)
+            && let Some(notes) = self.w.entries.get_mut(&undo.tracker)
+        {
+            details::restore_notes(notes, undo.notes);
+            self.unsaved.insert(undo.tracker);
+        }
         if !matches!(self.page, Page::Results | Page::Applications) {
             self.page = Page::Results;
         }
-        self.select(Some(undo.key.clone()));
-        self.save(&undo.key)
+        let opened = if group.contains(&undo.opened) {
+            undo.opened
+        } else {
+            undo.key.clone()
+        };
+        self.unsaved.insert(undo.key);
+        self.detail.invalidate();
+        self.view.basis = None;
+        self.select(Some(opened));
+        self.save_entries()
     }
 
     fn due(&mut self, ui: &mut Ui) {

@@ -47,16 +47,7 @@ impl State {
 }
 
 pub(super) fn sent(status: &str) -> bool {
-    matches!(
-        status,
-        "Versand prüfen"
-            | "Beworben"
-            | "Gespräch"
-            | "Angebot"
-            | "Absage"
-            | "Zurückgezogen"
-            | "Keine Antwort"
-    )
+    application_status(status)
 }
 
 pub(super) fn date(text: &str) -> Option<NaiveDate> {
@@ -110,19 +101,22 @@ pub(super) fn set_status(e: &mut Entry, status: &str) {
     }
 }
 
-pub(super) fn revert(e: &mut Entry, status: String, notes: String) -> Result<()> {
+pub(super) fn revert(e: &mut Entry, status: String) -> Result<()> {
     ensure!(
         !sent(&e.status) || sent(&status),
         "„{}“ bleibt bestehen. Eine versandte Bewerbung lässt sich hier nicht zurückholen.",
         e.status
     );
     log(e, format!("Rückgängig: {} → {status}", e.status));
+    e.status = status;
+    Ok(())
+}
+
+pub(super) fn restore_notes(e: &mut Entry, notes: String) {
     if e.notes != notes && !e.notes.is_empty() {
         log(e, format!("Notiz vor dem Zurücknehmen: {}", e.notes));
     }
-    e.status = status;
     e.notes = notes;
-    Ok(())
 }
 
 /// Keep what left the app, later edits of the draft do not change it.
@@ -154,18 +148,38 @@ const SALARIES: &str = "https://web.arbeitsagentur.de/entgeltatlas/";
 
 impl App {
     pub(super) fn decide(&mut self, key: &str, status: &str) -> Result<()> {
-        let e = self.w.entries.get_mut(key).unwrap();
-        // Neither sending nor correcting a sent application can be undone by one key.
+        let mut owner = self.w.status_key(key);
+        let tracker = self.w.tracker(key);
+        let notes = self.w.entries[&tracker].notes.clone();
+        let revision = self
+            .w
+            .group(key)
+            .iter()
+            .map(|k| self.w.entries[k].decision_revision)
+            .max()
+            .unwrap_or_default()
+            .saturating_add(1);
+        // A new application belongs to the posting the applicant actually opened.
+        // Subsequent updates and corrections belong to the existing application.
+        if sent(status) && !sent(&self.w.entries[&owner].status) {
+            key.clone_into(&mut owner);
+        }
+        let e = self.w.entries.get_mut(&owner).unwrap();
         self.undo = (sent(&e.status) == sent(status)).then(|| Undo {
-            key: key.into(),
+            key: owner.clone(),
+            opened: key.into(),
+            tracker,
             status: e.status.clone(),
-            notes: e.notes.clone(),
+            notes,
         });
+        e.decision_revision = revision;
         set_status(e, status);
         self.status = format!("{}: {status}", e.job.title);
         self.approved = false;
         self.correction = None;
-        self.save(key)
+        self.view.basis = None;
+        self.detail.invalidate();
+        self.save(&owner)
     }
 
     fn look_up(&mut self, key: &str) {
@@ -198,6 +212,7 @@ impl App {
     /// Two postings that look alike are different jobs. Remembered on both sides.
     fn separate(&mut self, key: &str, other: &str) -> Result<()> {
         self.w.separate(key, other);
+        self.correction = None;
         self.unsaved.extend([key.to_owned(), other.to_owned()]);
         self.detail.invalidate();
         self.view.basis = None;
@@ -248,17 +263,28 @@ impl App {
             });
         }
         let mut separate = None;
-        for other in self.detail.repeats.iter().take(3) {
+        let owner = self.w.status_key(key);
+        let status = &self.w.entries[&owner].status;
+        for (index, other) in self.detail.repeats.iter().enumerate() {
             let Some(o) = self.w.entries.get(other) else {
                 continue;
             };
             ui.horizontal_wrapped(|ui| {
                 ui.small("Mögliche Dublette:");
-                let text = format!("{} · {} · {}", o.job.title, o.job.source, o.status);
+                let status = if sent(&o.status) { &o.status } else { status };
+                let text = format!("{} · {} · {status}", o.job.title, o.job.source);
                 if as_link(ui.link(text)).clicked() {
                     open = Some(other.clone());
                 }
-                if ui.small_button("Gehört nicht zusammen").clicked() {
+                let split = ui.small_button("Gehört nicht zusammen");
+                ui.ctx().accesskit_node_builder(split.id, |node| {
+                    node.set_label(format!(
+                        "Gehört nicht zusammen: {} · Fundort {}",
+                        o.job.source,
+                        index + 1
+                    ));
+                });
+                if split.clicked() {
                     separate = Some(other.clone());
                 }
             });
@@ -346,6 +372,18 @@ impl App {
         } else if e.job.excerpt() {
             ui.label("Suchhinweis · Der Text ist nur ein Ausschnitt. Ausschreibung und Arbeitgeber direkt auf der Zielseite prüfen.");
         }
+        let owner = self.w.status_key(key);
+        let tracker = self.w.tracker(key);
+        let e = &self.w.entries[&owner];
+        if !self.detail.repeats.is_empty() {
+            ui.small("Status, Notiz, Aufgabe und Wiedervorlage gelten für diese Fundorte gemeinsam. Mit „Gehört nicht zusammen“ lassen sich verschiedene Stellen trennen.");
+            if owner != key && sent(&e.status) {
+                ui.strong(format!(
+                    "Bewerbung über {} · Änderungen gelten für diese Bewerbung",
+                    e.job.source
+                ));
+            }
+        }
         let mut decision = None;
         let mut advance = false;
         ui.horizontal_wrapped(|ui| {
@@ -423,7 +461,8 @@ impl App {
                 }
             });
         }
-        let mut changed = notes(ui, e, &mut self.detail.editing_notes, (self.id, key));
+        let e = self.w.entries.get_mut(&tracker).unwrap();
+        let mut changed = notes(ui, e, &mut self.detail.editing_notes, (self.id, &tracker));
         let columns = if ui.available_width() < 420. { 1 } else { 2 };
         ui.columns(columns, |cols| {
             changed |= field(&mut cols[0], "Wiedervorlage (JJJJ-MM-TT)", &mut e.follow_up);
@@ -434,33 +473,43 @@ impl App {
         if let Some(day) = follow_up
             && ui.button("Wiedervorlage als Kalenderdatei (ICS)").clicked()
         {
-            calendar = Some(e.follow_up_calendar(key, day));
+            calendar = Some(e.follow_up_calendar(&tracker, day));
         }
+        if !e.follow_up.is_empty() && follow_up.is_none() {
+            ui.colored_label(
+                Color32::DARK_RED,
+                "Wiedervorlage: Datum prüfen, z. B. 2027-01-15.",
+            );
+        }
+        if changed {
+            e.tracking_revision = e.tracking_revision.saturating_add(1);
+            self.view.basis = None;
+            self.approved = false;
+            self.save(&tracker)?;
+        }
+        let e = self.w.entries.get_mut(&owner).unwrap();
+        let mut application_changed = false;
         if sent(&e.status) {
             ui.columns(columns, |cols| {
-                changed |= field(&mut cols[0], "Beworben am (JJJJ-MM-TT)", &mut e.applied_on);
-                changed |= field(
+                application_changed |=
+                    field(&mut cols[0], "Beworben am (JJJJ-MM-TT)", &mut e.applied_on);
+                application_changed |= field(
                     &mut cols[columns - 1],
                     "Bewerbungsweg, z. B. E-Mail oder Portal",
                     &mut e.channel,
                 );
-                changed |= field(
+                application_changed |= field(
                     &mut cols[0],
                     "Fundort, z. B. Portal, Aushang oder Empfehlung",
                     &mut e.origin,
                 );
             });
         }
-        for (name, value) in [
-            ("Wiedervorlage", &e.follow_up),
-            ("Bewerbungsdatum", &e.applied_on),
-        ] {
-            if !value.is_empty() && date(value).is_none() {
-                ui.colored_label(
-                    Color32::DARK_RED,
-                    format!("{name}: Datum prüfen, z. B. 2027-01-15."),
-                );
-            }
+        if !e.applied_on.is_empty() && date(&e.applied_on).is_none() {
+            ui.colored_label(
+                Color32::DARK_RED,
+                "Bewerbungsdatum: Datum prüfen, z. B. 2027-01-15.",
+            );
         }
         if let Some(old) = &e.applied_job {
             let title = if differs(old, &e.job) {
@@ -482,8 +531,11 @@ impl App {
                     }
                 });
         }
+        if application_changed {
+            self.approved = false;
+            self.save(&owner)?;
+        }
         let (contact_changed, appointment) = self.contacts(ui, key);
-        changed |= contact_changed;
         let e = self.w.entries.get_mut(key).unwrap();
         if !e.activity.is_empty() {
             egui::CollapsingHeader::new(format!("Verlauf · {}", e.activity.len()))
@@ -524,7 +576,7 @@ impl App {
                     }
                 });
         }
-        if changed {
+        if contact_changed {
             self.approved = false;
             self.save(key)?;
         }

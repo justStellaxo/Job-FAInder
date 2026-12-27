@@ -78,12 +78,15 @@ zusätzlich den jeweiligen Bericht.
 | --- | --- | --- | --- |
 | B-02.1 | Rechtsformen, Geschlechterzusätze und Schreibweisen verhindern die Gruppierung nicht. | Erfüllt | `titles_and_employers_are_normalised` |
 | B-02.2 | Andere Standorte oder deutlich andere Texte bleiben getrennt. | Erfüllt | `repeats_are_linked_and_different_jobs_stay_separate`, `equally_long_rewrites_can_split_and_rejoin_a_group` |
+| B-02.3 | Alle Fundorte sind einzeln erreichbar. Die Arbeitgeberanzeige steht zuerst. | Erfüllt | `employer_link_is_first_and_every_source_can_be_opened_and_split` |
+| B-02.4 | Status, nächste Aufgabe, Wiedervorlage und Notizen gelten gemeinsam. Beim Trennen bleibt die einzelne Bewerbung erhalten. | Erfüllt | `tracker_follows_the_group_after_a_new_board_restart_undo_and_split`, `applying_through_another_source_creates_one_real_application_and_keeps_its_lock`, `two_already_sent_applications_keep_their_own_records_when_split`, `the_form_uses_the_group_decision_and_keeps_the_selected_target` |
 | B-02.5 | Eine falsche Zuordnung lässt sich dauerhaft und für beide Stellen trennen. | Erfüllt | `earlier_applications_and_lookalikes_are_shown`, `separating_two_postings_rolls_back_both_on_write_failure` |
 
 ## B-03 · Geplante und wiederholte Suchen
 
 | Kennung | Prüfkriterium | Stand | Beleg |
 | --- | --- | --- | --- |
+| B-03.4 | Beim ersten Fund zählt eine Gruppe einmal. Ein weiterer Fundort löst keine erneute Meldung aus. | Erfüllt | `first_sighting_counts_a_group_once_across_sources_and_only_in_its_first_run`, `a_new_source_never_announces_an_old_ignored_or_applied_job_as_fresh` |
 | B-03.5 | Geänderte Inhalte, Ort, Gehalt und Frist sind separat von neuen Stellen markiert. Variierende Suchauszüge zählen nicht. | Erfüllt | `search_snippets_are_not_changes_to_a_posting`, `changes_to_location_salary_and_deadline_are_recorded_separately`, `filters_stay_with_their_list_and_marks_are_shown` |
 
 ## B-04 · Gültigkeit der Anzeige
@@ -140,6 +143,14 @@ zusätzlich den jeweiligen Bericht.
 | B-10c | Eine Kürzung ist im Suchlauf kenntlich. | Erfüllt | `paging_stops_at_the_end_or_at_the_visible_cap`, `nrw_keeps_deadlines_and_marks_a_partial_list` |
 | B-10e | Abfrage bei Adzuna mit eigenem Konto. | Mittel fehlen | Kein Livezugang verfügbar. Lokale Prüfungen mit Beispieldaten, darunter `adzuna_needs_access_and_opened_sections_fit`. |
 
+## B-11 · Entscheidungen korrigieren
+
+| Kennung | Prüfkriterium | Stand | Beleg |
+| --- | --- | --- | --- |
+| B-11a | Knopf und Tastenkürzel nehmen letzte Entscheidung und Notiz zurück. | Erfüllt | `keyboard_review_and_undo`, `tracker_follows_the_group_after_a_new_board_restart_undo_and_split` |
+| B-11b | Ignorierte Stellen lassen sich anzeigen und wiederherstellen. | Erfüllt | `ignored_jobs_are_counted_and_the_review_follows_the_list`, `keyboard_review_and_undo` |
+| B-11c | Keine versehentliche Rücknahme einer versandten Bewerbung. | Erfüllt | `sent_application_is_never_undone_by_accident`, `applying_through_another_source_creates_one_real_application_and_keeps_its_lock` |
+
 ## B-12 · Auffällige Anzeigen
 
 | Kennung | Prüfkriterium | Stand | Beleg |
@@ -188,6 +199,7 @@ zusätzlich den jeweiligen Bericht.
 | S-01 | Das Entfernen einer Kopie lässt andere Dokumente unberührt. | Erfüllt | `files_are_deleted_with_the_cv_and_lost_ones_are_tolerated`, `bundle_survives_replacement_deletion_and_restore_byte_for_byte` |
 | S-02 | Lebenslauf, Entwürfe und abgeleitete Angaben werden gemeinsam gelöscht. Eine laufende Suche hält die Löschung zurück. | Erfüllt | `cv_deletion_waits_for_a_search_still_using_its_skills`, `mail_edits_stay_with_their_job_across_restart_and_cv_erasure`, `workflow_survives_restart_and_isolates_profiles` |
 | S-03 | KI-Text wird getrennt angezeigt. Unbelegte Aussagen brauchen Einzelbestätigungen. | Erfüllt | `analysis_with_cv_keeps_only_verified_quotes`, `new_figure_and_degree_are_blocked_even_if_the_general_box_was_checked`, `ai_assessment_and_rule_based_score_remain_separate` |
+| S-07 | Notizen ohne Statuswechsel bleiben nach erneutem Fund und Neustart erhalten. | Erfüllt | `rank_filter_and_repeat`, `tracker_follows_the_group_after_a_new_board_restart_undo_and_split` |
 | S-08c | Auch verneinte Hybridarbeit zählt als Absage. | Erfüllt | `denied_remote_and_hybrid_work_in_short_and_long_postings` |
 
 ## U · Bedienung und Schutz vor Datenverlust
@@ -202,6 +214,7 @@ zusätzlich den jeweiligen Bericht.
 | U-13 | Wortteile und verneinte Kenntnisse zählen nicht als eigener Beleg. | Erfüllt | `ignores_lookalikes`, `negated_skills_are_no_evidence`, `own_skill_requires_a_positive_whole_mention`, `negation_of_a_following_skill_does_not_consume_the_previous_one` |
 | U-14 | Nach dem Wechsel des Lebenslaufs erscheinen die neuen Fundstellen und die Bewertung wird aktualisiert. | Erfüllt | `replacing_the_cv_keeps_everything_else`, `manual_skill_is_confirmed_individually_reranked_and_sourced_after_restart` |
 | U-15 | Für Portal-Links lassen sich Titel und Ort einzeln wählen. Suchbegriffe im Profil bleiben unverändert. | Erfüllt | `external_portal_uses_selected_title_and_place_without_changing_the_profile`, `portals_search_the_first_title_in_the_first_place` |
+| U-18 | Die Korrektur eines Bewerbungsstatus braucht eine eigene Bestätigung. | Erfüllt | `sent_application_is_never_undone_by_accident` |
 | U-20 | Eindeutiger Eingang auch mit passendem Firmennamen. Nach Weiterleitung oder bei Zweifeln bleibt der Versand offen. | Erfüllt | `offline_chrome`, `lock_and_status_follow_the_result` |
 | U-24 | Späte Ergebnisse bleiben bei der richtigen Bewerbung. | Erfüllt | `the_app_stays_usable_during_a_search`, `tasks_run_one_at_a_time_and_answer_the_right_job`, `a_completed_mail_export_never_opens_for_another_job` |
 | U-25 | Aufgaben starten nur einmal. Inhaltlich identische Anlagen werden auch bei anderem Namen erkannt. | Erfüllt | `tasks_run_one_at_a_time_and_answer_the_right_job`, `attachments_deduplicate_by_content_in_one_dialog_and_after_restart` |

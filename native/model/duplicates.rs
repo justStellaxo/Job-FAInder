@@ -1,5 +1,5 @@
-//! Groups probable repeats of one vacancy. Nothing is merged, so status, notes and
-//! drafts always stay with the entry they were written for.
+//! Groups probable repeats of one vacancy. Shared decisions and notes each have one
+//! editable source. Other postings retain their own data when the group is split.
 
 use super::matching::fold;
 use super::professions::plain;
@@ -129,8 +129,12 @@ fn similar(a: &HashSet<String>, b: &HashSet<String>) -> bool {
 /// The employer's own posting comes before portals and feeds, excerpts come last.
 fn distance(e: &Entry) -> u8 {
     if e.job.excerpt() {
+        3
+    } else if e.job.source == "Manuell" {
         2
-    } else if e.job.source == "Manuell" || e.board.as_ref().is_some_and(|b| !b.board.is_empty()) {
+    } else if crate::sources::BOARDS.contains(&e.job.source.as_str())
+        || e.board.as_ref().is_some_and(|b| !b.board.is_empty())
+    {
         0
     } else {
         1
@@ -149,6 +153,21 @@ fn progress(status: &str) -> usize {
         "Ignoriert" => 1,
         _ => 2 + STAGES.iter().position(|s| *s == status).unwrap_or(0),
     }
+}
+
+fn has_tracking(e: &Entry) -> bool {
+    !e.notes.is_empty() || !e.next_task.is_empty() || !e.follow_up.is_empty()
+}
+
+/// A saved application always stays with its real source. Otherwise an explicit
+/// correction, including "Neu" or "Ignoriert", wins over an older, higher stage.
+fn decision(e: &Entry) -> (bool, u64, usize, bool) {
+    (
+        super::application_status(&e.status),
+        e.decision_revision,
+        progress(&e.status),
+        has_tracking(e),
+    )
 }
 
 /// Entries by group, renewed when entries change.
@@ -251,15 +270,75 @@ impl Workspace {
             .map_or_else(|| vec![key.to_owned()], |g| g.to_vec())
     }
 
-    /// The member that stands for the group: the one with the most advanced status. Its status
-    /// counts for the job, however many sources list it.
+    /// One first sighting per job, after the last source of this run was processed.
+    /// The employer's posting represents a group only if *all* its members are new.
+    /// Keep the sorted order for lookups and only inspect each group once.
+    pub fn fresh_groups(&self, fresh: &[String]) -> Vec<String> {
+        if fresh.is_empty() {
+            return Vec::new();
+        }
+        let groups = self.groups();
+        let new: HashSet<_> = fresh.iter().collect();
+        fresh
+            .iter()
+            .filter(|key| {
+                groups.get(*key).is_none_or(|members| {
+                    members.first() == Some(*key)
+                        && members.iter().all(|member| new.contains(member))
+                })
+            })
+            .cloned()
+            .collect()
+    }
+
+    /// The decision shown for the whole group. Keep the employer first on a tie.
     pub fn leading<'a>(&self, group: &'a [String]) -> Option<&'a String> {
         group
             .iter()
-            .filter_map(|k| Some((progress(&self.entries.get(k)?.status), k)))
             .rev()
-            .max_by_key(|(n, _)| *n)
-            .map(|(_, k)| k)
+            .filter_map(|k| Some((k, decision(self.entries.get(k)?))))
+            .max_by_key(|(_, priority)| *priority)
+            .map(|(key, _)| key)
+    }
+
+    /// The tracker can predate an application through another posting. Never move
+    /// or duplicate a note, application date, snapshot, version or sending lock.
+    pub fn tracking<'a>(&self, group: &'a [String]) -> Option<&'a String> {
+        group
+            .iter()
+            .rev()
+            .filter_map(|key| self.entries.get(key).map(|e| (key, e)))
+            .max_by_key(|(_, e)| {
+                let used = has_tracking(e);
+                // Between two existing notes a later change of status must
+                // never switch which text is being edited.
+                (e.tracking_revision, used, (!used).then(|| decision(e)))
+            })
+            .map(|(key, _)| key)
+    }
+
+    pub fn tracker(&self, key: &str) -> String {
+        self.groups()
+            .get(key)
+            .and_then(|g| self.tracking(g))
+            .cloned()
+            .unwrap_or_else(|| key.to_owned())
+    }
+
+    /// If multiple applications already exist, each remains editable at its own source.
+    pub fn status_key(&self, key: &str) -> String {
+        if self
+            .entries
+            .get(key)
+            .is_some_and(|e| super::application_status(&e.status))
+        {
+            return key.to_owned();
+        }
+        self.groups()
+            .get(key)
+            .and_then(|g| self.leading(g))
+            .cloned()
+            .unwrap_or_else(|| key.to_owned())
     }
 }
 

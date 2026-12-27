@@ -53,6 +53,10 @@ und unter Linux ein Desktop mit Dateiauswahldienst (XDG-Portal) werden benötigt
    sie. **Aktualisiert laut Quelle** nennt das vom Anbieter gemeldete Datum. **Textänderung erkannt am**
    zeigt, wann JobFINDER einen geänderten Titel oder Anzeigentext bemerkt hat. Beide Angaben stehen
    auch im CSV-Export. Für den Altersfilter zählt das Veröffentlichungsdatum.
+   Mehrere Fundorte derselben Stelle teilen sich Status, Notiz, Aufgabe und
+   Wiedervorlage. In der Liste steht die Arbeitgeberanzeige zuerst. Bei einer
+   falschen Zuordnung trennt **Gehört nicht zusammen** die Einträge. Gesendete
+   Bewerbungen und Dokumente bleiben beim tatsächlichen Fundort.
    **Suchhinweis** heißt: Der Text ist nur ein Ausschnitt, die Anzeige also auf der Zielseite lesen.
    „Nicht mehr gefunden“ gilt nur nach vollständigem Abruf eines Arbeitgeberboards. Ohne Angabe der Quelle
    liest die App Stufe, Arbeitszeit, Vertrag, Sprache und Gehalt aus dem Text. Das kann falsch sein.

@@ -1,0 +1,365 @@
+//! Repeated postings are one job in the list. No request goes to any provider.
+
+use super::shell::{find, output, press_at};
+use super::*;
+
+const TALL: egui::Vec2 = egui::vec2(1180., 5000.);
+
+fn job(source: &str) -> Job {
+    Job {
+        id: format!("{source}:test:10"),
+        source: source.into(),
+        title: if source == "Personio" {
+            "Koch (m/w/d)"
+        } else {
+            "Koch"
+        }
+        .into(),
+        company: "Beispielküche GmbH".into(),
+        location: "Bonn".into(),
+        description: "Wir suchen einen Koch".into(),
+        url: format!("https://example.invalid/{source}/10"),
+        ..Default::default()
+    }
+}
+
+fn app(path: &std::path::Path) -> Result<(App, egui::Context)> {
+    let mut app = App::new(Store::open(path)?, false)?;
+    app.new_name = "Test".into();
+    app.create()?;
+    let ctx = egui::Context::default();
+    style(&ctx);
+    Ok((app, ctx))
+}
+
+fn run(app: &mut App, names: &[&str], scheduled: bool) -> Result<()> {
+    let sources: Vec<_> = names
+        .iter()
+        .map(|name| Source::new(name, if *name == "Personio" { "test" } else { "" }))
+        .collect();
+    let tx = background::running(app, sources.clone());
+    app.run.as_mut().unwrap().scheduled = scheduled;
+    if scheduled {
+        app.live.as_mut().unwrap().from = None;
+    }
+    for source in sources {
+        let jobs = vec![job(&source.name)];
+        tx.send(Event::Batch(
+            source,
+            Ok(Box::new(jobs.into())),
+            Duration::ZERO,
+        ))
+        .unwrap();
+    }
+    tx.send(Event::Finished(false)).unwrap();
+    finish(app)
+}
+
+fn shown(app: &mut App, ctx: &egui::Context) -> Vec<String> {
+    frame_of(TALL.y, app, ctx, vec![]);
+    frame_of(TALL.y, app, ctx, vec![])
+        .into_iter()
+        .map(|(s, _)| s)
+        .collect()
+}
+
+#[test]
+fn first_sighting_counts_a_group_once_across_sources_and_only_in_its_first_run() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = app(dir.path())?;
+    run(&mut app, &["Arbeitnow", "Personio"], true)?;
+    let own = job("Personio").key();
+    assert_eq!(app.w.runs[0].keys.len(), 2);
+    assert_eq!(app.w.runs[0].fresh, std::slice::from_ref(&own));
+    assert!(app.status.contains("· 1 neu ·"));
+    let items = shown(&mut app, &ctx);
+    assert!(
+        items
+            .iter()
+            .any(|s| s.starts_with("1 neue Stelle · geplante Suche")),
+        "{items:?}"
+    );
+    press_at(&mut app, &ctx, TALL, "Neue Stellen ansehen");
+    assert_eq!(app.page, Page::Results);
+    assert!(app.filter.fresh);
+    app.w.profile.criteria.source = "Arbeitnow".into();
+    let items = shown(&mut app, &ctx);
+    assert_eq!(items.iter().filter(|s| *s == "neu gefunden").count(), 1);
+    app.w.profile.criteria.source.clear();
+    run(&mut app, &["Personio", "Arbeitnow"], true)?;
+    assert!(app.w.runs[0].fresh.is_empty() && app.status.contains("· 0 neu ·"));
+    let saved = app.db.load(app.id)?;
+    assert_eq!(saved.runs[1].fresh, [own]);
+    assert!(saved.runs[0].fresh.is_empty());
+    Ok(())
+}
+
+#[test]
+fn a_new_source_never_announces_an_old_ignored_or_applied_job_as_fresh() -> Result<()> {
+    for prior in ["Neu", "Ignoriert", "Beworben"] {
+        let dir = tempfile::tempdir()?;
+        let (mut app, ctx) = app(dir.path())?;
+        run(&mut app, &["Arbeitnow"], false)?;
+        let key = job("Arbeitnow").key();
+        if prior != "Neu" {
+            app.decide(&key, prior)?;
+        }
+        run(&mut app, &["Personio"], true)?;
+        assert_eq!(app.w.runs[0].keys, [job("Personio").key()]);
+        assert!(app.db.load(app.id)?.runs[0].fresh.is_empty(), "{prior}");
+        assert!(app.status.contains("· 0 neu ·"));
+        app.open_page(Page::History);
+        app.open_page(Page::Results);
+        let items = shown(&mut app, &ctx);
+        assert!(
+            !items
+                .iter()
+                .any(|s| s.starts_with("Neu seit dem letzten Lauf")
+                    || s.contains("· geplante Suche")
+                    || s == "neu gefunden")
+        );
+    }
+    Ok(())
+}
+
+fn edit(app: &mut App, ctx: &egui::Context, label: &str, value: &str) {
+    press_at(app, ctx, TALL, label);
+    for pressed in [true, false] {
+        let event = Input::Key {
+            key: Key::A,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers: Modifiers::COMMAND,
+        };
+        output(app, ctx, TALL, vec![event]);
+    }
+    output(app, ctx, TALL, vec![Input::Text(value.into())]);
+}
+
+#[test]
+fn employer_link_is_first_and_every_source_can_be_opened_and_split() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = app(dir.path())?;
+    let mut manual = job("Manuell");
+    manual.url = "https://de.linkedin.com/jobs/view/123".into();
+    let portal = manual.key();
+    app.capture(manual, "Portal", false)?;
+    app.select(None);
+    run(
+        &mut app,
+        &["Arbeitnow", "Remotive", "Jobicy", "Personio", "Remote OK"],
+        false,
+    )?;
+    let own = job("Personio").key();
+    let group = app.w.group(&portal);
+    assert_eq!(group.first(), Some(&own));
+    assert_eq!(group.len(), 6);
+    let list = shown(&mut app, &ctx);
+    let links: Vec<_> = list
+        .iter()
+        .filter(|s| s.ends_with(" · Merkliste"))
+        .collect();
+    assert_eq!(links.len(), group.len(), "{list:?}");
+    assert_eq!(links[0], "Personio · Merkliste");
+    assert!(list.iter().any(|s| s == "Koch (m/w/d)"));
+    press_at(&mut app, &ctx, TALL, "Manuell · Merkliste");
+    assert_eq!(app.selected.as_ref(), Some(&portal));
+    let detail = shown(&mut app, &ctx);
+    assert_eq!(
+        detail
+            .iter()
+            .filter(|s| *s == "Gehört nicht zusammen")
+            .count(),
+        5
+    );
+    for k in group.iter().filter(|k| **k != portal) {
+        let label = format!(" · {} · Merkliste", app.w.entries[k].job.source);
+        assert!(detail.iter().any(|s| s.ends_with(&label)), "{label}");
+    }
+    press_at(&mut app, &ctx, TALL, "Koch (m/w/d) · Personio · Merkliste");
+    assert_eq!(app.selected, Some(own));
+    Ok(())
+}
+
+#[test]
+fn tracker_follows_the_group_after_a_new_board_restart_undo_and_split() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = app(dir.path())?;
+    run(&mut app, &["Arbeitnow"], false)?;
+    let feed = job("Arbeitnow").key();
+    let own = job("Personio").key();
+    app.select(Some(feed.clone()));
+    edit(&mut app, &ctx, "Notizen", "Rückfrage");
+    edit(&mut app, &ctx, "Nächste Aufgabe", "Anrufen");
+    edit(&mut app, &ctx, "Wiedervorlage (", "2029-01-03");
+    app.select(None);
+    run(&mut app, &["Personio"], false)?;
+    let items = shown(&mut app, &ctx);
+    for label in [
+        "Koch (m/w/d)",
+        "Notiz: Rückfrage",
+        "Nächste Aufgabe: Anrufen",
+        "Wiedervorlage: 2029-01-03",
+    ] {
+        assert!(items.iter().any(|s| s == label), "{label} {items:?}");
+    }
+    press_at(&mut app, &ctx, TALL, "Koch (m/w/d)");
+    assert_eq!(app.selected.as_ref(), Some(&own));
+    let out = output(&mut app, &ctx, TALL, vec![]);
+    assert_eq!(find(&out, "Notizen").unwrap().value(), Some("Rückfrage"));
+    assert_eq!(
+        find(&out, "Nächste Aufgabe").unwrap().value(),
+        Some("Anrufen")
+    );
+    assert_eq!(
+        find(&out, "Wiedervorlage (").unwrap().value(),
+        Some("2029-01-03")
+    );
+    app.decide(&feed, "Merkliste")?;
+    app.decide(&own, "Ignoriert")?;
+    edit(&mut app, &ctx, "Notizen", "Vorläufig");
+    assert_eq!(app.w.entries[&feed].notes, "Vorläufig");
+    assert_eq!(app.w.entries[&app.w.status_key(&own)].status, "Ignoriert");
+    app.undo()?;
+    assert_eq!(app.selected.as_ref(), Some(&own));
+    assert_eq!(app.w.entries[&feed].notes, "Rückfrage");
+    assert_eq!(app.w.entries[&feed].status, "Merkliste");
+    app.decide(&own, "Ignoriert")?;
+    edit(&mut app, &ctx, "Nächste Aufgabe", "Mail schreiben");
+    drop(app);
+    let mut app = App::new(Store::open(dir.path())?, false)?;
+    assert_eq!(app.w.tracker(&own), feed);
+    assert_eq!(app.w.status_key(&own), feed);
+    app.select(Some(own.clone()));
+    let out = output(&mut app, &ctx, TALL, vec![]);
+    assert_eq!(find(&out, "Status").unwrap().value(), Some("Ignoriert"));
+    assert_eq!(
+        find(&out, "Nächste Aufgabe").unwrap().value(),
+        Some("Mail schreiben")
+    );
+    press_at(&mut app, &ctx, TALL, "Gehört nicht zusammen");
+    let w = app.db.load(app.id)?;
+    assert_eq!(w.group(&own), std::slice::from_ref(&own));
+    assert_eq!(w.entries[&own].status, "Neu");
+    assert!(w.entries[&own].notes.is_empty() && w.entries[&own].next_task.is_empty());
+    assert_eq!(w.entries[&feed].status, "Ignoriert");
+    assert_eq!(w.entries[&feed].notes, "Rückfrage");
+    assert_eq!(w.entries[&feed].next_task, "Mail schreiben");
+    Ok(())
+}
+
+#[test]
+fn applying_through_another_source_creates_one_real_application_and_keeps_its_lock() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = app(dir.path())?;
+    run(&mut app, &["Arbeitnow"], false)?;
+    let feed = job("Arbeitnow").key();
+    let own = job("Personio").key();
+    app.select(Some(feed.clone()));
+    edit(&mut app, &ctx, "Notizen", "Vor dem Versand");
+    app.decide(&feed, "Merkliste")?;
+    app.select(None);
+    run(&mut app, &["Personio"], false)?;
+    app.select(Some(own.clone()));
+    app.decide(&own, "Beworben")?;
+    assert!(app.undo.is_none());
+    let saved = app.db.load(app.id)?;
+    assert_eq!(saved.tracker(&own), feed);
+    assert_eq!(saved.status_key(&feed), own);
+    assert_eq!(
+        saved.entries[&own].applied_job.as_ref().unwrap().url,
+        job("Personio").url
+    );
+    assert!(saved.entries[&feed].applied_on.is_empty());
+    assert!(saved.entries[&feed].applied_job.is_none());
+    assert!(saved.entries[&feed].versions.is_empty());
+    assert_eq!(
+        saved
+            .entries
+            .values()
+            .filter(|e| details::sent(&e.status))
+            .count(),
+        1
+    );
+    let date = saved.entries[&own].applied_on.clone();
+    app.select(Some(feed.clone()));
+    let detail = shown(&mut app, &ctx);
+    assert!(
+        detail
+            .iter()
+            .any(|s| s.starts_with("Bewerbung über Personio"))
+    );
+    assert!(
+        detail
+            .iter()
+            .any(|s| s.contains("Für einen anderen Fundort dieser Stelle"))
+    );
+    app.decide(&feed, "Gespräch")?;
+    assert_eq!(app.w.entries[&own].status, "Gespräch");
+    app.undo()?;
+    assert_eq!(app.w.entries[&own].status, "Beworben");
+    assert_eq!(app.w.entries[&own].applied_on, date);
+    assert_eq!(app.w.entries[&feed].notes, "Vor dem Versand");
+    app.open_page(Page::Report);
+    let items = shown(&mut app, &ctx);
+    assert!(
+        items.iter().any(|s| s.contains(&job("Personio").url)),
+        "{items:?}"
+    );
+    assert!(!items.iter().any(|s| s.contains(&job("Arbeitnow").url)));
+    // A real reservation remains only on its own source even after a manual correction.
+    let entry = app.w.entries.get_mut(&own).unwrap();
+    let address = entry.job.url.clone();
+    app.db.reserve(app.id, &own, entry, &address)?;
+    app.decide(&feed, "Beworben")?;
+    app.decide(&feed, "Merkliste")?;
+    assert!(app.undo.is_none());
+    assert!(app.db.locked(&address)? && !app.db.locked(&job("Arbeitnow").url)?);
+    let restored = app.db.load(app.id)?;
+    assert!(restored.entries.values().all(|e| e.applied_on.is_empty()));
+    assert_eq!(restored.entries[&feed].notes, "Vor dem Versand");
+    Ok(())
+}
+
+#[test]
+fn two_already_sent_applications_keep_their_own_records_when_split() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = app(dir.path())?;
+    run(&mut app, &["Arbeitnow", "Personio"], false)?;
+    let own = job("Personio").key();
+    let feed = job("Arbeitnow").key();
+    for (key, date) in [(&own, "2024-01-03"), (&feed, "2024-01-04")] {
+        let entry = app.w.entries.get_mut(key).unwrap();
+        details::set_status(entry, "Beworben");
+        entry.applied_on = date.into();
+        entry.notes = format!("Notiz {date}");
+        details::keep_text(entry, "Lokale Fassung", date.into());
+        app.save(key)?;
+    }
+    app.select(Some(feed.clone()));
+    app.decide(&feed, "Gespräch")?;
+    assert_eq!(app.w.entries[&own].status, "Beworben");
+    assert_eq!(app.w.entries[&feed].status, "Gespräch");
+    app.decide(&own, "Absage")?;
+    assert_eq!(app.w.entries[&feed].status, "Gespräch");
+    app.undo()?;
+    assert_eq!(app.w.entries[&own].status, "Beworben");
+    app.select(Some(feed.clone()));
+    press_at(&mut app, &ctx, TALL, "Gehört nicht zusammen");
+    let saved = app.db.load(app.id)?;
+    assert_eq!(saved.group(&feed).len(), 1);
+    for (key, date, stage) in [
+        (&own, "2024-01-03", "Beworben"),
+        (&feed, "2024-01-04", "Gespräch"),
+    ] {
+        let entry = &saved.entries[key];
+        assert_eq!(entry.status, stage);
+        assert_eq!(entry.applied_on, date);
+        assert_eq!(entry.notes, format!("Notiz {date}"));
+        assert_eq!(entry.versions.len(), 1);
+        assert_eq!(entry.versions[0].text, date);
+        assert_eq!(entry.applied_job.as_ref(), Some(&entry.job));
+    }
+    Ok(())
+}

@@ -262,3 +262,35 @@ fn the_original_link_requires_a_current_check_only_for_employer_boards() -> Resu
     assert!(app.pending.is_none() && !app.db.locked(ADDRESS)?);
     Ok(())
 }
+
+#[test]
+fn the_form_uses_the_group_decision_and_keeps_the_selected_target() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    let key = show_form(&mut app, dir.path())?;
+    let mut other = app.w.entries[&key].job.clone();
+    other.source = "Arbeitnow".into();
+    other.id = "rust-1".into();
+    other.url = "https://example.org/rust-1".into();
+    let feed = app
+        .w
+        .add(other, Some(Source::new("Arbeitnow", "")))
+        .unwrap();
+    // Two separately recorded decisions before the repeated postings were linked.
+    app.w.entries.get_mut(&key).unwrap().status = "Ignoriert".into();
+    let e = app.w.entries.get_mut(&feed).unwrap();
+    e.status = "Merkliste".into();
+    e.decision_revision = 1;
+    assert_eq!(app.w.status_key(&key), feed);
+    approve(&mut app, &ctx);
+    app.detail.sample_board = Some(Ok(vec![app.w.entries[&key].job.clone()].into()));
+    press_at(&mut app, &ctx, TALL, "Nur ausfüllen");
+    finish(&mut app)?;
+    assert!(find(&output(&mut app, &ctx, TALL, vec![]), "Jetzt nur ausfüllen").is_some());
+    app.decide(&feed, "Beworben")?;
+    let out = output(&mut app, &ctx, TALL, vec![]);
+    assert!(find(&out, "Jetzt nur ausfüllen").is_none());
+    assert!(find(&out, SEND).is_none());
+    assert!(!app.db.locked(ADDRESS)?);
+    Ok(())
+}
