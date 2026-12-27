@@ -61,6 +61,13 @@ pub(super) fn read(source: &str, board: &str, body: &str, batch: &mut Batch) -> 
         };
         if !batch.seen.insert(job.listing_id().into_owned()) {
             batch.repeated += 1;
+            if source == "SearXNG"
+                && !career_guide(&job)
+                && super::web_jobs::is_listing(&job.url, &job.title, &job.description)
+                && active(row, &job.details.expires, &today)
+            {
+                batch.web_alternatives.push(job);
+            }
         } else if source == "SearXNG" && career_guide(&job) {
             batch.guides += 1;
         } else if source == "SearXNG"

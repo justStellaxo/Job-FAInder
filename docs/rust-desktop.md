@@ -84,6 +84,8 @@ mit `Strg+Ende` zum Schluss. Auf dem Mac gehen auch `⌘+↑` und `⌘+↓`.
   Orte zählen als Alternativen. „Halle, NRW“ bleibt zusammen. Die App
   überspringt Indeed-Links, erkennbare Übersichten und Ratgeber. Wie viele
   herausfallen, steht im Verlauf. Ein **Suchhinweis** ist ein Ausschnitt.
+  Bei mehreren Ausschnitten derselben Anzeige bevorzugt die App einen mit
+  der vollständigen gesuchten Rolle. Jeder Ausschnitt bleibt für sich.
   Der gesuchte Ort allein belegt keinen Arbeitsort. Fehlt die Ortsangabe der
   Quelle, verwendet JobFINDER einen eindeutig genannten Ort in Überschrift
   oder Ortsfeld. Prüfe die Ausschreibung auf der Zielseite. Frühere Funde

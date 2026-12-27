@@ -393,6 +393,9 @@ pub struct Batch {
     /// An expired or explicitly closed posting is still present on the board.
     closed: BTreeMap<String, String>,
     repeated: usize,
+    /// Another engine or query may show the only relevant passage. Retain
+    /// eligible alternatives only until the last SearXNG page arrives.
+    web_alternatives: Vec<Job>,
     /// Valid web results that describe a profession instead of a vacancy.
     guides: usize,
     /// Portals and web results without an individual vacancy.
@@ -499,6 +502,39 @@ impl Batch {
         }
     }
 
+    /// A duplicate may be the only original snippet containing a complete
+    /// role. Never merge snippets, add network requests or change the totals.
+    fn prefer_web_matches(&mut self, query: &str, cancel: &AtomicBool) {
+        let alternatives = std::mem::take(&mut self.web_alternatives);
+        if alternatives.is_empty() || cancel.load(Ordering::Relaxed) {
+            return;
+        }
+        let profile = crate::model::Profile {
+            targeted: true,
+            query: query.to_owned(),
+            ..Default::default()
+        };
+        let positions = self
+            .jobs
+            .iter()
+            .enumerate()
+            .map(|(index, job)| (job.listing_id().into_owned(), index))
+            .collect::<BTreeMap<_, _>>();
+        for candidate in alternatives {
+            // Cancellation stops tie-breaking, but never loses completed pages.
+            if cancel.load(Ordering::Relaxed) {
+                break;
+            }
+            if let Some(&index) = positions.get(candidate.listing_id().as_ref())
+                && self.jobs[index] != candidate
+                && profile.judge(&self.jobs[index]).is_err()
+                && profile.judge(&candidate).is_ok()
+            {
+                self.jobs[index] = candidate;
+            }
+        }
+    }
+
     /// Adds the result of a further search.
     fn absorb(&mut self, other: Batch) {
         for job in other.jobs {
@@ -506,8 +542,12 @@ impl Batch {
                 self.jobs.push(job);
             } else {
                 self.repeated += 1;
+                if job.source == "SearXNG" {
+                    self.web_alternatives.push(job);
+                }
             }
         }
+        self.web_alternatives.extend(other.web_alternatives);
         self.loaded += other.loaded;
         self.inactive += other.inactive;
         self.repeated += other.repeated;
@@ -837,6 +877,22 @@ fn summary(source: &Source, batch: &Batch) -> Result<String> {
     })
 }
 
+/// Read only the snippets returned by the configured loopback engine.
+fn web_searches(
+    policy: &Policy,
+    cx: &Context,
+    pause: Duration,
+    get: impl FnMut(&Url) -> Result<String>,
+) -> Result<Batch> {
+    let bases = terms(cx.query)
+        .take(TITLES)
+        .map(|title| search_url(cx.searx_url, title, cx.location))
+        .collect::<Result<Vec<_>>>()?;
+    let mut batch = searches(policy, "", &bases, pause, cx.cancel, get)?;
+    batch.prefer_web_matches(cx.query, cx.cancel);
+    Ok(batch)
+}
+
 /// Blocking GETs. `board` is an employer slug; feeds always use "latest".
 pub fn fetch(source: &str, board: &str, cx: &Context) -> Result<Batch> {
     let Some(policy) = policy(source) else {
@@ -849,9 +905,9 @@ pub fn fetch(source: &str, board: &str, cx: &Context) -> Result<Batch> {
     let get = |url: &Url| download(policy, url, cx.cancel);
     let board = board.trim();
     if matches!(source, "SearXNG" | "Adzuna") {
-        let titles = terms(cx.query).take(TITLES);
         let locations = places(cx.location);
         let mut batch = if source == "Adzuna" {
+            let titles = terms(cx.query).take(TITLES);
             let key = cx.adzuna.ok_or_else(|| {
                 anyhow!(
                     "Keine Zugangsdaten hinterlegt. Auf der Suchseite unter „Adzuna“ eintragen."
@@ -868,10 +924,7 @@ pub fn fetch(source: &str, board: &str, cx: &Context) -> Result<Batch> {
                 get(url)
             })?
         } else {
-            let bases = titles
-                .map(|title| search_url(cx.searx_url, title, cx.location))
-                .collect::<Result<Vec<_>>>()?;
-            searches(policy, "", &bases, PAUSE, cx.cancel, get)?
+            web_searches(policy, cx, PAUSE, get)?
         };
         batch
             .notes

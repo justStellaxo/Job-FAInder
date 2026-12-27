@@ -1009,6 +1009,120 @@ fn web_guides_across_pages_and_titles_do_not_trigger_false_errors() {
     assert!(sum.error.is_none());
 }
 
+fn snippet_search(query: &str, get: impl FnMut(&Url) -> Result<String>) -> Result<Batch> {
+    let cx = Context {
+        query,
+        location: "Bonn",
+        searx_url: "http://localhost",
+        feeds: None,
+        adzuna: None,
+        cancel: &idle(),
+    };
+    web_searches(policy("SearXNG").unwrap(), &cx, Duration::ZERO, get)
+}
+
+#[test]
+fn repeated_web_results_keep_the_matching_snippet_in_either_order() -> Result<()> {
+    let matching = "Wir entwickeln in Python";
+    let unrelated = "Unser Team wächst";
+    for snippets in [[unrelated, matching], [matching, unrelated]] {
+        let mut asked = 0;
+        let batch = snippet_search("Rust, Python", |_| {
+            let content = snippets[asked];
+            asked += 1;
+            Ok(serde_json::json!({"results":[
+                {"title":"Developer in Bonn", "url":"https://example.org/job/123", "content":content},
+                {"title":"Python Developer in Bonn", "url":"https://de.indeed.com/job/123", "content":matching},
+            ]}).to_string())
+        })?;
+        assert_eq!(
+            (asked, batch.loaded, batch.repeated, batch.directories),
+            (2, 4, 1, 2)
+        );
+        assert_eq!(batch.jobs.len(), 1);
+        assert_eq!(batch.jobs[0].description, matching);
+        assert_eq!(batch.jobs[0].location, "Bonn");
+        assert_eq!(batch.jobs[0].url, "https://example.org/job/123");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_repeated_result_on_the_same_page_keeps_only_the_matching_posting() -> Result<()> {
+    let mut asked = 0;
+    let batch = snippet_search("Python", |_| {
+        asked += 1;
+        if asked > 1 {
+            return Ok(serde_json::json!({"results":[]}).to_string());
+        }
+        Ok(serde_json::json!({"results":[
+            {"title":"Developer in Bonn", "url":"https://example.org/job/123", "content":"Unser Team wächst"},
+            {"title":"Developer in Bonn", "url":"https://example.org/job/123", "content":"Python Entwicklung"},
+            {"title":"Developer in Bonn", "url":"https://example.org/job/123", "content":"Noch Fragen?"}
+        ]}).to_string())
+    })?;
+    assert_eq!(
+        (asked, batch.jobs.len(), batch.loaded, batch.repeated),
+        (2, 1, 3, 2)
+    );
+    assert_eq!(batch.jobs[0].description, "Python Entwicklung");
+    Ok(())
+}
+
+#[test]
+fn cancelling_with_repeated_web_hints_preserves_the_page_already_read() -> Result<()> {
+    let cancel = idle();
+    let cx = Context {
+        query: "Koch, Python",
+        location: "Bonn",
+        searx_url: "http://localhost",
+        feeds: None,
+        adzuna: None,
+        cancel: &cancel,
+    };
+    let mut asked = 0;
+    let batch = web_searches(policy("SearXNG").unwrap(), &cx, Duration::ZERO, |_| {
+        asked += 1;
+        cancel.store(true, Ordering::Relaxed);
+        Ok(serde_json::json!({"results":[
+            {"title":"Koch in Bonn", "url":"https://example.org/job/12", "content":"Unser Team wächst"},
+            {"title":"Koch in Bonn", "url":"https://example.org/job/12", "content":"Heute bewerben"}
+        ]}).to_string())
+    })?;
+    assert_eq!(
+        (asked, batch.jobs.len(), batch.loaded, batch.repeated),
+        (1, 1, 2, 1)
+    );
+    assert!(
+        batch
+            .error
+            .as_deref()
+            .is_some_and(|s| s.contains("Abgebrochen"))
+    );
+    assert_eq!(batch.jobs[0].title, "Koch in Bonn");
+    Ok(())
+}
+
+#[test]
+fn repeated_web_results_never_assemble_a_role_from_two_snippets() -> Result<()> {
+    let mut snippets = ["Erfahrung mit Rust", "Gesucht wird ein Developer"].into_iter();
+    let roles = crate::model::Profile {
+        targeted: true,
+        query: "Rust Developer, Python".into(),
+        ..Default::default()
+    };
+    let batch = snippet_search(&roles.query, |_| {
+        let content = snippets.next().unwrap();
+        Ok(serde_json::json!({"results":[
+            {"title":"IT-Fachkraft in Bonn", "url":"https://example.org/job/123", "content":content}
+        ]})
+        .to_string())
+    })?;
+    assert_eq!((batch.jobs.len(), batch.loaded, batch.repeated), (1, 2, 1));
+    assert!(roles.judge(&batch.jobs[0]).is_err());
+    Ok(())
+}
+
 #[test]
 fn every_title_is_searched_once() {
     let rule = policy("SearXNG").unwrap();

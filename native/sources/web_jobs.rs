@@ -31,6 +31,8 @@ fn indeed(host: &str) -> bool {
     portal(host).is_some_and(|p| p.name == "Indeed")
         || host == "indeedjobs.com"
         || host.ends_with(".indeedjobs.com")
+        || host == "indeed.jobs"
+        || host.ends_with(".indeed.jobs")
 }
 
 /// Search engines can ignore exclusions. Distinguish an individual job on a
@@ -65,11 +67,23 @@ pub(crate) fn is_listing(url: &str, title: &str, body: &str) -> bool {
     static DETAIL: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"(?x)
             /(?:jobdetail|job-details?|stellenangebot|stellenausschreibung|jobs/view|viewjob|job|detail)/[^/]+
-            |/stellenangebote--[^/]+
-            |/[^/]*\d{6,}[^/]*$").unwrap()
+            |/stellenangebote--[^/]+").unwrap()
     });
+    static NUMBERED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"/[^/]*\d{6,}[^/]*$").unwrap());
+    // An individual posting can end in a portal's name. Keep the list
+    // check on the actual headline, and never rely on the suffix alone.
+    static PORTAL_SUFFIX: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)(?:\s+[-–—]\s+|\s*[|·]\s*)(?:jobsuche(?:\s+der\s+bundesagentur\s+für\s+arbeit)?|jobs\s+bei\s+[^|·]{1,80})$").unwrap()
+    });
+    let path = link.path().trim_end_matches('/').to_ascii_lowercase();
     if LIST.is_match(title) {
-        return false;
+        let Some(suffix) = PORTAL_SUFFIX.find(title) else {
+            return false;
+        };
+        let headline = &title[..suffix.start()];
+        if !DETAIL.is_match(&path) || !SINGLE.is_match(headline) || LIST.is_match(headline) {
+            return false;
+        }
     }
     let mut id = link.fragment().is_some_and(names_job);
     let mut search = false;
@@ -79,14 +93,15 @@ pub(crate) fn is_listing(url: &str, title: &str, body: &str) -> bool {
             "query" | "keywords" | "search" | "what" | "q" | "suchbegriff" => search = true,
             _ => (),
         }
-        if value.contains("://")
-            && web_url(&value)
+        if (value.contains("://") || value.starts_with("//"))
+            && link
+                .join(&value)
+                .ok()
                 .is_some_and(|u| indeed(u.host_str().unwrap_or_default().trim_end_matches('.')))
         {
             return false;
         }
     }
-    let path = link.path().trim_end_matches('/').to_ascii_lowercase();
     if path.split('/').any(|p| {
         matches!(
             p,
@@ -105,7 +120,7 @@ pub(crate) fn is_listing(url: &str, title: &str, body: &str) -> bool {
     {
         return false;
     }
-    if id || DETAIL.is_match(&path) {
+    if id || DETAIL.is_match(&path) || NUMBERED.is_match(&path) {
         return true;
     }
     if portal(host).is_some() || search || LIST.is_match(body) && !SINGLE.is_match(title) {
@@ -144,7 +159,15 @@ pub(crate) fn is_listing(url: &str, title: &str, body: &str) -> bool {
 /// arbitrary text, but "Berlin GmbH" and "Berlin office equipment" are not
 /// themselves locations. Keep the original spelling, including postal codes.
 fn city(value: &str) -> Option<&str> {
+    // A trailing work schedule is common in snippets. Strip only complete
+    // labels at the end, preserving city qualifiers and conflicting cities.
+    static SCHEDULE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)(?:,\s*(?:vollzeit|teilzeit|full[ -]?time|part[ -]?time)\s*)+$").unwrap()
+    });
     let value = value.trim().trim_end_matches(['.', '!', '…']).trim();
+    let value = SCHEDULE
+        .find(value)
+        .map_or(value, |m| value[..m.start()].trim_end());
     if value.is_empty() || value.len() > 96 {
         return None;
     }
@@ -190,7 +213,16 @@ pub(crate) fn place(title: &str, body: &str) -> Option<String> {
     for (pattern, text) in [(&*LABEL, body), (&*LABEL, title), (&*TITLE, title)] {
         for marker in pattern.find_iter(text).take(8) {
             let tail = &text[marker.end()..];
-            let field = &tail[..END.find(tail).map_or(tail.len(), |m| m.start())];
+            // The period in "St. Gallen" or "Freiburg i. Br." belongs
+            // to the name. A subsequent sentence still ends the field.
+            let boundary = END.find_iter(tail).find(|m| {
+                !m.as_str().starts_with('.')
+                    || !matches!(
+                        tail[..m.start()].split_whitespace().next_back(),
+                        Some("St" | "st" | "ST" | "i" | "a" | "d")
+                    )
+            });
+            let field = &tail[..boundary.map_or(tail.len(), |m| m.start())];
             if let Some(name) = city(field) {
                 if let Some(previous) = result {
                     if geo::canonical(previous) != geo::canonical(name) {
@@ -227,6 +259,8 @@ mod tests {
             "https://UK.Indeed.co.uk./job/pflege",
             "https://at.indeed.com/viewjob?jk=12345678",
             "https://firma.indeedjobs.com/job/1",
+            "https://www.indeed.jobs/job/1",
+            "https://example.org/job/1?next=%2F%2Fde.indeed.com%2Fjob%2F1",
             "https://example.org/out?url=https%3A%2F%2Fde.indeed.com%2Fviewjob%3Fjk%3D1",
         ] {
             assert!(
@@ -287,6 +321,55 @@ mod tests {
                 is_listing(address, "Koch", "Gehalt und Aufgaben"),
                 "{address}"
             );
+        }
+    }
+
+    #[test]
+    fn portal_branding_needs_an_individual_headline_and_a_detail_link() {
+        let detail = "https://web.arbeitsagentur.de/jobsuche/jobdetail/1";
+        let title = "Koch (m/w/d) in Bonn | Jobsuche der Bundesagentur für Arbeit";
+        assert!(is_listing(detail, title, ""));
+        assert!(is_listing(
+            "https://example.org/job/42",
+            "Koch (m/w/d) in Bonn – Jobs bei Firma",
+            ""
+        ));
+        for (link, headline) in [
+            ("https://example.org/karriere", title),
+            ("https://example.org/karriere-123456", title),
+            (detail, "Koch (m/w/d) – 34 Jobs in Berlin | Jobsuche"),
+            (detail, "Koch | Jobsuche"),
+            ("https://de.indeed.com/job/42", title),
+            (
+                "https://example.org/job/42?url=https%3A%2F%2Fde.indeed.com%2Fjob%2F1",
+                title,
+            ),
+        ] {
+            assert!(!is_listing(link, headline, ""), "{link}, {headline}");
+        }
+    }
+
+    #[test]
+    fn abbreviated_cities_and_trailing_schedules_preserve_the_place() {
+        for (title, body, expected) in [
+            ("Koch", "Arbeitsort: St. Gallen · Vollzeit", "St. Gallen"),
+            ("Koch in St. Gallen. Jetzt bewerben", "", "St. Gallen"),
+            ("Koch", "Arbeitsort: Köln, Vollzeit", "Köln"),
+            ("Koch", "Dienstort: Hürth, NRW, Teilzeit.", "Hürth, NRW"),
+        ] {
+            assert_eq!(
+                place(title, body).as_deref(),
+                Some(expected),
+                "{title}, {body}"
+            );
+        }
+        for body in [
+            "Arbeitsort: Köln, Berlin, Vollzeit",
+            "Arbeitsort: Köln, Vollzeit, Berlin",
+            "Standort: St. Gallen | Arbeitsort: Berlin",
+            "Standort: Frankfurt, Teilzeit",
+        ] {
+            assert_eq!(place("Koch", body), None, "{body}");
         }
     }
 
