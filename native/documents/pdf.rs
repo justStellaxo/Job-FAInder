@@ -38,7 +38,7 @@ fn missing_characters(blocks: &[cv::Block]) -> Vec<char> {
     // Bullets of any shape are drawn as "•" and are not part of the blocks.
     for block in blocks {
         let heading = matches!(block.style, Style::Heading(_));
-        for (text, strong) in cv::runs(&block.text) {
+        for (text, strong) in block.runs() {
             for c in text.chars() {
                 if c != '\t' && !font::supports(c, heading || strong) && seen.insert(c) {
                     out.push(c);
@@ -79,8 +79,13 @@ fn segments(line: &[Glyph], size: f32) -> Vec<Segment> {
     out
 }
 
+#[cfg(test)]
 fn wrap(text: &str, size: f32, bold: bool, width: f32) -> Vec<Vec<Segment>> {
-    let glyphs: Vec<Glyph> = cv::runs(text)
+    wrap_runs(cv::runs(text), size, bold, width)
+}
+
+fn wrap_runs(runs: Vec<(&str, bool)>, size: f32, bold: bool, width: f32) -> Vec<Vec<Segment>> {
+    let glyphs: Vec<Glyph> = runs
         .into_iter()
         .flat_map(|(part, strong)| part.chars().map(move |c| (c, strong || bold)))
         .collect();
@@ -127,11 +132,58 @@ fn show(page: &mut Page, (x, y): (f32, f32), size: f32, bold: bool, text: Object
     }
 }
 
+struct Paragraph {
+    size: f32,
+    before: f32,
+    after: f32,
+    indent: f32,
+    heading: bool,
+    lines: Vec<Vec<Segment>>,
+}
+
+impl Paragraph {
+    fn new(block: &cv::Block) -> Self {
+        let (size, before, after) = match block.style {
+            Style::Heading(1) => (14., 12., 3.),
+            Style::Heading(2) => (12.5, 9., 2.),
+            Style::Heading(_) => (11., 6., 1.),
+            _ => (BODY, if block.gap { 8. } else { 0. }, 1.5),
+        };
+        let heading = matches!(block.style, Style::Heading(_));
+        let indent = if block.style == Style::Bullet {
+            INDENT
+        } else {
+            0.
+        };
+        let lines = wrap_runs(block.runs(), size, heading, PAGE.0 - LEFT - RIGHT - indent);
+        Self {
+            size,
+            before,
+            after,
+            indent,
+            heading,
+            lines,
+        }
+    }
+
+    // Below 1.5 the text can be read back line by line.
+    fn leading(&self) -> f32 {
+        self.size * 1.35
+    }
+
+    fn height(&self) -> f32 {
+        self.before + self.lines.len() as f32 * self.leading() + self.after
+    }
+}
+
 /// A4 document from plain text with the headings, lists and `**bold**` parts of the Word export.
 /// Fails instead of replacing characters the font does not have, see `unsupported`.
 pub fn pdf(title: &str, text: &str) -> Result<Vec<u8>> {
-    let blocks = paragraphs(text);
-    let missing = missing_characters(&blocks);
+    pdf_blocks(title, &paragraphs(text))
+}
+
+pub fn pdf_blocks(title: &str, blocks: &[cv::Block]) -> Result<Vec<u8>> {
+    let missing = missing_characters(blocks);
     ensure!(
         missing.is_empty(),
         "Diese Zeichen kann das PDF nicht darstellen: {}. Bitte ersetzen oder Word verwenden.",
@@ -143,49 +195,61 @@ pub fn pdf(title: &str, text: &str) -> Result<Vec<u8>> {
     let mut done: Vec<Page> = Vec::new();
     let mut page = Page::new();
     let mut y = start;
-    for block in &blocks {
-        let (size, before, after) = match block.style {
-            Style::Heading(1) => (14., 12., 3.),
-            Style::Heading(2) => (12.5, 9., 2.),
-            Style::Heading(_) => (11., 6., 1.),
-            _ => (BODY, if block.gap { 8. } else { 0. }, 1.5),
-        };
-        let heading = matches!(block.style, Style::Heading(_));
-        let bullet = block.style == Style::Bullet;
-        let indent = if bullet { INDENT } else { 0. };
-        let lines = wrap(&block.text, size, heading, PAGE.0 - LEFT - RIGHT - indent);
-        // Below 1.5 the text can be read back line by line.
-        let leading = size * 1.35;
-        if y < start {
-            y -= before;
-        }
-        // A heading is never the last line of a page.
-        let mut needed = if heading {
-            lines.len() as f32 * leading + 3. * BODY * 1.35
-        } else {
-            leading
-        };
-        for (index, line) in lines.into_iter().enumerate() {
-            if y - needed < BOTTOM && y < start {
-                done.push(std::mem::take(&mut page));
-                y = start;
-            }
-            needed = leading;
-            y -= leading;
-            if bullet && index == 0 {
-                show(&mut page, (LEFT, y), size, false, fonts.encode("•", false));
-            }
-            for (x, bold, text) in line {
-                show(
-                    &mut page,
-                    (LEFT + indent + x, y),
-                    size,
-                    bold,
-                    fonts.encode(&text, bold),
-                );
+    let mut group = Vec::new();
+    for record in blocks.split_inclusive(|b| b.layout != cv::Layout::WithNextField) {
+        group.extend(record.iter().map(Paragraph::new));
+        // Reserve a complete record only if it could fit on a fresh page.
+        // Overlong records use the ordinary line-by-line page breaks.
+        let mut reserve = 0.;
+        if group.len() > 1 {
+            let height = group.iter().map(Paragraph::height).sum::<f32>()
+                - group[0].before
+                - group[group.len() - 1].after;
+            if height <= start - BOTTOM {
+                reserve = height;
             }
         }
-        y -= after;
+        for p in group.drain(..) {
+            let leading = p.leading();
+            if y < start {
+                y -= p.before;
+            }
+            // A heading is never the last line of a page.
+            let mut needed = if reserve > 0. {
+                std::mem::take(&mut reserve)
+            } else if p.heading {
+                p.lines.len() as f32 * leading + 3. * BODY * 1.35
+            } else {
+                leading
+            };
+            for (index, line) in p.lines.into_iter().enumerate() {
+                if y - needed < BOTTOM && y < start {
+                    done.push(std::mem::take(&mut page));
+                    y = start;
+                }
+                needed = leading;
+                y -= leading;
+                if p.indent > 0. && index == 0 {
+                    show(
+                        &mut page,
+                        (LEFT, y),
+                        p.size,
+                        false,
+                        fonts.encode("•", false),
+                    );
+                }
+                for (x, bold, text) in line {
+                    show(
+                        &mut page,
+                        (LEFT + p.indent + x, y),
+                        p.size,
+                        bold,
+                        fonts.encode(&text, bold),
+                    );
+                }
+            }
+            y -= p.after;
+        }
     }
     done.push(page);
     save(title, done, fonts)

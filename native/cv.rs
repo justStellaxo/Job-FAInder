@@ -1312,11 +1312,31 @@ pub enum Style {
     Bullet,
 }
 
+/// Drafts allow inline markup. The report writer supplies literal fields
+/// and identifies the end of each record without interpreting their text.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Layout {
+    Draft,
+    Field,
+    WithNextField,
+}
+
 /// One paragraph of an exported document. `gap` stands for a blank line before it.
 pub struct Block {
     pub style: Style,
     pub gap: bool,
     pub text: String,
+    pub layout: Layout,
+}
+
+impl Block {
+    pub fn runs(&self) -> Vec<(&str, bool)> {
+        if self.layout != Layout::Draft {
+            vec![(&self.text, false)]
+        } else {
+            runs(&self.text)
+        }
+    }
 }
 
 /// The paragraphs of a draft, the same for Word and PDF.
@@ -1348,7 +1368,12 @@ pub fn blocks(text: &str) -> Vec<Block> {
         } else {
             (Style::Body, content.to_owned())
         };
-        out.push(Block { style, gap, text });
+        out.push(Block {
+            style,
+            gap,
+            text,
+            layout: Layout::Draft,
+        });
         gap = false;
     }
     out
@@ -1373,10 +1398,21 @@ pub fn runs(text: &str) -> Vec<(&str, bool)> {
     out
 }
 
+pub enum Content<'a> {
+    Draft(&'a str),
+    Report(Vec<Block>),
+}
+
+impl<'a> From<&'a str> for Content<'a> {
+    fn from(text: &'a str) -> Self {
+        Self::Draft(text)
+    }
+}
+
 /// The selected format determines the required suffix before rendering.
-pub fn export_as(path: &Path, format: &str, text: &str) -> Result<()> {
+pub fn export_as<'a>(path: &Path, format: &str, content: impl Into<Content<'a>>) -> Result<()> {
     let output = documents::Output::for_format(path, format)?;
-    output.write(&render(output.path(), text)?)
+    output.write(&render_content(output.path(), content.into())?)
 }
 
 #[cfg(test)]
@@ -1386,19 +1422,32 @@ pub fn export(path: &Path, text: &str) -> Result<()> {
 
 /// Build the file once so that an archive and its export are identical.
 pub fn render(path: &Path, text: &str) -> Result<Vec<u8>> {
-    if text.trim().is_empty() {
+    render_content(path, Content::Draft(text))
+}
+
+fn render_content(path: &Path, content: Content<'_>) -> Result<Vec<u8>> {
+    use Content::{Draft, Report};
+    if matches!(content, Draft(text) if text.trim().is_empty())
+        || matches!(&content, Report(fields) if fields.is_empty())
+    {
         bail!("Der Text ist leer.");
     }
-    let bytes = match extension(path).as_str() {
-        "docx" => docx_bytes(text)?,
-        "pdf" => {
+    match (extension(path).as_str(), content) {
+        ("docx", Draft(text)) => docx_bytes(&blocks(text)),
+        ("docx", Report(fields)) => docx_bytes(&fields),
+        ("pdf", data) => {
             let title = path.file_stem().unwrap_or_default().to_string_lossy();
-            documents::pdf(&title, text)?
+            match data {
+                Draft(text) => documents::pdf(&title, text),
+                Report(fields) => documents::pdf_blocks(&title, &fields),
+            }
         }
-        "md" | "markdown" | "txt" | "text" => format!("{}\n", text.trim_end()).into_bytes(),
+        ("md" | "markdown" | "txt" | "text", Draft(text)) => {
+            Ok(format!("{}\n", text.trim_end()).into_bytes())
+        }
+        (_, Report(_)) => bail!("Für den Nachweis bitte PDF oder DOCX wählen."),
         _ => bail!("Nicht unterstütztes Exportformat. Möglich sind PDF, DOCX, MD und TXT."),
-    };
-    Ok(bytes)
+    }
 }
 
 const CONTENT_TYPES: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -1416,9 +1465,9 @@ const STYLES: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 const NUMBERING: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:abstractNum w:abstractNumId="0"><w:multiLevelType w:val="hybridMultilevel"/><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:pStyle w:val="ListBullet"/><w:lvlText w:val="•"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="360" w:hanging="260"/></w:pPr></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>"#;
 
-fn docx_bytes(text: &str) -> Result<Vec<u8>> {
+fn docx_bytes(fields: &[Block]) -> Result<Vec<u8>> {
     let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
-    let document = document_xml(text);
+    let document = paragraphs_xml(fields);
     for (name, content) in [
         ("[Content_Types].xml", CONTENT_TYPES),
         ("_rels/.rels", PACKAGE_RELS),
@@ -1433,12 +1482,17 @@ fn docx_bytes(text: &str) -> Result<Vec<u8>> {
     Ok(zip.finish()?.into_inner())
 }
 
+#[cfg(test)]
 fn document_xml(text: &str) -> String {
+    paragraphs_xml(&blocks(text))
+}
+
+fn paragraphs_xml(fields: &[Block]) -> String {
     let mut xml = String::from(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>"#,
     );
-    for block in blocks(text) {
+    for block in fields {
         xml.push_str("<w:p><w:pPr>");
         match block.style {
             Style::Heading(level) => {
@@ -1447,11 +1501,17 @@ fn document_xml(text: &str) -> String {
             Style::Bullet => xml.push_str(r#"<w:pStyle w:val="ListBullet"/>"#),
             Style::Body => {}
         }
+        if block.layout != Layout::Draft {
+            if block.layout == Layout::WithNextField {
+                xml.push_str("<w:keepNext/>");
+            }
+            xml.push_str("<w:keepLines/>");
+        }
         if block.gap && !matches!(block.style, Style::Heading(_)) {
             xml.push_str(r#"<w:spacing w:before="160"/>"#);
         }
         xml.push_str("</w:pPr>");
-        for (part, bold) in runs(&block.text) {
+        for (part, bold) in block.runs() {
             push_run(&mut xml, part, bold);
         }
         xml.push_str("</w:p>");

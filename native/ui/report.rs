@@ -148,39 +148,55 @@ fn cells(e: &Entry) -> [String; HEADER.len()] {
     ]
 }
 
-/// Text for the document export: headings and bullets as `cv::render` reads them.
-fn document(name: &str, wanted: &str, list: &[(&String, &Entry)]) -> String {
-    let line = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+/// The same literal fields and record boundaries for Word and PDF.
+fn report_fields(name: &str, wanted: &str, list: &[(&String, &Entry)]) -> Vec<cv::Block> {
+    use cv::{Block, Layout, Style};
+    use unicode_normalization::UnicodeNormalization;
+    let field = |style, value: &str| Block {
+        style,
+        gap: style == Style::Body,
+        text: value
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .nfc()
+            .collect(),
+        layout: Layout::Field,
+    };
     let period = if wanted.is_empty() {
         "alle Monate"
     } else {
         wanted
     };
-    let mut out = format!("# Übersicht meiner Bewerbungen, {period}\n\n");
+    let mut fields = vec![field(
+        Style::Heading(1),
+        &format!("Übersicht meiner Bewerbungen, {period}"),
+    )];
     if !name.trim().is_empty() {
-        out.push_str(&format!("{}\n\n", line(name)));
+        fields.push(field(Style::Body, name));
     }
-    out.push_str(&format!(
-        "Anzahl: {}\n\nStand: {}\n",
-        list.len(),
-        chrono::Local::now().format("%d.%m.%Y")
+    fields.push(field(Style::Body, &format!("Anzahl: {}", list.len())));
+    fields.push(field(
+        Style::Body,
+        &format!("Stand: {}", chrono::Local::now().format("%d.%m.%Y")),
     ));
     for (_, e) in list {
         let [date, company, title, rest @ ..] = cells(e);
-        let date = if date.is_empty() {
-            "Ohne Datum".into()
-        } else {
-            date
-        };
-        out.push_str(&format!("\n### {date}, {}\n\n", line(&title)));
-        out.push_str(&format!("- Arbeitgeber: {}\n", line(&company)));
+        let date = if date.is_empty() { "Ohne Datum" } else { &date };
+        let start = fields.len();
+        fields.push(field(Style::Heading(3), &format!("{date}, {title}")));
+        fields.push(field(Style::Bullet, &format!("Arbeitgeber: {company}")));
         for (label, value) in HEADER[3..].iter().zip(&rest) {
             if !value.trim().is_empty() {
-                out.push_str(&format!("- {label}: {}\n", line(value)));
+                fields.push(field(Style::Bullet, &format!("{label}: {value}")));
             }
         }
+        let last = fields.len() - 1;
+        for paragraph in &mut fields[start..last] {
+            paragraph.layout = Layout::WithNextField;
+        }
     }
-    out
+    fields
 }
 
 #[derive(Default, Debug, PartialEq)]
@@ -517,7 +533,8 @@ impl App {
                     {
                         let c = &self.w.profile.contact;
                         let name = format!("{} {}", c.first, c.last);
-                        cv::export_as(&path, extension, &document(&name, wanted, &list))?;
+                        let fields = report_fields(&name, wanted, &list);
+                        cv::export_as(&path, extension, cv::Content::Report(fields))?;
                         message = Some("Übersicht gespeichert");
                     }
                 }
@@ -759,6 +776,150 @@ mod tests {
         w
     }
 
+    // Keep checking the original text representation alongside both file formats.
+    fn document(name: &str, wanted: &str, list: &[(&String, &Entry)]) -> String {
+        let mut out = String::new();
+        for f in report_fields(name, wanted, list) {
+            match f.style {
+                cv::Style::Heading(1) => out.push_str(&format!("# {}\n\n", f.text)),
+                cv::Style::Heading(_) => out.push_str(&format!("\n### {}\n\n", f.text)),
+                cv::Style::Body => out.push_str(&format!("{}\n\n", f.text)),
+                cv::Style::Bullet => out.push_str(&format!("- {}\n", f.text)),
+            }
+        }
+        out
+    }
+
+    fn november(count: usize) -> Workspace {
+        let mut w = Workspace::default();
+        for n in 1..=count {
+            let mut e = entry(&format!("Stelle {n:02}"), "Beworben", "2026-11-02");
+            e.job.company = format!("Werk Köln {n:02}");
+            e.job.location = "Berlin".into();
+            e.channel = "Portal".into();
+            e.origin = "Betriebsmesse".into();
+            e.job.url = format!("https://example.invalid/job/{n:02}");
+            e.job.source = "Manuell".into();
+            w.entries.insert(format!("test{n:02}"), e);
+        }
+        w
+    }
+
+    fn november_export(w: &Workspace, extension: &str) -> Result<Vec<u8>> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join(format!("November.{extension}"));
+        let fields = report_fields("Alex Beispiel", "11/2026", &chosen(w, "11/2026"));
+        cv::export_as(&path, extension, cv::Content::Report(fields))?;
+        Ok(std::fs::read(path)?)
+    }
+
+    #[test]
+    fn monthly_pdf_keeps_the_employer_and_link_with_their_own_heading() -> Result<()> {
+        let bytes = november_export(&november(45), "pdf")?;
+        let pages: Vec<String> = pdf_extract::extract_text_from_mem_by_pages(&bytes)?
+            .iter()
+            .map(|p| p.split_whitespace().collect())
+            .collect();
+        assert!(pages.len() > 1 && pages.len() < 45);
+        for n in 1..=45 {
+            let title = format!("02.11.2026,Stelle{n:02}");
+            let employer = format!("Arbeitgeber:WerkKöln{n:02}");
+            let link = format!("https://example.invalid/job/{n:02}");
+            for field in [&title, &employer, &link] {
+                assert_eq!(
+                    pages
+                        .iter()
+                        .map(|p| p.matches(field).count())
+                        .sum::<usize>(),
+                    1,
+                    "{field}"
+                );
+            }
+            let p = pages.iter().position(|p| p.contains(&title)).unwrap();
+            assert!(
+                pages[p].contains(&employer) && pages[p].contains(&link),
+                "Bewerbung {n} auf Seite {} getrennt",
+                p + 1
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn monthly_pdf_keeps_all_lines_when_an_entry_exceeds_one_page() -> Result<()> {
+        let mut w = november(2);
+        w.entries.get_mut("test01").unwrap().origin =
+            format!("{}Schluss", "Testwort ".repeat(1200));
+        let bytes = november_export(&w, "pdf")?;
+        let pages = pdf_extract::extract_text_from_mem_by_pages(&bytes)?;
+        assert!(pages.len() >= 3);
+        assert!(pages[0].contains("Stelle 01") && pages[0].contains("Testwort"));
+        assert_eq!(pages.join("").matches("Testwort").count(), 1200);
+        assert!(
+            pages
+                .iter()
+                .all(|p| p.contains("Testwort") || p.contains("Schluss") || p.contains("job/"))
+        );
+        assert!(
+            pages
+                .iter()
+                .any(|p| p.contains("Stelle 02") && p.contains("job/02"))
+        );
+        assert!(pages.join("").contains("Schluss"));
+        Ok(())
+    }
+
+    #[test]
+    fn monthly_word_keeps_each_record_together_without_linking_two_applications() -> Result<()> {
+        use std::io::{Cursor, Read};
+        let bytes = november_export(&november(2), "docx")?;
+        let mut archive = zip::ZipArchive::new(Cursor::new(bytes))?;
+        let mut xml = String::new();
+        archive
+            .by_name("word/document.xml")?
+            .read_to_string(&mut xml)?;
+        let entries: Vec<_> = xml
+            .split("<w:p>")
+            .skip_while(|p| !p.contains("Heading3"))
+            .collect();
+        assert_eq!(entries.len(), 16);
+        for (i, fields) in entries.as_chunks::<8>().0.iter().enumerate() {
+            let number = i + 1;
+            assert!(fields[0].contains(&format!("Stelle {number:02}")));
+            assert!(fields[1].contains(&format!("Arbeitgeber: Werk Köln {number:02}")));
+            assert!(
+                !fields[1].contains("w:before="),
+                "Abstand zum eigenen Arbeitgeber"
+            );
+            assert!(fields[7].contains(&format!("job/{number:02}")));
+            for (j, field) in fields.iter().enumerate() {
+                assert!(field.contains("<w:keepLines/>"), "{field}");
+                assert_eq!(field.contains("<w:keepNext/>"), j < 7, "{field}");
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn monthly_report_preserves_literal_marks_in_titles_names_and_urls() -> Result<()> {
+        let mut w = november(1);
+        let e = w.entries.get_mut("test01").unwrap();
+        e.job.company = "Studio **a+b**".into();
+        e.job.title = "**Service** für Gäste".into();
+        e.job.url = "https://example.invalid/**stelle**/01".into();
+        for format in ["docx", "pdf"] {
+            let dir = tempfile::tempdir()?;
+            let path = dir.path().join(format!("November.{format}"));
+            std::fs::write(&path, november_export(&w, format)?)?;
+            let text = cv::read(&path)?;
+            let job = &w.entries["test01"].job;
+            for value in [&job.title, &job.company, &job.url] {
+                assert!(text.contains(value), "{format}: {value}");
+            }
+        }
+        Ok(())
+    }
+
     #[test]
     fn a_csv_date_only_counts_for_an_application() -> Result<()> {
         let sheet = crate::store::Sheet::read(
@@ -936,6 +1097,9 @@ mod tests {
             let path = dir.path().join(format!("Bewerbungen.{extension}"));
             cv::export(&path, &text)?;
             outputs.push(cv::read(&path)?);
+            let fields = report_fields("Beispiel", "12/2026", &list);
+            cv::export_as(&path, extension, cv::Content::Report(fields))?;
+            outputs.push(cv::read(&path)?);
         }
         for output in outputs {
             let joined: String = output.split_whitespace().collect();
@@ -1010,6 +1174,9 @@ mod tests {
         for extension in ["pdf", "docx"] {
             let path = dir.path().join(format!("Test.{extension}"));
             cv::export(&path, &text)?;
+            outputs.push(cv::read(&path)?);
+            let fields = report_fields("Testprofil", "12/2026", &list);
+            cv::export_as(&path, extension, cv::Content::Report(fields))?;
             outputs.push(cv::read(&path)?);
         }
         for output in outputs {
@@ -1104,6 +1271,10 @@ mod tests {
         cv::export(&path, &document("", "", &chosen(&app.w, "")))?;
         let text = cv::read(&path)?;
         assert!(text.contains("Ohne Datum, Ohne Tag") && text.contains("Bewerbungsweg: E-Mail"));
+        let fields = report_fields("", "", &chosen(&app.w, ""));
+        cv::export_as(&path, "docx", cv::Content::Report(fields))?;
+        let report = cv::read(&path)?;
+        assert_eq!(report, text);
 
         let ctx = egui::Context::default();
         style(&ctx);

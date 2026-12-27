@@ -39,6 +39,9 @@ Versionen können die aktualisierte Datenbank nicht öffnen.
   lassen sich aus dem Monatsnachweis heraus ergänzen. Das Versanddatum
   lässt sich vor der Bestätigung prüfen und korrigieren. Die Demo zählt
   im Nachweis nicht als Bewerbung.
+- Im Monatsnachweis bleiben Titel, Arbeitgeber und Link möglichst auf
+  derselben Seite. PDF und Word übernehmen auch Sternchen in Stellenbezeichnungen,
+  Firmennamen und Links wörtlich.
 
 ### Suche und Stellenangebot
 
