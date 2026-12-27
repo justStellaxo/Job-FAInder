@@ -5,6 +5,9 @@ nennt zu jedem Punkt die Anforderung, den Stand und den Beleg. Zum Nachlesen
 gibt es die [Bedienungsanleitung](rust-desktop.md), die
 [Prüfprotokolle](rust-abnahme.md) und den [Vergleich der 19 früheren Funktionsbereiche](funktionsvergleich.md).
 
+Der [Arbeitsplan für die nächste Version](weiterentwicklung.md) beschreibt
+die zusätzlich geprüften Abläufe und die Ziele für die Oberfläche.
+
 ## Was noch offen ist
 
 | Prüfung | Was belegt ist | Was fehlt |
