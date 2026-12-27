@@ -299,3 +299,54 @@ fn a_mixed_skill_list_only_needs_context_when_the_claim_changes() {
         ]
     );
 }
+
+#[test]
+fn denying_a_skill_is_not_evidence_for_a_new_claim_or_an_interview_answer() {
+    let today = chrono::Local::now().date_naive();
+    let mut profile = Profile {
+        cv: "Rust beherrsche ich nicht.\nPython, aber nicht Docker".into(),
+        ..Default::default()
+    };
+    let entry = Entry {
+        job: crate::model::Job {
+            description: "Rust, Python, Docker".into(),
+            ..Default::default()
+        },
+        letter: "Ich nutze Rust. Ich nutze Python.".into(),
+        draft: "Ich kenne Docker.".into(),
+        ..Default::default()
+    };
+    for previously_confirmed in [false, true] {
+        if previously_confirmed {
+            profile.confirmed = vec!["Rust".into(), "Docker".into()];
+        }
+        let review = evidence(&entry, &profile, today);
+        assert_eq!(review.posting, ["Rust", "Docker"]);
+        let checks = &review.statements;
+        assert_eq!(checks[0].confirmations, [("Rust".into(), false)]);
+        assert!(checks[1].confirmations.is_empty());
+        assert_eq!(checks[2].confirmations, [("Docker".into(), false)]);
+        let prep = super::questions(&entry.job, &profile.cv, &profile.confirmed).join("\n");
+        assert!(prep.contains("Python · Eigene Angabe im Lebenslauf"));
+        assert!(!prep.contains("deine Erfahrung mit"));
+        for skill in ["Rust", "Docker"] {
+            let warning = if previously_confirmed {
+                format!("{skill} · Im Profil bestätigt, ohne aktuelle Fundstelle")
+            } else {
+                format!("{skill} steht in der Anzeige. Eigene Erfahrung ist nicht belegt")
+            };
+            assert!(prep.contains(&warning), "{prep}");
+        }
+    }
+    let copy = Entry {
+        letter: profile.cv.clone(),
+        draft: profile.cv.clone(),
+        ..Default::default()
+    };
+    assert!(
+        evidence(&copy, &profile, today)
+            .statements
+            .iter()
+            .all(|s| s.confirmations.is_empty())
+    );
+}

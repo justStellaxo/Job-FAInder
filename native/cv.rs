@@ -13,6 +13,7 @@ use std::{
     collections::{HashMap, HashSet},
     fs::{self, File},
     io::{Cursor, Read, Write},
+    ops::Range,
     path::Path,
     process::{Command, Stdio},
     sync::{LazyLock, mpsc},
@@ -868,9 +869,41 @@ static LINKS: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 static LIST_GAP: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)^(?:\s*[,/]\s*|\s+)(?:(?:und|oder|and|or|nor|noch)\s+)?$")
+    // A new line without a conjunction is often the next item in a CV.
+    Regex::new(r"(?i)^(?:\s*[,/]\s*|[ \t]+|\s*[,/]?\s+(?:und|oder|and|or|nor|noch)\s+)$")
         .expect("list pattern")
 });
+
+/// Apply the same exclusions to dictionary matches and manually named skills.
+/// Only a denial attached to this skill counts, not one in the next clause.
+fn denied(text: &str, start: usize, end: usize) -> bool {
+    static NEITHER: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)\b(?:weder|neither)\s+(?:[\p{L}\d+#./-]+(?:\s+[\p{L}\d+#./-]+)*,?\s+(?:noch|nor)\s+)*$")
+            .expect("neither X nor Y")
+    });
+    static AFTER: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(concat!(
+            r"(?i)^(?:\s+(?:und|oder)\s+[\p{L}\d+#.-]+)?[ \t]*(?:[:(–-]\s*)?",
+            r"(?:(?:(?:beherrsche|kenne|kann|nutze|verwende|spreche|verstehe|habe|lerne|brauche)\s+ich|",
+            r"(?:beherrschen|kennen|können|nutzen|verwenden|sprechen|verstehen|haben|lernen|brauchen)\s+wir|",
+            r"(?:ist|sind)\s+(?:mir|uns))\s+)?",
+            r"(?:(?:noch|bisher|bislang|leider|aktuell|derzeit|gar)\s+)*",
+            r"(?:(?:nicht|nie|niemals)(?:\s+(?:beherrscht|gelernt|genutzt|verwendet|eingesetzt|angewendet|bekannt|vertraut))?",
+            r"|keine?\s+(?:Erfahrung(?:en)?|Kenntnisse|Praxis))",
+            r"[ \t]*(?:$|[\n\r,;.!?)]|\b(?:aber|und)\b)"
+        ))
+        .expect("skill followed by an explicit denial")
+    });
+    if negated(text, start, end) || AFTER.is_match(&text[end..]) {
+        return true;
+    }
+    let before = &text[..start];
+    let mut from = before.len().saturating_sub(200);
+    while !before.is_char_boundary(from) {
+        from += 1;
+    }
+    NEITHER.is_match(&before[from..])
+}
 
 /// Recognised skills by display name, in order of first mention.
 /// Explicitly negated mentions ("keine Erfahrung mit Docker") do not count.
@@ -878,6 +911,7 @@ pub fn skills(text: &str) -> Vec<String> {
     let mut seen = HashSet::new();
     mentions(text)
         .into_iter()
+        .map(|(skill, _)| skill)
         .filter(|skill| seen.insert(*skill))
         .map(str::to_owned)
         .collect()
@@ -885,23 +919,35 @@ pub fn skills(text: &str) -> Vec<String> {
 
 /// Skills the job mentions but the CV does not.
 pub fn gaps(cv: &str, job: &str) -> Vec<String> {
-    let present: HashSet<_> = mentions(cv).into_iter().collect();
+    let present: HashSet<_> = mentions(cv).into_iter().map(|(s, _)| s).collect();
     skills(job)
         .into_iter()
         .filter(|skill| !present.contains(skill.as_str()))
         .collect()
 }
 
-/// Every recognised skill with the first CV passage that mentions it.
+/// Keep the positions of positive matches from the complete text. Analysing
+/// each passage again in isolation can lose a negation on the preceding line.
+fn sourced_mentions(cv: &str) -> impl Iterator<Item = (&'static str, &str)> {
+    let mut parts = passages(cv).into_iter().peekable();
+    mentions(cv).into_iter().filter_map(move |(skill, hit)| {
+        while parts.peek().is_some_and(|p| p.end <= hit.start) {
+            parts.next();
+        }
+        let start = parts.peek()?.start;
+        while parts.peek().is_some_and(|p| p.end < hit.end) {
+            parts.next();
+        }
+        Some((skill, &cv[start..parts.peek()?.end]))
+    })
+}
+
+/// Every recognised skill with its first positive passage.
 pub fn sources(cv: &str) -> Vec<(String, String)> {
-    let passages: Vec<_> = passages(cv).into_iter().map(|p| (p, mentions(p))).collect();
-    skills(cv)
-        .into_iter()
-        .map(|skill| {
-            let passage = passages.iter().find(|(_, m)| m.contains(&skill.as_str()));
-            let text = passage.map(|(p, _)| p.to_string()).unwrap_or_default();
-            (skill, text)
-        })
+    let mut seen = HashSet::new();
+    sourced_mentions(cv)
+        .filter(|(skill, _)| seen.insert(*skill))
+        .map(|(skill, line)| (skill.to_owned(), line.to_owned()))
         .collect()
 }
 
@@ -948,8 +994,7 @@ pub fn skill_source(cv: &str, skill: &str) -> Option<String> {
     for hit in pattern.find_iter(cv) {
         let before = &cv[..hit.start()];
         let after = &cv[hit.end()..];
-        if before.ends_with(word) || after.starts_with(word) || negated(cv, hit.start(), hit.end())
-        {
+        if before.ends_with(word) || after.starts_with(word) || denied(cv, hit.start(), hit.end()) {
             continue;
         }
         while links.peek().is_some_and(|link| link.end() <= hit.start()) {
@@ -974,16 +1019,6 @@ pub fn skill_source(cv: &str, skill: &str) -> Option<String> {
                 .take_while(|(_, c)| !stop.contains(c))
                 .last()
                 .map_or(0, |(i, c)| i + c.len_utf8());
-        // Also skip "weder X noch Y" and "X beherrsche ich nicht".
-        let left = &cv[start..hit.start()];
-        let right = &cv[hit.end()..end];
-        if left
-            .split_whitespace()
-            .any(|s| matches!(s.to_lowercase().as_str(), "weder" | "neither"))
-            || DENIAL.is_match(right.split(',').next().unwrap_or_default())
-        {
-            continue;
-        }
         return Some(cv[start..end].trim().to_owned());
     }
     None
@@ -991,17 +1026,15 @@ pub fn skill_source(cv: &str, skill: &str) -> Option<String> {
 
 /// Unchanged CV passages that mention a skill from the job, in CV order.
 pub fn evidence(cv: &str, job: &str) -> Vec<String> {
-    let wanted: HashSet<_> = mentions(job).into_iter().collect();
+    let wanted: HashSet<_> = mentions(job).into_iter().map(|(s, _)| s).collect();
     let mut seen = HashSet::new();
-    passages(cv)
-        .into_iter()
-        .filter(|p| mentions(p).iter().any(|skill| wanted.contains(skill)))
-        .filter(|p| seen.insert(*p))
-        .map(str::to_owned)
+    sourced_mentions(cv)
+        .filter(|(skill, p)| wanted.contains(skill) && seen.insert(*p))
+        .map(|(_, p)| p.to_owned())
         .collect()
 }
 
-fn mentions(text: &str) -> Vec<&'static str> {
+fn mentions(text: &str) -> Vec<(&'static str, Range<usize>)> {
     let links: Vec<_> = LINKS.find_iter(text).map(|m| m.range()).collect();
     let mut found = Vec::new();
     let mut negated_end = None;
@@ -1035,12 +1068,12 @@ fn mentions(text: &str) -> Vec<&'static str> {
         if !accepted(text, hit.start(), hit.end(), alias) {
             continue;
         }
-        let negated = negated(text, hit.start(), hit.end())
+        let negated = denied(text, hit.start(), hit.end())
             || negated_end.is_some_and(|end: usize| LIST_GAP.is_match(&text[end..hit.start()]));
         if negated {
             negated_end = Some(hit.end());
         } else {
-            found.push(alias.skill);
+            found.push((alias.skill, hit.range()));
         }
     }
     found
@@ -1212,8 +1245,8 @@ fn wraps(previous: &str, next: &str, in_bullet: bool) -> bool {
         || (length >= 30 && next.trim_start().starts_with(char::is_lowercase))
 }
 
-/// Splits text into entries. Every entry is an unchanged slice of the input.
-fn passages(text: &str) -> Vec<&str> {
+/// Byte ranges of unchanged CV entries.
+fn passages(text: &str) -> Vec<Range<usize>> {
     let mut out = Vec::new();
     let mut current: Option<(usize, usize, &str)> = None;
     let mut offset = 0;
@@ -1227,12 +1260,12 @@ fn passages(text: &str) -> Vec<&str> {
                 current = Some((from, end, line));
                 continue;
             }
-            out.push(&text[from..to]);
+            out.push(from..to);
         }
         current = (!line.is_empty()).then_some((start, end, line));
     }
     if let Some((from, to, _)) = current {
-        out.push(&text[from..to]);
+        out.push(from..to);
     }
     out
 }
@@ -1722,6 +1755,58 @@ mod tests {
     }
 
     const CV: &str = "# Max Muster\n\nmax@python.org\n\n## Berufserfahrung\nEntwickler, Foo GmbH\n- Aufbau einer Plattform mit Rust und\n  PostgreSQL für 200 Kunden.\n- Betreuung der Website\n\nKenntnisse\nPython, Docker\nPython, Docker";
+
+    #[test]
+    fn denied_skills_never_appear_as_positive_passages_or_manual_matches() {
+        for (text, denied) in [
+            ("Rust beherrsche ich nicht.", &["Rust"][..]),
+            ("Docker kenne ich noch nicht", &["Docker"]),
+            ("Mit Docker habe ich keine Erfahrung.", &["Docker"]),
+            (
+                "Rust und Docker kann ich bislang nicht.",
+                &["Rust", "Docker"],
+            ),
+            ("Weder Rust noch Docker", &["Rust", "Docker"]),
+            ("Weder Rust\nnoch Korbflechten", &["Rust", "Korbflechten"]),
+            ("Neither Rust nor Python", &["Rust", "Python"]),
+            ("Keine Erfahrung mit\nRust", &["Rust"]),
+        ] {
+            assert!(skills(text).is_empty(), "{text}");
+            assert!(sources(text).is_empty(), "{text}");
+            assert!(evidence(text, &denied.join(", ")).is_empty(), "{text}");
+            for skill in denied {
+                assert!(skill_source(text, skill).is_none(), "{text} · {skill}");
+            }
+        }
+        for text in [
+            "Python, aber nicht Rust",
+            "Python aber nicht Docker",
+            "Python beherrsche ich nicht nur beruflich.",
+            "Weder Rust noch Docker, aber Python",
+            "Keine Erfahrung mit Rust\nPython",
+            "Python\nKeine Kenntnisse in Rust",
+        ] {
+            assert_eq!(skills(text), ["Python"], "{text}");
+            assert!(skill_source(text, "Python").is_some(), "{text}");
+            assert_eq!(
+                gaps(text, "Rust, Python, Docker"),
+                ["Rust", "Docker"],
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn earlier_negated_line_is_never_the_source_for_a_later_positive_hit() {
+        let cv = "Keine Erfahrung mit\nRust\nPython\nSeit Mai nutze ich Rust.";
+        assert_eq!(skills(cv), ["Python", "Rust"]);
+        assert_eq!(sources(cv)[1].1, "Seit Mai nutze ich Rust.");
+        assert_eq!(evidence(cv, "Rust"), ["Seit Mai nutze ich Rust."]);
+        assert_eq!(
+            skill_source(cv, "Rust").as_deref(),
+            Some("Seit Mai nutze ich Rust")
+        );
+    }
 
     #[test]
     fn evidence_is_verbatim_and_complete() {
