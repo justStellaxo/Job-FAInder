@@ -431,6 +431,9 @@ pub struct Run {
     pub failed: Vec<Source>,
     #[serde(default)]
     pub ok: Vec<Source>,
+    /// Local time of each successful feed download, keyed by source label.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub fetched: BTreeMap<String, String>,
     pub keys: Vec<String>,
     /// Sorted keys, one per group first seen in this run.
     #[serde(default)]
@@ -768,7 +771,16 @@ impl Workspace {
         }
     }
 
-    pub fn add(&mut self, mut job: Job, source: Option<Source>) -> Option<String> {
+    pub fn add(&mut self, job: Job, source: Option<Source>) -> Option<String> {
+        self.add_as_of(job, source, None)
+    }
+
+    pub fn add_as_of(
+        &mut self,
+        mut job: Job,
+        source: Option<Source>,
+        fetched: Option<&str>,
+    ) -> Option<String> {
         let id = PostingId::new(&job, source.as_ref());
         let key = self.ids.resolve(&self.entries, &job, &id);
         let known = self.entries.get(&key);
@@ -860,7 +872,9 @@ impl Workspace {
         if entry.first_seen.is_empty() {
             entry.first_seen.clone_from(&today);
         }
-        entry.last_seen = today;
+        // A replay can first present the job to this profile after midnight.
+        // Keep first_seen as the discovery date and last_seen as the fetch date.
+        entry.last_seen = fetched.map_or(today, str::to_owned);
         entry.closed = false;
         entry.missing_since.clear();
         entry.board = source;

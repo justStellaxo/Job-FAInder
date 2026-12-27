@@ -1073,6 +1073,166 @@ fn missing_employers_stay_unknown_in_imported_and_fresh_postings() {
 }
 
 #[test]
+fn access_denials_stop_titles_and_preserve_earlier_jobs() -> Result<()> {
+    let rule = policy("Adzuna").unwrap();
+    let key = adzuna::Key::new("testid", "geheim34")?;
+    let bases = ["A", "B", "C"].map(|role| adzuna::url("de", &key, role, "").unwrap());
+    for code in [401, 403, 407, 429, 451] {
+        let mut asked = 0;
+        let batch = searches(rule, "de", &bases, Duration::ZERO, &idle(), |_| {
+            asked += 1;
+            if asked > 1 {
+                check_status(rule, code, false)?;
+            }
+            Ok(r#"{"results":[{"id":"7","title":"Test","redirect_url":"https://example.invalid/7"}]}"#.into())
+        })?;
+        assert_eq!((asked, batch.jobs.len()), (2, 1));
+        assert!(batch.stopped && !batch.complete());
+        let report = batch.report(1, 0, Duration::ZERO);
+        assert!(
+            report.contains("Titel 2") && report.contains(&refusal(rule, code)),
+            "{report}"
+        );
+        assert!(!report.contains("geheim34") && !report.contains("testid"));
+
+        let mut asked = 0;
+        let err = searches(rule, "de", &bases, Duration::ZERO, &idle(), |_| {
+            asked += 1;
+            check_status(rule, if asked == 1 { 500 } else { code }, false)?;
+            unreachable!()
+        })
+        .unwrap_err();
+        assert_eq!(asked, 2);
+        assert!(err.is::<SourceStop>());
+        assert!(err.to_string().contains(&refusal(rule, code)));
+    }
+    Ok(())
+}
+
+#[test]
+fn local_limit_and_web_refusal_stop_followup_requests() -> Result<()> {
+    let rule = policy("SearXNG").unwrap();
+    let bases =
+        ["Test", "Test2", "Test3"].map(|role| search_url("http://localhost", role, "").unwrap());
+    let mut asked = 0;
+    let err = searches(rule, "", &bases, Duration::ZERO, &idle(), |_| {
+        asked += 1;
+        check_status(rule, 403, false)?;
+        unreachable!()
+    })
+    .unwrap_err();
+    assert_eq!(asked, 1);
+    assert!(err.to_string().contains("search.formats"));
+    let mut asked = 0;
+    let batch = searches(rule, "", &bases[..1], Duration::ZERO, &idle(), |_| {
+        asked += 1;
+        check_status(rule, if asked == 1 { 200 } else { 429 }, false)?;
+        Ok(sample("SearXNG", 1, 1, true))
+    })?;
+    assert_eq!((asked, batch.jobs.len()), (2, 1));
+    let report = batch.report(1, 0, Duration::ZERO);
+    assert!(
+        report.contains("Seite 2") && report.contains("HTTP 429"),
+        "{report}"
+    );
+
+    let mut asked = 0;
+    let err = searches(
+        policy("Adzuna").unwrap(),
+        "de",
+        &bases,
+        Duration::ZERO,
+        &idle(),
+        |_| {
+            asked += 1;
+            Err(anyhow!(SourceStop("Tagesgrenze erreicht.".into())))
+        },
+    )
+    .unwrap_err();
+    assert_eq!(asked, 1);
+    assert!(err.to_string().contains("Tagesgrenze"));
+    assert!(
+        !check_status(rule, 503, false)
+            .unwrap_err()
+            .is::<SourceStop>()
+    );
+    assert!(
+        check_status(rule, 503, true)
+            .unwrap_err()
+            .is::<SourceStop>()
+    );
+    Ok(())
+}
+
+#[test]
+fn numeric_quota_errors_suspend_the_entire_query_without_disclosing_the_body() -> Result<()> {
+    let rule = policy("Adzuna").unwrap();
+    let bases = ["Test", "Test2"].map(|role| search_url("http://localhost", role, "").unwrap());
+    for body in [
+        r#"{"error_code":429, "message":"privat"}"#,
+        r#"{"error":{"code":403,"message":"privat"},"results":[]}"#,
+        r#"{"error":401,"message":"privat"}"#,
+    ] {
+        let mut asked = 0;
+        let err = searches(rule, "de", &bases, Duration::ZERO, &idle(), |_| {
+            asked += 1;
+            Ok(body.into())
+        })
+        .unwrap_err();
+        assert_eq!(asked, 1);
+        assert!(err.is::<SourceStop>());
+        assert!(!format!("{err:?}").contains("privat"));
+    }
+    Ok(())
+}
+
+#[test]
+fn explicit_json_refusals_do_not_trigger_more_titles_or_pages() -> Result<()> {
+    let rule = policy("SearXNG").unwrap();
+    let bases = ["Test", "Test2"].map(|role| search_url("http://localhost", role, "").unwrap());
+    for n in 1..=2 {
+        let mut asked = 0;
+        let batch = searches(rule, "", &bases[..n], Duration::ZERO, &idle(), |_| {
+            asked += 1;
+            Ok(r#"{"results":[{"title":"Test","url":"https://example.invalid/job"}],"unresponsive_engines":[["demo","too many requests"]]}"#.into())
+        })?;
+        assert_eq!((asked, batch.jobs.len()), (1, 1));
+        assert!(batch.stopped && !batch.complete());
+        assert!(
+            batch
+                .report(1, 0, Duration::ZERO)
+                .contains("Zu viele Anfragen")
+        );
+    }
+
+    for (field, code) in [("AUTHENTICATION_ERROR", 401), ("RATE_LIMIT_EXCEEDED", 429)] {
+        let mut asked = 0;
+        let err = searches(
+            policy("Adzuna").unwrap(),
+            "de",
+            &bases,
+            Duration::ZERO,
+            &idle(),
+            |_| {
+                asked += 1;
+                Ok(serde_json::json!({"error_code":field, "error":"geheim34"}).to_string())
+            },
+        )
+        .unwrap_err();
+        assert_eq!(asked, 1);
+        assert!(err.is::<SourceStop>());
+        assert!(!format!("{err:?}").contains("geheim34"));
+        let reason = if code == 401 {
+            "Zugangsdaten"
+        } else {
+            "Zu viele Anfragen"
+        };
+        assert!(err.to_string().contains(reason));
+    }
+    Ok(())
+}
+
+#[test]
 fn adzuna_marks_estimates_and_never_shows_the_key() {
     let body = r#"{"count":120,"results":[
         {"id":"1","title":"<strong>Koch</strong>","description":"Ausschnitt …","created":"2026-12-20T18:07:39Z","redirect_url":"http://www.adzuna.de/land/ad/1?se=x","salary_min":31000.4,"salary_max":35000,"salary_is_predicted":"1","contract_time":"full_time","contract_type":"permanent","location":{"display_name":"Köln, Nordrhein-Westfalen"},"company":{"display_name":"Firma GmbH"}},
@@ -1965,6 +2125,29 @@ fn searxng_reports_failed_engines_and_keeps_results() {
 fn feed(dir: &Path, source: &str, get: impl FnMut(&Url) -> Result<String>) -> Result<Batch> {
     let rule = policy(source).unwrap();
     cached_feed(rule, &base(source), dir, Duration::ZERO, &idle(), get)
+}
+
+#[test]
+fn feed_replay_reports_the_original_download_time() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let first = feed(dir.path(), "Arbeitnow", |_| {
+        Ok(sample("Arbeitnow", 1, 1, false))
+    })?;
+    let now = chrono::Utc::now().timestamp();
+    let mut saved = cache::load(
+        dir.path(),
+        "Arbeitnow",
+        policy("Arbeitnow").unwrap().ttl(),
+        now,
+    )
+    .unwrap();
+    assert_eq!(first.fetched.unwrap().timestamp(), saved.fetched);
+    saved.fetched = now - 1200;
+    cache::save(dir.path(), "Arbeitnow", &saved)?;
+    let replay = feed(dir.path(), "Arbeitnow", |_| panic!("unexpected request"))?;
+    assert_eq!(replay.fetched.unwrap().timestamp(), saved.fetched);
+    assert_eq!(replay.jobs, first.jobs);
+    Ok(())
 }
 
 #[test]

@@ -346,16 +346,30 @@ impl Request {
         cancel: &Cancellation,
         mut fetch: impl FnMut(&Self, &Source, &AtomicBool) -> Result<sources::Batch>,
     ) {
+        // All selected countries share a key and the same request quota.
+        let mut adzuna_stop: Option<String> = None;
         for s in &self.sources {
             let begin = Instant::now();
             // Report skipped sources too, so that they can be repeated.
             let result = if cancel.stopped(s) {
                 Err(anyhow::anyhow!("abgebrochen, nicht abgefragt"))
+            } else if s.name == "Adzuna"
+                && let Some(reason) = &adzuna_stop
+            {
+                Err(anyhow::anyhow!("Nicht abgefragt. {reason}"))
             } else {
                 if tx.send(Event::Progress(s.label())).is_err() {
                     return;
                 }
-                fetch(self, s, cancel.flag(s).unwrap_or(&cancel.all)).map(Box::new)
+                let result = fetch(self, s, cancel.flag(s).unwrap_or(&cancel.all)).map(Box::new);
+                if s.name == "Adzuna" {
+                    adzuna_stop = match &result {
+                        Err(err) if err.is::<sources::SourceStop>() => Some(err.to_string()),
+                        Ok(batch) if batch.stopped => batch.error.clone(),
+                        _ => None,
+                    };
+                }
+                result
             };
             let event = Event::Batch(s.clone(), result, begin.elapsed());
             if tx.send(event).is_err() {
@@ -523,6 +537,45 @@ pub(crate) mod tests {
             if batch.error.is_none() && batch.jobs.len() == 1 && batch.jobs[0].company == "Beispiel GmbH")
         );
         Ok(())
+    }
+
+    #[test]
+    fn adzuna_stop_applies_to_the_same_account_across_countries() {
+        let [first, skipped, other] = [
+            Source::new("Adzuna", "de"),
+            Source::new("Adzuna", "at"),
+            Source::new("Demo", ""),
+        ];
+        let request = Request {
+            sources: vec![first.clone(), skipped.clone(), other.clone()],
+            query: "Test".into(),
+            region: String::new(),
+            local_url: String::new(),
+            feeds: None,
+            employers: BTreeMap::new(),
+            adzuna: None,
+        };
+        for partial in [true, false] {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let mut asked = Vec::new();
+            request.execute_with(tx, &Cancellation::new(&request.sources), |_, source, _| {
+                asked.push(source.clone());
+                if source == &first {
+                    if !partial {
+                        return Err(anyhow::anyhow!(sources::SourceStop("HTTP 429".into())));
+                    }
+                    let mut batch = sources::Batch::from(demo());
+                    batch.stopped = true;
+                    batch.error = Some("Titel 2: HTTP 429".into());
+                    return Ok(batch);
+                }
+                Ok(demo().into())
+            });
+            assert_eq!(asked, [first.clone(), other.clone()]);
+            let events: Vec<_> = rx.iter().collect();
+            assert!(events.iter().any(|e| matches!(e, Event::Batch(s, Err(err), _) if *s == skipped && err.to_string().contains("HTTP 429"))));
+            assert!(matches!(events.last(), Some(Event::Finished(false))));
+        }
     }
 
     #[test]

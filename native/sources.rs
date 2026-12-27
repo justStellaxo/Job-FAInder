@@ -217,6 +217,34 @@ fn send(client: ClientBuilder, url: &Url, cancel: &AtomicBool) -> Result<Respons
     })
 }
 
+const ADZUNA_DENIED: &str =
+    "Adzuna lehnt die Zugangsdaten ab. App-ID und Schlüssel auf der Suchseite prüfen";
+const THROTTLED: &str = "Zu viele Anfragen. Später erneut versuchen";
+
+/// Some services return a normal HTTP response with an explicit error code.
+/// Match known reasons only. Never copy provider-supplied errors into this message.
+fn json_refusal(reason: &str, denied: &'static str) -> Option<&'static str> {
+    let reason = reason.trim().to_ascii_lowercase().replace(['_', '-'], " ");
+    match reason.as_str() {
+        "429"
+        | "http 429"
+        | "too many requests"
+        | "rate limit exceeded"
+        | "rate limited"
+        | "quota exceeded" => Some(THROTTLED),
+        "401"
+        | "403"
+        | "http 401"
+        | "http 403"
+        | "authentication error"
+        | "unauthorized"
+        | "forbidden"
+        | "access denied"
+        | "captcha" => Some(denied),
+        _ => None,
+    }
+}
+
 /// What a refused request means and what the user can do about it.
 fn refusal(policy: &Policy, code: u16) -> String {
     let text = match (code, policy.name) {
@@ -224,10 +252,9 @@ fn refusal(policy: &Policy, code: u16) -> String {
         (401 | 403, "Recruitee") => {
             "Recruitee gibt dieses Board nur noch mit einem Token des Arbeitgebers frei. Das gilt ab 10.02.2027 für alle Boards. Board entfernen und die Karriereseite im Browser verfolgen"
         }
-        (401 | 403, "Adzuna") => {
-            "Adzuna lehnt die Zugangsdaten ab. App-ID und Schlüssel auf der Suchseite prüfen"
-        }
-        (401 | 403, _) => "Der Anbieter lehnt den Abruf ab. Stellen dort im Browser ansehen",
+        (401 | 403, "Adzuna") => ADZUNA_DENIED,
+        (401 | 403 | 451, _) => "Der Anbieter lehnt den Abruf ab. Stellen dort im Browser ansehen",
+        (407, _) => "Der Proxy verlangt eine Anmeldung. Verbindung prüfen",
         (404, "Lever") => {
             "Board nicht gefunden. Board-ID prüfen; steht das Board unter jobs.eu.lever.co, „Lever EU“ wählen"
         }
@@ -235,7 +262,7 @@ fn refusal(policy: &Policy, code: u16) -> String {
             "Board nicht gefunden. Board-ID auf der Karriereseite prüfen oder das Board entfernen"
         }
         (404 | 410, _) => "Stellenquelle nicht gefunden. Der Anbieter hat die Adresse geändert",
-        (429, _) => "Zu viele Anfragen. Später erneut versuchen",
+        (429, _) => THROTTLED,
         (300..=399, _) => {
             "Weiterleitung blockiert. Der Arbeitgeber nutzt vermutlich eine andere Adresse oder Plattform; Karriereseite im Browser prüfen"
         }
@@ -243,6 +270,30 @@ fn refusal(policy: &Policy, code: u16) -> String {
         _ => "Unerwartete Antwort. Später erneut versuchen",
     };
     format!("{text} (HTTP {code}).")
+}
+
+/// A refusal applies to the whole search, not just the current title.
+/// Only include local messages here, never a request URL or response body.
+#[derive(Debug)]
+pub(crate) struct SourceStop(pub(crate) String);
+
+impl std::fmt::Display for SourceStop {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for SourceStop {}
+
+fn check_status(policy: &Policy, code: u16, retry_after: bool) -> Result<()> {
+    match code {
+        200..=299 => Ok(()),
+        401 | 403 | 407 | 429 | 451 => Err(anyhow!(SourceStop(refusal(policy, code)))),
+        503 if retry_after => Err(anyhow!(SourceStop(
+            "Der Anbieter bittet um eine Pause. Später erneut versuchen (HTTP 503).".into()
+        ))),
+        _ => Err(anyhow!(refusal(policy, code))),
+    }
 }
 
 fn download(policy: &Policy, url: &Url, cancel: &AtomicBool) -> Result<String> {
@@ -255,7 +306,10 @@ fn download(policy: &Policy, url: &Url, cancel: &AtomicBool) -> Result<String> {
     }
     let response = send(client, url, cancel)?;
     let code = response.status().as_u16();
-    ensure!((200..=299).contains(&code), refusal(policy, code));
+    let retry_after = response
+        .headers()
+        .contains_key(reqwest::header::RETRY_AFTER);
+    check_status(policy, code, retry_after)?;
     String::from_utf8(content(response, cancel)?).map_err(|_| anyhow!("Antwort ist kein UTF-8."))
 }
 
@@ -288,6 +342,10 @@ pub struct Batch {
     pub jobs: Vec<Job>,
     /// Set if pages are missing; the jobs read before are kept.
     pub error: Option<String>,
+    /// The error suspended further requests, including other Adzuna countries.
+    pub(crate) stopped: bool,
+    /// Actual feed download, even when a later search replays the cached pages.
+    pub(crate) fetched: Option<chrono::DateTime<chrono::Local>>,
     loaded: usize,
     inactive: usize,
     /// An expired or explicitly closed posting is still present on the board.
@@ -317,6 +375,15 @@ impl From<Vec<Job>> for Batch {
 }
 
 impl Batch {
+    fn engine_refusal(&self) -> Option<&'static str> {
+        self.engines.values().find_map(|reason| {
+            json_refusal(
+                reason,
+                "Eine Suchmaschine verweigert den Zugriff. Websuche pausiert",
+            )
+        })
+    }
+
     /// Run log line. `accepted` and `filtered` come from the profile rules.
     pub fn report(&self, accepted: usize, filtered: usize, time: Duration) -> String {
         let mut parts = vec![
@@ -451,6 +518,7 @@ fn collect(
             Ok(page) => page,
             Err(err) if batch.pages == 0 => return Err(err),
             Err(err) => {
+                batch.stopped = err.is::<SourceStop>();
                 batch.error = Some(format!("Seite {}: {err}", batch.pages + 1));
                 break;
             }
@@ -479,6 +547,13 @@ fn collect(
         };
         if batch.pages >= policy.pages || bytes > MAX_BYTES {
             batch.shorten(page.total);
+            break;
+        }
+        if policy.name == "SearXNG"
+            && let Some(reason) = batch.engine_refusal()
+        {
+            batch.error = Some(format!("{reason}."));
+            batch.stopped = true;
             break;
         }
         wait(pause, cancel);
@@ -538,11 +613,24 @@ fn searches(
         ) {
             (Ok(batch), Some(sum)) => sum.absorb(batch),
             (Ok(batch), None) => sum = Some(batch),
+            (Err(err), _) if err.is::<SourceStop>() => {
+                // A previous transient failure must not mask this refusal.
+                failed = Some((i + 1, err));
+                break;
+            }
             (Err(err), _) => failed = failed.or(Some((i + 1, err))),
+        }
+        if policy.name == "SearXNG"
+            && i + 1 < bases.len()
+            && let Some(reason) = sum.as_ref().and_then(Batch::engine_refusal)
+        {
+            failed = Some((i + 1, anyhow!(SourceStop(format!("{reason}.")))));
+            break;
         }
     }
     match (sum, failed) {
         (Some(mut sum), Some((n, err))) => {
+            sum.stopped = err.is::<SourceStop>();
             sum.error = Some(format!("Titel {n}: {err}"));
             Ok(sum)
         }
@@ -583,6 +671,8 @@ fn cached_feed(
         });
         return match replay {
             Ok(mut batch) => {
+                batch.fetched = chrono::DateTime::from_timestamp(entry.fetched, 0)
+                    .map(|t| t.with_timezone(&chrono::Local));
                 batch.error = entry.error.or(batch.error);
                 batch.notes.push(format!(
                     "Zwischenspeicher vom {}, nächster Abruf ab {next}",
@@ -617,6 +707,10 @@ fn cached_feed(
         Err(err) => Some(err.to_string()),
     };
     entry.fetched = chrono::Utc::now().timestamp();
+    if let Ok(batch) = &mut result {
+        batch.fetched = chrono::DateTime::from_timestamp(entry.fetched, 0)
+            .map(|t| t.with_timezone(&chrono::Local));
+    }
     if cache::save(dir, policy.name, &entry).is_err()
         && let Ok(batch) = &mut result
     {
@@ -722,7 +816,8 @@ pub fn fetch(source: &str, board: &str, cx: &Context) -> Result<Batch> {
                 .collect::<Result<Vec<_>>>()?;
             searches(policy, board, &bases, PAUSE, cx.cancel, |url| {
                 check(cx.cancel)?;
-                adzuna::spend(cx.feeds, chrono::Utc::now().timestamp())?;
+                adzuna::spend(cx.feeds, chrono::Utc::now().timestamp())
+                    .map_err(|err| SourceStop(err.to_string()))?;
                 get(url)
             })?
         } else {

@@ -34,6 +34,12 @@ impl Incoming {
         if interrupted || self.batch.error.is_some() {
             run.failed.push(self.source);
         } else {
+            if let Some(time) = self.batch.fetched {
+                run.fetched.insert(
+                    self.source.label(),
+                    time.format("%d.%m.%Y %H:%M").to_string(),
+                );
+            }
             run.ok.push(self.source);
         }
     }
@@ -47,9 +53,11 @@ impl Incoming {
         left: &mut usize,
     ) -> bool {
         let before = run.keys.len();
+        let fetched = self.batch.fetched.map(|time| time.date_naive().to_string());
         std::mem::swap(&mut w.profile, profile);
         for job in self.jobs.by_ref().take(*left) {
-            run.keys.extend(w.add(job, Some(self.source.clone())));
+            run.keys
+                .extend(w.add_as_of(job, Some(self.source.clone()), fetched.as_deref()));
             *left -= 1;
         }
         std::mem::swap(&mut w.profile, profile);

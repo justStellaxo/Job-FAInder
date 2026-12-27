@@ -121,7 +121,26 @@ fn portal_choice(ui: &mut Ui, label: &str, text: &str, choice: &mut String) {
 fn last_success(source: &Source, runs: &[Run]) -> String {
     let label = source.label();
     match runs.iter().find(|run| run.ok.contains(source)) {
-        Some(run) => format!("{label} · zuletzt erfolgreich {}", run.time),
+        Some(run) => {
+            let time = run
+                .fetched
+                .get(&label)
+                .map(String::as_str)
+                .or_else(|| {
+                    // Older runs only stored the cache date in the source log.
+                    // Use it as recorded, without guessing a year across New Year.
+                    let prefix = format!("{label}: ");
+                    run.logs.iter().find_map(|line| {
+                        let (_, tail) = line
+                            .strip_prefix(&prefix)?
+                            .split_once(" · Zwischenspeicher vom ")?;
+                        let (stamp, _) = tail.split_once(", nächster Abruf ab ")?;
+                        Some(stamp)
+                    })
+                })
+                .unwrap_or(&run.time);
+            format!("{label} · zuletzt erfolgreich {time}")
+        }
         None => format!("{label} · noch kein erfolgreicher Abruf"),
     }
 }
@@ -1433,6 +1452,42 @@ mod tests {
         assert!(!app.finder.initiative);
         assert_eq!(app.finder.found[0].title, "Weitere Stelle");
         Ok(())
+    }
+
+    #[test]
+    fn last_success_uses_the_feed_download_instead_of_the_replay_time() {
+        let feed = Source::new("Jobicy", "");
+        let board = Source::new("Lever", "test");
+        let mut runs = [
+            Run {
+                time: "02.02.2026 01:15".into(),
+                failed: vec![feed.clone()],
+                ..Default::default()
+            },
+            Run {
+                time: "02.02.2026 00:05".into(),
+                ok: vec![feed.clone(), board.clone()],
+                fetched: [(feed.label(), "01.02.2026 23:55".into())].into(),
+                ..Default::default()
+            },
+        ];
+        assert_eq!(
+            last_success(&feed, &runs),
+            "Jobicy · zuletzt erfolgreich 01.02.2026 23:55"
+        );
+        assert_eq!(
+            last_success(&board, &runs),
+            "Lever test · zuletzt erfolgreich 02.02.2026 00:05"
+        );
+        runs[1].fetched.clear();
+        runs[1].logs.push(
+            "Jobicy: 1 geladen · Zwischenspeicher vom 01.02. 23:55, nächster Abruf ab 02.02. 00:55"
+                .into(),
+        );
+        assert_eq!(
+            last_success(&feed, &runs),
+            "Jobicy · zuletzt erfolgreich 01.02. 23:55"
+        );
     }
 
     #[test]

@@ -44,6 +44,41 @@ fn refuse(dir: &std::path::Path, table: &str) -> Result<rusqlite::Connection> {
 }
 
 #[test]
+fn cached_feed_keeps_its_download_date_when_saved_in_a_later_run() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, _) = app(dir.path())?;
+    let feed = Source::new("Arbeitnow", "");
+    let tx = running(&mut app, vec![feed.clone()]);
+    app.run.as_mut().unwrap().time = "02.02.2026 00:05".into();
+    let mut batch = sources::Batch::from(demo());
+    batch.fetched = Some(
+        chrono::NaiveDate::from_ymd_opt(2026, 2, 1)
+            .unwrap()
+            .and_hms_opt(23, 55, 0)
+            .unwrap()
+            .and_local_timezone(chrono::Local)
+            .unwrap(),
+    );
+    tx.send(Event::Batch(
+        feed.clone(),
+        Ok(Box::new(batch)),
+        Duration::ZERO,
+    ))
+    .unwrap();
+    tx.send(Event::Finished(false)).unwrap();
+    app.receive()?;
+    let w = app.db.load(app.id)?;
+    let run = &w.runs[0];
+    assert_eq!(run.time, "02.02.2026 00:05");
+    assert_eq!(run.fetched[&feed.label()], "01.02.2026 23:55");
+    assert_eq!(run.keys.len(), 3);
+    for key in &run.keys {
+        assert_eq!(w.entries[key].last_seen, "2026-02-01");
+    }
+    Ok(())
+}
+
+#[test]
 fn closing_during_a_search_asks_and_keeps_every_job() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let (mut app, ctx) = app(dir.path())?;

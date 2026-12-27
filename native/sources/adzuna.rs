@@ -132,25 +132,64 @@ pub(super) fn spend(dir: Option<&Path>, now: i64) -> Result<()> {
     let mut used = USED
         .lock()
         .map_err(|_| anyhow!("Anfragezähler gesperrt."))?;
-    let file = dir.map(|dir| dir.join("adzuna-requests.json"));
-    if used.is_empty()
-        && let Some(data) = file.as_ref().and_then(|file| std::fs::read(file).ok())
-    {
-        *used = serde_json::from_slice(&data).unwrap_or_default();
-    }
-    admit(&mut used, now)?;
-    if let (Some(dir), Some(file)) = (dir, file) {
-        super::cache::save_bytes(dir, &file, json!(*used).to_string().as_bytes())
-            .map_err(|_| {
-                anyhow!("Anfragezähler nicht speicherbar, deshalb kein Abruf. Freien Speicherplatz prüfen.")
-            })?;
-    }
+    reserve(&mut used, dir, now)
+}
+
+fn reserve(used: &mut Vec<i64>, dir: Option<&Path>, now: i64) -> Result<()> {
+    let Some(dir) = dir else {
+        return admit(used, now);
+    };
+    const UNREADABLE: &str = "Adzuna-Anfragezähler nicht lesbar. Dateizugriff prüfen. Kein Abruf.";
+    const DAMAGED: &str =
+        "Adzuna-Anfragezähler beschädigt. Eine intakte Sicherung wiederherstellen. Kein Abruf.";
+    let file = dir.join("adzuna-requests.json");
+    // Only a missing file is a first run. Check even a warm counter before
+    // overwriting it. The writer emits one to DAY ordered Unix timestamps.
+    let mut next = match std::fs::symlink_metadata(&file) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => used.clone(),
+        Err(_) => return Err(anyhow!(UNREADABLE)),
+        Ok(meta) => {
+            ensure!(meta.is_file(), UNREADABLE);
+            ensure!(meta.len() <= (DAY * 22 + 1) as u64, DAMAGED);
+            let data = std::fs::read(&file).map_err(|_| anyhow!(UNREADABLE))?;
+            let times: Vec<i64> = serde_json::from_slice(&data).map_err(|_| anyhow!(DAMAGED))?;
+            ensure!(
+                (1..=DAY).contains(&times.len()) && times.is_sorted() && times[0] > 0,
+                DAMAGED
+            );
+            ensure!(
+                times.last().is_some_and(|t| *t <= now),
+                "Adzuna-Anfragezähler enthält eine Zeit in der Zukunft. Systemzeit prüfen. Kein Abruf."
+            );
+            ensure!(
+                used.is_empty() || *used == times,
+                "Adzuna-Anfragezähler wurde während der Suche geändert. Kein Abruf."
+            );
+            times
+        }
+    };
+    admit(&mut next, now)?;
+    super::cache::save_bytes(dir, &file, json!(next).to_string().as_bytes()).map_err(|_| {
+        anyhow!("Anfragezähler nicht speicherbar, deshalb kein Abruf. Freien Speicherplatz prüfen.")
+    })?;
+    *used = next;
     Ok(())
 }
 
 /// Maps the answer to the row fields shared by all sources.
 pub(super) fn read(country: &str, body: &str) -> Result<Value> {
     let data: Value = serde_json::from_str(body).map_err(|_| anyhow!(CHANGED))?;
+    if data["results"].as_array().is_none_or(Vec::is_empty)
+        && let Some(reason) = [&data["error_code"], &data["error"]["code"], &data["error"]]
+            .into_iter()
+            .find_map(|value| match value {
+                Value::Number(n) => super::json_refusal(&n.to_string(), super::ADZUNA_DENIED),
+                Value::String(code) => super::json_refusal(code, super::ADZUNA_DENIED),
+                _ => None,
+            })
+    {
+        return Err(anyhow!(super::SourceStop(format!("{reason}."))));
+    }
     let rows = data["results"].as_array().ok_or_else(|| anyhow!(CHANGED))?;
     let currency = if country == "ch" { "CHF" } else { "EUR" };
     let row = |job: &Value| {
@@ -290,6 +329,57 @@ mod tests {
         // A day later, and after the clock was set back, old requests no longer count.
         admit(&mut used.clone(), 1000 + 86_400 + 600).unwrap();
         admit(&mut used, 1).unwrap();
+    }
+
+    #[test]
+    fn damaged_counter_never_grants_a_fresh_quota() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let file = dir.path().join("adzuna-requests.json");
+        let now = 5_000_000;
+        let mut used = Vec::new();
+        for damaged in [
+            "",
+            "[",
+            "[]",
+            "null",
+            r#"["synthetisch"]"#,
+            "[-1]",
+            "[5000001]",
+            "[5000000,4999999]",
+            "[9223372036854775807]",
+        ] {
+            std::fs::write(&file, damaged)?;
+            let err = reserve(&mut used, Some(dir.path()), now).unwrap_err();
+            assert!(err.to_string().contains("Anfragezähler"));
+            assert!(!format!("{err:?}").contains("synthetisch"));
+            assert_eq!(std::fs::read_to_string(&file)?, damaged);
+            assert!(used.is_empty());
+        }
+        std::fs::write(&file, json!(vec![now; DAY + 1]).to_string())?;
+        assert!(reserve(&mut used, Some(dir.path()), now + 86_400).is_err());
+        std::fs::write(&file, "[1]")?;
+        reserve(&mut used, Some(dir.path()), now)?;
+        assert_eq!(used, [now]);
+        std::fs::write(&file, "{")?;
+        assert!(reserve(&mut used, Some(dir.path()), now + 1).is_err());
+        assert_eq!(std::fs::read_to_string(&file)?, "{");
+        assert_eq!(used, [now]);
+        Ok(())
+    }
+
+    #[test]
+    fn unreadable_counter_is_not_a_first_run() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let file = dir.path().join("adzuna-requests.json");
+        std::fs::create_dir(&file)?;
+        let mut used = Vec::new();
+        let err = reserve(&mut used, Some(dir.path()), 1000).unwrap_err();
+        assert!(err.to_string().contains("nicht lesbar"));
+        assert!(file.is_dir() && used.is_empty());
+        std::fs::remove_dir(&file)?;
+        reserve(&mut used, Some(dir.path()), 1000)?;
+        assert_eq!(std::fs::read_to_string(file)?, "[1000]");
+        Ok(())
     }
 
     #[test]
