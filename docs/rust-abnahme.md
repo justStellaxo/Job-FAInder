@@ -165,6 +165,19 @@ mit X11, ohne externen Netzwerkzugriff. Alle Daten waren erfunden.
   Zwei Profile kamen hinzu. Die Eingabetaste am Importbericht startete
   keinen weiteren Import. Die alte Datenbank und die Sicherungsdatei
   blieben bytegenau erhalten.
+- **Abbruch und Dateikonflikt beim Sichern** Für den Versuch enthielt
+  das zweite von zwei Profilen 40.000 erfundene Anzeigen. Zuerst wurde
+  nur der GTK-Speicherdialog geschlossen. Im zweiten Versuch wurde
+  während der laufenden Sicherung die Esc-Taste gedrückt. In beiden
+  Fällen blieb der Zielordner leer. Im dritten Versuch legte das
+  Prüfprogramm eine Datei unter dem gewählten Namen an, während
+  JobFINDER die Kopie erstellte. Die App meldete den Fehler und bat um
+  einen anderen Namen oder Ordner. Die fremde Datei blieb unverändert.
+  Nach jedem Schritt war „Sicherung aller Profile erstellen“ markiert.
+  Mit der Eingabetaste und einem neuen Namen gelang die Sicherung.
+  Die Kopie war 186.142.720 Byte groß. In der Kopie und im Original
+  bestanden die SQLite-Prüfung und der Vergleich aller 40.000 Einträge.
+  Beide Profilnamen blieben erhalten. Es gab keinen Versandversuch.
 - **N-6** 5.000 gespeicherte Stellen ergaben 250 Seiten. Der Textfilter
   „Pflegefachkraft Hamburg“ lieferte 250 Treffer auf 13 Seiten. Nach dem
   Neustart waren Eingabe, Trefferzahl und erste Titel gleich. Nach dem
