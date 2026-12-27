@@ -153,6 +153,31 @@ Am 27.12.2026 bestätigte `live_version_check` nach der
 „Version 0.1.2 ist aktuell.“ Der Entwurf v0.1.1 erschien in der öffentlichen
 Liste nicht.
 
+### Versionsvergleich im Entwicklungsstand vom 27.12.2026
+
+Die Versionssuche startet erst auf Klick. Sie liest anonym die
+[öffentlichen Veröffentlichungen bei GitHub](https://docs.github.com/en/rest/releases/releases#list-releases).
+Die App prüft die [Hinweise auf weitere Seiten](https://docs.github.com/en/rest/using-the-rest-api/using-pagination-in-the-rest-api)
+und fragt ausschließlich dieses Projekt ab. Pro Klick gelten insgesamt
+20 Sekunden, 5 MB und höchstens drei Seiten mit je 20 Einträgen.
+Ist die Liste unvollständig oder ein Eintrag unverständlich, weist die App
+darauf hin. Eine automatische Installation findet nicht statt.
+
+Bei gleicher Versionsnummer hat die reguläre Ausgabe Vorrang vor einer
+Vorabversion. Der Vergleich folgt der
+[semantischen Versionierung](https://semver.org/lang/de/). Eine von GitHub
+als Vorabversion gekennzeichnete Ausgabe bleibt auch ohne Namenszusatz als
+solche erkennbar. Ist gleichzeitig eine neuere reguläre Ausgabe verfügbar,
+nennt die App beide.
+
+Die Tests `semantic_order_treats_a_final_release_as_newer_than_its_previews`,
+`github_flags_and_semver_preview_tags_keep_the_stable_choice_visible`,
+`page_cap_and_missing_pagination_cannot_hide_a_later_release` und
+`about_panel_shows_the_installed_version_and_never_checks_on_render` prüfen
+Reihenfolge, Seitenbegrenzung und den Start per Klick. Der erneute
+Live-Test am 27.12.2026 um 08:26 UTC meldete beim Vergleich mit dem
+lokalen Stand 0.1.2 „Version 0.1.2 ist aktuell.“
+
 ## Externe Links für Deutschland, Österreich und die Schweiz
 
 Die automatischen Tests prüfen alle [116 Portale](portale.md) auf HTTPS, Zuordnung zur Hostliste

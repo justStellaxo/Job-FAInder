@@ -1,9 +1,12 @@
 //! Version, licence and the check for a newer one, which only runs on a click.
 
 use super::*;
-use anyhow::Context;
-use serde_json::Value;
-use std::{io::Read, path::Path, process::Command};
+use std::{path::Path, process::Command};
+
+mod releases;
+use releases::check;
+#[cfg(test)]
+use releases::{newest, number, verdict};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
@@ -11,68 +14,6 @@ const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
 #[derive(Default)]
 pub(super) struct State {
     release: String,
-}
-
-fn number(version: &str) -> Option<[u64; 3]> {
-    let version = version.trim().trim_start_matches('v');
-    let mut parts = version.split(['-', '+']).next()?.split('.');
-    let mut next = || parts.next()?.parse().ok();
-    Some([next()?, next()?, next()?])
-}
-
-/// Highest published version in GitHub's answer and whether it is a preview.
-fn newest(releases: &Value) -> Option<(String, bool)> {
-    releases
-        .as_array()?
-        .iter()
-        .filter(|r| r["draft"] != true)
-        .filter_map(|r| {
-            let tag = r["tag_name"].as_str()?;
-            Some((number(tag)?, (tag.into(), r["prerelease"] == true)))
-        })
-        .max_by_key(|(number, _)| *number)
-        .map(|(_, release)| release)
-}
-
-fn verdict(releases: &Value) -> String {
-    match newest(releases) {
-        None => "Es gibt noch keine Veröffentlichung.".into(),
-        Some((tag, preview)) if number(&tag) > number(VERSION) => format!(
-            "Neue Version {}{} ist erschienen. Herunterladen unter „Veröffentlichungen“.",
-            tag.trim_start_matches('v'),
-            if preview { " (Vorabversion)" } else { "" }
-        ),
-        Some(_) => format!("Version {VERSION} ist aktuell."),
-    }
-}
-
-fn check(cancel: &AtomicBool) -> Result<String> {
-    let path = REPOSITORY.trim_start_matches("https://github.com/");
-    let request = reqwest::blocking::Client::builder()
-        .user_agent(concat!("JobFINDER/", env!("CARGO_PKG_VERSION")))
-        .timeout(Duration::from_secs(20))
-        .redirect(reqwest::redirect::Policy::none())
-        .build()?
-        .get(format!(
-            "https://api.github.com/repos/{path}/releases?per_page=20"
-        ))
-        .header("Accept", "application/vnd.github+json");
-    sources::check(cancel)?;
-    let reply = request
-        .send()
-        .map_err(|_| anyhow!("GitHub nicht erreichbar."))?;
-    match reply.status().as_u16() {
-        200 => (),
-        403 | 429 => anyhow::bail!("GitHub nimmt gerade keine Anfragen an. Später erneut suchen."),
-        code => anyhow::bail!("GitHub meldet HTTP {code}. Seite „Veröffentlichungen“ prüfen."),
-    }
-    let releases: Value = serde_json::from_reader(reply.take(5_000_000))
-        .context("Antwort von GitHub nicht lesbar.")?;
-    ensure!(
-        releases.is_array(),
-        "GitHub hat keine Versionsliste geliefert."
-    );
-    Ok(verdict(&releases))
 }
 
 fn open_folder(dir: &Path) -> Result<()> {
@@ -83,58 +24,87 @@ fn open_folder(dir: &Path) -> Result<()> {
     } else {
         "xdg-open"
     };
-    Command::new(program)
-        .arg(dir)
-        .spawn()
-        .map_err(|_| anyhow!("Ordner lässt sich nicht öffnen: {}", dir.display()))?;
+    Command::new(program).arg(dir).spawn().map_err(|_| {
+        anyhow!("Der Datenordner lässt sich nicht öffnen. Bitte die Zugriffsrechte prüfen.")
+    })?;
     Ok(())
 }
 
 impl App {
+    fn versions(&mut self, ui: &mut Ui) {
+        ui.set_width(ui.available_width());
+        ui.label(design::bold(
+            ui,
+            format!("Installierte Version {VERSION}"),
+            19.,
+        ));
+        design::hint(
+            ui,
+            "Erst auf Klick fragt JobFINDER bei api.github.com nach neuen Versionen. Download und Installation startest du selbst.",
+        );
+        let check_now = ui
+            .horizontal_wrapped(|ui| {
+                let clicked = ui
+                    .add_enabled_ui(self.pending.is_none(), |ui| {
+                        design::primary(ui, "Nach neuer Version suchen")
+                    })
+                    .inner;
+                design::external(ui, "Veröffentlichungen", format!("{REPOSITORY}/releases"));
+                clicked
+            })
+            .inner;
+        if check_now {
+            self.about.release.clear();
+            self.launch_cancellable("Suche nach neuer Version …", |cancel| {
+                let found = check(cancel);
+                Event::Done(Box::new(move |app| {
+                    app.about.release = found?;
+                    Ok(())
+                }))
+            });
+        }
+        if !self.about.release.is_empty() {
+            let label = ui.label(design::bold(ui, &self.about.release, 17.));
+            announce(&label, accesskit::Live::Polite);
+        }
+    }
+
     pub(super) fn about(&mut self, ui: &mut Ui) -> Result<()> {
         ui.heading("Über JobFINDER");
-        ui.label(format!(
-            "Version {VERSION} · Lizenz {} · ohne Gewähr",
-            env!("CARGO_PKG_LICENSE")
-        ));
+        egui::Frame::group(ui.style())
+            .fill(Color32::WHITE)
+            .stroke(egui::Stroke::new(1_f32, design::LINE))
+            .corner_radius(8)
+            .inner_margin(16)
+            .show(ui, |ui| self.versions(ui));
         ui.horizontal_wrapped(|ui| {
-            as_link(ui.hyperlink_to("Quelltext", REPOSITORY));
-            as_link(ui.hyperlink_to("Veröffentlichungen", format!("{REPOSITORY}/releases")));
-            as_link(ui.hyperlink_to(
+            design::external(ui, "Quelltext", REPOSITORY);
+            design::external(
+                ui,
                 "Lizenztext",
                 "https://www.gnu.org/licenses/agpl-3.0.de.html",
-            ));
-        });
-        ui.small("Lizenzen der enthaltenen Bibliotheken liegen im Programmordner unter „licenses“. Ortsdaten: GeoNames (CC BY 4.0).");
-        let mut result = Ok(());
-        ui.horizontal_wrapped(|ui| {
+            );
             if ui.button("Datenordner öffnen").clicked()
                 && let Some(dir) = self.db.backups().parent()
             {
-                result = open_folder(dir);
+                return open_folder(dir);
             }
-            if ui.button("Nach neuer Version suchen").clicked() {
-                self.about.release.clear();
-                self.launch_cancellable("Suche nach neuer Version …", |cancel| {
-                    let found = check(cancel);
-                    Event::Done(Box::new(move |app| {
-                        app.about.release = found?;
-                        Ok(())
-                    }))
-                });
-            }
-        });
-        ui.small("Die Versionssuche fragt nur auf Klick bei api.github.com nach und lädt nichts herunter.");
-        if !self.about.release.is_empty() {
-            let label = ui.strong(&self.about.release);
-            announce(&label, accesskit::Live::Polite);
-        }
-        result
+            Ok(())
+        })
+        .inner?;
+        design::hint(
+            ui,
+            format!(
+                "Lizenz {} · ohne Gewähr. Die Bibliothekslizenzen liegen im Programmordner unter „licenses“. Ortsdaten von GeoNames (CC BY 4.0).",
+                env!("CARGO_PKG_LICENSE")
+            ),
+        );
+        Ok(())
     }
 }
 
 #[test]
-#[ignore = "one anonymous request to the repository's public GitHub releases"]
+#[ignore = "anonymous check of the public GitHub releases, at most three pages"]
 fn live_version_check() -> Result<()> {
     println!("{}", check(&AtomicBool::new(false))?);
     Ok(())
@@ -157,4 +127,64 @@ fn newer_versions_are_compared_by_number() {
     assert!(verdict(&list).starts_with("Neue Version 99.10.0 (Vorabversion)"));
     assert!(verdict(&json!([{"tag_name": "v0.0.1"}])).ends_with("aktuell."));
     assert!(verdict(&json!([])).contains("noch keine"));
+}
+
+#[test]
+fn about_panel_shows_the_installed_version_and_never_checks_on_render() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut app = App::new(Store::open(dir.path())?, false)?;
+    let ctx = egui::Context::default();
+    style(&ctx);
+    ctx.enable_accesskit();
+    for width in [360., 900.] {
+        app.about.release = "Neue Version 10.2.0-beta.12 (Vorabversion) ist erschienen. Auch die reguläre Version 10.1.0 ist verfügbar.".into();
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(width, 900.),
+            )),
+            ..Default::default()
+        };
+        let out = ctx.run(input, |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| app.about(ui).unwrap());
+        });
+        assert!(app.pending.is_none());
+        assert!(out.platform_output.commands.is_empty());
+        let nodes = out.platform_output.accesskit_update.unwrap().nodes;
+        let installed = format!("Installierte Version {VERSION}");
+        assert!(
+            nodes
+                .iter()
+                .any(|(_, node)| node.value() == Some(installed.as_str()))
+        );
+        assert!(nodes.iter().any(
+            |(_, node)| node.label() == Some("Nach neuer Version suchen")
+                && node.role() == accesskit::Role::Button
+        ));
+        assert!(
+            nodes
+                .iter()
+                .any(|(_, node)| node.value() == Some(app.about.release.as_str())
+                    && node.live() == Some(accesskit::Live::Polite))
+        );
+        for (_, node) in nodes {
+            if matches!(node.role(), accesskit::Role::Link | accesskit::Role::Button) {
+                let bounds = node.bounds().unwrap();
+                assert!(bounds.x0 >= 0. && bounds.x1 <= width as f64, "{node:?}");
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn release_order_is_independent_of_api_order_and_incomplete_data() {
+    use serde_json::json;
+    let a = json!({"tag_name":"v3.0.0"});
+    let b = json!({"tag_name":"v3.0.0-rc.1"});
+    for rows in [json!([a, b]), json!([b, a])] {
+        assert_eq!(newest(&rows), Some(("v3.0.0".into(), false)));
+    }
+    assert!(verdict(&json!([{"tag_name":"vnightly"}])).contains("nicht vollständig"));
+    assert!(number("1.2.3.4").is_none());
 }
