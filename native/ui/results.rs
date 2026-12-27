@@ -406,7 +406,7 @@ impl App {
             f.page = 0;
             if !applications && f.criteria != self.w.profile.criteria {
                 self.w.profile.criteria.clone_from(&f.criteria);
-                self.db.save_profile(self.id, &self.w.profile)?;
+                self.persist_profile()?;
             }
             let moved = !applications
                 && (f.radius != self.w.profile.radius || f.region != self.w.profile.region);

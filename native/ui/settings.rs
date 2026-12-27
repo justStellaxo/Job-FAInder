@@ -82,6 +82,7 @@ impl App {
                 ),
             );
             if self.confirm_delete && ui.button("Endgültig löschen").clicked() {
+                self.save_all()?;
                 let saved = self.db.delete(self.id)?;
                 self.switch(self.db.profiles()?.first().map_or(0, |p| p.0))?;
                 self.status = format!(

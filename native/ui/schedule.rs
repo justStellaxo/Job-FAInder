@@ -190,7 +190,7 @@ impl App {
                     s.min_score = 60;
                 }
             }
-            self.db.save_profile(self.id, &self.w.profile)?;
+            self.persist_profile()?;
         }
         let p = &self.w.profile;
         if let Some(time) = next(&p.schedule) {

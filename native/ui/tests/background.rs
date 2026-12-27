@@ -331,3 +331,69 @@ fn a_due_schedule_searches_once_and_reports_new_jobs() -> Result<()> {
     assert!(!items.iter().any(|(s, _)| s.starts_with(text)));
     Ok(())
 }
+
+#[test]
+fn an_unsaved_profile_survives_close_switch_and_retry() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = app(dir.path())?;
+    let id = app.id;
+    let other = app.db.create(&Profile {
+        name: "Weiteres".into(),
+        ..Default::default()
+    })?;
+    let db = rusqlite::Connection::open(dir.path().join("workspace.sqlite3"))?;
+    db.execute_batch("CREATE TRIGGER full BEFORE UPDATE ON profiles BEGIN SELECT RAISE(ABORT,'raw database error'); END;")?;
+    app.w.profile.contact.first = "Alex".into();
+    let message = app.persist_profile().unwrap_err().to_string();
+    assert!(message.contains("freien Speicher") && !message.contains("raw database error"));
+    assert!(app.profile_unsaved);
+    assert!(!app.may_close());
+    assert!(app.error.contains("Erneutes Schließen"));
+    assert!(app.switch(other).is_err());
+    assert_eq!(app.id, id);
+    assert_eq!(app.w.profile.contact.first, "Alex");
+    assert!(app.db.load(id)?.profile.contact.first.is_empty());
+    assert!(shell::find(&shell::screen(&mut app, &ctx), "Erneut speichern").is_some());
+    db.execute_batch("DROP TRIGGER full;")?;
+    shell::press_at(&mut app, &ctx, egui::vec2(1180., 800.), "Erneut speichern");
+    assert!(!app.profile_unsaved && app.error.is_empty() && app.may_close());
+    app.switch(other)?;
+    app.switch(id)?;
+    assert_eq!(app.w.profile.contact.first, "Alex");
+    Ok(())
+}
+
+#[test]
+fn successful_profile_creation_clears_an_old_error_but_a_schedule_does_not() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut app = App::new(Store::open(dir.path())?, false)?;
+    let ctx = egui::Context::default();
+    let size = egui::vec2(1180., 800.);
+    style(&ctx);
+    shell::press_at(&mut app, &ctx, size, "Profil anlegen");
+    assert!(app.error.contains("Profilname"), "{}", app.error);
+    app.new_name = "Test".into();
+    shell::press_at(&mut app, &ctx, size, "Profil anlegen");
+    assert!(app.id != 0 && app.error.is_empty());
+    app.error = "Bitte die letzte Eingabe prüfen".into();
+    app.start_search(vec![Source::new("Demo", "")], true)?;
+    finish(&mut app)?;
+    assert_eq!(app.error, "Bitte die letzte Eingabe prüfen");
+    Ok(())
+}
+
+#[test]
+fn closing_with_a_half_entered_job_requires_an_explicit_choice() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = app(dir.path())?;
+    app.manual.description = "Schon eingegebener Text".into();
+    assert!(!app.may_close());
+    frame(&mut app, &ctx, vec![]);
+    click(&mut app, &ctx, "Geöffnet lassen");
+    assert_eq!(app.manual.description, "Schon eingegebener Text");
+    assert!(!app.may_close());
+    frame(&mut app, &ctx, vec![]);
+    click(&mut app, &ctx, "Beenden und schließen");
+    assert!(app.may_close());
+    Ok(())
+}

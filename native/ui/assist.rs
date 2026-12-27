@@ -238,7 +238,7 @@ impl App {
         });
         if changed {
             self.assist.invalidate();
-            self.db.save_profile(self.id, &self.w.profile)?;
+            self.persist_profile()?;
         }
         ui.small("Die Kontaktdaten gelten für das ganze Profil und bleiben lokal gespeichert.");
 

@@ -319,6 +319,7 @@ pub(super) struct App {
     /// Stage chosen for an application already sent, waiting for confirmation.
     correction: Option<String>,
     unsaved: BTreeSet<String>,
+    profile_unsaved: bool,
     close_unsaved: bool,
     /// Asking whether to end running work and close.
     closing: bool,
@@ -413,6 +414,7 @@ impl App {
             undo: None,
             correction: None,
             unsaved: BTreeSet::new(),
+            profile_unsaved: false,
             close_unsaved: false,
             closing: false,
             focus_details: false,
@@ -454,15 +456,20 @@ impl App {
 
     fn switch(&mut self, id: i64) -> Result<()> {
         self.settled()?;
+        self.profiles = self.db.profiles()?;
+        if self.profiles.iter().any(|p| p.0 == self.id) {
+            if self.profile_unsaved {
+                self.persist_profile()?;
+            }
+            self.save_entries()?;
+        }
         let w = if id == 0 {
             Workspace::default()
         } else {
             self.db.load(id)?
         };
-        self.profiles = self.db.profiles()?;
-        if self.profiles.iter().any(|p| p.0 == self.id) {
-            self.save_entries()?;
-        }
+        self.profile_unsaved = false;
+        self.close_unsaved = false;
         self.w = w;
         self.id = id;
         self.filter = Filter::default();
@@ -471,6 +478,7 @@ impl App {
         self.page = Page::Search;
         self.confirm_delete = false;
         self.status.clear();
+        self.error.clear();
         self.new_name.clear();
         self.undo = None;
         self.unsaved.clear();
@@ -510,9 +518,24 @@ impl App {
         Ok(())
     }
 
+    /// Only changes made directly to the live profile need a retry. Operations
+    /// that prepare a new copy (such as CV replacement) roll back on failure.
+    fn persist_profile(&mut self) -> Result<()> {
+        if let Err(error) = self.db.save_profile(self.id, &self.w.profile) {
+            self.profile_unsaved = true;
+            self.close_unsaved = false;
+            return Err(error);
+        }
+        if std::mem::take(&mut self.profile_unsaved) {
+            self.error.clear();
+            self.status = "Profil gespeichert".into();
+        }
+        Ok(())
+    }
+
     fn save_all(&mut self) -> Result<()> {
         if self.id != 0 {
-            self.db.save_profile(self.id, &self.w.profile)?;
+            self.persist_profile()?;
         }
         self.save_entries()?;
         if self.live.is_none() {
@@ -552,7 +575,9 @@ impl App {
             name: self.new_name.trim().into(),
             ..Default::default()
         })?;
-        self.switch(id)
+        self.switch(id)?;
+        self.status = "Profil angelegt".into();
+        Ok(())
     }
 
     /// One task beside a search; the user can call it off, which drops its result.
@@ -604,7 +629,8 @@ impl App {
             !p.query.trim().is_empty() || sources[0].name == "Demo",
             "Bitte Suchbegriff eintragen."
         );
-        self.db.save_profile(self.id, p)?;
+        self.persist_profile()?;
+        let p = &self.w.profile;
         let adzuna = self.finder.access();
         let request = Request {
             sources: sources.clone(),
@@ -631,8 +657,10 @@ impl App {
             label: "Suche startet …".into(),
             from: (!scheduled).then_some(self.page),
         });
-        self.status.clear();
-        self.error.clear();
+        if !scheduled {
+            self.status.clear();
+            self.error.clear();
+        }
         std::thread::spawn(move || request.execute(tx, cancel));
         Ok(())
     }
@@ -651,7 +679,9 @@ impl App {
                 Err(mpsc::TryRecvError::Empty) => break,
                 Err(_) => {
                     self.pending = None;
-                    anyhow::bail!("Vorgang unerwartet beendet.")
+                    anyhow::bail!(
+                        "Die Hintergrundaufgabe hat keine Antwort geliefert. Bitte die Eingaben prüfen und den Vorgang wiederholen."
+                    )
                 }
             };
             self.pending = None;
@@ -775,7 +805,7 @@ impl App {
         }
         if rules(&live.profile) != rules(&self.w.profile) {
             self.w.profile.ranked = 0;
-            self.db.save_profile(self.id, &self.w.profile)?;
+            self.persist_profile()?;
         }
         self.save_run(live.from)
     }
@@ -1064,7 +1094,10 @@ impl App {
                 }
                 let mut result = Ok(());
                 let lost_run = self.run.is_some() && self.live.is_none();
-                if lost_run || !self.unsaved.is_empty() {
+                if lost_run || !self.unsaved.is_empty() || self.profile_unsaved {
+                    if self.profile_unsaved {
+                        ui.strong("Profil nicht gespeichert");
+                    }
                     if lost_run {
                         ui.strong("Suchlauf nicht gespeichert");
                     }
@@ -1157,14 +1190,21 @@ impl App {
         }
     }
 
+    fn unfinished_input(&self) -> bool {
+        self.manual != Job::default() || self.finder.has_input()
+    }
+
     fn ask_to_close(&mut self, ctx: &egui::Context) {
-        if self.live.is_none() && self.pending.is_none() {
+        if self.live.is_none() && self.pending.is_none() && !self.unfinished_input() {
             self.closing = false;
             return;
         }
         let answer = egui::Modal::new("closing".into()).show(ctx, |ui| {
             ui.set_max_width(ctx.screen_rect().width().min(460.) - 40.);
             ui.heading("JobFINDER schließen?");
+            if self.unfinished_input() {
+                ui.label("Die angefangene Stelle und noch nicht übernommene Vorschauen oder Jobalarm-Links gehen beim Schließen verloren.");
+            }
             if self.live.is_some() {
                 ui.label("Die Suche läuft noch. Alle bisherigen Treffer bleiben gespeichert. Offene Quellen lassen sich im Verlauf wiederholen.");
             }
@@ -1191,8 +1231,12 @@ impl App {
         });
         if answer.inner == Some(true) {
             self.pending = None;
-            match self.end_search(true) {
-                Ok(()) => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+            match self.end_search(true).and_then(|_| self.save_all()) {
+                Ok(()) => {
+                    self.manual = Job::default();
+                    self.finder.discard_input();
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                }
                 Err(err) => self.error = err.to_string(),
             }
         }
@@ -1201,11 +1245,11 @@ impl App {
 
     /// Nothing that is still running or unsaved may end silently.
     fn may_close(&mut self) -> bool {
-        if self.live.is_some() || self.pending.is_some() {
+        if self.live.is_some() || self.pending.is_some() || self.unfinished_input() {
             self.closing = true;
             return false;
         }
-        if (self.run.is_some() || !self.unsaved.is_empty())
+        if (self.run.is_some() || !self.unsaved.is_empty() || self.profile_unsaved)
             && !self.close_unsaved
             && let Err(err) = self.save_all()
         {

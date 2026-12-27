@@ -179,7 +179,7 @@ impl App {
             p.confirmed = confirmed;
             self.assist.invalidate();
             self.approved = false;
-            self.db.save_profile(self.id, p)?;
+            self.persist_profile()?;
             self.update_scores()?;
         }
         Ok(())
@@ -256,7 +256,7 @@ impl App {
         if changed {
             self.assist.invalidate();
             self.approved = false;
-            self.db.save_profile(self.id, &self.w.profile)?;
+            self.persist_profile()?;
         }
         Ok(())
     }
@@ -311,7 +311,7 @@ impl App {
                 "Anlage gelöscht · Sicherungen und frühere Fassungen können sie weiter enthalten"
                     .into();
         } else if changed {
-            self.db.save_profile(self.id, &self.w.profile)?;
+            self.persist_profile()?;
         }
         Ok(())
     }

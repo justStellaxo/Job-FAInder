@@ -24,6 +24,20 @@ pub(super) struct State {
 }
 
 impl State {
+    pub(super) fn has_input(&self) -> bool {
+        !self.leads.is_empty()
+            || !self.found.is_empty()
+            || !self.origin.trim().is_empty()
+            || self.initiative
+    }
+
+    pub(super) fn discard_input(&mut self) {
+        self.leads.clear();
+        self.found.clear();
+        self.origin.clear();
+        self.initiative = false;
+    }
+
     /// The stored Adzuna access, read once per session.
     pub(super) fn access(&mut self) -> Option<Access> {
         if !self.loaded {
@@ -121,7 +135,7 @@ impl App {
             });
         }
         if changed {
-            self.db.save_profile(self.id, p)?;
+            self.persist_profile()?;
         }
         self.boards(ui)?;
         self.adzuna(ui)?;
@@ -260,7 +274,7 @@ impl App {
             });
             if dismissed {
                 self.finder.rejected = None;
-                self.db.save_profile(self.id, &self.w.profile)?;
+                self.persist_profile()?;
             }
         }
         let Profile {
@@ -300,7 +314,7 @@ impl App {
             !remove
         });
         if changed {
-            self.db.save_profile(self.id, &self.w.profile)?;
+            self.persist_profile()?;
         }
         let hints = self.seen_boards();
         if !hints.is_empty() {
@@ -366,7 +380,7 @@ impl App {
             Ok(text) => {
                 employers::add(&mut self.w.profile, source);
                 self.board.clear();
-                self.db.save_profile(self.id, &self.w.profile)?;
+                self.persist_profile()?;
                 self.status = text;
             }
             Err(err) => {
@@ -446,7 +460,7 @@ impl App {
             }
         });
         if changed {
-            self.db.save_profile(self.id, &self.w.profile)?;
+            self.persist_profile()?;
         }
         result
     }
@@ -662,6 +676,23 @@ impl App {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn uncommitted_mail_links_also_need_a_close_decision() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let mut app = App::new(Store::open(dir.path())?, false)?;
+        app.new_name = "Test".into();
+        app.create()?;
+        app.offer(vec![Ok(vec![Lead {
+            title: "Test".into(),
+            url: "https://example.org/a".into(),
+            sender: "example.org".into(),
+            date: String::new(),
+        }])])?;
+        assert!(!app.may_close());
+        assert_eq!(app.finder.leads.len(), 1);
+        Ok(())
+    }
+
     use super::*;
     use egui::{Pos2, RawInput, Rect, Shape, Vec2};
 

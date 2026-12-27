@@ -172,10 +172,14 @@ impl Store {
     }
 
     pub fn save_profile(&self, id: i64, p: &Profile) -> Result<()> {
-        self.db.execute(
+        let changed = self.db.execute(
             "UPDATE profiles SET data=? WHERE id=?",
             params![serde_json::to_string(p)?, id],
-        )?;
+        ).context("Profil noch nicht gespeichert. Bitte freien Speicher und Schreibrechte prüfen und erneut speichern.")?;
+        ensure!(
+            changed == 1,
+            "Das Profil fehlt. Bitte die Sicherung prüfen."
+        );
         Ok(())
     }
 
