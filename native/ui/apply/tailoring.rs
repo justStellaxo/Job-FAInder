@@ -198,6 +198,9 @@ impl Panel {
                         check.request_focus();
                     }
                     design::hint(ui, format!("Anzeige · „{}“", change.job_quote));
+                    if change.job_context != change.job_quote {
+                        design::hint(ui, format!("Im Zusammenhang · „{}“", change.job_context));
+                    }
                     ui.label(format!("Bisher · {}", change.original.trim()));
                     ui.label(design::bold(
                         ui,

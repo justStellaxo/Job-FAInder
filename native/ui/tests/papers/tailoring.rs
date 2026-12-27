@@ -355,3 +355,31 @@ fn cv_proposal_has_named_controls_and_wraps_at_double_size() -> Result<()> {
     assert!(app.may_close());
     Ok(())
 }
+
+#[test]
+fn tailoring_shows_qualifiers_from_the_posting_even_after_a_line_break() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx, key) = posting(dir.path())?;
+    app.w.entries.get_mut(&key).unwrap().job.description =
+        "Was du mitbringst. Tests für Rust sind\nnur von Vorteil. Berichte mit SQL sind optional."
+            .into();
+    let server = request(&mut app, &ctx);
+    finish(&mut app)?;
+    server.join().unwrap();
+    let visible = shown(&mut app, &ctx).join(" ");
+    assert!(
+        visible.contains("Tests für Rust sind nur von Vorteil"),
+        "{visible}"
+    );
+    assert!(
+        visible.contains("Berichte mit SQL sind optional"),
+        "{visible}"
+    );
+    assert!(
+        find(&screen(&mut app, &ctx), "Vorschau bearbeiten")
+            .unwrap()
+            .is_disabled()
+    );
+    assert!(app.w.entries[&key].draft.is_empty());
+    Ok(())
+}

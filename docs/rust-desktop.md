@@ -244,9 +244,11 @@ die letzte Entscheidung zurück. Wischen verschickt keine Bewerbung.
    und andere Stellen bleiben lokal. Bleib bis zur Antwort bei dieser Stelle.
    Bereits gesendete Anfragen können auch nach einem Abbruch Kosten verursachen.
 4. Vergleiche je Änderung die Stelle in der Anzeige, deine bisherige
-   Formulierung und den Vorschlag. Die App prüft die Textstellen und sperrt
-   unter anderem Änderungen an Ziffern oder erkannten Abschlüssen. Das ist
-   keine Garantie für die richtige Bedeutung. Wähle nur zutreffende Änderungen.
+   Formulierung und den Vorschlag. Bei einem Teilzitat siehst du auch den
+   Satz aus der Anzeige. Fehlt im Zitat eine erkannte Verneinung oder ist
+   die Fundstelle mehrdeutig, entfällt der Vorschlag. Die App schützt auch
+   Zahlen, erkannte Abschlüsse und Berufswünsche. Die Bedeutung kann sie
+   falsch verstehen. Wähle nur zutreffende Änderungen.
 5. Über **Vorschau bearbeiten** kannst du den Text noch korrigieren.
    Erst **Als Stellenentwurf übernehmen** speichert ihn bei dieser Anzeige.
    Einen vorhandenen Entwurf ersetzt du nur mit zusätzlichem Häkchen.
