@@ -109,6 +109,14 @@ Auch alle 93 Verweise im [Arbeitsplan](weiterentwicklung.md) ließen sich
 konkreten Tests zuordnen.
 Die zusätzlichen Prüfungen stehen in den jeweiligen Protokollen.
 
+Auch alle 266 Namen der Rust-Tests aus [dem Ausgangsstand `d475f72`](https://github.com/justStellaxo/Job-FAInder/tree/d475f722a3d74800d4d91db473e191931eb73ce0)
+waren in der optimierten Linux-Fassung weiterhin vorhanden. Keiner der
+damals regulären Tests fiel aus dem Standardlauf heraus. Von 585
+hinzugekommenen Tests laufen 583 regulär. Die beiden gesonderten Prüfungen
+für [Stellentitel im Browser](formularpruefung.md) und die
+[Liste mit 5.000 Stellen](lastpruefung.md) liefen mit den dafür benötigten
+Programmen und Einstellungen.
+
 **Sichtprüfung am entpackten Linux-Paket 0.2.0** unter Ubuntu 26.04.1
 mit X11, ohne externen Netzwerkzugriff. Alle Daten waren erfunden.
 
@@ -414,6 +422,35 @@ Bewerberdaten ab. `--smoke-test` arbeitet mit einer temporären Datenbank und
 beendet sich nach drei Bildern.
 
 ## Paketprüfung und Freigabe
+
+### 0.2.0 als Entwurf
+
+Am 27.12.2026 liegt `v0.2.0` als unveröffentlichte Vorabversion auf GitHub.
+Alle Pakete stammen aus [dem geprüften Quellstand `2beacd9`](https://github.com/justStellaxo/Job-FAInder/tree/2beacd99b7fdd2f141c6ae82dee47d4a149c0e2f).
+Die [Plattformtests und Bedienversuche](#paket-und-verwendete-funktionen-am-27122026)
+und der [Wechsel von 0.1.x](#versionswechsel-unter-linux) beziehen sich auf
+diesen Stand. Vor dem Wechsel die bisherige App schließen und den ganzen
+Datenordner mit den Sicherungen aufbewahren. Ältere Fassungen können die
+aktualisierte Datenbank nicht öffnen.
+
+Für jedes Archiv wurden das Programm, der mitgelieferte Suchdienst, sechs
+Anleitungen und die Lizenzdateien kontrolliert. Die Lizenztexte für die
+vier Schriften der Bedienoberfläche waren in allen drei Archiven vorhanden.
+Die Pakete haben keine Herausgebersignatur. macOS kann den Start wegen
+fehlender Notarisierung blockieren.
+
+| Archiv im Entwurf | Größe in Byte | SHA-256 |
+| --- | ---: | --- |
+| `JobFINDER-0.2.0-Linux-x86_64.tar.gz` | 92.308.541 | `72fa1837815427f4d82dcfb4efd8365c488c7c22eeb9227e4a7c2dc9fec85c04` |
+| `JobFINDER-0.2.0-Windows-AMD64.zip` | 63.884.314 | `1901dd8a2154d4c6607d3bd0864cb42b4e03d48fd9ff515389ffd3658fc3552f` |
+| `JobFINDER-0.2.0-Darwin-arm64.tar.gz` | 61.844.570 | `727a4ec8867118655221c89ad279435b7a0911cecccd6adedfed3911668f8374` |
+
+Nach dem Hochladen wurden die drei Archive und die jeweils zugehörige
+Prüfsummendatei aus dem Entwurf erneut heruntergeladen. Alle sechs Dateien
+stimmten bytegenau mit den geprüften Dateien überein. Das Prüfen der
+Archive mit ihren Prüfsummendateien gelang ebenfalls. Der Abruf ohne
+Anmeldung lieferte weiterhin nur `v0.1.2` und `v0.1.0`. Für `v0.2.0` war
+keine Versionsmarke gesetzt.
 
 ### 0.1.2 als öffentliche Vorabversion
 

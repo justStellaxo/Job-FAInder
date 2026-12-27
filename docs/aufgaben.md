@@ -5,7 +5,7 @@ nennt zu jedem Punkt die Anforderung, den Stand und den Beleg. Zum Nachlesen
 gibt es die [Bedienungsanleitung](rust-desktop.md), die
 [Prüfprotokolle](rust-abnahme.md) und den [Vergleich der 19 früheren Funktionsbereiche](funktionsvergleich.md).
 
-Der [Arbeitsplan für die nächste Version](weiterentwicklung.md) beschreibt
+Der [Arbeitsplan für 0.2.0](weiterentwicklung.md) beschreibt
 die zusätzlich geprüften Abläufe und die Ziele für die Oberfläche.
 
 ## Was noch offen ist
@@ -57,6 +57,12 @@ noch E-Mails verschickt.
   und keine Vorhersage von Einstellungschancen.
 
 ## Veröffentlichung
+
+Der [Entwurf 0.2.0](rust-abnahme.md#020-als-entwurf) enthält die drei
+geprüften Pakete und die passenden Prüfsummen. Der erneute Download
+am 27.12.2026 bestätigte alle sechs Dateien. Die Version ist noch nicht
+öffentlich. Die Entscheidung zur Veröffentlichung liegt beim Nutzer.
+Vor dem Wechsel auf 0.2.0 den [Datenordner aufbewahren](rust-desktop.md#daten-und-wechsel).
 
 Die am 27.12.2026 veröffentlichte [Vorabversion 0.1.2](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.1.2)
 enthält geprüfte Pakete für Windows, Linux und macOS sowie ihre Prüfsummen.

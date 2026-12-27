@@ -226,6 +226,12 @@ Reihenfolge, Seitenbegrenzung und den Start per Klick. Der erneute
 Live-Test am 27.12.2026 um 08:26 UTC meldete beim Vergleich mit dem
 lokalen Stand 0.1.2 „Version 0.1.2 ist aktuell.“
 
+Nach dem Anlegen des [Entwurfs 0.2.0](rust-abnahme.md#020-als-entwurf)
+ergab die öffentliche Abfrage um 12:56 UTC weiterhin nur 0.1.2 und 0.1.0.
+Der optimierte Test `live_version_check` aus dem Paketstand meldete
+„Version 0.2.0 ist aktuell.“ Damit bot die App für die lokal installierte
+neuere Fassung keinen Wechsel zur älteren öffentlichen Version an.
+
 ## Externe Links für Deutschland, Österreich und die Schweiz
 
 Die automatischen Tests prüfen alle [116 Portale](portale.md) auf HTTPS, Zuordnung zur Hostliste
