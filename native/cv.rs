@@ -899,19 +899,29 @@ static LIST_GAP: LazyLock<Regex> = LazyLock::new(|| {
 
 /// Apply the same exclusions to dictionary matches and manually named skills.
 /// Only a denial attached to this skill counts, not one in the next clause.
-fn denied(text: &str, start: usize, end: usize) -> bool {
+pub(crate) fn denied(text: &str, start: usize, end: usize) -> bool {
     static NEITHER: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"(?i)\b(?:weder|neither)\s+(?:[\p{L}\d+#./-]+(?:\s+[\p{L}\d+#./-]+)*,?\s+(?:noch|nor)\s+)*$")
             .expect("neither X nor Y")
     });
+    // Keep the link to the skill narrow. "Nie Probleme mit Docker" says
+    // something quite different from "noch nie mit Docker gearbeitet".
+    static NEVER: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(concat!(
+            r"(?i)\b(?:nie(?:mals)?|never)\s+(?:(?:zuvor|before)\s+)?",
+            r"(?:(?:mit|in|an|auf|einen?|used|using|worked\s+with|with|had\s+experience\s+with)\s+)?",
+            r"(?:[\w+#./-]+(?:\s*,\s*|\s+(?:und|oder|and|or)\s+)){0,6}$"
+        ))
+        .expect("never used a skill")
+    });
     static AFTER: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(concat!(
             r"(?i)^(?:\s+(?:und|oder)\s+[\p{L}\d+#.-]+)?[ \t]*(?:[:(–-]\s*)?",
-            r"(?:(?:(?:beherrsche|kenne|kann|nutze|verwende|spreche|verstehe|habe|lerne|brauche)\s+ich|",
+            r"(?:\s*(?:(?:beherrsche|kenne|kann|nutze|verwende|spreche|verstehe|habe|lerne|brauche)\s+ich|",
             r"(?:beherrschen|kennen|können|nutzen|verwenden|sprechen|verstehen|haben|lernen|brauchen)\s+wir|",
             r"(?:ist|sind)\s+(?:mir|uns))\s+)?",
             r"(?:(?:noch|bisher|bislang|leider|aktuell|derzeit|gar)\s+)*",
-            r"(?:(?:nicht|nie|niemals)(?:\s+(?:beherrscht|gelernt|genutzt|verwendet|eingesetzt|angewendet|bekannt|vertraut))?",
+            r"(?:\s*(?:nicht|nie|niemals)(?:\s+(?:beherrscht|gelernt|genutzt|benutzt|gearbeitet|verwendet|eingesetzt|angewendet|bekannt|vertraut))?",
             r"|keine?\s+(?:Erfahrung(?:en)?|Kenntnisse|Praxis))",
             r"[ \t]*(?:$|[\n\r,;.!?)]|\b(?:aber|und)\b)"
         ))
@@ -925,7 +935,7 @@ fn denied(text: &str, start: usize, end: usize) -> bool {
     while !before.is_char_boundary(from) {
         from += 1;
     }
-    NEITHER.is_match(&before[from..])
+    NEITHER.is_match(&before[from..]) || NEVER.is_match(&before[from..])
 }
 
 /// Recognised skills by display name, in order of first mention.
@@ -999,7 +1009,7 @@ pub fn skill_source(cv: &str, skill: &str) -> Option<String> {
     }
     static DENIAL: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(
-            r"(?i)\b(?:kein(?:e[nrms]?)?|ohne|nicht|weder|noch nicht|no|not|without|neither)\b",
+            r"(?i)\b(?:kein(?:e[nrms]?)?|ohne|nicht|weder|noch nicht|nie(?:mals)?|no|not|never|without|neither)\b",
         )
         .expect("negative phrase")
     });
@@ -1837,6 +1847,35 @@ mod tests {
                 ["Rust", "Docker"],
                 "{text}"
             );
+        }
+    }
+
+    #[test]
+    fn never_refers_to_the_named_skill_not_unrelated_problems() {
+        for cv in [
+            "Ich habe noch nie mit Docker gearbeitet.",
+            "Ich habe niemals Docker verwendet.",
+            "Ich habe noch nie mit\nDocker gearbeitet.",
+            "Ich habe noch nie mit Rust oder\nDocker gearbeitet.",
+            "Mit Docker habe ich noch nie gearbeitet.",
+            "Docker\nbeherrsche ich nicht.",
+            "I have never worked with Docker.",
+            "I never used Docker.",
+        ] {
+            assert!(skills(cv).is_empty(), "{cv}");
+            assert!(sources(cv).is_empty(), "{cv}");
+            assert!(evidence(cv, "Docker").is_empty(), "{cv}");
+            assert!(skill_source(cv, "Docker").is_none(), "{cv}");
+        }
+        for cv in [
+            "Ich hatte nie Probleme mit Docker.",
+            "Ich habe nie mit Rust gearbeitet, aber mit Docker.",
+            "Docker\nKeine Erfahrung mit Rust",
+            "Docker\nKeine Erfahrung\nmit Rust",
+            "I never had problems with Docker.",
+        ] {
+            assert_eq!(skills(cv), ["Docker"], "{cv}");
+            assert!(skill_source(cv, "Docker").is_some(), "{cv}");
         }
     }
 

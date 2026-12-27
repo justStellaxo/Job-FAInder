@@ -24,13 +24,43 @@ pub struct Statement {
     pub confirmations: Vec<(String, bool)>,
 }
 
+fn unfinished(after: &str) -> bool {
+    static UNFINISHED: LazyLock<Regex> =
+        LazyLock::new(|| pattern(r"(?i)^\s*(?:nicht\s+(?:abgeschlossen|bestanden)|abgebrochen)\b"));
+    UNFINISHED.is_match(after)
+}
+
+/// Keep a denial and its object together when indexing and comparing literal
+/// quotes. For example, neither half of "Keine Erfahrung mit\nRust" alone
+/// conveys the applicant's statement. Keep independent CV entries separate.
+fn review_lines(text: &str) -> impl Iterator<Item = &str> {
+    let (mut start, mut end) = (0, 0);
+    text.split_inclusive('\n').filter_map(move |part| {
+        end += part.len();
+        let line = &text[start..end];
+        let next = &text[line.trim_end_matches(['\r', '\n']).len() + start..];
+        // Check the context on either side of the break, with the omitted
+        // skill represented by an empty span at the boundary.
+        if end < text.len()
+            && (cv::denied(line, line.len(), line.len())
+                || cv::denied(next, 0, 0)
+                || unfinished(next))
+        {
+            return None;
+        }
+        start = end;
+        let line = line.trim();
+        (!line.is_empty()).then_some(line)
+    })
+}
+
 /// Store the original lines as well as a whole-word index for names, dates and degrees.
 struct Lines<'a>(Vec<(&'a str, String)>);
 
 impl<'a> Lines<'a> {
     fn new(text: &'a str) -> Self {
         Self(
-            text.lines()
+            review_lines(text)
                 .flat_map(sentences)
                 .map(|line| (line, words(line)))
                 .collect(),
@@ -46,10 +76,7 @@ impl<'a> Lines<'a> {
         self.0.iter().find_map(|(line, plain)| {
             let present = plain.match_indices(&needle).any(|(start, hit)| {
                 let end = start + hit.len() - 1;
-                !crate::model::negated(plain, start + 1, end)
-                    && !plain[end..].starts_with(" nicht abgeschlossen ")
-                    && !plain[end..].starts_with(" abgebrochen ")
-                    && !plain[end..].starts_with(" nicht bestanden ")
+                !cv::denied(plain, start + 1, end) && !unfinished(&plain[end..])
             });
             present.then_some(*line)
         })
@@ -70,12 +97,38 @@ fn sentences(line: &str) -> impl Iterator<Item = &str> {
         .filter(|s| !s.is_empty())
 }
 
+/// A separate predicate can add a fact even if no keyword is recognised
+/// ("... und spreche Japanisch"). Keep noun and skill lists in their context.
+fn claims(sentence: &str) -> impl Iterator<Item = &str> {
+    static JOIN: LazyLock<Regex> =
+        LazyLock::new(|| pattern(r"(?i)[,;]?\s+(?:und|sowie|aber|and|but)\s+|[,;]\s*"));
+    static PREDICATE: LazyLock<Regex> = LazyLock::new(|| {
+        pattern(concat!(
+            r"(?i)^(?:ich|wir|bin|war|habe|hatte|kann|konnte|werde|wurde|verfüge|besitze|",
+            r"spreche|verstehe|beherrsche|kenne|nutze|verwende|arbeite|arbeitete|leite|leitete|",
+            r"führe|führte|betreue|betreute|entwickle|entwickelte|verantworte|unterrichte|",
+            r"i|we|have|had|can|speak|know|use|work|worked|lead|led|manage|managed)\b"
+        ))
+    });
+    let mut start = 0;
+    JOIN.find_iter(sentence)
+        .filter(move |m| PREDICATE.is_match(&sentence[m.end()..]))
+        .map(|m| (m.start(), m.end()))
+        .chain(std::iter::once((sentence.len(), sentence.len())))
+        .map(move |(stop, next)| {
+            let claim = sentence[start..stop].trim();
+            start = next;
+            claim
+        })
+        .filter(|claim| !claim.is_empty())
+}
+
 /// A simple list such as "Ich nutze Rust und Kafka" adds no further claim
 /// about Rust when Kafka already has its own confirmation.
 fn only_skill_list(text: &str, known: &[(String, String)], pending: &[(String, bool)]) -> bool {
     static INTRO: LazyLock<Regex> = LazyLock::new(|| {
         pattern(
-            r"(?i)^(?:ich (?:nutze|kenne|verwende|arbeite mit)|kenntnisse(?: in)?|fähigkeiten|skills)\s*:?\s+",
+            r"(?i)^(?:(?:ich )?(?:nutze|kenne|verwende|arbeite mit)|kenntnisse(?: in)?|fähigkeiten|skills)\s*:?\s+",
         )
     });
     static JOIN: LazyLock<Regex> =
@@ -101,7 +154,7 @@ pub fn evidence(e: &Entry, p: &Profile, today: NaiveDate) -> Evidence {
     // account. Never turn its individual words into new claims. The letter
     // still gets a quotation so the reader can see the source at a glance.
     let mut original = HashMap::new();
-    for line in p.cv.lines().map(str::trim).filter(|l| !l.is_empty()) {
+    for line in review_lines(&p.cv) {
         original.insert(line, line);
         for sentence in sentences(cv::bullet(line).unwrap_or(line)) {
             original.insert(sentence, line);
@@ -119,7 +172,7 @@ pub fn evidence(e: &Entry, p: &Profile, today: NaiveDate) -> Evidence {
         documents.push(("E-Mail-Text", &mail.body));
     }
     for (document, text) in documents {
-        for line in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
+        for line in review_lines(text) {
             if document == "E-Mail-Text"
                 && (template.lines().any(|l| l.trim() == line)
                     || matches!(
@@ -159,13 +212,22 @@ pub fn evidence(e: &Entry, p: &Profile, today: NaiveDate) -> Evidence {
                     .get(sentence)
                     .or_else(|| original.get(line))
                     .copied();
-                if quote.is_none() {
-                    texts.push_str(sentence);
-                    texts.push('\n');
-                } else if document == "Lebenslauf" {
+                if quote.is_some() {
+                    if document != "Lebenslauf" {
+                        pieces.push((document, sentence, quote));
+                    }
                     continue;
                 }
-                pieces.push((document, sentence, quote));
+                for claim in claims(sentence) {
+                    let source = original.get(claim).copied();
+                    if source.is_none() {
+                        texts.push_str(claim);
+                        texts.push('\n');
+                    } else if document == "Lebenslauf" {
+                        continue;
+                    }
+                    pieces.push((document, claim, source));
+                }
             }
         }
     }
@@ -288,6 +350,134 @@ pub fn evidence(e: &Entry, p: &Profile, today: NaiveDate) -> Evidence {
         });
     }
     result
+}
+
+#[test]
+fn a_wrapped_denial_is_a_quote_only_with_its_context() {
+    let today = chrono::Local::now().date_naive();
+    for (cv, fragment) in [
+        ("Keine Erfahrung mit\nRust", "Rust"),
+        ("- Keine Erfahrung mit\r\n  Docker", "Docker"),
+        ("Python\nbeherrsche ich nicht.", "Python"),
+        ("Kein\nMaster", "Master"),
+        ("Master\nnicht abgeschlossen", "Master"),
+        ("Noch nie mit Rust oder\nDocker", "Docker"),
+        (
+            "Ich habe noch nie mit\nDocker gearbeitet.",
+            "Docker gearbeitet.",
+        ),
+    ] {
+        let p = Profile {
+            cv: cv.into(),
+            ..Default::default()
+        };
+        let mut e = Entry {
+            draft: cv.into(),
+            letter: cv.into(),
+            ..Default::default()
+        };
+        let copy = evidence(&e, &p, today);
+        assert!(
+            copy.statements.iter().all(|s| s.confirmations.is_empty()),
+            "{cv}"
+        );
+        e.draft = fragment.into();
+        e.letter = fragment.into();
+        let changed = evidence(&e, &p, today);
+        assert_eq!(changed.statements.len(), 2, "{cv}");
+        for statement in changed.statements {
+            assert!(!statement.confirmations.is_empty(), "{cv}");
+            assert!(
+                statement.notes.iter().all(|n| !n.contains("Lebenslauf")),
+                "{cv}"
+            );
+        }
+    }
+}
+
+#[test]
+fn never_using_a_skill_cannot_confirm_it_or_hide_neighboring_quotes() {
+    let today = chrono::Local::now().date_naive();
+    let p = Profile {
+        cv: "Python\nKeine Kenntnisse\nin Rust\nIch habe noch nie mit Docker gearbeitet.\nMaster"
+            .into(),
+        ..Default::default()
+    };
+    let e = Entry {
+        draft: "Python\nMaster".into(),
+        letter: "Ich nutze Docker.".into(),
+        ..Default::default()
+    };
+    let review = evidence(&e, &p, today);
+    assert_eq!(review.statements.len(), 1);
+    assert_eq!(
+        review.statements[0].confirmations,
+        [("Docker".into(), false)]
+    );
+}
+
+#[test]
+fn independent_claims_require_separate_checks_even_without_keywords() {
+    let today = chrono::Local::now().date_naive();
+    for text in [
+        "Ich habe einen Master und spreche fließend Japanisch.",
+        "Ich spreche fließend Japanisch und habe einen Master.",
+        "Ich habe einen Master, ich spreche Japanisch.",
+        "Ich spiele Klavier und spreche Japanisch.",
+        "Ich habe einen Master; ich spreche Japanisch.",
+        "I have a Master and speak Japanese fluently.",
+    ] {
+        let e = Entry {
+            letter: text.into(),
+            ..Default::default()
+        };
+        let mut p = Profile {
+            cv: "Alex".into(),
+            ..Default::default()
+        };
+        let review = evidence(&e, &p, today);
+        assert_eq!(review.statements.len(), 2, "{text}");
+        for s in &review.statements {
+            assert_eq!(s.confirmations.len(), 1, "{text}");
+            assert!(!s.confirmations[0].1);
+            assert_eq!(s.confirmations[0].0 == "Master", s.text.contains("Master"));
+        }
+        p.cv = text.into();
+        let copy = evidence(&e, &p, today);
+        assert!(
+            copy.statements.iter().all(|s| s.confirmations.is_empty()),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn a_new_clause_beside_a_quote_is_checked_in_each_document() {
+    let p = Profile {
+        cv: "Ich habe einen Master\nRust und SQL".into(),
+        ..Default::default()
+    };
+    let text = "Ich habe einen Master und spreche fließend Japanisch.";
+    let e = Entry {
+        draft: text.into(),
+        letter: "Ich nutze Rust und kenne SQL.".into(),
+        mail_draft: Some(crate::model::MailDraft {
+            to: String::new(),
+            subject: text.into(),
+            body: text.into(),
+        }),
+        ..Default::default()
+    };
+    let review = evidence(&e, &p, chrono::Local::now().date_naive());
+    let mut pending = Vec::new();
+    for s in &review.statements {
+        if !s.confirmations.is_empty() {
+            pending.push(s.document);
+            assert_eq!(s.text, "spreche fließend Japanisch.");
+            assert_eq!(s.confirmations.len(), 1);
+        }
+    }
+    assert_eq!(pending, ["Lebenslauf", "E-Mail-Betreff", "E-Mail-Text"]);
 }
 
 #[test]
