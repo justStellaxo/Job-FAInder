@@ -6,6 +6,15 @@ Reihenfolge. Die Testnamen lassen sich über die Suche im Quelltext und
 mit `cargo test --locked TESTNAME` finden. Besondere Prüfungen nennen
 zusätzlich den jeweiligen Bericht.
 
+## A-08 · Jede Bewerbung einzeln prüfen
+
+| Kennung | Prüfkriterium | Stand | Beleg |
+| --- | --- | --- | --- |
+| A-08.1 | Die Freigabe zeigt Firma, Stelle, Zieladresse, Dokument und Kontaktdaten. | Erfüllt | `one_form_shows_the_target_file_and_contact_before_consent` |
+| A-08.2 | Eine Änderung an Profil, Anzeige, Ziel, Kontaktdaten oder Lebenslauf hebt die Freigabe auf. | Erfüllt | `consent_expires_after_contact_cv_posting_and_profile_changes`, `form_must_match_the_board_and_its_posting` |
+| A-08.3 | Wischen merkt eine Stelle vor oder verwirft sie. | Erfüllt | `click_through_offline_workflow` |
+| A-08.5 | Ungewisser Versand bleibt gesperrt, auch nach einem Neustart. | Erfüllt | `lock_and_status_follow_the_result`, `workflow_survives_restart_and_isolates_profiles` |
+
 ## B-08 · Monatlicher Nachweis
 
 | Kennung | Prüfkriterium | Stand | Beleg |

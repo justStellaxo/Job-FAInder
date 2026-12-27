@@ -62,7 +62,7 @@ fn application_url(raw: &str) -> Option<String> {
 }
 
 /// A form on a supported host. Built only from checked parts.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Target {
     posting: String,
     form: String,

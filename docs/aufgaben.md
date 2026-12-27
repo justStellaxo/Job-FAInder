@@ -11,6 +11,14 @@ Die [Abnahme](rust-abnahme.md) nennt die geprüften Abläufe und ihre Grenzen.
 | ✅ | umgesetzt, automatische Tests bestehen |
 | 🟡 | umgesetzt, der genannte Teil ist ungeprüft |
 
+## Entscheidung zu persönlichen Angaben
+
+**A-06.2 · Soll der eigene Lebenslauf als persönliche Angabe genügen?**
+Wir empfehlen, den selbst eingereichten Lebenslauf als eigene Aussage
+anzuerkennen. Neu vorgeschlagene Angaben und noch offene Kenntnisse sollen
+vor der Ausgabe einzeln bestätigt werden. Eine Stellenanzeige kann Firma,
+Stellentitel und Ansprechperson belegen, aber keine Erfahrung der Person.
+
 ## Stand der Abnahme
 
 - [50 Arbeitgeber](arbeitgeber.md), [Pinpoint](boards.md), [zehn Feeds](feeds.md)

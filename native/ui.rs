@@ -484,6 +484,7 @@ impl App {
     }
 
     fn select(&mut self, key: Option<String>) {
+        self.assist = self.assist.for_selection();
         self.comparison = None;
         self.correction = None;
         self.focus_details = key.is_some();

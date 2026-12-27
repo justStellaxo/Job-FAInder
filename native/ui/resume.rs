@@ -171,6 +171,8 @@ impl App {
         }
         if confirmed != p.confirmed {
             p.confirmed = confirmed;
+            self.assist.invalidate();
+            self.approved = false;
             self.db.save_profile(self.id, p)?;
             self.update_scores()?;
         }
@@ -215,6 +217,8 @@ impl App {
         self.cv_skills = None;
         self.comparison = None;
         self.apply.resume.replace = false;
+        self.assist.invalidate();
+        self.approved = false;
         if let Some(file) = old {
             self.db.delete_file(file.id)?;
         }
@@ -244,6 +248,8 @@ impl App {
             }
         });
         if changed {
+            self.assist.invalidate();
+            self.approved = false;
             self.db.save_profile(self.id, &self.w.profile)?;
         }
         Ok(())

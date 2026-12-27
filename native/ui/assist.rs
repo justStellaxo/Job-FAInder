@@ -13,10 +13,48 @@ pub(super) struct State {
     /// Hand over the draft instead of the original CV.
     draft: Option<bool>,
     checked: bool,
+    reviewed: Option<Review>,
     unsent: bool,
     last: Option<Outcome>,
     /// The browser was started. No lock may be released before its result is known.
     running: bool,
+}
+
+/// The consent is for these exact inputs, including the immutable file ID.
+/// This stays in memory only. Checking just the posting key misses updates from a search.
+#[derive(PartialEq)]
+struct Review {
+    profile: i64,
+    key: String,
+    job: Job,
+    target: Target,
+    contact: Contact,
+    original: Option<Attachment>,
+    cv: String,
+    confirmed: Vec<String>,
+    draft: Option<String>,
+}
+
+impl State {
+    pub(super) fn for_selection(&self) -> Self {
+        Self {
+            running: self.running,
+            ..Default::default()
+        }
+    }
+
+    pub(super) fn invalidate(&mut self) {
+        self.checked = false;
+        self.reviewed = None;
+        self.unsent = false;
+    }
+
+    fn show(&mut self, current: Review) {
+        if self.reviewed.as_ref() != Some(&current) {
+            self.invalidate();
+            self.reviewed = Some(current);
+        }
+    }
 }
 
 /// The form must belong to the board and the posting that were loaded.
@@ -88,6 +126,22 @@ fn settle(e: &mut Entry, before: &Entry, outcome: &Outcome) {
 }
 
 impl App {
+    fn review_form(&self, key: &str, target: &Target, draft: bool) -> Review {
+        let p = &self.w.profile;
+        let e = &self.w.entries[key];
+        Review {
+            profile: self.id,
+            key: key.into(),
+            job: e.job.clone(),
+            target: target.clone(),
+            contact: p.contact.clone(),
+            original: p.cv_file.clone(),
+            cv: p.cv.clone(),
+            confirmed: p.confirmed.clone(),
+            draft: draft.then(|| e.draft.clone()),
+        }
+    }
+
     pub(super) fn assist(&mut self, ui: &mut Ui, key: &str) -> Result<()> {
         // A task that ended without a result leaves the form locked, but not the page.
         self.assist.running &= self.pending.is_some();
@@ -101,6 +155,7 @@ impl App {
         let e = &self.w.entries[key];
         let open = matches!(e.status.as_str(), "Neu" | "Merkliste" | "In Arbeit");
         let Some(target) = target(e) else {
+            self.assist.invalidate();
             if open {
                 ui.small("Bewerbung über die Originalanzeige abschließen. Danach den Status hier aktualisieren.");
             }
@@ -125,9 +180,11 @@ impl App {
             }
         }
         if e.status == "Versand prüfen" || open && self.db.locked(target.address())? {
+            self.assist.checked = false;
             return self.unresolved(ui, key, &target);
         }
         if !open {
+            self.assist.invalidate();
             ui.small(
                 "Diese Bewerbung ist als versandt eingetragen. Die Assistenz bleibt gesperrt.",
             );
@@ -147,7 +204,7 @@ impl App {
             changed |= field(&mut cols[last], "Telefon", &mut contact.phone);
         });
         if changed {
-            self.assist.checked = false;
+            self.assist.invalidate();
             self.db.save_profile(self.id, &self.w.profile)?;
         }
         ui.small("Die Kontaktdaten gelten für das ganze Profil und bleiben lokal gespeichert.");
@@ -181,8 +238,10 @@ impl App {
             self.assist.checked = false;
         }
         if draft && !ready {
+            self.assist.invalidate();
             return Ok(());
         }
+        self.assist.show(self.review_form(key, &target, draft));
         let repeated = self.detail.applied_before();
         ui.checkbox(
             &mut self.assist.checked,
@@ -246,6 +305,14 @@ impl App {
     }
 
     fn start(&mut self, key: &str, target: Target, draft: bool, send: bool) -> Result<()> {
+        // Repeat the check at the boundary, before creating a document or taking a lock.
+        ensure!(
+            self.assist.checked
+                && self.assist.reviewed.as_ref() == Some(&self.review_form(key, &target, draft))
+                && (!draft || self.approved)
+                && (!send || target.submits() && !self.detail.applied_before()),
+            "Bitte die Stelle, Kontaktdaten und Datei erneut prüfen."
+        );
         ensure!(
             browser::installed(),
             "Chrome oder Chromium fehlt. Die Stelle bleibt für die Assistenz verfügbar."
@@ -285,7 +352,7 @@ impl App {
         self.w.entries.insert(key.into(), copy);
         self.undo = None;
         self.approved = false;
-        self.assist.checked = false;
+        self.assist.invalidate();
         self.assist.last = None;
         self.assist.running = true;
         let (id, key) = (self.id, key.to_owned());
