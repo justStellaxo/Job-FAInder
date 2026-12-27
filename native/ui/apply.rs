@@ -131,19 +131,25 @@ impl App {
             self.approved = false;
             self.apply.saved_mail = None;
         }
-        if !self.text_hints(ui) {
+        if self.text_hints(ui) {
+            ui.checkbox(
+                &mut self.approved,
+                "Ich habe die Unterlagen und ihre Aussagen für diese Stelle geprüft.",
+            );
+        } else {
             self.approved = false;
-            return Ok(());
         }
-        ui.checkbox(
-            &mut self.approved,
-            "Ich habe die Unterlagen und ihre Aussagen für diese Stelle geprüft.",
-        );
-        if !self.approved {
-            return Ok(());
-        }
-        if let Some(export) = self.outputs(ui, key)? {
+        // Keep an existing mail editable even when one of its own statements
+        // just revoked approval. Only reviewed content can leave the app.
+        if self.approved
+            && let Some(export) = self.outputs(ui, key)?
+        {
             self.export(key, export)?;
+        }
+        if (self.approved || self.w.entries[key].mail_draft.is_some())
+            && self.mail_editor(ui, key)?
+        {
+            self.export(key, Export::Mail)?;
         }
         Ok(())
     }
@@ -364,6 +370,12 @@ impl App {
         let (e, p) = (&self.w.entries[key], &self.w.profile);
         let mut hash = DefaultHasher::new();
         (&e.draft, &e.letter, today, e.initiative).hash(&mut hash);
+        // Opening the unedited template must preserve the checks already made.
+        if let Some(m) = &e.mail_draft
+            && (m.subject != documents::subject(e) || m.body != documents::mail_text(&p.contact, e))
+        {
+            (&m.subject, &m.body).hash(&mut hash);
+        }
         (
             &e.job.title,
             &e.job.company,
@@ -587,9 +599,14 @@ impl App {
         if ui.button("Bewerbungsmappe als eine PDF").clicked() {
             export = Some(Export::Bundle);
         }
+        Ok(export)
+    }
+
+    fn mail_editor(&mut self, ui: &mut Ui, key: &str) -> Result<bool> {
         let contact = &self.w.profile.contact;
         let e = self.w.entries.get_mut(key).unwrap();
         let mut changed = false;
+        let mut export = false;
         egui::CollapsingHeader::new("E-Mail-Entwurf")
             .id_salt(("mail", self.id, key))
             .show(ui, |ui| {
@@ -613,9 +630,11 @@ impl App {
                 if changed {
                     self.apply.saved_mail = None;
                 }
-                if ui.button("E-Mail-Entwurf speichern (.eml)").clicked() {
-                    export = Some(Export::Mail);
+                if !self.approved {
+                    ui.label("Prüfe die Aussagen und bestätige anschließend die Unterlagen, um die E-Mail als Datei zu speichern.");
+                    return;
                 }
+                export = ui.button("E-Mail-Entwurf speichern (.eml)").clicked();
                 if let Some(path) = &self.apply.saved_mail {
                     if ui.button("Gespeicherten Entwurf im Mailprogramm öffnen").clicked()
                         && let Err(err) = documents::open(path)
@@ -626,9 +645,10 @@ impl App {
                 }
             });
         if changed {
+            self.refresh_review(key);
             self.save(key)?;
         }
-        Ok(export)
+        Ok(export && self.approved)
     }
 
     /// Attachments are immutable. Their order, names and the CV selection can

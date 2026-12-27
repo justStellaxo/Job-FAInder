@@ -109,8 +109,26 @@ pub fn evidence(e: &Entry, p: &Profile, today: NaiveDate) -> Evidence {
     }
     let mut pieces = Vec::new();
     let mut texts = String::new();
-    for (document, text) in [("Anschreiben", &e.letter), ("Lebenslauf", &e.draft)] {
+    let template = crate::documents::mail_text(&p.contact, e);
+    let subject = crate::documents::subject(e);
+    let mut documents = vec![("Anschreiben", &e.letter), ("Lebenslauf", &e.draft)];
+    if let Some(mail) = &e.mail_draft {
+        if mail.subject.trim() != subject && mail.subject.trim() != "Bewerbung" {
+            documents.push(("E-Mail-Betreff", &mail.subject));
+        }
+        documents.push(("E-Mail-Text", &mail.body));
+    }
+    for (document, text) in documents {
         for line in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
+            if document == "E-Mail-Text"
+                && (template.lines().any(|l| l.trim() == line)
+                    || matches!(
+                        line,
+                        "Guten Tag" | "Guten Tag," | "Viele Grüße" | "Freundliche Grüße"
+                    ))
+            {
+                continue;
+            }
             if document == "Anschreiben" && frame.contains(&line) {
                 // Template prompts occupy their own line. Literal brackets
                 // in the actual subject (e.g. "[m/w/d]") are part of the title.

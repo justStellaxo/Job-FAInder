@@ -593,6 +593,77 @@ fn ai_assessment_and_rule_based_score_remain_separate() -> Result<()> {
 }
 
 #[test]
+fn mail_subject_and_text_require_their_own_evidence_after_approval() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    click(&mut app, &ctx, "Rust Developer");
+    let key = app.selected.clone().unwrap();
+    let e = app.w.entries.get_mut(&key).unwrap();
+    e.letter = "Mit freundlichen Grüßen".into();
+    e.job.details.email = "jobs@example.org".into();
+    e.job.description = "Erforderlich sind Master und 45 Jahre Berufserfahrung.".into();
+    press_named(&mut app, &ctx, "Ich habe die Unterlagen");
+    open(&mut app, &ctx, "E-Mail-Entwurf");
+    assert!(app.approved);
+    let path = dir.path().join("Entwurf.eml");
+    let mail = app
+        .w
+        .entries
+        .get_mut(&key)
+        .unwrap()
+        .mail_draft
+        .as_mut()
+        .unwrap();
+    mail.body
+        .push_str("\nIch habe einen Master und 45 Jahre Berufserfahrung.");
+    assert!(app.export_to(&key, Export::Mail, path.clone()).is_err());
+    assert!(!app.approved && !path.exists() && app.pending.is_none());
+    let texts = shown(&mut app, &ctx).join("\n");
+    assert!(texts.contains("E-Mail-Text") && texts.contains("Nur in der Anzeige"));
+    let out = output(&mut app, &ctx, TALL, vec![]);
+    assert!(find(&out, "Text der E-Mail").is_some());
+    assert!(find(&out, "E-Mail-Entwurf speichern").is_none());
+    for (i, label) in ["45", "Master", "Jahre Berufserfahrung"].iter().enumerate() {
+        let i = i + 1;
+        assert!(texts.contains(&format!("Aussage {i} bestätigen · {label}")));
+        assert!(find(&screen(&mut app, &ctx), "Ich habe die Unterlagen").is_none());
+        app.approved = true;
+        assert!(app.export_to(&key, Export::Mail, path.clone()).is_err());
+        assert!(!path.exists());
+        press_named(&mut app, &ctx, &format!("Aussage {i} bestätigen"));
+    }
+    let after = shown(&mut app, &ctx);
+    assert!(
+        find(&screen(&mut app, &ctx), "Ich habe die Unterlagen").is_some(),
+        "{after:?}"
+    );
+    press_named(&mut app, &ctx, "Ich habe die Unterlagen");
+    let mail = app
+        .w
+        .entries
+        .get_mut(&key)
+        .unwrap()
+        .mail_draft
+        .as_mut()
+        .unwrap();
+    mail.body = app.w.profile.cv.clone();
+    mail.subject = "Mein Bachelorabschluss".into();
+    assert!(app.export_to(&key, Export::Mail, path.clone()).is_err());
+    let texts = shown(&mut app, &ctx).join("\n");
+    assert!(texts.contains("E-Mail-Betreff"));
+    assert!(texts.contains("Aussage 1 bestätigen · Bachelorabschluss"));
+    assert!(!texts.contains("Aussage 2 bestätigen"));
+    assert!(texts.contains("Wörtlich aus dem Lebenslauf"));
+    press_named(&mut app, &ctx, "Aussage 1 bestätigen");
+    press_named(&mut app, &ctx, "Ich habe die Unterlagen");
+    app.export_to(&key, Export::Mail, path.clone())?;
+    finish(&mut app)?;
+    assert!(std::fs::read_to_string(path)?.starts_with("X-Unsent: 1"));
+    assert_eq!(app.w.entries[&key].versions.len(), 1);
+    Ok(())
+}
+
+#[test]
 fn mail_edits_stay_with_their_job_across_restart_and_cv_erasure() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let (mut app, ctx) = demo_app(dir.path())?;
@@ -621,6 +692,17 @@ fn mail_edits_stay_with_their_job_across_restart_and_cv_erasure() -> Result<()> 
     assert!(app.w.entries[&other].mail_draft.is_none());
     assert!(app.apply.saved_mail.is_none());
     app.select(Some(key.clone()));
+    // Both the custom subject and the additional text are still there. Review
+    // them individually, even when re-opening an existing draft.
+    let statements = shown(&mut app, &ctx)
+        .into_iter()
+        .filter(|s| s.starts_with("Aussage ") && s.contains("bestätigen"))
+        .count();
+    assert!(statements >= 2);
+    assert!(find(&screen(&mut app, &ctx), "Ich habe die Unterlagen").is_none());
+    for i in 1..=statements {
+        press_named(&mut app, &ctx, &format!("Aussage {i} bestätigen"));
+    }
     press_named(&mut app, &ctx, "Ich habe die Unterlagen");
     assert_eq!(app.w.entries[&key].mail_draft.as_ref(), Some(&draft));
     drop(app);
