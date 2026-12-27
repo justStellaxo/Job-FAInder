@@ -406,11 +406,73 @@ pub struct Changes {
     pub excluded: Vec<(String, String)>,
 }
 
+/// External IDs may be local to a single employer. Entries without an ID
+/// can only be recognised again at the same normalised address.
+#[derive(PartialEq, Eq, Hash)]
+struct PostingId {
+    provider: String,
+    board: String,
+    external: String,
+}
+
+impl PostingId {
+    fn new(job: &Job, source: Option<&Source>) -> Self {
+        Self {
+            provider: job.source.clone(),
+            board: source
+                .filter(|_| job.employer_board(source))
+                .map(|s| s.board.clone())
+                .unwrap_or_default(),
+            external: if job.id.is_empty() {
+                job.key()
+            } else {
+                job.id.clone()
+            },
+        }
+    }
+}
+
 /// Finds entries by source and external id. Rebuilt when entries were added elsewhere.
 #[derive(Default)]
 pub struct Ids {
-    keys: HashMap<(String, String), String>,
+    keys: HashMap<PostingId, String>,
     entries: usize,
+}
+
+impl Ids {
+    fn resolve(&mut self, entries: &BTreeMap<String, Entry>, job: &Job, id: &PostingId) -> String {
+        if self.entries != entries.len() {
+            self.keys = entries
+                .iter()
+                .map(|(key, e)| (PostingId::new(&e.job, e.board.as_ref()), key.clone()))
+                .collect();
+            self.entries = entries.len();
+        }
+        // A posting can move to a URL already held by a different vacancy.
+        // Look up its own entry first, even if the URL is occupied.
+        if let Some(key) = self.keys.get(id)
+            && entries.contains_key(key)
+        {
+            return key.clone();
+        }
+        let key = job.key();
+        let Some(old) = entries.get(&key) else {
+            return key;
+        };
+        // Manual entries and web hints follow their existing protection and
+        // completion rules. Independent listings keep both origins or IDs.
+        if !job.independent_listing() || !old.job.independent_listing() {
+            return key;
+        }
+        let base = format!("posting:{}:{}:{}", id.provider, id.board, id.external);
+        let mut free = base.clone();
+        let mut n = 1;
+        while entries.contains_key(&free) {
+            n += 1;
+            free = format!("{base}:{n}");
+        }
+        free
+    }
 }
 
 pub fn web_url(s: &str) -> Option<url::Url> {
@@ -445,6 +507,18 @@ pub(crate) fn names_job(fragment: &str) -> bool {
 }
 
 impl Job {
+    fn independent_listing(&self) -> bool {
+        self.source != "Manuell"
+            && (!self.excerpt() || crate::sources::FEEDS.contains(&self.source.as_str()))
+    }
+
+    fn employer_board(&self, source: Option<&Source>) -> bool {
+        crate::sources::BOARDS.contains(&self.source.as_str())
+            || (self.independent_listing()
+                && !crate::sources::FEEDS.contains(&self.source.as_str())
+                && source.is_some_and(|s| !s.board.is_empty()))
+    }
+
     /// The source only delivers a part of the text, sometimes none.
     pub fn excerpt(&self) -> bool {
         matches!(
@@ -570,22 +644,8 @@ impl Workspace {
     }
 
     pub fn add(&mut self, mut job: Job, source: Option<Source>) -> Option<String> {
-        let mut key = job.key();
-        let id = (job.source.clone(), job.id.clone());
-        if self.ids.entries != self.entries.len() {
-            self.ids.keys = self
-                .entries
-                .iter()
-                .map(|(k, e)| ((e.job.source.clone(), e.job.id.clone()), k.clone()))
-                .collect();
-        }
-        if !self.entries.contains_key(&key)
-            && !job.id.is_empty()
-            && let Some(known) = self.ids.keys.get(&id)
-            && self.entries.contains_key(known)
-        {
-            key = known.clone();
-        }
+        let id = PostingId::new(&job, source.as_ref());
+        let key = self.ids.resolve(&self.entries, &job, &id);
         let known = self.entries.get(&key);
         // A board can omit descriptions on a later fetch. Only carry text
         // across an unambiguous match, never across a reused URL.
@@ -621,10 +681,16 @@ impl Workspace {
             // Jobs saved earlier stay and are kept up to date.
             known?;
         }
-        if known.is_none() {
-            self.changes.fresh.push(key.clone());
-        } else {
+        if let Some(old) = known {
+            // Completing a web hint changes the provider and its index key.
+            if old.job.source != job.source || old.job.id != job.id || old.board != source {
+                self.ids
+                    .keys
+                    .remove(&PostingId::new(&old.job, old.board.as_ref()));
+            }
             self.invalidate_groups();
+        } else {
+            self.changes.fresh.push(key.clone());
         }
         self.changes.touched.insert(key.clone());
         let entry = self.entries.entry(key.clone()).or_insert_with(|| Entry {
@@ -921,8 +987,197 @@ mod tests {
         assert!(!w.entries[&key].changed_on.is_empty());
         job.id = "Personio:x:4".into();
         job.description.clear();
-        w.add(job, board);
-        assert!(!w.entries[&key].job.has_description());
+        let other = w.add(job, board).unwrap();
+        assert_ne!(other, key);
+        assert!(!w.entries[&other].job.has_description());
+        assert!(!w.entries[&other].job.details.retained_description);
+        assert_eq!(w.entries[&key].job.id, "Personio:x:3");
+        assert_eq!(w.entries[&key].job.description, "Neue Aufgaben");
+    }
+
+    fn shared_link(source: &str, id: &str) -> Job {
+        Job {
+            source: source.into(),
+            id: id.into(),
+            title: "Koch".into(),
+            company: "Testküche".into(),
+            location: "Bonn".into(),
+            url: "https://example.invalid/stellen/kueche".into(),
+            description: "Kochen und Bestellen".into(),
+            ..Default::default()
+        }
+    }
+
+    fn reopen(w: &Workspace) -> anyhow::Result<Workspace> {
+        use crate::store::Store;
+        let dir = tempfile::tempdir()?;
+        let mut db = Store::open(dir.path())?;
+        let id = db.create(&Profile {
+            name: "Test".into(),
+            ..w.profile.clone()
+        })?;
+        db.save_entries(id, w, w.entries.keys())?;
+        drop(db);
+        Store::open(dir.path())?.load(id)
+    }
+
+    #[test]
+    fn reused_link_keeps_both_board_ids_and_only_the_original_application_after_restart()
+    -> anyhow::Result<()> {
+        let board = Source::new("Lever", "test");
+        let mut w = Workspace::default();
+        let original = shared_link("Lever", "Lever:test:1");
+        let old = w.add(original.clone(), Some(board.clone())).unwrap();
+        let saved = w.entries.get_mut(&old).unwrap();
+        saved.notes = "Nachfragen".into();
+        saved.status = "Beworben".into();
+        saved.applied_on = "2026-01-15".into();
+        saved.applied_job = Some(saved.job.clone());
+        saved.versions.push(Version {
+            file: None,
+            time: "2026-01-15".into(),
+            label: "Versandt".into(),
+            text: "Meine Fassung".into(),
+        });
+        let mut replacement = shared_link("Lever", "Lever:test:2");
+        replacement.url.push_str("?utm_source=test");
+        w.changes = Changes::default();
+        let new = w.add(replacement.clone(), Some(board.clone())).unwrap();
+        assert_ne!(old, new);
+        assert_eq!(w.changes.fresh, std::slice::from_ref(&new));
+        assert_eq!(w.changes.touched, BTreeSet::from([new.clone()]));
+        w.compare(&board, |id| {
+            if id == replacement.id {
+                Listing::Open
+            } else {
+                Listing::Missing
+            }
+        });
+        w = reopen(&w)?;
+        assert!(!w.entries[&old].missing_since.is_empty());
+        assert!(w.entries[&new].missing_since.is_empty());
+        assert_eq!(
+            w.add(replacement.clone(), Some(board.clone())).as_ref(),
+            Some(&new)
+        );
+        assert!(!w.entries[&old].missing_since.is_empty());
+        assert_eq!(w.add(original, Some(board.clone())).as_ref(), Some(&old));
+        replacement.description = "Neue Aufgaben".into();
+        assert_eq!(w.add(replacement, Some(board)).as_ref(), Some(&new));
+        assert!(w.changes.fresh.is_empty());
+        assert_eq!(w.entries.len(), 2);
+        let saved = &w.entries[&old];
+        assert_eq!(saved.job.description, "Kochen und Bestellen");
+        assert_eq!(saved.job.id, "Lever:test:1");
+        assert_eq!(saved.notes, "Nachfragen");
+        assert_eq!(saved.status, "Beworben");
+        assert_eq!(saved.applied_on, "2026-01-15");
+        assert_eq!(saved.applied_job.as_ref(), Some(&saved.job));
+        assert_eq!(saved.versions[0].text, "Meine Fassung");
+        let next = &w.entries[&new];
+        assert_eq!(next.job.id, "Lever:test:2");
+        assert_eq!(next.job.description, "Neue Aufgaben");
+        assert_eq!(next.status, "Neu");
+        assert!(next.notes.is_empty() && next.applied_on.is_empty());
+        assert!(next.applied_job.is_none() && next.versions.is_empty());
+        assert_eq!(w.group(&new), std::slice::from_ref(&new));
+        assert_eq!(w.tracker(&new), new);
+        assert_eq!(w.status_key(&new), new);
+        Ok(())
+    }
+
+    #[test]
+    fn board_ids_win_when_two_saved_postings_swap_links() -> anyhow::Result<()> {
+        let source = Some(Source::new("Lever", "test"));
+        let mut w = Workspace::default();
+        let mut a = shared_link("Lever", "1");
+        let mut b = shared_link("Lever", "2");
+        b.url.push_str("/zweite");
+        let first = w.add(a.clone(), source.clone()).unwrap();
+        let second = w.add(b.clone(), source.clone()).unwrap();
+        w.entries.get_mut(&first).unwrap().notes = "Nur hier".into();
+        std::mem::swap(&mut a.url, &mut b.url);
+        for _ in 0..2 {
+            w = reopen(&w)?;
+            assert_eq!(w.add(b.clone(), source.clone()).as_ref(), Some(&second));
+            assert_eq!(w.add(a.clone(), source.clone()).as_ref(), Some(&first));
+            assert_eq!(w.entries[&first].job.url, a.url);
+            assert_eq!(w.entries[&second].job.url, b.url);
+            assert_eq!(w.entries[&first].notes, "Nur hier");
+            assert!(w.entries[&second].notes.is_empty());
+            assert!(w.changes.fresh.is_empty());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn feed_and_employer_keep_both_origins_at_the_same_url_in_either_order() -> anyhow::Result<()> {
+        for feed_first in [true, false] {
+            let mut w = Workspace::default();
+            let board = Source::new("Lever", "test");
+            let feed = Source::new("Arbeitnow", "latest");
+            let original = shared_link("Lever", "Lever:test:1");
+            let mut copy = shared_link("Arbeitnow", "Arbeitnow::23");
+            copy.url.push_str("#apply");
+            copy.description = "Text aus dem Feed".into();
+            let mut postings = [
+                (original.clone(), board.clone()),
+                (copy.clone(), feed.clone()),
+            ];
+            if feed_first {
+                postings.reverse();
+            }
+            let mut keys = postings.map(|(job, source)| w.add(job, Some(source)).unwrap());
+            if feed_first {
+                keys.reverse();
+            }
+            let [own, other] = keys;
+            assert_ne!(own, other);
+            assert_eq!(w.group(&other), [own.clone(), other.clone()]);
+            w.entries.get_mut(&own).unwrap().notes = "Nur beim Arbeitgeber".into();
+            w.entries.get_mut(&own).unwrap().status = "Beworben".into();
+            w.compare(&board, |_| Listing::Missing);
+            w = reopen(&w)?;
+            assert_eq!(
+                w.add(copy.clone(), Some(feed.clone())).as_ref(),
+                Some(&other)
+            );
+            assert!(!w.entries[&own].missing_since.is_empty());
+            assert_eq!(w.entries[&own].job.description, original.description);
+            assert_eq!(w.entries[&own].board.as_ref(), Some(&board));
+            assert_eq!(w.add(original, Some(board)).as_ref(), Some(&own));
+            assert_eq!(w.group(&other), [own.clone(), other.clone()]);
+            assert_eq!(w.tracker(&other), own);
+            assert_eq!(w.status_key(&other), own);
+            assert!(w.entries[&other].notes.is_empty());
+            assert_eq!(w.entries[&other].status, "Neu");
+            copy.location = "Köln".into();
+            assert_eq!(w.add(copy, Some(feed)).as_ref(), Some(&other));
+            assert_eq!(w.tracker(&other), other);
+            assert_eq!(w.status_key(&other), other);
+            assert!(w.changes.fresh.is_empty());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn raw_board_ids_are_local_and_imported_board_jobs_stay_separate() {
+        for (first, second, id) in [
+            (
+                Some(Source::new("Lever", "test")),
+                Some(Source::new("Lever", "andere")),
+                "1",
+            ),
+            (None, None, "2"),
+        ] {
+            let mut w = Workspace::default();
+            let a = w.add(shared_link("Lever", "1"), first.clone()).unwrap();
+            let b = w.add(shared_link("Lever", id), second.clone()).unwrap();
+            assert_ne!(a, b);
+            assert_eq!(w.add(shared_link("Lever", "1"), first), Some(a));
+            assert_eq!(w.add(shared_link("Lever", id), second), Some(b));
+            assert!(w.groups().is_empty());
+        }
     }
 
     #[test]

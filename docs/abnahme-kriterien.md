@@ -77,8 +77,8 @@ zusätzlich den jeweiligen Bericht.
 | Kennung | Prüfkriterium | Stand | Beleg |
 | --- | --- | --- | --- |
 | B-02.1 | Rechtsformen, Geschlechterzusätze und Schreibweisen verhindern die Gruppierung nicht. | Erfüllt | `titles_and_employers_are_normalised` |
-| B-02.2 | Andere Standorte oder deutlich andere Texte bleiben getrennt. | Erfüllt | `repeats_are_linked_and_different_jobs_stay_separate`, `equally_long_rewrites_can_split_and_rejoin_a_group` |
-| B-02.3 | Alle Fundorte sind einzeln erreichbar. Die Arbeitgeberanzeige steht zuerst. | Erfüllt | `employer_link_is_first_and_every_source_can_be_opened_and_split` |
+| B-02.2 | Andere Standorte oder deutlich andere Texte bleiben getrennt. | Erfüllt | `repeats_are_linked_and_different_jobs_stay_separate`, `equally_long_rewrites_can_split_and_rejoin_a_group`, `reused_link_keeps_both_board_ids_and_only_the_original_application_after_restart`, `board_ids_win_when_two_saved_postings_swap_links` |
+| B-02.3 | Alle Fundorte sind einzeln erreichbar. Die Arbeitgeberanzeige steht zuerst. | Erfüllt | `employer_link_is_first_and_every_source_can_be_opened_and_split`, `feed_and_employer_keep_both_origins_at_the_same_url_in_either_order` |
 | B-02.4 | Status, nächste Aufgabe, Wiedervorlage und Notizen gelten gemeinsam. Beim Trennen bleibt die einzelne Bewerbung erhalten. | Erfüllt | `tracker_follows_the_group_after_a_new_board_restart_undo_and_split`, `applying_through_another_source_creates_one_real_application_and_keeps_its_lock`, `two_already_sent_applications_keep_their_own_records_when_split`, `the_form_uses_the_group_decision_and_keeps_the_selected_target` |
 | B-02.5 | Eine falsche Zuordnung lässt sich dauerhaft und für beide Stellen trennen. | Erfüllt | `earlier_applications_and_lookalikes_are_shown`, `separating_two_postings_rolls_back_both_on_write_failure` |
 

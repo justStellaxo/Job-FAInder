@@ -132,18 +132,20 @@ fn distance(e: &Entry) -> u8 {
         3
     } else if e.job.source == "Manuell" {
         2
-    } else if crate::sources::BOARDS.contains(&e.job.source.as_str())
-        || e.board.as_ref().is_some_and(|b| !b.board.is_empty())
-    {
+    } else if e.job.employer_board(e.board.as_ref()) {
         0
     } else {
         1
     }
 }
 
-/// Two postings on the same employer board are two jobs, whatever their texts.
-fn same_board(a: &Entry, b: &Entry) -> bool {
-    distance(a) == 0 && a.board.is_some() && a.board == b.board && a.job.id != b.job.id
+/// Different IDs from the same employer platform must not share notes or
+/// decisions, even for imported postings without a saved board.
+fn distinct_board_jobs(a: &Entry, b: &Entry) -> bool {
+    a.job.source == b.job.source
+        && distance(a) == 0
+        && distance(b) == 0
+        && (a.job.id != b.job.id || a.board != b.board)
 }
 
 /// The most advanced decision counts for the whole group. "Ignoriert" only outranks "Neu".
@@ -178,16 +180,32 @@ pub struct Groups {
 }
 
 fn build(entries: &BTreeMap<String, Entry>) -> HashMap<String, Arc<Vec<String>>> {
-    let mut candidates: HashMap<String, Vec<&String>> = HashMap::new();
+    let mut candidates: HashMap<_, Vec<&String>> = HashMap::new();
     for (key, e) in entries {
-        for identity in [identity(&e.job), page(&e.job)].into_iter().flatten() {
-            candidates.entry(identity).or_default().push(key);
+        if let Some(details) = identity(&e.job) {
+            candidates.entry((false, details)).or_default().push(key);
+        }
+        if let Some(url) = page(&e.job) {
+            candidates.entry((true, url)).or_default().push(key);
         }
     }
     let mut links: HashMap<&String, HashSet<&String>> = HashMap::new();
-    for keys in candidates.values_mut().filter(|keys| keys.len() > 1) {
+    for ((by_url, _), keys) in candidates.iter_mut().filter(|(_, keys)| keys.len() > 1) {
         // Mass postings of one employer: comparing a few is enough.
         keys.truncate(40);
+        // A shared link cannot resolve contradictory titles, employers or
+        // places. Web hints may contain only a headline and the website name.
+        let details = keys
+            .iter()
+            .map(|k| {
+                let job = &entries[*k].job;
+                if *by_url && job.independent_listing() {
+                    identity(job)
+                } else {
+                    None
+                }
+            })
+            .collect::<Vec<_>>();
         let texts: Vec<_> = keys
             .iter()
             .map(|k| vocabulary(&entries[*k].job.description))
@@ -195,8 +213,9 @@ fn build(entries: &BTreeMap<String, Entry>) -> HashMap<String, Arc<Vec<String>>>
         for (i, a) in keys.iter().enumerate() {
             for (j, b) in keys.iter().enumerate().skip(i + 1) {
                 let (x, y) = (&entries[*a], &entries[*b]);
-                if similar(&texts[i], &texts[j])
-                    && !same_board(x, y)
+                if !distinct_board_jobs(x, y)
+                    && !matches!((&details[i], &details[j]), (Some(a), Some(b)) if a != b)
+                    && similar(&texts[i], &texts[j])
                     && !x.separate.contains(b)
                     && !y.separate.contains(a)
                 {
