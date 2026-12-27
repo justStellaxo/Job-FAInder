@@ -1,9 +1,15 @@
 # Weitere Stellen in Nordrhein-Westfalen, Europa und im Homeoffice
 
-Unter „Stellen suchen“ die gewünschten Feeds aktivieren. Für diese vier Quellen
-ist kein Konto erforderlich. Die App ruft feste öffentliche Listen ab. Titel,
-Ort und Lebenslauf aus dem Profil bleiben bei diesen Abrufen lokal. Bei einem
-weiteren Suchlauf innerhalb einer Stunde nutzt sie den lokalen Zwischenspeicher.
+Unter „Stellen suchen“ kannst du
+[zehn öffentliche Stellenlisten](quellenpruefung.md#wiederholung-mit-020-am-27122026)
+aktivieren. Sechs davon sind Arbeitnow, Jobicy, Remote OK, Remotive,
+We Work Remotely und Himalayas. Die vier weiteren Listen sind unten
+beschrieben.
+
+Für diese vier Quellen ist kein Konto erforderlich. Die App ruft feste
+öffentliche Listen ab. Titel, Ort und Lebenslauf aus dem Profil bleiben
+bei diesen Abrufen lokal. Bei einem weiteren Suchlauf innerhalb einer
+Stunde nutzt sie den lokalen Zwischenspeicher.
 
 Die Einträge sind Suchhinweise. Ein Remote-Angebot kann an einen bestimmten
 Wohnsitz oder an Präsenztage gebunden sein. Vor einer Bewerbung die verlinkte

@@ -16,7 +16,8 @@ Versionen können die aktualisierte Datenbank nicht öffnen.
 - Die Trefferliste zeigt mehr Stellen auf einmal. Die Schaltflächen für die vorherige
   und nächste Stelle wechseln auch die Listenseite. Beim Zurückkehren bleibt
   die gerade gelesene Stelle markiert. Beim Blättern per Tastatur
-  behalten „Weitere“ und „Vorherige“ ihre Position.
+  behalten „Weitere“ und „Vorherige“ ihre Position. Das gilt auch für
+  mehrseitige Hinweise im Monatsnachweis und beim Tabellenimport.
 - Die Liste prüft gleiche Suchwörter nur einmal. Ist ein Wort zu lang,
   erscheint ein Hinweis. Der Textfilter bleibt auch dann einzeln entfernbar.
 - In der Arbeitgeberauswahl führt die Tastatur zur nächsten verfügbaren

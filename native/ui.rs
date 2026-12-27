@@ -140,6 +140,26 @@ fn text_area_output(
     output
 }
 
+/// Keep both buttons in the same keyboard order throughout a list. When
+/// the chosen direction runs out, focus should move to the first visible item.
+fn page_controls(ui: &mut Ui, page: &mut usize, pages: usize, previous: &str, next: &str) -> bool {
+    if pages <= 1 {
+        return false;
+    }
+    ui.label(format!("Seite {} von {pages}", *page + 1));
+    let back = ui.add_enabled(*page > 0, egui::Button::new(previous));
+    let forward = ui.add_enabled(*page + 1 < pages, egui::Button::new(next));
+    if back.clicked() {
+        *page -= 1;
+        *page == 0
+    } else if forward.clicked() {
+        *page += 1;
+        *page + 1 == pages
+    } else {
+        false
+    }
+}
+
 /// egui lays out a ComboBox in a nested row. Wrap before creating that
 /// row, while its parent can still move the entire button to the next line.
 fn row_combo(ui: &mut Ui, id: &str, value: &str) -> egui::ComboBox {

@@ -599,25 +599,25 @@ impl App {
                     ui,
                     "Wähle eine Bewerbung, um die erste fehlende Angabe zu ergänzen.",
                 );
-                if pages > 1 {
-                    ui.horizontal_wrapped(|ui| {
-                        if *page > 0 && ui.button("Vorherige Hinweise").clicked() {
-                            *page -= 1;
-                        }
-                        if *page + 1 < pages && ui.button("Weitere Hinweise").clicked() {
-                            *page += 1;
-                        }
-                        ui.label(format!("Seite {} von {pages}", *page + 1));
-                    });
-                }
-                for (key, e, gaps) in gaps.iter().skip(*page * PAGE).take(PAGE) {
+                let focus_first = pages > 1
+                    && ui
+                        .horizontal_wrapped(|ui| {
+                            page_controls(ui, page, pages, "Vorherige Hinweise", "Weitere Hinweise")
+                        })
+                        .inner;
+                for (i, (key, e, gaps)) in gaps.iter().skip(*page * PAGE).take(PAGE).enumerate() {
                     let text = format!(
                         "{} · {}: {}",
                         title(e).unwrap_or("Ohne Stellentitel"),
                         company(e).unwrap_or("Keine Angabe"),
                         gaps.join(", ")
                     );
-                    if design::link(ui, &text).clicked() {
+                    let link = design::link(ui, &text);
+                    if focus_first && i == 0 {
+                        link.request_focus();
+                        link.scroll_to_me(None);
+                    }
+                    if link.clicked() {
                         request = missing_fields(e).next().map(|(_, target)| target);
                         open = Some((*key).clone());
                     }

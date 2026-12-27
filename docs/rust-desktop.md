@@ -102,6 +102,10 @@ Dabei bleibt ihr Status gleich. **Zur Liste** führt zur markierten Zeile.
 kannst du auch das Wischfeld, `Alt+M` oder `Alt+I` verwenden. `Strg+Z` nimmt
 die letzte Entscheidung zurück. Wischen verschickt keine Bewerbung.
 
+- **Filtern nach** durchsucht Titel, Firma, Ort und Beschreibung. Alle
+  Wörter müssen vorkommen. Für „Köln“ kannst du auch „Koeln“ schreiben.
+  Ein langer Suchtext erscheint in der Übersicht gekürzt. Im Eingabefeld
+  bleibt der ganze Text erhalten. Mit dem × entfernst du den Filter.
 - **Remote oder hybrid** kann Stellen mit einzelnen Präsenztagen einschließen.
   **Nur aktive Stellen** blendet bekannte Schließungen, abgelaufene Fristen
   und nicht mehr gefundene Stellen aus. Der Filter ruft keine Seite auf.
@@ -186,6 +190,9 @@ dass eine Anzeige echt ist.
   Rückmeldungen. Pflege Status, Bewerbungsdatum, Weg, Kontakte und Termine
   an der Stelle. Eine Statuskorrektur kann Datum und Weg in den Verlauf
   verschieben. Sie zieht keine versandte Bewerbung zurück.
+- Beim Status **Versand prüfen** siehst du, welches Datum für **Beworben**
+  gilt. Vergleiche es mit der Versandbestätigung. Falls es abweicht, wähle
+  **Versanddatum bearbeiten** und trage den tatsächlichen Tag ein.
 - Weichen Titel, Arbeitgeber oder Ort später ab, nennt die Detailansicht
   zuerst die Angaben **Bei der Bewerbung** und danach die **Aktuelle
   Anzeige**. Ungültige Wiedervorlagedaten sind in beiden Listen mit
@@ -331,7 +338,9 @@ eine Bewerbung die damalige Anzeige. Zwei getrennte Bewerbungen bleiben zwei
 Zeilen. Der vollständige Stellenexport enthält weiterhin alle Fundorte.
 Eigene Tabellen lassen sich mit Spaltenzuordnung und Vorschau importieren.
 Zeilen mit mehr Werten als Spalten werden mit ihrer Zeilennummer angezeigt
-und ausgelassen. Vorhandene Stellen ändert der Import nicht.
+und ausgelassen. Vorhandene Stellen ändert der Import nicht. Mit
+**Weitere Hinweise** und **Vorherige Hinweise** blätterst du durch die
+Probleme. Erst **Zeilen übernehmen** speichert die in der Vorschau angekündigten Zeilen.
 
 **Daten der früheren Python-Version:** Programm beenden, die Datenbank
 (Migrationsstand 0008) kopieren und die Kopie in **Einstellungen** auswählen.

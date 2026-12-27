@@ -771,23 +771,9 @@ impl App {
         } else {
             ui.horizontal_wrapped(|ui| {
                 ui.label(design::bold(ui, text, 16.).color(design::MUTED));
-                if count > PER_PAGE {
-                    let pages = count.div_ceil(PER_PAGE);
-                    ui.label(format!("Seite {} von {pages}", *page + 1));
-                    // Stable button positions keep a second key press going in
-                    // the same direction. At the end, continue on the first row.
-                    let previous = ui.add_enabled(*page > 0, egui::Button::new("Vorherige"));
-                    let next = ui.add_enabled(*page + 1 < pages, egui::Button::new("Weitere"));
-                    if previous.clicked() {
-                        *page -= 1;
-                    } else if next.clicked() {
-                        *page += 1;
-                    }
-                    if (previous.clicked() && *page == 0) || (next.clicked() && *page + 1 == pages)
-                    {
-                        self.focus_content =
-                            Some(PageFocus::Posting(v.list.keys[*page * PER_PAGE].clone()));
-                    }
+                if page_controls(ui, page, count.div_ceil(PER_PAGE), "Vorherige", "Weitere") {
+                    self.focus_content =
+                        Some(PageFocus::Posting(v.list.keys[*page * PER_PAGE].clone()));
                 }
             });
         }

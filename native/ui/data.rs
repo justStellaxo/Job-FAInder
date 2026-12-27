@@ -374,20 +374,23 @@ impl App {
             if !issues.is_empty() {
                 const PAGE: usize = 10;
                 let pages = issues.len().div_ceil(PAGE);
-                ui.horizontal_wrapped(|ui| {
+                let focus_first = ui.horizontal_wrapped(|ui| {
                     ui.strong(counted(issues.len(), "Zeile mit Hinweisen", "Zeilen mit Hinweisen"));
-                    if pages > 1 {
-                        ui.label(format!("Seite {} von {pages}", table.page + 1));
-                        if table.page > 0 && ui.button("Vorherige Hinweise").clicked() {
-                            table.page -= 1;
+                    page_controls(ui, &mut table.page, pages, "Vorherige Hinweise", "Weitere Hinweise")
+                }).inner;
+                for (i, &issue) in issues.iter().skip(table.page * PAGE).take(PAGE).enumerate() {
+                    let text = Preview::issue(sheet, issue);
+                    if i == 0 && pages > 1 {
+                        // A further Enter must not apply or discard a preview.
+                        let first = ui.add(egui::Label::new(text)
+                            .sense(egui::Sense::focusable_noninteractive()));
+                        if focus_first {
+                            first.request_focus();
+                            first.scroll_to_me(None);
                         }
-                        if table.page + 1 < pages && ui.button("Weitere Hinweise").clicked() {
-                            table.page += 1;
-                        }
+                    } else {
+                        ui.label(text);
                     }
-                });
-                for &issue in issues.iter().skip(table.page * PAGE).take(PAGE) {
-                    ui.label(Preview::issue(sheet, issue));
                 }
                 ui.small("Vorhandene Stellen bleiben unverändert. Spalten oben neu zuordnen oder die Tabelle korrigieren und erneut öffnen.");
             }
