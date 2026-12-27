@@ -216,7 +216,7 @@ enum PageFocus {
 
 /// Use egui's actual Tab order. The first enabled control depends on the
 /// profile and the current search. Skip navigation even in the compact layout.
-fn focus_first(ui: &Ui, start: usize) {
+fn focus_first(ui: &Ui, start: usize) -> Option<egui::Rect> {
     let layer = ui.layer_id();
     let first = ui.ctx().viewport(|v| {
         v.this_pass
@@ -224,12 +224,11 @@ fn focus_first(ui: &Ui, start: usize) {
             .get_layer(layer)
             .skip(start)
             .find(|w| w.enabled && w.sense.is_focusable() && w.sense.interactive())
-            .map(|w| w.id)
-    });
-    if let Some(control) = first.and_then(|id| ui.ctx().read_response(id)) {
-        control.request_focus();
-        control.scroll_to_me(None);
-    }
+            .copied()
+    })?;
+    ui.memory_mut(|m| m.request_focus(first.id));
+    ui.scroll_to_rect(first.rect, None);
+    Some(first.rect)
 }
 
 /// Reveal keyboard focus when it moves or a resize or zoom reflows the page.
@@ -266,9 +265,11 @@ fn page_keys(ui: &mut Ui) {
 }
 
 fn focus_ring(ctx: &egui::Context) {
+    // Reading a Response processes pointer events again. A quick press and
+    // release on a jump link could otherwise unfocus the destination here.
     if let Some(r) = ctx
         .memory(|m| m.focused())
-        .and_then(|id| ctx.read_response(id))
+        .and_then(|id| ctx.viewport(|v| v.this_pass.widgets.get(id).copied()))
         && r.interact_rect.is_positive()
     {
         ctx.layer_painter(r.layer_id).rect_stroke(
@@ -1328,6 +1329,24 @@ impl App {
     }
 
     fn render(&mut self, ctx: &egui::Context) {
+        // egui treats repeated Enter and Space as clicks, including on a
+        // new button that took the previous one's place. One press must
+        // never start a second action. Preserve repeats inside text edits.
+        if !typing(ctx) {
+            ctx.input_mut(|input| {
+                input.events.retain(|event| {
+                    !matches!(
+                        event,
+                        egui::Event::Key {
+                            key: Key::Enter | Key::Space,
+                            pressed: true,
+                            repeat: true,
+                            ..
+                        }
+                    )
+                })
+            });
+        }
         ctx.accesskit_node_builder(egui::accesskit_root_id(), |window| {
             window.set_label("JobFINDER");
         });

@@ -165,11 +165,27 @@ impl Section {
             .ctx()
             .viewport(|v| v.this_pass.widgets.get_layer(layer).count());
         let result = render(ui);
-        super::focus_first(ui, count);
-        ui.scroll_to_rect(
-            egui::Rect::from_min_size(start, egui::vec2(1., 26.)).expand(8.),
-            Some(egui::Align::TOP),
-        );
+        // The review may have explicitly chosen the first outstanding
+        // statement. Only honor a target inside the requested section.
+        let preferred = ui.memory(|m| m.focused()).and_then(|id| {
+            ui.ctx().viewport(|v| {
+                v.this_pass
+                    .widgets
+                    .get_layer(layer)
+                    .skip(count)
+                    .find(|w| w.id == id && w.enabled && w.sense.is_focusable())
+                    .map(|w| w.rect)
+            })
+        });
+        let mut target = preferred
+            .or_else(|| super::focus_first(ui, count))
+            .unwrap_or_else(|| egui::Rect::from_min_size(start, egui::vec2(1., 26.)));
+        // Prefer the section heading but keep the focused control visible
+        // when there are long statements or only a few lines fit at 200%.
+        target.min.y = start
+            .y
+            .max(target.bottom() - ui.clip_rect().height() * 0.75);
+        ui.scroll_to_rect(target.expand(8.), Some(egui::Align::TOP));
         result
     }
 }

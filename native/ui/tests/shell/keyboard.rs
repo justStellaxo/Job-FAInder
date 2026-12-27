@@ -705,3 +705,5 @@ fn retry_of_an_unselected_search_engine_focuses_cancel_at_double_size() -> Resul
     assert!(!app.busy() && app.w.runs.len() == 1);
     Ok(())
 }
+
+mod actions;

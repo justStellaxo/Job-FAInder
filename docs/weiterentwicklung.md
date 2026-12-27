@@ -45,6 +45,7 @@ enthält den vollständigen Abgleich mit den ursprünglichen Anforderungen.
 
 | Vorrang | Geprüfter Ablauf | Belege |
 | --- | --- | --- |
+| 1 | Die Übernahme der Startquellen startet keine Suche. Der Sprung zur Prüfung erteilt keine Freigabe. Beides gilt auch bei gehaltener Eingabe- oder Leertaste. | `holding_the_key_on_starter_sources_cannot_launch_a_search`, `entering_the_review_never_counts_as_approving_the_packet` |
 | 1 | Pflichtfragen, Einwilligung und Formularwechsel verhindern ungewollte Übergaben | [Lokale Browserprüfung](formularpruefung.md), `an_open_question_overrides_an_inconsistent_completion_flag` |
 | 1 | Vor dem Ausfüllen stimmt der sichtbare Titel mit der Freigabe überein. Das eingebettete Formular zeigt seine Zieladresse. | `reviewed_form_checks_the_visible_posting_before_and_during_each_transfer`, `the_hosted_form_displays_its_actual_destination_and_keeps_the_shared_lock` |
 | 1 | Eine beschädigte Sicherung reicht für eine Löschung nicht aus. Ein Abbruch erhält die vorherige Profilwahl. | `deleting_requires_a_readable_copy_of_every_profile`, `only_the_committed_change_pauses_selection_before_a_different_scheduled_profile` |
@@ -64,6 +65,7 @@ enthält den vollständigen Abgleich mit den ursprünglichen Anforderungen.
 | 2 | Blättern, Vorbereitung, Rückkehr und Fortsetzen eines langen Entwurfs | `the_posting_comes_first_and_only_explicit_preparation_starts_work`, `browsing_across_page_boundaries_returns_to_the_exact_row_without_changing_status`, `resuming_long_drafts_reveals_the_caret_before_typing_and_keeps_undo` |
 | 2 | Eigene Aufgaben, Fristen und Termine je Bewerbung | `editing_one_of_two_actual_applications_never_replaces_the_other_task`, `only_open_saved_jobs_with_a_real_deadline_within_a_week_are_due`, `the_chosen_appointment_survives_removal_of_an_earlier_one_in_another_profile` |
 | 2 | Ungeklärte Übergaben und fehlende Monatsangaben lassen sich direkt bearbeiten | `checking_delivery_reopens_the_exact_entry_and_preserves_the_month_without_confirming`, `each_proof_hint_focuses_the_missing_field_for_immediate_typing` |
+| 3 | Die Prüfung setzt bei der nächsten offenen Aussage fort. Tastatur und Bildschirmleser erhalten den Satz zur jeweiligen Angabe. | `returning_to_the_review_finds_the_next_unchecked_claim_with_its_context`, `a_quick_review_click_puts_the_first_unconfirmed_claim_in_focus`, `the_keyboard_can_confirm_each_claim_and_then_reach_the_separate_approval` |
 | 3 | Alle sieben Seiten bei schmalem Fenster und doppelter Größe, korrekte Anzeige von Auswahl und Tastaturfokus | `compact_menu_keeps_every_destination_in_view_at_double_size`, `only_the_current_page_is_marked_even_when_tab_moves_elsewhere`, `primary_button_distinguishes_hover_press_and_keyboard_focus`, [Vorleseprüfung](screenreaderpruefung.md) |
 | 3 | Beim Vergrößern bleiben Suchfelder, Texteingabe und Rückgängig-Verlauf erreichbar. | `zoom_reveals_the_tab_target_without_undoing_manual_scrolling`, `search_fields_keep_focus_and_local_undo_across_column_changes` |
 | 4 | 5.000 Stellen, Versionswechsel und Paketprüfung | [Alle Messwerte](lastpruefung.md), [Prüfprotokolle der Plattformen](rust-abnahme.md#prüfungen) |

@@ -57,14 +57,9 @@ fn focus_group<T>(ui: &mut Ui, requested: bool, top: f32, render: impl FnOnce(&m
         .ctx()
         .viewport(|v| v.this_pass.widgets.get_layer(layer).count());
     let result = render(ui);
-    focus_first(ui, start);
-    if let Some(control) = ui
-        .memory(|m| m.focused())
-        .and_then(|id| ui.ctx().read_response(id))
-    {
+    if let Some(mut target) = focus_first(ui, start) {
         // Keep the heading and guidance in view where possible. With very
         // little height left below notices, give the editor priority.
-        let mut target = control.rect;
         target.min.y =
             top.max(target.bottom() - ui.clip_rect().height() + 2. * ui.spacing().item_spacing.y);
         ui.scroll_to_rect(target, Some(egui::Align::TOP));

@@ -294,7 +294,8 @@ impl App {
         ui.add_space(6.);
         ui.separator();
         ui.heading("Prüfen und ausgeben");
-        let ready = self.text_hints(ui);
+        let jump = request == Some(Section::Review);
+        let ready = self.text_hints(ui, jump);
         if draft
             && self.original_pdf().is_some()
             && ui
@@ -311,13 +312,14 @@ impl App {
         self.packet_summary(ui, &self.w.entries[key]);
         if ready {
             let to = documents::recipient(&self.w.entries[key]);
-            if ui
-                .checkbox(
-                    &mut self.approved,
-                    "Ich habe die Unterlagen und ihre Aussagen für diese Stelle geprüft.",
-                )
-                .changed()
-            {
+            let approval = ui.checkbox(
+                &mut self.approved,
+                "Ich habe die Unterlagen und ihre Aussagen für diese Stelle geprüft.",
+            );
+            if jump {
+                approval.request_focus();
+            }
+            if approval.changed() {
                 self.apply.approved_to = (self.approved && !to.is_empty()).then(|| to.to_owned());
             }
         } else {
@@ -724,7 +726,7 @@ impl App {
         Ok(())
     }
 
-    fn text_hints(&mut self, ui: &mut Ui) -> bool {
+    fn text_hints(&mut self, ui: &mut Ui, mut focus_pending: bool) -> bool {
         let Some((_, review)) = &mut self.apply.review else {
             return false;
         };
@@ -770,13 +772,17 @@ impl App {
                 1 => "Aussagen und Fundstellen · 1 Bestätigung offen".into(),
                 n => format!("Aussagen und Fundstellen · {n} Bestätigungen offen"),
             };
-            ui.label(design::bold(ui, title, 18.));
-            if pending > 0 {
-                design::hint(
-                    ui,
-                    "Prüfe jede neue Angabe einzeln. Eine Anforderung der Firma belegt keine eigene Erfahrung.",
-                );
-            }
+            // Isolate the conditional hint from the IDs of all checkboxes.
+            // Removing the last warning must keep the focus on that claim.
+            ui.scope(|ui| {
+                ui.label(design::bold(ui, title, 18.));
+                if pending > 0 {
+                    design::hint(
+                        ui,
+                        "Prüfe jede neue Angabe einzeln. Eine Anforderung der Firma belegt keine eigene Erfahrung.",
+                    );
+                }
+            });
             let mut index = 0;
             for statement in &mut evidence.statements {
                 ui.scope(|ui| {
@@ -788,7 +794,18 @@ impl App {
                     }
                     for (label, checked) in &mut statement.confirmations {
                         index += 1;
-                        ui.checkbox(checked, format!("Aussage {index} bestätigen · {label}"));
+                        let response =
+                            ui.checkbox(checked, format!("Aussage {index} bestätigen · {label}"));
+                        ui.ctx().accesskit_node_builder(response.id, |node| {
+                            node.set_description(format!(
+                                "{} · {}",
+                                statement.document, statement.text
+                            ));
+                        });
+                        if focus_pending && !*checked {
+                            response.request_focus();
+                            focus_pending = false;
+                        }
                     }
                 });
             }

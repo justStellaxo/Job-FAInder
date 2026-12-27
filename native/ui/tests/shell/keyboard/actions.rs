@@ -1,0 +1,192 @@
+//! A jump, click or key repeat must never approve a second action.
+use super::*;
+
+fn check_claim_navigation(size: Vec2, fast_click: bool) -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    ctx.style_mut(|s| s.scroll_animation = egui::style::ScrollAnimation::none());
+    let key = app
+        .w
+        .entries
+        .iter()
+        .find(|(_, e)| e.job.title == "Rust Developer")
+        .unwrap()
+        .0
+        .clone();
+    let entry = app.w.entries.get_mut(&key).unwrap();
+    entry.letter = "Rust und SQL\nIch habe 5 Jahre Erfahrung und einen Master.".into();
+    entry.job.description = "5 Jahre Erfahrung und ein Master erforderlich".into();
+    app.select(Some(key.clone()));
+    let review = "Zur Prüfung und Ausgabe";
+    let general = "Ich habe die Unterlagen und ihre Aussagen für diese Stelle geprüft.";
+    let _ = settled(&mut app, &ctx, size);
+    if fast_click {
+        let out = settled(&mut app, &ctx, size);
+        let b = find(&out, review).unwrap().bounds().unwrap();
+        let pos = Pos2::new((b.x0 + b.x1) as f32 / 2., (b.y0 + b.y1) as f32 / 2.);
+        let button = |pressed| Input::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        output(
+            &mut app,
+            &ctx,
+            size,
+            vec![Input::PointerMoved(pos), button(true), button(false)],
+        );
+    } else {
+        tab_to(&mut app, &ctx, size, review);
+        press(&mut app, &ctx, size, Modifiers::NONE, Key::Enter);
+    }
+    for _ in 0..4 {
+        output(&mut app, &ctx, size, vec![]);
+    }
+    for (n, term) in ["5", "Master", "Jahre Erfahrung"].iter().enumerate() {
+        let out = settled(&mut app, &ctx, size);
+
+        let (id, _, label) = focused(&ctx, &out);
+        assert_eq!(label, format!("Aussage {} bestätigen · {term}", n + 1));
+        assert_eq!(nodes(&out)[&id].toggled(), Some(accesskit::Toggled::False));
+        assert!(!app.approved && find(&out, general).is_none());
+        press(&mut app, &ctx, size, Modifiers::NONE, Key::Space);
+        let out = settled(&mut app, &ctx, size);
+
+        assert_eq!(focused(&ctx, &out).0, id, "{label}");
+        assert_eq!(nodes(&out)[&id].toggled(), Some(accesskit::Toggled::True));
+        press(&mut app, &ctx, size, Modifiers::NONE, Key::Tab);
+    }
+    let out = settled(&mut app, &ctx, size);
+    assert_eq!(focused(&ctx, &out).2, general);
+    assert!(!app.approved);
+    press(&mut app, &ctx, size, Modifiers::NONE, Key::Space);
+    assert!(app.approved);
+    assert_eq!(app.w.entries[&key].status, "Neu");
+    assert!(!app.busy());
+    Ok(())
+}
+
+#[test]
+fn a_quick_review_click_puts_the_first_unconfirmed_claim_in_focus() -> Result<()> {
+    check_claim_navigation(egui::vec2(1024., 697.), true)
+}
+
+#[test]
+fn the_keyboard_can_confirm_each_claim_and_then_reach_the_separate_approval() -> Result<()> {
+    for size in [NORMAL, ZOOMED] {
+        check_claim_navigation(size, false)?;
+    }
+    Ok(())
+}
+
+fn key_state(key: Key, pressed: bool) -> Input {
+    Input::Key {
+        key,
+        physical_key: None,
+        pressed,
+        repeat: false, // egui detects repeats from the missing key-up.
+        modifiers: Modifiers::NONE,
+    }
+}
+
+#[test]
+fn holding_the_key_on_starter_sources_cannot_launch_a_search() -> Result<()> {
+    for key in [Key::Enter, Key::Space] {
+        let dir = tempfile::tempdir()?;
+        let (mut app, ctx) = demo_app(dir.path())?;
+        app.w.profile.sources.clear();
+        // Empty query makes even a mistaken invocation stop at validation, before I/O.
+        app.w.profile.query.clear();
+        app.navigate(Page::Search, true);
+        ctx.style_mut(|s| s.scroll_animation = egui::style::ScrollAnimation::none());
+        let _ = settled(&mut app, &ctx, NORMAL);
+        tab_to(&mut app, &ctx, NORMAL, "Startquellen übernehmen");
+        output(&mut app, &ctx, NORMAL, vec![key_state(key, true)]);
+        let out = settled(&mut app, &ctx, NORMAL);
+        assert!(app.w.profile.sources.iter().any(|s| s.name == "SearXNG"));
+        assert!(focused(&ctx, &out).2.starts_with("Live suchen"));
+        for down in [true, true, false] {
+            output(&mut app, &ctx, NORMAL, vec![key_state(key, down)]);
+            assert!(
+                app.error.is_empty(),
+                "{key:?} started a search: {}",
+                app.error
+            );
+            assert!(app.live.is_none());
+        }
+        press(&mut app, &ctx, NORMAL, Modifiers::NONE, key);
+        assert!(
+            app.error.contains("Suchbegriff"),
+            "a new press must reach search validation"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn entering_the_review_never_counts_as_approving_the_packet() -> Result<()> {
+    for key in [Key::Enter, Key::Space] {
+        let dir = tempfile::tempdir()?;
+        let (mut app, ctx) = demo_app(dir.path())?;
+        ctx.style_mut(|s| s.scroll_animation = egui::style::ScrollAnimation::none());
+        let posting = app.w.entries.keys().next().unwrap().clone();
+        app.w.entries.get_mut(&posting).unwrap().letter = "Rust und SQL".into();
+        app.select(Some(posting));
+        let _ = settled(&mut app, &ctx, NORMAL);
+        tab_to(&mut app, &ctx, NORMAL, "Zur Prüfung und Ausgabe");
+        output(&mut app, &ctx, NORMAL, vec![key_state(key, true)]);
+        let out = settled(&mut app, &ctx, NORMAL);
+        assert!(find(&out, "Ich habe die Unterlagen").is_some());
+        let out = settled(&mut app, &ctx, NORMAL);
+        assert!(focused(&ctx, &out).2.starts_with("Ich habe die Unterlagen"));
+        for down in [true, true, false] {
+            output(&mut app, &ctx, NORMAL, vec![key_state(key, down)]);
+            assert!(!app.approved, "{key:?} selected the general approval");
+        }
+        press(&mut app, &ctx, NORMAL, Modifiers::NONE, key);
+        assert!(app.approved);
+    }
+    Ok(())
+}
+
+#[test]
+fn returning_to_the_review_finds_the_next_unchecked_claim_with_its_context() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    ctx.style_mut(|s| s.scroll_animation = egui::style::ScrollAnimation::none());
+    let key = app.w.entries.keys().next().unwrap().clone();
+    app.w.entries.get_mut(&key).unwrap().letter =
+        "Ich habe einen Master. Mein zweiter Master ist abgeschlossen.".into();
+    app.select(Some(key));
+    let _ = settled(&mut app, &ctx, NORMAL);
+    for expected in [
+        "Aussage 1 bestätigen · Master",
+        "Aussage 2 bestätigen · Master",
+    ] {
+        app.detail.request = Some(details::Section::Review);
+        for _ in 0..4 {
+            output(&mut app, &ctx, ZOOMED, vec![]);
+        }
+        let out = settled(&mut app, &ctx, ZOOMED);
+        let (id, _, label) = focused(&ctx, &out);
+        assert_eq!(label, expected);
+        if label.starts_with("Aussage 2") {
+            assert_eq!(
+                nodes(&out)[&id].description(),
+                Some("Anschreiben · Mein zweiter Master ist abgeschlossen.")
+            );
+        }
+        assert_eq!(nodes(&out)[&id].toggled(), Some(accesskit::Toggled::False));
+        press(&mut app, &ctx, ZOOMED, Modifiers::NONE, Key::Space);
+        assert!(!app.approved);
+    }
+    app.detail.request = Some(details::Section::Review);
+    for _ in 0..4 {
+        output(&mut app, &ctx, ZOOMED, vec![]);
+    }
+    let out = settled(&mut app, &ctx, ZOOMED);
+    assert!(focused(&ctx, &out).2.starts_with("Ich habe die Unterlagen"));
+    assert!(!app.approved);
+    Ok(())
+}
