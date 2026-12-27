@@ -213,6 +213,37 @@ eine Sammelseite und ein doppelter Link. Unter den vier verbliebenen Hinweisen
 blieb der Arbeitsort bei einem unbekannt. Das Wort „Kunden“ mit dem Ortsnamen
 im Text reicht als Beleg nicht aus.
 
+### Linux-Paket 0.3.0
+
+Am 27.12.2026 wurde im [entpackten Linux-Programm](https://github.com/justStellaxo/Job-FAInder/actions/runs/52174632261/job/161338671918)
+ein früheres Suchprofil mit „Rust Developer, Python“ und „Berlin“
+geöffnet. Unter **Einstellungen** war eine lokale Testadresse für
+SearXNG eingetragen. Das Fenster lief in einer eigenen Umgebung ohne
+Internetzugang. Der erste Klick auf **Live suchen** machte Rolle und
+Region verbindlich. Beide Angaben waren nach dem Neustart noch aktiv.
+Die Adresse der Gegenstelle blieb auf die Sitzung beschränkt.
+
+Der lokale Server erhielt zwei Anfragen mit je einer Rolle, „Berlin“,
+dem Hinweis auf Einzelanzeigen und den Ausschlüssen für Indeed. Der
+Lebenslauftext wurde nicht übertragen. Der Verlauf meldete zwölf
+geladene Hinweise auf zwei Seiten, je eine Seite pro Rolle.
+
+| Prüfung | Zahl | Beispiele |
+| --- | ---: | --- |
+| Ohne passende Einzelanzeige | 5 | Zwei direkte Indeed-Links, ein verpackter Indeed-Link und zwei Ergebnislisten |
+| Doppelt | 1 | Zwei Ausschnitte mit derselben Adresse für „Rust Developer“ |
+| Arbeitsort außerhalb der Zielregion | 2 | München mit Berliner Kunden und Hamburg mit Remote-Möglichkeit |
+| Ungeklärter Ort | 1 | Nur Kunden in Berlin genannt |
+| Andere Rolle | 1 | Java Developer in Berlin |
+| Übernommen | 2 | Rust Developer in Berlin und Python Engineer mit dem Ortsfeld „Arbeitsort: Berlin“ |
+
+Beide Suchhinweise waren nach dem Neustart mit dem Arbeitsort Berlin
+gespeichert. Die Datenbankprüfung bestand und es gab keinen
+Bewerbungsversuch. Dies war eine Gegenprobe mit erfundenen Daten.
+Die Stichprobe mit öffentlichen Suchmaschinen steht darüber.
+
+### Frühere Versionsabfragen
+
 Der Versionsvergleich gegen die öffentliche GitHub-API meldete korrekt,
 dass noch keine veröffentlichte Version vorhanden war. Nach der Freigabe
 von v0.1.0 erkannte derselbe Test die Version als aktuell.

@@ -52,6 +52,82 @@ E-Mail-Entwürfe.
 
 ## Prüfungen
 
+### Bedienung und Pakete von 0.3.0 am 27.12.2026
+
+Der [geprüfte Quellstand `1f89100`](https://github.com/justStellaxo/Job-FAInder/tree/1f891004a1d99ec426fa881226c708b06b8b6606)
+enthält die [Änderungen an Suche, Profil und Lebenslauf](bedienpruefung.md).
+Vor dem Push bestanden Formatprüfung, Clippy mit Warnungen als Fehler
+und alle 942 regulären Tests unter Linux. Auch im optimierten Build liefen
+diese 942 Tests erfolgreich. Die getrennten Prüfungen haben eigene
+Voraussetzungen, etwa einen Browser, ein Testfenster oder erzeugte Dateien.
+
+Der [Durchlauf für Windows und Linux](https://github.com/justStellaxo/Job-FAInder/actions/runs/52174632261)
+bestand alle zehn Aufträge. Auf beiden Systemen liefen auch die vier
+Browserprüfungen mit lokalen Seiten.
+
+| Prüfung | Ergebnis |
+| --- | --- |
+| [Linux, Ubuntu 24.04](https://github.com/justStellaxo/Job-FAInder/actions/runs/52174632261/job/161337586533) | 942 reguläre Tests bestanden |
+| [Linux, optimierte App](https://github.com/justStellaxo/Job-FAInder/actions/runs/52174632261/job/161337586525) | X11, Wayland ohne X11, alle 54 Schritte bei 5.000 Stellen und der Abgleich der 172 Kriterien |
+| [Linux, entpacktes Archiv](https://github.com/justStellaxo/Job-FAInder/actions/runs/52174632261/job/161338671918) | Profil, geplante Suche, Neustart, Zwischenablage, Tastatur und gesperrte Aktionen |
+| [Windows](https://github.com/justStellaxo/Job-FAInder/actions/runs/52174632261/job/161337586426) | 933 reguläre Tests bestanden |
+| [Windows, entpacktes ZIP](https://github.com/justStellaxo/Job-FAInder/actions/runs/52174632261/job/161340035270) | Suche im minimierten Fenster, Öffnen der Suchoptionen und weiteren Filter, Namen, Rollen und Zustände der Bedienelemente |
+
+Die [Prüfung der Unterlagen](dokumentenpruefung.md) umfasst die
+PDF-Mappe, Thunderbird unter beiden Systemen und den Monatsnachweis.
+Der [Bildschirmlesertest](screenreaderpruefung.md) beschreibt den Ablauf
+unter Linux und grenzt ihn von der noch offenen Windows-Hörprobe ab.
+
+**Erneute Prüfung mit dem entpackten Linux-Paket unter Ubuntu 26.04.1**
+
+- [Wechsel von 0.1.2 und 0.2.0](../packaging/linux/upgrade.py) mit je einem
+  Testbestand. Profil, Stellen, Notizen, Entwürfe und Anlagen blieben
+  erhalten, bei 0.2.0 auch die benannte Suche. Die Sicherung enthielt den
+  alten Stand. Beim Versuch, die aktualisierte
+  Datenbank mit der vorherigen App zu öffnen, verweigerte diese den Zugriff.
+  Die Datenbank blieb dabei bytegleich.
+- Sieben Bildschirmseiten, Suche mit zwei Textfeldern, einzelne Rollen
+  entfernen, Ort eingeben, nur den passenden Treffer öffnen. Der
+  [Bedienversuch](bedienpruefung.md#gegenprobe-im-linux-paket) enthält auch
+  den Abbruch ohne KI-Schlüssel und den Tabellenimport. Bei der
+  [Websuche mit lokaler Gegenstelle](quellenpruefung.md#linux-paket-030)
+  blieben von zwölf Hinweisen die beiden erwarteten Einzelanzeigen.
+- Unter X11 waren Abbruch, Öffnen und dreimaliges Speichern im GTK-Dialog
+  möglich. Unter Wayland mit Sway öffnete die App ohne X11 eine selbst
+  angelegte Sicherung zur Vorschau. Original und Kopie bestanden die
+  Datenbankprüfung und enthielten je ein Profil ohne Versandversuch.
+- Die vier lokalen Browserprüfungen und der Test mit Thunderbird verwendeten
+  eine vom Netz getrennte Umgebung. Die Prüfungen der Bewerbungsformulare
+  arbeiteten mit erfundenen Daten. Es gab weder einen Versand noch eine
+  kostenpflichtige KI-Anfrage.
+
+**Bibliotheken unter Linux**
+
+Der [erste Prüflauf](https://github.com/justStellaxo/Job-FAInder/actions/runs/52169058837)
+meldete [RUSTSEC-2026-0724](https://rustsec.org/advisories/RUSTSEC-2026-0724)
+in zwei Fassungen der D-Bus-Bibliothek `zbus`. Bei der Dateiauswahl
+entfiel die betroffene Abhängigkeit mit dem Wechsel zu `rfd` 0.18.
+Für die Anbindung von Bildschirmlesern war noch `zbus` 4 erforderlich.
+JobFINDER übernimmt dafür die [Korrektur des Projekts](https://github.com/z-galaxy/zbus/pull/2251).
+Die [Tests des Nachrichtendecoders](../native/linux_accessibility.rs)
+prüfen unbekannte Erweiterungen und weiterhin unzulässige Eingaben.
+
+Der [erneute Prüflauf](https://github.com/justStellaxo/Job-FAInder/actions/runs/52174632230/job/161337585726)
+bestand. Eine [zusätzliche Prüfung](../packaging/audit_backport.py)
+vergleicht die beiden lokalen Bibliotheken mit festgehaltenen Prüfsummen
+und kontrolliert die ursprünglichen Pakete getrennt auf neue Meldungen.
+Die [Herkunft von zbus](../vendor/zbus/NOTICE) und die
+[Änderung für AccessKit](../vendor/accesskit_atspi_common/NOTICE) sind
+mit Lizenztexten im Linux-Paket enthalten. Für die neu gemeldete
+Schwachstelle gibt es keine Ausnahme in der Audit-Konfiguration.
+
+Sieben Hinweise auf nicht mehr gepflegte Bibliotheken bleiben bestehen
+(`chrono`, `fxhash`, `paste`, `ttf-parser`, `zbus_names`, `zvariant` und
+`zvariant_derive`). Die [beiden bestehenden Ausnahmen](../.cargo/audit.toml)
+betreffen `quick-xml` beim Übersetzen der Bildschirmleseranbindung.
+Die oben beschriebenen Korrekturen gehören zum Stand 0.3.0. Das bereits
+veröffentlichte Linux-Paket 0.2.0 ist unverändert.
+
 ### Durchsicht des Quellcodes und der Bedienwege
 
 Für 0.2.0 wurden zusammenhängende Abläufe getrennt untersucht. Vorrang
@@ -598,6 +674,23 @@ wurde mit simulierten Werkzeugen geprüft.
 
 Für die Abnahme zählt die [Messung mit 5.000 gespeicherten Stellen](lastpruefung.md)
 einschließlich aller Filteränderungen und ihrer Rücknahme.
+
+**Stand 0.3.0 vom 27.12.2026** mit [Quellstand `1f89100`](https://github.com/justStellaxo/Job-FAInder/commit/1f89100)
+auf dem [Referenzrechner](lastpruefung.md). Alle 162 Einzelwerte blieben
+unter 100 ms. Der langsamste erste Listenaufbau lag bei 36,393 ms und die
+langsamste Filteränderung bei 14,743 ms. Die beiden ergänzenden Prüfungen
+liefen nacheinander mit niedriger Priorität und einem Testthread.
+
+- `large_backup_roundtrip` erzeugte und speicherte 50.000 Teststellen
+  in 53,54 s. Die Sicherung mit 292.892.672 Byte dauerte 1,10 s, die
+  gesonderte Prüfung 955,97 ms, das Wiederherstellen mit Rücksicherung
+  3,36 s und das erneute Öffnen 1,15 s. Der Vergleich der Daten und
+  der nachträglich gesetzten Versandsperre bestand.
+- `large_workspace` bestand mit 1.500 und 10.000 Stellen. Bei 10.000
+  Stellen dauerten Aufnahme und Bewertung 10,231 s, der erneute Lauf
+  2,476 s und die Neubewertung 807 ms. Die jeweils schnellsten von drei
+  Messungen lagen bei 5,13 ms für die Liste und 7,95 ms für den
+  Textfilter. Die Abnahme mit 5.000 Stellen wertet jeden Einzelwert.
 
 **Entwicklungsstand 0.2.0 vom 27.12.2026** mit [Quellstand `2beacd9`](https://github.com/justStellaxo/Job-FAInder/commit/2beacd9)
 unter Ubuntu 26.04.1 auf dem [Referenzrechner](lastpruefung.md). Beide
