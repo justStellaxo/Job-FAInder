@@ -3,7 +3,7 @@
 mod cdp;
 mod form;
 
-use crate::model::Contact;
+use crate::model::{Contact, Entry, Job, Source, web_url};
 use anyhow::{Result, anyhow, ensure};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -119,6 +119,33 @@ impl Target {
                 .find(|s| *s != "jobs")
                 .is_some_and(|s| s.eq_ignore_ascii_case(id))
     }
+}
+
+pub(crate) fn posting_target(board: &Source, job: &Job) -> Option<Target> {
+    let prefix = format!("{}:{}:", board.name, board.board);
+    let posting = job
+        .id
+        .get(..prefix.len())
+        .filter(|s| s.eq_ignore_ascii_case(&prefix))
+        .map(|_| &job.id[prefix.len()..])?;
+    Target::posting(&job.url)
+        .filter(|t| t.belongs(&board.name, &board.board, posting))
+        .or_else(|| {
+            // Employers often link to their own page, the form is hosted all the same.
+            let known = web_url(&job.url)?.host_str()?.ends_with("greenhouse.io");
+            (board.name == "Greenhouse" && !known)
+                .then(|| Target::greenhouse(&board.board, posting))?
+        })
+}
+
+/// Older workspaces stored the original posting but no separate form address.
+/// In that case recover the target from that snapshot, not from a newer listing.
+pub(crate) fn reserved_address(e: &Entry) -> Option<String> {
+    if !e.form_address.is_empty() {
+        return Some(e.form_address.clone());
+    }
+    let old = e.applied_job.as_ref()?;
+    posting_target(e.board.as_ref()?, old).map(|t| t.address().to_owned())
 }
 
 pub fn installed() -> bool {

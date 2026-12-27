@@ -249,6 +249,15 @@ const SALARIES: &str = "https://web.arbeitsagentur.de/entgeltatlas/";
 
 impl App {
     pub(super) fn decide(&mut self, key: &str, status: &str) -> Result<()> {
+        self.decide_with_form(key, status, None)
+    }
+
+    pub(super) fn decide_with_form(
+        &mut self,
+        key: &str,
+        status: &str,
+        address: Option<&str>,
+    ) -> Result<()> {
         let mut owner = self.w.status_key(key);
         ensure!(
             owner == key || !self.w.separate_applications(key),
@@ -275,8 +284,25 @@ impl App {
         let e = self.w.entries.get_mut(&owner).unwrap();
         let previous = e.status.clone();
         let undated = e.applied_on.is_empty();
-        e.decision_revision = revision;
-        set_status(e, status);
+        if let Some(address) = address {
+            // Validate against the stored reservation before changing the live
+            // entry, the undo buffer or the list. A failed check is not retryable
+            // through the general save button.
+            ensure!(
+                owner == key && e.status == "Versand prüfen" && status == "Beworben",
+                "Bitte die ursprüngliche Bewerbung öffnen."
+            );
+            let mut copy = e.clone();
+            copy.decision_revision = revision;
+            address.clone_into(&mut copy.form_address);
+            set_status(&mut copy, status);
+            self.db.confirm_form(self.id, key, &copy, address)?;
+            *e = copy;
+            self.unsaved.remove(key);
+        } else {
+            e.decision_revision = revision;
+            set_status(e, status);
+        }
         let automatic_date = (undated && !e.applied_on.is_empty()).then(|| e.applied_on.clone());
         self.status = format!("{}: {status}", e.job.title);
         // A date rescued from older data must survive undoing the decision.
@@ -292,7 +318,10 @@ impl App {
         self.correction = None;
         self.view.basis = None;
         self.detail.invalidate();
-        self.save(&owner)
+        if address.is_none() {
+            self.save(&owner)?;
+        }
+        Ok(())
     }
 
     fn look_up(&mut self, key: &str) {

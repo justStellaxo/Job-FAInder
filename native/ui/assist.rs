@@ -4,7 +4,9 @@
 
 use super::details::*;
 use super::*;
-use browser::{Document, Outcome, Stage, Target};
+use browser::{Document, Outcome, Stage, Target, posting_target, reserved_address};
+
+mod locks;
 
 /// Inputs of the form assistant that are not saved with the entry.
 #[derive(Default)]
@@ -17,7 +19,7 @@ pub(super) struct State {
     offer: Option<(bool, Checked)>,
     unsent: bool,
     /// Bind the answer to both the original attempt and the current destination.
-    release: Option<(String, Option<Target>)>,
+    release: Option<locks::Review>,
     last: Option<Outcome>,
     /// The browser was started. No lock may be released before its result is known.
     running: bool,
@@ -80,39 +82,14 @@ impl State {
 
 /// The form must belong to the board and the posting that were loaded.
 pub(super) fn has_form(e: &Entry) -> bool {
-    target(e).is_some() || e.status == "Versand prüfen" && reserved_address(e).is_some()
+    target(e).is_some()
+        || !e.form_address.is_empty()
+        || e.status == "Versand prüfen" && reserved_address(e).is_some()
 }
 
 fn target(e: &Entry) -> Option<Target> {
     let board = e.board.as_ref()?;
     posting_target(board, &e.job)
-}
-
-fn posting_target(board: &Source, job: &Job) -> Option<Target> {
-    let prefix = format!("{}:{}:", board.name, board.board);
-    let posting = job
-        .id
-        .get(..prefix.len())
-        .filter(|s| s.eq_ignore_ascii_case(&prefix))
-        .map(|_| &job.id[prefix.len()..])?;
-    Target::posting(&job.url)
-        .filter(|t| t.belongs(&board.name, &board.board, posting))
-        .or_else(|| {
-            // Employers often link to their own page, the form is hosted all the same.
-            let known = web_url(&job.url)?.host_str()?.ends_with("greenhouse.io");
-            (board.name == "Greenhouse" && !known)
-                .then(|| Target::greenhouse(&board.board, posting))?
-        })
-}
-
-/// Older workspaces stored the original posting but no separate form address.
-/// In that case recover the target from that snapshot, not from a newer listing.
-fn reserved_address(e: &Entry) -> Option<String> {
-    if !e.form_address.is_empty() {
-        return Some(e.form_address.clone());
-    }
-    let old = e.applied_job.as_ref()?;
-    posting_target(e.board.as_ref()?, old).map(|t| t.address().to_owned())
 }
 
 /// The browser result is unknown at this point, so the label claims no submission.
@@ -255,7 +232,7 @@ impl App {
         }
         let open = matches!(status.as_str(), "Neu" | "Merkliste" | "In Arbeit");
         let current = target(e);
-        let reservation = (e.status == "Versand prüfen")
+        let reservation = (e.status == "Versand prüfen" || open && !e.form_address.is_empty())
             .then(|| reserved_address(e))
             .flatten();
         if current.is_none() && reservation.is_none() {
@@ -462,11 +439,8 @@ impl App {
         address: String,
         current: Option<Target>,
     ) -> Result<()> {
-        self.assist.checked = false;
-        let release = (address.clone(), current);
-        if self.assist.release.as_ref() != Some(&release) {
-            self.assist.invalidate();
-            self.assist.release = Some(release);
+        if !self.review_lock(ui, key, &address, current)? {
+            return Ok(());
         }
         let last = self
             .assist
@@ -484,14 +458,15 @@ impl App {
         design::hint(ui, format!("Bisheriges Formular: {address}"));
         ui.label(design::bold(ui, "Ergebnis festhalten", 18.));
         ui.label("Die App erkennt spätere Schritte im Browser nicht. Hier vermerkst du das Ergebnis, ohne etwas zu versenden.");
-        if ui
-            .add_enabled(
-                !self.assist.unsent,
-                egui::Button::new("Ich habe die Bewerbung abgesendet"),
-            )
-            .clicked()
+        if self.w.entries[key].status == "Versand prüfen"
+            && ui
+                .add_enabled(
+                    !self.assist.unsent,
+                    egui::Button::new("Ich habe die Bewerbung abgesendet"),
+                )
+                .clicked()
         {
-            return self.decide(key, "Beworben");
+            return self.decide_with_form(key, "Beworben", Some(&address));
         }
         ui.separator();
         ui.checkbox(

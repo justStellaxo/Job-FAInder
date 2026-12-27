@@ -64,6 +64,7 @@ impl Store {
         address: &str,
     ) -> Result<()> {
         let tx = self.db.transaction()?;
+        forms::require_owner(&tx, id, key, address)?;
         Self::write(&tx, id, key, entry)?;
         if let Some(file) = file {
             tx.execute(
