@@ -5,7 +5,10 @@
 Auf einem Windows-Testrechner von GitHub lief das Programm aus dem
 [entpackten ZIP zu `12ad15e`](https://github.com/justStellaxo/Job-FAInder/actions/runs/52059626229/job/160970620316).
 [Die Prüfung](../packaging/windows/open_results.ps1) liest die Windows-Angaben
-im JobFINDER-Fenster aus. Sie sucht nach Namen und Rolle und prüft, ob die
+im JobFINDER-Fenster aus. Die [Wiederholung mit dem ZIP von 0.1.2](https://github.com/justStellaxo/Job-FAInder/actions/runs/52062850511/job/160981034100)
+bestätigte alle unten genannten Angaben. Die Bilder von Profileinrichtung,
+Suche und Trefferliste wurden zusätzlich angesehen.
+Die Prüfung sucht nach Namen und Rolle und prüft, ob die
 Bedienung freigegeben ist. Bei Schaltern prüft sie zusätzlich die Auswahl.
 
 | Ansicht | Windows meldete |
@@ -35,6 +38,13 @@ Dispatcher lief mit dem stummen Modul `dummy`. Die Rollen spricht Orca bei
 `LANG=C.UTF-8` auf Englisch aus, die Beschriftungen der App bleiben deutsch.
 
 ## Beobachtungen
+
+Der Ablauf bestand am 27.12.2026 auch mit dem Programm aus dem
+[entpackten Linux-Paket 0.1.2](rust-abnahme.md#012-als-entwurf) unter Ubuntu
+26.04.1 mit denselben Versionen von Orca, AT-SPI und Speech Dispatcher.
+Der Helfer bestätigte Fokus und Ansagen in der unten genannten Reihenfolge.
+Die bekannte Cache-Warnung trat erneut auf. SHA-256 der Programmdatei
+`99e8559fea63192743efc8ca8522fcbfcfaccee753e14ed9c67f5f2f874d53bf`.
 
 Der Ablauf bestand im korrigierten Debug-Build und im optimierten
 Linux-Build der Version 0.1.1. Er bestand auch mit dem Programm aus dem

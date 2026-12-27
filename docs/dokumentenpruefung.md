@@ -23,6 +23,13 @@ bestand ebenfalls. Die Sichtprüfung bestätigte erneut das Verfassen-Fenster
 mit der richtigen Adresse, dem vollständigen Betreff, den Absätzen und der
 einzigen PDF-Datei (11,3 kB). Es wurde keine Nachricht versendet.
 
+Am 27.12.2026 bestätigte der [Windows-Test mit dem Export aus 0.1.2](https://github.com/justStellaxo/Job-FAInder/actions/runs/52062952577/job/160980019469)
+in Thunderbird 162.0 erneut Empfänger, Betreff, Nachricht und eine PDF-Datei
+im Offline-Entwurf. Das Fensterbild zeigt die Umlaute in Köln, Düsseldorf
+und Müller sowie genau einen Anhang `Bewerbung_Mueller.pdf` mit 29,7 kB.
+Die zusätzliche lokale Prüfung verglich die angehängte PDF-Datei mit der
+erzeugten Mappe. Es wurde keine Nachricht verschickt.
+
 Auf dem Windows-Testsystem waren weder klassisches noch neues Outlook noch
 die frühere Mail-App installiert. Der [Import von Jobalarmen](jobalarmpruefung.md)
 wurde separat mit anonymisierten Originalnachrichten geprüft.

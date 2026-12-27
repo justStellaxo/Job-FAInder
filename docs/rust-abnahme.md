@@ -54,6 +54,13 @@ E-Mail-Entwürfe.
 
 ### Paket und verwendete Funktionen am 27.12.2026
 
+Für [0.1.2](#012-als-entwurf) bestanden am 27.12.2026 alle zehn Prüfaufträge
+für Windows und Linux sowie die gesonderte Prüfung für macOS. Aus den
+entpackten Archiven wurden Fenster und die lokale Suche gestartet.
+Die [Windows-Prüfung](screenreaderpruefung.md#windows-ui-automation-am-27122026)
+und die [Übernahme älterer Arbeitsbereiche](#versionswechsel-unter-linux)
+wurden mit den Paketen des Entwurfs wiederholt.
+
 Im [Plattformlauf zu `12ad15e`](https://github.com/justStellaxo/Job-FAInder/actions/runs/52059626229)
 bestanden alle zehn Prüfaufträge auf Windows und Linux. Das [Linux-Programm](https://github.com/justStellaxo/Job-FAInder/actions/runs/52059626229/job/160969476629)
 öffnete ein Fenster unter X11 und unter Wayland ohne X11. Das [entpackte Linux-Archiv](https://github.com/justStellaxo/Job-FAInder/actions/runs/52059626229/job/160970068569)
@@ -176,12 +183,21 @@ der SQLite-Datenbank. Unter Ubuntu 26.04 bestanden drei aufeinanderfolgende
 Durchläufe mit jeweils frischem Testprofil. Der Test bestand anschließend
 auch mit dem auf Ubuntu 24.04 gebauten [Linux-Archiv aus GitHub Actions](https://github.com/justStellaxo/Job-FAInder/actions/runs/52042807614).
 
+Am 27.12.2026 bestand derselbe Test mit dem entpackten Programm
+[0.1.2 für Linux](#012-als-entwurf) unter Ubuntu 26.04.1. Ein frischer
+Arbeitsbereich kam aus 0.1.0, ein zweiter aus 0.1.1. Bei beiden Wechseln
+bestanden der Vergleich nach dem ersten Start und der Vergleich nach dem
+Neustart. Die Versandsperre blieb wirksam. Die Testumgebung hatte keinen
+Netzwerkzugriff.
+
 Zum Wiederholen mit Xvfb und `python3-xlib` die beiden entpackten Programme
 angeben. Sie laufen im privaten Testfenster mit einem eigenen Datenverzeichnis.
 
 ```sh
 xvfb-run -a /usr/bin/python3 packaging/linux/upgrade.py \
-  dist/JobFINDER/jobfinder dist/v0.1.1/JobFINDER/jobfinder
+  dist/JobFINDER/jobfinder dist/v0.1.2/JobFINDER/jobfinder
+xvfb-run -a /usr/bin/python3 packaging/linux/upgrade.py \
+  dist/v0.1.1/JobFINDER/jobfinder dist/v0.1.2/JobFINDER/jobfinder
 ```
 
 ### Weitere Prüfungen
@@ -264,6 +280,49 @@ beendet sich nach drei Bildern.
 
 ## Paketprüfung und Freigabe
 
+### 0.1.2 als Entwurf
+
+Am 27.12.2026 wurden alle drei Pakete und die zugehörigen Prüfsummendateien
+als unveröffentlichter GitHub-Entwurf `v0.1.2` gespeichert. Sie stammen aus
+demselben [Quellstand `4c24f74`](https://github.com/justStellaxo/Job-FAInder/tree/4c24f74d2f5dfc736c473a365d1189c46f05dd1a).
+Die [Prüfung der Abhängigkeiten](https://github.com/justStellaxo/Job-FAInder/actions/runs/52062850493)
+und alle zehn Aufträge für [Windows und Linux](https://github.com/justStellaxo/Job-FAInder/actions/runs/52062850511)
+bestanden. Die Formularprüfungen liefen in Chrome mit lokalen Testseiten.
+
+| System | Reguläre Tests | Formulartests | Pakettests | Weitere Prüfungen |
+| --- | ---: | ---: | ---: | --- |
+| [Linux x86_64](https://github.com/justStellaxo/Job-FAInder/actions/runs/52062850511/job/160979676594) | 448 | 3 | 11 | [X11, Wayland und 5.000 Stellen](https://github.com/justStellaxo/Job-FAInder/actions/runs/52062850511/job/160979676456), [Profil, geplante Suche und Neustart](https://github.com/justStellaxo/Job-FAInder/actions/runs/52062850511/job/160980365090) |
+| [Windows x64](https://github.com/justStellaxo/Job-FAInder/actions/runs/52062850511/job/160979676250) | 447 | 3 | 11 | [Suche im minimierten Fenster, Wechsel zur Trefferliste und UI Automation](https://github.com/justStellaxo/Job-FAInder/actions/runs/52062850511/job/160981034100), [Thunderbird offline](dokumentenpruefung.md) |
+| [macOS mit Apple Silicon](https://github.com/justStellaxo/Job-FAInder/actions/runs/52062877723/job/160979771390) | 448 | 3 | 11 | Ad-hoc-Signatur mit `codesign --verify --strict`, lokaler Suchdienst und natives Fenster aus dem Archiv |
+
+Auch auf dem Referenzrechner unter Ubuntu 26.04.1 bestanden Formatprüfung,
+Clippy, 448 reguläre Tests im Debug- und im optimierten Build, elf
+Pakettests und der zusätzliche Dokumententest mit PyMuPDF.
+Die [Kontrolle der 172 Kriterien](abnahme-kriterien.md) fand alle 314
+darin genannten Testnamen. Die [Zeitmessung](lastpruefung.md) gehört zu N-6.
+
+| Archiv | SHA-256 |
+| --- | --- |
+| `JobFINDER-0.1.2-Linux-x86_64.tar.gz` | `51838644cf866f35ca1afd33f6fdba54c7b7900a692a769c366d5fcc2876b560` |
+| `JobFINDER-0.1.2-Windows-AMD64.zip` | `fdc82c5e2341b74e8ed197d5fd7a570f7a6895bb6849c9041b4e5f06c5afdf24` |
+| `JobFINDER-0.1.2-Darwin-arm64.tar.gz` | `b8ec4800cba6b5e37281b3455b2b22ffff7230e3acda146ba48b8770f5708e75` |
+
+Nach dem Herunterladen wurden Prüfsummen, Zielsystem, Version, Suchdienst,
+sechs Anleitungen mit ihren lokalen Verweisen und die Lizenzdateien
+einschließlich der Carlito-Schrift kontrolliert. Das Linux-Paket lief
+zusätzlich auf dem Referenzrechner ohne externen Netzwerkzugriff.
+Die lokale Suche, das Anlegen eines Profils unter X11, die geplante
+Offline-Suche mit drei gespeicherten Treffern, der Neustart und der
+Fensterstart unter Wayland mit Weston 14.0.2 ohne X11 bestanden.
+Die weiteren Tests betrafen [Orca](screenreaderpruefung.md) und den
+[Versionswechsel](#versionswechsel-unter-linux).
+
+Nach dem Hochladen stimmten Quellstand, Beschreibung, Größen und SHA-256-Werte
+aller sechs Dateien mit den lokalen Daten überein. Für `v0.1.2` war kein
+Git-Tag angelegt. Die öffentliche Abfrage ohne Anmeldung zeigte weiterhin nur
+`v0.1.0`. Auch `v0.1.1` blieb ein Entwurf. Die Pakete haben keine
+Herausgebersignatur. Die macOS-App ist nicht notarisiert.
+
 ### 0.1.1 als Entwurf
 
 Am 27.12.2026 wurden die Archive von [Windows und Linux](https://github.com/justStellaxo/Job-FAInder/actions/runs/52042807614)
@@ -324,8 +383,26 @@ wurde mit simulierten Werkzeugen geprüft.
 ## Lastmessungen
 
 Für die Abnahme zählt die [Messung mit 5.000 gespeicherten Stellen](lastpruefung.md)
-einschließlich aller Filteränderungen und ihrer Rücknahme. Die nachfolgenden
-älteren Messungen sind für Vergleiche mit größeren Beständen erhalten.
+einschließlich aller Filteränderungen und ihrer Rücknahme.
+
+**Zusätzliche Lasttests mit 0.1.2 am 27.12.2026** unter Ubuntu 26.04.1
+mit sechs virtuellen Prozessoren, 24 GB RAM, im optimierten Build mit einem
+Testthread und niedriger Priorität. Die folgenden Einzelwerte stammen aus
+einem Lauf bei wechselnder Systemlast.
+
+- `large_backup_roundtrip` erzeugte und speicherte 50.000 erfundene Stellen
+  in 49,40 s. Sichern dauerte 633 ms, Prüfen 904 ms, Wiederherstellen mit
+  Rücksicherung 3,19 s und das erneute Öffnen 1,13 s. Die Sicherung war
+  292.884.480 Byte groß. Bei allen Stellen stimmten Kennung, Beschreibung,
+  Notiz und Status. Die nach der Sicherung gesetzte Versandsperre blieb
+  erhalten.
+- `large_workspace` prüfte 1.500 und 10.000 Stellen. Im größeren Bestand
+  blieben auch bei geänderten Adressen genau 10.000 Einträge erhalten.
+  Für die Bedienung nimmt dieser ältere Test den kleinsten von drei
+  Werten. Die [Abnahme mit 5.000 Stellen](lastpruefung.md) prüft dagegen
+  die Grenze für jede einzelne Messung.
+
+### Frühere Lastmessungen
 
 **Last** (Windows, Release, Leerlauf-Priorität, Stand 26.12.2026, Beschreibungen mit durchschnittlich 4 KB):
 
@@ -352,9 +429,11 @@ Lauf mit `4dafe85` bei niedriger Priorität und wechselnder Systemlast.
 | Trefferliste, Folgebild | 0,23 ms | 0,22 ms |
 | Textfilter, erstes Bild | 2,59 ms | 18,87 ms |
 
-Laden und Speichern der Datenbank sind darin nicht enthalten. Neubewertung, Import und
-Wiederherstellung laufen im Oberflächenthread. Bei sehr großen Beständen steht das Fenster dabei kurz
-still.
+Laden und Speichern der Datenbank sind darin nicht enthalten. In 0.1.1
+konnten Neubewertung, Import und Wiederherstellung das Fenster vorübergehend
+blockieren. Stand 0.1.2 laufen Import und Wiederherstellung im Hintergrund.
+Die Neubewertung nach Änderungen des Suchprofils kann bei großen Beständen
+weiterhin Zeit beanspruchen.
 
 Der separate Test `large_backup_roundtrip` erzeugt 50.000 fiktive Stellen
 in einer temporären SQLite-Datenbank. Er erstellt und prüft die Sicherung,
@@ -401,4 +480,4 @@ SQLite-Integritätsprüfung und enthielten alle 50.000 Stellen.
 Die [CI](../.github/workflows/desktop.yml) baut und prüft Windows und Ubuntu 24.04
 bei Codeänderungen. Reine Änderungen der Abnahmeberichte lösen keinen Paketbau aus.
 macOS läuft nach Start von Hand. Maßgeblich ist das jeweilige CI-Ergebnis.
-Die offenen externen Prüfmittel stehen in der [Aufgabenliste](aufgaben.md#noch-fehlende-prüfmittel).
+Die offenen externen Prüfmittel stehen in der [Aufgabenliste](aufgaben.md#was-noch-offen-ist).
