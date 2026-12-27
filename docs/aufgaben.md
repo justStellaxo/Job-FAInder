@@ -1,12 +1,44 @@
 # Aufgaben und noch offene Prüfungen
 
-Stand 27.12.2026. Die [Einzelprüfung aller 172 Kriterien](abnahme-kriterien.md)
+Stand 27.12.2026. Die [Einzelprüfung der bisherigen 172 Kriterien](abnahme-kriterien.md)
 nennt zu jedem Punkt die Anforderung, den Stand und den Beleg. Zum Nachlesen
 gibt es die [Bedienungsanleitung](rust-desktop.md), die
 [Prüfprotokolle](rust-abnahme.md) und den [Vergleich der 19 früheren Funktionsbereiche](funktionsvergleich.md).
 
 Der [Arbeitsplan für 0.2.0](weiterentwicklung.md) beschreibt
 die zusätzlich geprüften Abläufe und die Ziele für die Oberfläche.
+
+## Lokale KI mit Glimmer
+
+**27.12.2026 · master · in Arbeit.** Das JobFINDER-Team und seine
+Subagenten verantworten die Umsetzung und die Qualität der Ergebnisse
+bis zur [Abnahme](abnahme-kriterien.md#lokale-ki-mit-glimmer).
+Die [Prüfung mit erfundenen Daten](lokale-kipruefung.md) trennt
+automatisierte Prüfungen und tatsächliche Modellantworten.
+
+- [ ] **KI-01 · Gemeinsamer Textdienst.** Den lokalen Anbieter in den
+  Einstellungen wählbar machen und ohne Bewerbungsdaten prüfen. Projekt
+  und Auftrag getrennt halten. Für Analyse, Gespräch und Lebenslauf eine
+  vollständige, zum jeweiligen Schema passende Antwort verlangen.
+- [ ] **KI-02 · Verständliches Deutsch und Belege.** Zitate an der
+  Originalstelle einschließlich Verneinungen, Alternativen und Einschränkungen
+  prüfen. Fehlende oder widersprüchliche Belege kenntlich machen. Gesprächsfragen
+  dürfen keine Erfahrung voraussetzen. Bei Änderungen am Lebenslauf die
+  Vorschau, Auswahl und den Schutz des Originals nach A-06.2 erhalten.
+- [ ] **KI-03 · Datenschutz und Abbruch.** Nur die gewählten Texte und
+  den Lebenslauf nur nach Zustimmung je Auftrag verarbeiten. Bei Überlänge,
+  nicht erreichbarem Dienst, Abbruch, Profilwechsel oder veralteter Antwort
+  bisherige Ergebnisse und manuelle Eingaben schützen. Kein automatischer
+  Wechsel zu einem anderen Anbieter.
+- [ ] **KI-04 · Fachliche Prüfung.** Die 42 vorab festgelegten Fälle
+  beurteilen, Fehler mit Gegenbeispiel beheben, erneut prüfen und die
+  Nachweise fortschreiben. Modell, Hardware, Zeit, Speicher und Freigabe
+  getrennt vom Funktionstest dokumentieren.
+
+**Nächster Schritt** ist der Vergleich der bisherigen Zitatprüfung mit
+den Gegenbeispielen. Danach folgen der lokale Transport, die Bedienung und
+die Prüfung mit echten Modellantworten auf erfundene Texte. Der bisherige
+OpenAI-Test mit Beispielantworten belegt keine lokale Inferenz.
 
 ## Was noch offen ist
 

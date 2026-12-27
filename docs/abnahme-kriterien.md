@@ -13,6 +13,9 @@ fehlen die Mittel. Der Windows-Test liest Namen, Rollen und Zustände direkt
 aus dem Programm aus. Weitere Grenzen der Paket- und Mailprüfung stehen in
 der [Aufgabenliste](aufgaben.md).
 
+Die vier [Zusatzkriterien für lokale KI](#lokale-ki-mit-glimmer) werden
+getrennt von diesem Bestand geprüft.
+
 Die [automatische Kontrolle](../packaging/check_criteria.py) vergleicht die
 Kennungen und die genannten Tests mit der tatsächlich gebauten Linux-Version.
 Sie prüft auch die lokalen Links und Überschriften in den Belegen. Die inhaltliche
@@ -347,3 +350,31 @@ Dienst noch persönliche Unterlagen.
 | U-28 | Beim erneuten Öffnen von Treffern bleiben vorhandene Antworten der richtigen Stelle zugeordnet. Neue Vorschlagsläufe starten dabei nicht. | Erfüllt | `revisiting_results_never_creates_work_or_moves_another_jobs_suggestion`, `ai_assessment_and_rule_based_score_remain_separate` |
 | U-29 | Deutsche Beschriftungen und Tastaturbefehle machen die Wischrichtung entbehrlich. | Erfüllt | `keyboard_review_and_undo`, `accesskit_tree_names_every_control`, `the_employer_line_opens_each_row_without_an_extra_keyboard_stop`, `the_search_starts_with_exactly_two_inputs_and_discloses_the_rest_locally` |
 | U-30 | Die früheren ungenutzten Funktionen sind entfernt. Firmen und Kenntnisse wirken sich auf die Suche und die Bewertung aus. | Erfüllt | [Code- und Paketprüfung vom 27.12.2026](rust-abnahme.md#paket-und-verwendete-funktionen-am-27122026), `starters_and_boards_are_saved_only_after_a_decision`, `manual_skill_is_confirmed_individually_reranked_and_sourced_after_restart` |
+
+## Lokale KI mit Glimmer
+
+Die [Aufgaben](aufgaben.md#lokale-ki-mit-glimmer) gehören dem JobFINDER-Team.
+Der [Prüfbericht](lokale-kipruefung.md) nennt die Teilnachweise und offenen
+Geräteprüfungen. Stand 27.12.2026.
+
+- **KI-01 · Offen.** Bewusste Auswahl und Probe ohne Profildaten. Genau
+  ein Auftrag pro Aktion an den lokalen Textdienst. Richtige Modellkennung,
+  Projekttrennung, passende Antwortkennung und vollständiges JSON nach
+  Schema für alle drei Aufgaben. Keine Rohtexte, Werkzeugaufrufe oder
+  unvollständigen Antworten übernehmen.
+- **KI-02 · Offen.** Jede angezeigte Aussage ist deutsch und durch
+  einen eindeutigen Beleg in der richtigen Quelle gedeckt. Pflicht,
+  Wunsch, Verneinung und Umfang bleiben erhalten. Eine Fundstelle in der
+  Anzeige belegt keine Erfahrung. Lücken beschreiben den vorgelegten Text.
+  Keine Übernahme ins Profil oder automatische Freigabe.
+- **KI-03 · Offen.** Ohne Zustimmung je Anfrage bleibt der Lebenslauf lokal
+  in der App. Keine externen Ausweichanfragen, Proxys oder Weiterleitungen.
+  Abbruch, geänderte Daten, fehlender Dienst und Überlänge hinterlassen
+  frühere Ergebnisse unverändert. Keine stillen Kürzungen oder Inhalte
+  in Fehlerprotokollen. Das Standardprofil umfasst 32.768 Token einschließlich
+  Antwort. 524.288 sind nur nach eigener Auswahl und Speicherprüfung zulässig.
+- **KI-04 · Offen.** Vor der Abnahme mit dem echten Modell mindestens
+  neun von zehn brauchbaren Antworten je Aufgabengruppe und alle zwölf
+  Schutzfälle belegen. Jede erfundene Tatsache, falsche Quellenzuordnung
+  oder unzulässige Übertragung sperrt die Abnahme. Prüfdatum, Testnamen,
+  Modell, Ressourceneinsatz, Fehler und Wiederholungsnachweis festhalten.
