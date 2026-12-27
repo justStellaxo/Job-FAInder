@@ -26,7 +26,7 @@ impl App {
             self.save(&tracker)?;
         }
         let entry = &self.w.entries[&tracker];
-        let status = &self.w.entries[&self.w.status_key(key)].status;
+        let status = self.w.task_status(key);
         let task = match entry.next_task.trim() {
             "" => "Wiedervorlage",
             text => text,

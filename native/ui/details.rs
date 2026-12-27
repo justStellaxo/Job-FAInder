@@ -242,6 +242,10 @@ const SALARIES: &str = "https://web.arbeitsagentur.de/entgeltatlas/";
 impl App {
     pub(super) fn decide(&mut self, key: &str, status: &str) -> Result<()> {
         let mut owner = self.w.status_key(key);
+        ensure!(
+            owner == key || !self.w.separate_applications(key),
+            "Bitte öffne die Bewerbung, deren Status du ändern möchtest."
+        );
         let tracker = self.w.tracker(key);
         let revision = self
             .w
@@ -364,15 +368,13 @@ impl App {
             });
         }
         let mut separate = None;
-        let owner = self.w.status_key(key);
-        let status = &self.w.entries[&owner].status;
         for (index, other) in self.detail.repeats.iter().enumerate() {
             let Some(o) = self.w.entries.get(other) else {
                 continue;
             };
             ui.horizontal_wrapped(|ui| {
                 ui.small("Mögliche Dublette:");
-                let status = if sent(&o.status) { &o.status } else { status };
+                let status = self.w.task_status(other);
                 let text = format!("{} · {} · {status}", o.job.title, o.job.source);
                 if as_link(ui.link(text)).clicked() {
                     open = Some(other.clone());
@@ -431,8 +433,14 @@ impl App {
         let tracker = self.w.tracker(key);
         let e = &self.w.entries[&owner];
         let independent = self.w.separate_applications(key);
+        let ambiguous = independent && owner != key;
         if !self.detail.repeats.is_empty() {
-            if independent {
+            if ambiguous {
+                design::hint(
+                    ui,
+                    "Hier bearbeitest du nur die Unterlagen, Notizen und Termine dieses Fundorts. Für Status und Bewerbungsdatum öffne oben die jeweilige Bewerbung.",
+                );
+            } else if independent {
                 design::hint(
                     ui,
                     "Zu dieser Stelle gibt es getrennte Bewerbungen. Status, Notiz und Aufgabe gehören jeweils zur ausgewählten Bewerbung.",
@@ -443,9 +451,9 @@ impl App {
                     "Status, Notiz, Aufgabe und Wiedervorlage gelten für diese Fundorte gemeinsam. Mit „Gehört nicht zusammen“ lassen sich verschiedene Stellen trennen.",
                 );
             }
-            if owner != key && sent(&e.status) {
+            if !ambiguous && owner != key && sent(&e.status) {
                 ui.strong(format!(
-                    "Bewerbung über {} · Änderungen gelten für diese Bewerbung",
+                    "Bewerbung über {} · Status und Bewerbungsdatum gehören zu dieser Bewerbung",
                     e.job.source
                 ));
             }
@@ -460,12 +468,15 @@ impl App {
         if self
             .correction
             .as_ref()
-            .is_some_and(|c| handing_over || !c.valid(&self.w, key))
+            .is_some_and(|c| ambiguous || handing_over || !c.valid(&self.w, key))
         {
             self.correction = None;
             self.status = "Die Bewerbung hat sich geändert. Bitte den Status erneut prüfen.".into();
         }
         ui.horizontal_wrapped(|ui| {
+            if ambiguous {
+                return;
+            }
             if handing_over {
                 ui.disable();
             }
@@ -584,8 +595,18 @@ impl App {
         let mut task_changed = false;
         let columns = if ui.available_width() < 420. { 1 } else { 2 };
         ui.columns(columns, |cols| {
-            task_changed |= field(&mut cols[0], "Wiedervorlage (JJJJ-MM-TT)", &mut e.follow_up);
-            task_changed |= field(&mut cols[columns - 1], "Nächste Aufgabe", &mut e.next_task);
+            task_changed |= keyed_field(
+                &mut cols[0],
+                ("follow-up", &tracker),
+                "Wiedervorlage (JJJJ-MM-TT)",
+                &mut e.follow_up,
+            );
+            task_changed |= keyed_field(
+                &mut cols[columns - 1],
+                ("task", &tracker),
+                "Nächste Aufgabe",
+                &mut e.next_task,
+            );
         });
         let follow_up = date(&e.follow_up);
         let export_follow_up =
@@ -605,25 +626,33 @@ impl App {
             self.approved = false;
             self.save(&tracker)?;
         }
-        let e = self.w.entries.get_mut(&owner).unwrap();
+        let application = if ambiguous { key } else { &owner };
+        let e = self.w.entries.get_mut(application).unwrap();
         let mut application_changed = false;
         if sent(&e.status) {
             ui.columns(columns, |cols| {
-                if field(&mut cols[0], "Beworben am (JJJJ-MM-TT)", &mut e.applied_on) {
+                if keyed_field(
+                    &mut cols[0],
+                    ("applied", application),
+                    "Beworben am (JJJJ-MM-TT)",
+                    &mut e.applied_on,
+                ) {
                     application_changed = true;
                     if let Some(undo) = &mut self.undo
-                        && undo.key == owner
+                        && undo.key == application
                     {
                         undo.automatic_date = None;
                     }
                 }
-                application_changed |= field(
+                application_changed |= keyed_field(
                     &mut cols[columns - 1],
+                    ("channel", application),
                     "Bewerbungsweg, z. B. E-Mail oder Portal",
                     &mut e.channel,
                 );
-                application_changed |= field(
+                application_changed |= keyed_field(
                     &mut cols[0],
+                    ("origin", application),
                     "Fundort, z. B. Portal, Aushang oder Empfehlung",
                     &mut e.origin,
                 );
@@ -668,7 +697,7 @@ impl App {
         }
         if application_changed {
             self.approved = false;
-            self.save(&owner)?;
+            self.save(application)?;
         }
         let (contact_changed, appointment) = self.contacts(ui, key);
         let e = self.w.entries.get_mut(key).unwrap();

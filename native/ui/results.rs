@@ -342,14 +342,17 @@ impl App {
             {
                 continue;
             }
+            // With several submissions the status filter must open the
+            // matching application, even when the employer is listed first.
+            let separate = !f.stage.is_empty() && w.separate_applications(key);
             let fits = |k: &&String| {
                 let e = &w.entries[*k];
-                e.score >= f.criteria.min_score && matcher.includes(e)
+                let stage = if separate { e.status.as_str() } else { status };
+                (f.stage.is_empty() || f.stage == stage)
+                    && e.score >= f.criteria.min_score
+                    && matcher.includes(e)
             };
             let shown = kept.or_else(|| {
-                if !f.stage.is_empty() && status != f.stage {
-                    return None;
-                }
                 if f.temporary
                     && let Some(run) = run
                 {
@@ -778,8 +781,7 @@ impl App {
             });
             let others = groups.get(key).map_or(&[][..], |g| g.as_slice());
             let tracker = &self.w.entries[&self.w.tracker(key)];
-            let status = self.w.leading(others).unwrap_or(key);
-            let status = self.w.entries.get(status).map_or("", |e| &e.status);
+            let status = self.w.task_status(key);
             ui.separator();
             egui::Frame::NONE
                 .inner_margin(egui::Margin::symmetric(0, 4))
@@ -885,11 +887,7 @@ impl App {
                             ui.small("Vermutlich dieselbe Stelle, hier einmal gezählt:");
                             for other in others {
                                 let source = &self.w.entries[other];
-                                let status = if details::sent(&source.status) {
-                                    &source.status
-                                } else {
-                                    status
-                                };
+                                let status = self.w.task_status(other);
                                 if as_link(ui.link(format!("{} · {status}", source.job.source)))
                                     .clicked()
                                 {

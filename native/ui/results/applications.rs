@@ -24,13 +24,19 @@ fn posting(e: &Entry) -> &Job {
     }
 }
 
-fn stage<'a>(w: &'a Workspace, key: &str) -> &'a str {
-    let owner = w.status_key(key);
-    let status = &w.entries[&owner].status;
-    if status == "Neu" && has_draft(&w.entries[key]) {
-        DRAFT
+fn has_appointment(e: &Entry) -> bool {
+    e.appointments.iter().any(|a| {
+        !a.time.trim().is_empty() || !a.title.trim().is_empty() || !a.place.trim().is_empty()
+    })
+}
+
+/// The decision is shared until a submission exists. After that, a draft
+/// or meeting at a different source is not proof of a second submission.
+fn stage<'a>(e: &'a Entry, decision: &'a str) -> &'a str {
+    if details::sent(decision) {
+        &e.status
     } else {
-        status
+        decision
     }
 }
 
@@ -54,28 +60,31 @@ impl App {
             };
             let status = w.entries[lead].status.as_str();
             let sent = details::sent(status);
-            // Once sent, the actual application and its lock stay at the
-            // original source. Before that, reopen the exact draft being edited.
-            let drafts = !sent && members.iter().any(|k| has_draft(&w.entries[k]));
+            let separate = sent && w.separate_applications(key);
+            // Drafts and appointments are stored at the opened source. Only
+            // shared tasks can already be reached through another row.
+            let work = |k: &String| {
+                let e = &w.entries[k];
+                has_draft(e)
+                    || has_appointment(e)
+                    || (separate || status == "Neu")
+                        && (w.follow_up_visible(k) || !e.next_task.trim().is_empty())
+            };
+            let show_lead = !sent && status != "Neu" && !members.iter().any(work);
             let previous = out.counts.total;
             for k in members {
                 let e = &w.entries[k];
                 let kept = keep == Some(k);
-                let eligible = if sent {
-                    details::sent(&e.status)
-                } else if drafts {
-                    has_draft(e)
-                } else {
-                    status != "Neu" && k == lead
-                };
-                if !kept && (status == "Ignoriert" || !eligible) {
+                let eligible = details::sent(&e.status) || work(k) || show_lead && k == lead;
+                let actual = stage(e, status);
+                if !kept && (actual == "Ignoriert" || !eligible) {
                     continue;
                 }
                 let job = posting(e);
                 out.counts.add(job);
-                let actual = if sent { e.status.as_str() } else { status };
-                let matches_status =
-                    f.stage.is_empty() || f.stage == actual || f.stage == DRAFT && drafts;
+                let matches_status = f.stage.is_empty()
+                    || f.stage == actual
+                    || f.stage == DRAFT && !details::sent(actual) && has_draft(e);
                 if !kept && !matches_status {
                     continue;
                 }
@@ -102,11 +111,12 @@ impl App {
                     .follow_up_visible(&tracker)
                     .then(|| details::date(&w.entries[&tracker].follow_up))
                     .flatten();
-                let date = if f.criteria.newest && sent && actual != "Versand prüfen" {
-                    details::date(&e.applied_on)
-                } else {
-                    None
-                };
+                let date =
+                    if f.criteria.newest && details::sent(actual) && actual != "Versand prüfen" {
+                        details::date(&e.applied_on)
+                    } else {
+                        None
+                    };
                 // By default, valid follow-ups come first, soonest first.
                 // When requested, sort primarily by the real submission date.
                 rows.push((Reverse(date), due.is_none(), due, Reverse(visible.score), k));
@@ -136,7 +146,17 @@ impl App {
                 continue;
             };
             let job = posting(e);
-            let status = stage(&self.w, key);
+            let owner = &self.w.entries[&self.w.status_key(key)];
+            let status = stage(e, &owner.status);
+            let label = if status != "Neu" {
+                status
+            } else if has_draft(e) {
+                DRAFT
+            } else if has_appointment(e) {
+                "Termin"
+            } else {
+                "Aufgabe"
+            };
             let tracker = self.w.tracker(key);
             let task = &self.w.entries[&tracker];
             ui.separator();
@@ -165,8 +185,8 @@ impl App {
                 } else {
                     ACCENT
                 };
-                ui.label(design::bold(ui, status, 16.).color(color));
-                if !details::sent(status) && status != DRAFT && has_draft(e) {
+                ui.label(design::bold(ui, label, 16.).color(color));
+                if !details::sent(status) && label != DRAFT && has_draft(e) {
                     design::hint(ui, "Entwurf");
                 }
             });
@@ -188,6 +208,16 @@ impl App {
                     }
                 }
             });
+            if !details::sent(status) && details::sent(&owner.status) {
+                if self.w.separate_applications(key) {
+                    design::hint(ui, "Zu dieser Stelle gibt es bereits mehrere Bewerbungen.");
+                } else {
+                    design::hint(
+                        ui,
+                        format!("Anderer Fundort: {} · {}", owner.job.source, owner.status),
+                    );
+                }
+            }
             if status == "Versand prüfen" {
                 ui.colored_label(
                     ui.visuals().warn_fg_color,

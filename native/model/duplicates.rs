@@ -400,7 +400,7 @@ impl Workspace {
             } else {
                 ""
             };
-            let status = &self.entries[&self.status_key(key)].status;
+            let status = self.task_status(key);
             let deadline = if dated {
                 self.deadline(key, status)
             } else {
@@ -520,9 +520,19 @@ impl Workspace {
             .map(|(key, _)| key)
     }
 
+    /// When two applications exist, a third posting cannot be assigned to
+    /// either of them. Its own appointments must survive a rejection elsewhere.
+    pub(crate) fn task_status(&self, key: &str) -> &str {
+        if self.separate_applications(key) {
+            &self.entries[key].status
+        } else {
+            &self.entries[&self.status_key(key)].status
+        }
+    }
+
     pub fn tracker(&self, key: &str) -> String {
         if self.separate_applications(key) {
-            return self.status_key(key);
+            return key.to_owned();
         }
         self.groups()
             .get(key)
