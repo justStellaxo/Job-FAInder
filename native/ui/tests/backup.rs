@@ -926,3 +926,56 @@ fn deleting_a_profile_requires_a_durable_pause_when_another_search_is_scheduled(
     assert_eq!(app.db.last_profile(&app.profiles), current);
     Ok(())
 }
+#[test]
+fn the_backup_notice_includes_unfinished_drafts_but_excludes_import_previews() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = shell::demo_app(dir.path())?;
+    let key = app.w.entries.keys().next().unwrap().clone();
+    let entry = app.w.entries.get_mut(&key).unwrap();
+    entry.draft = "Beginn eines Entwurfs".into();
+    entry.letter = "Sehr geehrte".into();
+    entry.mail_draft = Some(MailDraft {
+        body: "Hiermit bewerbe".into(),
+        ..Default::default()
+    });
+    app.save(&key)?;
+    let table = dir.path().join("Import.csv");
+    std::fs::write(&table, "Titel;Firma\nUnbestätigteVorschau;Test")?;
+    app.read_table(&table)?;
+    finish(&mut app)?;
+    app.open_page(Page::Settings);
+    let view = frame_of(4000., &mut app, &ctx, vec![]);
+    assert!(app.data.table.is_some());
+    let button = view
+        .iter()
+        .find(|(s, _)| s == "Sicherung aller Profile erstellen")
+        .unwrap()
+        .1
+        .y;
+    let backup = dir.path().join("Kopie.sqlite3");
+    app.create_backup(&backup)?;
+    finish(&mut app)?;
+    let saved = std::fs::read(&backup)?;
+    for item in [
+        "Beginn eines Entwurfs",
+        "Sehr geehrte",
+        "Hiermit bewerbe",
+        "UnbestätigteVorschau",
+    ] {
+        assert_eq!(
+            saved
+                .windows(item.len())
+                .any(|part| part == item.as_bytes()),
+            item != "UnbestätigteVorschau",
+            "{item}"
+        );
+    }
+    for text in ["Entwürfen", "unfertige Eingaben beim Import"] {
+        assert!(
+            view.iter()
+                .any(|(s, pos)| s.contains(text) && pos.y < button),
+            "{text}"
+        );
+    }
+    Ok(())
+}

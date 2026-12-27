@@ -256,8 +256,10 @@ Sie ist nicht verschlüsselt. Nur eine Instanz kann denselben Arbeitsbereich
 Stellenfeeds, damit Abruflimits auch nach einem Neustart gelten.
 
 Unter **Einstellungen** kannst du mit **Sicherung aller Profile erstellen**
-eine private Kopie anlegen. Die Datei enthält weder Zugangsschlüssel noch
-unfertige Eingaben und ist unverschlüsselt. Bewahre sie geschützt auf.
+eine private Kopie anlegen. Sie enthält auch begonnene Entwürfe,
+Anschreiben und E-Mails, die du in der App bearbeitest. Zugangsschlüssel
+und noch nicht übernommene Importvorschauen bleiben ausgenommen.
+**Die Datei ist unverschlüsselt.** Bewahre sie geschützt auf.
 **Sicherung wiederherstellen** zeigt beide Arbeitsbereiche zum Vergleich.
 Vor dem Ersetzen prüft die App die Datei erneut und sichert den aktuellen
 Stand. Versandsperren werden dabei nur ergänzt, nie entfernt. Tausche die

@@ -471,9 +471,14 @@ impl App {
                 ui.heading("Sicherung und Wiederherstellung");
             }
             if !recovery {
-                let scope = RichText::new(
-                    "JobFINDER sichert alle Profile mit Stellen, Bewerbungen, Notizen, Suchläufen, Lebensläufen, Anlagen und Versandsperren. API-Schlüssel und unfertige Eingaben werden nicht gesichert.",
-                );
+                let details = if compact {
+                    "Notizen und Unterlagen"
+                } else {
+                    "Notizen, Suchläufen, Lebensläufen, Anlagen und Versandsperren"
+                };
+                let scope = RichText::new(format!(
+                    "JobFINDER sichert alle Profile mit Stellen, Bewerbungen, Entwürfen, {details}. API-Schlüssel und unfertige Eingaben beim Import sind ausgenommen."
+                ));
                 ui.label(if compact { scope.small() } else { scope });
                 ui.label(design::bold(
                     ui,
