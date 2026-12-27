@@ -570,29 +570,28 @@ fn details(source: &str, row: &Value, description: &str) -> Metadata {
         );
     }
     contract.retain(|v| !v.trim().is_empty());
-    let mut salary = if source == "Greenhouse" {
-        greenhouse_pay(row).unwrap_or_default()
+    let salary = if source == "Greenhouse" {
+        greenhouse_pay(row)
     } else {
-        String::new()
-    };
-    if salary.is_empty() {
-        salary = plain(text(row, &["salary", "salaryRangePlain", "salaryRange"]));
+        None
     }
-    if salary.is_empty() && row["compensation_visible"] == true {
-        salary = plain(text(row, &["compensation"]));
-    }
-    if salary.is_empty() {
-        salary = plain(text(
-            &row["compensation"],
-            &[
-                "compensationTierSummary",
-                "scrapeableCompensationSalarySummary",
-            ],
-        ));
-    }
-    if salary.is_empty() {
-        salary = plain(&pay(row).unwrap_or_default());
-    }
+    .or_else(|| {
+        let compensation = &row["compensation"];
+        [
+            row.get("salary"),
+            row.get("salaryRangePlain"),
+            row.get("salaryRange"),
+            (row["compensation_visible"] == true).then_some(compensation),
+            compensation.get("compensationTierSummary"),
+            compensation.get("scrapeableCompensationSalarySummary"),
+        ]
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(plain)
+        .find(|s| crate::model::salary::stated(s).is_some())
+    })
+    .unwrap_or_else(|| plain(&pay(row).unwrap_or_default()));
     let mut language = text(row, &["language", "languageCode"]);
     if language.is_empty() {
         language = text(&row["language"], &["code"]);

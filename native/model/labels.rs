@@ -93,8 +93,9 @@ impl Metadata {
     }
 
     pub fn salary_label(&self) -> String {
-        let Some((amount, period)) = self.salary.rsplit_once('/') else {
-            return self.salary.clone();
+        let salary = self.source_salary().unwrap_or_default();
+        let Some((amount, period)) = salary.rsplit_once('/') else {
+            return salary.to_owned();
         };
         let unit = match compact(period.trim()).as_str() {
             "year" | "yr" | "yearly" | "annual" | "annually" | "peryear" | "peryearsalary" => {
@@ -104,7 +105,7 @@ impl Metadata {
             "week" | "weekly" | "perweek" | "perweeksalary" => "Woche",
             "day" | "daily" | "perday" | "perdaysalary" => "Tag",
             "hour" | "hourly" | "perhour" | "perhoursalary" => "Stunde",
-            _ => return self.salary.clone(),
+            _ => return salary.to_owned(),
         };
         format!("{} pro {unit}", amount.trim_end())
     }

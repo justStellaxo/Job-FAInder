@@ -1156,6 +1156,45 @@ fn stored_examples_fill_metadata() {
 }
 
 #[test]
+fn empty_salary_markers_do_not_hide_provider_values_or_text_pay() {
+    let remotive = |marker: &str, description: &str| {
+        let body = serde_json::json!({"jobs": [{
+            "id": 7, "title": "Koch", "company_name": "Beispiel GmbH",
+            "url": "https://remotive.com/remote-jobs/7",
+            "salary": marker, "description": description
+        }]});
+        one("Remotive", &body.to_string())
+    };
+    for marker in ["0", "0.00", "<p>0,00 €</p>", "0–0 EUR / yr", "N/A", "—"] {
+        let empty = remotive(marker, "");
+        assert!(empty.details.salary.is_empty(), "{marker}");
+        assert!(!empty.overview().contains("Vergütung laut Quelle"));
+        let job = remotive(marker, "Gehalt: 45.000 € pro Jahr.");
+        assert!(
+            job.overview()
+                .contains("Aus Text erkannt: Vergütung: 45.000 € pro Jahr"),
+            "{marker}"
+        );
+    }
+    let job = one(
+        "Lever",
+        r#"[{"id":"a","text":"Koch","hostedUrl":"https://jobs.lever.co/acme/a",
+            "salary":"0","salaryRangePlain":"-",
+            "salaryRange":{"min":43000,"max":51000,"currency":"EUR","interval":"year"}}]"#,
+    );
+    assert_eq!(job.details.salary, "43000–51000 EUR / year");
+    let job = one(
+        "Ashby",
+        r#"{"jobs":[{"id":"b","title":"Koch","jobUrl":"https://example.org/b",
+            "compensation":{"compensationTierSummary":"0","scrapeableCompensationSalarySummary":"€20 / hour"}}]}"#,
+    );
+    assert_eq!(job.details.salary, "€20 / hour");
+    for original in ["Nach Vereinbarung", "Unbezahlt", "0–20 EUR / hour"] {
+        assert_eq!(remotive(original, "").details.salary, original);
+    }
+}
+
+#[test]
 fn missing_metadata_stays_empty() {
     let ok = one(
         "Remote OK",

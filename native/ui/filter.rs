@@ -356,13 +356,7 @@ impl Matcher<'_> {
         let d = &job.details;
         // Only consult the inferred values when the source says nothing.
         let facts = LazyCell::new(|| entry.read_facts());
-        let salary = || {
-            if d.salary.trim().is_empty() {
-                facts.salary.as_str()
-            } else {
-                &d.salary
-            }
-        };
+        let salary = || d.source_salary().unwrap_or_else(|| facts.salary.as_str());
         let contract = |wanted: &str, classes| {
             classified(&d.contract, wanted, classes)
                 .or_else(|| classified(&facts.contract, wanted, classes))
@@ -568,6 +562,44 @@ mod tests {
         assert!(f.includes(&job(|j| j.details.published = "2026-12-01".into())));
         let f = with(|c| c.min_salary = "viel".into());
         assert!(f.includes(&job(|_| ())) && f.problems().len() == 1);
+    }
+
+    #[test]
+    fn old_salary_placeholders_fall_back_to_the_posting_for_both_filters() {
+        let present = with(|c| c.with_salary = true);
+        let mut threshold = with(|c| c.min_salary = "50000".into());
+        for marker in ["0", "0,00", "$0", "0 CHF / Monat", "n/a", "Keine Angabe"] {
+            let mut j = job(|j| j.details.salary = marker.into());
+            assert!(!present.includes(&j), "{marker}");
+            assert!(j.details.salary_label().is_empty());
+            assert!(j.overview().ends_with("Vergütung"));
+            threshold.criteria.hide_missing = false;
+            assert!(threshold.includes(&j));
+            j.description = "Gehalt: 45.000 € pro Jahr.".into();
+            assert!(present.includes(&j) && !threshold.includes(&j), "{marker}");
+            assert!(
+                j.overview()
+                    .contains("Aus Text erkannt: Vergütung: 45.000 € pro Jahr")
+            );
+            threshold.criteria.hide_missing = true;
+            j.description = "Gehalt: 56.000 EUR / yr.".into();
+            assert!(threshold.includes(&j), "{marker}");
+            assert_eq!(j.details.salary, marker);
+        }
+    }
+
+    #[test]
+    fn abbreviated_years_use_the_same_period_in_the_filter_and_the_label() {
+        for unit in ["/yr", "/ yr", "/  YR", "/\u{a0}yr"] {
+            let j = job(|j| j.details.salary = format!("45000 EUR {unit}"));
+            assert_eq!(j.details.salary_label(), "45000 EUR pro Jahr");
+            let mut f = with(|c| c.min_salary = "50000".into());
+            assert!(!f.includes(&j), "{unit}");
+            f.criteria.hide_missing = true;
+            f.criteria.min_salary = "45000".into();
+            assert!(f.includes(&j), "{unit}");
+        }
+        assert!(Salary::parse("45000 EUR / yr or 4000 EUR / month").is_none());
     }
 
     #[test]

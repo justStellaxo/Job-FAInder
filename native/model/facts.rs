@@ -104,7 +104,7 @@ pattern!(
     PAY,
     r"(?:\b(?:ab|bis zu|bis|von|zwischen|up to|from|between) )?(?:(?:€|\beur|\bchf) ?)?\b\d{1,3}(?:[.,'’ ]?\d{3})*(?:,(?:\d{2}|-+))? ?(?:k|tsd\.?)? ?(?:€|euro?\b|chf\b)?",
     r"(?: ?(?:-|–|—|bis|und|to|and) ?(?:€|eur|chf)? ?\d{1,3}(?:[.,'’ ]?\d{3})*(?:,(?:\d{2}|-+))? ?(?:k|tsd\.?)? ?(?:€|euro?\b|chf\b)?)?",
-    r" ?(?:\(?(?:brutto|gross)\)?)? ?(?:/|pro|per|im|a|je)? ?(?:jahr\b|year\b|annum\b|annually\b|jährlich\b|monat\b|month\b|monatlich\b|stunde\b|std\b|hour\b|p\. ?a\.|jahresbrutto|monatsbrutto)"
+    r" ?(?:\(?(?:brutto|gross)\)?)? ?(?:/|pro|per|im|a|je)? ?(?:jahr\b|year\b|yr\b|annum\b|annually\b|jährlich\b|monat\b|month\b|monatlich\b|stunde\b|std\b|hour\b|p\. ?a\.|jahresbrutto|monatsbrutto)"
 );
 pattern!(
     OTHER_MONEY,
@@ -210,7 +210,7 @@ pub struct Extracted {
 impl Entry {
     fn facts_stamp(&self) -> u64 {
         let mut hash = DefaultHasher::new();
-        (1_u8, &self.job.title, &self.job.description).hash(&mut hash);
+        (2_u8, &self.job.title, &self.job.description).hash(&mut hash);
         hash.finish()
     }
 
@@ -293,9 +293,13 @@ impl Job {
             missing.push("Aktualisierungsdatum");
         }
         for (name, source, text) in [
-            ("Vertrag", &d.contract, &facts.contract),
-            ("Sprache", &d.language, &facts.language),
-            ("Vergütung", &d.salary, &facts.salary),
+            ("Vertrag", d.contract.as_str(), &facts.contract),
+            ("Sprache", d.language.as_str(), &facts.language),
+            (
+                "Vergütung",
+                d.source_salary().unwrap_or_default(),
+                &facts.salary,
+            ),
         ] {
             if !source.trim().is_empty() {
                 continue;

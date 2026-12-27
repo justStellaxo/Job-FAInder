@@ -552,11 +552,7 @@ impl App {
             let d = &e.job.details;
             let (overview, pay) = v.read.entry(key.clone()).or_insert_with(|| {
                 let facts = e.read_facts();
-                let pay = if d.salary.trim().is_empty() {
-                    facts.salary.clone()
-                } else {
-                    d.salary.clone()
-                };
+                let pay = d.source_salary().unwrap_or(&facts.salary).to_owned();
                 (e.job.overview_with(&facts), pay)
             });
             let others = groups.get(key).map_or(&[][..], |g| g.as_slice());

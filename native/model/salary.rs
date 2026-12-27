@@ -5,6 +5,30 @@ use std::sync::LazyLock;
 
 pub const CURRENCIES: &[&str] = &["EUR", "CHF", "GBP", "USD"];
 
+/// Ignore only empty markers and zero amounts. Real but unparseable
+/// descriptions must still be shown in the words of the source.
+pub fn stated(text: &str) -> Option<&str> {
+    static EMPTY: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(concat!(
+            r"(?i)^(?:[-–—]+|null|n/?a|n\.a\.|k\. ?a\.|keine angabe|nicht angegeben|",
+            r"not specified|not disclosed|not provided|",
+            r"(?:(?:[€$£]|eur|usd|gbp|chf)\s*)?0+(?:[.,]0+)?",
+            r"(?:\s*[-–—]\s*0+(?:[.,]0+)?)?(?:\s*(?:[€$£]|eur|usd|gbp|chf))?",
+            r"(?:\s*(?:/|pro|per)\s*(?:jahr|year|yr|monat|month|stunde|hour))?)$"
+        ))
+        .unwrap()
+    });
+    let text = text.trim();
+    (!text.is_empty() && !EMPTY.is_match(text)).then_some(text)
+}
+
+impl super::Metadata {
+    /// Apply the same rule to values saved before the feed parser learned it.
+    pub fn source_salary(&self) -> Option<&str> {
+        stated(&self.salary)
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Period {
     Year,
@@ -70,7 +94,9 @@ fn single<T: Copy>(text: &str, table: &[(T, &[&str])]) -> Option<T> {
 impl Salary {
     /// Requires one currency, one period and one plausible amount or range.
     pub fn parse(text: &str) -> Option<Self> {
+        static YEAR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"/\s*yr\b").unwrap());
         let text = text.to_lowercase();
+        let text = YEAR.replace_all(&text, "/year");
         let currency = single(
             &text,
             &[
@@ -85,7 +111,7 @@ impl Salary {
             &[
                 (
                     Some(Period::Year),
-                    &["jahr", "jähr", "p.a", "p. a", "year", "annu", "/yr"],
+                    &["jahr", "jähr", "p.a", "p. a", "year", "annu"],
                 ),
                 (Some(Period::Month), &["monat", "month", "mtl"]),
                 (
