@@ -166,19 +166,38 @@ fn number(value: &Value) -> Option<i64> {
 fn plain(value: &str) -> String {
     fn visible(html: &str) -> String {
         let doc = Html::parse_fragment(html);
-        doc.root_element()
-            .descendants()
-            .filter_map(|node| {
-                let text = node.value().as_text()?;
-                let hidden = node.ancestors().any(|p| {
+        let mut out = String::new();
+        for node in doc.root_element().descendants() {
+            if node.value().as_element().is_some_and(|e| {
+                matches!(
+                    e.name(),
+                    "li" | "p"
+                        | "br"
+                        | "div"
+                        | "section"
+                        | "tr"
+                        | "h1"
+                        | "h2"
+                        | "h3"
+                        | "h4"
+                        | "h5"
+                        | "h6"
+                )
+            }) {
+                out.push('\n');
+            }
+            if let Some(text) = node.value().as_text()
+                && !node.ancestors().any(|p| {
                     p.value()
                         .as_element()
                         .is_some_and(|e| matches!(e.name(), "script" | "style" | "template"))
-                });
-                (!hidden).then_some(text.text.as_ref())
-            })
-            .collect::<Vec<&str>>()
-            .join(" ")
+                })
+            {
+                out.push(' ');
+                out.push_str(&text.text);
+            }
+        }
+        out
     }
     let mut value = value.to_owned();
     if value.contains(['<', '&']) {
@@ -189,12 +208,27 @@ fn plain(value: &str) -> String {
             value = visible(&value);
         }
     }
-    value.split_whitespace().collect::<Vec<_>>().join(" ")
+    // A refusal in the next paragraph must not cancel an offered benefit.
+    value
+        .lines()
+        .map(|line| line.split_whitespace().collect::<Vec<_>>().join(" "))
+        .filter(|line| !line.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn sections(parts: Vec<&str>) -> String {
+    parts
+        .into_iter()
+        .map(plain)
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 fn description(source: &str, row: &Value) -> String {
     if source == "Pinpoint" {
-        let sections = [
+        let keys = [
             "description",
             "key_responsibilities_header",
             "key_responsibilities",
@@ -203,11 +237,8 @@ fn description(source: &str, row: &Value) -> String {
             "benefits_header",
             "benefits",
         ];
-        let parts: Vec<_> = sections
-            .iter()
-            .filter_map(|&key| row[key].as_str())
-            .collect();
-        return plain(&parts.join("\n"));
+        let parts: Vec<_> = keys.iter().filter_map(|&key| row[key].as_str()).collect();
+        return sections(parts);
     }
     if source.starts_with("Lever") {
         let mut parts = vec![
@@ -223,7 +254,7 @@ fn description(source: &str, row: &Value) -> String {
             }
         }
         parts.push(text(row, &["additionalPlain", "additional"]));
-        return plain(&parts.join("\n"));
+        return sections(parts);
     }
     if source == "Recruitee" {
         return plain(&format!(
@@ -324,26 +355,10 @@ fn work_mode(source: &str, row: &Value, title: &str, location: &str, description
     {
         return Mode::Remote;
     }
-    // Arbeitnow sends false for every posting that is merely not flagged.
-    if source == "Arbeitnow" {
-        return Mode::Unknown;
-    }
-    // Often merely "not flagged", so a clear statement in the text wins.
-    if row["isRemote"] == false || row["remote"] == false || row["location"]["remote"] == false {
-        let head = format!("{title} {location}");
-        return match Mode::from_parts(&head, &format!("{head}\n{description}")) {
-            Mode::Unknown => Mode::Onsite,
-            mode => mode,
-        };
-    }
-    let mut clues = format!("{title} {location}");
-    if matches!(source, "Greenhouse" | "Lever" | "Lever EU" | "SearXNG") {
-        clues.push_str(&format!(
-            " {} {description}",
-            text(&row["categories"], &["commitment"])
-        ));
-    }
-    Mode::detect(&clues)
+    // A missing flag is not an explicit office requirement. Always read the
+    // description, keeping it separate from the title, place and contract.
+    let commitment = text(&row["categories"], &["commitment"]);
+    Mode::detect(&format!("{title}\n{location}\n{commitment}\n{description}"))
 }
 
 fn external_id(row: &Value) -> Option<String> {
@@ -556,6 +571,7 @@ fn details(row: &Value, description: &str) -> Metadata {
         updated: first_date(&["updated_at", "updatedAt"]),
         level: level(row),
         email: email(row, description),
+        inferred_office: false,
     }
 }
 
@@ -625,8 +641,20 @@ pub(super) fn posting(source: &str, board: &str, employer: &str, row: &Value) ->
     let location = plain(&location(row));
     let description = description(source, row);
     let mode = work_mode(source, row, &title, &location, &description);
+    let mut details = details(row, &description);
+    // Keep Recruitee's default in the raw job, but distinguish it from an explicit
+    // onsite requirement. Mode display and filtering only use supported evidence.
+    details.inferred_office = source == "Recruitee"
+        && row["remote"] == false
+        && !description.is_empty()
+        && mode == Mode::Unknown;
+    let mode = if details.inferred_office {
+        Mode::Onsite
+    } else {
+        mode
+    };
     Some(Job {
-        details: details(row, &description),
+        details,
         // Neither the source names nor validated board IDs contain ':'.
         id: format!("{source}:{board}:{key}"),
         source: source.to_owned(),

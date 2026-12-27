@@ -722,6 +722,11 @@ fn sources_fill_change_date_level_and_address() {
 fn a_false_remote_flag_does_not_overrule_the_text() {
     for (text, mode) in [
         ("Homeoffice möglich", Mode::Remote),
+        ("Homeofficemöglichkeit", Mode::Remote),
+        ("Homeofficeregelung", Mode::Remote),
+        ("Mobilarbeit möglich", Mode::Remote),
+        ("Arbeiten von zu Hause", Mode::Remote),
+        ("", Mode::Unknown),
         ("2 Tage Homeoffice", Mode::Hybrid),
         ("Vollzeit", Mode::Onsite),
         ("Kein Homeoffice", Mode::Onsite),
@@ -730,6 +735,66 @@ fn a_false_remote_flag_does_not_overrule_the_text() {
             r#"{{"offers":[{{"id":1,"title":"A","careers_url":"https://example.org/a","remote":false,"description":"{text}"}}]}}"#
         );
         assert_eq!(one("Recruitee", &body).work_mode, Some(mode), "{text}");
+    }
+}
+
+#[test]
+fn office_titles_do_not_override_the_personio_description() {
+    for title in [
+        "Mitarbeiter/in Office Management",
+        "Assistent:in Office Manager",
+        "Mitarbeiter*in Office",
+    ] {
+        for (text, expected) in [("Homeoffice möglich", Mode::Remote), ("", Mode::Unknown)] {
+            let body = format!(
+                "<workzag-jobs><position><id>1</id><name>{title}</name><office>Berlin</office><jobDescriptions><jobDescription><value>{text}</value></jobDescription></jobDescriptions></position></workzag-jobs>"
+            );
+            let mut job = one("Personio", &body);
+            assert_eq!(job.mode(), expected, "{title} {text}");
+            job.settle_mode();
+            assert_eq!(job.mode(), expected, "{title} {text}");
+        }
+    }
+}
+
+#[test]
+fn adjacent_benefits_cannot_negate_home_office() {
+    for content in [
+        "<ul><li>Homeoffice möglich</li><li>Teilzeit nicht möglich</li></ul>",
+        "&lt;li&gt;Homeoffice möglich&lt;/li&gt;&lt;li&gt;Schichtarbeit nicht vorgesehen&lt;/li&gt;",
+        "<p>Homeoffice möglich</p><p>Teilzeit nicht möglich</p>",
+        "Homeoffice möglich<br>Teilzeit nicht möglich",
+        "Homeoffice möglich\nTeilzeit nicht möglich",
+    ] {
+        let body = serde_json::json!({"jobs": [{"id": 1, "title": "Buchhaltung", "absolute_url": "https://example.org/1", "content": content}]});
+        let job = one("Greenhouse", &body.to_string());
+        assert!(
+            job.description.starts_with("Homeoffice möglich\n"),
+            "{content}"
+        );
+        assert_eq!(job.mode(), Mode::Remote, "{content}");
+    }
+}
+
+#[test]
+fn unflagged_jobs_without_a_work_arrangement_stay_visible() {
+    let mut w = crate::model::Workspace::default();
+    w.profile.remote = true;
+    for job in [
+        one(
+            "SmartRecruiters",
+            r#"{"content":[{"id":11,"name":"Developer","location":{"city":"Paris","remote":false}}]}"#,
+        ),
+        one(
+            "Ashby",
+            r#"{"jobs":[{"id":"a","title":"Test","jobUrl":"https://example.org/a","isRemote":false,"descriptionPlain":"Verstärkung gesucht."}]}"#,
+        ),
+    ] {
+        assert_eq!(job.mode(), Mode::Unknown);
+        let key = w
+            .add(job, None)
+            .expect("Jobs without evidence stay visible");
+        assert_eq!(w.entries[&key].job.mode(), Mode::Unknown);
     }
 }
 
@@ -1740,4 +1805,26 @@ fn check_job_page(address: &str) -> Result<()> {
     assert!(current.jobs.iter().any(|job| job.id == first.id));
     println!("Anzeige beim zweiten Abruf im vollständigen Board gefunden.");
     Ok(())
+}
+
+#[test]
+fn a_provider_default_is_not_an_office_requirement_in_the_remote_search() {
+    let mut w = crate::model::Workspace::default();
+    w.profile.remote = true;
+    let mut job = one(
+        "Recruitee",
+        r#"{"offers":[{"id":1,"title":"A","careers_url":"https://example.org/a","remote":false,"description":"Vollzeit"}]}"#,
+    );
+    assert_eq!(job.work_mode, Some(Mode::Onsite));
+    assert!(job.details.inferred_office);
+    assert_eq!(job.mode(), Mode::Unknown);
+    job.settle_mode();
+    let key = w.add(job, None).expect("keine Pflicht zur Präsenz");
+    assert_eq!(w.entries[&key].job.mode(), Mode::Unknown);
+    let onsite = one(
+        "Recruitee",
+        r#"{"offers":[{"id":2,"title":"A","careers_url":"https://example.org/b","remote":false,"workplaceType":"onsite","description":"Vollzeit"}]}"#,
+    );
+    assert_eq!(onsite.mode(), Mode::Onsite);
+    assert!(w.add(onsite, None).is_none());
 }

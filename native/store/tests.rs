@@ -98,6 +98,12 @@ fn legacy_import_keeps_decisions_notes_and_locks() -> Result<()> {
     assert_eq!(first.notes, "Gespräch; Unterlagen mitbringen");
     assert_eq!(first.job.source, "Greenhouse");
     assert!(first.job.description.contains("Homeoffice möglich"));
+    assert_eq!(first.job.mode(), Mode::Remote);
+    assert!(
+        report
+            .iter()
+            .any(|c| c.note.contains("google_custom_search") && c.note.contains("SearXNG"))
+    );
     assert_eq!(first.first_seen, "2026-12-24");
 
     // The other profile saw the job as new, yet the lock applies to it too.
@@ -667,5 +673,39 @@ fn tables_are_read_without_losing_anything() -> Result<()> {
     for bad in ["", "Titel;Firma\n", "Titel\nKoch\n"] {
         assert!(Sheet::read(bad.as_bytes()).is_err(), "{bad:?}");
     }
+    Ok(())
+}
+
+#[test]
+fn legacy_web_excerpts_only_become_postings_after_an_original_arrives() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let old = dir.path().join("old.db");
+    legacy(
+        &old,
+        "UPDATE search_run_results SET canonical_url='https://example.org/hinweis' WHERE source_name='web-search';",
+    )?;
+    let mut db = Store::open(&dir.path().join("import"))?;
+    let (id, _) = db.import(&old, None)?;
+    let mut w = db.load(id)?;
+    let key = "https://example.org/hinweis";
+    let hint = &w.entries[key];
+    assert!(hint.job.excerpt());
+    assert_eq!(hint.job.source, "Websuche");
+    assert_eq!(hint.job.mode(), Mode::Unknown);
+    let first = hint.first_seen.clone();
+    let mut job = hint.job.clone();
+    job.id = "Greenhouse:example:2".into();
+    job.source = "Greenhouse".into();
+    job.description = "Neue vollständige Ausschreibung".into();
+    job.company = "Nordlicht GmbH".into();
+    assert_eq!(
+        w.add(job, Some(Source::new("Greenhouse", "example")))
+            .as_deref(),
+        Some(key)
+    );
+    let full = &w.entries[key];
+    assert!(!full.job.excerpt());
+    assert_eq!(full.job.company, "Nordlicht GmbH");
+    assert_eq!(full.first_seen, first);
     Ok(())
 }

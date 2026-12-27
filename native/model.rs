@@ -37,6 +37,10 @@ pub struct Job {
 pub struct Metadata {
     /// The latest board response contained no text. Keep the last known one.
     pub retained_description: bool,
+    /// Some providers default a missing remote flag to office. It is not a
+    /// location requirement unless the text or a separate workplace field agrees.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub inferred_office: bool,
     pub published: String,
     pub expires: String,
     pub contract: String,
@@ -415,6 +419,7 @@ impl Job {
         matches!(
             self.source.as_str(),
             "SearXNG"
+                | "Websuche"
                 | "Adzuna"
                 | "Jobalarm"
                 | "Nomado24"
@@ -432,14 +437,19 @@ impl Job {
     /// Settles work mode and `remote` from the values of the source and the text.
     pub fn settle_mode(&mut self) {
         // Sources without structured data may not have looked at the description.
-        self.work_mode = self.work_mode.filter(|m| *m != Mode::Unknown);
+        self.work_mode = self
+            .work_mode
+            .filter(|m| *m != Mode::Unknown && !self.details.inferred_office);
+        self.details.inferred_office = false;
         let mode = self.mode();
         self.work_mode = Some(mode);
         self.remote = matches!(mode, Mode::Hybrid | Mode::Remote);
     }
 
     pub fn mode(&self) -> Mode {
-        if let Some(mode) = self.work_mode {
+        if let Some(mode) = self.work_mode
+            && !self.details.inferred_office
+        {
             return mode;
         }
         let head = format!("{} {}", self.title, self.location);

@@ -124,10 +124,10 @@ fn jobs(rows: &mut rusqlite::Rows, w: &mut Workspace, totals: &mut Totals) -> Re
         let mode = match r.get::<_, String>("remote_type")?.as_str() {
             "remote" => Some(Mode::Remote),
             "hybrid" => Some(Mode::Hybrid),
-            "onsite" => Some(Mode::Onsite),
+            // The old application routinely classified missing data as onsite.
             _ => None,
         };
-        let job = Job {
+        let mut job = Job {
             source: match provider(&source) {
                 Some(name) => name.into(),
                 None if web => "Websuche".into(),
@@ -138,11 +138,13 @@ fn jobs(rows: &mut rusqlite::Rows, w: &mut Workspace, totals: &mut Totals) -> Re
             company: r.get("company_name")?,
             title: r.get("title")?,
             location: r.get("location_raw")?,
-            remote: mode == Some(Mode::Remote),
-            work_mode: mode,
             description: r.get("description_text")?,
             ..Default::default()
         };
+        // The text takes precedence over the old, error-prone classification.
+        if job.mode() == Mode::Unknown {
+            job.work_mode = mode;
+        }
         // A web excerpt must not replace the employer's own posting.
         let key = Some(job.key()).filter(|k| web && w.entries.contains_key(k));
         let Some(key) = key.or_else(|| w.add(job, None)) else {
@@ -297,7 +299,7 @@ impl Store {
                 "Gemerkte Quellen",
                 "job_boards",
                 boards.len(),
-                "In den importierten Profilen ausgewählt, ohne diese im aktuellen Profil.",
+                "In den importierten Profilen ausgewählt, ohne diese im aktuellen Profil. Die alte Einstellung google_custom_search entfällt. Für die Websuche SearXNG wählen.",
             ),
             (
                 "Stellenanzeigen",

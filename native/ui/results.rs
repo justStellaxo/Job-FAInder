@@ -110,10 +110,9 @@ pub(super) fn choice<'a>(
 
 fn criteria(ui: &mut Ui, c: &mut Criteria) {
     ui.horizontal_wrapped(|ui| {
-        let sources = sources::BOARDS
-            .iter()
-            .chain(sources::FEEDS)
-            .chain(&["SearXNG", "Adzuna", "Jobalarm", "Demo", "Manuell"]);
+        let sources = sources::BOARDS.iter().chain(sources::FEEDS).chain(&[
+            "SearXNG", "Websuche", "Adzuna", "Jobalarm", "Demo", "Manuell",
+        ]);
         choice(
             ui,
             "Quelle",

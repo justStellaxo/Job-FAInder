@@ -22,13 +22,31 @@ pattern!(
     // "Vollständiges Homeoffice ist nicht möglich" leaves some of it open.
     r"|(?:100 ?%|voll\w*|komplett\w*|rein\w*|ausschließlich\w*|fully|full) (?:home ?office|remote)(?: \w+){0,4} (?:nicht|not) (?:möglich|vorgesehen|possible|available))\b"
 );
+// The same terms can be ruled out before or after the work arrangement.
+macro_rules! flexible {
+    () => {
+        r"(?:remote|hybrid\w*|home ?office\w*|mobil(?:e[rns]?)? ?arbeit\w*|telearbeit|telework|telecommut\w*|work(?:ing)? from home|arbeit\w* von zu ?hause)"
+    };
+}
 pattern!(
     NEGATED,
-    r"\b(?:(?:kein|nicht|no|not|ohne|without)(?:e|en|es|er|em)? (?:möglichkeit (?:zum|zur|für|auf|von) |im |in |a |any )?(?:remote|home ?office|mobil\w* arbeit\w*|telearbeit|telework|telecommut\w*)",
-    // Up to a few words between, but never across a comma or a sentence.
-    r"|(?:home ?office\w*|remote|mobil\w* arbeit\w*|telearbeit)(?: \w+){0,7} (?:nicht|not) (?:möglich|vorgesehen|gestattet|erlaubt|angeboten|anbieten|umsetzbar|realisierbar|machbar|possible|available|allowed|offered|offer)",
-    r"|(?:home ?office\w*|telearbeit|mobil\w* arbeit\w*)(?: \w+){0,3} (?:besteht|gibt es) (?:leider |hier )?nicht",
-    r"|(?:home ?office|remote|mobiles arbeiten)(?:[ -]?(?:work|arbeit))?(?: is| ist| option)?(?: leider| currently| derzeit| aktuell)? (?:not (?:possible|available|allowed|offered|an option)|nicht (?:möglich|vorgesehen|gestattet)|ausgeschlossen)|(?:home ?office|remote)(?: work)?: ?(?:nein|no))\b"
+    r"\b(?:(?:kein(?:e|en|es|er|em|erlei)?|nicht|no|not|ohne|without) (?:möglichkeit (?:zum|zur|für|auf|von) |im |in |für |a |any |eligible for )?",
+    flexible!(),
+    r"|0 ?(?:%|prozent|percent|tage?|days?) ",
+    flexible!(),
+    // Never cross a sentence, comma or the end of a list item.
+    r"|",
+    flexible!(),
+    r"(?: \w+){0,7}(?: | *[:(] *)(?:nicht|not) (?:möglich|vorgesehen|gestattet|erlaubt|angeboten|anbieten|an|umsetzbar|realisierbar|machbar|verfügbar|zulässig|geeignet|possible|available|allowed|offered|offer|permitted|an option)",
+    r"|",
+    flexible!(),
+    r"(?: \w+){0,3} (?:besteht|gibt es) (?:leider |hier )?nicht",
+    r"|",
+    flexible!(),
+    r"(?: work| arbeit\w*)?(?: is| ist| option)?(?: | *[:(] *)(?:ausgeschlossen|entfällt|nein|no|0 ?(?:tage?|days?|prozent|percent)))\b",
+    r"|\b",
+    flexible!(),
+    r" *[:(]? *0 ?%"
 );
 pattern!(
     HYBRID,
@@ -49,7 +67,7 @@ pattern!(
 );
 pattern!(
     REMOTE,
-    r"(?:\b(?:home ?office|mobil\w* arbeit\w*|mobile ?office|mobile work\w*|telearbeit\w*|work(?:ing)? from home|telecommut\w*|telework\w*|ortsunabhängig\w*",
+    r"(?:\b(?:home ?office(?:möglichkeit(?:en)?|regelung(?:en)?)?|mobil(?:e[rns]?)? ?arbeit\w*|mobile ?office|mobile work\w*|telearbeit\w*|work(?:ing)? from home|arbeit\w* von zu ?hause|telecommut\w*|telework\w*|ortsunabhängig\w*",
     r"|(?:fully|full|completely|voll(?:ständig)?|komplett|rein|ausschließlich|deutschlandweit|europaweit|auch|oder|or|gerne|work|working|arbeite\w*) remote(?:ly)?",
     r"|remote (?:möglich|arbeit\w*|work|working|first|only|role|job|jobs|position|option|options|stelle|oder|or|innerhalb|within|deutschlandweit|europaweit|friendly))\b",
     r"|100 ?% ?remote\b|\bremote (?:is |ist )(?:possible|möglich)\b|(?:location|ort) ?: ?remote\b|\b(?:role|position|job|stelle|tätigkeit) (?:is|will be|ist) remote\b|\barbeite\w* von überall\b)"
@@ -70,9 +88,13 @@ pattern!(
     UNRELATED,
     r"\b(?:(?:home ?office|work from home) (?:set ?up|stipend|equipment|budget|allowance|essentials|ausstattung)|remote (?:sensing|access|desktop|zugriff\w*|support|wartung|server\w*|control|monitoring|diagnos\w*|hands|shell|system\w*|device\w*|teams?|colleagues|kolleg\w*|procedure\w*|verbindung\w*|zugang|sites?|locations?|standort\w*)",
     r"|hybrid(?:e|er|es|en)? ?(?:cloud\w*|app\w*|it|infra\w*|fahrzeug\w*|antrieb\w*|motor\w*|vehicle\w*|mobile|system\w*)",
+    r"|[/:*]in office|in office (?:management|manager\w*|365|anwendungen)",
     r"|(?:online|web|markt|digitale?|social media|marken) präsenz\w*",
     r"|(?:kunden|kundinnen|customers?|clients?) (?:vor ort|on ?site)|vor ort (?:beim|bei|service)|on ?site (?:at|gym|parking|service))\b"
 );
+
+// Normalize horizontal space and dashes without joining separate statements.
+pattern!(SPACING, r"[\p{Zs}\t\-–‑—]{2,}|[\t\-–‑—\u{a0}]");
 
 /// Bytes at the start of a long text that are treated like a title.
 const HEAD: usize = 120;
@@ -104,7 +126,8 @@ impl Mode {
     /// "remote" somewhere in a long text decides nothing; contradictions stay unknown.
     pub fn from_parts(head: &str, text: &str) -> Self {
         let clean = |s: &str| {
-            let s = s.to_lowercase().replace(['-', '–', '‑', '\n'], " ");
+            let lower = s.to_lowercase();
+            let s = SPACING.replace_all(&lower, " ");
             UNRELATED.replace_all(&s, " · ").into_owned()
         };
         let (head, text) = (clean(head), clean(text));
@@ -264,6 +287,60 @@ mod tests {
             ],
             str::to_owned,
         );
+    }
+
+    #[test]
+    fn denied_remote_and_hybrid_work_in_short_and_long_postings() {
+        let cases: &[(Mode, &[&str])] = &[
+            (
+                Onsite,
+                &[
+                    "Homeoffice: nicht möglich",
+                    "Homeoffice (nicht möglich)",
+                    "Homeoffice - nicht möglich",
+                    "Homeoffice –   nicht möglich",
+                    "Homeoffice bieten wir leider nicht an",
+                    "Homeoffice nicht verfügbar",
+                    "nicht für Homeoffice geeignet",
+                    "Homeoffice ist nicht zulässig",
+                    "keinerlei Homeoffice",
+                    "Homeoffice: 0 Tage",
+                    "0 % Homeoffice",
+                    "Homeoffice entfällt",
+                    "Working from home is not possible",
+                    "not eligible for remote work",
+                    "Remote work is not permitted",
+                    "Kein hybrides Arbeiten möglich.",
+                    "Hybrides Arbeiten ist leider nicht möglich.",
+                    "Hybrid work is not possible.",
+                    "no hybrid, onsite",
+                ],
+            ),
+            (
+                Remote,
+                &[
+                    "Homeoffice möglich\nSchichtarbeit nicht vorgesehen",
+                    "Homeoffice möglich\r\nTeilzeit nicht möglich",
+                    "Mobilarbeit möglich",
+                    "Arbeiten von zu Hause",
+                    "Homeofficeregelung",
+                    "Homeofficemöglichkeit",
+                ],
+            ),
+            (
+                Unknown,
+                &[
+                    "Mitarbeiter/in Office Management",
+                    "Assistent:in Office Manager",
+                    "Mitarbeiter*in Office",
+                    "Kenntnisse in Office 365",
+                    "Erfahrung in Office-Anwendungen",
+                ],
+            ),
+        ];
+        check(cases, str::to_owned);
+        let filler = "Wir suchen Verstärkung für unser Team. ".repeat(10);
+        check(cases, |s| format!("{filler}{s}. {filler}"));
     }
 
     #[test]

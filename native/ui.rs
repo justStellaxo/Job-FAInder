@@ -1267,6 +1267,7 @@ fn rules(p: &Profile) -> u64 {
     let mut out = DefaultHasher::new();
     (
         env!("CARGO_PKG_VERSION"),
+        2_u8, // Rule revision within a release series.
         [&p.query, &p.region, &p.skills, &p.exclude],
         &p.confirmed,
         p.radius,

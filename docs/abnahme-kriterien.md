@@ -6,6 +6,23 @@ Reihenfolge. Die Testnamen lassen sich über die Suche im Quelltext und
 mit `cargo test --locked TESTNAME` finden. Besondere Prüfungen nennen
 zusätzlich den jeweiligen Bericht.
 
+## A-01 · Arbeitsort und Homeoffice
+
+| Kennung | Prüfkriterium | Stand | Beleg |
+| --- | --- | --- | --- |
+| A-01.1 | Homeoffice und mobiles Arbeiten werden auch beim Altimport und in benachbarten Listenpunkten erkannt. | Erfüllt | `legacy_import_keeps_decisions_notes_and_locks`, `adjacent_benefits_cannot_negate_home_office`, `bilingual_work_modes` |
+| A-01.2 | Tage, Anteile und Absagen ergeben Vor Ort, Hybrid oder Remote. | Erfüllt | `contradictions_and_limits`, `denied_remote_and_hybrid_work_in_short_and_long_postings` |
+| A-01.3 | Office im Berufstitel oder in einem Programmnamen bestimmt keinen Arbeitsort. | Erfüllt | `office_titles_do_not_override_the_personio_description`, `bilingual_work_modes` |
+| A-01.4 | Mehr als 30 kurze und lange Formulierungen sind geprüft. | Erfüllt | `bilingual_work_modes`, `long_texts_need_a_clear_statement`, `contradictions_and_limits` |
+| A-01.5 | Ohne Aussage zur Präsenz bleibt der Arbeitsort unklar und im Filter sichtbar. | Erfüllt | `unflagged_jobs_without_a_work_arrangement_stay_visible`, `a_provider_default_is_not_an_office_requirement_in_the_remote_search`, `remote_filter_keeps_unclear_jobs_marked` |
+
+## A-04 · Websuche und Suchhinweise
+
+| Kennung | Prüfkriterium | Stand | Beleg |
+| --- | --- | --- | --- |
+| A-04.5 | Webausschnitte bleiben Suchhinweise bis zur Übernahme der Originalanzeige. | Erfüllt | `legacy_web_excerpts_only_become_postings_after_an_original_arrives`, `filters_stay_with_their_list_and_marks_are_shown`, `repeated_postings_keep_the_application` |
+| A-04.6 | Die alte Google-Einstellung entfällt. Der Import nennt SearXNG als Ersatz. | Erfüllt | `legacy_import_keeps_decisions_notes_and_locks`, `every_source_has_a_rule_and_external_portals_are_never_fetched` |
+
 ## A-06 · Eigene Angaben bestätigen
 
 | Kennung | Prüfkriterium | Stand | Beleg |
@@ -82,10 +99,12 @@ zusätzlich den jeweiligen Bericht.
 | S-01 | Das Entfernen einer Kopie lässt andere Dokumente unberührt. | Erfüllt | `files_are_deleted_with_the_cv_and_lost_ones_are_tolerated`, `bundle_survives_replacement_deletion_and_restore_byte_for_byte` |
 | S-02 | Lebenslauf, Entwürfe und abgeleitete Angaben werden gemeinsam gelöscht. Eine laufende Suche hält die Löschung zurück. | Erfüllt | `cv_deletion_waits_for_a_search_still_using_its_skills`, `mail_edits_stay_with_their_job_across_restart_and_cv_erasure`, `workflow_survives_restart_and_isolates_profiles` |
 | S-03 | KI-Text wird getrennt angezeigt. Unbelegte Aussagen brauchen Einzelbestätigungen. | Erfüllt | `analysis_with_cv_keeps_only_verified_quotes`, `new_figure_and_degree_are_blocked_even_if_the_general_box_was_checked`, `ai_assessment_and_rule_based_score_remain_separate` |
+| S-08c | Auch verneinte Hybridarbeit zählt als Absage. | Erfüllt | `denied_remote_and_hybrid_work_in_short_and_long_postings` |
 
 ## U · Bedienung und Schutz vor Datenverlust
 
 | Kennung | Prüfkriterium | Stand | Beleg |
 | --- | --- | --- | --- |
 | U-05 | Profil, Notiz und Mailentwurf bleiben erhalten. Vor dem Verwerfen einer angefangenen Stelle und offener Jobalarm-Links fragt die App nach. | Erfüllt | `an_unsaved_profile_survives_close_switch_and_retry`, `due_jobs_at_start_and_typed_text_survives`, `mail_edits_stay_with_their_job_across_restart_and_cv_erasure`, `closing_with_a_half_entered_job_requires_an_explicit_choice`, `uncommitted_mail_links_also_need_a_close_decision` |
+| U-12 | Die Einordnung berücksichtigt Absagen, Hybrid und Angaben der Quelle. | Erfüllt | `denied_remote_and_hybrid_work_in_short_and_long_postings`, `a_false_remote_flag_does_not_overrule_the_text`, `a_provider_default_is_not_an_office_requirement_in_the_remote_search` |
 | U-24 | Späte Ergebnisse bleiben bei der richtigen Bewerbung. | Erfüllt | `the_app_stays_usable_during_a_search`, `tasks_run_one_at_a_time_and_answer_the_right_job`, `a_completed_mail_export_never_opens_for_another_job` |
