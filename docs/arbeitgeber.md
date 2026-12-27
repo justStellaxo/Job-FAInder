@@ -8,8 +8,9 @@ Erfolg dem aktuellen Profil hinzu. Weitere Firmen lassen sich per Karriereadress
 ergänzen.
 
 Fehlt der Firmenname in der Antwort, verwendet die App den Namen aus dem
-Verzeichnis. Für andere Quellen ohne Firmenangabe lässt sich unter **Stellen
-suchen** ein eigener Name ergänzen. Er gilt für die nächste Suche.
+Verzeichnis. Bei Lever, Lever EU, Ashby, Personio und Pinpoint kannst du
+unter **Suche → Arbeitgeber wählen** einen eigenen Firmennamen ergänzen.
+Er gilt für die nächste Suche.
 
 Am 27.12.2026 zwischen 07:12 und 07:14 UTC lieferte der gezielte Test
 `live_employer_choices` des Rust-Clients für **alle 88 Arbeitgeber** eine

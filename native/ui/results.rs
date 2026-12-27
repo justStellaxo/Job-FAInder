@@ -699,6 +699,13 @@ impl App {
                 }
             });
         }
+        if !applications && f.origin.is_none() && self.w.profile.schedule.hours > 0 {
+            self.schedule.term_input(
+                ui.ctx(),
+                Page::Results,
+                !f.radius_paused && f.region != self.w.profile.region,
+            );
+        }
         if f != self.filter {
             f.page = 0;
             self.apply_filter(f)?;

@@ -78,6 +78,85 @@ fn an_overdue_search_never_uses_the_first_letter_of_a_missing_role() -> Result<(
 }
 
 #[test]
+fn choosing_an_ambiguous_place_pauses_a_due_search_but_changing_km_does_not() -> Result<()> {
+    for (page, choose_place) in [
+        (Page::Search, true),
+        (Page::Search, false),
+        (Page::Results, true),
+        (Page::Results, false),
+    ] {
+        let dir = tempfile::tempdir()?;
+        let (mut app, ctx) = start(dir.path())?;
+        let p = &mut app.w.profile;
+        p.query = "Pflege".into();
+        p.region = "Neustadt".into();
+        p.radius = 25;
+        p.sources.push(Source::new("Demo", ""));
+        p.schedule = Schedule {
+            last: Utc::now().timestamp(),
+            ..overdue()
+        };
+        app.open_page(page);
+        if choose_place {
+            click(
+                &mut app,
+                &ctx,
+                "Neustadt an der Weinstraße · 67433, Rheinland-Pfalz",
+            );
+        } else {
+            click(&mut app, &ctx, "25 km");
+            click(&mut app, &ctx, "50 km");
+        }
+        app.w.profile.schedule.last = 1;
+        app.scheduled()?;
+        if choose_place {
+            assert!(app.live.is_none() && app.w.runs.is_empty());
+            assert_eq!(app.w.profile.schedule.last, 1);
+            app.open_page(Page::Settings);
+            app.scheduled()?;
+        } else {
+            assert_eq!(app.w.profile.radius, 50);
+        }
+        finish(&mut app)?;
+        assert_eq!(app.w.runs.len(), 1);
+        let run = &app.w.runs[0];
+        assert!(run.scheduled);
+        assert_eq!(
+            run.query.contains("Neustadt an der Weinstraße"),
+            choose_place
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn notices_for_every_new_job_survive_turning_the_schedule_off_and_back_on() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = start(dir.path())?;
+    app.open_page(Page::Settings);
+    click(&mut app, &ctx, "Aus");
+    click(&mut app, &ctx, "Alle 6 Stunden");
+    assert_eq!(app.w.profile.schedule.min_score, 60);
+    click(&mut app, &ctx, "neuen Stellen ab 60 %");
+    click(&mut app, &ctx, "jeder neuen Stelle");
+    assert_eq!(app.w.profile.schedule.min_score, 0);
+    click(&mut app, &ctx, "Alle 6 Stunden");
+    click(&mut app, &ctx, "Aus");
+    drop(app);
+
+    let mut app = App::new(Store::open(dir.path())?, false)?;
+    app.open_page(Page::Settings);
+    assert_eq!(app.w.profile.schedule.hours, 0);
+    click(&mut app, &ctx, "Aus");
+    click(&mut app, &ctx, "Alle 12 Stunden");
+    let saved = app.db.load(app.id)?.profile.schedule;
+    assert_eq!(saved.hours, 12);
+    assert_eq!(saved.min_score, 0);
+    assert!(sees(&mut app, &ctx, "jeder neuen Stelle"));
+    Ok(())
+}
+
+#[test]
 fn selecting_the_first_usable_source_leaves_time_to_review_it() -> Result<()> {
     for action in ["Startquellen übernehmen", "SearXNG", "Deutschland"] {
         let dir = tempfile::tempdir()?;

@@ -1,4 +1,4 @@
-//! Repeated searches while the app is open. They only read sources, nothing is ever sent.
+//! Repeated searches while the app is open. They read sources and never apply for a job.
 
 use super::results::Counts;
 use super::*;
@@ -17,7 +17,7 @@ pub(super) struct State {
     /// Positions of scheduled runs with news, newest first.
     unseen: Vec<usize>,
     /// A regular deadline can fall in the middle of editing a valid search.
-    last_input: Option<Instant>,
+    last_input: Option<(Page, Instant)>,
 }
 
 pub(super) struct Update {
@@ -32,17 +32,18 @@ struct Notice {
 }
 
 impl State {
-    fn input_pause(&self) -> Option<Duration> {
-        Duration::from_secs(3).checked_sub(self.last_input?.elapsed())
+    fn input_pause(&self, page: Page) -> Option<Duration> {
+        let (_, edited) = self.last_input.filter(|(origin, _)| *origin == page)?;
+        Duration::from_secs(3).checked_sub(edited.elapsed())
     }
 
     /// Only actual changes to the role or place count. Focus alone must
     /// never prevent a due search, even if the app stays open for hours.
-    pub(super) fn term_input(&mut self, ctx: &egui::Context, changed: bool) {
+    pub(super) fn term_input(&mut self, ctx: &egui::Context, page: Page, changed: bool) {
         if changed {
-            self.last_input = Some(Instant::now());
+            self.last_input = Some((page, Instant::now()));
         }
-        if let Some(wait) = self.input_pause() {
+        if let Some(wait) = self.input_pause(page) {
             ctx.request_repaint_after(wait);
         }
     }
@@ -167,10 +168,7 @@ impl App {
         {
             return Ok(());
         }
-        if self.busy()
-            || self.closing
-            || (self.page == Page::Search && self.schedule.input_pause().is_some())
-        {
+        if self.busy() || self.closing || self.schedule.input_pause(self.page).is_some() {
             return Ok(());
         }
         let sources = self.finder.ready_sources(&p.sources);
@@ -289,7 +287,8 @@ impl App {
             if before.hours == 0 {
                 // The first run comes after one interval, not at the moment of the choice.
                 s.last = chrono::Utc::now().timestamp();
-                if s.min_score == 0 {
+                // After first activation, zero means the user wants every new job.
+                if before.last == 0 && s.min_score == 0 {
                     s.min_score = 60;
                 }
             }

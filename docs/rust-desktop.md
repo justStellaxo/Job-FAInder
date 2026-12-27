@@ -26,11 +26,16 @@ setzt sie zurück. Auf dem Mac steht `⌘` anstelle von `Strg`.
 1. Trage unter **Suche** eine Rolle und einen Ort ein. Trenne mehrere
    Einträge mit Kommas. Die am besten passende Rolle zählt. **Alle
    Suchwörter im Titel** und **Zielregion erforderlich** schließen unpassende
-   Angebote aus. Ohne diese Auswahl beeinflussen Titel und Ort die Reihenfolge.
-2. Für den Umkreis nutzt die App die Luftlinie zwischen Ortsmittelpunkten
-   in Deutschland, Österreich, der Schweiz und Liechtenstein. Wähle bei
-   mehrdeutigen Orten den passenden aus. Stellen ohne erkennbaren Ort
-   bleiben gekennzeichnet. Die Berechnung braucht keine Verbindung.
+   Angebote aus. Sonst beeinflussen Titel und Ort die Reihenfolge.
+   **Firmen ausschließen** gilt für neue Suchen. Bereits gespeicherte
+   Angebote dieser Firmen bleiben erhalten.
+2. Ein **Umkreis** in Kilometern filtert die Trefferliste auch ohne den
+   Haken bei **Zielregion erforderlich**. Weiter entfernte Stellen bleiben
+   sichtbar, wenn sie vollständig ortsunabhängig sind. Angebote mit
+   unbekannter Entfernung bleiben zunächst sichtbar. Die App berechnet
+   die Luftlinie zwischen Ortsmittelpunkten in Deutschland, Österreich,
+   der Schweiz und Liechtenstein auf diesem Rechner. Wähle bei mehrdeutigen
+   Ortsnamen den passenden Ort aus.
 3. Über **Live-Quellen wählen** legst du fest, wo gesucht wird. **Startquellen
    übernehmen** wählt bei einem leeren Profil die Websuche und zehn öffentliche
    Stellenlisten. Prüfe den Hinweis direkt über **Live suchen**. Er nennt die
@@ -205,10 +210,12 @@ Die gespeicherte Auswahl bleibt in beiden Fällen unverändert.
 
 Die **Geplante Suche** ist anfangs aus. Sie läuft alle 6, 12 oder 24 Stunden
 nur in der geöffneten App mit dem gewählten Profil. Eine verpasste Suche wird
-höchstens einmal nachgeholt. Solange du auf der Suchseite bleibst, wartet
-eine fällige Suche nach Änderungen an Rolle oder Ort drei Sekunden ab. Fehlen der
-Suchbegriff oder die Quellen, beginnt nach dem Ergänzen bei einer überfälligen
-Suche ein neuer Zeitraum. Eine Bewerbung startet nie automatisch.
+höchstens einmal nachgeholt. Nach Änderungen an Rolle oder Ort wartet
+eine fällige Suche drei Sekunden oder bis du die Seite verlässt. Das gilt
+auch für die Ortsauswahl in der Trefferliste. Fehlen Suchbegriff oder Quellen,
+beginnt nach dem Ergänzen bei einer überfälligen Suche ein neuer Zeitraum.
+Die Auswahl unter **Hinweis bei** bleibt beim Aus- und Wiedereinschalten
+erhalten. Eine Bewerbung startet nie automatisch.
 
 Eine eigene lokale SearXNG-Adresse mit JSON-Unterstützung gilt für die Sitzung.
 Die Firmenrecherche gibt den Firmennamen an die Suche weiter. Die optionale

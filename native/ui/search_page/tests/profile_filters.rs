@@ -174,3 +174,15 @@ fn an_empty_manual_search_leaves_the_previous_run_and_filters_in_place() -> Resu
     click(&mut app, &ctx, "Alle Läufe");
     profile_filters(&mut app, &ctx, None)
 }
+
+#[test]
+fn the_company_exclusion_hint_explains_what_happens_to_saved_jobs() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = start(dir.path())?;
+    assert!(sees(
+        &mut app,
+        &ctx,
+        "Neue Suchläufe lassen ausgeschlossene Firmen aus. Bereits gespeicherte Stellen bleiben erhalten."
+    ));
+    Ok(())
+}

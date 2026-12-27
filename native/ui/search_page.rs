@@ -256,10 +256,15 @@ impl App {
             ("Rolle oder Stichwörter", &mut p.query),
             ("Ort oder Region", &mut p.region),
         );
-        if p.schedule.hours > 0 {
-            self.schedule.term_input(ui.ctx(), changed);
+        // Choosing between places edits the region sent to providers. Changing
+        // the distance alone only affects the local filter.
+        let before_choice = (p.schedule.hours > 0).then(|| p.region.clone());
+        let radius_changed = filter::radius(ui, &mut p.region, &mut p.radius);
+        if let Some(region) = before_choice {
+            self.schedule
+                .term_input(ui.ctx(), Page::Search, changed || p.region != region);
         }
-        changed |= filter::radius(ui, &mut p.region, &mut p.radius);
+        changed |= radius_changed;
         ui.horizontal_wrapped(|ui| {
             changed |= ui
                 .checkbox(&mut p.require_title, "Alle Suchwörter im Titel")
@@ -359,7 +364,7 @@ impl App {
         ui.heading("Live-Quellen");
         design::hint(
             ui,
-            "SearXNG sucht im Web. Stellenlisten von Firmen und Jobbörsen filtert die App auf diesem Rechner. Ausgeschlossene Firmen erscheinen nicht.",
+            "SearXNG sucht im Web. Stellenlisten von Firmen und Jobbörsen filtert die App auf diesem Rechner. Neue Suchläufe lassen ausgeschlossene Firmen aus. Bereits gespeicherte Stellen bleiben erhalten.",
         );
         ui.collapsing("Regeln und Obergrenzen der Quellen", |ui| {
             // Include earlier runs even for boards that are no longer in the profile.
