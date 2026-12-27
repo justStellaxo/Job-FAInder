@@ -51,6 +51,7 @@ zusätzlich den jeweiligen Bericht.
 | A-07.2 | Fünf unterschiedliche Berufsfelder liefern nachvollziehbare Treffer. | Erfüllt | `professions_match_with_an_explanation` |
 | A-07.3 | Ohne vorgegebene Kenntnisse werden andere Merkmale stärker gewichtet. | Erfüllt | `alternatives_and_empty_criteria`, `local_language_and_professions` |
 | A-07.4 | Ein fehlender Begriff in der Anzeige gilt nicht als fehlende Fähigkeit. | Erfüllt | `lookalikes_are_reported_as_not_found_in_the_posting` |
+| A-07.5 | Die Oberfläche zeigt bekannte Anbieterangaben zu Sprache, Vertrag und Lohnzeitraum auf Deutsch. Unbekannte Originalangaben bleiben erhalten. | Erfüllt | `provider_codes_are_translated_only_for_display`, `unknown_labels_and_missing_periods_are_preserved`, `csv_and_job_overview_use_the_same_german_labels` |
 
 ## A-08 · Jede Bewerbung einzeln prüfen
 
@@ -118,6 +119,14 @@ zusätzlich den jeweiligen Bericht.
 | B-06.2 | Eine frei lesbare Stellenanzeige erscheint zunächst zur Prüfung. | Erfüllt | `page_becomes_a_manual_job`, `found_jobs_and_mail_links_need_a_click` |
 | B-06.3 | Ein bekannter Suchhinweis lässt sich ohne Abruf mit eigenem Text vervollständigen. | Erfüllt | `a_known_external_link_accepts_pasted_text_without_losing_its_history`, `closed_portals_and_private_addresses_are_never_contacted` |
 | B-06.4 | Bewertung, Gruppierung und Nachverfolgung funktionieren bei eigenen Stellen. | Erfüllt | `cautions_keep_a_manual_job_visible_and_its_score_unchanged`, `earlier_applications_and_lookalikes_are_shown` |
+
+## B-07 · Datenaustausch, Sicherung und Wiederherstellung
+
+| Kennung | Prüfkriterium | Stand | Beleg |
+| --- | --- | --- | --- |
+| B-07a | Tabellen mit Umlauten und Schutz vor Formeln lassen sich für Excel speichern. | Erfüllt | `csv_is_safe_for_spreadsheets`, `csv_and_job_overview_use_the_same_german_labels` |
+| B-07b | Die Vorschau zeigt Zuordnung, ungültige Werte, ausgelassene Zeilen und Dubletten mit Zeilennummern. Vor der Übernahme wird neu geprüft. | Erfüllt | `csv_record_starts_follow_physical_lines`, `csv_preview_explains_every_problem_before_import`, `csv_preview_rechecks_mapping_and_existing_jobs`, `large_csv_preview_pages_all_hints_and_resets_after_remapping`, `tables_add_jobs_and_never_change_existing_ones` |
+| B-07e | Vor einer Änderung der Datenbankstruktur wird eine Sicherung erstellt. | Erfüllt | `existing_data_is_saved_before_a_schema_upgrade` |
 
 ## B-08 · Monatlicher Nachweis
 
@@ -221,6 +230,7 @@ zusätzlich den jeweiligen Bericht.
 | S-07 | Notizen ohne Statuswechsel bleiben nach erneutem Fund und Neustart erhalten. | Erfüllt | `rank_filter_and_repeat`, `tracker_follows_the_group_after_a_new_board_restart_undo_and_split` |
 | S-08c | Auch verneinte Hybridarbeit zählt als Absage. | Erfüllt | `denied_remote_and_hybrid_work_in_short_and_long_postings` |
 | S-08d | Obergrenzen, Wartezeiten und Teilfehler erhalten bereits abgerufene Seiten. | Erfüllt | `paging_stops_at_the_end_or_at_the_visible_cap`, `later_failure_and_cancel_keep_earlier_pages`, `feed_interval_survives_restart_and_damaged_files` |
+| S-10a | Ältere Datenbankstände werden vor der Umstellung gesichert. | Erfüllt | `existing_data_is_saved_before_a_schema_upgrade` |
 
 ## U · Bedienung und Schutz vor Datenverlust
 

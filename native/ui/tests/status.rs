@@ -10,6 +10,14 @@ const TALL: egui::Vec2 = egui::vec2(1180., 4000.);
 fn csv_file_failures_explain_recovery_and_a_successful_retry_clears_the_error() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let (mut app, ctx) = demo_app(dir.path())?;
+    app.open_page(Page::Settings);
+    assert!(
+        find(
+            &output(&mut app, &ctx, TALL, vec![]),
+            "Bewerbungen, Merkliste und „In Arbeit“ als CSV exportieren"
+        )
+        .is_some()
+    );
     let missing = dir.path().join("fehlt").join("Tabelle.csv");
     let file = dir.path().join("Tabelle.csv");
     app.error = app.export_csv(&missing, true).unwrap_err().to_string();

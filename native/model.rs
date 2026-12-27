@@ -1,6 +1,7 @@
 mod duplicates;
 mod facts;
 pub mod geo;
+mod labels;
 mod matching;
 mod mode;
 mod professions;
@@ -69,9 +70,9 @@ impl Metadata {
             ("Veröffentlicht", &self.published),
             ("Aktualisiert laut Quelle", &self.updated),
             (deadline, &self.expires),
-            ("Vertrag", &self.contract),
-            ("Sprache", &self.language),
-            ("Vergütung laut Quelle", &self.salary),
+            ("Vertrag", &self.contract_label()),
+            ("Sprache", &self.language_label()),
+            ("Vergütung laut Quelle", &self.salary_label()),
         ]
         .into_iter()
         .filter(|(_, s)| !s.is_empty())
