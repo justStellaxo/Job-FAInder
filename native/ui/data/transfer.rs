@@ -203,17 +203,11 @@ impl App {
                         Ok(())
                     }));
                 }
-                // Persist the pause before replacing any rows. Even if the app
-                // exits after commit, a restored schedule must await a choice.
                 let pause = recovery || backup.has_schedule();
-                if pause {
-                    db.remember_profile(0).context("Die Profilwahl konnte nicht zurückgesetzt werden. Daten unverändert. Bitte Schreibrechte und freien Speicher prüfen.")?;
-                }
-                let result = db.restore(backup);
                 let saved = if recovery {
-                    result.context("Wiederherstellung fehlgeschlagen. Bitte Schreibrechte und freien Speicher prüfen und JobFINDER neu starten.")?
+                    db.restore_with_choice(backup, true).context("Wiederherstellung fehlgeschlagen. Bitte Schreibrechte und freien Speicher prüfen und JobFINDER neu starten.")?
                 } else {
-                    result?
+                    db.restore(backup)?
                 };
                 *old = Workspace::default();
                 let state = Replacement::load(db, pause.then_some(0));
@@ -259,12 +253,7 @@ impl App {
         self.run_transfer(
             "Sicherung erstellen und Profil löschen …",
             move |db, _, old, _| {
-                // Persist the choice before deleting the active row. A crash
-                // between commit and install must not run a different search.
                 let pause = db.remaining_schedule(id)?;
-                if pause {
-                    db.remember_profile(0).context("Die Profilwahl konnte nicht zurückgesetzt werden. Das Profil bleibt bestehen. Bitte Schreibrechte und freien Speicher prüfen.")?;
-                }
                 let saved = db.delete(id)?;
                 *old = Workspace::default();
                 let state = Replacement::load(db, pause.then_some(0));

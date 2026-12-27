@@ -141,6 +141,23 @@ fn read_profile(
     Ok(profile)
 }
 
+/// Leave the previous choice intact throughout the cancellable backup and
+/// transaction. Once cancellation loses, persist the pause before SQLite can
+/// commit. A lost result or crash must never start a different scheduled search.
+fn commit_replacement(
+    tx: rusqlite::Transaction<'_>,
+    transfer: &Transfer,
+    dir: &Path,
+    pause: bool,
+) -> Result<()> {
+    transfer.commit()?;
+    if pause {
+        reminders::write_choice(dir, 0).context("Die Profilwahl konnte nicht zurückgesetzt werden. Daten unverändert. Bitte Schreibrechte und freien Speicher prüfen.")?;
+    }
+    tx.commit()?;
+    Ok(())
+}
+
 fn configure(db: &Connection) -> Result<()> {
     db.execute_batch(
         "PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON; PRAGMA trusted_schema=OFF;",
@@ -250,12 +267,12 @@ impl Store {
     /// Returns the automatic backup, which still contains the profile.
     pub fn delete(&mut self, id: i64) -> Result<PathBuf> {
         let transfer = self.transfer.clone().unwrap_or_default();
-        let saved = restore::rescue_with(&self.db, &self.dir, "vor-profil-loeschung", &transfer)
-            .context("Sicherung vor dem Löschen fehlgeschlagen. Das Profil bleibt bestehen.")?;
+        let pause = self.remaining_schedule(id)?;
+        let saved = restore::rescue_with(&self.db, &self.dir, "vor-profil-loeschung", &transfer, restore::Purpose::Restore)
+            .context("Das Profil bleibt bestehen. Die Sicherung ist nicht lesbar oder konnte nicht gespeichert werden. Bitte alle Profile und den Speicherort prüfen.")?;
         let tx = self.db.transaction()?;
         tx.execute("DELETE FROM profiles WHERE id=?", [id])?;
-        transfer.commit()?;
-        tx.commit()?;
+        commit_replacement(tx, &transfer, &self.dir, pause)?;
         Ok(saved)
     }
 
@@ -266,8 +283,8 @@ impl Store {
             "Neuen Dateinamen wählen. Bestehende Dateien werden nicht überschrieben."
         );
         let transfer = self.transfer.clone().unwrap_or_default();
-        let temporary = restore::snapshot(&self.db, path, &transfer)
-            .context("Sicherung fehlgeschlagen. Bitte freien Speicher prüfen oder einen anderen Ordner wählen.")?;
+        let temporary = restore::snapshot(&self.db, path, &transfer, restore::Purpose::Restore)
+            .context("Die Sicherung ist nicht lesbar oder konnte nicht gespeichert werden. Bitte alle Profile und den Speicherort prüfen.")?;
         transfer.commit()?;
         temporary.persist_noclobber(path).context(
             "Sicherung konnte nicht gespeichert werden. Bitte einen anderen Namen oder Ordner wählen.",

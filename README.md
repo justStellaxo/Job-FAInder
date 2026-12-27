@@ -39,6 +39,9 @@ die folgenden Korrekturen gehören zum Entwicklungsstand.
   trotz abweichendem Stellentitel Daten eintragen und beim Absenden
   offene Fragen oder Einwilligungen übersehen. Prüfe eine Versandsperre
   immer in dem Profil, in dem die Bewerbung begonnen wurde.
+- Wenn ein Profil unlesbar ist, kann auch eine als erfolgreich gemeldete
+  Sicherung für die App unbrauchbar sein. Lösche in diesem Fall kein Profil.
+  Beende die App und bewahre den ganzen Datenordner samt Sicherungen auf.
 - Starte die App nach einem Profilwechsel oder nach dem Entfernen eines
   Zugangsschlüssels neu. „Rückgängig“ kann sonst alte Eingaben wieder einfügen.
 - Schalte geplante Suchen vor dem Ändern von Suchbegriffen und dem Löschen

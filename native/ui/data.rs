@@ -518,6 +518,7 @@ impl App {
             ui.add_space(8.);
             ui.heading("Vor dem Wiederherstellen prüfen");
             design::hint(ui, format!("Ausgewählte Datei · {}", backup.file.display()));
+            ui.label("Die App übernimmt die geprüfte Kopie aus der Vorschau. Bei Änderungen bitte die Datei erneut auswählen.");
             let sides = [
                 (
                     "Auf diesem Rechner",
@@ -592,7 +593,7 @@ impl App {
                 );
             }
             if pending {
-                ui.label(design::bold(ui,"Unfertige Eingaben und Vorschauen aller Profile gehen verloren. Sie sind in keiner Sicherung enthalten.",17.));
+                ui.label(design::bold(ui,"Noch nicht übernommene Stellen, Links und Vorschauen aller Profile gehen verloren. Sie sind in keiner Sicherung enthalten.",17.));
             }
             ui.checkbox(
                 &mut self.data.confirmed,

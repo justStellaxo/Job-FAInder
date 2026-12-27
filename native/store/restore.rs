@@ -20,9 +20,21 @@ pub(super) fn check(db: &Connection) -> Result<()> {
     Ok(())
 }
 
+/// A rescue copy preserves even unreadable rows before repair or migration.
+/// A regular backup must pass the same checks as a restore preview.
+pub(super) enum Purpose {
+    Rescue,
+    Restore,
+}
+
 /// Build and verify in the destination directory. A dropped TempPath discards
 /// a partial database before it can ever appear under the requested name.
-pub(super) fn snapshot(db: &Connection, path: &Path, transfer: &Transfer) -> Result<TempPath> {
+pub(super) fn snapshot(
+    db: &Connection,
+    path: &Path,
+    transfer: &Transfer,
+    purpose: Purpose,
+) -> Result<TempPath> {
     transfer.check()?;
     let dir = path
         .parent()
@@ -36,12 +48,15 @@ pub(super) fn snapshot(db: &Connection, path: &Path, transfer: &Transfer) -> Res
         Connection::open_with_flags(&temporary, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     transfer.watch(&mut copy)?;
     check(&copy)?;
+    if matches!(purpose, Purpose::Restore) {
+        contents(&mut copy, transfer)?;
+    }
     transfer.check()?;
     Ok(temporary)
 }
 
 pub(super) fn rescue(db: &Connection, dir: &Path, reason: &str) -> Result<PathBuf> {
-    rescue_with(db, dir, reason, &Transfer::default())
+    rescue_with(db, dir, reason, &Transfer::default(), Purpose::Rescue)
 }
 
 pub(super) fn rescue_with(
@@ -49,6 +64,7 @@ pub(super) fn rescue_with(
     dir: &Path,
     reason: &str,
     transfer: &Transfer,
+    purpose: Purpose,
 ) -> Result<PathBuf> {
     transfer.check()?;
     let dir = dir.join("backups");
@@ -56,7 +72,7 @@ pub(super) fn rescue_with(
     let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S-%6f");
     let path = dir.join(format!("workspace-{stamp}-{reason}.sqlite3"));
     // Retaining the pre-restore safety copy does not commit the restore itself.
-    snapshot(db, &path, transfer)?.persist_noclobber(&path)?;
+    snapshot(db, &path, transfer, purpose)?.persist_noclobber(&path)?;
     Ok(path)
 }
 
@@ -183,87 +199,7 @@ impl Candidate {
         db.execute_batch("PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF;")
             .context("Keine lesbare SQLite-Datenbank.")?;
         check(&db)?;
-        let found = schema(&db)?;
-        ensure!(
-            !found.iter().any(|(_, name)| name == "alembic_version"),
-            "Das ist eine Datenbank der bisherigen Version. Bitte „Alte Datenbank importieren“ verwenden."
-        );
-        let version: usize = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-        ensure!(
-            version <= SCHEMA.len(),
-            "Neuere Datenbankversion: bitte App aktualisieren."
-        );
-        let mut tables = vec!["profiles", "entries", "runs", "attempts"];
-        if version >= 2 {
-            tables.push("files");
-        }
-        ensure!(
-            version > 0
-                && tables
-                    .iter()
-                    .all(|t| found.contains(&("table".into(), t.to_string()))),
-            "Keine JobFINDER-Sicherung: erwartete Tabellen fehlen."
-        );
-        ensure!(
-            found.iter().all(|(kind, _)| kind == "table"),
-            "Sicherung enthält unbekannte Datenbankobjekte."
-        );
-        transfer.check()?;
-        migrate(&mut db, SCHEMA, None)
-            .context("Sicherung lässt sich nicht auf den aktuellen Stand bringen.")?;
-        ensure!(
-            db.query_row("PRAGMA foreign_key_check", [], |_| Ok(()))
-                .optional()?
-                .is_none(),
-            "Sicherung enthält Stellen, Suchläufe oder Dateien ohne Profil."
-        );
-        let mut last_file: i64 = db.query_row(
-            "SELECT coalesce(max(seq), 0) FROM sqlite_sequence WHERE name='files'",
-            [],
-            |r| r.get(0),
-        )?;
-        let mut profiles = Vec::new();
-        for (id, name) in db
-            .prepare("SELECT id,name FROM profiles ORDER BY id")?
-            .query_map([], |r| Ok((r.get(0)?, r.get::<_, String>(1)?)))?
-            .collect::<rusqlite::Result<Vec<_>>>()?
-        {
-            transfer.check()?;
-            let (mut jobs, mut runs) = (0, 0);
-            let profile = read_profile(
-                &db,
-                id,
-                Some(transfer),
-                |_, e| {
-                    jobs += 1;
-                    for file in e
-                        .documents
-                        .into_iter()
-                        .chain(e.versions.into_iter().filter_map(|v| v.file.map(|f| f.id)))
-                    {
-                        last_file = last_file.max(file);
-                    }
-                },
-                |_| runs += 1,
-            )
-            .with_context(|| format!("Profil „{name}“ ist nicht lesbar."))?;
-            for file in profile.documents.iter().chain(&profile.cv_file) {
-                last_file = last_file.max(file.id);
-            }
-            profiles.push(Summary {
-                name,
-                jobs,
-                runs,
-                cv: !profile.cv.is_empty() || profile.cv_file.is_some(),
-                scheduled: profile.schedule.hours > 0,
-                unreadable: false,
-                files: db.query_row("SELECT count(*) FROM files WHERE profile=?", [id], |r| {
-                    r.get(0)
-                })?,
-            });
-        }
-        let attempts = locked(&db)?.len();
-        transfer.check()?;
+        let (profiles, attempts, last_file) = contents(&mut db, transfer)?;
         Ok(Self {
             _temp: temp,
             path,
@@ -274,6 +210,93 @@ impl Candidate {
             last_file,
         })
     }
+}
+
+/// Also used on the read-only, current-format snapshot before publication.
+/// Validate one entry at a time instead of retaining a second workspace.
+fn contents(db: &mut Connection, transfer: &Transfer) -> Result<(Vec<Summary>, usize, i64)> {
+    let found = schema(db)?;
+    ensure!(
+        !found.iter().any(|(_, name)| name == "alembic_version"),
+        "Das ist eine Datenbank der bisherigen Version. Bitte „Alte Datenbank importieren“ verwenden."
+    );
+    let version: usize = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+    ensure!(
+        version <= SCHEMA.len(),
+        "Neuere Datenbankversion: bitte App aktualisieren."
+    );
+    let mut tables = vec!["profiles", "entries", "runs", "attempts"];
+    if version >= 2 {
+        tables.push("files");
+    }
+    ensure!(
+        version > 0
+            && tables
+                .iter()
+                .all(|t| found.contains(&("table".into(), t.to_string()))),
+        "Keine JobFINDER-Sicherung: erwartete Tabellen fehlen."
+    );
+    ensure!(
+        found.iter().all(|(kind, _)| kind == "table"),
+        "Sicherung enthält unbekannte Datenbankobjekte."
+    );
+    transfer.check()?;
+    migrate(db, SCHEMA, None)
+        .context("Sicherung lässt sich nicht auf den aktuellen Stand bringen.")?;
+    ensure!(
+        db.query_row("PRAGMA foreign_key_check", [], |_| Ok(()))
+            .optional()?
+            .is_none(),
+        "Sicherung enthält Stellen, Suchläufe oder Dateien ohne Profil."
+    );
+    let mut last_file: i64 = db.query_row(
+        "SELECT coalesce(max(seq), 0) FROM sqlite_sequence WHERE name='files'",
+        [],
+        |r| r.get(0),
+    )?;
+    let mut profiles = Vec::new();
+    for (id, name) in db
+        .prepare("SELECT id,name FROM profiles ORDER BY id")?
+        .query_map([], |r| Ok((r.get(0)?, r.get::<_, String>(1)?)))?
+        .collect::<rusqlite::Result<Vec<_>>>()?
+    {
+        transfer.check()?;
+        let (mut jobs, mut runs) = (0, 0);
+        let profile = read_profile(
+            db,
+            id,
+            Some(transfer),
+            |_, e| {
+                jobs += 1;
+                for file in e
+                    .documents
+                    .into_iter()
+                    .chain(e.versions.into_iter().filter_map(|v| v.file.map(|f| f.id)))
+                {
+                    last_file = last_file.max(file);
+                }
+            },
+            |_| runs += 1,
+        )
+        .with_context(|| format!("Profil „{name}“ ist nicht lesbar."))?;
+        for file in profile.documents.iter().chain(&profile.cv_file) {
+            last_file = last_file.max(file.id);
+        }
+        profiles.push(Summary {
+            name,
+            jobs,
+            runs,
+            cv: !profile.cv.is_empty() || profile.cv_file.is_some(),
+            scheduled: profile.schedule.hours > 0,
+            unreadable: false,
+            files: db.query_row("SELECT count(*) FROM files WHERE profile=?", [id], |r| {
+                r.get(0)
+            })?,
+        });
+    }
+    let attempts = locked(db)?.len();
+    transfer.check()?;
+    Ok((profiles, attempts, last_file))
 }
 
 impl Store {
@@ -330,20 +353,36 @@ impl Store {
     /// Replace all profiles in one transaction. Returns the automatic backup of the previous state.
     /// Locks are only ever added; jobs locked since the backup need a manual check.
     pub fn restore(&mut self, backup: &Candidate) -> Result<PathBuf> {
+        self.restore_with_choice(backup, false)
+    }
+
+    /// During recovery the user must choose even if no schedule was restored.
+    pub(crate) fn restore_with_choice(
+        &mut self,
+        backup: &Candidate,
+        recovery: bool,
+    ) -> Result<PathBuf> {
+        let pause = recovery || backup.has_schedule();
         let transfer = self.transfer.clone().unwrap_or_default();
-        let saved = rescue_with(&self.db, &self.dir, "vor-wiederherstellung", &transfer)
-            .context("Sicherung des aktuellen Stands fehlgeschlagen. Daten unverändert.")?;
+        let saved = rescue_with(
+            &self.db,
+            &self.dir,
+            "vor-wiederherstellung",
+            &transfer,
+            Purpose::Rescue,
+        )
+        .context("Sicherung des aktuellen Stands fehlgeschlagen. Daten unverändert.")?;
         transfer.check()?;
         let path = backup.path.to_str().context("Pfad nicht lesbar.")?;
         self.db.execute("ATTACH DATABASE ?1 AS backup", [path])?;
-        let result = self.replace(&transfer, backup.last_file);
+        let result = self.replace(&transfer, backup.last_file, pause);
         let detached = self.db.execute_batch("DETACH DATABASE backup");
         result.context("Wiederherstellung fehlgeschlagen. Daten unverändert.")?;
         detached?;
         Ok(saved)
     }
 
-    fn replace(&mut self, transfer: &Transfer, last_file: i64) -> Result<()> {
+    fn replace(&mut self, transfer: &Transfer, last_file: i64, pause: bool) -> Result<()> {
         transfer.check()?;
         let tx = self.db.transaction()?;
         let recent: BTreeSet<String> = tx
@@ -386,8 +425,6 @@ impl Store {
                 }
             }
         }
-        transfer.commit()?;
-        tx.commit()?;
-        Ok(())
+        super::commit_replacement(tx, transfer, &self.dir, pause)
     }
 }

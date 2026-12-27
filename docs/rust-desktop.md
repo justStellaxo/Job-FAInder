@@ -263,17 +263,24 @@ Anschreiben und E-Mails, die du in der App bearbeitest. Zugangsschlüssel
 und noch nicht übernommene Importvorschauen bleiben ausgenommen.
 **Die Datei ist unverschlüsselt.** Bewahre sie geschützt auf.
 **Sicherung wiederherstellen** zeigt beide Arbeitsbereiche zum Vergleich.
-Vor dem Ersetzen prüft die App die Datei erneut und sichert den aktuellen
-Stand. Versandsperren werden dabei nur ergänzt, nie entfernt. Tausche die
+Die App übernimmt die geprüfte Kopie aus der Vorschau. Hat sich die
+ausgewählte Datei inzwischen geändert, wähle sie erneut aus. Vor dem
+Ersetzen vergleicht die App den lokalen Stand erneut und sichert ihn.
+Versandsperren werden dabei nur ergänzt, nie entfernt. Tausche die
 Datei nicht von Hand als `workspace.sqlite3` aus. Sonst können neuere
 Sperren verloren gehen. Vor Änderungen am Datenbankformat
 entsteht automatisch eine Sicherung.
 
 **Wenn ein Profil nicht lesbar ist.** Beim Start kannst du ein anderes
 Profil öffnen oder eine Sicherung prüfen. Das Öffnen eines anderen Profils
-ändert den defekten Eintrag nicht. Eine bestätigte Wiederherstellung
-ersetzt alle Profile und legt den bisherigen Stand im Unterordner
-`backups` ab. Auch nach einem Neustart warten geplante Suchen auf deine
+ändert den defekten Eintrag nicht. Vor einer manuellen Sicherung und vor
+dem Löschen eines Profils prüft die App die Kopie auf lesbare Profile,
+Stellen und Suchläufe. Scheitert die Prüfung, wird kein Profil gelöscht.
+Behalte den Datenordner und frühere Sicherungen. Eine bestätigte
+Wiederherstellung aus einer lesbaren Sicherung ersetzt alle Profile.
+Sie legt den bisherigen Stand als Rettungskopie im Unterordner
+`backups` ab. Darin können weiterhin beschädigte Einträge stecken.
+Auch nach einem Neustart warten geplante Suchen auf deine
 Profilwahl. Sobald du ein Profil öffnest, können fällige Suchen starten.
 
 **Wenn die Datenbank nicht lesbar ist.** Schließe JobFINDER, kopiere den

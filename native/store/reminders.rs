@@ -16,10 +16,14 @@ pub struct Reminder {
 
 const LAST_PROFILE: &str = "last-profile";
 
+pub(super) fn write_choice(dir: &Path, id: i64) -> Result<()> {
+    crate::documents::write(&dir.join(LAST_PROFILE), id.to_string().as_bytes())
+}
+
 impl Store {
     /// This local preference contains only the numeric ID, never a profile name.
     pub fn remember_profile(&self, id: i64) -> Result<()> {
-        crate::documents::write(&self.dir.join(LAST_PROFILE), id.to_string().as_bytes())
+        write_choice(&self.dir, id)
     }
 
     pub fn last_profile(&self, available: &[(i64, String)]) -> i64 {

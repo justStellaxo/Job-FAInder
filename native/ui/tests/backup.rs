@@ -926,6 +926,7 @@ fn deleting_a_profile_requires_a_durable_pause_when_another_search_is_scheduled(
     assert_eq!(app.db.last_profile(&app.profiles), current);
     Ok(())
 }
+
 #[test]
 fn the_backup_notice_includes_unfinished_drafts_but_excludes_import_previews() -> Result<()> {
     let dir = tempfile::tempdir()?;
@@ -977,5 +978,128 @@ fn the_backup_notice_includes_unfinished_drafts_but_excludes_import_previews() -
             "{text}"
         );
     }
+    Ok(())
+}
+
+#[test]
+fn an_unreadable_neighbour_blocks_an_unusable_backup_of_the_selected_profile() -> Result<()> {
+    protect_readable_profile(false)
+}
+
+#[test]
+fn deleting_requires_a_readable_copy_of_every_profile() -> Result<()> {
+    protect_readable_profile(true)
+}
+
+fn protect_readable_profile(delete: bool) -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    damaged_active_profile(dir.path(), true)?;
+    let mut app = App::new(Store::open(dir.path())?, false)?;
+    let id = app.profiles.iter().find(|p| p.1 == "Nord").unwrap().0;
+    app.switch(id)?;
+    let selected = dir.path().join("Auswahl.sqlite3");
+    if delete {
+        app.delete_profile()?;
+    } else {
+        app.create_backup(&selected)?;
+    }
+    let error = finish(&mut app)
+        .expect_err("Eine unlesbare Sicherung darf nicht genügen")
+        .to_string();
+    assert!(error.contains("nicht lesbar"), "{error}");
+    assert!(!error.contains("FiktivePrivatnotiz"));
+    assert!(!selected.exists());
+    assert_eq!(app.db.load(id)?.profile.name, "Nord");
+    assert_eq!(app.db.profiles()?.len(), 2);
+    // Keep the unmodified original for technical recovery, including
+    // unreadable records. Never rely on it for intentional deletion.
+    app.check_backup(&dir.path().join("vorher.sqlite3"))?;
+    finish(&mut app)?;
+    app.restore_backup()?;
+    finish(&mut app)?;
+    assert_eq!(app.db.profiles()?.len(), 2);
+    assert!(app.choosing_profile());
+    Ok(())
+}
+
+#[test]
+fn a_failed_safety_copy_keeps_the_current_profile_when_other_searches_are_scheduled() -> Result<()>
+{
+    for restore in [true, false] {
+        let dir = tempfile::tempdir()?;
+        let db = Store::open(dir.path())?;
+        db.create(&Profile {
+            name: "Geplant".into(),
+            schedule: Schedule {
+                hours: 6,
+                ..Default::default()
+            },
+            ..Default::default()
+        })?;
+        let saved = dir.path().join("Quelle.sqlite3");
+        db.backup(&saved)?;
+        let current = db.create(&Profile {
+            name: "Meine Auswahl".into(),
+            ..Default::default()
+        })?;
+        db.remember_profile(current)?;
+        std::fs::write(db.backups(), "Kein Verzeichnis")?;
+        let mut app = App::new(db, false)?;
+        if restore {
+            app.check_backup(&saved)?;
+            finish(&mut app)?;
+            app.restore_backup()?;
+        } else {
+            app.delete_profile()?;
+        }
+        assert!(finish(&mut app).is_err());
+        assert_eq!(app.db.profiles()?.len(), 2);
+        drop(app);
+        let reopened = App::new(Store::open(dir.path())?, false)?;
+        assert_eq!(reopened.id, current);
+        assert!(reopened.live.is_none());
+    }
+    Ok(())
+}
+
+#[test]
+fn restore_uses_the_reviewed_copy_even_when_the_selected_file_changes() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut app = App::new(Store::open(dir.path())?, false)?;
+    let source = dir.path().join("Auswahl.sqlite3");
+    app.new_name = "Aus Vorschau".into();
+    app.create()?;
+    app.db.backup(&source)?;
+    app.new_name = "Bisher".into();
+    app.create()?;
+    app.open_page(Page::Settings);
+    app.check_backup(&source)?;
+    finish(&mut app)?;
+    app.manual.title = "Angefangene Stelle".into();
+    // Replace the source after the comparison, without touching the working copy.
+    std::fs::rename(&source, dir.path().join("Alt.sqlite3"))?;
+    app.db.backup(&source)?;
+    let ctx = egui::Context::default();
+    style(&ctx);
+    let view = frame_of(4000., &mut app, &ctx, vec![]);
+    click(
+        &mut app,
+        &ctx,
+        "Aktuelle Daten durch diese Sicherung ersetzen",
+    );
+    click(&mut app, &ctx, "Jetzt wiederherstellen");
+    finish(&mut app)?;
+    let profiles = app.db.profiles()?;
+    assert_eq!(profiles.len(), 1);
+    assert_eq!(profiles[0].1, "Aus Vorschau");
+    assert!(
+        view.iter()
+            .any(|(s, _)| s.contains("Noch nicht übernommene Stellen, Links und Vorschauen"))
+    );
+    assert!(
+        view.iter()
+            .any(|(s, _)| s.contains("geprüfte Kopie aus der Vorschau")
+                && s.contains("erneut auswählen"))
+    );
     Ok(())
 }

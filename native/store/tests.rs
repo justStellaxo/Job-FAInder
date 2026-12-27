@@ -1494,3 +1494,72 @@ fn a_different_legacy_web_result_at_the_same_url_keeps_its_own_notes() -> Result
     assert_eq!(w.group(key), [key]);
     Ok(())
 }
+
+#[test]
+fn an_unreadable_saved_job_or_run_prevents_publication_and_deletion() -> Result<()> {
+    for statement in [
+        "INSERT INTO entries(profile,key,data) VALUES(?,'test','{')",
+        "INSERT INTO runs(profile,data) VALUES(?,'{')",
+    ] {
+        let dir = tempfile::tempdir()?;
+        let mut db = Store::open(dir.path())?;
+        let id = db.create(&Profile {
+            name: "Nord".into(),
+            ..Default::default()
+        })?;
+        let good = db.create(&Profile {
+            name: "Süd".into(),
+            ..Default::default()
+        })?;
+        db.db.execute(statement, [id])?;
+        let path = dir.path().join("Kopie.sqlite3");
+        assert!(db.backup(&path).is_err());
+        assert!(!path.exists());
+        assert!(db.delete(good).is_err());
+        assert_eq!(db.load(good)?.profile.name, "Süd");
+        assert_eq!(std::fs::read_dir(db.backups())?.count(), 0);
+    }
+    Ok(())
+}
+
+#[test]
+fn only_the_committed_change_pauses_selection_before_a_different_scheduled_profile() -> Result<()> {
+    for restore in [true, false] {
+        let dir = tempfile::tempdir()?;
+        let db = Store::open(dir.path())?;
+        db.create(&Profile {
+            name: "Geplant".into(),
+            schedule: Schedule {
+                hours: 6,
+                ..Default::default()
+            },
+            ..Default::default()
+        })?;
+        let path = dir.path().join("Auswahl.sqlite3");
+        db.backup(&path)?;
+        let backup = Candidate::open(&path)?;
+        let id = db.create(&Profile {
+            name: "Bisher".into(),
+            ..Default::default()
+        })?;
+        db.remember_profile(id)?;
+        let change = |worker: &mut Store| {
+            if restore {
+                worker.restore(&backup)
+            } else {
+                worker.delete(id)
+            }
+        };
+        let transfer = Transfer::default();
+        let mut worker = db.worker(transfer.clone())?;
+        cancel_on_write(&mut worker, &transfer, "profiles")?;
+        assert!(change(&mut worker).is_err() && transfer.cancelled());
+        drop(worker);
+        assert_eq!(db.profiles()?.len(), 2);
+        assert_eq!(db.last_profile(&db.profiles()?), id);
+        change(&mut db.worker(Transfer::default())?)?;
+        assert_eq!(db.profiles()?.len(), 1);
+        assert_eq!(db.last_profile(&db.profiles()?), 0);
+    }
+    Ok(())
+}
