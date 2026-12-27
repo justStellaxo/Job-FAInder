@@ -15,16 +15,25 @@ Versionen können die aktualisierte Datenbank nicht öffnen.
   rücken die Felder untereinander. Die Texteingabe bleibt dabei aktiv.
 - Die Trefferliste zeigt mehr Stellen auf einmal. Die Schaltflächen für die vorherige
   und nächste Stelle wechseln auch die Listenseite. Beim Zurückkehren bleibt
-  die gerade gelesene Stelle markiert.
+  die gerade gelesene Stelle markiert. Beim Blättern per Tastatur
+  behalten „Weitere“ und „Vorherige“ ihre Position.
+- In der Arbeitgeberauswahl führt die Tastatur zur nächsten verfügbaren
+  Firma. Beim Nachladen wird die erste neue Auswahl sichtbar. Wer schon
+  im Filter weiterschreibt, behält die Eingabeposition.
 - Die Anzeige steht vor der Bearbeitung. Ein eigener Entwurf führt zurück
   zur Schreibposition. Eine ausgewählte Anlage bleibt auch ohne Entwurf
   auffindbar. Vor dem Export stehen Empfänger, Dateinamen und Reihenfolge
-  der Unterlagen fest.
+  der Unterlagen fest. Ein ungenutzter Entwurf kann für später erhalten
+  bleiben, wenn etwa der Lebenslauf im Original verwendet wird.
+- Jede neue Aussage im Anschreiben wird mit ihrem Satz gezeigt.
+  Bei einer Unterbrechung geht es mit der nächsten offenen Angabe weiter.
+  Gedrückt gehaltene Tasten lösen keine weiteren Bestätigungen aus.
 - Die Bewerbungsübersicht führt direkt zu Aufgaben, Fristen, Gesprächen und
   ungeklärten Übergaben. Ändert sich die Anzeige, bleiben die ursprünglichen
   Angaben erkennbar, auch in Erinnerungen und im Kalender. Fehlende Angaben
-  lassen sich aus dem Monatsnachweis heraus ergänzen. Die Demo zählt dort
-  nicht als Bewerbung.
+  lassen sich aus dem Monatsnachweis heraus ergänzen. Das Versanddatum
+  lässt sich vor der Bestätigung prüfen und korrigieren. Die Demo zählt
+  im Nachweis nicht als Bewerbung.
 
 ### Suche und Stellenangebot
 

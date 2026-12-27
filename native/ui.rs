@@ -96,6 +96,15 @@ fn field(ui: &mut Ui, name: &str, value: &mut String) -> bool {
 }
 
 fn keyed_field(ui: &mut Ui, id: impl std::hash::Hash, name: &str, value: &mut String) -> bool {
+    field_response(ui, id, name, value).changed()
+}
+
+fn field_response(
+    ui: &mut Ui,
+    id: impl std::hash::Hash,
+    name: &str,
+    value: &mut String,
+) -> egui::Response {
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing.y = 4.;
         let label = ui.label(design::bold(ui, name, 16.)).id;
@@ -106,7 +115,6 @@ fn keyed_field(ui: &mut Ui, id: impl std::hash::Hash, name: &str, value: &mut St
                 .desired_width(f32::INFINITY),
         )
         .labelled_by(label)
-        .changed()
     })
     .inner
 }

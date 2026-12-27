@@ -32,7 +32,9 @@ fn directory(
         ui,
         "Der Filter bleibt lokal. Ein Klick ruft die Stellenliste ohne deine Suchbegriffe ab und fügt sie bei Erfolg als Live-Quelle hinzu. Die Listen können internationale Stellen und Anzeigen ohne Volltext enthalten.",
     );
-    if field(ui, "Arbeitgeber nach Name oder Branche filtern", filter) {
+    const FILTER: &str = "Arbeitgeber nach Name oder Branche filtern";
+    let search = field_response(ui, FILTER, FILTER, filter);
+    if search.changed() {
         *more = 0;
     }
     let query = fold(filter);
@@ -52,6 +54,8 @@ fn directory(
         if !filter.is_empty() && ui.small_button("Auswahl zurücksetzen").clicked() {
             filter.clear();
             *more = 0;
+            search.request_focus();
+            search.scroll_to_me(None);
         }
     });
     if matches.is_empty() {
@@ -59,6 +63,14 @@ fn directory(
             "Keine Firma gefunden. Ändere den Filter oder füge oben eine Karriereadresse ein.",
         );
     }
+    // A request to reveal more belongs only to the next pass of this directory.
+    let reveal = ui.make_persistent_id("reveal employers");
+    let pass = ui.ctx().cumulative_pass_nr();
+    let mut focus = ui
+        .data_mut(|d| d.remove_temp::<(u64, usize)>(reveal))
+        .filter(|&(when, _)| when == pass)
+        .map(|(_, index)| index);
+    let mut index = 0;
     for row in matches[..limit].chunks(columns) {
         ui.columns(columns, |cols| {
             for (col, &&(name, sector, platform, id)) in cols.iter_mut().zip(row) {
@@ -82,18 +94,39 @@ fn directory(
                 let button = egui::Button::new(job)
                     .wrap()
                     .min_size(egui::vec2(col.available_width(), 36.));
-                if col
+                // A reply may arrive while the user is already typing. Move
+                // only if this exact button still has focus as it is disabled.
+                if known && col.memory(|m| m.has_focus(col.next_auto_id())) {
+                    focus = Some(index + 1);
+                }
+                let response = col
                     .add_enabled(!known, button)
-                    .on_hover_text(source.label())
-                    .clicked()
-                {
+                    .on_hover_text(source.label());
+                if !known && focus.is_some_and(|start| index >= start) {
+                    focus = None;
+                    response.request_focus();
+                    response.scroll_to_me(None);
+                }
+                if response.clicked() {
                     selected = Some(source);
                 }
+                index += 1;
             }
         });
     }
-    if limit < matches.len() && ui.button("Weitere Arbeitgeber anzeigen").clicked() {
-        *more += batch;
+    if limit < matches.len() {
+        let next = ui.button("Weitere Arbeitgeber anzeigen");
+        if focus.is_some() {
+            next.request_focus();
+            next.scroll_to_me(None);
+        }
+        if next.clicked() {
+            *more += batch;
+            ui.data_mut(|d| d.insert_temp(reveal, (pass + 1, limit)));
+        }
+    } else if focus.is_some() {
+        search.request_focus();
+        search.scroll_to_me(None);
     }
 
     selected

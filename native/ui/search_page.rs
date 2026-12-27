@@ -22,7 +22,7 @@ pub(super) struct State {
     /// Only the current check may apply a queued reply to this search.
     board_request: Option<Arc<()>>,
     #[cfg(test)]
-    sample_probe: Option<BoardProbe>,
+    pub(super) sample_probe: Option<BoardProbe>,
     /// A board that did not answer the check, with the reason.
     rejected: Option<(Source, String)>,
     /// Boards seen in web results, with the state they were collected for.
