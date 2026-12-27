@@ -430,7 +430,7 @@ impl App {
             && let Some(path) = self
                 .dialog
                 .clone()
-                .set_title("Kopie der alten Datenbank auswählen")
+                .set_title("Kopie der SQLite-Datenbank (Stand 0008) auswählen")
                 .pick_file()
         {
             self.import_file(&path)?;
@@ -466,18 +466,24 @@ impl App {
     fn backup_options(&mut self, ui: &mut Ui) -> Result<bool> {
         let recovery = self.choosing_profile();
         if self.data.backup.is_none() {
-            ui.heading("Sicherung und Wiederherstellung");
+            let compact = self.settings_in_bar(ui.ctx());
+            if !compact {
+                ui.heading("Sicherung und Wiederherstellung");
+            }
             if !recovery {
-                ui.label("JobFINDER sichert alle Profile mit Stellen, Bewerbungen, Notizen, Suchläufen, Lebensläufen, Anlagen und Versandsperren. API-Schlüssel und unfertige Eingaben werden nicht gesichert.");
+                let scope = RichText::new(
+                    "JobFINDER sichert alle Profile mit Stellen, Bewerbungen, Notizen, Suchläufen, Lebensläufen, Anlagen und Versandsperren. API-Schlüssel und unfertige Eingaben werden nicht gesichert.",
+                );
+                ui.label(if compact { scope.small() } else { scope });
                 ui.label(design::bold(
                     ui,
-                    "Die Datei ist unverschlüsselt. Wähle einen geschützten Speicherort.",
+                    "Die Datei ist unverschlüsselt. Speichere sie geschützt.",
                     17.,
                 ));
             }
             design::hint(
                 ui,
-                "Beim Wiederherstellen prüfst du zuerst die Datei. Erst nach deiner Bestätigung werden alle lokalen Profile ersetzt.",
+                "Erst nach Prüfung und Bestätigung werden alle lokalen Profile ersetzt.",
             );
         }
         ui.horizontal_wrapped(|ui| -> Result<()> {

@@ -1058,6 +1058,15 @@ impl App {
         Ok(())
     }
 
+    // At double zoom the first backup button must fit together with its warnings.
+    fn settings_in_bar(&self, ctx: &egui::Context) -> bool {
+        let screen = ctx.screen_rect();
+        self.page == Page::Settings
+            && !self.choosing_profile()
+            && screen.width() < 760.
+            && screen.height() < 390.
+    }
+
     fn compact_bar(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
             let menu = ui.menu_button("Menü", |ui| {
@@ -1088,6 +1097,9 @@ impl App {
             });
             if self.focus_content.is_some() {
                 menu.response.request_focus();
+            }
+            if self.settings_in_bar(ui.ctx()) {
+                ui.heading(design::bold(ui, "Einstellungen", 18.));
             }
             if self.id == 0 {
                 design::brand(ui);
@@ -1229,29 +1241,50 @@ impl App {
             ui.vertical(|ui| -> Result<()> {
                 ui.set_width(width);
                 design::title(ui, "Erstes Suchprofil einrichten");
-                ui.label("Dein Profil speichert Stellen, Bewerbungen und Unterlagen auf diesem Rechner.");
+                ui.label(
+                    "Dein Profil speichert Stellen, Bewerbungen und Unterlagen auf diesem Rechner.",
+                );
                 ui.add_space(8.);
                 let label = ui.label(design::bold(ui, "Profilname", 16.)).id;
-                let name=ui.add(egui::TextEdit::singleline(&mut self.new_name).id_salt("first-profile")
-                    .hint_text(RichText::new("z. B. Berufseinstieg Köln").color(design::MUTED))
-                    .margin(egui::Margin::symmetric(10,7)).desired_width(width)).labelled_by(label);
-                if primary(ui,"Profil anlegen") || (name.lost_focus() && pressed_once(ui.ctx(), Modifiers::NONE, Key::Enter)) {
+                let name = ui
+                    .add(
+                        egui::TextEdit::singleline(&mut self.new_name)
+                            .id_salt("first-profile")
+                            .hint_text(
+                                RichText::new("z. B. Berufseinstieg Köln").color(design::MUTED),
+                            )
+                            .margin(egui::Margin::symmetric(10, 7))
+                            .desired_width(width),
+                    )
+                    .labelled_by(label);
+                if primary(ui, "Profil anlegen")
+                    || (name.lost_focus() && pressed_once(ui.ctx(), Modifiers::NONE, Key::Enter))
+                {
                     return self.create();
                 }
-                design::hint(ui,"Kein Konto nötig. Nach dem Anlegen kannst du die Offline-Demo starten.");
+                design::hint(
+                    ui,
+                    "Kein Konto nötig. Nach dem Anlegen kannst du die Offline-Demo starten.",
+                );
                 ui.add_space(14.);
                 ui.separator();
                 ui.add_space(6.);
-                ui.label(design::bold(ui,"Vorhandene Daten verwenden",18.));
+                ui.label(design::bold(ui, "Vorhandene Daten verwenden", 18.));
                 ui.horizontal_wrapped(|ui| -> Result<()> {
                     self.choose_backup(ui)?;
                     self.choose_legacy(ui)?;
                     Ok(())
-                }).inner?;
-                design::hint(ui, "Für die alte Version eine Kopie der geschlossenen SQLite-Datenbank (Stand 0008) auswählen.");
+                })
+                .inner?;
+                design::hint(
+                    ui,
+                    "Beende die alte Version und wähle eine Kopie ihrer Datenbank.",
+                );
                 Ok(())
-            }).inner
-        }).inner
+            })
+            .inner
+        })
+        .inner
     }
 
     fn content(&mut self, ui: &mut Ui) -> Result<()> {

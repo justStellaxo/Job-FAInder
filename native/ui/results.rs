@@ -866,11 +866,20 @@ impl App {
                         }
                         let fresh =
                             v.fresh.contains(key) || others.iter().any(|k| v.fresh.contains(k));
-                        if !fresh || status != "Neu" {
+                        let unclear = status == "Versand prüfen";
+                        if unclear {
+                            ui.label(
+                                design::bold(ui, status, 16.).color(ui.visuals().warn_fg_color),
+                            );
+                        } else if !fresh || status != "Neu" {
                             ui.label(status);
                         }
                         if fresh {
-                            ui.label(design::bold(ui, "neu gefunden", 15.).color(ACCENT));
+                            if unclear {
+                                design::hint(ui, "neu gefunden");
+                            } else {
+                                ui.label(design::bold(ui, "neu gefunden", 15.).color(ACCENT));
+                            }
                         }
                         let score = format!("Passung zum Profil: {} %", e.score);
                         let font = egui::TextStyle::Small.resolve(ui.style());

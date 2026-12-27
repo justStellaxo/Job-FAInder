@@ -105,6 +105,19 @@ pub(super) fn hint(ui: &mut Ui, text: impl Into<String>) {
     ui.label(RichText::new(text).small().color(MUTED));
 }
 
+/// Keep long paragraphs readable without narrowing the form or its controls.
+pub(super) fn paragraph(ui: &mut Ui, text: impl Into<RichText>) {
+    let text: RichText = text.into();
+    ui.scope(|ui| {
+        ui.set_max_width(ui.available_width().min(750.));
+        ui.add(egui::Label::new(text).wrap());
+    });
+}
+
+pub(super) fn explanation(ui: &mut Ui, text: impl Into<String>) {
+    paragraph(ui, RichText::new(text).small().color(MUTED));
+}
+
 /// Keep short links together in wrapped rows. A leading empty row would
 /// otherwise give keyboard and screen-reader users a zero-width target.
 fn link_caption(ui: &mut Ui, title: &str) -> RichText {

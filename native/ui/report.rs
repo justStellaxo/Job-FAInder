@@ -393,11 +393,8 @@ impl App {
     }
 
     pub(super) fn report(&mut self, ui: &mut Ui) -> Result<()> {
+        const DISCLAIMER: &str = "Eigene Übersicht aus den Einträgen dieses Profils. Welche Form eine Behörde verlangt, bitte dort erfragen.";
         design::title(ui, "Nachweis der Bewerbungen");
-        design::hint(
-            ui,
-            "Eigene Übersicht aus den Einträgen dieses Profils. Welche Form eine Behörde verlangt, bitte dort erfragen.",
-        );
         let mut months: Vec<_> = self
             .w
             .entries
@@ -416,6 +413,24 @@ impl App {
                 ..Default::default()
             };
         }
+        // Undated applications and unclear submissions still need their own links.
+        let empty = months.is_empty()
+            && !self
+                .w
+                .entries
+                .values()
+                .any(|e| sent(&e.status) && posting(e).source != "Demo");
+        if empty {
+            self.report.month.clear();
+            ui.heading("Noch keine bestätigte Bewerbung");
+            design::paragraph(
+                ui,
+                "Markiere eine versandte Bewerbung als „Beworben“. Dann erscheint sie hier.",
+            );
+        } else {
+            design::explanation(ui, DISCLAIMER);
+        }
+        let mut applications = false;
         let previous = self.report.month.clone();
         let list = ui
             .horizontal_wrapped(|ui| {
@@ -427,7 +442,9 @@ impl App {
                     months.into_iter(),
                 );
                 let list = chosen(&self.w, &self.report.month);
-                if !list.is_empty() {
+                if empty {
+                    applications = design::primary(ui, "Bewerbungen ansehen");
+                } else if !list.is_empty() {
                     ui.label(design::bold(
                         ui,
                         counted(list.len(), "Bewerbung", "Bewerbungen"),
@@ -524,6 +541,13 @@ impl App {
                 ),
             );
         }
+        if empty {
+            design::explanation(ui, DISCLAIMER);
+            if applications {
+                self.navigate(Page::Applications, true);
+            }
+            return Ok(());
+        }
         let unclear: Vec<_> = self
             .w
             .entries
@@ -604,7 +628,10 @@ impl App {
             ui.add_space(16.);
             if wanted.is_empty() {
                 ui.heading("Noch keine bestätigte Bewerbung");
-                ui.label("Sobald du eine versandte Bewerbung als „Beworben“ markierst, erscheint sie hier. Für den Nachweis kannst du dann einen Monat wählen und die Übersicht speichern.");
+                design::paragraph(
+                    ui,
+                    "Sobald du eine versandte Bewerbung als „Beworben“ markierst, erscheint sie hier. Für den Nachweis kannst du dann einen Monat wählen und die Übersicht speichern.",
+                );
             } else {
                 ui.heading("In diesem Monat liegt keine bestätigte Bewerbung vor.");
                 design::hint(ui, "Wähle einen anderen Monat oder „Alle Monate“.");
@@ -627,7 +654,7 @@ impl App {
                 .filter(|(_, value)| !value.trim().is_empty())
                 .map(|(label, value)| format!("{label}: {value}"))
                 .collect();
-            design::hint(ui, rest.join("  ·  "));
+            design::explanation(ui, rest.join("  ·  "));
             if !e.proof_title.trim().is_empty() || !e.proof_company.trim().is_empty() {
                 design::hint(ui, "Enthält eigene Ergänzungen für den Nachweis.");
             }
@@ -636,7 +663,7 @@ impl App {
         if !all.is_empty() {
             ui.separator();
             ui.heading("Zahlen");
-            ui.small("Aus Status und Verlauf gezählt. Antworten sind Gespräch, Angebot oder Absage. Die Zahlen sagen nichts über künftige Bewerbungen aus.");
+            design::paragraph(ui, RichText::new("Aus Status und Verlauf gezählt. Antworten sind Gespräch, Angebot oder Absage. Die Zahlen sagen nichts über künftige Bewerbungen aus.").small());
             let months = figures(all.iter().map(|(_, e)| {
                 let day = details::date(&e.applied_on);
                 (

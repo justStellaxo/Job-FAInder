@@ -219,7 +219,10 @@ impl App {
             );
         }
         if state.replace {
-            ui.label("Text und Originaldatei werden ersetzt. Bestätigte Kenntnisse, Entwürfe, Anschreiben und festgehaltene Fassungen bleiben.");
+            design::paragraph(
+                ui,
+                "Text und Originaldatei werden ersetzt. Bestätigte Kenntnisse, Entwürfe, Anschreiben und festgehaltene Fassungen bleiben.",
+            );
             focus_group(ui, action == Action::Replace, top, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     choose = primary(ui, "Neue Datei wählen");
@@ -297,11 +300,8 @@ impl App {
         }
         egui::CollapsingHeader::new(design::bold(ui, "Ausgelesener Text", 17.))
             .id_salt(("cv_text", self.id))
-            .show(ui, |ui| ui.label(&self.w.profile.cv));
-        design::hint(
-            ui,
-            "Der Lebenslauftext ist bereits bestätigt. Die Auswahl für die Suche ändert ihn nicht.",
-        );
+            .show(ui, |ui| design::paragraph(ui, &self.w.profile.cv));
+        design::hint(ui, "Der Lebenslauftext ist bereits bestätigt.");
         ui.separator();
         self.skills_section(ui)?;
         ui.separator();
@@ -334,11 +334,14 @@ impl App {
         if !self.confirm_delete {
             return Ok(());
         }
-        ui.label(if has_cv {
-            "Entfernt auch die Originaldatei, Mailentwürfe und gespeicherte KI-Antworten. Notizen und Kontaktdaten bleiben. Aufbewahrte Fassungen können diese Dateien und Angaben weiterhin enthalten."
-        } else {
-            "Entfernt auch Mailentwürfe und gespeicherte KI-Antworten. Notizen und Kontaktdaten bleiben. Aufbewahrte Fassungen können diese Angaben weiterhin enthalten."
-        });
+        design::paragraph(
+            ui,
+            if has_cv {
+                "Entfernt auch die Originaldatei, Mailentwürfe und gespeicherte KI-Antworten. Notizen und Kontaktdaten bleiben. Aufbewahrte Fassungen können diese Dateien und Angaben weiterhin enthalten."
+            } else {
+                "Entfernt auch Mailentwürfe und gespeicherte KI-Antworten. Notizen und Kontaktdaten bleiben. Aufbewahrte Fassungen können diese Angaben weiterhin enthalten."
+            },
+        );
         ui.checkbox(
             &mut self.erase.versions,
             "Auch exportierte und übergebene Fassungen entfernen",
@@ -361,7 +364,10 @@ impl App {
         } else {
             format!("Selbst erstellte Sicherungen enthalten {subject} weiter.")
         };
-        ui.label(design::bold(ui, warning, 16.).color(ui.visuals().warn_fg_color));
+        design::paragraph(
+            ui,
+            design::bold(ui, warning, 16.).color(ui.visuals().warn_fg_color),
+        );
         let busy = self.busy();
         if busy {
             design::hint(
@@ -413,7 +419,11 @@ impl App {
         });
         let mut confirmed = p.confirmed.clone();
         ui.heading("Kenntnisse für die Stellensuche");
-        design::hint(
+        design::paragraph(
+            ui,
+            "Die Auswahl ist freiwillig und ändert deinen Lebenslauf nicht.",
+        );
+        design::explanation(
             ui,
             "Gewünschte Kenntnisse aus der Suche und bestätigte Kenntnisse aus dem Lebenslauf zählen für die Passung.",
         );
@@ -424,12 +434,12 @@ impl App {
                 let preview: String = line.chars().take(220).collect();
                 skill_boxes(ui, &skills, &mut confirmed, &preview);
                 if preview.len() < line.len() {
-                    design::hint(ui, format!("{preview} …"));
+                    design::explanation(ui, format!("{preview} …"));
                     egui::CollapsingHeader::new("Rest der Fundstelle")
                         .id_salt(("cv_source", self.id, skills[0]))
-                        .show(ui, |ui| design::hint(ui, &line[preview.len()..]));
+                        .show(ui, |ui| design::explanation(ui, &line[preview.len()..]));
                 } else {
-                    design::hint(ui, line);
+                    design::explanation(ui, line);
                 }
             });
         }
@@ -483,7 +493,7 @@ impl App {
                     "Diese Kenntnis ist oben aufgeführt. Bitte dort bestätigen.",
                 );
             } else if let Some(passage) = &state.passage {
-                ui.label(format!("Fundstelle im Lebenslauf: {passage}"));
+                design::paragraph(ui, format!("Fundstelle im Lebenslauf: {passage}"));
                 if ui.button("Diese Kenntnis bestätigen").clicked() {
                     confirmed.push(name);
                     state.skill.clear();
@@ -545,7 +555,7 @@ impl App {
             ui.heading("Kontaktdaten");
             self.resume_top(ui);
         });
-        design::hint(
+        design::explanation(
             ui,
             "Lokal im Profil für Anschreiben, Dateinamen, E-Mails und Formulare. Online-Formulare können Daten schon vor dem Absenden übertragen.",
         );

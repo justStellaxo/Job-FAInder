@@ -8,8 +8,10 @@ fn section(ui: &mut Ui) {
 
 impl App {
     pub(super) fn settings(&mut self, ui: &mut Ui) -> Result<()> {
-        design::title(ui, "Einstellungen");
-        ui.add_space(6.);
+        if !self.settings_in_bar(ui.ctx()) {
+            design::title(ui, "Einstellungen");
+            ui.add_space(6.);
+        }
         let free = !self.busy();
         if !free {
             ui.label("Profile und Daten kannst du wieder ändern, sobald die laufende Aufgabe oder Suche beendet ist.");

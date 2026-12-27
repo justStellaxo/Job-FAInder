@@ -197,26 +197,37 @@ impl App {
             if notice.matching.total < notice.all.total {
                 description.push_str(&format!(" · insgesamt {}", notice.all.new_items()));
             }
+            let on_search = self.page == Page::Search && self.selected.is_none();
             let mut line = |ui: &mut Ui| {
-                let compact = ui.max_rect().width() < 700.
-                    && (self.page != Page::Search || self.selected.is_some());
-                if !compact {
+                let compact = ui.max_rect().width() < 700. && !on_search;
+                let mut caption = format!("Neue {} ansehen", notice.all.plural());
+                if compact {
+                    // This action opens all fresh results, even below the threshold.
+                    caption.push_str(&format!(" ({})", notice.all.total));
+                } else {
                     let label = ui.label(design::bold(ui, &description, 15.));
                     announce(&label, accesskit::Live::Polite);
+                    // Keep the two actions together below a long search notice.
+                    if on_search && ui.available_size_before_wrap().x < 400. {
+                        ui.end_row();
+                    }
                 }
-                if ui
-                    .button(format!("Neue {} ansehen", notice.all.plural()))
-                    .on_hover_text(&description)
-                    .clicked()
-                {
+                let show = ui.button(caption).on_hover_text(&description);
+                if compact {
+                    ui.ctx().accesskit_node_builder(show.id, |node| {
+                        node.set_description(description.clone());
+                        node.set_live(accesskit::Live::Polite);
+                    });
+                }
+                if show.clicked() {
                     open = Some(n);
                     done = Some(at);
                 }
-                if !compact && ui.button("Hinweis ausblenden").clicked() {
+                if ui.button("Hinweis ausblenden").clicked() {
                     done = Some(at);
                 }
             };
-            if self.page == Page::Search && self.selected.is_none() {
+            if on_search {
                 ui.horizontal_wrapped(line);
             } else {
                 // A notification must never push the posting or the user's work
