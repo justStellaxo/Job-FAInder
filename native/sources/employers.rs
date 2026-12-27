@@ -1,5 +1,7 @@
 //! Public employer directory shared by the picker, board checks and searches.
-use super::Source;
+use super::{NAMELESS, Source, detect};
+use crate::model::Entry;
+use std::borrow::Cow;
 
 // Label, sector, platform and public employer ID. See docs/arbeitgeber.md.
 pub const EMPLOYERS: &[(&str, &str, &str, &str)] = &[
@@ -175,4 +177,49 @@ pub fn employer_name(source: &Source) -> Option<&'static str> {
     EMPLOYERS.iter().find_map(|&(name, _, platform, id)| {
         (source.name == platform && source.board == id).then_some(name)
     })
+}
+
+impl crate::model::Job {
+    /// Earlier searches kept the board id if the provider had no company
+    /// name. Keep the saved data intact, but never address a letter to an id.
+    pub fn employer_name(&self, board: Option<&Source>) -> Option<&str> {
+        let company = self.company.trim();
+        let name = board.map_or(self.source.as_str(), |s| s.name.as_str());
+        if NAMELESS.contains(&name) || name == "Greenhouse" {
+            let inferred;
+            let source = if let Some(s) = board {
+                Some(s)
+            } else {
+                // Older imports may retain only a provider URL or a namespaced id.
+                inferred = detect(&self.url).filter(|s| s.name == name).or_else(|| {
+                    let (platform, rest) = self.id.split_once(':')?;
+                    let (board, _) = rest.split_once(':')?;
+                    (platform == name).then(|| Source::new(name, board))
+                });
+                inferred.as_ref()
+            };
+            if let Some(s) = source
+                && (company.is_empty() || company == s.board)
+            {
+                return employer_name(s);
+            }
+        }
+        (!company.is_empty()).then_some(company)
+    }
+}
+
+impl Entry {
+    pub fn employer(&self) -> Option<&str> {
+        self.job.employer_name(self.board.as_ref())
+    }
+
+    pub fn employer_label(&self) -> Cow<'_, str> {
+        match self.employer() {
+            Some(company) => Cow::Borrowed(company),
+            None if self.job.company.trim().is_empty() => {
+                Cow::Borrowed("Arbeitgeber nicht angegeben")
+            }
+            None => Cow::Owned(format!("Board-Kennung {}", self.job.company.trim())),
+        }
+    }
 }

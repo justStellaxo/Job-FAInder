@@ -50,6 +50,21 @@ fn board_probe_shows_the_employer_without_overwriting_company_data() {
 }
 
 #[test]
+fn unnamed_board_probe_marks_an_id_instead_of_claiming_a_company() {
+    for name in NAMELESS.iter().copied().chain(["Greenhouse"]) {
+        let source = Source::new(name, "unknown-board");
+        let batch = Batch::from(vec![Job {
+            title: "Test".into(),
+            company: source.board.clone(),
+            ..Default::default()
+        }]);
+        let text = summary(&source, &batch).unwrap();
+        assert!(text.contains("Board-Kennung unknown-board"));
+        assert!(!text.contains("bei unknown-board"));
+    }
+}
+
+#[test]
 fn board_and_feed_endpoints_are_fixed() {
     assert_eq!(BOARDS.len(), 11);
     assert_eq!(FEEDS.len(), 10);
@@ -109,6 +124,35 @@ fn greenhouse_html_and_namespaced_ids() {
     );
     assert_ne!(job.id, parse("Greenhouse", "other", body).unwrap()[0].id);
     assert_ne!(job.id, one("Ashby", body).id);
+}
+
+#[test]
+fn greenhouse_pay_ranges_keep_cents_currency_and_regional_notes() {
+    let job = one(
+        "Greenhouse",
+        r#"{"jobs":[{"id":42,"title":"Test","absolute_url":"https://example.invalid/job",
+            "pay_input_ranges":[
+                {"min_cents":5000000,"max_cents":7500000,"currency_type":"USD","title":"New York","blurb":"&lt;p&gt;Grundgehalt pro Jahr&lt;/p&gt;"},
+                {"min_cents":"2005","max_cents":2005,"currency_type":"EUR","title":"Berlin","blurb":"<p>pro Stunde</p><script>weg()</script>"},
+                {"min_cents":425050,"currency_type":"CHF"},
+                {"max_cents":5600000},
+                {"min_cents":0,"max_cents":0},
+                {"min_cents":2000,"max_cents":10}
+            ]}]}"#,
+    );
+    assert_eq!(
+        job.details.salary,
+        "50000–75000 USD · New York · Grundgehalt pro Jahr\n20,05 EUR · Berlin · pro Stunde\nab 4250,50 CHF / Zeitraum offen\nbis 56000 Währung offen / Zeitraum offen"
+    );
+    assert!(job.details.summary().contains("Vergütung laut Quelle"));
+    assert!(crate::model::salary::Salary::parse(&job.details.salary).is_none());
+    let fallback = one(
+        "Greenhouse",
+        r#"{"jobs":[{"id":43,"title":"Test","absolute_url":"https://example.invalid/other",
+            "pay_input_ranges":[{},{"min_cents":"unbekannt","max_cents":-1}],
+            "salary":"55000 EUR pro Jahr"}]}"#,
+    );
+    assert_eq!(fallback.details.salary, "55000 EUR pro Jahr");
 }
 
 #[test]

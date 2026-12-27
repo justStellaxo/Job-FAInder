@@ -527,7 +527,7 @@ impl App {
                     );
                     ui.label(format!(
                         "{}  ·  {}  ·  {}  ·  {}",
-                        e.job.company,
+                        e.employer_label(),
                         if e.job.location.is_empty() {
                             "Ort nicht angegeben"
                         } else {

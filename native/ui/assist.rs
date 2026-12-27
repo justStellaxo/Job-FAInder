@@ -251,7 +251,7 @@ impl App {
             );
             return Ok(());
         }
-        ui.label(format!("{}   /   {}", e.job.title, e.job.company));
+        ui.label(format!("{}   /   {}", e.job.title, e.employer_label()));
         ui.label(target.address());
         ui.label("Auch beim Ausfüllen können Kontakt und Dokument bereits an den Anbieter gehen. Weitere Fragen und Sicherheitsabfragen beantwortest du im Browser selbst.");
         let columns = if ui.available_width() < 420. { 1 } else { 2 };

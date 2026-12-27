@@ -5,6 +5,9 @@ use sources::adzuna::{self, Key as Access};
 /// Inputs of the search page that are not part of the profile.
 #[derive(Default)]
 pub(super) struct State {
+    /// The name belongs only to the board being added. Store it with the
+    /// profile once the check succeeds or the user accepts a failed check.
+    employer: Option<(Source, String)>,
     /// A board that did not answer the check, with the reason.
     rejected: Option<(Source, String)>,
     /// Boards seen in web results, with the state they were collected for.
@@ -31,6 +34,19 @@ impl State {
     pub(super) fn set_test_access(&mut self, key: Access) {
         self.access = Some(key);
         self.loaded = true;
+    }
+
+    pub(super) fn reset_board(&mut self) {
+        self.employer = None;
+        self.rejected = None;
+    }
+
+    fn name_for(&self, source: &Source) -> Option<&str> {
+        self.employer
+            .as_ref()
+            .filter(|(s, _)| s == source)
+            .map(|(_, name)| name.trim())
+            .filter(|name| !name.is_empty())
     }
 
     pub(super) fn has_input(&self) -> bool {
@@ -318,24 +334,44 @@ impl App {
         ) {
             check = Some(Ok(source));
         }
+        let mut dismiss = false;
+        let mut named = true;
+        if let Some((source, name)) = &mut self.finder.employer {
+            ui.label(format!("{} liefert nicht immer einen Firmennamen. Bitte den Namen für dieses Board eintragen.", source.label()));
+            ui.add_enabled_ui(self.pending.is_none(), |ui| {
+                field(ui, "Name des Arbeitgebers", name);
+                named = !name.trim().is_empty();
+                if self.finder.rejected.is_none() {
+                    ui.horizontal_wrapped(|ui| {
+                        if ui
+                            .add_enabled(named, egui::Button::new("Mit diesem Namen prüfen"))
+                            .clicked()
+                        {
+                            check = Some(Ok(source.clone()));
+                        }
+                        dismiss = ui.button("Nicht hinzufügen").clicked();
+                    });
+                }
+            });
+        }
         if let Some((source, reason)) = &self.finder.rejected {
             let source = source.clone();
             ui.label(format!("{}: {reason}", source.label()));
-            let mut dismissed = false;
+            let mut accept = false;
             ui.horizontal_wrapped(|ui| {
-                if ui.button("Trotzdem hinzufügen").clicked() {
-                    employers::add(&mut self.w.profile, source);
-                    self.board.clear();
-                    dismissed = true;
-                }
-                dismissed |= ui.button("Nicht hinzufügen").clicked();
+                accept = ui
+                    .add_enabled(named, egui::Button::new("Trotzdem hinzufügen"))
+                    .clicked();
+                dismiss = ui.button("Nicht hinzufügen").clicked();
             });
-            if dismissed {
-                self.finder.rejected = None;
-                self.persist_profile()?;
+            if accept {
+                self.add_checked_board(source)?;
             }
         }
         let runs = &self.w.runs;
+        if dismiss {
+            self.finder.reset_board();
+        }
         let Profile {
             sources, employers, ..
         } = &mut self.w.profile;
@@ -424,25 +460,57 @@ impl App {
     }
 
     fn check_board(&mut self, source: Source) -> Result<()> {
-        self.finder.rejected = None;
+        self.check_board_with(source, |s| sources::probe(s, &AtomicBool::new(false)))
+    }
+
+    fn check_board_with(
+        &mut self,
+        source: Source,
+        probe: fn(&Source) -> Result<String>,
+    ) -> Result<()> {
+        self.task_free()?;
         ensure!(
             !self.w.profile.sources.contains(&source),
             "{} ist bereits gewählt.",
             source.label()
         );
+        self.finder.rejected = None;
+        if self.finder.name_for(&source).is_none() {
+            self.finder.employer = None;
+            if sources::NAMELESS.contains(&source.name.as_str())
+                && sources::employer_name(&source).is_none()
+                && self
+                    .w
+                    .profile
+                    .employers
+                    .get(&source.label())
+                    .is_none_or(|name| name.trim().is_empty())
+            {
+                self.finder.employer = Some((source, String::new()));
+                return Ok(());
+            }
+        }
         self.launch(&format!("Prüfe {} …", source.label()), move || {
-            let result = sources::probe(&source, &AtomicBool::new(false));
+            let result = probe(&source);
             Event::Done(Box::new(move |app| app.checked(source, result)))
         });
         Ok(())
     }
 
+    fn add_checked_board(&mut self, source: Source) -> Result<()> {
+        if let Some(name) = self.finder.name_for(&source) {
+            self.w.profile.employers.insert(source.label(), name.into());
+        }
+        employers::add(&mut self.w.profile, source);
+        self.finder.reset_board();
+        self.board.clear();
+        self.persist_profile()
+    }
+
     fn checked(&mut self, source: Source, result: Result<String>) -> Result<()> {
         match result {
             Ok(text) => {
-                employers::add(&mut self.w.profile, source);
-                self.board.clear();
-                self.persist_profile()?;
+                self.add_checked_board(source)?;
                 self.status = text;
             }
             Err(err) => {
@@ -861,6 +929,75 @@ mod tests {
             sender: "example.org".into(),
             date: "2026-12-26".into(),
         }
+    }
+
+    #[test]
+    fn unknown_boards_need_an_employer_before_the_check_and_keep_it_on_acceptance() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let (mut app, ctx) = start(dir.path())?;
+        let source = board("Greenhouse", "https://jobs.lever.co/unknown-board/123")?;
+        assert_eq!(source, Source::new("Lever", "unknown-board"));
+        for platform in sources::NAMELESS {
+            let other = Source::new(platform, "unknown-board");
+            app.check_board_with(other.clone(), |_| panic!("unexpected check"))?;
+            assert!(app.pending.is_none() && app.w.profile.sources.is_empty());
+            assert_eq!(app.finder.employer.as_ref().unwrap().0, other);
+            assert!(sees(&mut app, &ctx, "Name des Arbeitgebers"));
+            click(&mut app, &ctx, "Nicht hinzufügen");
+            assert!(app.finder.employer.is_none());
+        }
+        app.check_board_with(source.clone(), |_| panic!("missing name"))?;
+        app.finder.employer.as_mut().unwrap().1 = "   ".into();
+        app.check_board_with(source.clone(), |_| panic!("blank name"))?;
+        assert!(app.pending.is_none());
+        app.finder.employer.as_mut().unwrap().1 = "  Beispiel GmbH  ".into();
+        app.check_board_with(source.clone(), |_| Ok("Eine Stelle gefunden".into()))?;
+        assert!(app.db.load(app.id)?.profile.employers.is_empty());
+        let reply = app
+            .pending
+            .take()
+            .unwrap()
+            .recv_timeout(Duration::from_secs(5))?;
+        app.handle(reply)?;
+        let p = app.db.load(app.id)?.profile;
+        assert_eq!(p.sources, [source]);
+        assert_eq!(p.employers["Lever unknown-board"], "Beispiel GmbH");
+        assert!(app.finder.employer.is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn accepting_a_failed_board_check_keeps_the_name_only_in_its_profile() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let (mut app, ctx) = start(dir.path())?;
+        let source = Source::new("Ashby", "sample");
+        app.check_board_with(source.clone(), |_| panic!("missing name"))?;
+        app.finder.employer.as_mut().unwrap().1 = "Testfirma".into();
+        app.check_board_with(source.clone(), |_| Err(anyhow!("Testfehler")))?;
+        let reply = app
+            .pending
+            .take()
+            .unwrap()
+            .recv_timeout(Duration::from_secs(5))?;
+        app.handle(reply)?;
+        assert!(app.db.load(app.id)?.profile.employers.is_empty());
+        assert!(sees(&mut app, &ctx, "Testfehler"));
+        app.finder.employer.as_mut().unwrap().1.clear();
+        click(&mut app, &ctx, "Trotzdem hinzufügen");
+        assert!(app.w.profile.sources.is_empty());
+        app.finder.employer.as_mut().unwrap().1 = "Testfirma".into();
+        click(&mut app, &ctx, "Trotzdem hinzufügen");
+        let p = app.db.load(app.id)?.profile;
+        assert_eq!(p.sources, [source]);
+        assert_eq!(p.employers["Ashby sample"], "Testfirma");
+        app.check_board_with(Source::new("Personio", "new-board"), |_| {
+            panic!("missing name")
+        })?;
+        app.finder.employer.as_mut().unwrap().1 = "Anderes Board".into();
+        app.new_name = "Nächstes Profil".into();
+        app.create()?;
+        assert!(app.finder.employer.is_none() && app.w.profile.employers.is_empty());
+        Ok(())
     }
 
     #[test]

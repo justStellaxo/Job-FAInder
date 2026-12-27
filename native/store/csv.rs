@@ -65,7 +65,12 @@ pub fn csv<'a>(entries: impl IntoIterator<Item = &'a Entry>) -> String {
         let row: [&str; HEADER.len()] = [
             &e.status,
             &job.title,
-            &job.company,
+            // Retain the source field verbatim, including leading control
+            // characters which cell() must escape for spreadsheet readers.
+            match e.employer() {
+                Some(name) if name == job.company.trim() => &job.company,
+                other => other.unwrap_or_default(),
+            },
             &job.location,
             job.mode().label(),
             &job.source,

@@ -658,6 +658,16 @@ fn summary(source: &Source, batch: &Batch) -> Result<String> {
     );
     let noun = if count == 1 { "Stelle" } else { "Stellen" };
     Ok(match batch.jobs.first() {
+        Some(job)
+            if job.company == source.board
+                && employer_name(source).is_none()
+                && (NAMELESS.contains(&source.name.as_str()) || source.name == "Greenhouse") =>
+        {
+            format!(
+                "{label}: {count} {noun} gefunden, zum Beispiel „{}“ (Board-Kennung {})",
+                job.title, source.board
+            )
+        }
         Some(job) => format!(
             "{label}: {count} {noun} gefunden, zum Beispiel „{}“ bei {}",
             job.title,

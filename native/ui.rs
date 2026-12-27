@@ -512,6 +512,7 @@ impl App {
         self.status.clear();
         self.error.clear();
         self.new_name.clear();
+        self.finder.reset_board();
         self.undo = None;
         self.unsaved.clear();
         self.cv_skills = None;

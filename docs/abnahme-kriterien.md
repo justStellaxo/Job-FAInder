@@ -16,6 +16,16 @@ zusätzlich den jeweiligen Bericht.
 | A-01.4 | Mehr als 30 kurze und lange Formulierungen sind geprüft. | Erfüllt | `bilingual_work_modes`, `long_texts_need_a_clear_statement`, `contradictions_and_limits` |
 | A-01.5 | Ohne Aussage zur Präsenz bleibt der Arbeitsort unklar und im Filter sichtbar. | Erfüllt | `unflagged_jobs_without_a_work_arrangement_stay_visible`, `a_provider_default_is_not_an_office_requirement_in_the_remote_search`, `remote_filter_keeps_unclear_jobs_marked` |
 
+## A-02 · Angaben aus den Stellenanzeigen
+
+| Kennung | Prüfkriterium | Stand | Beleg |
+| --- | --- | --- | --- |
+| A-02.1 | Beispielantworten prüfen Datum, Stufe, Kontakt, Gehalt und weitere Quellangaben. Für Greenhouse gelten die [Grenzen der Listenabfrage](boards.md#firmenname-und-gehaltsangaben). | Erfüllt | `stored_examples_fill_metadata`, `provider_dates_and_pay_keep_their_original_units`, `sources_fill_change_date_level_and_address`, `greenhouse_pay_ranges_keep_cents_currency_and_regional_notes` |
+| A-02.2 | Fehlende Angaben werden nicht durch Null oder das heutige Datum ersetzt. | Erfüllt | `missing_metadata_stays_empty`, `overview_marks_where_a_value_comes_from` |
+| A-02.3 | Angabe aus der Quelle, Schätzung und aus dem Text erkannter Lohn sind unterscheidbar. | Erfüllt | `only_estimates_with_an_amount_get_the_jobsworth_label`, `adzuna_marks_estimates_and_never_shows_the_key`, `overview_marks_where_a_value_comes_from` |
+| A-02.4 | Der Gehaltsvergleich nennt Annahmen zur Arbeitszeit und vergleicht nur passende Währungen. | Erfüllt | `comparison_names_its_assumption`, `salaries_in_other_currencies_are_not_compared` |
+| A-02.5 | Arbeitgebernamen ersetzen interne Kennungen. Fehlende Namen werden erfragt oder als Lücke markiert. | Erfüllt | `unknown_boards_need_an_employer_before_the_check_and_keep_it_on_acceptance`, `accepting_a_failed_board_check_keeps_the_name_only_in_its_profile`, `employer_name_replaces_only_the_board_id`, `letters_never_address_a_board_id_as_the_employer`, `an_unknown_board_id_is_not_an_employer_in_a_saved_application_or_csv` |
+
 ## A-04 · Websuche und Suchhinweise
 
 | Kennung | Prüfkriterium | Stand | Beleg |
@@ -223,6 +233,13 @@ zusätzlich den jeweiligen Bericht.
 | --- | --- | --- | --- |
 | C-04a | Bewerbungen, Antworten und Gespräche je Monat und Fundort berücksichtigen Korrekturen. | Erfüllt | `corrected_interviews_and_answers_do_not_survive_in_figures`, `figures_use_the_history_without_undone_steps` |
 | C-04b | Bei kleinen Zahlen erscheinen absolute Werte. | Erfüllt | `printable_document_is_readable_and_page_draws` |
+
+## C-05 · Gehaltsorientierung
+
+| Kennung | Prüfkriterium | Stand | Beleg |
+| --- | --- | --- | --- |
+| C-05a | Die regionale Vergleichsstatistik zeigt Quelle, Stand und Arbeitsort. | Erfüllt | `full_set_of_regional_statistics`, `comparison_needs_one_german_state`, `pay_comparison_is_local_and_kept_out_of_the_job` |
+| C-05b | Die Vergleichswerte bleiben getrennt von der Gehaltsangabe der Stelle. | Erfüllt | `pay_comparison_is_local_and_kept_out_of_the_job` |
 
 ## C-06 · Vorbereitung auf das Gespräch
 

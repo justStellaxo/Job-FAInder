@@ -63,7 +63,10 @@ fn result(e: &Entry) -> &str {
 fn missing(e: &Entry) -> Vec<&'static str> {
     [
         ("Bewerbungsdatum", details::date(&e.applied_on).is_none()),
-        ("Arbeitgeber", posting(e).company.trim().is_empty()),
+        (
+            "Arbeitgeber",
+            posting(e).employer_name(e.board.as_ref()).is_none(),
+        ),
         (
             "Stelle",
             !e.initiative && posting(e).title.trim().is_empty(),
@@ -93,7 +96,9 @@ fn cells(e: &Entry) -> [String; HEADER.len()] {
     let job = posting(e);
     [
         date.map_or(String::new(), |d| d.format("%d.%m.%Y").to_string()),
-        job.company.clone(),
+        job.employer_name(e.board.as_ref())
+            .unwrap_or("Keine Angabe")
+            .into(),
         match job.title.trim() {
             "" if e.initiative => "Initiativbewerbung".into(),
             "" => "Keine Angabe".into(),
@@ -253,7 +258,13 @@ impl App {
                 ui.strong(format!("Angaben fehlen bei {}", gaps.len()));
                 for (key, e, gaps) in gaps.iter().take(20) {
                     let job = posting(e);
-                    let text = format!("{} · {}: {}", job.title, job.company, gaps.join(", "));
+                    let text = format!(
+                        "{} · {}: {}",
+                        job.title,
+                        job.employer_name(e.board.as_ref())
+                            .unwrap_or("Keine Angabe"),
+                        gaps.join(", ")
+                    );
                     if as_link(ui.link(text)).clicked() {
                         open = Some((*key).clone());
                     }
@@ -433,6 +444,23 @@ mod tests {
         assert!(
             csv.contains("\"03.12.2026\";\"Beispiel GmbH\";\"Koch\";\"\";\"\";\"\";\"Absage\"")
         );
+    }
+
+    #[test]
+    fn an_unknown_board_id_is_not_an_employer_in_a_saved_application_or_csv() {
+        let mut e = entry("Koch", "Beworben", "2026-12-01");
+        e.board = Some(Source::new("Lever", "id-only"));
+        e.job.source = "Lever".into();
+        e.job.company = "id-only".into();
+        assert!(!crate::store::csv([&e]).contains("id-only"));
+        e.applied_job = Some(e.job.clone());
+        e.job.company = "Aktueller Name".into();
+        assert!(missing(&e).contains(&"Arbeitgeber"));
+        assert_eq!(cells(&e)[1], "Keine Angabe");
+        assert!(crate::store::csv([&e]).contains("Aktueller Name"));
+        e.applied_job.as_mut().unwrap().company = "Damals GmbH".into();
+        assert_eq!(cells(&e)[1], "Damals GmbH");
+        assert!(!missing(&e).contains(&"Arbeitgeber"));
     }
 
     #[test]

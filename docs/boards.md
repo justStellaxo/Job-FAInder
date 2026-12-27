@@ -75,3 +75,19 @@ Stand 26.12.2026.
 
 Die [Prüfung der bisherigen Boards](quellenpruefung.md) und die
 [zusätzlichen Stellenfeeds](feeds.md) enthalten weitere Beispiele und Grenzen.
+
+## Firmenname und Gehaltsangaben
+
+Stand 27.12.2026. Bei unbekannten Boards von Lever, Lever EU, Ashby,
+Personio und Pinpoint fragt die App nach dem Arbeitgeber. Der Name gehört
+zum jeweiligen Profil. Bei alten Stellen, die nur eine Kennung enthalten,
+bleibt diese als solche erkennbar. Im Anschreiben muss der fehlende
+Firmenname ergänzt werden. Der Bewerbungsnachweis kennzeichnet die Lücke.
+
+[Greenhouse](https://docs.greenhouse.io/job-board) beschreibt
+`pay_input_ranges` für die Einzelanzeige mit der Option
+`pay_transparency=true`. Der reguläre Suchlauf verwendet die Stellenliste.
+Enthält die Antwort Spannen, übernimmt die App Beträge, Währung und
+regionale Angaben. Sie startet dafür keine Serie zusätzlicher Einzelabrufe.
+Fehlende Beträge und Zeiträume bleiben offen. Die Prüfung mit Beispieldaten
+heißt `greenhouse_pay_ranges_keep_cents_currency_and_regional_notes`.

@@ -329,7 +329,9 @@ impl App {
         ui.heading(&e.job.title);
         ui.strong(format!(
             "{}   /   {}   /   {}",
-            e.job.company, e.job.location, e.job.source
+            e.employer_label(),
+            e.job.location,
+            e.job.source
         ));
         ui.colored_label(
             ACCENT,
@@ -634,9 +636,11 @@ impl App {
                 .default_open(true)
                 .show(ui, |ui| ui.label(&e.job.description));
         }
-        if !e.job.company.is_empty() && e.job.source != "Demo" {
+        if e.job.source != "Demo"
+            && let Some(company) = e.employer()
+        {
             if ui.button("Firmennamen mit SearXNG recherchieren").clicked() {
-                let (url, company) = (self.local_url.clone(), e.job.company.clone());
+                let (url, company) = (self.local_url.clone(), company.to_owned());
                 self.launch("Firmenrecherche …", move || {
                     Event::Research(crate::search::research(&url, &company))
                 });

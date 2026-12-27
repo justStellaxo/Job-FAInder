@@ -391,6 +391,51 @@ fn date(value: &Value) -> Option<String> {
     )
 }
 
+/// Greenhouse documents pay_input_ranges for individual postings. Use them
+/// when included in the board response, without fetching any detail pages.
+fn greenhouse_pay(row: &Value) -> Option<String> {
+    fn amount(cents: i64) -> String {
+        if cents % 100 == 0 {
+            (cents / 100).to_string()
+        } else {
+            format!("{},{:02}", cents / 100, cents % 100)
+        }
+    }
+
+    let mut ranges = Vec::new();
+    for range in row["pay_input_ranges"].as_array()? {
+        let cents = |field: &str| number(&range[field]).filter(|&n| n > 0);
+        let value = match (cents("min_cents"), cents("max_cents")) {
+            (Some(low), Some(high)) if low > high => continue,
+            (Some(low), Some(high)) if low < high => format!("{}–{}", amount(low), amount(high)),
+            (Some(fixed), Some(_)) => amount(fixed),
+            (Some(low), None) => format!("ab {}", amount(low)),
+            (None, Some(high)) => format!("bis {}", amount(high)),
+            (None, None) => continue,
+        };
+        let currency = plain(text(range, &["currency_type"]));
+        let currency = if currency.is_empty() {
+            "Währung offen"
+        } else {
+            &currency
+        };
+        let title = plain(text(range, &["title"]));
+        let note = plain(text(range, &["blurb"]));
+        // Regions and periods may be explained only in the free text. Never
+        // infer a yearly salary from the size of the number.
+        let mut line = format!("{value} {currency}");
+        if title.is_empty() && note.is_empty() {
+            line.push_str(" / Zeitraum offen");
+        }
+        for detail in [title, note].iter().filter(|s| !s.is_empty()) {
+            line.push_str(" · ");
+            line.push_str(detail);
+        }
+        ranges.push(line);
+    }
+    (!ranges.is_empty()).then(|| ranges.join("\n"))
+}
+
 /// Structured pay in the provider's own currency and period. Zero is "not stated".
 fn pay(row: &Value) -> Option<String> {
     let [range, salary] = [&row["salaryRange"], &row["salary"]];
@@ -498,7 +543,7 @@ fn email(row: &Value, description: &str) -> String {
     }
 }
 
-fn details(row: &Value, description: &str) -> Metadata {
+fn details(source: &str, row: &Value, description: &str) -> Metadata {
     let first_date = |keys: &[&str]| keys.iter().find_map(|k| date(&row[*k])).unwrap_or_default();
     let mut contract = vec![
         text(
@@ -525,7 +570,14 @@ fn details(row: &Value, description: &str) -> Metadata {
         );
     }
     contract.retain(|v| !v.trim().is_empty());
-    let mut salary = plain(text(row, &["salary", "salaryRangePlain", "salaryRange"]));
+    let mut salary = if source == "Greenhouse" {
+        greenhouse_pay(row).unwrap_or_default()
+    } else {
+        String::new()
+    };
+    if salary.is_empty() {
+        salary = plain(text(row, &["salary", "salaryRangePlain", "salaryRange"]));
+    }
     if salary.is_empty() && row["compensation_visible"] == true {
         salary = plain(text(row, &["compensation"]));
     }
@@ -650,7 +702,7 @@ pub(super) fn posting(source: &str, board: &str, employer: &str, row: &Value) ->
         sections.join("\n")
     };
     let mode = work_mode(source, row, &title, &location, &description);
-    let mut details = details(row, &description);
+    let mut details = details(source, row, &description);
     // Keep the compact display for multi-field sources. Unknown modes are
     // evaluated again by Job::settle_mode, which still needs the boundaries.
     if sections.len() > 1 && mode != Mode::Unknown {

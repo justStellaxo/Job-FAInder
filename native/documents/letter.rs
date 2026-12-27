@@ -57,7 +57,10 @@ pub fn letter(contact: &Contact, entry: &Entry, today: NaiveDate) -> String {
     };
     [
         block(&[&name, &contact.street, &contact.city, &reach]),
-        block(&[&entry.job.company, person]),
+        block(&[
+            entry.employer().unwrap_or("[Name des Arbeitgebers]"),
+            person,
+        ]),
         date,
         format!("**{}**", subject(entry)),
         salutation(entry),
@@ -102,6 +105,42 @@ mod tests {
     use super::*;
     use crate::documents::placeholders;
     use crate::model::{Job, Person};
+
+    #[test]
+    fn letters_never_address_a_board_id_as_the_employer() {
+        use crate::model::Source;
+        let mut entry = Entry {
+            job: Job {
+                title: "Test".into(),
+                source: "Lever".into(),
+                company: "unknown-board".into(),
+                url: "https://jobs.lever.co/unknown-board/123".into(),
+                ..Default::default()
+            },
+            board: Some(Source::new("Lever", "unknown-board")),
+            ..Default::default()
+        };
+        let day = NaiveDate::from_ymd_opt(2027, 1, 5).unwrap();
+        let write = |e: &Entry| letter(&Contact::default(), e, day);
+        assert_eq!(entry.employer_label(), "Board-Kennung unknown-board");
+        let text = write(&entry);
+        assert!(!text.contains("unknown-board"));
+        assert!(
+            placeholders(&text)
+                .iter()
+                .any(|p| p == "[Name des Arbeitgebers]")
+        );
+        entry.board = None;
+        assert_eq!(write(&entry), text, "imported posting with only the URL");
+        entry.job.url.clear();
+        entry.job.id = "Lever:unknown-board:123".into();
+        assert_eq!(write(&entry), text, "imported posting with only the id");
+        entry.board = Some(Source::new("Lever", "netlight"));
+        entry.job.company = "netlight".into();
+        assert!(write(&entry).starts_with("Netlight\n"));
+        entry.job.company = "Standort GmbH".into();
+        assert!(write(&entry).starts_with("Standort GmbH\n"));
+    }
 
     #[test]
     fn frame_uses_only_known_facts() {
