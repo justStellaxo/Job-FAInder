@@ -59,14 +59,16 @@ pub(super) fn read(source: &str, board: &str, body: &str, batch: &mut Batch) -> 
             batch.rejected += 1;
             continue;
         };
-        if !batch.seen.insert(job.id.clone()) {
+        if !batch.seen.insert(job.listing_id().into_owned()) {
             batch.repeated += 1;
         } else if source == "SearXNG" && career_guide(&job) {
             batch.guides += 1;
         } else if !active(row, &job.details.expires, &today) {
             batch.inactive += 1;
             if super::BOARDS.contains(&source) {
-                batch.closed.insert(job.id, job.details.expires);
+                batch
+                    .closed
+                    .insert(job.listing_id().into_owned(), job.details.expires);
             }
         } else {
             batch.jobs.push(job);

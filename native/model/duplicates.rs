@@ -111,6 +111,49 @@ fn identity(e: &Entry) -> Option<String> {
 }
 
 impl Job {
+    /// Some providers supply only the page URL as their ID. Derive a
+    /// comparable key without changing the saved ID or the public link.
+    /// Use the same key when reading old workspaces, removing repetitions
+    /// from a response and checking which jobs are still listed.
+    pub(crate) fn listing_id(&self) -> std::borrow::Cow<'_, str> {
+        use sha2::{Digest, Sha256};
+        use std::borrow::Cow;
+
+        let (scope, external) = self
+            .id
+            .strip_prefix(&self.source)
+            .and_then(|value| value.strip_prefix(':'))
+            .and_then(|rest| rest.split_once(':'))
+            .unwrap_or(("", &self.id));
+        if self.url.is_empty()
+            || (!external.is_empty()
+                && !external.starts_with("https://")
+                && !external.starts_with("http://"))
+        {
+            return Cow::Borrowed(&self.id);
+        }
+        let link = self.key();
+        if !external.is_empty()
+            && external != self.url
+            && external != link
+            && !super::web_url(&self.url).is_some_and(|url| url.as_str() == external)
+        {
+            // A guid can be a URL unrelated to the public job link.
+            return Cow::Borrowed(&self.id);
+        }
+        let (title, place) = title_place(self);
+        let company = self
+            .employer_name(None)
+            .and_then(employer)
+            .unwrap_or_default();
+        let mut digest = Sha256::new();
+        for field in [self.source.as_str(), scope, &link, &title, &place, &company] {
+            digest.update((field.len() as u64).to_le_bytes());
+            digest.update(field.as_bytes());
+        }
+        Cow::Owned(format!("link:{:x}", digest.finalize()))
+    }
+
     /// A reused link must not make an unrelated manual record stand in for
     /// a board hit. An explicit matching posting ID still protects edits.
     pub(crate) fn conflicts_with_manual(&self, other: &Job) -> bool {

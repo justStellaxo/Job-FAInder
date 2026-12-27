@@ -368,7 +368,7 @@ impl From<Vec<Job>> for Batch {
     fn from(jobs: Vec<Job>) -> Self {
         Self {
             loaded: jobs.len(),
-            seen: jobs.iter().map(|j| j.id.clone()).collect(),
+            seen: jobs.iter().map(|j| j.listing_id().into_owned()).collect(),
             pages: 1,
             jobs,
             ..Default::default()
@@ -459,7 +459,7 @@ impl Batch {
     /// Adds the result of a further search.
     fn absorb(&mut self, other: Batch) {
         for job in other.jobs {
-            if self.seen.insert(job.id.clone()) {
+            if self.seen.insert(job.listing_id().into_owned()) {
                 self.jobs.push(job);
             } else {
                 self.repeated += 1;

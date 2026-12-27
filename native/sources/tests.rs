@@ -2513,3 +2513,5 @@ fn a_provider_default_is_not_an_office_requirement_in_the_remote_search() {
     assert_eq!(onsite.mode(), Mode::Onsite);
     assert!(w.add(onsite, None).is_none());
 }
+
+mod reused;

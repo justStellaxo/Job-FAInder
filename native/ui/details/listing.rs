@@ -83,10 +83,13 @@ impl App {
                     },
                 );
                 let (status, current) = match batch {
-                    Ok(batch) => (
-                        batch.listing(&board, &job.id),
-                        batch.jobs.into_iter().find(|j| j.id == job.id),
-                    ),
+                    Ok(batch) => {
+                        let id = job.listing_id();
+                        (
+                            batch.listing(&board, &id),
+                            batch.jobs.into_iter().find(|j| j.listing_id() == id),
+                        )
+                    }
                     Err(_) => (Listing::Unknown, None),
                 };
                 Event::Done(Box::new(move |app| {

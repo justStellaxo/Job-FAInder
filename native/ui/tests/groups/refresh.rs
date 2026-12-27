@@ -157,3 +157,27 @@ fn different_feed_listings_with_no_employer_do_not_share_notes_or_decisions() ->
     verify(&app.db.load(app.id)?, URL);
     Ok(())
 }
+
+#[test]
+fn a_single_posting_check_cannot_copy_the_deadline_of_a_replacement() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, _) = app(dir.path())?;
+    let mut first = job("Teamtailor");
+    first.id = format!("Teamtailor:test:{URL}");
+    first.url = URL.into();
+    first.details.expires = "2099-03-01".into();
+    let mut next = first.clone();
+    next.title = "Gärtner".into();
+    next.details.expires = "2099-04-15".into();
+    search(&mut app, first, "test")?;
+    app.select(Some(URL.into()));
+    app.detail.sample_board = Some(Ok(vec![next].into()));
+    app.ask_listing(URL, |_, _| {})?;
+    finish(&mut app)?;
+    let w = app.db.load(app.id)?;
+    let old = &w.entries[URL];
+    assert_eq!(old.job.details.expires, "2099-03-01");
+    assert!(!old.missing_since.is_empty());
+    assert!(old.checked.contains("nicht mehr in der Stellenliste"));
+    Ok(())
+}

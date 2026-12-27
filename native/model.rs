@@ -522,8 +522,8 @@ pub struct Changes {
     pub excluded: Vec<(String, String)>,
 }
 
-/// External IDs may be local to a single employer. Entries without an ID
-/// can only be recognised again at the same normalised address.
+/// External IDs may be local to a single employer. For URL-only IDs
+/// the listing key also accounts for the title, employer and location.
 #[derive(PartialEq, Eq, Hash)]
 struct PostingId {
     provider: String,
@@ -566,15 +566,13 @@ impl PostingId {
                 .filter(|_| !scoped && job.employer_board(source))
                 .map(|s| s.board.clone())
                 .unwrap_or_default(),
-            external: if job.id.is_empty() {
-                job.key()
-            } else if source.is_none()
+            external: if source.is_none()
                 && !scoped
                 && let Some(id) = Self::legacy(job)
             {
                 id
             } else {
-                job.id.clone()
+                job.listing_id().into_owned()
             },
         }
     }
@@ -985,7 +983,7 @@ impl Workspace {
         for (key, e) in entries.by_ref().take(limit) {
             last = Some(key);
             count += 1;
-            if e.record_listing(&listing(&e.job.id), &today) {
+            if e.record_listing(&listing(&e.job.listing_id()), &today) {
                 self.changes.touched.insert(key.clone());
             }
         }
