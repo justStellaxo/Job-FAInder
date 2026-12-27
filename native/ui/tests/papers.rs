@@ -972,3 +972,36 @@ fn literal_cv_and_title_brackets_allow_review_but_never_replace_consent() -> Res
     assert!(find(&screen(&mut app, &ctx), "Ich habe die Unterlagen").is_none());
     Ok(())
 }
+
+#[test]
+fn revisiting_results_never_creates_work_or_moves_another_jobs_suggestion() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    let count = app.w.runs.len();
+    let mut originals = Vec::new();
+    for title in ["Rust Developer", "Data Analyst"] {
+        click(&mut app, &ctx, title);
+        let key = app.selected.clone().unwrap();
+        app.keep_answer(app.id, &key, false, format!("Testantwort für {title}"))?;
+        originals.push((app.w.entries[&key].analysis.clone(), key, title));
+        press_named(&mut app, &ctx, "← Zur Liste");
+    }
+    for (_, key, title) in originals.iter().rev().chain(&originals) {
+        click(&mut app, &ctx, title);
+        assert_eq!(app.selected.as_ref(), Some(key));
+        let text = shown(&mut app, &ctx).join(" ");
+        assert!(text.contains(&format!("Testantwort für {title}")));
+        assert_eq!(text.matches("Testantwort für").count(), 1);
+        assert!(app.live.is_none() && app.pending.is_none());
+        assert_eq!(app.w.runs.len(), count);
+        press_named(&mut app, &ctx, "← Zur Liste");
+    }
+    let saved = app.db.load(app.id)?;
+    assert_eq!(saved.runs.len(), count);
+    for (original, key, title) in originals {
+        assert!(original.ends_with(&format!("Testantwort für {title}")));
+        assert_eq!(saved.entries[&key].analysis, original);
+        assert!(saved.entries[&key].draft.is_empty());
+    }
+    Ok(())
+}

@@ -97,6 +97,7 @@ zusätzlich den jeweiligen Bericht.
 | A-09.2 | Vollständige Übernahme aller alten Daten und identische Gesamtzahlen. | Bewusst entfallen | Der Nutzer hat den Umfang des Altimports ausdrücklich reduziert. Der Bericht weist übernommene und ausgelassene Mengen aus. Geprüft mit `import_report_and_restore`. |
 | A-09.3 | Vorhandene Versandsperren bleiben auch in anderen Profilen wirksam. | Erfüllt | `legacy_import_keeps_decisions_notes_and_locks`, `restore_replaces_data_but_never_a_lock` |
 | A-09.4 | Fehler und Abbruch hinterlassen keine teilweise übernommenen Datensätze. Ein neuer Versuch bleibt möglich. | Erfüllt | `unusable_legacy_files_change_nothing`, `cancelled_import_and_csv_insert_rollback_rows_already_written`, `cancelled_candidate_and_restore_preserve_source_workspace_and_safety_copy`, `import_report_and_restore` |
+| A-09.5 | Die 19 früheren Funktionsbereiche und ihre Teilfunktionen sind dem heutigen Bedienweg zugeordnet. | Erfüllt | [Funktionsvergleich vom 27.12.2026](funktionsvergleich.md), [Ergebnisspalte im alten Vergleich](anforderungsabgleich.md#funktionsabgleich-mit-head). |
 | A-09.6 | Start, Suche und Neustart funktionieren ohne KI und Docker. | Erfüllt | `click_through_offline_workflow`, `workflow_survives_restart_and_isolates_profiles` |
 
 ## B-01 · Orte und Entfernungen
@@ -285,6 +286,7 @@ zusätzlich den jeweiligen Bericht.
 | S-08b | Adzuna benötigt eine eingerichtete Verbindung. | Erfüllt | `adzuna_needs_access_and_opened_sections_fit` |
 | S-08c | Auch verneinte Hybridarbeit zählt als Absage. | Erfüllt | `denied_remote_and_hybrid_work_in_short_and_long_postings` |
 | S-08d | Obergrenzen, Wartezeiten und Teilfehler erhalten bereits abgerufene Seiten. | Erfüllt | `paging_stops_at_the_end_or_at_the_visible_cap`, `later_failure_and_cancel_keep_earlier_pages`, `feed_interval_survives_restart_and_damaged_files` |
+| S-09 | Zeichnen, Blättern und Filtern der geladenen Stellen benötigen keine weiteren Datenbankabfragen je Treffer. | Erfüllt | `drawing_paging_and_filtering_results_issue_no_entry_reads` |
 | S-10a | Ältere Datenbankstände werden vor der Umstellung gesichert. | Erfüllt | `existing_data_is_saved_before_a_schema_upgrade` |
 | S-10b | Speichern und Wiederherstellen funktionieren auch bei Prozentzeichen und Umlauten im Pfad. | Erfüllt | `empty_workspace_with_a_percent_path_restores_all_records_files_and_locks` |
 
@@ -314,8 +316,10 @@ zusätzlich den jeweiligen Bericht.
 | U-20 | Eindeutiger Eingang auch mit passendem Firmennamen. Nach Weiterleitung oder bei Zweifeln bleibt der Versand offen. | Erfüllt | `offline_chrome`, `lock_and_status_follow_the_result` |
 | U-21 | Ausfälle von KI und Quellen werden erklärt. Der letzte Verbindungstest bleibt in den Einstellungen sichtbar. | Erfüllt | `http_errors_are_clear_and_sanitized`, `unusable_responses_are_sanitized`, `searxng_reports_failed_engines_and_keeps_results`, `connection_test_remains_in_settings_after_changing_pages`, `failed_connection_tests_stay_in_settings_after_dismissal_and_a_page_change`, `failed_probe_is_kept_with_settings_even_if_a_job_is_opened_in_the_meantime` |
 | U-22 | Auf der Trefferseite ist die erste Stelle auch im kleinsten regulären Fenster ohne Scrollen zu sehen. | Erfüllt | `first_result_is_visible_without_scrolling_at_both_window_sizes`, `current_page_button_closes_details_without_clearing_list_filters` |
+| U-23 | Auch eine Kenntnis aus einer langen Textstelle ist einzeln abwählbar. Aus der KI-Antwort entsteht keine bestätigte Angabe. | Erfüllt | `a_long_cv_passage_can_be_deselected_without_adopting_an_ai_claim`, `manual_skill_is_confirmed_individually_reranked_and_sourced_after_restart` |
 | U-24 | Späte Ergebnisse bleiben bei der richtigen Bewerbung. | Erfüllt | `the_app_stays_usable_during_a_search`, `tasks_run_one_at_a_time_and_answer_the_right_job`, `a_completed_mail_export_never_opens_for_another_job`, `a_mail_export_only_reopens_for_the_same_approved_documents_in_the_same_order`, `finishing_a_board_check_only_clears_the_unchanged_submitted_address` |
 | U-25 | Aufgaben starten nur einmal. Inhaltlich identische Anlagen werden auch bei anderem Namen erkannt. | Erfüllt | `tasks_run_one_at_a_time_and_answer_the_right_job`, `attachments_deduplicate_by_content_in_one_dialog_and_after_restart` |
 | U-26 | Ohne Profil sind gesperrte Seiten erklärt und per Tastatur wie per Klick unzugänglich. | Erfüllt | `pages_needing_a_profile_are_disabled_explained_and_skip_shortcuts` |
 | U-27 | Ungültige Eingaben und verschwundene Dateien werden verständlich behandelt. | Erfüllt | `unreadable_input_is_reported_and_not_applied`, `files_are_deleted_with_the_cv_and_lost_ones_are_tolerated` |
+| U-28 | Beim erneuten Öffnen von Treffern bleiben vorhandene Antworten der richtigen Stelle zugeordnet. Neue Vorschlagsläufe starten dabei nicht. | Erfüllt | `revisiting_results_never_creates_work_or_moves_another_jobs_suggestion`, `ai_assessment_and_rule_based_score_remain_separate` |
 | U-29 | Deutsche Beschriftungen und Tastaturbefehle machen die Wischrichtung entbehrlich. | Erfüllt | `keyboard_review_and_undo`, `accesskit_tree_names_every_control` |

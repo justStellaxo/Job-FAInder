@@ -972,3 +972,32 @@ fn cancel_during_profile_deletion_rolls_back_even_after_the_safety_copy() -> Res
     assert_eq!(std::fs::read_dir(db.backups())?.count(), 1);
     Ok(())
 }
+
+impl Store {
+    /// Observe actual SQLite authorization requests, including statements
+    /// that might be hidden behind a store helper.
+    pub(crate) fn watch_entry_reads(
+        &mut self,
+    ) -> Result<std::sync::Arc<std::sync::atomic::AtomicUsize>> {
+        use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
+        use std::sync::{
+            Arc,
+            atomic::{AtomicUsize, Ordering},
+        };
+        let reads = Arc::new(AtomicUsize::new(0));
+        let counter = reads.clone();
+        self.db.authorizer(Some(move |ctx: AuthContext<'_>| {
+            if matches!(
+                ctx.action,
+                AuthAction::Read {
+                    table_name: "entries",
+                    ..
+                }
+            ) {
+                counter.fetch_add(1, Ordering::Relaxed);
+            }
+            Authorization::Allow
+        }))?;
+        Ok(reads)
+    }
+}

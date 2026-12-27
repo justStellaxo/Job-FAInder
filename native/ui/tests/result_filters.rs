@@ -260,3 +260,42 @@ fn result_text_and_status_survive_restart_without_filtering_applications() -> Re
     assert!(app.filter.text.is_empty() && app.filter.stage.is_empty());
     Ok(())
 }
+
+#[test]
+fn drawing_paging_and_filtering_results_issue_no_entry_reads() -> Result<()> {
+    use std::sync::atomic::Ordering;
+    let dir = tempfile::tempdir()?;
+    let mut w = Workspace::default();
+    w.profile.name = "Listenprüfung".into();
+    for i in 0..76 {
+        let job = Job {
+            id: i.to_string(),
+            title: format!("Fachkraft {i}"),
+            source: "Manuell".into(),
+            company: format!("Betrieb {i}"),
+            ..Default::default()
+        };
+        w.add(job, None).unwrap();
+    }
+    save(dir.path(), &w)?;
+    let (mut app, ctx) = open(dir.path())?;
+    let reads = app.db.watch_entry_reads()?;
+    let has = |app: &mut App, label: &str| shown(app, &ctx).iter().any(|s| s == label);
+    assert!(has(&mut app, "Seite 1 von 4"));
+    press_at(&mut app, &ctx, TALL, "Weitere");
+    assert!(has(&mut app, "Seite 2 von 4"));
+    press_at(&mut app, &ctx, TALL, "Filtern nach");
+    output(
+        &mut app,
+        &ctx,
+        TALL,
+        vec![Input::Text("Fachkraft 7".into())],
+    );
+    // 7, 17, …, 67, plus 70 through 75.
+    assert!(has(&mut app, "13 von 76 Stellen"));
+    assert_eq!(reads.load(Ordering::Relaxed), 0);
+    // Positive control: a real reload must trigger the same hook.
+    assert_eq!(app.db.load(app.id)?.entries.len(), 76);
+    assert!(reads.load(Ordering::Relaxed) > 0);
+    Ok(())
+}

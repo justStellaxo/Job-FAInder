@@ -180,3 +180,35 @@ fn attachments_deduplicate_by_content_in_one_dialog_and_after_restart() -> Resul
     assert_eq!(rows, 3);
     Ok(())
 }
+
+#[test]
+fn a_long_cv_passage_can_be_deselected_without_adopting_an_ai_claim() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = shell::demo_app(dir.path())?;
+    let cv = format!(
+        "Rust {}\nSQL",
+        "im Team mit verschiedenen Aufgaben ".repeat(24)
+    );
+    app.w.profile.cv = cv.clone();
+    app.w.profile.confirmed = vec!["Rust".into(), "SQL".into()];
+    app.cv_skills = None;
+    let key = app.w.entries.keys().next().unwrap().clone();
+    app.keep_answer(app.id, &key, false, "Die KI vermutet Cobol.".into())?;
+    app.open_page(Page::Resume);
+    let out = output(&mut app, &ctx, TALL, vec![]);
+    let skill = find(&out, "Rust").unwrap();
+    assert_eq!(skill.role(), accesskit::Role::CheckBox);
+    assert_eq!(skill.toggled(), Some(accesskit::Toggled::True));
+    press_at(&mut app, &ctx, TALL, "Rust");
+    let out = output(&mut app, &ctx, TALL, vec![]);
+    assert_eq!(
+        find(&out, "Rust").unwrap().toggled(),
+        Some(accesskit::Toggled::False)
+    );
+    assert!(find(&out, "Cobol").is_none());
+    let saved = app.db.load(app.id)?;
+    assert_eq!(saved.profile.cv, cv);
+    assert_eq!(saved.profile.confirmed, ["SQL"]);
+    assert!(saved.entries[&key].analysis.contains("Cobol"));
+    Ok(())
+}

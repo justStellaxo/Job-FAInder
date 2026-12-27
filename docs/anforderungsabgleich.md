@@ -76,27 +76,29 @@ Prioritäten wie im [Umbauplan](archiv/restrukturierungsplan.md):
 
 ## Funktionsabgleich mit HEAD
 
-| Bereich | HEAD | Einordnung | Anforderung |
-| --- | --- | --- | --- |
-| Mehrere Profile und Lebensläufe | TXT, MD, DOCX, PDF, OCR optional | vorhanden | A-09 |
-| Quellen | 8 Arbeitgeberplattformen, 6 Feeds, 28 externe Portale | vorhanden, teils unvollständig | B-10 |
-| Websuche | Brave, Google Custom Search, SerpApi | muss ersetzt werden | A-04, A-05 |
-| Filter | Text, Ort, Fit, Status, Arbeitsmodus | teilweise | A-02, A-03 |
-| Sortierung | Fit, Titel, Firma | teilweise | A-03 |
-| Umkreis | nur Textvergleich des Ortsnamens | fehlt | B-01 |
-| Homeoffice | nur englische Begriffe und „hybrid“ | fehlerhaft | A-01 |
-| Bewertung | Regeln mit Begründung, KI-Rangfolge optional | teilweise | A-07, B-09 |
-| Dubletten | gleiche Firma, Titel und Ort plus ähnlicher Text | teilweise | B-02 |
-| Suchauftrag und Benachrichtigung | – | fehlt | B-03 |
-| Ablaufprüfung | Ablaufdatum nur beim Einlesen einzelner Feeds beachtet | weitgehend fehlend | B-04 |
-| Tracker | Status von gespeichert bis Angebot oder Absage, Notiz | teilweise | B-05 |
-| Eigene Stellen erfassen | – | fehlt | B-06 |
-| Import, Export, Sicherung | Entwürfe als DOCX, MD, TXT; Sicherung nur manuell laut `docs/operations.md` | teilweise | B-07, B-08 |
-| Swipe-Karten | vorhanden, kein Rückgängig | teilweise | B-11 |
-| Lebenslaufvorschläge | Belegverweis, Freigabe, Sperre für unbelegte Angaben | vorhanden, Prüfung lückenhaft | A-06 |
-| Bewerben | Einzelfreigabe, Doppelschutz, „Check submission“ | vorhanden, im Vergleich vorsichtig | A-08 |
-| Firmenrecherche | Belege, Quellen, Standorte | vorhanden | A-09 |
-| Lokale Datenhaltung | SQLite, ohne Konto | vorhanden | A-09 |
+Die letzte Spalte ergänzt den historischen Vergleich am 27.12.2026. Der [Funktionsvergleich](funktionsvergleich.md) zeigt für jeden Bereich den Bedienweg, die Unterschiede und die Grenzen der Datenübernahme.
+
+| Bereich | HEAD | Einordnung | Anforderung | Ergebnis in der Desktop-App |
+| --- | --- | --- | --- | --- |
+| Mehrere Profile und Lebensläufe | TXT, MD, DOCX, PDF, OCR optional | vorhanden | A-09 | Ersetzt durch einen aktiven Lebenslauf je Profil. OCR bewusst entfallen. |
+| Quellen | 8 Arbeitgeberplattformen, 6 Feeds, 28 externe Portale | vorhanden, teils unvollständig | B-10 | Übernommen und erweitert |
+| Websuche | Brave, Google Custom Search, SerpApi | muss ersetzt werden | A-04, A-05 | Ersetzt durch SearXNG |
+| Filter | Text, Ort, Fit, Status, Arbeitsmodus | teilweise | A-02, A-03 | Übernommen und erweitert |
+| Sortierung | Fit, Titel, Firma | teilweise | A-03 | Übernommen, ergänzt um Veröffentlichung |
+| Umkreis | nur Textvergleich des Ortsnamens | fehlt | B-01 | Ersetzt durch Ortswahl mit optionalem Radius |
+| Homeoffice | nur englische Begriffe und „hybrid“ | fehlerhaft | A-01 | Ersetzt durch Auswertung auf Deutsch und Englisch |
+| Bewertung | Regeln mit Begründung, KI-Rangfolge optional | teilweise | A-07, B-09 | Übernommen. KI-Rangfolge durch getrennte Einschätzung ersetzt. |
+| Dubletten | gleiche Firma, Titel und Ort plus ähnlicher Text | teilweise | B-02 | Übernommen, ergänzt um Trennen und gemeinsame Nachverfolgung |
+| Suchauftrag und Benachrichtigung | – | fehlt | B-03 | Neu im geöffneten Programm |
+| Ablaufprüfung | Ablaufdatum nur beim Einlesen einzelner Feeds beachtet | weitgehend fehlend | B-04 | Ersetzt durch Fristen, Status und Prüfung vor dem Öffnen |
+| Tracker | Status von gespeichert bis Angebot oder Absage, Notiz | teilweise | B-05 | Übernommen mit gemeinsamer Merkliste und Verlauf |
+| Eigene Stellen erfassen | – | fehlt | B-06 | Neu mit und ohne Link |
+| Import, Export, Sicherung | Entwürfe als DOCX, MD, TXT; Sicherung nur manuell laut `docs/operations.md` | teilweise | B-07, B-08 | Übernommen und erweitert. Altimport bewusst begrenzt. |
+| Swipe-Karten | vorhanden, kein Rückgängig | teilweise | B-11 | Ersetzt durch Trefferliste mit Wischen, Tasten und Rückgängig |
+| Lebenslaufvorschläge | Belegverweis, Freigabe, Sperre für unbelegte Angaben | vorhanden, Prüfung lückenhaft | A-06 | Ersetzt durch belegte Passagen und editierbare Entwürfe |
+| Bewerben | Einzelfreigabe, Doppelschutz, „Check submission“ | vorhanden, im Vergleich vorsichtig | A-08 | Übernommen mit Prüfung und erneuter Einzelentscheidung |
+| Firmenrecherche | Belege, Quellen, Standorte | vorhanden | A-09 | Ersetzt durch Recherche auf Einzelanfrage mit Quellen |
+| Lokale Datenhaltung | SQLite, ohne Konto | vorhanden | A-09 | Übernommen. PostgreSQL, Web-API und Docker bewusst entfallen. |
 
 ### Wichtige Befunde im Code
 
@@ -257,7 +259,9 @@ Ein Zeitraumfilter wirkt nur bei Suchmaschinen, die ihn unterstützen.
 
 ### A-09 Bestand ohne Verlust in die Rust-Version übernehmen
 
-**Grund:** Die Migration ersetzt Oberfläche und Teile der Suche. HEAD hat acht
+**Aktueller Umfang** Der Nutzer hat den Altimport bewusst auf die im [Importbericht](funktionsvergleich.md#wechsel-mit-einer-alten-datenbank) genannten Daten begrenzt. Die ursprüngliche Forderung nach gleichen Gesamtzahlen wird in A-09.2 als bewusst entfallen geführt.
+
+**Grund:** Die Migration ersetzt Oberfläche. und Teile der Suche. HEAD hat acht
 Datenbankmigrationen und Originaldateien der Lebensläufe außerhalb der Datenbank.
 
 **Abnahme**
