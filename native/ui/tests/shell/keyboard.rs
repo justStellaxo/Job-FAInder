@@ -574,6 +574,8 @@ fn the_first_job_and_filter_controls_fit_at_double_size() -> Result<()> {
         press_at(&mut app, &ctx, tall, "Weitere Filter");
         let compact = settled(&mut app, &ctx, ZOOMED);
         assert!(find(&compact, "Mindestpassung").is_none());
+        assert!(find(&compact, "Remote oder hybrid ×").is_some());
+        press_at(&mut app, &ctx, ZOOMED, "Weitere Filter");
         let out = settled(&mut app, &ctx, tall);
         assert!(find(&out, "Mindestpassung").is_some());
         assert!(find(&out, "Filter zurücksetzen").is_some());

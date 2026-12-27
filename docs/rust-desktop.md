@@ -130,10 +130,14 @@ die letzte Entscheidung zurück. Wischen verschickt keine Bewerbung.
   Wörter müssen vorkommen. Für „Köln“ kannst du auch „Koeln“ schreiben.
   Ein langer Suchtext erscheint in der Übersicht gekürzt. Im Eingabefeld
   bleibt der ganze Text erhalten. Mit dem × entfernst du den Filter.
+- Neben dem Suchfeld wählst du den Status. **Weitere Filter** öffnet die
+  Sortierung und die übrigen Einstellungen. Ein aktiver Filter bleibt auch
+  eingeklappt sichtbar und lässt sich mit dem × entfernen. Die Liste unter
+  **Bewerbungen** hat eine eigene Auswahl.
 - **Remote oder hybrid** kann Stellen mit einzelnen Präsenztagen einschließen.
   **Nur aktive Stellen** blendet bekannte Schließungen, abgelaufene Fristen
   und nicht mehr gefundene Stellen aus. Der Filter ruft keine Seite auf.
-- Weitere Filter betreffen Status, Passung, Umkreis, Alter, Arbeitszeit,
+- Die Auswahl umfasst auch Passung, Umkreis, Alter, Arbeitszeit,
   Vertrag, Sprache, Stufe, Quelle und Gehalt. Für das Alter zählt das
   Veröffentlichungsdatum. Angaben aus dem Text können falsch erkannt sein.
   Die Passung vergleicht das Angebot mit dem Profil. Sie sagt nichts über

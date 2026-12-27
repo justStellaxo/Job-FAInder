@@ -37,6 +37,8 @@ fn profile_filters(app: &mut App, ctx: &egui::Context, run: Option<usize>) -> Re
 }
 
 fn sort_and_reopen(mut app: App, ctx: &egui::Context, dir: &std::path::Path) -> Result<()> {
+    assert!(!sees(&mut app, ctx, "Beste Passung"));
+    click(&mut app, ctx, "Weitere Filter");
     click(&mut app, ctx, "Beste Passung");
     click(&mut app, ctx, "Titel A–Z");
     assert_eq!(app.filter.criteria.alphabetical, Some(Alphabetical::Title));
@@ -88,7 +90,9 @@ fn a_loaded_search_keeps_its_filters_in_the_direct_run_and_all_runs() -> Result<
         app.show_run(0, fresh);
         assert!(sees(&mut app, &ctx, "Data Analyst"));
         assert!(app.filter.text.is_empty() && app.filter.stage.is_empty());
+        click(&mut app, &ctx, "Weitere Filter");
         click(&mut app, &ctx, "Remote oder hybrid");
+        click(&mut app, &ctx, "Weitere Filter");
         click(&mut app, &ctx, "Alle Läufe");
         profile_filters(&mut app, &ctx, None)?;
         assert_eq!(SavedSearch::capture(&app.w.profile), saved);

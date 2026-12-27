@@ -567,6 +567,7 @@ fn notice_and_older_run_restore_the_original_results_filter_without_hiding_new_j
     assert!(list.contains(&"1 Stelle".into()), "{list:?}");
     assert!(list.contains(&"neu gefunden".into()));
     assert_eq!(app.filter.run, Some(1));
+    press_at(&mut app, &ctx, TALL, "Weitere Filter");
     press_at(&mut app, &ctx, TALL, "Remote oder hybrid");
     let saved = app.db.load(app.id)?.profile;
     assert_eq!(saved.criteria.source, "Personio");

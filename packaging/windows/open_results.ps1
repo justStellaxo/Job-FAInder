@@ -83,4 +83,9 @@ Write-Host 'Windows UI Automation confirmed that Treffer is selected'
 $null = Get-VerifiedJobControl 'Suche' $button $true 'Off'
 $null = Get-VerifiedJobControl 'Filtern nach' $edit
 $null = Get-VerifiedJobControl 'Statusfilter' $combo
+if ($env:JOBFINDER_TEST_BUILT_ZIP -eq '1') {
+    $filters = Get-VerifiedJobControl 'Weitere Filter' $button $true 'Off'
+    $filters.Toggle()
+    $null = Get-VerifiedJobControl 'Weitere Filter' $button $true 'On'
+}
 $null = Get-VerifiedJobControl 'Remote oder hybrid' $checkbox $true 'Off'

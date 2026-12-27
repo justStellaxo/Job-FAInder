@@ -395,3 +395,69 @@ fn the_search_starts_with_exactly_two_inputs_and_discloses_the_rest_locally() ->
     }
     Ok(())
 }
+
+#[test]
+fn result_and_application_filters_start_compact_and_keep_their_own_selection() -> Result<()> {
+    for size in [NORMAL, MINIMUM, ZOOMED] {
+        let dir = tempfile::tempdir()?;
+        let (mut app, ctx) = demo_app(dir.path())?;
+        ctx.style_mut(|s| s.scroll_animation = egui::style::ScrollAnimation::none());
+        for entry in app.w.entries.values_mut() {
+            entry.status = "Merkliste".into();
+        }
+        let tall = egui::vec2(size.x, 2800.);
+        app.open_page(Page::Search);
+        app.filter = Filter::default();
+        app.view.reset_results();
+        for page in [Page::Results, Page::Applications] {
+            app.navigate(page, true);
+            let out = settled(&mut app, &ctx, size);
+            let tree = nodes(&out);
+            let edits = tree
+                .values()
+                .filter(|n| {
+                    matches!(
+                        n.role(),
+                        Role::TextInput | Role::ComboBox | Role::CheckBox | Role::RadioButton
+                    )
+                })
+                .map(|n| name(&tree, n))
+                // The profile selector in the sidebar is shared by all pages.
+                .filter(|name| name != "Suchprofil")
+                .collect::<BTreeSet<_>>();
+            assert_eq!(
+                edits,
+                BTreeSet::from(["Filtern nach".into(), "Statusfilter".into()]),
+                "{page:?}"
+            );
+            let toggle = find(&out, "Weitere Filter").unwrap();
+            assert_eq!(toggle.is_expanded(), Some(false));
+            assert_eq!(toggle.toggled(), Some(accesskit::Toggled::False));
+            assert!(!app.filter.criteria.remote);
+            tab_to(&mut app, &ctx, size, "Weitere Filter");
+            press(&mut app, &ctx, size, Modifiers::NONE, Key::Enter);
+            let expanded = settled(&mut app, &ctx, tall);
+            assert_eq!(
+                find(&expanded, "Weitere Filter").unwrap().toggled(),
+                Some(accesskit::Toggled::True)
+            );
+            for label in [
+                "Mindestpassung",
+                "Remote oder hybrid",
+                "Quelle",
+                "Mindestgehalt pro Jahr",
+            ] {
+                assert!(find(&expanded, label).is_some(), "{page:?} {label}");
+            }
+            press_at(&mut app, &ctx, tall, "Remote oder hybrid");
+            press_at(&mut app, &ctx, tall, "Weitere Filter");
+            let out = settled(&mut app, &ctx, tall);
+            assert!(find(&out, "Mindestpassung").is_none());
+            assert!(find(&out, "Remote oder hybrid ×").is_some());
+            assert!(app.filter.criteria.remote);
+            press_at(&mut app, &ctx, tall, "Remote oder hybrid ×");
+            assert!(!app.filter.criteria.remote);
+        }
+    }
+    Ok(())
+}

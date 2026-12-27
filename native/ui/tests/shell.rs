@@ -389,6 +389,11 @@ fn filters_fit_when_a_window_is_resized_or_the_desktop_theme_changes() -> Result
                 assert_eq!(window.label(), Some("JobFINDER"));
                 assert_eq!(ctx.style().visuals.override_text_color, Some(NAVY));
                 if matches!(page, Page::Results | Page::Applications) {
+                    assert!(find(&out, "Statusfilter").is_some());
+                    assert!(find(&out, "Mindestpassung").is_none());
+                    press_at(&mut app, &ctx, size, "Weitere Filter");
+                    let out = output(&mut app, &ctx, size, vec![]);
+                    assert_nothing_cut(&out, &format!("{theme:?} {width} {page:?} expanded"));
                     for name in ["Statusfilter", "Mindestpassung"] {
                         let node = find(&out, name).unwrap_or_else(|| panic!("{name} missing"));
                         let bounds = node.bounds().unwrap();
@@ -397,6 +402,7 @@ fn filters_fit_when_a_window_is_resized_or_the_desktop_theme_changes() -> Result
                             "{name} outside {width}: {bounds:?}"
                         );
                     }
+                    press_at(&mut app, &ctx, size, "Weitere Filter");
                 }
             }
         }

@@ -47,16 +47,14 @@ pub(super) fn filters(
     narrow: bool,
     mut expanded: bool,
 ) -> Toolbar {
-    let extra = narrow || applications;
-    // Keep room for the first job on short screens, even with large text.
-    let fold_score = extra && ui.ctx().screen_rect().height() < 740.;
     let mut count_area = None;
     let term = ui.horizontal_wrapped(|ui| {
         let label = ui.label(design::bold(ui, "Filtern nach", 16.)).id;
         let width = if narrow {
             (ui.available_size_before_wrap().x - 24.).max(125.)
         } else {
-            (ui.max_rect().width() - if applications { 422. } else { 579. }).clamp(162., 320.)
+            // Reserve room for the label, status and disclosure on the same row.
+            (ui.max_rect().width() - 416.).clamp(160., 390.)
         };
         let term = ui.add(
             egui::TextEdit::singleline(&mut f.text)
@@ -66,9 +64,6 @@ pub(super) fn filters(
                 .hint_text(RichText::new("Rolle, Firma oder Ort").color(design::MUTED)),
         )
         .labelled_by(label);
-        if !extra {
-            remote(ui, &mut f.criteria);
-        }
         choice(
             ui,
             "Statusfilter",
@@ -84,27 +79,8 @@ pub(super) fn filters(
                         .filter(|name| !applications || !matches!(*name, "Neu" | "Ignoriert")),
                 ),
         );
-        if !fold_score {
-            minimum(ui, &mut f.criteria);
-        }
-        if !extra {
-            if ui.max_rect().width() >= 745. && ui.available_size_before_wrap().x < 350. {
-                ui.end_row();
-            }
-            order(ui, &mut f.criteria, false);
-        }
-        let details = "Quelle, Datum, Vertrag, Sprache, Stufe und Gehalt";
-        let caption = if extra || ui.max_rect().width() < 890. {
-            "Weitere Filter"
-        } else {
-            details
-        };
-        let more = ui.add(egui::Button::new(caption).selected(expanded)).on_hover_text(if extra {
-            "Passung, Arbeitsmodell, Sortierung, Quelle, Datum, Vertrag, Sprache, Stufe und Gehalt"
-        } else {details});
-        if more.clicked() {
-            expanded = !expanded;
-        }
+        let more = design::toggle(ui, "Weitere Filter", &mut expanded)
+            .on_hover_text("Passung, Arbeitsmodell, Sortierung, Quelle, Datum, Vertrag, Sprache, Stufe und Gehalt");
         // The count is only known after applying any edits made this frame.
         // Leave the rest of this line free, avoiding a third row when zoomed.
         if narrow && !expanded {
@@ -112,20 +88,28 @@ pub(super) fn filters(
             let to = egui::pos2(ui.max_rect().right(), more.rect.bottom());
             count_area = Some(egui::Rect::from_min_max(from, to));
         }
-        ui.ctx()
-            .accesskit_node_builder(more.id, |node| node.set_expanded(expanded));
         term
     }).inner;
-    if applications && !narrow || narrow && expanded {
-        ui.horizontal_wrapped(|ui| order(ui, &mut f.criteria, applications));
-    }
-    if extra && expanded {
+    if expanded {
         ui.horizontal_wrapped(|ui| {
             remote(ui, &mut f.criteria);
-            if fold_score {
-                minimum(ui, &mut f.criteria);
-            }
+            minimum(ui, &mut f.criteria);
+            order(ui, &mut f.criteria, applications);
         });
+    } else {
+        let c = &f.criteria;
+        let mut active = Vec::new();
+        if applications && c.newest {
+            active.push("Neueste Bewerbung zuerst");
+        } else if !applications && (c.newest || c.alphabetical.is_some()) {
+            active.push(order_label((c.newest, c.alphabetical)));
+        }
+        if !applications && c.show_ignored {
+            active.push("Mit ignorierten Stellen");
+        }
+        if !active.is_empty() {
+            design::hint(ui, active.join("  ·  "));
+        }
     }
     Toolbar {
         term,

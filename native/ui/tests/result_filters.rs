@@ -5,7 +5,7 @@ use chrono::{Days, Local};
 use std::path::Path;
 
 const TALL: egui::Vec2 = egui::vec2(1180., 3200.);
-const DETAILS: &str = "Quelle, Datum, Vertrag, Sprache, Stufe und Gehalt";
+const DETAILS: &str = "Weitere Filter";
 
 fn open(path: &Path) -> Result<(App, egui::Context)> {
     let mut app = App::new(Store::open(path)?, false)?;
@@ -184,6 +184,7 @@ fn alphabetical_orders_survive_restart_and_leave_application_reminders_first() -
         ordered_titles(&mut app, &ctx),
         ["Bäcker", "koch", "Zoll", "ärztin"]
     );
+    press_at(&mut app, &ctx, TALL, DETAILS);
     for (order, expected) in [
         ("Titel A–Z", ["ärztin", "Bäcker", "koch", "Zoll"]),
         ("Firma A–Z", ["koch", "Zoll", "ärztin", "Bäcker"]),
@@ -194,6 +195,8 @@ fn alphabetical_orders_survive_restart_and_leave_application_reminders_first() -
         drop(app);
         (app, ctx) = open(dir.path())?;
         assert_eq!(ordered_titles(&mut app, &ctx), expected);
+        assert!(shown(&mut app, &ctx).contains(&order.to_owned()));
+        press_at(&mut app, &ctx, TALL, DETAILS);
         let combo = find(&output(&mut app, &ctx, TALL, vec![]), "Sortierung").unwrap();
         assert_eq!(combo.value(), Some(order));
         let next = app.next_new(&format!("Manuell:{}", expected[0])).unwrap();
@@ -219,7 +222,10 @@ fn alphabetical_orders_survive_restart_and_leave_application_reminders_first() -
         ordered_titles(&mut app, &ctx),
         ["Bäcker", "ärztin", "Zoll", "koch"]
     );
-    assert!(find(&output(&mut app, &ctx, TALL, vec![]), "Sortierung").is_none());
+    press_at(&mut app, &ctx, TALL, DETAILS);
+    let list = output(&mut app, &ctx, TALL, vec![]);
+    assert!(find(&list, "Sortierung").is_none());
+    assert!(find(&list, "Wiedervorlagen zuerst").is_some());
     app.open_page(Page::Results);
     press_at(&mut app, &ctx, TALL, "Sortierung");
     press_at(&mut app, &ctx, TALL, "Neueste zuerst");
@@ -417,8 +423,8 @@ fn remote_class_and_known_closures_use_independent_filters_and_return_after_rest
     }
     save(dir.path(), &w)?;
     let (mut app, ctx) = open(dir.path())?;
-    press_at(&mut app, &ctx, TALL, "Remote oder hybrid");
     click(&mut app, &ctx, DETAILS);
+    press_at(&mut app, &ctx, TALL, "Remote oder hybrid");
     press_at(&mut app, &ctx, TALL, "Nur als remote eingestuft");
     press_at(&mut app, &ctx, TALL, "Nur aktive Stellen");
     let list = shown(&mut app, &ctx);
@@ -437,6 +443,7 @@ fn remote_class_and_known_closures_use_independent_filters_and_return_after_rest
     ] {
         assert!(list.contains(&marker.to_string()), "{marker}");
     }
+    press_at(&mut app, &ctx, TALL, DETAILS);
     press_at(&mut app, &ctx, TALL, "Remote oder hybrid");
     let list = shown(&mut app, &ctx);
     assert!(!list.iter().any(|s| s == "Nur als remote eingestuft ×"));
@@ -583,7 +590,10 @@ fn sorting_applications_prefers_valid_reminders_or_chosen_application_dates() ->
             .iter()
             .any(|s| s == "Wiedervorlage prüfen: 2000-02-31")
     );
+    press_at(&mut app, &ctx, TALL, DETAILS);
     press_at(&mut app, &ctx, TALL, "Neueste Bewerbung zuerst");
+    press_at(&mut app, &ctx, TALL, DETAILS);
+    assert!(shown(&mut app, &ctx).contains(&"Neueste Bewerbung zuerst".to_owned()));
     assert_eq!(
         ordered_titles(&mut app, &ctx),
         ["West", "Süd", "Nord", "Ost"]

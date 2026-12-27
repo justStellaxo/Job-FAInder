@@ -172,27 +172,31 @@ pub(super) fn choice<'a>(
     combo.response
 }
 
-fn result_order(ui: &mut Ui, c: &mut Criteria) {
+fn order_label(order: (bool, Option<Alphabetical>)) -> &'static str {
     use Alphabetical::{Company, Title};
-    let label = |order| match order {
+    match order {
         (true, _) => "Neueste zuerst",
         (false, None) => "Beste Passung",
         (false, Some(Title)) => "Titel A–Z",
         (false, Some(Company)) => "Firma A–Z",
-    };
+    }
+}
+
+fn result_order(ui: &mut Ui, c: &mut Criteria) {
+    use Alphabetical::{Company, Title};
     let mut order = (c.newest, c.alphabetical);
-    let combo = row_combo(ui, "result_order", label(order)).show_ui(ui, |ui| {
+    let combo = row_combo(ui, "result_order", order_label(order)).show_ui(ui, |ui| {
         for value in [
             (false, None),
             (true, None),
             (false, Some(Title)),
             (false, Some(Company)),
         ] {
-            ui.selectable_value(&mut order, value, label(value));
+            ui.selectable_value(&mut order, value, order_label(value));
         }
         reveal_focus(ui);
     });
-    describe_combo(&combo.response, "Sortierung", label(order));
+    describe_combo(&combo.response, "Sortierung", order_label(order));
     (c.newest, c.alphabetical) = order;
 }
 
@@ -1155,6 +1159,7 @@ mod tests {
         app.page = Page::Results;
         assert!(sees(&mut app, &ctx, "abgelaufen"));
         assert!(sees(&mut app, &ctx, "2 Stellen"));
+        click(&mut app, &ctx, "Weitere Filter");
         click(&mut app, &ctx, "Remote oder hybrid");
         assert!(sees(&mut app, &ctx, "1 von 2 Stellen"));
         assert!(sees(&mut app, &ctx, "Unklar") && !sees(&mut app, &ctx, "Alt"));
@@ -1254,6 +1259,7 @@ mod tests {
             "3 von 4 Stellen · 1 ignoriert ausgeblendet"
         ));
         assert!(!sees(&mut app, &ctx, "Koch B"));
+        click(&mut app, &ctx, "Weitere Filter");
         click(&mut app, &ctx, "Ignorierte zeigen");
         assert!(sees(&mut app, &ctx, "4 Stellen") && sees(&mut app, &ctx, "Koch B"));
         app.w.profile.criteria.min_score = 50;
