@@ -86,6 +86,7 @@ impl View {
 /// One key for each job, however many sources list it.
 #[derive(Default)]
 struct Listing {
+    text_too_long: bool,
     keys: Vec<String>,
     counts: Counts,
     /// Position from which all entries lack a publication date.
@@ -359,19 +360,30 @@ impl App {
         let alphabetical = f.criteria.alphabetical.filter(|_| !f.criteria.newest);
         let groups = w.groups();
         let run = f.run.and_then(|n| w.runs.get(n));
-        let mut out = Listing::default();
+        let mut out = Listing {
+            text_too_long: matcher.text_too_long(),
+            ..Default::default()
+        };
         let mut found = Vec::new();
-        for key in w.entries.keys() {
+        for (key, entry) in &w.entries {
             let single = std::slice::from_ref(key);
             let members = groups.get(key).map_or(single, |g| g.as_slice());
             // The first posting represents the group, independent of status.
             if members.first() != Some(key) {
                 continue;
             }
-            let Some(lead) = w.leading(members) else {
-                continue;
+            // The common case is a single posting. Its entry is already at
+            // hand. Only a group needs a decision across several sources.
+            let grouped = members.len() > 1;
+            let source = |k: &String| if k == key { entry } else { &w.entries[k] };
+            let status = if grouped {
+                let Some(lead) = w.leading(members) else {
+                    continue;
+                };
+                source(lead).status.as_str()
+            } else {
+                &entry.status
             };
-            let status = w.entries[lead].status.as_str();
             let kept = keep.and_then(|k| members.iter().find(|m| *m == k));
             if kept.is_none()
                 && run.is_some_and(|run| members.iter().all(|k| !run.lists(k, f.fresh)))
@@ -380,9 +392,9 @@ impl App {
             }
             // With several submissions the status filter must open the
             // matching application, even when the employer is listed first.
-            let separate = !f.stage.is_empty() && w.separate_applications(key);
+            let separate = grouped && !f.stage.is_empty() && w.separate_applications(key);
             let fits = |k: &&String| {
-                let e = &w.entries[*k];
+                let e = source(k);
                 let stage = if separate { e.status.as_str() } else { status };
                 (f.stage.is_empty() || f.stage == stage)
                     && e.score >= f.criteria.min_score
@@ -398,14 +410,14 @@ impl App {
                         .iter()
                         .rev()
                         .filter(|k| run.lists(k, false) && fits(k))
-                        .max_by_key(|k| w.entries[*k].score)
+                        .max_by_key(|k| source(k).score)
                 } else {
                     members.iter().find(fits)
                 }
             });
             // The denominator includes filtered groups. Count the displayed source
             // where available, otherwise the group's first posting.
-            let e = &w.entries[shown.unwrap_or(key)];
+            let e = source(shown.unwrap_or(key));
             out.counts.add(&e.job);
             let Some(shown) = shown else {
                 continue;
@@ -782,7 +794,13 @@ impl App {
         let mut go = None;
         if count == 0 {
             ui.add_space(18.);
-            if v.list.counts.total > 0 {
+            if v.list.text_too_long {
+                ui.heading("Ein Suchwort ist zu lang.");
+                design::hint(
+                    ui,
+                    "Kürze die Eingabe im Feld „Filtern nach“ oder entferne den Textfilter.",
+                );
+            } else if v.list.counts.total > 0 {
                 ui.heading("Mit diesen Filtern gibt es keine Treffer.");
                 design::hint(
                     ui,
@@ -1061,6 +1079,35 @@ mod tests {
         };
         change(&mut job);
         app.w.add(job, Some(Source::new(source, ""))).unwrap()
+    }
+
+    #[test]
+    fn a_long_text_filter_explains_the_problem_and_can_be_cleared() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let ctx = egui::Context::default();
+        let mut app = App::new(Store::open(dir.path())?, false)?;
+        app.new_name = "Test".into();
+        app.create()?;
+        let key = add(&mut app, "Pflege", "Lever", |_| ());
+        app.w.entries.get_mut(&key).unwrap().status = "Beworben".into();
+        for page in [Page::Results, Page::Applications] {
+            app.open_page(page);
+            let text = format!("Pflege {}", "ß".repeat(40_000));
+            app.apply_filter(Filter {
+                text: text.clone(),
+                ..Default::default()
+            })?;
+            let active = app.filter.active();
+            assert!(active[0].0.ends_with('…'));
+            assert!(sees(&mut app, &ctx, "Ein Suchwort ist zu lang."));
+            assert_eq!(app.row_count(), 0);
+            assert_eq!(app.filter.text, text);
+            click(&mut app, &ctx, &format!("{} ×", active[0].0));
+            assert!(app.filter.text.is_empty());
+            assert!(sees(&mut app, &ctx, "Pflege"));
+            assert_eq!(app.row_count(), 1);
+        }
+        Ok(())
     }
 
     #[test]

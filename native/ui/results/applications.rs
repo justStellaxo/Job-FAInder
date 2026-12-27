@@ -48,7 +48,10 @@ impl App {
         let f = &self.filter;
         let matcher = f.matcher();
         let groups = w.groups();
-        let mut out = Listing::default();
+        let mut out = Listing {
+            text_too_long: matcher.text_too_long(),
+            ..Default::default()
+        };
         let mut rows = Vec::new();
         for key in w.entries.keys() {
             let members = groups

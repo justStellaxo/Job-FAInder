@@ -7,7 +7,7 @@ use crate::model::{
 };
 use chrono::{Days, Local, NaiveDate};
 use regex::{Regex, RegexBuilder};
-use std::cell::LazyCell;
+use std::{cell::LazyCell, collections::BTreeSet};
 
 type Classes = &'static [(&'static str, &'static [&'static str])];
 
@@ -199,7 +199,7 @@ pub(super) struct Filter {
 /// A filter prepared for many jobs.
 pub(super) struct Matcher<'a> {
     criteria: &'a Criteria,
-    words: Vec<Regex>,
+    words: Result<Vec<Regex>, regex::Error>,
     cutoff: Option<NaiveDate>,
     minimum: Option<f64>,
     region: Option<geo::Region>,
@@ -207,22 +207,33 @@ pub(super) struct Matcher<'a> {
 
 impl Filter {
     pub fn matcher(&self) -> Matcher<'_> {
-        let words = self.text.split_whitespace().map(|w| {
-            let mut pattern = regex::escape(w).to_lowercase();
-            for (umlaut, plain) in [("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("ß", "ss")] {
-                pattern = pattern
-                    .replace(umlaut, plain)
-                    .replace(plain, &format!("(?:{umlaut}|{plain})"));
-            }
-            RegexBuilder::new(&pattern)
-                .case_insensitive(true)
-                .size_limit(10_000_000)
-                .build()
-                .ok()
-        });
+        // Each term is required. Normalize spelling before removing duplicates
+        // so "Süd sued SÜD" takes one search through each description.
+        let patterns: BTreeSet<_> = self
+            .text
+            .split_whitespace()
+            .map(|w| {
+                let mut pattern = regex::escape(w).to_lowercase();
+                for (umlaut, plain) in [("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("ß", "ss")] {
+                    pattern = pattern
+                        .replace(umlaut, plain)
+                        .replace(plain, &format!("(?:{umlaut}|{plain})"));
+                }
+                pattern
+            })
+            .collect();
+        let words = patterns
+            .iter()
+            .map(|pattern| {
+                RegexBuilder::new(pattern)
+                    .case_insensitive(true)
+                    .size_limit(10_000_000)
+                    .build()
+            })
+            .collect();
         Matcher {
             criteria: &self.criteria,
-            words: words.flatten().collect(),
+            words,
             cutoff: self.cutoff(),
             minimum: salary::amount(&self.criteria.min_salary),
             region: (self.radius > 0)
@@ -279,7 +290,13 @@ impl Filter {
         };
         let c = &self.criteria;
         if !self.text.trim().is_empty() {
-            chip(format!("Text: {}", self.text.trim()), |f| f.text.clear());
+            // The input retains the full text. Leave the removal control in reach.
+            let mut chars = self.text.trim().chars();
+            let mut preview: String = chars.by_ref().take(64).collect();
+            if chars.next().is_some() {
+                preview.push('…');
+            }
+            chip(format!("Text: {preview}"), |f| f.text.clear());
         }
         if !self.stage.is_empty() {
             chip(format!("Status: {}", self.stage), |f| f.stage.clear());
@@ -366,7 +383,13 @@ pub(super) fn currency(c: &Criteria) -> &str {
 }
 
 impl Matcher<'_> {
+    pub fn text_too_long(&self) -> bool {
+        self.words.is_err()
+    }
+
     pub fn includes(&self, entry: &Entry) -> bool {
+        // Never omit an unsearchable term and silently return unrelated jobs.
+        let Ok(words) = &self.words else { return false };
         let job = &entry.job;
         let c = self.criteria;
         let d = &job.details;
@@ -406,7 +429,7 @@ impl Matcher<'_> {
             && self.minimum.is_none_or(|minimum| {
                 known(Salary::parse(salary()).and_then(|s| s.reaches(minimum, currency(c))))
             })
-            && self.words.iter().all(|w| {
+            && words.iter().all(|w| {
                 [&job.title, &job.company, &job.location, &job.description]
                     .iter()
                     .any(|s| w.is_match(s))
@@ -749,6 +772,27 @@ mod tests {
             };
             assert_eq!(f.includes(&job(|_| ())), hit, "{text}");
         }
+    }
+
+    #[test]
+    fn repeated_terms_and_equivalent_spellings_are_checked_once() {
+        let f = Filter {
+            text: "PFLEGE pflege süd Sued SÜD".into(),
+            ..Default::default()
+        };
+        assert_eq!(f.matcher().words.unwrap().len(), 2);
+        assert!(f.includes(&job(|_| ())));
+        assert!(!f.includes(&job(|j| j.company = "Klinik Nord".into())));
+        assert!(!f.includes(&job(|j| j.title = "Fachkraft".into())));
+    }
+
+    #[test]
+    fn an_unsearchable_word_cannot_silently_broaden_the_filter() {
+        let f = Filter {
+            text: format!("Pflege {}", "ß".repeat(40_000)),
+            ..Default::default()
+        };
+        assert!(!f.includes(&job(|_| ())));
     }
 
     #[test]

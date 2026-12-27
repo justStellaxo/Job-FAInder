@@ -17,6 +17,8 @@ Versionen können die aktualisierte Datenbank nicht öffnen.
   und nächste Stelle wechseln auch die Listenseite. Beim Zurückkehren bleibt
   die gerade gelesene Stelle markiert. Beim Blättern per Tastatur
   behalten „Weitere“ und „Vorherige“ ihre Position.
+- Die Liste prüft gleiche Suchwörter nur einmal. Ist ein Wort zu lang,
+  erscheint ein Hinweis. Der Textfilter bleibt auch dann einzeln entfernbar.
 - In der Arbeitgeberauswahl führt die Tastatur zur nächsten verfügbaren
   Firma. Beim Nachladen wird die erste neue Auswahl sichtbar. Wer schon
   im Filter weiterschreibt, behält die Eingabeposition.
