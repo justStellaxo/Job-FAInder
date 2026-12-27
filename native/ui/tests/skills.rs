@@ -1,0 +1,182 @@
+//! Skills outside the automatic list and attachments of the current profile.
+
+use super::shell::{find, output, press_at};
+use super::*;
+
+const TALL: egui::Vec2 = egui::vec2(1180., 3000.);
+const CONFIRM: &str = "Diese Kenntnis bestätigen";
+
+fn enter_skill(app: &mut App, ctx: &egui::Context, term: &str) {
+    press_at(app, ctx, TALL, "Kenntnis ergänzen");
+    for pressed in [true, false] {
+        let event = Input::Key {
+            key: Key::A,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers: Modifiers::COMMAND,
+        };
+        output(app, ctx, TALL, vec![event]);
+    }
+    output(app, ctx, TALL, vec![Input::Text(term.into())]);
+}
+
+#[test]
+fn own_skill_requires_a_positive_whole_mention() {
+    for cv in [
+        "Korbfeinmechanik, Korbflechtkurse",
+        "Zierkorbflechten",
+        "Keine Erfahrung mit Korbflechten",
+        "Keine Kenntnisse in\nKorbflechten",
+        "Weder Töpfern noch Korbflechten",
+        "Korbflechten beherrsche ich nicht",
+        "Korbflechten: keine Erfahrung",
+        "Ohne Erfahrung mit Töpfern, Korbflechten und Weben",
+        "https://example.invalid/Korbflechten",
+        "korbflechten@example.invalid",
+    ] {
+        assert_eq!(cv::skill_source(cv, "Korbflechten"), None, "{cv}");
+    }
+    let cv = "Kein Korbflechten. Seit 2020 Korbflechten in der Werkstatt";
+    assert_eq!(
+        cv::skill_source(cv, "korbflechten").as_deref(),
+        Some("Seit 2020 Korbflechten in der Werkstatt")
+    );
+    assert_eq!(cv::skill_source(cv, "Kein Korbflechten"), None);
+    assert_eq!(cv::skill_source(cv, "Korb.*"), None);
+    assert_eq!(cv::skill_source("C++", "C"), None);
+    let line = format!("{} Überbetriebliche Ausbildung", "ä".repeat(150));
+    let quote = cv::skill_source(&line, "überbetriebliche Ausbildung").unwrap();
+    assert!(quote.ends_with("Überbetriebliche Ausbildung") && line.contains(&quote));
+}
+
+#[test]
+fn manual_skill_is_confirmed_individually_reranked_and_sourced_after_restart() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut app = App::new(Store::open(dir.path())?, false)?;
+    app.new_name = "Handwerk".into();
+    app.create()?;
+    let path = dir.path().join("Lebenslauf.md");
+    let passage = "Seit 2020 Korbflechten in der Werkstatt";
+    std::fs::write(
+        &path,
+        format!("Rust\nKeine Kenntnisse in Töpferei\n{passage}"),
+    )?;
+    app.import_cv(&path);
+    finish(&mut app)?;
+    assert!(!cv::skills(&app.w.profile.cv).contains(&"Korbflechten".to_owned()));
+    app.w.profile.skills = "Weben".into();
+    let job = Job {
+        title: "Werkstatt".into(),
+        description: "Erfahrung im Korbflechten gesucht".into(),
+        source: "Manuell".into(),
+        id: "handwerk".into(),
+        ..Default::default()
+    };
+    let key = app.w.add(job, None).unwrap();
+    app.save(&key)?;
+    assert_eq!(app.w.entries[&key].score, 0);
+    app.page = Page::Resume;
+    let ctx = egui::Context::default();
+    style(&ctx);
+    for term in ["Töpferei", "Korb", "Weben", "rust"] {
+        enter_skill(&mut app, &ctx, term);
+        assert!(find(&output(&mut app, &ctx, TALL, vec![]), CONFIRM).is_none());
+    }
+    enter_skill(&mut app, &ctx, "Korbflechten");
+    let shown = frame_of(TALL.y, &mut app, &ctx, vec![]);
+    assert!(shown.iter().any(|(s, _)| {
+        s.starts_with("Gewünschte Kenntnisse aus der Suche und bestätigte Kenntnisse")
+    }));
+    let preview = format!("Fundstelle im Lebenslauf: {passage}");
+    assert!(shown.iter().any(|(s, _)| s == &preview));
+    assert!(app.w.profile.confirmed.is_empty());
+    assert_eq!(app.w.entries[&key].score, 0);
+    press_at(&mut app, &ctx, TALL, CONFIRM);
+    assert_eq!(app.w.profile.confirmed, ["Korbflechten"]);
+    assert_eq!(app.w.entries[&key].score, 50);
+    let mut e = app.w.entries[&key].clone();
+    e.letter = "Ich kenne Korbflechten.".into();
+    let review = documents::evidence(&e, &app.w.profile, chrono::Local::now().date_naive());
+    assert!(review.statements[0].confirmations.is_empty());
+    assert!(review.statements[0].notes[0].contains(passage));
+    let questions = documents::questions(&e.job, &app.w.profile.cv, &app.w.profile.confirmed);
+    assert!(questions.iter().any(|q| q.contains(passage)));
+    drop(app);
+    let mut app = App::new(Store::open(dir.path())?, false)?;
+    app.page = Page::Resume;
+    assert_eq!(app.w.profile.confirmed, ["Korbflechten"]);
+    assert_eq!(app.w.entries[&key].score, 50);
+    let shown = frame_of(TALL.y, &mut app, &ctx, vec![]);
+    assert!(shown.iter().any(|(s, _)| s == passage));
+    assert!(!shown.iter().any(|(s, _)| s.contains("nicht gefunden")));
+    enter_skill(&mut app, &ctx, "KORBFLECHTEN");
+    assert!(find(&output(&mut app, &ctx, TALL, vec![]), CONFIRM).is_none());
+    std::fs::write(&path, "Keine Erfahrung mit Korbflechten")?;
+    app.import_cv(&path);
+    finish(&mut app)?;
+    let shown = frame_of(TALL.y, &mut app, &ctx, vec![]);
+    assert!(
+        shown
+            .iter()
+            .any(|(s, _)| s == "im aktuellen Lebenslauf nicht gefunden")
+    );
+    assert!(!shown.iter().any(|(s, _)| s.contains(passage)));
+    press_at(&mut app, &ctx, TALL, "Korbflechten");
+    assert!(app.db.load(app.id)?.profile.confirmed.is_empty());
+    assert_eq!(app.db.load(app.id)?.entries[&key].score, 0);
+    Ok(())
+}
+
+#[test]
+fn attachments_deduplicate_by_content_in_one_dialog_and_after_restart() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut app = App::new(Store::open(dir.path())?, false)?;
+    app.new_name = "Profil A".into();
+    app.create()?;
+    let id = app.id;
+    let original = dir.path().join("Zeugnis.pdf");
+    let copy = dir.path().join("Kopie.pdf");
+    let mut a = documents::pdf("Zeugnis", "Kurs A")?;
+    let mut b = documents::pdf("Zeugnis", "Kurs B")?;
+    // Even the same filename and length do not establish that the content matches.
+    let len = a.len().max(b.len());
+    a.resize(len, b'\n');
+    b.resize(len, b'\n');
+    assert_ne!(a, b);
+    std::fs::write(&original, &a)?;
+    std::fs::copy(&original, &copy)?;
+    app.add_documents(vec![original.clone(), original.clone(), copy.clone()]);
+    finish(&mut app)?;
+    assert_eq!(app.w.profile.documents.len(), 1);
+    let first = app.w.profile.documents[0].clone();
+    assert_eq!(first.name, "Zeugnis.pdf");
+    assert_eq!(app.db.file(first.id)?, a);
+    assert!(app.status.contains("Bereits vorhanden") && app.status.contains("Kopie.pdf"));
+    drop(app);
+    let mut app = App::new(Store::open(dir.path())?, false)?;
+    std::fs::write(&original, &b)?;
+    app.add_documents(vec![copy.clone(), original]);
+    finish(&mut app)?;
+    let saved = app.db.load(id)?.profile.documents;
+    assert_eq!(saved.len(), 2);
+    assert_eq!(saved[0], first);
+    assert_eq!(saved[1].name, first.name);
+    assert_eq!(app.db.file(saved[1].id)?, b);
+    assert!(app.status.contains("Kopie.pdf"));
+    // An identical attachment in another profile stays independent.
+    app.new_name = "Profil B".into();
+    app.create()?;
+    app.add_documents(vec![copy]);
+    finish(&mut app)?;
+    assert_eq!(app.w.profile.documents.len(), 1);
+    assert_ne!(app.w.profile.documents[0].id, first.id);
+    assert_eq!(app.db.file(app.w.profile.documents[0].id)?, a);
+    let db = rusqlite::Connection::open_with_flags(
+        dir.path().join("workspace.sqlite3"),
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )?;
+    let rows: i64 = db.query_row("SELECT count(*) FROM files", [], |row| row.get(0))?;
+    assert_eq!(rows, 3);
+    Ok(())
+}

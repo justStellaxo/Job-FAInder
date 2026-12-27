@@ -905,6 +905,90 @@ pub fn sources(cv: &str) -> Vec<(String, String)> {
         .collect()
 }
 
+/// Rebuild evidence from the current CV also for skills outside the dictionary.
+pub fn skill_passages(cv: &str, confirmed: &[String]) -> Vec<(String, String)> {
+    let mut found = sources(cv);
+    for name in confirmed {
+        if !found.iter().any(|(known, _)| known == name)
+            && let Some(passage) = skill_source(cv, name)
+        {
+            found.push((name.clone(), passage));
+        }
+    }
+    found
+}
+
+/// One literal skill supplied by the applicant, with enough context to check it.
+/// Search the whole text so a line break cannot hide a preceding negation.
+pub fn skill_source(cv: &str, skill: &str) -> Option<String> {
+    let skill = skill.trim();
+    if skill.contains([',', ';', '\n', '\r'])
+        || !skill.chars().any(char::is_alphabetic)
+        || skill.chars().count() > 100
+    {
+        return None;
+    }
+    static DENIAL: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(
+            r"(?i)\b(?:kein(?:e[nrms]?)?|ohne|nicht|weder|noch nicht|no|not|without|neither)\b",
+        )
+        .expect("negative phrase")
+    });
+    if DENIAL.is_match(skill) {
+        return None;
+    }
+    let phrase = skill
+        .split_whitespace()
+        .map(regex::escape)
+        .collect::<Vec<_>>()
+        .join(r"\s+");
+    let pattern = Regex::new(&format!("(?i){phrase}")).ok()?;
+    let word = |c: char| c.is_alphanumeric() || matches!(c, '_' | '#' | '+');
+    let mut links = LINKS.find_iter(cv).peekable();
+    for hit in pattern.find_iter(cv) {
+        let before = &cv[..hit.start()];
+        let after = &cv[hit.end()..];
+        if before.ends_with(word) || after.starts_with(word) || negated(cv, hit.start(), hit.end())
+        {
+            continue;
+        }
+        while links.peek().is_some_and(|link| link.end() <= hit.start()) {
+            links.next();
+        }
+        if links.peek().is_some_and(|link| link.start() < hit.end()) {
+            continue;
+        }
+        // Keep the hit in view on long lines. Do not mix in other sentences.
+        let stop = ['\n', '.', ';', '!', '?'];
+        let start = before
+            .char_indices()
+            .rev()
+            .take(60)
+            .take_while(|(_, c)| !stop.contains(c))
+            .last()
+            .map_or(hit.start(), |(i, _)| i);
+        let end = hit.end()
+            + after
+                .char_indices()
+                .take(60)
+                .take_while(|(_, c)| !stop.contains(c))
+                .last()
+                .map_or(0, |(i, c)| i + c.len_utf8());
+        // Also skip "weder X noch Y" and "X beherrsche ich nicht".
+        let left = &cv[start..hit.start()];
+        let right = &cv[hit.end()..end];
+        if left
+            .split_whitespace()
+            .any(|s| matches!(s.to_lowercase().as_str(), "weder" | "neither"))
+            || DENIAL.is_match(right.split(',').next().unwrap_or_default())
+        {
+            continue;
+        }
+        return Some(cv[start..end].trim().to_owned());
+    }
+    None
+}
+
 /// Unchanged CV passages that mention a skill from the job, in CV order.
 pub fn evidence(cv: &str, job: &str) -> Vec<String> {
     let wanted: HashSet<_> = mentions(job).into_iter().collect();

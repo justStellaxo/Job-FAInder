@@ -94,7 +94,7 @@ pub fn evidence(e: &Entry, p: &Profile, today: NaiveDate) -> Evidence {
     let job = e.job.text();
     let posting = Lines::new(&job);
     let cv = Lines::new(&p.cv);
-    let known = cv::sources(&p.cv);
+    let known = cv::skill_passages(&p.cv, &p.confirmed);
     let requested = cv::sources(&job);
     let mut notes = HashMap::new();
     let skills = cv::skills(&texts);
@@ -172,6 +172,18 @@ pub fn evidence(e: &Entry, p: &Profile, today: NaiveDate) -> Evidence {
                         sources.push(note.clone());
                         if unchecked.contains(&term) {
                             confirmations.push((term, false));
+                        }
+                    }
+                }
+                if sources.is_empty() {
+                    for (skill, line) in &known {
+                        if !line.is_empty()
+                            && p.confirmed.contains(skill)
+                            && cv::skill_source(sentence, skill).is_some()
+                        {
+                            sources.push(format!(
+                                "{skill} · Im Profil bestätigt · Lebenslauf „{line}“"
+                            ));
                         }
                     }
                 }

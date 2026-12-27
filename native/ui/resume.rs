@@ -6,6 +6,8 @@ use std::path::Path;
 #[derive(Default)]
 pub(super) struct State {
     replace: bool,
+    skill: String,
+    passage: Option<String>,
     /// Document waiting for the confirmation to delete it.
     remove: Option<i64>,
 }
@@ -120,6 +122,7 @@ impl App {
                 self.settled()?;
                 self.db.clear_cv(self.id, &mut self.w, self.erase)?;
                 self.cv_skills = None;
+                self.apply.resume = State::default();
                 self.confirm_delete = false;
                 self.erase = Erase::default();
                 self.select(None);
@@ -130,10 +133,40 @@ impl App {
 
     fn skills_section(&mut self, ui: &mut Ui) -> Result<()> {
         let p = &mut self.w.profile;
-        let found = self.cv_skills.get_or_insert_with(|| cv::sources(&p.cv));
+        let state = &mut self.apply.resume;
+        let found = self.cv_skills.get_or_insert_with(|| {
+            // Profile change, replacement or restore. Never keep another CV's preview.
+            state.skill.clear();
+            state.passage = None;
+            cv::skill_passages(&p.cv, &p.confirmed)
+        });
         let mut confirmed = p.confirmed.clone();
         ui.strong("Kenntnisse bestätigen");
-        ui.label("Nur bestätigte Kenntnisse zählen für die Passung. Bitte die Fundstellen prüfen: Ein erwähnter Begriff kann etwas anderes meinen.");
+        ui.label("Gewünschte Kenntnisse aus der Suche und bestätigte Kenntnisse aus dem Lebenslauf zählen für die Passung. Bitte die Fundstellen prüfen. Ein erwähnter Begriff kann etwas anderes meinen.");
+        ui.small(
+            "Fehlt eine Kenntnis in der Liste? Gib sie wie im Lebenslauf ein, bis zu 100 Zeichen.",
+        );
+        if field(ui, "Kenntnis ergänzen", &mut state.skill) {
+            state.passage = cv::skill_source(&p.cv, &state.skill);
+        }
+        let name = state.skill.split_whitespace().collect::<Vec<_>>().join(" ");
+        if !name.is_empty() {
+            let lower = name.to_lowercase();
+            if confirmed.iter().any(|s| s.to_lowercase() == lower) {
+                ui.small("Diese Kenntnis ist schon bestätigt.");
+            } else if found.iter().any(|(s, _)| s.to_lowercase() == lower) {
+                ui.small("Diese Kenntnis ist unten aufgeführt. Bitte dort bestätigen.");
+            } else if let Some(passage) = &state.passage {
+                ui.label(format!("Fundstelle im Lebenslauf: {passage}"));
+                if ui.button("Diese Kenntnis bestätigen").clicked() {
+                    confirmed.push(name);
+                    state.skill.clear();
+                    state.passage = None;
+                }
+            } else {
+                ui.small("Keine passende Fundstelle. Bitte eine einzelne Kenntnis so eingeben, wie sie im Lebenslauf steht. Verneinte Angaben zählen nicht.");
+            }
+        }
         let open = found.iter().filter(|(s, _)| !confirmed.contains(s)).count();
         if open > 0
             && ui
@@ -170,13 +203,14 @@ impl App {
                     }
                 }
                 let line = passage.split_whitespace().collect::<Vec<_>>().join(" ");
-                let short: String = line.chars().take(120).collect();
+                let short: String = line.chars().take(220).collect();
                 let more = if short.len() < line.len() { " …" } else { "" };
                 ui.small(format!("{short}{more}"));
             });
         }
         if confirmed != p.confirmed {
             p.confirmed = confirmed;
+            *found = cv::skill_passages(&p.cv, &p.confirmed);
             self.assist.invalidate();
             self.approved = false;
             self.persist_profile()?;
@@ -222,7 +256,7 @@ impl App {
         let old = std::mem::replace(&mut self.w.profile, p).cv_file;
         self.cv_skills = None;
         self.comparison = None;
-        self.apply.resume.replace = false;
+        self.apply.resume = State::default();
         self.assist.invalidate();
         self.approved = false;
         if let Some(file) = old {
@@ -322,8 +356,16 @@ impl App {
             let files: Vec<_> = paths.iter().map(|p| documents::attachment(p)).collect();
             Event::Done(Box::new(move |app| {
                 let (mut added, mut errors) = (0, Vec::new());
+                let mut duplicates = Vec::new();
                 for file in files {
                     let result = file.and_then(|(name, bytes)| {
+                        // This list already includes earlier choices from the same dialog.
+                        for known in &app.w.profile.documents {
+                            if known.bytes == bytes.len() as u64 && app.db.file(known.id)? == bytes
+                            {
+                                return Ok(Some(name));
+                            }
+                        }
                         let file = app.db.add_file(app.id, &name, &bytes)?;
                         app.w.profile.documents.push(file.clone());
                         if let Err(err) = app.db.save_profile(app.id, &app.w.profile) {
@@ -331,14 +373,21 @@ impl App {
                             app.db.delete_file(file.id)?;
                             return Err(err);
                         }
-                        Ok(())
+                        Ok(None)
                     });
                     match result {
-                        Ok(()) => added += 1,
+                        Ok(None) => added += 1,
+                        Ok(Some(name)) => duplicates.push(name),
                         Err(err) => errors.push(format!("{err:#}")),
                     }
                 }
                 app.status = format!("Anlagen hinzugefügt: {added}");
+                if !duplicates.is_empty() {
+                    app.status.push_str(&format!(
+                        " · Bereits vorhanden, übersprungen: {}",
+                        duplicates.join(", ")
+                    ));
+                }
                 ensure!(errors.is_empty(), errors.join(" · "));
                 Ok(())
             }))

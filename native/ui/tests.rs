@@ -2,6 +2,7 @@ mod approval;
 mod background;
 mod papers;
 mod shell;
+mod skills;
 mod tracking;
 
 use super::*;

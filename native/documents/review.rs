@@ -243,12 +243,18 @@ fn asked(job: &str) -> Vec<&str> {
 /// Questions for preparing an interview, built from the texts without any service.
 pub fn questions(job: &Job, cv: &str, confirmed: &[String]) -> Vec<String> {
     let text = job.text();
-    let known = cv::sources(cv);
+    let known = cv::skill_passages(cv, confirmed);
+    let mut skills = cv::skills(&text);
+    for name in confirmed {
+        if !skills.contains(name) && cv::skill_source(&text, name).is_some() {
+            skills.push(name.clone());
+        }
+    }
     let mut out: Vec<String> = asked(&job.description)
         .into_iter()
         .map(|line| format!("Womit belegst du „{line}“?"))
         .collect();
-    for skill in cv::skills(&text).into_iter().take(20 - out.len()) {
+    for skill in skills.into_iter().take(20 - out.len()) {
         let quote = known
             .iter()
             .find(|(s, _)| s == &skill)
