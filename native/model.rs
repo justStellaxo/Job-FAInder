@@ -95,7 +95,7 @@ pub fn parse_date(s: &str) -> Option<chrono::NaiveDate> {
         .filter(|d| (1900..=2200).contains(&chrono::Datelike::year(d)))
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Hash, Serialize, Deserialize)]
 pub struct Source {
     pub name: String,
     pub board: String,

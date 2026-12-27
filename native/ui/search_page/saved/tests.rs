@@ -304,3 +304,5 @@ fn saved_search_controls_confirm_schedule_overwrite_and_deletion() -> Result<()>
     assert_eq!(profile.query, "Büro");
     Ok(())
 }
+
+mod boards;

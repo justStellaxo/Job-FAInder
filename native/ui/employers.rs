@@ -100,6 +100,9 @@ fn directory(
 }
 
 pub(super) fn add(profile: &mut Profile, source: Source) {
+    if profile.sources.contains(&source) {
+        return;
+    }
     if sources::NAMELESS.contains(&source.name.as_str())
         && let Some(name) = sources::employer_name(&source)
     {

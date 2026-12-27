@@ -280,6 +280,8 @@ impl App {
             self.finder.saved.name.clear();
         }
         if load {
+            self.finder.board_request = None;
+            self.finder.discard_selected_board(&self.w.profile.sources);
             self.view.reset_results();
             self.open_list(Page::Results);
             self.finder.seen = Default::default();

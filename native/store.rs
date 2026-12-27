@@ -288,6 +288,17 @@ impl Store {
             },
             |run| w.runs.push(run),
         ).context("Dieses Profil konnte nicht gelesen werden. Bitte ein anderes Profil öffnen oder eine Sicherung wählen.")?;
+        // A saved board could previously be added a second time after
+        // a rejected check. Preserve first occurrence and query order.
+        for sources in std::iter::once(&mut w.profile.sources).chain(
+            w.profile
+                .saved_searches
+                .values_mut()
+                .map(|s| &mut s.sources),
+        ) {
+            let mut seen = std::collections::HashSet::new();
+            sources.retain(|source| seen.insert(source.clone()));
+        }
         // A saved text rating may predate the current radius. Its inputs also
         // change on an upgrade, or if the last profile edit preceded a restart.
         w.rerank();

@@ -19,6 +19,8 @@ pub(super) struct State {
     /// A suggestion never consumes the address field. A manual check may
     /// consume only the exact address and platform submitted for that check.
     checked_input: Option<(String, String)>,
+    /// Only the current check may apply a queued reply to this search.
+    board_request: Option<Arc<()>>,
     #[cfg(test)]
     sample_probe: Option<BoardProbe>,
     /// A board that did not answer the check, with the reason.
@@ -59,15 +61,30 @@ impl State {
         self.cancel_comparison();
         self.app_id = String::new();
         self.app_key = String::new();
+        self.board_request = None;
         // A parked draft cannot even consult the Windows credential store.
         next.access = std::mem::replace(&mut self.access, OnceCell::from(None));
         std::mem::replace(self, next)
     }
 
     pub(super) fn reset_board(&mut self) {
+        self.board_request = None;
         self.employer = None;
         self.checked_input = None;
         self.rejected = None;
+    }
+
+    /// The name and any rejection belong to the same decision. Leave the
+    /// address field alone: the user may already be entering another board.
+    fn discard_selected_board(&mut self, selected: &[Source]) {
+        if self
+            .rejected
+            .as_ref()
+            .or(self.employer.as_ref())
+            .is_some_and(|(source, _)| selected.contains(source))
+        {
+            self.reset_board();
+        }
     }
 
     fn name_for(&self, source: &Source) -> Option<&str> {
@@ -673,6 +690,7 @@ impl App {
             "{} ist bereits gewählt.",
             source.label()
         );
+        self.finder.board_request = None;
         self.finder.rejected = None;
         if self.finder.name_for(&source).is_none() {
             self.finder.employer = None;
@@ -689,14 +707,38 @@ impl App {
                 return Ok(());
             }
         }
+        let request = Arc::new(());
+        self.finder.board_request = Some(request.clone());
         self.launch_cancellable(&format!("Prüfe {} …", source.label()), move |cancel| {
             let result = probe(&source, cancel);
-            Event::Done(Box::new(move |app| app.checked(source, result)))
+            Event::Done(Box::new(move |app| {
+                if app
+                    .finder
+                    .board_request
+                    .take_if(|current| Arc::ptr_eq(current, &request))
+                    .is_none()
+                {
+                    return Ok(());
+                }
+                app.checked(source, result)
+            }))
         });
         Ok(())
     }
 
+    fn board_already_selected(&mut self, source: &Source) -> bool {
+        if !self.w.profile.sources.contains(source) {
+            return false;
+        }
+        self.finder
+            .discard_selected_board(std::slice::from_ref(source));
+        true
+    }
+
     fn add_checked_board(&mut self, source: Source) -> Result<()> {
+        if self.board_already_selected(&source) {
+            return Ok(());
+        }
         let was_complete = self.finder.complete(&self.w.profile);
         if let Some(name) = self.finder.name_for(&source) {
             self.w.profile.employers.insert(source.label(), name.into());
@@ -713,6 +755,9 @@ impl App {
     }
 
     fn checked(&mut self, source: Source, result: Result<String>) -> Result<()> {
+        if self.board_already_selected(&source) {
+            return Ok(());
+        }
         match result {
             Ok(text) => {
                 self.add_checked_board(source)?;
