@@ -76,6 +76,37 @@ Verschwinden einer echten Anzeige zwischen zwei Abrufen waren kein Teil dieses T
 
 ## Erweiterter Stellenpool im Linux-Paket
 
+Am 27.12.2026 zwischen 02:04 und 02:05 UTC lief im entpackten
+[Linux-Paket zu `a3b6192`](https://github.com/justStellaxo/Job-FAInder/actions/runs/52040028411)
+eine geplante Suche mit den vier [zusätzlichen Feeds](feeds.md). Das Testprofil
+enthielt „Software“ und „Deutschland“ zur lokalen Bewertung. Drei Feeds wurden
+live abgerufen. Für Karriere.NRW lag die Antwort von 01:51 UTC im Cache.
+
+| Quelle | Seiten | Geladen | Gespeichert | Mit Gehaltsangabe |
+| --- | ---: | ---: | ---: | ---: |
+| [Nomado24](https://www.nomado24.de/en/developers) | 10 | 1.000 | 1.000 | 0 |
+| [Euro Remote Talent](https://www.euroremotetalent.com/remote-jobs-api) | 1 | 100 | 100 | 0 |
+| [Remote Backend Jobs](https://www.remotebackendjobs.com/developers) | 5 | 250 | 248 | 69 |
+| [Karriere.NRW](https://developer.karriere.nrw/) | 1 | 10 | 10 | 0 |
+| **Gesamt** | **17** | **1.360** | **1.358** | **69** |
+
+Bei Remote Backend Jobs kamen zwei Kennungen jeweils zweimal vor. Alle
+1.358 gespeicherten Einträge hatten unterschiedliche Quelllinks, einen Titel,
+eine Firma oder Dienststelle, einen Ort und ein Veröffentlichungsdatum.
+Eine Stelle kann bei mehreren Anbietern unter verschiedenen Links erscheinen.
+Die Zahlen gelten vor der Gruppierung und sagen nichts über die Passung zum
+Profil aus. Nomado24 und Remote Backend Jobs erreichten die Seitenobergrenze.
+Karriere.NRW lieferte zehn von 1.368 Angeboten.
+
+Für den zweiten Durchlauf wurde nur der Zeitpunkt der geplanten Suche
+im Testprofil vorverlegt. Ohne Netzwerk las die App alle vier Quellen aus
+dem unveränderten Cache. Die 1.358 Kennungen stimmten mit dem ersten Lauf
+überein. Keine Stelle wurde erneut als neu gemeldet. Nach jedem Lauf blieben
+beim Neustart die Stellen und die erwartete Anzahl der Suchläufe erhalten.
+Beide SQLite-Integritätsprüfungen bestanden.
+
+### Frühere Stichprobe mit 0.1.0
+
 Mit dem Archiv von `e430454` startete unter Ubuntu 26.04 ein separates Testprofil.
 Die bereits abgerufenen anonymen Antworten lagen im Testcache. Eine leere
 Abschlussseite begrenzte die beiden mehrseitigen Stichproben. So wurden keine
