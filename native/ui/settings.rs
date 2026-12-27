@@ -111,26 +111,12 @@ impl App {
         );
         design::hint(
             ui,
-            "Verbindungstest und Analysen senden Anfragen an api.openai.com und können Kosten verursachen. Der Test verwendet weder Stellen noch Lebensläufe.",
+            "Verbindungstest, Analysen und Lebenslaufvorschläge senden Anfragen an api.openai.com und können Kosten verursachen. Der Test verwendet weder Stellen noch Lebensläufe.",
         );
         let model_changed = field(ui, "Modell", &mut self.model);
-        let token_id = ui.make_persistent_id("openai-key");
-        let token_changed = ui
-            .vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 4.;
-                let label = ui.label(design::bold(ui, "API-Schlüssel", 16.)).id;
-                ui.add(
-                    egui::TextEdit::singleline(&mut self.token)
-                        .id(token_id)
-                        .password(true)
-                        .margin(egui::Margin::symmetric(10, 7))
-                        .desired_width(f32::INFINITY),
-                )
-                .labelled_by(label)
-                .changed()
-            })
-            .inner;
-        if model_changed || token_changed {
+        let token_id = egui::Id::new("openai-key");
+        self.openai_key(ui);
+        if model_changed {
             self.clear_probe();
         }
         ui.horizontal_wrapped(|ui| {
@@ -152,6 +138,30 @@ impl App {
             let result = ui.label(&self.probe_result);
             announce(&result, accesskit::Live::Polite);
         }
+    }
+
+    /// Settings and the optional CV panel edit the same session key.
+    pub(super) fn openai_key(&mut self, ui: &mut Ui) -> bool {
+        let token_id = egui::Id::new("openai-key");
+        let token_changed = ui
+            .vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 4.;
+                let label = ui.label(design::bold(ui, "API-Schlüssel", 16.)).id;
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.token)
+                        .id(token_id)
+                        .password(true)
+                        .margin(egui::Margin::symmetric(10, 7))
+                        .desired_width(f32::INFINITY),
+                )
+                .labelled_by(label)
+                .changed()
+            })
+            .inner;
+        if token_changed {
+            self.clear_probe();
+        }
+        token_changed
     }
 
     fn clear_probe(&mut self) {

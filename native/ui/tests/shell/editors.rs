@@ -228,3 +228,17 @@ fn undo_in_the_current_editor_remains_available_and_local() -> Result<()> {
     assert_eq!(app.db.load(app.id)?.profile.contact.first, "Alex");
     Ok(())
 }
+
+#[test]
+fn cancelling_the_optional_ai_panel_keeps_the_draft_undo_history() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    press_at(&mut app, &ctx, TALL, "Rust Developer");
+    let key = app.selected.clone().unwrap();
+    type_in(&mut app, &ctx, "Eigener Entwurf", "Berlin");
+    press_at(&mut app, &ctx, TALL, "Lebenslauf mit KI anpassen");
+    press_at(&mut app, &ctx, TALL, "Abbrechen");
+    undo_in(&mut app, &ctx, "Eigener Entwurf");
+    assert_ne!(app.db.load(app.id)?.entries[&key].draft, "Berlin");
+    Ok(())
+}

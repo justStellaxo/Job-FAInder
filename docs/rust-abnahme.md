@@ -28,14 +28,14 @@ Was umgesetzt, aber noch nicht unter echten Bedingungen geprüft ist, steht in d
 | Bewerbungen | 11 Status, Datum, Weg, Fundort, Kontakte, Termine, Verlauf, festgehaltene Anzeige und Fassungen, Warnung vor Doppelbewerbung, Kalenderdatei, Rückgängig | Keine Systembenachrichtigung. |
 | Nachweis | Übersicht je Monat als CSV, PDF oder Word, Zahlen je Monat und Fundort | Kein amtliches Formular. |
 | Unterlagen | Original als PDF oder DOCX, Entwurf je Stelle, Anschreiben, Anlagen, Mappe als eine PDF, E-Mail-Entwurf, Checkliste | Keine OCR, ein aktiver Lebenslauf je Profil. [Erweiterte lateinische und kyrillische Buchstaben](dokumentenpruefung.md#mehrsprachige-namen--27122026) sind geprüft. Bei fehlenden Zeichen nennt der Export die betroffenen Zeichen. |
-| KI | Optionale Einzelanalyse und Gesprächsvorbereitung über die Responses API mit geprüften Zitaten | Keine KI-Vorschläge zum Umschreiben. Der Schlüssel gilt nur für die Sitzung. |
+| KI | Optionale Einzelanalyse, Gesprächsvorbereitung und [Lebenslaufvorschläge](rust-desktop.md#lebenslauf-mit-ki-anpassen) mit geprüften Zitaten | Kostenpflichtig mit eigenem Sitzungsschlüssel. Die Tests verwenden lokale Beispielantworten. Eine zutreffende Bedeutung muss der Nutzer prüfen. |
 | Browserassistenz | Ausfüllen oder ein einzelner freigegebener Versand | [Grenzen](rust-browser.md). Die Feldstruktur eines öffentlichen Formulars wurde geprüft. Ausfüllen ausschließlich in lokalen Tests. |
 | Sicherung | Sichern, geprüftes Wiederherstellen, automatische Sicherung vor Formatänderungen und vor dem Löschen eines Profils, CSV-Export und -Import | Automatische Sicherungen werden nicht aufgeräumt. |
 | Alte Datenbank | Import von Profilen, aktivem CV-Text, Stellen, Status, Notizen, Sperren und Boards | [Umfang](rust-desktop.md). Keine Fakten, Entwürfe, inaktiven CVs oder PostgreSQL-Daten. |
 | Bedienbarkeit | Namen und Rollen für Bildschirmleser, Tastaturbedienung, Kontrast, Layout bei 200 % | [Windows UI Automation und Orca unter Linux](screenreaderpruefung.md) mit aufgezeichneten Werten. Hör- und Braille-Tests bleiben offen. |
 
 **Mit der Python-Version entfallen:** Web-API und Dashboard, Docker,
-PostgreSQL, Hintergrunddienst, mehrstufige KI-Vorschläge mit Planungsnotizen,
+PostgreSQL, Hintergrunddienst, gemeinsame KI-Planung für mehrere Stellen,
 OCR, mehrere Lebenslaufversionen und Modell-Evaluation.
 
 ## Abgleich mit den Anforderungen

@@ -6,6 +6,7 @@ use documents::Message;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 mod packet;
+mod tailoring;
 
 /// Only text belonging to this posting can be resumed. A profile PDF or
 /// a selected enclosure by itself has no editor in the application.
@@ -44,6 +45,7 @@ pub(super) struct State {
     /// An empty address is permitted in an unsent local draft.
     approved_to: Option<String>,
     review: Option<(u64, Review)>,
+    tailoring: Option<Box<tailoring::Panel>>,
 }
 
 impl State {
@@ -77,7 +79,16 @@ impl State {
     }
 
     pub(super) fn leave_entry(&mut self) {
+        self.tailoring = None;
+        self.reset_mail();
+    }
+
+    fn reset_mail(&mut self) {
         self.defer_mail = false;
+        self.revoke_mail();
+    }
+
+    fn revoke_mail(&mut self) {
         self.discard_mail = false;
         self.saved_mail = None;
         self.mail_proof = None;
@@ -485,11 +496,10 @@ impl App {
     }
 
     fn compare(&mut self, ui: &mut Ui, key: &str, request: Option<Section>) -> Result<()> {
-        let e = self.w.entries.get_mut(key).unwrap();
-        let cv = &self.w.profile.cv;
         ui.separator();
         ui.heading("Lebenslauf abgleichen");
-        if cv.is_empty() {
+        if self.w.profile.cv.is_empty() {
+            self.apply.tailoring = None;
             if ui.button("Lebenslauf importieren").clicked() {
                 self.resume_from_posting(key);
                 return Ok(());
@@ -500,15 +510,40 @@ impl App {
             );
             return self.draft_editor(ui, key, false, request);
         }
-        let mut edit = false;
-        if e.draft.is_empty()
-            && ui
-                .button("Vollständigen CV als Entwurf übernehmen")
-                .clicked()
-        {
-            e.draft = cv.clone();
-            edit = true;
+        let mut copied = false;
+        let mut opened = false;
+        ui.horizontal_wrapped(|ui| {
+            if self.w.entries[key].draft.is_empty()
+                && ui
+                    .button("Vollständigen CV als Entwurf übernehmen")
+                    .clicked()
+            {
+                copied = true;
+            }
+            if self.w.entries[key].job.has_description() && self.apply.tailoring.is_none() {
+                opened = ui.button("Lebenslauf mit KI anpassen").clicked();
+            }
+        });
+        if !self.w.entries[key].job.has_description() {
+            design::hint(
+                ui,
+                "Für einen KI-Vorschlag fehlt der Anzeigentext. Du kannst eine Stelle mit ihrem vollständigen Text erfassen.",
+            );
         }
+        if copied {
+            self.w
+                .entries
+                .get_mut(key)
+                .unwrap()
+                .draft
+                .clone_from(&self.w.profile.cv);
+            self.approved = false;
+            self.save(key)?;
+        }
+        self.tailoring_panel(ui, key, opened)?;
+        let mut edit = false;
+        let e = self.w.entries.get_mut(key).unwrap();
+        let cv = &self.w.profile.cv;
         let comparison = self.comparison.get_or_insert_with(|| {
             let text = e.job.text();
             let missing = cv::gaps(cv, &text);
@@ -1013,7 +1048,7 @@ impl App {
         }
         if discard {
             e.mail_draft = None;
-            self.apply.leave_entry();
+            self.apply.reset_mail();
             self.forget_editors = true;
         }
         if changed || discard {

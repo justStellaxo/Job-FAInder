@@ -1,8 +1,11 @@
 //! Opt-in adapter for the OpenAI Responses API.
 //!
-//! Nothing is sent unless `probe` or `analyze` is called with an explicit key. Both block, so
-//! call them from a background thread. The result of `analyze` is text for reading only and must
-//! not be fed into exports or application documents.
+//! Requests run in a worker only after an explicit user action. Analysis is
+//! read-only. Tailoring returns local draft changes for review and never approves
+//! documents or writes into the profile.
+
+mod tailor;
+pub use tailor::{Proposal, tailor};
 
 use anyhow::{Result, anyhow, bail};
 use reqwest::{StatusCode, blocking::Client, redirect::Policy};
@@ -457,7 +460,7 @@ fn normalize(text: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::{
         io::{BufRead, BufReader, Write},
@@ -471,9 +474,9 @@ mod tests {
                        Voraussetzung: Erfahrung mit PostgreSQL und Kubernetes.";
     const CV: &str = "Backend-Entwicklerin\n2019–2024: Betrieb von PostgreSQL-Clustern";
 
-    struct Captured {
-        head: String,
-        body: Value,
+    pub(crate) struct Captured {
+        pub(crate) head: String,
+        pub(crate) body: Value,
     }
 
     fn read_request(stream: &TcpStream) -> Captured {
@@ -501,7 +504,7 @@ mod tests {
         }
     }
 
-    fn mock(status: u16, headers: &str, body: String) -> (String, JoinHandle<Captured>) {
+    pub(crate) fn mock(status: u16, headers: &str, body: String) -> (String, JoinHandle<Captured>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}/v1/responses", listener.local_addr().unwrap());
         let headers = headers.to_owned();
@@ -519,7 +522,7 @@ mod tests {
         (url, handle)
     }
 
-    fn completed(text: &str) -> String {
+    pub(crate) fn completed(text: &str) -> String {
         json!({"status": "completed", "output": [
             {"type": "reasoning", "summary": []},
             {"type": "message", "content": [{"type": "output_text", "text": text}]}

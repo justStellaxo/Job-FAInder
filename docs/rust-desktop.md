@@ -218,6 +218,35 @@ die letzte Entscheidung zurück. Wischen verschickt keine Bewerbung.
    Fehlende Zeichen nennt die App vor der Ausgabe. Verwende die vorgeschlagene
    Dateiendung und prüfe vor dem Ersetzen den Dateinamen.
 
+### Lebenslauf mit KI anpassen
+
+1. Öffne eine Stelle mit Anzeigentext. Du kannst den Text auch über
+   **Stelle erfassen** selbst einfügen. Lade unter **Lebenslauf** eine
+   Datei oder füge deinen Profiltext ein.
+2. Wähle bei der Stelle unter **Lebenslauf abgleichen** die Schaltfläche
+   **Lebenslauf mit KI anpassen**. Gib bei Bedarf deinen eigenen
+   OpenAI-Schlüssel ein. Er gilt nur für die Sitzung. Das Modell kannst du
+   unter **Einstellungen** ändern.
+3. Bestätige die einmalige Übermittlung an **api.openai.com** und wähle
+   **Kostenpflichtig anpassen**. Gesendet werden Titel, Firma, Ort,
+   Anzeigentext und der vollständige Lebenslauftext mit den darin enthaltenen
+   Kontaktdaten. Notizen, separate Kontaktfelder, Anlagen, frühere Fassungen
+   und andere Stellen bleiben lokal. Bleib bis zur Antwort bei dieser Stelle.
+   Bereits gesendete Anfragen können auch nach einem Abbruch Kosten verursachen.
+4. Vergleiche je Änderung die Stelle in der Anzeige, deine bisherige
+   Formulierung und den Vorschlag. Die App prüft die Textstellen und sperrt
+   unter anderem Änderungen an Ziffern oder erkannten Abschlüssen. Das ist
+   keine Garantie für die richtige Bedeutung. Wähle nur zutreffende Änderungen.
+5. Über **Vorschau bearbeiten** kannst du den Text noch korrigieren.
+   Erst **Als Stellenentwurf übernehmen** speichert ihn bei dieser Anzeige.
+   Einen vorhandenen Entwurf ersetzt du nur mit zusätzlichem Häkchen.
+   Das Original bleibt erhalten. Die Übernahme erteilt keine Freigabe.
+   Prüfe zusätzliche Angaben vor der Ausgabe einzeln.
+
+Ohne Schlüssel kannst du einzelne belegte Passagen oder den ganzen Text
+übernehmen und selbst bearbeiten. Die Einzelanalyse und die
+Gesprächsvorbereitung bleiben getrennte optionale Anfragen.
+
 ### E-Mail oder Formular
 
 Der **E-Mail-Entwurf** bleibt bei der Stelle gespeichert, auch wenn noch

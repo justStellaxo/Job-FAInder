@@ -377,6 +377,8 @@ pub(super) struct App {
     task: Task,
     /// A paid request can outlive its cancelled UI task.
     ai_running: std::sync::Weak<()>,
+    #[cfg(test)]
+    tailor_endpoint: String,
     /// Answer to a task whose job is no longer open.
     late: Option<(Option<String>, String)>,
     live: Option<Search>,
@@ -505,6 +507,8 @@ impl App {
             pending: None,
             task: Default::default(),
             ai_running: Default::default(),
+            #[cfg(test)]
+            tailor_endpoint: String::new(),
             late: None,
             live: None,
             run_notice: false,
@@ -630,6 +634,7 @@ impl App {
     fn discard_inputs(&mut self) {
         self.forget_editors = true;
         self.parked.clear();
+        self.apply.leave_entry();
         self.profile_text = None;
         self.finder.replace_inputs(Default::default());
         self.manual = Job::default();
@@ -1458,6 +1463,13 @@ impl App {
         {
             ctx.request_repaint_after(delay);
         }
+        if self.tailoring_preview(ctx) {
+            if self.closing {
+                self.ask_to_close(ctx);
+            }
+            focus_ring(ctx);
+            return;
+        }
         let choosing = self.choosing_profile();
         if !self.closing && !choosing {
             if shortcut(ctx, Modifiers::COMMAND, Key::Z)
@@ -1730,7 +1742,7 @@ impl App {
     }
 
     fn unfinished_input(&self) -> bool {
-        self.current_input() || !self.parked.is_empty()
+        self.current_input() || !self.parked.is_empty() || self.apply.has_preview()
     }
 
     fn ask_to_close(&mut self, ctx: &egui::Context) {
