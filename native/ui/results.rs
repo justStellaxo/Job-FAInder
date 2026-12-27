@@ -19,6 +19,9 @@ pub(super) struct View {
     pass: u64,
     day: Option<chrono::NaiveDate>,
     list: Listing,
+    /// Only populated when opening a visible row. A reminder, monthly
+    /// proof or newly captured job does not inherit a previous list.
+    pub(super) cursor: Option<usize>,
     /// Jobs seen for the first time in the last run.
     fresh: HashSet<String>,
     /// Details and pay read from the texts of the jobs on screen.
@@ -278,6 +281,38 @@ impl Filter {
 }
 
 impl App {
+    /// Keep the order the person actually saw, even when a scheduled search
+    /// updates a score or adds a new posting in the background.
+    pub(super) fn select_row(&mut self, key: String) {
+        let keys = &self.view.list.keys;
+        let index = keys.iter().position(|k| *k == key).or_else(|| {
+            if self.page != Page::Results {
+                return None;
+            }
+            let group = self.w.group(&key);
+            keys.iter().position(|k| group.contains(k))
+        });
+        self.select(Some(key));
+        self.view.cursor = index;
+        if let Some(position) = index {
+            self.filter.page = position / PER_PAGE;
+            self.view.saved.insert(self.page, self.filter.clone());
+        }
+    }
+
+    pub(super) fn row_at(&self, n: usize) -> Option<&str> {
+        self.view
+            .list
+            .keys
+            .get(n)
+            .map(String::as_str)
+            .filter(|key| self.w.entries.contains_key(*key))
+    }
+
+    pub(super) fn row_count(&self) -> usize {
+        self.view.list.keys.len()
+    }
+
     /// Entries for the open list in its order. `keep` stays in, whatever the filter says.
     fn list(&self, keep: Option<&str>) -> Listing {
         if self.page == Page::Applications {
@@ -622,6 +657,13 @@ impl App {
         let v = &mut self.view;
         let count = v.list.keys.len();
         let page = &mut self.filter.page;
+        // A refresh while reading the details can move the selected row to
+        // another page. Restore the exact row before falling back to filters.
+        if let Some(PageFocus::Posting(old)) = &self.focus_content
+            && let Some(n) = v.list.keys.iter().position(|k| k == old)
+        {
+            *page = n / PER_PAGE;
+        }
         *page = (*page).min(count.saturating_sub(1) / PER_PAGE);
         ui.spacing_mut().interact_size.y = 24.;
         ui.horizontal_wrapped(|ui| {
@@ -712,7 +754,7 @@ impl App {
         }
         if applications {
             if let Some(key) = self.application_rows(ui, first) {
-                self.select(Some(key));
+                self.select_row(key);
             }
             return Ok(());
         }
@@ -858,8 +900,8 @@ impl App {
                 });
         }
         drop(groups);
-        if select.is_some() {
-            self.select(select);
+        if let Some(key) = select {
+            self.select_row(key);
         }
         Ok(())
     }

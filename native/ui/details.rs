@@ -3,6 +3,7 @@ pub(super) mod capture;
 mod caution;
 mod contacts;
 mod listing;
+mod navigation;
 pub(super) use listing::Checked;
 mod pay;
 mod prior;
@@ -373,20 +374,7 @@ impl App {
         if self.focus_details || self.detail.key != key {
             self.look_up(key);
         }
-        let report = self.report.back_label();
-        let back = ui.button(report.as_deref().unwrap_or("← Zur Liste"));
-        if std::mem::take(&mut self.focus_details)
-            && ui.input(|i| i.pointer.time_since_last_click() > 0.5)
-        {
-            back.request_focus();
-        }
-        if back.clicked() {
-            let page = if report.is_some() {
-                Page::Report
-            } else {
-                self.page
-            };
-            self.navigate(page, !back.clicked_by(egui::PointerButton::Primary));
+        if self.posting_navigation(ui) {
             return Ok(());
         }
         self.proof_fields(ui, key)?;

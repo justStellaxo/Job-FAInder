@@ -692,3 +692,105 @@ fn application_rows_show_the_next_valid_appointment_of_open_applications() -> Re
     assert!(rows.contains(&format!("Wiedervorlage: {}", tomorrow.format("%d.%m.%Y"))));
     Ok(())
 }
+
+#[test]
+fn browsing_across_page_boundaries_returns_to_the_exact_row_without_changing_status() -> Result<()>
+{
+    for page in [Page::Results, Page::Applications] {
+        let dir = tempfile::tempdir()?;
+        let mut w = Workspace::default();
+        w.profile.name = "Technik".into();
+        for n in 1..=24 {
+            let job = Job {
+                id: format!("t{n:02}"),
+                source: "Manuell".into(),
+                title: if n == 22 {
+                    "Ausgefiltert".into()
+                } else {
+                    format!("Technik {n:02}")
+                },
+                company: format!("Team {n:02}"),
+                ..Default::default()
+            };
+            let key = w.add(job, None).unwrap();
+            w.entries.get_mut(&key).unwrap().status = "Merkliste".into();
+        }
+        save(dir.path(), &w)?;
+        let (mut app, ctx) = open(dir.path())?;
+        ctx.style_mut(|s| s.scroll_animation = egui::style::ScrollAnimation::none());
+        app.open_page(page);
+        app.apply_filter(Filter {
+            text: "Technik".into(),
+            ..Default::default()
+        })?;
+        let titles = ordered_titles(&mut app, &ctx);
+        assert_eq!(titles.len(), 20, "{titles:?}");
+        assert_eq!(titles.last().unwrap(), "Technik 20");
+        press_at(&mut app, &ctx, TALL, "Technik 20");
+        assert!(shown(&mut app, &ctx).contains(&"20 von 23".to_owned()));
+        for (next, title, n) in [
+            ("Nächste Stelle", "Technik 21", 1),
+            ("Nächste Stelle", "Technik 23", 1),
+            ("Nächste Stelle", "Technik 24", 1),
+            ("Vorherige Stelle", "Technik 23", 1),
+            ("Vorherige Stelle", "Technik 21", 1),
+            ("Vorherige Stelle", "Technik 20", 0),
+            ("Nächste Stelle", "Technik 21", 1),
+        ] {
+            let (next, last) = match page {
+                Page::Applications if next == "Nächste Stelle" => {
+                    ("Nächster Eintrag", "Nächster Eintrag")
+                }
+                Page::Applications => ("Vorheriger Eintrag", "Nächster Eintrag"),
+                _ => (next, "Nächste Stelle"),
+            };
+            press_at(&mut app, &ctx, TALL, next);
+            assert_eq!(
+                app.w.entries[app.selected.as_ref().unwrap()].job.title,
+                title
+            );
+            assert_eq!(app.filter.page, n);
+            if title == "Technik 24" {
+                assert!(
+                    find(&output(&mut app, &ctx, TALL, vec![]), last)
+                        .unwrap()
+                        .is_disabled()
+                );
+            }
+        }
+        press_at(&mut app, &ctx, TALL, "← Zur Liste");
+        assert_eq!(app.page, page);
+        assert!(app.selected.is_none());
+        let _ = shown(&mut app, &ctx);
+        let id = ctx
+            .memory(|m| m.focused())
+            .expect("Rückkehr zur ausgewählten Stelle");
+        let out = output(&mut app, &ctx, TALL, vec![]);
+        let focus = &out
+            .platform_output
+            .accesskit_update
+            .as_ref()
+            .unwrap()
+            .nodes
+            .iter()
+            .find(|(i, _)| i.0 == id.value())
+            .unwrap()
+            .1;
+        assert_eq!(focus.label(), Some("Technik 21"));
+        assert_eq!(app.filter.page, 1);
+        assert_eq!(app.filter.text, "Technik");
+        app.open_page(Page::Settings);
+        app.open_page(page);
+        assert_eq!(
+            ordered_titles(&mut app, &ctx),
+            ["Technik 21", "Technik 23", "Technik 24"]
+        );
+        let saved = app.db.load(app.id)?;
+        assert!(
+            saved.entries.values().all(|e| e.status == "Merkliste"
+                && e.applied_on.is_empty()
+                && e.activity.is_empty())
+        );
+    }
+    Ok(())
+}
