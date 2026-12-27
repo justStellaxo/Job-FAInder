@@ -1,5 +1,16 @@
 # Änderungen
 
+## Noch nicht veröffentlicht
+
+- In den Einstellungen lässt sich Glimmer auf dem eigenen Rechner für
+  Stellenanalyse, Gesprächsfragen und Lebenslaufvorschläge auswählen.
+  [Einrichtung und Grenzen](docs/rust-desktop.md#glimmer-auf-diesem-rechner)
+  sowie [Prüfstand](docs/lokale-kipruefung.md) sind getrennt dokumentiert.
+- Der lokale Bericht zeigt die ausgewählten Textstellen im Zusammenhang.
+  Ein späteres Ergebnis überschreibt nach einem Wechsel von Profil, Text oder
+  Anbieter keine andere Fassung. Bei einem Speicherfehler bleibt die bisherige
+  Antwort erhalten.
+
 ## 0.3.0 · Entwurf vom 27.12.2026
 
 Der [Entwurf für Linux und Windows](docs/rust-abnahme.md#030-als-entwurf)

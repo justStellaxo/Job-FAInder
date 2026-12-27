@@ -357,17 +357,17 @@ Die [Aufgaben](aufgaben.md#lokale-ki-mit-glimmer) gehören dem JobFINDER-Team.
 Der [Prüfbericht](lokale-kipruefung.md) nennt die Teilnachweise und offenen
 Geräteprüfungen. Stand 27.12.2026.
 
-- **KI-01 · Offen.** Bewusste Auswahl und Probe ohne Profildaten. Genau
+- **KI-01 · Client geprüft, gemeinsamer Modellbetrieb offen.** Bewusste Auswahl und Probe ohne Profildaten. Genau
   ein Auftrag pro Aktion an den lokalen Textdienst. Richtige Modellkennung,
   Projekttrennung, passende Antwortkennung und vollständiges JSON nach
   Schema für alle drei Aufgaben. Keine Rohtexte, Werkzeugaufrufe oder
   unvollständigen Antworten übernehmen.
-- **KI-02 · Offen.** Jede angezeigte Aussage ist deutsch und durch
+- **KI-02 · Belegfilter geprüft, Modellqualität offen.** Jede angezeigte Aussage ist deutsch und durch
   einen eindeutigen Beleg in der richtigen Quelle gedeckt. Pflicht,
   Wunsch, Verneinung und Umfang bleiben erhalten. Eine Fundstelle in der
   Anzeige belegt keine Erfahrung. Lücken beschreiben den vorgelegten Text.
   Keine Übernahme ins Profil oder automatische Freigabe.
-- **KI-03 · Offen.** Ohne Zustimmung je Anfrage bleibt der Lebenslauf lokal
+- **KI-03 · Client und Oberfläche geprüft, Geräteprüfung offen.** Ohne Zustimmung je Anfrage bleibt der Lebenslauf lokal
   in der App. Keine externen Ausweichanfragen, Proxys oder Weiterleitungen.
   Abbruch, geänderte Daten, fehlender Dienst und Überlänge hinterlassen
   frühere Ergebnisse unverändert. Keine stillen Kürzungen oder Inhalte

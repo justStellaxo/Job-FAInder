@@ -1,0 +1,273 @@
+//! Exercise the real controls and worker with fictional inputs on loopback.
+use super::*;
+use crate::ai::glimmer::tests::fixture;
+use serde_json::{Value, json};
+
+const LOCAL: &str = "Glimmer auf diesem Rechner";
+const ANALYSE: &str = "Stelle lokal analysieren";
+const INTERVIEW: &str = "Gespräch lokal vorbereiten";
+const INCLUDE: &str = "Vollständigen Lebenslauf mit Kontaktdaten lokal einbeziehen";
+const JOB: &str = "Sie zählen Pakete.";
+const CV: &str = "MARKER-ZEDER\nIch zähle Pakete.";
+
+fn posting(dir: &std::path::Path) -> Result<(App, egui::Context, String)> {
+    let (mut app, ctx) = demo_app(dir)?;
+    click(&mut app, &ctx, "Rust Developer");
+    let key = app.selected.clone().unwrap();
+    app.w.profile.cv = CV.into();
+    app.persist_profile()?;
+    let item = app.w.entries.get_mut(&key).unwrap();
+    item.job.description = JOB.into();
+    item.analysis = "Bisherige Analyse".into();
+    item.notes = "Vertrauliche Notiz".into();
+    app.save(&key)?;
+    Ok((app, ctx, key))
+}
+
+fn answer() -> Value {
+    json!({"hints":[{"category":"task","job_quote":"Pakete","cv_quote":null,"statement":"Sie können alles."}]})
+}
+
+#[test]
+fn old_profile_or_removed_posting_never_exposes_an_answer_in_another_view() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, _, key) = posting(dir.path())?;
+    for (id, key) in [(app.id + 1, key.as_str()), (app.id, "deleted")] {
+        let _ = app.keep_answer(id, key, false, "Privattext".into());
+        assert!(app.answer.is_empty());
+        assert!(!app.status.contains("Privattext"));
+    }
+    assert_eq!(
+        app.db.load(app.id)?.entries[&key].analysis,
+        "Bisherige Analyse"
+    );
+    Ok(())
+}
+
+#[test]
+fn local_settings_probe_is_deliberate_and_consent_and_credentials_do_not_cross_providers()
+-> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    app.open_page(Page::Settings);
+    app.token = "sk-extern".into();
+    app.include_cv = true;
+    press_named(&mut app, &ctx, LOCAL);
+    assert!(app.glimmer.is_some() && !app.include_cv && app.pending.is_none());
+    assert!(find(&screen(&mut app, &ctx), "API-Schlüssel").is_none());
+    assert!(find(&screen(&mut app, &ctx), "Lokaler Zugang").is_some());
+    let (mut local, server) = fixture(200, json!({"ok":true}));
+    local.verified = false;
+    app.glimmer = Some(local);
+    assert!(!app.ai_ready());
+    press_named(&mut app, &ctx, "Glimmer testen");
+    finish(&mut app)?;
+    let sent = server.join().unwrap();
+    assert!(app.probe_result.contains("Glimmer") && app.ai_ready());
+    for hidden in ["sk-extern", "Rust Developer", CV] {
+        assert!(!sent.head.contains(hidden) && !sent.body.to_string().contains(hidden));
+    }
+    app.include_cv = true;
+    press_named(&mut app, &ctx, "OpenAI");
+    assert!(app.glimmer.is_none() && !app.include_cv && app.probe_result.is_empty());
+    press_named(&mut app, &ctx, LOCAL);
+    assert!(!app.ai_ready());
+    assert!(app.glimmer.as_ref().unwrap().token.is_empty());
+    drop(app);
+    let restored = App::new(Store::open(dir.path())?, false)?;
+    assert!(restored.glimmer.is_none() && restored.token.is_empty());
+    Ok(())
+}
+
+#[test]
+fn local_error_without_cv_permission_discloses_no_profile_or_cloud_key_and_keeps_saved_work()
+-> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx, key) = posting(dir.path())?;
+    let (local, server) = fixture(503, json!({"error":{"message":CV}}));
+    app.glimmer = Some(local);
+    app.token = "sk-extern".into();
+    let ui = shown(&mut app, &ctx).join(" ");
+    assert!(ui.contains("Glimmer") && !ui.contains("api.openai.com"));
+    assert!(find(&screen(&mut app, &ctx), "Kostenpflichtige Analyse").is_none());
+    press_named(&mut app, &ctx, ANALYSE);
+    let error = finish(&mut app).unwrap_err().to_string();
+    let sent = server.join().unwrap();
+    let input: Value = serde_json::from_str(sent.body["messages"][1]["content"].as_str().unwrap())?;
+    assert_eq!(
+        input,
+        json!({"job":app.w.entries[&key].job.text(),"cv":null})
+    );
+    for hidden in ["MARKER-ZEDER", "sk-extern", "Vertrauliche Notiz"] {
+        assert!(
+            !error.contains(hidden)
+                && !sent.body.to_string().contains(hidden)
+                && !sent.head.contains(hidden)
+        );
+    }
+    assert_eq!(app.w.entries[&key].analysis, "Bisherige Analyse");
+    assert_eq!(
+        app.db.load(app.id)?.entries[&key].analysis,
+        "Bisherige Analyse"
+    );
+    assert!(app.glimmer.is_some() && app.pending.is_none());
+    Ok(())
+}
+
+#[test]
+fn local_interview_uses_one_cv_permission_and_stores_only_the_checked_result() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx, key) = posting(dir.path())?;
+    let (local, server) = fixture(200, answer());
+    app.glimmer = Some(local);
+    press_named(&mut app, &ctx, INCLUDE);
+    assert!(app.include_cv && app.pending.is_none());
+    press_named(&mut app, &ctx, INTERVIEW);
+    assert!(!app.include_cv);
+    finish(&mut app)?;
+    let sent = server.join().unwrap();
+    let input: Value = serde_json::from_str(sent.body["messages"][1]["content"].as_str().unwrap())?;
+    assert_eq!(input, json!({"job":app.w.entries[&key].job.text(),"cv":CV}));
+    let saved = &app.db.load(app.id)?.entries[&key];
+    assert!(saved.interview.contains(JOB) && saved.interview.contains('?'));
+    assert!(!saved.interview.contains("Sie können alles") && !saved.interview.contains("MARKER"));
+    assert_eq!(saved.analysis, "Bisherige Analyse");
+    assert!(!app.approved);
+    Ok(())
+}
+
+#[test]
+fn late_local_results_are_discarded_after_cancel_or_changes_to_profile_text_or_destination()
+-> Result<()> {
+    for case in 0..6 {
+        let dir = tempfile::tempdir()?;
+        let (mut app, ctx, key) = posting(dir.path())?;
+        let id = app.id;
+        let (local, server) = fixture(200, answer());
+        app.glimmer = Some(local);
+        press_named(&mut app, &ctx, INCLUDE);
+        press_named(&mut app, &ctx, ANALYSE);
+        assert!(app.pending.is_some() && !app.include_cv);
+        // Delivery has started, but the foreground has not applied the reply.
+        server.join().unwrap();
+        match case {
+            0 => app.cancel_task(),
+            1 => app.id += 1,
+            2 => app.w.profile.cv.push_str(" Aktualisierung"),
+            3 => app
+                .w
+                .entries
+                .get_mut(&key)
+                .unwrap()
+                .job
+                .description
+                .push_str(" Änderung"),
+            4 => app.glimmer = None,
+            _ => app.w.entries.get_mut(&key).unwrap().analysis.clear(),
+        }
+        finish(&mut app)?;
+        assert!(
+            app.answer.is_empty() && app.late.is_none() && !app.include_cv,
+            "{case}"
+        );
+        assert_eq!(
+            app.w.entries[&key].analysis,
+            if case == 5 { "" } else { "Bisherige Analyse" },
+            "{case}"
+        );
+        assert_eq!(app.db.load(id)?.entries[&key].analysis, "Bisherige Analyse");
+    }
+    Ok(())
+}
+
+#[test]
+fn local_cv_proposal_needs_explicit_selection_and_never_uses_cloud_controls() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx, key) = posting(dir.path())?;
+    let original = "• Ich habe mit Rust Tests automatisiert.\n";
+    app.w.profile.cv = original.into();
+    app.persist_profile()?;
+    app.w.entries.get_mut(&key).unwrap().job.description =
+        "Sie automatisieren Tests mit Rust.".into();
+    app.save(&key)?;
+    let (local, server) = fixture(
+        200,
+        json!({"edits":[{"cv_quote":"Ich habe mit Rust Tests automatisiert.","job_quote":"Sie automatisieren Tests mit Rust.","rewrite":"Tests mit Rust automatisiert."}]}),
+    );
+    app.glimmer = Some(local);
+    press_named(&mut app, &ctx, "Lebenslauf mit KI anpassen");
+    let ui = shown(&mut app, &ctx).join(" ");
+    assert!(ui.contains("Glimmer") && !ui.contains("api.openai.com"));
+    assert!(
+        find(&screen(&mut app, &ctx), "Lokal anpassen")
+            .unwrap()
+            .is_disabled()
+    );
+    assert!(find(&screen(&mut app, &ctx), "API-Schlüssel").is_none());
+    press_named(&mut app, &ctx, "Für diese Anfrage beide Texte lokal");
+    press_named(&mut app, &ctx, "Lokal anpassen");
+    finish(&mut app)?;
+    let sent = server.join().unwrap();
+    assert_eq!(
+        sent.body["response_format"]["json_schema"]["name"],
+        "tailored_cv"
+    );
+    assert!(app.w.entries[&key].draft.is_empty() && !app.approved);
+    assert!(
+        find(&screen(&mut app, &ctx), "Vorschau bearbeiten")
+            .unwrap()
+            .is_disabled()
+    );
+    press_named(&mut app, &ctx, "Änderung 1 auswählen");
+    press_named(&mut app, &ctx, "Vorschau bearbeiten");
+    press_named(&mut app, &ctx, "Als Stellenentwurf übernehmen");
+    let saved = app.db.load(app.id)?;
+    assert_eq!(
+        saved.entries[&key].draft,
+        "• Tests mit Rust automatisiert.\n"
+    );
+    assert_eq!(saved.profile.cv, original);
+    assert!(!app.approved);
+    Ok(())
+}
+
+#[test]
+fn failed_ai_report_save_retains_the_original_in_memory_and_on_disk() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, _, key) = posting(dir.path())?;
+    let db = rusqlite::Connection::open(dir.path().join("workspace.sqlite3"))?;
+    db.execute_batch("CREATE TRIGGER blocked BEFORE INSERT ON entries BEGIN SELECT RAISE(ABORT,'MARKER-ZEDER'); END;")?;
+    let error = app
+        .keep_answer(app.id, &key, false, "Neue Analyse".into())
+        .unwrap_err()
+        .to_string();
+    assert!(!error.contains("MARKER-ZEDER") && error.contains("bisherige"));
+    assert_eq!(app.w.entries[&key].analysis, "Bisherige Analyse");
+    assert_eq!(
+        app.db.load(app.id)?.entries[&key].analysis,
+        "Bisherige Analyse"
+    );
+    assert!(!app.unsaved.contains(&key));
+    Ok(())
+}
+
+#[test]
+fn unverified_local_service_does_not_offer_a_cloud_fallback_or_accept_cv_consent() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx, _) = posting(dir.path())?;
+    app.glimmer = Some(ai::Glimmer::default());
+    app.token = "sk-extern".into();
+    let ui = shown(&mut app, &ctx).join(" ");
+    assert!(ui.contains("Glimmer") && ui.contains("Einstellungen"));
+    let out = screen(&mut app, &ctx);
+    for button in [INCLUDE, ANALYSE, INTERVIEW, "Kostenpflichtig"] {
+        assert!(find(&out, button).is_none());
+    }
+    press_named(&mut app, &ctx, "Lebenslauf mit KI anpassen");
+    let out = screen(&mut app, &ctx);
+    assert!(find(&out, "Lokal anpassen").unwrap().is_disabled());
+    assert!(find(&out, "Für diese Anfrage").unwrap().is_disabled());
+    assert!(find(&out, "API-Schlüssel").is_none());
+    assert!(app.pending.is_none() && !app.include_cv);
+    Ok(())
+}

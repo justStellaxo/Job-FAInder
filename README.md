@@ -32,8 +32,14 @@ Trefferlisten und Indeed-Links aus.
 Du kannst dein [eigenes Profil einfügen](docs/rust-desktop.md#eigenes-profil-einfügen)
 und den Text vor der Übernahme bearbeiten. Bei einer Stelle lassen sich
 [Änderungen am Lebenslauf](docs/rust-desktop.md#lebenslauf-mit-ki-anpassen)
-einzeln prüfen und als separater Entwurf übernehmen. Die KI-Funktion
-benötigt einen eigenen OpenAI-Schlüssel und ist kostenpflichtig.
+einzeln prüfen und als separater Entwurf übernehmen. Im gespeicherten
+Entwurf von 0.3.0 benötigt die KI-Funktion einen eigenen OpenAI-Schlüssel
+und ist kostenpflichtig.
+
+Im neueren Quelltext lässt sich auch [Glimmer auf diesem Rechner](docs/rust-desktop.md#glimmer-auf-diesem-rechner)
+für Analyse, Gesprächsfragen und Lebenslaufvorschläge wählen. Dafür ist ein
+separater lokaler Dienst erforderlich. Den Stand der Modellprüfung nennt der
+[Prüfbericht](docs/lokale-kipruefung.md).
 
 **Vor dem ersten Start von 0.3.0** die bisherige App schließen und den
 [Datenordner sichern](docs/rust-desktop.md#daten-und-wechsel). 0.2.0 kann den

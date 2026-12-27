@@ -46,6 +46,26 @@ ausschließlich einen lokalen Testdienst mit festgelegten Antworten.
   Beim Abbruch schließt der Client die Verbindung schon während des
   Wartens auf die ersten Daten und auch bei teilweise gelieferter Antwort.
 
+### Bedienung unter Linux
+
+Am 27.12.2026 bestanden alle acht neuen Bedienprüfungen im Modul
+`ui::tests::papers::glimmer`. Die erste Gruppe von sechs Prüfungen
+scheiterte vor dem Einbau der Steuerelemente und der Zuordnungsprüfung.
+Für K11 erfasst ein Testdienst die einzige lokale Anfrage. Er antwortet
+mit einem Fehler, der einen erfundenen privaten Text enthält. Dieser
+Text erscheint weder in der Fehlermeldung noch in der Anfrage. K12
+prüft getrennt Abbruch, Profilwechsel, Lebenslaufänderung, Änderung
+des Anzeigentextes, Wechsel des Anbieters und Löschen des alten Berichts.
+
+- `local_settings_probe_is_deliberate_and_consent_and_credentials_do_not_cross_providers`
+- `local_error_without_cv_permission_discloses_no_profile_or_cloud_key_and_keeps_saved_work`
+- `local_interview_uses_one_cv_permission_and_stores_only_the_checked_result`
+- `late_local_results_are_discarded_after_cancel_or_changes_to_profile_text_or_destination`
+- `old_profile_or_removed_posting_never_exposes_an_answer_in_another_view`
+- `local_cv_proposal_needs_explicit_selection_and_never_uses_cloud_controls`
+- `failed_ai_report_save_retains_the_original_in_memory_and_on_disk`
+- `unverified_local_service_does_not_offer_a_cloud_fallback_or_accept_cv_consent`
+
 ## Auswertung
 
 Jede Zeile ist ein neuer, unabhängiger Auftrag. Ausschließlich die Texte aus den Eingabespalten gelangen an das Modell. Die IDs und Sollwerte bleiben in der lokalen Auswertung. `∅` bedeutet JSON-null. `\n` und `\r\n` stehen für echte Zeilenumbrüche. Für A und G ist der ganze Anzeigensatz das Referenzzitat. Bei `match` ist der Lebenslaufsatz das zweite Referenzzitat. Bei allen anderen Kategorien muss `cv_quote` als null vorhanden sein. Ein kürzerer wortgetreuer Beleg genügt nur, wenn der vollständige lokale Zusammenhang einschließlich Einschränkungen die Aussage stützt. Körperlich zusammengehörige Zeichen wie C++ dürfen nicht abgeschnitten werden.

@@ -231,21 +231,51 @@ die letzte Entscheidung zurück. Wischen verschickt keine Bewerbung.
    Fehlende Zeichen nennt die App vor der Ausgabe. Verwende die vorgeschlagene
    Dateiendung und prüfe vor dem Ersetzen den Dateinamen.
 
+### Glimmer auf diesem Rechner
+
+Im Entwicklungsstand nach dem Entwurf von 0.3.0 kannst du eine lokale
+KI wählen. Die App startet bei der Anmeldung kein Modell. Für Glimmer
+brauchst du einen separat eingerichteten, vertrauenswürdigen Dienst auf
+deinem Rechner mit dem Modell `glimmer-local` und einem eigenen lokalen
+Zugang für JobFINDER. Das Modell ist kein Bestandteil der Downloads.
+
+1. Wähle **Einstellungen** → **KI** → **Glimmer auf diesem Rechner**.
+   Gib den lokalen Zugang für JobFINDER ein. Wähle **Glimmer testen**.
+   Die Probe enthält weder Stellen noch Lebensläufe. Bei einem Wechsel
+   des Anbieters oder beim Beenden wird der Zugang aus der App entfernt.
+2. Öffne eine Stelle und wähle **Stelle lokal analysieren** oder
+   **Gespräch lokal vorbereiten**. Glimmer erhält Titel, Firma, Ort
+   und Beschreibung. Nur mit dem Häkchen für diesen einen Aufruf
+   geht auch der vollständige Lebenslauftext mit Kontaktdaten an den
+   lokalen Dienst. Deine Notizen und Anlagen bleiben in der App.
+3. Vergleiche die ausgewählten Zitate mit deinen Unterlagen. Eine
+   fehlende Fundstelle sagt nichts darüber aus, was du kannst. Die
+   Auswertung kann wichtige Textstellen übersehen. Sie ändert weder
+   dein Profil noch die berechnete Passung. Du kannst einen bei der
+   Stelle gespeicherten Bericht samt Zitaten über **Antwort löschen**
+   entfernen. Frühere Sicherungen können ihn weiter enthalten.
+
+Fehlt der Dienst oder ist der Text zu lang, bleibt dein bisheriger
+Bericht erhalten. Du kannst den Text selbst kürzen oder ohne KI
+weiterarbeiten. Die App wechselt nie automatisch zu OpenAI.
+
 ### Lebenslauf mit KI anpassen
 
 1. Öffne eine Stelle mit Anzeigentext. Du kannst den Text auch über
    **Stelle erfassen** selbst einfügen. Lade unter **Lebenslauf** eine
    Datei oder füge deinen Profiltext ein.
 2. Wähle bei der Stelle unter **Lebenslauf abgleichen** die Schaltfläche
-   **Lebenslauf mit KI anpassen**. Gib bei Bedarf deinen eigenen
-   OpenAI-Schlüssel ein. Er gilt nur für die Sitzung. Das Modell kannst du
-   unter **Einstellungen** ändern.
-3. Bestätige die einmalige Übermittlung an **api.openai.com** und wähle
-   **Kostenpflichtig anpassen**. Gesendet werden Titel, Firma, Ort,
-   Anzeigentext und der vollständige Lebenslauftext mit den darin enthaltenen
-   Kontaktdaten. Notizen, separate Kontaktfelder, Anlagen, frühere Fassungen
-   und andere Stellen bleiben lokal. Bleib bis zur Antwort bei dieser Stelle.
-   Bereits gesendete Anfragen können auch nach einem Abbruch Kosten verursachen.
+   **Lebenslauf mit KI anpassen**. Mit [Glimmer](#glimmer-auf-diesem-rechner)
+   bestätigst du die lokale Verarbeitung für diesen Vorschlag und wählst
+   **Lokal anpassen**. Bleib bis zur Antwort bei dieser Stelle.
+   Falls du stattdessen **OpenAI** ausgewählt hast, gibst du deinen eigenen
+   Schlüssel für diese Sitzung ein, bestätigst die einmalige Übermittlung an
+   **api.openai.com** und wählst **Kostenpflichtig anpassen**. Bereits
+   gesendete OpenAI-Anfragen können auch nach einem Abbruch Kosten verursachen.
+3. Der gewählte Anbieter erhält Titel, Firma, Ort, Anzeigentext und den
+   vollständigen Lebenslauftext mit den darin enthaltenen Kontaktdaten.
+   Notizen, separate Kontaktfelder, Anlagen, frühere Fassungen und andere
+   Stellen gehören nicht zur Anfrage.
 4. Vergleiche je Änderung die Stelle in der Anzeige, deine bisherige
    Formulierung und den Vorschlag. Bei einem Teilzitat siehst du auch den
    Satz aus der Anzeige. Fehlt im Zitat eine erkannte Verneinung oder ist
@@ -258,7 +288,7 @@ die letzte Entscheidung zurück. Wischen verschickt keine Bewerbung.
    Das Original bleibt erhalten. Die Übernahme erteilt keine Freigabe.
    Prüfe zusätzliche Angaben vor der Ausgabe einzeln.
 
-Ohne Schlüssel kannst du einzelne belegte Passagen oder den ganzen Text
+Ohne KI kannst du einzelne belegte Passagen oder den ganzen Text
 übernehmen und selbst bearbeiten. Die Einzelanalyse und die
 Gesprächsvorbereitung bleiben getrennte optionale Anfragen.
 
@@ -352,7 +382,8 @@ gespeicherte Mindestpassung siehst du die Anzahl ohne Prozentangabe.
 Eine Bewerbung startet nie automatisch.
 
 Eine eigene lokale SearXNG-Adresse mit JSON-Unterstützung gilt für die Sitzung.
-Die Firmenrecherche gibt den Firmennamen an die Suche weiter. Die optionale
+Die Firmenrecherche gibt den Firmennamen an die Suche weiter. Die Wahl der
+[örtlichen KI](#glimmer-auf-diesem-rechner) ist davon unabhängig. Die optionale
 **OpenAI**-Einzelanalyse sendet die Anzeige und nur mit deiner Zustimmung den
 vollständigen Lebenslauftext. Dabei können Kosten entstehen. Die Antwort
 bleibt bei der Stelle, der Schlüssel gilt bis zum Beenden.

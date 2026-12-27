@@ -379,31 +379,53 @@ impl App {
         self.mail_editor(ui, key, true, request)
     }
 
-    /// Optional requests to OpenAI. Each needs its own click, the CV its own check mark.
+    /// Every analysis needs a click. Consent to include the CV expires after one request.
     fn analysis(&mut self, ui: &mut Ui, key: &str) -> Result<()> {
         let mut task = None;
-        if !self.token.is_empty() {
+        let local = self.glimmer.is_some();
+        if local || !self.token.is_empty() {
             ui.separator();
-            ui.strong("Einzelanalyse · OpenAI");
-            ui.label("Sendet die Stellenanzeige an api.openai.com. Die Antwort ist eine ungeprüfte Einschätzung und wird bei dieser Stelle gespeichert.");
-            ui.small("Bestätigungen und Firmenrecherche bleiben lokal. Ohne Anfrage kannst du unten „Gespräch vorbereiten“ verwenden.");
-            if !self.w.profile.cv.is_empty() {
-                ui.checkbox(
-                    &mut self.include_cv,
-                    "Auch den vollständigen CV-Text einschließlich Kontaktdaten an OpenAI senden",
-                );
+            if local {
+                ui.strong("Glimmer · Auf diesem Rechner");
+                if self.ai_ready() {
+                    ui.label("Glimmer erhält die Anzeige. Der Bericht mit den ausgewählten Zitaten wird bei dieser Stelle gespeichert.");
+                } else {
+                    design::hint(
+                        ui,
+                        "Teste Glimmer zuerst in den Einstellungen. Du kannst das Gespräch auch ohne KI vorbereiten.",
+                    );
+                }
+            } else {
+                ui.strong("Einzelanalyse · OpenAI");
+                ui.label("Sendet die Stellenanzeige an api.openai.com. Die Antwort ist eine ungeprüfte Einschätzung und wird bei dieser Stelle gespeichert.");
+                ui.small("Bestätigungen und Firmenrecherche bleiben lokal. Ohne Anfrage kannst du unten „Gespräch vorbereiten“ verwenden.");
             }
-            ui.horizontal_wrapped(|ui| {
-                if ui.button("Kostenpflichtige Analyse anfragen").clicked() {
-                    task = Some(false);
+            if self.ai_ready() {
+                if !self.w.profile.cv.is_empty() {
+                    let consent = if local {
+                        "Vollständigen Lebenslauf mit Kontaktdaten lokal einbeziehen"
+                    } else {
+                        "Auch den vollständigen CV-Text einschließlich Kontaktdaten an OpenAI senden"
+                    };
+                    ui.checkbox(&mut self.include_cv, consent);
                 }
-                if ui
-                    .button("Kostenpflichtige Gesprächsvorbereitung anfragen")
-                    .clicked()
-                {
-                    task = Some(true);
-                }
-            });
+                let (analyze, interview) = if local {
+                    ("Stelle lokal analysieren", "Gespräch lokal vorbereiten")
+                } else {
+                    (
+                        "Kostenpflichtige Analyse anfragen",
+                        "Kostenpflichtige Gesprächsvorbereitung anfragen",
+                    )
+                };
+                ui.horizontal_wrapped(|ui| {
+                    if ui.button(analyze).clicked() {
+                        task = Some(false);
+                    }
+                    if ui.button(interview).clicked() {
+                        task = Some(true);
+                    }
+                });
+            }
         }
         if !self.answer.is_empty() {
             ui.group(|ui| {
@@ -455,6 +477,12 @@ impl App {
             );
             self.include_cv = false;
             let (id, key) = (self.id, key.to_owned());
+            let e = &self.w.entries[&key];
+            let previous = if interview {
+                e.interview.clone()
+            } else {
+                e.analysis.clone()
+            };
             self.launch_ai("Analysiere …", move |cancel| {
                 let task = if interview {
                     &ai::INTERVIEW
@@ -463,6 +491,20 @@ impl App {
                 };
                 let result = provider.analyze(task, &job, cv.as_deref(), cancel);
                 Event::Done(Box::new(move |app| {
+                    // Even a scheduled refresh can change this posting during inference.
+                    let current = app.id == id
+                        && app.ai_provider() == provider
+                        && cv.as_ref().is_none_or(|cv| *cv == app.w.profile.cv)
+                        && app.w.entries.get(&key).is_some_and(|e| {
+                            e.job.text() == job
+                                && (if interview { &e.interview } else { &e.analysis }) == &previous
+                        });
+                    if !current {
+                        app.status =
+                            "Die Ausgangsdaten haben sich geändert. Die Antwort wurde verworfen."
+                                .into();
+                        return Ok(());
+                    }
                     app.keep_answer(id, &key, interview, result?)
                 }))
             });
@@ -477,9 +519,7 @@ impl App {
         interview: bool,
         text: String,
     ) -> Result<()> {
-        let e = self.w.entries.get_mut(key).filter(|_| self.id == id);
-        let Some(e) = e else {
-            self.answer = text;
+        let Some(mut e) = self.w.entries.get(key).filter(|_| self.id == id).cloned() else {
             return Ok(());
         };
         let text = format!("Stand {}\n{text}", now());
@@ -488,10 +528,14 @@ impl App {
         } else {
             e.analysis = text;
         }
+        self.db.save_entry(self.id,key,&e).map_err(|_|anyhow!(
+            "Die neue Antwort konnte nicht gespeichert werden. Die bisherige Fassung bleibt erhalten."))?;
         if self.selected.as_deref() != Some(key) {
             self.status = format!("Ergebnis liegt bei der Stelle bereit: {}", e.job.title);
         }
-        self.save(key)
+        self.w.entries.insert(key.to_owned(), e);
+        self.unsaved.remove(key);
+        Ok(())
     }
 
     fn compare(&mut self, ui: &mut Ui, key: &str, request: Option<Section>) -> Result<()> {

@@ -375,7 +375,7 @@ pub(super) struct App {
     /// Result of the single task beside a search, described by `task`.
     pending: Option<Receiver<Event>>,
     task: Task,
-    /// A paid request can outlive its cancelled UI task.
+    /// A worker can outlive its cancelled UI task.
     ai_running: std::sync::Weak<()>,
     #[cfg(test)]
     tailor_endpoint: String,
@@ -818,7 +818,14 @@ impl App {
 
     fn launch_ai(&mut self, label: &str, f: impl FnOnce(&AtomicBool) -> Event + Send + 'static) {
         if self.ai_running.upgrade().is_some() {
-            self.error = "Eine OpenAI-Anfrage läuft noch. Bitte vor einer weiteren Anfrage den Abschluss abwarten.".into();
+            let provider = if self.glimmer.is_some() {
+                "Glimmer"
+            } else {
+                "OpenAI"
+            };
+            self.error = format!(
+                "Eine {provider}-Anfrage läuft noch. Bitte vor einer weiteren Anfrage den Abschluss abwarten."
+            );
             return;
         }
         let running = Arc::new(());

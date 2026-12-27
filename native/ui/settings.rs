@@ -105,7 +105,88 @@ impl App {
             });
         }
         ui.add_space(12.);
-        ui.heading("OpenAI · optional");
+        ui.heading("KI · optional");
+        let mut local = self.glimmer.is_some();
+        ui.horizontal_wrapped(|ui| {
+            ui.radio_value(&mut local, true, "Glimmer auf diesem Rechner");
+            ui.radio_value(&mut local, false, "OpenAI");
+        });
+        if local != self.glimmer.is_some() {
+            self.glimmer = local.then(ai::Glimmer::default);
+            self.token.clear();
+            self.include_cv = false;
+            self.clear_probe();
+            ui.data_mut(|d| {
+                for id in ["openai-key", "glimmer-key"] {
+                    d.remove::<egui::text_edit::TextEditState>(egui::Id::new(id));
+                }
+            });
+        }
+        if local {
+            self.glimmer_settings(ui);
+        } else {
+            self.openai_settings(ui);
+        }
+        if !self.probe_result.is_empty() {
+            ui.label(design::bold(ui, "Letzter Verbindungstest", 17.));
+            let result = ui.label(&self.probe_result);
+            announce(&result, accesskit::Live::Polite);
+        }
+    }
+
+    fn glimmer_settings(&mut self, ui: &mut Ui) {
+        ui.label("Glimmer verarbeitet Texte auf diesem Rechner. Starte zuerst deinen lokalen Dienst und teste die Verbindung ohne Bewerbungsdaten.");
+        design::hint(
+            ui,
+            "Nur den Zugang für JobFINDER verwenden. Er gilt für diese Sitzung. Bei einem Fehler bleibt die manuelle Bearbeitung möglich.",
+        );
+        let local = self.glimmer.as_mut().unwrap();
+        let id = egui::Id::new("glimmer-key");
+        let label = ui
+            .label(design::bold(ui, "Lokaler Zugang für JobFINDER", 16.))
+            .id;
+        let changed = ui
+            .add(
+                egui::TextEdit::singleline(&mut local.token)
+                    .id(id)
+                    .password(true)
+                    .margin(egui::Margin::symmetric(10, 7))
+                    .desired_width(f32::INFINITY),
+            )
+            .labelled_by(label)
+            .changed();
+        if changed {
+            local.verified = false;
+            self.include_cv = false;
+            self.clear_probe();
+        }
+        ui.horizontal_wrapped(|ui| {
+            if ui.button("Glimmer testen").clicked() {
+                self.clear_probe();
+                self.glimmer.as_mut().unwrap().verified = false;
+                self.include_cv = false;
+                let provider = self.ai_provider();
+                self.launch_ai("Teste Glimmer …", move |cancel| {
+                    let result = provider.probe(cancel);
+                    Event::Done(Box::new(move |app| {
+                        if app.ai_provider() == provider {
+                            app.glimmer.as_mut().unwrap().verified = result.is_ok();
+                            app.handle(Event::Message(result))?;
+                        }
+                        Ok(())
+                    }))
+                });
+            }
+            if ui.button("Zugang entfernen").clicked() {
+                self.glimmer = Some(ai::Glimmer::default());
+                self.include_cv = false;
+                self.clear_probe();
+                ui.data_mut(|d| d.remove::<egui::text_edit::TextEditState>(id));
+            }
+        });
+    }
+
+    fn openai_settings(&mut self, ui: &mut Ui) {
         ui.label(
             "Der API-Schlüssel gilt nur für diese Sitzung und ist in keinem Profil gespeichert.",
         );
@@ -133,11 +214,6 @@ impl App {
                 self.clear_probe();
             }
         });
-        if !self.probe_result.is_empty() {
-            ui.label(design::bold(ui, "Letzter Verbindungstest", 17.));
-            let result = ui.label(&self.probe_result);
-            announce(&result, accesskit::Live::Polite);
-        }
     }
 
     /// Settings and the optional CV panel edit the same session key.

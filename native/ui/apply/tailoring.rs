@@ -1,4 +1,4 @@
-//! A single paid request is bound to the displayed inputs. A proposal is
+//! A single AI request is bound to the displayed inputs. A proposal is
 //! temporary until the user chooses the changes and accepts the edited text.
 use super::*;
 
@@ -18,6 +18,7 @@ struct SourceText {
     contact: Contact,
     draft: String,
     model: String,
+    glimmer: Option<ai::Glimmer>,
 }
 
 enum Phase {
@@ -50,6 +51,7 @@ impl SourceText {
             contact: p.contact.clone(),
             draft: e.draft.clone(),
             model: app.model.clone(),
+            glimmer: app.glimmer.clone(),
         }
     }
 
@@ -61,6 +63,7 @@ impl SourceText {
             && p.cv_file == self.original
             && p.contact == self.contact
             && self.model == app.model
+            && self.glimmer == app.glimmer
             && app.w.entries.get(&self.key).is_some_and(|e| {
                 e.job == self.job && e.board == self.board && e.draft == self.draft
             })
@@ -74,7 +77,7 @@ impl Panel {
             matches!(self.phase, Phase::Ask { allow: true, .. })
                 && self.source.current(app)
                 && self.source.job.has_description()
-                && !app.token.trim().is_empty()
+                && app.ai_ready()
                 && app.ai_running.upgrade().is_none(),
             "Für den Vorschlag bitte die aktuelle Stelle und die Freigabe prüfen."
         );
@@ -133,8 +136,16 @@ impl Panel {
         match &mut self.phase {
             Phase::Ask { allow, enter_key } => {
                 ui.label(design::bold(ui, "Lebenslauf für diese Stelle", 18.));
-                ui.label(format!("OpenAI · {} · api.openai.com", self.source.model));
-                ui.label("Die KI erhält die Stellenanzeige und den vollständigen Lebenslauftext mit allen darin enthaltenen Kontaktdaten. Dabei entstehen Kosten.");
+                let local = self.source.glimmer.is_some();
+                if local {
+                    ui.label("Glimmer verarbeitet die Stellenanzeige und den vollständigen Lebenslauf mit Kontaktdaten auf diesem Rechner.");
+                    if !app.ai_ready() {
+                        design::hint(ui, "Bitte zuerst Glimmer in den Einstellungen testen.");
+                    }
+                } else {
+                    ui.label(format!("OpenAI · {} · api.openai.com", self.source.model));
+                    ui.label("Die KI erhält die Stellenanzeige und den vollständigen Lebenslauftext mit allen darin enthaltenen Kontaktdaten. Dabei entstehen Kosten.");
+                }
                 if self.source.job.excerpt() {
                     ui.label("Die Anzeige ist nur ein Ausschnitt. Für genauere Vorschläge zuerst den vollständigen Text ergänzen.");
                 }
@@ -154,7 +165,14 @@ impl Panel {
                 let ready = app.ai_ready();
                 ui.add_enabled(
                     ready,
-                    egui::Checkbox::new(allow, "Für diese Anfrage beide Texte an OpenAI senden"),
+                    egui::Checkbox::new(
+                        allow,
+                        if local {
+                            "Für diese Anfrage beide Texte lokal verarbeiten"
+                        } else {
+                            "Für diese Anfrage beide Texte an OpenAI senden"
+                        },
+                    ),
                 );
                 let can_send =
                     ready && *allow && app.pending.is_none() && app.ai_running.upgrade().is_none();
@@ -162,7 +180,14 @@ impl Panel {
                     .horizontal_wrapped(|ui| {
                         (
                             ui.add_enabled_ui(can_send, |ui| {
-                                primary(ui, "Kostenpflichtig anpassen")
+                                primary(
+                                    ui,
+                                    if local {
+                                        "Lokal anpassen"
+                                    } else {
+                                        "Kostenpflichtig anpassen"
+                                    },
+                                )
                             })
                             .inner,
                             ui.button("Abbrechen").clicked(),
@@ -287,7 +312,7 @@ impl App {
                 focus: false,
                 phase: Phase::Ask {
                     allow: false,
-                    enter_key: self.token.trim().is_empty(),
+                    enter_key: self.glimmer.is_none() && self.token.trim().is_empty(),
                 },
             }));
         }
@@ -306,7 +331,7 @@ impl App {
         result.map(|_| ())
     }
 
-    /// Keep a paid result in a dedicated view. While it is open no navigation,
+    /// Keep the proposed text in a dedicated view. While it is open no navigation,
     /// auto-saving editor or mail action can overwrite it. Re-check the binding
     /// on every redraw: a scheduled search can still refresh the posting.
     pub(in crate::ui) fn tailoring_preview(&mut self, ctx: &egui::Context) -> bool {

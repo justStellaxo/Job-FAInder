@@ -37,9 +37,9 @@ automatisierte Prüfungen und tatsächliche Modellantworten.
 
 **Zwischenstand am 27.12.2026** Die lokale Verbindung und Belegprüfung
 sind unter Linux mit Antworten eines Testdienstes geprüft. Alle 48
-KI-Tests bestanden. Als Nächstes folgen die Auswahl in der Oberfläche,
-die Prüfung veralteter Antworten und der Einsatz des Modells mit erfundenen
-Texten. Eine erfolgreiche Verbindung allein belegt keine Modellqualität.
+KI-Tests und die acht neuen Bedienprüfungen bestanden. Als Nächstes stehen
+der ausführbare lokale Textdienst, die Auswertung der 42 erfundenen Fälle
+und ein Modelllauf an. Eine Verbindung allein belegt keine Modellqualität.
 
 ## Was noch offen ist
 
