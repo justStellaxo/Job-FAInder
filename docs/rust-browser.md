@@ -56,6 +56,31 @@ sofort hochladen. Das Schließen des Fensters ruft diese Daten nicht zurück.
   Schritt den Eingang beim Arbeitgeber oder im Postfach prüfen. Kein
   automatischer Wiederholungsversuch.
 
+## Was nach der Übergabe zu tun ist
+
+- **Im Browser weiterarbeiten** heißt, dass du das Formular dort selbst
+  prüfen und gegebenenfalls absenden musst. Die App erkennt deine späteren
+  Schritte im Browser nicht. **Ich habe die Bewerbung abgesendet** hält das
+  Ergebnis fest. Ein Klick darauf übermittelt keine Daten.
+- Bei **Versand prüfen** kontrolliere das Portal und dein Postfach. Nur
+  wenn du sicher bist, dass keine Bewerbung abgesendet wurde, darfst du
+  **Sperre aufheben** wählen. Eine Statuskorrektur allein hebt die Sperre
+  nicht auf. Die Sperre gilt für die Formularadresse in allen Profilen,
+  auch wenn dort später eine andere Stelle steht.
+- Mit **Ursprüngliche Bewerbung öffnen** gelangst du zu der Bewerbung,
+  die das Formular benutzt hat. Nur dort kannst du den Versand klären.
+  Sind mehrere Bewerbungen zugeordnet, bleibt die Sperre bestehen. Kann
+  die App frühere Bewerbungen nicht verlässlich prüfen, fehlt die
+  Möglichkeit zum einmaligen Absenden. Öffne die Stelle nach Beheben
+  der Ursache wieder.
+- **Versandsperre ohne Zuordnung** kann etwa nach einer Profillöschung oder
+  Wiederherstellung erscheinen. Prüfe alle Profile, das Portal und das
+  Postfach. **Sperre für alle Profile aufheben** erfordert eine eigene
+  Bestätigung. Bei Zweifeln die Sperre bestehen lassen.
+- Ändern sich zwischen Prüfung und Übergabe die Stelle, der Kontakt oder
+  das Dokument, prüfe die aktuellen Angaben erneut. Beim Schließen der App
+  kann eine laufende Übergabe noch Zeit brauchen. Warte auf das Ergebnis.
+
 ## Betrieb und Integration
 
 `Target` entsteht nur aus geprüften Adressen. Vor `assist` muss der Aufrufer Quelle,
@@ -71,7 +96,7 @@ Bezeichnungen offener Fragen.
 
 Rust steuert einen einzelnen Tab über das Chrome DevTools Protocol (CDP).
 Die DOM-Prüfungen laufen als JavaScript in einem isolierten Browserkontext.
-Die Website selbst kontrolliert ihre Skripte und Datenübertragungen; das Modul
+Die Website selbst kontrolliert ihre Skripte und Datenübertragungen. Das Modul
 kann deren Verhalten oder die Vollständigkeit der Sicherheitsabfragen nicht
 garantieren. Ändern Anbieter ihre Formulare, kann eine manuelle Bewerbung
 erforderlich sein.

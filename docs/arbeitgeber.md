@@ -1,6 +1,6 @@
 # Arbeitgeber direkt auswählen
 
-Unter **Stellen suchen → Arbeitgeber auswählen** stehen im Entwicklungsstand
+Unter **Suche → Arbeitgeber wählen** stehen in 0.2.0
 88 Arbeitgeber. Die Suche nach Namen und Branchen funktioniert lokal. Mehrere
 Wörter lassen sich kombinieren. „oebb bahn“ findet beispielsweise die ÖBB.
 Erst ein Klick auf eine Firma fragt deren Stellenliste ab und fügt sie bei

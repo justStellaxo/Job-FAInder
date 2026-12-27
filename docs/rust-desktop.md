@@ -1,119 +1,209 @@
-# JobFINDER Desktop · Rust-Vorabversion
+# JobFINDER Desktop · 0.2.0
 
 ## Start
 
-Das komplette Archiv entpacken. Unter Windows `JobFINDER\jobfinder.exe`, unter
-Ubuntu `JobFINDER/jobfinder`, unter macOS `JobFINDER.app` öffnen. Unter Windows
-und Ubuntu den Ordner `searxng` neben dem Programm lassen. Die Pakete sind
-Testversionen ohne Herausgebersignatur. Die macOS-App ist nicht notarisiert,
-der erste Start wird dort voraussichtlich blockiert. Lizenztexte liegen im
-Ordner `licenses`. Eine lokale grafische Sitzung mit OpenGL
-und unter Linux ein Desktop mit Dateiauswahldienst (XDG-Portal) werden benötigt.
+Entpacke das ganze Archiv. Unter Windows öffnest du `JobFINDER\jobfinder.exe`,
+unter Linux `JobFINDER/jobfinder` und auf dem Mac `JobFINDER.app`. Lass den
+Ordner `searxng` neben dem Programm. Du brauchst einen Desktop mit OpenGL
+und unter Linux einen Dateiauswahldienst (XDG-Portal). Die Vorabversion
+hat keine Herausgebersignatur. macOS kann die App beim ersten Start
+blockieren, weil sie nicht notarisiert ist. Die Lizenzen liegen in `licenses`.
 
-1. **Profil anlegen.** Mit **Offline-Demo starten** drei fiktive Stellen laden. Der Demo-Modus ruft
-   keine Dienste auf. Die Beispielstellen sind mit „Demo“ beschriftet und haben keinen Bewerbungslink.
-2. **Suche:** Titel und Ort eingeben, mehrere mit Komma trennen. Die am besten passende Rolle zählt.
-   **Startquellen übernehmen** wählt die Websuche und zehn öffentliche Feeds.
-   Bestehende Profile behalten ihre Auswahl. [Karriere.NRW](feeds.md) lässt sich
-   dort einzeln aktivieren und liefert die erste Seite ohne Suchbegriffe.
-   - In **Gespeicherte Suchen** einen Namen eingeben und die Suche speichern.
-     Jedes Profil hat seine eigene Liste. **Suche laden** setzt Suchfelder,
-     Quellen und Trefferfilter, ohne einen Abruf zu starten. Kontakt,
-     Lebenslauf, Schlüssel und Bewerbungen bleiben unverändert. Bei einem
-     aktiven Zeitplan bestätigst du, ob er diese Suche übernehmen soll.
-     Zum Ändern **Aktualisieren** wählen und die bisherige Suche ersetzen.
-     **Löschen** entfernt nur den gespeicherten Suchauftrag.
-   - Die **Websuche mit SearXNG** ergänzt Titel und Ort um „Stellenangebote“.
-     Sie lässt Wikipedia, Wiktionary, BERUFENET und einige an der Überschrift
-     erkennbare Berufsratgeber aus. Im Suchverlauf steht die Anzahl der
-     ausgelassenen Infoseiten. Die übrigen Webtreffer sind Suchhinweise.
-     Prüfe auf der Zielseite, ob es eine konkrete Ausschreibung gibt.
-     Bereits gespeicherte Hinweise bleiben erhalten.
-   - **Umkreis:** Luftlinie zwischen Ortsmittelpunkten in DE, AT, CH und LI, berechnet ohne Netzabfrage.
-     Stellen ohne erkennbaren Ort bleiben sichtbar und sind gekennzeichnet.
-   - Unter **Arbeitgeber auswählen** die [88 Vorschläge](arbeitgeber.md) nach Name
-     oder Branche filtern. Firmen einzeln aktivieren oder eine
-     Karriere- oder Stellenadresse einfügen. Die App prüft das Board mit einem Abruf.
-     Bei großen Firmen kann die Liste gekürzt sein. Fehlt bei einem späteren Abruf
-     der Stellentext, kennzeichnet die App einen übernommenen früheren Text.
-   - **Weitere Portale im Browser öffnen** bietet 116 Links in sieben Gruppen.
-     Nach Name oder Gruppe filtern und bei mehreren Zieltiteln oder Orten
-     eine Auswahl treffen. Die App liest diese Portale nicht ein.
-   - **Eigene Stelle erfassen:** von Hand, auch ohne Link und als Initiativbewerbung. **Stelle aus dem
-     Link lesen** ruft `robots.txt` und die Seite einmal ab, gesperrte Portale und private Adressen nie.
-   - **Jobalarm-Mails** liest Titel, Link, Absender-Domain und Datum aus `.eml`-Dateien.
-     **Vollständige Adresse anzeigen** blendet den Link zur Prüfung ein. Der Import öffnet
-     keinen Link. Erst nach Auswahl und Bestätigung landen die Hinweise im Profil.
-     Weiterleitungslinks können persönliche Kennungen enthalten, auch in Exporten und
-     Sicherungen. Vor der Weitergabe prüfen. [Geprüfte Vorlagen](jobalarmpruefung.md).
-   - [Adzuna](adzuna.md) braucht einen eigenen Schlüssel. Windows speichert ihn in der
-     Anmeldeinformationsverwaltung, auf anderen Systemen gilt er für die laufende Sitzung.
-     Adzuna erhält Titel, Ort und Zugangsdaten.
-   - **Alle Suchwörter im Titel** und **Zielregion erforderlich** schließen Stellen aus, sonst
-     beeinflussen Titel und Ort nur die Reihenfolge.
-3. **Live suchen:** Die App bleibt währenddessen bedienbar, Treffer werden nach jeder Quelle gespeichert.
-   Mit **Merken** und **Ignorieren** zur nächsten neuen Stelle wechseln, per Wischfeld oder mit `Alt+M`
-   und `Alt+I`. `Strg+Z` nimmt die letzte Entscheidung zurück, `Strg+1` bis `Strg+7` öffnen die Seiten.
-   Wischen sendet nie eine Bewerbung.
-4. **Treffer:** nach Status, Passung, Umkreis, Alter, Arbeitszeit, Vertrag, Sprache, Stufe, Quelle und
-   Gehalt filtern. Dieselbe Stelle aus mehreren Quellen erscheint einmal, **Gehört nicht zusammen** trennt
-   sie. **Aktualisiert laut Quelle** nennt das vom Anbieter gemeldete Datum. **Textänderung erkannt am**
-   zeigt, wann JobFINDER einen geänderten Titel oder Anzeigentext bemerkt hat. Beide Angaben stehen
-   auch im CSV-Export. Für den Altersfilter zählt das Veröffentlichungsdatum.
-   Mehrere Fundorte derselben Stelle teilen sich Status, Notiz, Aufgabe und
-   Wiedervorlage. In der Liste steht die Arbeitgeberanzeige zuerst. Bei einer
-   falschen Zuordnung trennt **Gehört nicht zusammen** die Einträge. Gesendete
-   Bewerbungen und Dokumente bleiben beim tatsächlichen Fundort.
-   **Suchhinweis** heißt: Der Text ist nur ein Ausschnitt, die Anzeige also auf der Zielseite lesen.
-   „Nicht mehr gefunden“ gilt nur nach vollständigem Abruf eines Arbeitgeberboards. Ohne Angabe der Quelle
-   liest die App Stufe, Arbeitszeit, Vertrag, Sprache und Gehalt aus dem Text. Das kann falsch sein.
-5. **Lebenslauf:** TXT, Markdown, DOCX oder PDF mit Textebene importieren. PDF und DOCX bis 10 MB bleiben
-   unverändert gespeichert. Kenntnisse mit Fundstelle prüfen und bestätigen. Die Passung berücksichtigt auch die im Suchprofil gewünschten Kenntnisse.
-   Kontaktdaten und Anlagen (PDF) ebenfalls hier eintragen. Grenzen: Datei 20 MB, Text 2 MB.
-6. **Stelle öffnen und Unterlagen vorbereiten:** Entwurf aus belegten Passagen, Gerüst für das Anschreiben,
-   Checkliste und Gesprächsfragen. Nach der Bestätigung als PDF, Word oder Text ausgeben, einzeln oder als
-   **Bewerbungsmappe**. Verschlüsselte PDFs werden abgelehnt, digitale Signaturen gelten in der Mappe
-   nicht mehr. Die PDF-Dateien enthalten die benötigten Zeichen der Schrift Carlito, darunter
-   erweiterte lateinische und kyrillische Buchstaben. Fehlende Zeichen nennt die App vor dem Export.
-   Der eigene Lebenslauf gilt für die Unterlagen als bestätigt. Neue persönliche
-   Angaben ohne Beleg im Lebenslauf einzeln prüfen. Danach die fertigen Unterlagen
-   für diese Stelle freigeben. Eine Anforderung der Firma belegt keine eigene Erfahrung.
-   Der **E-Mail-Entwurf** bleibt bei dieser Stelle gespeichert. Änderst du
-   Betreff oder Nachricht, prüfe die zusätzlichen Angaben vor dem Speichern
-   als `.eml`-Datei. Solange Angaben offen sind, kannst du sie auch direkt im
-   Entwurf korrigieren. Bei mehreren Kontakten schlägt die App nur eine
-   eindeutig zugeordnete Anrede vor. Stimmen gespeicherte Anrede und Empfänger
-   nach einem Wechsel nicht mehr überein, bleibt der Text zur Korrektur stehen.
-   Beim Öffnen über die App muss der gespeicherte Entwurf mit der freigegebenen
-   Archivkopie übereinstimmen. Die App verschickt nichts.
-7. **Bewerben:** über die Originalanzeige oder mit der [Browserassistenz](rust-browser.md). Auch „Nur
-   ausfüllen“ kann Daten an den Arbeitgeber übertragen. Die App warnt, wenn es für die Stelle schon eine
-   Bewerbung gibt, auch in anderen Profilen. Bei „Versand prüfen“ zuerst beim Anbieter nachsehen. Eine zu
-   Unrecht aufgehobene Sperre kann zu einer doppelten Bewerbung führen. Hinweise auf auffällige
-   Textstellen sind kein Urteil, und ohne Hinweis ist eine Anzeige nicht geprüft.
-8. **Bewerbungen:** Status, Datum, Weg, Kontakte, Termine und Wiedervorlage pflegen. Fällige
-   Wiedervorlagen und Termine der nächsten 7 Tage stehen beim Start mit Profilnamen auf der Suchseite.
-   Die App öffnet das zuletzt verwendete Profil. Ein Klick auf eine Aufgabe führt direkt zur richtigen
-   Stelle, auch in einem anderen Profil. Wiedervorlagen und Termine lassen sich als
-   Kalenderdatei speichern. Die Kennung einer Wiedervorlage wird beim ersten
-   Export im Profil gespeichert. Hast du dieselbe Wiedervorlage schon aus
-   einer älteren Version in deinen Kalender übernommen, prüfe beim ersten
-   erneuten Import auf einen doppelten Eintrag. Bestehende Gesprächstermine
-   behalten ihre Kennungen. Es gibt keine Systembenachrichtigung.
-9. **Nachweis:** Bewerbungen je Monat als CSV, PDF oder Word. Fehlende Angaben sind aufgelistet. Ob eine
-   Behörde die Übersicht anerkennt, bitte dort erfragen.
-10. **Einstellungen:**
-    - **Geplante Suche:** standardmäßig aus, alle 6, 12 oder 24 Stunden, nur bei geöffneter App. Eine
-      verpasste Suche wird einmal nachgeholt. Beworben wird nie automatisch.
-    - **OpenAI (optional):** Einzelanalysen senden die Anzeige und nur bei gesetztem Haken den Lebenslauf.
-      Kosten sind möglich. Antworten bleiben bei der Stelle gespeichert, der Schlüssel gilt nur bis zum
-      Beenden.
-    - **Nach neuer Version suchen** fragt nur auf Klick bei GitHub nach und lädt nichts herunter.
+**Beim Wechsel von 0.1.x** sichere zuerst deine Daten. [Nach der Umstellung](#daten-und-wechsel)
+kann die frühere Version den neuen Arbeitsbereich nicht mehr öffnen.
 
-**Was den Rechner verlässt:** Suchbegriffe und Ort bei der Websuche (über SearXNG an Suchmaschinen), bei
-Adzuna und beim Öffnen eines Portal-Links, der Firmenname bei der Firmenrecherche. Feeds und
-Arbeitgeberboards werden ohne Suchbegriffe geladen, bewertet wird lokal. Eine bereits laufende lokale
-SearXNG-Instanz mit JSON-Format lässt sich in den Einstellungen für die Sitzung hinterlegen.
+**Zum Ausprobieren** legst du ein Profil an und wählst **Offline-Demo starten**.
+Die drei fiktiven Stellen haben keinen Bewerbungslink und zählen im Nachweis
+nicht mit. Die Demo selbst ruft keine Dienste auf.
+
+Mit `Strg+1` bis `Strg+7` wechselst du zwischen Suche, Treffern, Bewerbungen,
+Nachweis, Lebenslauf, Verlauf und Einstellungen. Mit `Tab` gehst du vor,
+mit `Umschalt+Tab` zurück. `Strg` und `+` oder `−` ändern die Größe, `Strg+0`
+setzt sie zurück. Auf dem Mac steht `⌘` anstelle von `Strg`.
+
+## Stellen finden
+
+1. Trage unter **Suche** eine Rolle und einen Ort ein. Trenne mehrere
+   Einträge mit Kommas. Die am besten passende Rolle zählt. **Alle
+   Suchwörter im Titel** und **Zielregion erforderlich** schließen unpassende
+   Angebote aus. Ohne diese Auswahl beeinflussen Titel und Ort die Reihenfolge.
+2. Für den Umkreis nutzt die App die Luftlinie zwischen Ortsmittelpunkten
+   in Deutschland, Österreich, der Schweiz und Liechtenstein. Wähle bei
+   mehrdeutigen Orten den passenden aus. Stellen ohne erkennbaren Ort
+   bleiben gekennzeichnet. Die Berechnung braucht keine Verbindung.
+3. Über **Live-Quellen wählen** legst du fest, wo gesucht wird. **Startquellen
+   übernehmen** wählt bei einem leeren Profil die Websuche und zehn öffentliche
+   Stellenlisten. Prüfe den Hinweis direkt über **Live suchen**. Er nennt die
+   Empfänger deiner Suchbegriffe. Während der Suche kannst du weiterarbeiten.
+   Die App speichert die Treffer nach jeder Quelle.
+4. Unter **Gespeicherte Suchen** kannst du mehrere Varianten pro Profil
+   benennen. **Suche laden** übernimmt die Suchfelder, Quellen und Trefferfilter
+   ohne Abruf. Bei aktivem Zeitplan bestätigst du die Übernahme für künftige
+   Läufe. Kontakt, Lebenslauf, Zugänge und Bewerbungen bleiben gleich.
+   **Aktualisieren** ersetzt die Auswahl, **Löschen** entfernt nur den Auftrag.
+
+### Woher kommen die Stellen?
+
+- **Arbeitgeber wählen** öffnet [88 Vorschläge](arbeitgeber.md). Suche nach
+  Firma oder Branche, aktiviere einzelne Firmen oder füge eine Karriereadresse
+  ein. Erst die Auswahl ruft eine Stellenliste ab. Bei großen Firmen kann
+  diese gekürzt sein. Einen übernommenen früheren Anzeigentext erkennst du
+  am Hinweis in der Stelle.
+- Die [öffentlichen Stellenlisten](feeds.md) und Arbeitgeberlisten werden
+  ohne Suchbegriffe geladen und auf dem Rechner gefiltert. Bei Karriere.NRW
+  wird die erste Seite abgerufen.
+- Die Websuche mit **SearXNG** ergänzt „Stellenangebote“ und gibt bis zu
+  drei Titel und die Orte an Suchmaschinen weiter. Ein **Suchhinweis** ist
+  ein Ausschnitt. Prüfe die Ausschreibung auf der Zielseite. Die App lässt
+  erkennbare Ratgeber und Seiten wie Wikipedia, Wiktionary und BERUFENET
+  aus. Die Zahl steht im Verlauf. Ältere Hinweise bleiben gespeichert.
+- [Adzuna](adzuna.md) erhält bis zu drei Titel, den ersten Ort und deine
+  Zugangsdaten. Unter Windows liegen die Zugangsdaten in der
+  Anmeldeinformationsverwaltung, sonst gelten sie bis zum Beenden.
+- **Portale im Browser** enthält 116 Links in sieben Gruppen. Suche nach
+  Name oder Gruppe und wähle gegebenenfalls Rolle und Ort. Der Browser
+  öffnet das gewählte Ziel mit den im Link enthaltenen Suchangaben.
+  JobFINDER liest die Portale nicht aus.
+
+### Eigene Stelle oder Jobalarm übernehmen
+
+Über **Stelle erfassen** kannst du eine Anzeige auch ohne Link eintragen
+oder eine Initiativbewerbung anlegen. **Stelle aus dem Link lesen** prüft
+`robots.txt` und ruft die Seite bei erlaubtem Zugriff einmal ab. Gesperrte
+Portale und private Adressen sind ausgeschlossen.
+
+**Jobalarm-Mails einlesen (.eml)** liest Titel, Link, Absender-Domain und
+Datum. Mit **Vollständige Adresse anzeigen** kannst du den Link prüfen.
+Der Import öffnet keinen Link. Erst nach Auswahl und Bestätigung landen die
+Hinweise im Profil. Weiterleitungen können persönliche Kennungen enthalten,
+auch in Exporten und Sicherungen. Prüfe das vor der Weitergabe.
+[Geprüfte Vorlagen](jobalarmpruefung.md).
+
+Bei **Gleicher Link, andere Angaben** oder **Mehrere Stellen mit demselben
+Link** vergleiche Titel, Firma und Ort. Wähle **Dieselbe Stelle ergänzen**
+nur für die passende Ausschreibung. Wenn mehrere Hinweise infrage kommen,
+ist keine eindeutige Ergänzung möglich. **Als weitere Stelle speichern**
+legt eine eigene Stelle mit getrennten Notizen und Entwürfen an.
+
+## Treffer auswählen
+
+Öffne eine Stelle und blättere mit **Vorherige Stelle** und **Nächste Stelle**.
+Dabei bleibt ihr Status gleich. **Zur Liste** führt zur markierten Zeile.
+**Merken** und **Ignorieren** wechseln zur nächsten neuen Stelle. Dafür
+kannst du auch das Wischfeld, `Alt+M` oder `Alt+I` verwenden. `Strg+Z` nimmt
+die letzte Entscheidung zurück. Wischen verschickt keine Bewerbung.
+
+- **Remote oder hybrid** kann Stellen mit einzelnen Präsenztagen einschließen.
+  **Nur aktive Stellen** blendet bekannte Schließungen, abgelaufene Fristen
+  und nicht mehr gefundene Stellen aus. Der Filter ruft keine Seite auf.
+- Weitere Filter betreffen Status, Passung, Umkreis, Alter, Arbeitszeit,
+  Vertrag, Sprache, Stufe, Quelle und Gehalt. Für das Alter zählt das
+  Veröffentlichungsdatum. Angaben aus dem Text können falsch erkannt sein.
+  Die Passung vergleicht das Angebot mit dem Profil. Sie sagt nichts über
+  die Aussicht auf eine Zusage aus.
+- **Aktualisiert laut Quelle** ist das Datum des Anbieters.
+  **Textänderung erkannt am** nennt den Tag, an dem die App einen anderen
+  Titel oder Text festgestellt hat. Beides steht auch in der CSV-Datei.
+  „Nicht mehr gefunden“ setzt einen vollständigen Abruf der Arbeitgeberliste voraus.
+- Dieselbe Stelle aus mehreren Quellen erscheint einmal, die Arbeitgeberanzeige
+  hat Vorrang. Mit **Gehört nicht zusammen** trennst du eine falsche Zuordnung.
+  Status, Notizen und Aufgaben gelten normalerweise für alle Fundorte.
+  Bestehende Entwürfe und versandte Bewerbungen bleiben am jeweiligen Fundort.
+  Zwei getrennte Bewerbungen behalten eigene Notizen, Aufgaben und Termine.
+  Über **Zur Ausgangsstelle** kommst du vom anderen Fundort zurück.
+
+## Bewerbung vorbereiten
+
+1. Öffne die Anzeige. **Bewerbung vorbereiten** setzt den Status auf
+   **In Arbeit**. Damit wird nichts gesendet. **Entwurf weiterbearbeiten**
+   öffnet den vorhandenen Text an der Schreibposition, ohne den Status zu
+   ändern. Zuerst wird der Lebenslaufentwurf berücksichtigt, dann das
+   Anschreiben und zuletzt die Nachricht über **Zum E-Mail-Entwurf**.
+   Achte bei mehreren Fundorten auf die Kennzeichnung **Entwurf**.
+2. Unter **Lebenslauf** kannst du TXT, Markdown, DOCX oder PDF mit Textebene
+   importieren. Die Grenze liegt bei 20 MB für die Datei und 2 MB für den Text.
+   PDF und DOCX bis 10 MB bleiben auch als Original erhalten. Ergänze
+   Kontaktdaten und PDF-Anlagen. Wenn du von einer Stelle kommst, führt
+   die Schaltfläche mit ihrem Titel zurück.
+3. **Dein Lebenslauftext ist bereits bestätigt.** Die Auswahl erkannter
+   Kenntnisse ist freiwillig. Sie ergänzt die gewünschten Kenntnisse für
+   die Passung. Verwende für die Stelle passende Passagen, die Vorlage
+   für das Anschreiben, die Checkliste und die Gesprächsfragen.
+4. Unter **Zur Prüfung und Ausgabe** siehst du die ausgewählten Unterlagen.
+   Prüfe zusätzliche persönliche Angaben einzeln oder ändere den Entwurf.
+   Die Anzeige belegt nur Firma, Stellentitel und Ansprechperson.
+   Prüfe Dateien, Reihenfolge, Adressat und Inhalt, bevor du die Unterlagen
+   für diese Stelle freigibst. Bei Änderungen kann eine neue Freigabe nötig sein.
+5. Speichere einzelne Dokumente als PDF, Word oder Text oder erstelle eine
+   **Bewerbungsmappe** als PDF. Verschlüsselte PDFs sind ausgeschlossen.
+   Digitale Signaturen gelten in der Mappe nicht mehr. Die PDF-Ausgabe
+   verwendet Carlito mit erweiterten lateinischen und kyrillischen Zeichen.
+   Fehlende Zeichen nennt die App vor der Ausgabe. Verwende die vorgeschlagene
+   Dateiendung und prüfe vor dem Ersetzen den Dateinamen.
+
+### E-Mail oder Formular
+
+Der **E-Mail-Entwurf** bleibt bei der Stelle gespeichert, auch wenn noch
+eine Anlage fehlt. Eine eindeutige Kontaktperson kann die App für die
+Anrede vorschlagen. Prüfe Anrede und Empfänger nach jedem Wechsel.
+Korrigiere zusätzliche Angaben in Betreff und Nachricht oder bestätige sie
+einzeln. Die fertige Datei mit Mappe hat die Endung `.eml`. Die App öffnet
+sie nur, wenn sie noch zur freigegebenen [Archivkopie](#aufbewahrte-bewerbungen)
+passt. **E-Mail-Entwurf verwerfen** lässt frühere Fassungen bestehen.
+Öffnen und Speichern verschicken keine Nachricht.
+
+Nutze die Originalanzeige oder bei unterstützten Formularen die
+[Browserassistenz](rust-browser.md). **Schon „Nur ausfüllen“ kann Daten
+übertragen.** Die App weist auf frühere Bewerbungen auch in anderen
+Profilen hin. Bei **Versand prüfen** zuerst im Portal und im Postfach
+nachsehen. Eine aufgehobene Sperre kann zu einer doppelten Bewerbung
+führen. Hinweise auf auffällige Formulierungen sind keine Garantie dafür,
+dass eine Anzeige echt ist.
+
+## Nachfassen und Nachweis erstellen
+
+- Unter **Bewerbungen** findest du Entwürfe, Zusagen, Absagen und offene
+  Rückmeldungen. Pflege Status, Bewerbungsdatum, Weg, Kontakte und Termine
+  an der Stelle. Eine Statuskorrektur kann Datum und Weg in den Verlauf
+  verschieben. Sie zieht keine versandte Bewerbung zurück.
+- **Aufgaben und Termine** zeigt auch Aufgaben ohne Datum und Fristen für
+  gemerkte oder in Arbeit befindliche Stellen. Die Übersicht ist unabhängig
+  von den Listenfiltern. **Erledigt** schließt eine Aufgabe ab. **Auf morgen**
+  verschiebt eine fällige oder undatierte Aufgabe. Ein Termin führt zu
+  seinem Eintrag. Auf der Suchseite erscheinen fällige Wiedervorlagen und
+  die Termine und Fristen der nächsten sieben Tage auch aus anderen Profilen.
+  Achte beim Öffnen auf den Profilnamen.
+- Wiedervorlagen und Termine lassen sich als Kalenderdatei (`.ics`) speichern.
+  Die erste Ausgabe speichert eine Kennung für die Wiedervorlage. Prüfe bei
+  bereits früher importierten Wiedervorlagen den Kalender einmal auf doppelte
+  Einträge. Termine behalten ihre Kennungen. Es gibt keine Systembenachrichtigung.
+- Unter **Nachweis** wählst du den Monat und öffnest fehlende Angaben direkt
+  bei der Bewerbung. Ohne gültiges Datum erscheint sie nur unter **Alle Monate**.
+  Die Übersicht als CSV, PDF oder Word zählt bestätigte Bewerbungen.
+  Demodaten und unklare Übertragungen zählen nicht. Frage die zuständige
+  Stelle, welche Form sie anerkennt.
+
+## Verlauf und Einstellungen
+
+**Verlauf** zeigt die Suchläufe, neue Treffer, das Quellenprotokoll und die
+beobachteten Firmen. **Treffer anzeigen** oder **Nur neue Treffer anzeigen**
+schränkt die Ansicht auf einen Lauf ein. **Alle Läufe** hebt diese Auswahl
+auf. Die Filter deines Profils bleiben für die normale Suche erhalten.
+
+Die **Geplante Suche** ist anfangs aus. Sie läuft alle 6, 12 oder 24 Stunden
+nur in der geöffneten App mit dem gewählten Profil. Eine verpasste Suche wird
+höchstens einmal nachgeholt. Solange du auf der Suchseite bleibst, wartet
+eine fällige Suche nach Änderungen an Rolle oder Ort drei Sekunden ab. Fehlen der
+Suchbegriff oder die Quellen, beginnt nach dem Ergänzen bei einer überfälligen
+Suche ein neuer Zeitraum. Eine Bewerbung startet nie automatisch.
+
+Eine eigene lokale SearXNG-Adresse mit JSON-Unterstützung gilt für die Sitzung.
+Die Firmenrecherche gibt den Firmennamen an die Suche weiter. Die optionale
+**OpenAI**-Einzelanalyse sendet die Anzeige und nur mit deiner Zustimmung den
+vollständigen Lebenslauftext. Dabei können Kosten entstehen. Die Antwort
+bleibt bei der Stelle, der Schlüssel gilt bis zum Beenden.
+**Nach neuer Version suchen** fragt auf Klick bei GitHub nach und lädt
+kein Programm herunter.
 
 ## Gehaltsorientierung in Deutschland
 
@@ -145,11 +235,14 @@ Sie ist nicht verschlüsselt. Nur eine Instanz kann denselben Arbeitsbereich
 öffnen. Im Ordner `feeds` liegen zwischengespeicherte öffentliche Antworten der
 Stellenfeeds, damit Abruflimits auch nach einem Neustart gelten.
 
-**Sichern und wiederherstellen:** In **Einstellungen** eine Sicherung erstellen
-oder einspielen. Vor dem Einspielen prüft die App die Datei, zeigt den Inhalt
-und sichert den aktuellen Stand. Versandsperren werden dabei nur ergänzt, nie
-entfernt. Die Datei nicht von Hand als `workspace.sqlite3` austauschen, sonst
-können neuere Sperren verloren gehen. Vor Änderungen am Datenbankformat
+Unter **Einstellungen** kannst du mit **Sicherung aller Profile erstellen**
+eine private Kopie anlegen. Die Datei enthält weder Zugangsschlüssel noch
+unfertige Eingaben und ist unverschlüsselt. Bewahre sie geschützt auf.
+**Sicherung wiederherstellen** zeigt beide Arbeitsbereiche zum Vergleich.
+Vor dem Ersetzen prüft die App die Datei erneut und sichert den aktuellen
+Stand. Versandsperren werden dabei nur ergänzt, nie entfernt. Tausche die
+Datei nicht von Hand als `workspace.sqlite3` aus. Sonst können neuere
+Sperren verloren gehen. Vor Änderungen am Datenbankformat
 entsteht automatisch eine Sicherung.
 
 **Wenn ein Profil nicht lesbar ist.** Beim Start kannst du ein anderes
@@ -165,7 +258,7 @@ privaten Ort und hole fachkundige Hilfe zur Wiederherstellung. Lass die
 Originaldateien unverändert. Auch eine beschädigte Datenbank kann noch
 Einträge und Versandsperren enthalten, die in älteren Sicherungen fehlen.
 
-**Wechsel von 0.1.x auf den aktuellen Entwicklungsstand.** Beim ersten Start
+**Wechsel von 0.1.x auf 0.2.0.** Beim ersten Start
 sichert die App den alten Arbeitsbereich, bevor sie das Datenformat auf Stand 3
 anhebt. Ist die Sicherung nicht möglich, bleibt der alte Stand erhalten.
 Versionen bis einschließlich 0.1.2 öffnen den aktualisierten Arbeitsbereich
@@ -184,8 +277,9 @@ Ziel einer Ausgabe wählen.
 aufgeräumt. Sie enthalten auch Daten, die später in der App gelöscht wurden.
 Wer Daten vollständig entfernen will, muss diese Dateien ebenfalls löschen.
 
-**CSV:** Stellen oder nur Bewerbungen lassen sich für Excel exportieren. Die
-Datei enthält auch Notizen, Bewerbungsstatus und nächste Aufgabe. Der
+**Tabellen für Excel** enthalten je nach Auswahl alle Stellen oder nur
+Bewerbungen samt Merkliste und Stellen mit dem Status „In Arbeit“. In der
+CSV-Datei stehen auch Notizen, Bewerbungsstatus und nächste Aufgabe. Der
 Bewerbungsexport bündelt mehrere Fundorte derselben Stelle und verwendet für
 eine Bewerbung die damalige Anzeige. Zwei getrennte Bewerbungen bleiben zwei
 Zeilen. Der vollständige Stellenexport enthält weiterhin alle Fundorte.

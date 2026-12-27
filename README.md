@@ -1,22 +1,48 @@
 # JobFINDER
 
-Desktop-App für die persönliche Stellensuche: Quellen durchsuchen, Treffer
-bewerten, Unterlagen erstellen und Bewerbungen verfolgen. Geschrieben in Rust
-mit egui und SQLite. Alle Daten liegen lokal. **Vorabversion.**
+Mit JobFINDER suchst du Stellen, vergleichst Angebote, bereitest Unterlagen
+vor und behältst Bewerbungen und Termine im Blick. Die Desktop-App speichert
+deine Profile lokal. Sie ist in Rust mit egui und SQLite geschrieben.
 
-Die App braucht weder Webserver noch Docker oder API-Schlüssel. Nur die
-Websuche nutzt ein fremdes Programm: SearXNG liegt mit eigener Python-Laufzeit
-im Paket, läuft als getrennter Prozess auf `127.0.0.1` und startet nur bei Bedarf.
+## In Arbeit für 0.2.0
 
-Die **Vorabversion 0.1.2** bietet [50 Arbeitgeber](docs/arbeitgeber.md),
-zehn Stellenfeeds einschließlich [Karriere.NRW](docs/feeds.md) und
-[116 externe Portale](docs/portale.md). Die Portale öffnen sich auf Klick im Browser.
+Die weiße Oberfläche ordnet die Suche, die Anzeige und die nächsten Schritte
+neu. Du kannst mehrere Suchen je Profil speichern, direkt zu einem Entwurf
+zurückkehren und fehlende Angaben aus dem Monatsnachweis ergänzen.
+Zur Auswahl stehen [88 Arbeitgeber](docs/arbeitgeber.md),
+[zehn öffentliche Stellenlisten](docs/feeds.md) und
+[116 Portale für den Browser](docs/portale.md).
 
-Die [Einzelprüfung](docs/abnahme-kriterien.md) nennt für alle 172 Anforderungen
-die Tests, Entscheidungen und noch offenen Prüfungen. Die
-[Änderungsliste](CHANGELOG.md) beschreibt auch den Wechsel von älteren Versionen.
+![Bewerbungen unter Linux mit drei fiktiven Stellen, einer offenen Aufgabe, einem Gespräch und einem ungeklärten Versand](docs/bilder/bewerbungen-0.2.0.png)
+
+Zum Ausprobieren reicht ein Profil und **Offline-Demo starten**. Für die App
+brauchst du keinen Webserver, kein Docker und keinen Zugangsschlüssel.
+Für die Websuche liegt SearXNG mit eigener Python-Laufzeit im Paket.
+Der Dienst startet bei Bedarf auf `127.0.0.1`. Die [Anleitung](docs/rust-desktop.md)
+erklärt, welche Suchangaben an welche Dienste gehen. Für den Wechsel von
+0.1.x [zuerst sichern](docs/rust-desktop.md#daten-und-wechsel). Das neue
+Datenformat lässt sich mit 0.1.x anschließend nicht mehr öffnen.
+
+Der [Ablauf vom Einstieg zum Nachweis](docs/weiterentwicklung.md) und
+die [Einzelprüfung aller 172 Anforderungen](docs/abnahme-kriterien.md)
+dokumentieren die Ziele und Tests.
 
 ## Vorabversion 0.1.2 herunterladen
+
+Die öffentliche Version vom 27.12.2026 bietet 50 Arbeitgeber, zehn Feeds
+einschließlich Karriere.NRW und 116 externe Portale. Die neue Oberfläche und
+die folgenden Korrekturen gehören zum Entwicklungsstand.
+
+**Hinweise für 0.1.2**
+
+- Fülle Bewerbungsformulare von Hand aus. Die bisherige Assistenz kann
+  offene Fragen oder Einwilligungen übersehen. Prüfe eine Versandsperre
+  immer in dem Profil, in dem die Bewerbung begonnen wurde.
+- Starte die App nach einem Profilwechsel oder nach dem Entfernen eines
+  Zugangsschlüssels neu. „Rückgängig“ kann sonst alte Eingaben wieder einfügen.
+- Schalte die geplante Suche vor dem Ändern von Suchbegriffen aus.
+  Vergleiche Titel und Firma vor einer Bewerbung, besonders wenn mehrere
+  Stellen dieselbe Internetadresse verwenden.
 
 | System | Paket | Start nach dem vollständigen Entpacken |
 | --- | --- | --- |
@@ -27,9 +53,9 @@ die Tests, Entscheidungen und noch offenen Prüfungen. Die
 Die [Release-Seite](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.1.2)
 enthält die zugehörigen SHA-256-Dateien. Die Pakete haben keine Herausgebersignatur.
 macOS verwendet eine Ad-hoc-Signatur ohne Notarisierung. Beim Start sind
-Sicherheitswarnungen oder eine Blockierung möglich. Für den ersten Test ein
-Profil anlegen und **Offline-Demo starten** wählen. Bestehende Daten vor einem
-Wechsel [sichern](docs/rust-desktop.md).
+Sicherheitswarnungen oder eine Blockierung möglich. Die [Anleitung der
+öffentlichen Vorabversion](https://github.com/justStellaxo/Job-FAInder/blob/v0.1.2/docs/rust-desktop.md)
+beschreibt die bisherigen Menüs.
 
 ## Entwickeln
 
