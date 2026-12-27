@@ -20,7 +20,6 @@ pub(super) struct State {
 
 /// Hints computed from the texts, kept until one of them changes.
 struct Review {
-    open: Vec<String>,
     evidence: documents::Evidence,
     unsupported: Vec<char>,
     requirements: Vec<(&'static str, String)>,
@@ -32,7 +31,6 @@ impl Review {
         let job = e.job.text();
         let texts = format!("{}\n\n{}", e.letter, e.draft);
         Self {
-            open: documents::placeholders(&texts),
             evidence: documents::evidence(e, p, today),
             unsupported: documents::unsupported(&texts),
             requirements: documents::requirements(&job),
@@ -40,7 +38,7 @@ impl Review {
         }
     }
     fn ready(&self) -> bool {
-        self.open.is_empty()
+        self.evidence.open.is_empty()
             && self
                 .evidence
                 .statements
@@ -488,7 +486,7 @@ impl App {
             return false;
         };
         let evidence = &mut review.evidence;
-        warning(ui, "Noch offene Platzhalter", &review.open);
+        warning(ui, "Noch offene Platzhalter", &evidence.open);
         warning(
             ui,
             "Nur in der Anzeige, bei dir nicht belegt",
@@ -513,7 +511,7 @@ impl App {
                 ),
             );
         }
-        if !review.open.is_empty() {
+        if !evidence.open.is_empty() {
             ui.label("Ersetze oder entferne zuerst alle Platzhalter.");
             return false;
         }

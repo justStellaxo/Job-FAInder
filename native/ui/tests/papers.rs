@@ -881,3 +881,94 @@ fn a_denied_degree_cannot_be_approved_by_confirming_only_a_number() -> Result<()
     }
     Ok(())
 }
+
+#[test]
+fn confirming_a_degree_does_not_confirm_years_instead_of_projects() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    click(&mut app, &ctx, "Rust Developer");
+    let key = app.selected.clone().unwrap();
+    app.w.profile.cv = "5 Projekte abgeschlossen.".into();
+    app.w.entries.get_mut(&key).unwrap().letter =
+        "Ich habe 5 Jahre gearbeitet und einen Master.".into();
+    let text = shown(&mut app, &ctx).join(" ");
+    assert!(text.contains("5 · Fundstelle im Lebenslauf „5 Projekte abgeschlossen.“"));
+    press_named(&mut app, &ctx, "Aussage 1 bestätigen · Master");
+    assert!(find(&screen(&mut app, &ctx), "Ich habe die Unterlagen").is_none());
+    let path = dir.path().join("Brief.docx");
+    app.approved = true;
+    assert!(
+        app.export_to(&key, Export::Letter("Word"), path.clone())
+            .is_err()
+    );
+    assert!(!path.exists());
+    press_named(
+        &mut app,
+        &ctx,
+        "Aussage 2 bestätigen · „5“ in diesem Zusammenhang",
+    );
+    press_named(&mut app, &ctx, "Ich habe die Unterlagen");
+    app.export_to(&key, Export::Letter("Word"), path.clone())?;
+    assert_eq!(cv::read(&path)?, app.w.entries[&key].letter);
+
+    // A literal CV sentence alongside a new claim needs only that claim checked.
+    app.w.entries.get_mut(&key).unwrap().letter =
+        "5 Projekte abgeschlossen. Ich habe einen Master.".into();
+    let text = shown(&mut app, &ctx).join(" ");
+    assert!(
+        !app.approved && text.contains("Wörtlich aus dem Lebenslauf „5 Projekte abgeschlossen.“")
+    );
+    assert!(!text.contains("Aussage 2 bestätigen"));
+    press_named(&mut app, &ctx, "Aussage 1 bestätigen · Master");
+    assert!(find(&screen(&mut app, &ctx), "Ich habe die Unterlagen").is_some());
+    Ok(())
+}
+
+#[test]
+fn literal_cv_and_title_brackets_allow_review_but_never_replace_consent() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    click(&mut app, &ctx, "Rust Developer");
+    let key = app.selected.clone().unwrap();
+    let e = app.w.entries.get_mut(&key).unwrap();
+    e.job.title = "Koch [m/w/d]".into();
+    app.w.profile.cv = "Englisch [C1]\nFranzösisch [B2]".into();
+    e.draft = app.w.profile.cv.clone();
+    e.letter = format!(
+        "**{}**\nEnglisch [C1]\nMit freundlichen Grüßen",
+        documents::subject(e)
+    );
+    let out = screen(&mut app, &ctx);
+    assert!(find(&out, "Aussage 1 bestätigen").is_none());
+    assert!(find(&out, "Ich habe die Unterlagen").is_some());
+    let path = dir.path().join("Brief.docx");
+    assert!(
+        app.export_to(&key, Export::Letter("Word"), path.clone())
+            .is_err()
+    );
+    assert!(!path.exists());
+    press_named(&mut app, &ctx, "Ich habe die Unterlagen");
+    app.export_to(&key, Export::Letter("Word"), path.clone())?;
+    let read = cv::read(&path)?;
+    assert!(read.contains("Koch [m/w/d]") && read.contains("Englisch [C1]"));
+    let cv_path = dir.path().join("Lebenslauf.docx");
+    app.export_to(&key, Export::Draft("Word"), cv_path.clone())?;
+    assert_eq!(cv::read(&cv_path)?, app.w.profile.cv);
+    // New prompts in an otherwise unchanged line still block the export.
+    app.w
+        .entries
+        .get_mut(&key)
+        .unwrap()
+        .draft
+        .push_str(" [bitte prüfen]");
+    let text = shown(&mut app, &ctx).join(" ");
+    assert!(text.contains("Noch offene Platzhalter: [bitte prüfen]"));
+    assert!(!app.approved);
+    let e = app.w.entries.get_mut(&key).unwrap();
+    e.draft = app.w.profile.cv.clone();
+    e.letter = documents::letter(&app.w.profile.contact, e, chrono::Local::now().date_naive());
+    let text = shown(&mut app, &ctx).join(" ");
+    assert!(text.contains("Noch offene Platzhalter: [Warum diese Stelle"));
+    assert!(find(&screen(&mut app, &ctx), "Ich habe die Unterlagen").is_none());
+    Ok(())
+}

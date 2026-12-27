@@ -9,6 +9,7 @@ use std::{
 
 #[derive(Default)]
 pub struct Evidence {
+    pub open: Vec<String>,
     pub missing: Vec<String>,
     pub posting: Vec<String>,
     pub skills: Vec<String>,
@@ -69,7 +70,9 @@ fn sentences(line: &str) -> impl Iterator<Item = &str> {
         .filter(|s| !s.is_empty())
 }
 
-fn only_known_skills(text: &str, known: &[(String, String)]) -> bool {
+/// A simple list such as "Ich nutze Rust und Kafka" adds no further claim
+/// about Rust when Kafka already has its own confirmation.
+fn only_skill_list(text: &str, known: &[(String, String)], pending: &[(String, bool)]) -> bool {
     static INTRO: LazyLock<Regex> = LazyLock::new(|| {
         pattern(
             r"(?i)^(?:ich (?:nutze|kenne|verwende|arbeite mit)|kenntnisse(?: in)?|fähigkeiten|skills)\s*:?\s+",
@@ -84,6 +87,7 @@ fn only_known_skills(text: &str, known: &[(String, String)]) -> bool {
         known
             .iter()
             .any(|(s, line)| !line.is_empty() && s.eq_ignore_ascii_case(item))
+            || pending.iter().any(|(s, _)| s.eq_ignore_ascii_case(item))
     })
 }
 
@@ -92,14 +96,6 @@ pub fn evidence(e: &Entry, p: &Profile, today: NaiveDate) -> Evidence {
     // Exempt only entire lines of the generated frame, never words inside a new sentence.
     let frame = crate::documents::letter(&p.contact, e, today);
     let frame = frame.lines().map(str::trim).collect::<Vec<_>>();
-    let letter = e
-        .letter
-        .lines()
-        .filter(|l| !frame.contains(&l.trim()))
-        .collect::<Vec<_>>()
-        .join("\n");
-    let letter = OPEN.replace_all(&letter, " ");
-    let draft = OPEN.replace_all(&e.draft, " ");
     let mut result = Evidence::default();
     // An exact copy, including a negative statement, is the applicant's own
     // account. Never turn its individual words into new claims. The letter
@@ -113,10 +109,32 @@ pub fn evidence(e: &Entry, p: &Profile, today: NaiveDate) -> Evidence {
     }
     let mut pieces = Vec::new();
     let mut texts = String::new();
-    for (document, text) in [("Anschreiben", &letter), ("Lebenslauf", &draft)] {
+    for (document, text) in [("Anschreiben", &e.letter), ("Lebenslauf", &e.draft)] {
         for line in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
+            if document == "Anschreiben" && frame.contains(&line) {
+                // Template prompts occupy their own line. Literal brackets
+                // in the actual subject (e.g. "[m/w/d]") are part of the title.
+                if line.starts_with('[') && line.ends_with(']') && Some(line) != e.employer() {
+                    result.open.extend(crate::documents::placeholders(line));
+                }
+                continue;
+            }
             if document == "Lebenslauf" && original.contains_key(line) {
                 continue;
+            }
+            // Inspect the unmodified text first. "[C1]" in an exact quotation
+            // from the CV is a language level, not an unfinished template.
+            if !original.contains_key(line) && line.contains('[') {
+                let start = result.open.len();
+                // Appending a prompt to a quoted line should flag just the prompt.
+                for hit in OPEN.find_iter(line) {
+                    if !original.contains_key(line[..hit.end()].trim()) {
+                        result.open.push(hit.as_str().into());
+                    }
+                }
+                if result.open.len() > start {
+                    continue;
+                }
             }
             for sentence in sentences(line) {
                 let quote = original
@@ -204,6 +222,7 @@ pub fn evidence(e: &Entry, p: &Profile, today: NaiveDate) -> Evidence {
         }
         let mut sources = Vec::new();
         let mut confirmations = Vec::new();
+        let mut keywords = Vec::new();
         for term in terms(sentence).into_iter().chain(cv::skills(sentence)) {
             if let Some(note) = notes.get(&term)
                 && !sources.contains(note)
@@ -211,6 +230,8 @@ pub fn evidence(e: &Entry, p: &Profile, today: NaiveDate) -> Evidence {
                 sources.push(note.clone());
                 if unchecked.contains(&term) {
                     confirmations.push((term, false));
+                } else {
+                    keywords.push(term);
                 }
             }
         }
@@ -229,10 +250,17 @@ pub fn evidence(e: &Entry, p: &Profile, today: NaiveDate) -> Evidence {
         if sources.is_empty() {
             sources.push("Keine Fundstelle erkannt. Bitte anhand deiner Unterlagen prüfen.".into());
         }
-        // A section headed "Rust" and "Ich nutze Rust." repeat the same skill.
-        // New numbers, qualifications or changed context still need a separate check.
-        if confirmations.is_empty() && !only_known_skills(sentence, &known) {
-            confirmations.push(("Ganzen Satz".into(), false));
+        // A match on a single term does not prove its meaning in this sentence.
+        // Confirming a new degree cannot turn "5 Projekte" into "5 Jahre".
+        if (confirmations.is_empty() || !keywords.is_empty())
+            && !only_skill_list(sentence, &known, &confirmations)
+        {
+            let label = if confirmations.is_empty() {
+                "Ganzen Satz".into()
+            } else {
+                format!("„{}“ in diesem Zusammenhang", keywords.join("“, „"))
+            };
+            confirmations.push((label, false));
         }
         result.statements.push(Statement {
             document,
@@ -242,4 +270,32 @@ pub fn evidence(e: &Entry, p: &Profile, today: NaiveDate) -> Evidence {
         });
     }
     result
+}
+
+#[test]
+fn a_mixed_skill_list_only_needs_context_when_the_claim_changes() {
+    let p = Profile {
+        cv: "Rust und SQL".into(),
+        ..Default::default()
+    };
+    let checks = |text: &str| {
+        let entry = Entry {
+            draft: text.into(),
+            ..Default::default()
+        };
+        let report = evidence(&entry, &p, chrono::Local::now().date_naive());
+        assert_eq!(report.statements.len(), 1);
+        report.statements.into_iter().next().unwrap().confirmations
+    };
+    assert_eq!(
+        checks("Ich nutze Rust und Kafka."),
+        [("Kafka".into(), false)]
+    );
+    assert_eq!(
+        checks("Ich unterrichte Rust und Kafka."),
+        [
+            ("Kafka".into(), false),
+            ("„Rust“ in diesem Zusammenhang".into(), false)
+        ]
+    );
 }
