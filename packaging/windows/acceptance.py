@@ -32,17 +32,19 @@ def inspect(handle, scheduled):
             time.sleep(0.25)
         raise RuntimeError(f"No rendered window for {name}")
 
-    if not scheduled:
-        capture("profile")
-        return
-    initial = capture("scheduled")
     # UI Automation works on the non-interactive Windows runner. A posted
     # mouse message can lose its hover target before the click reaches egui.
-    subprocess.run(
-        ["powershell.exe", "-NoProfile", "-NonInteractive", "-File",
-         str(Path(__file__).with_name("open_results.ps1")), "-WindowHandle", str(handle.value)],
-        check=True, timeout=30,
-    )
+    automation = [
+        "powershell.exe", "-NoProfile", "-NonInteractive", "-File",
+        str(Path(__file__).with_name("open_results.ps1")), "-WindowHandle", str(handle.value),
+    ]
+    if not scheduled:
+        capture("profile")
+        if os.environ.get("JOBFINDER_TEST_BUILT_ZIP") == "1":
+            subprocess.run([*automation, "-ProfileSetup"], check=True, timeout=30)
+        return
+    initial = capture("scheduled")
+    subprocess.run(automation, check=True, timeout=30)
     for _ in range(12):
         time.sleep(0.25)
         results = capture("results")

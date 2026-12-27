@@ -1,5 +1,8 @@
 # Restrict UI Automation to the JobFINDER handle checked by smoke.window().
-param([Parameter(Mandatory = $true)][long] $WindowHandle)
+param(
+    [Parameter(Mandatory = $true)][long] $WindowHandle,
+    [switch] $ProfileSetup
+)
 
 $ErrorActionPreference = 'Stop'
 if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
@@ -9,36 +12,77 @@ Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
 $root = [System.Windows.Automation.AutomationElement]::FromHandle([IntPtr] $WindowHandle)
 if ($root.Current.Name -ne 'JobFINDER') { throw 'Unexpected window' }
-$byName = [System.Windows.Automation.PropertyCondition]::new(
-    [System.Windows.Automation.AutomationElement]::NameProperty, 'Treffer')
 $scope = [System.Windows.Automation.TreeScope]::Descendants
 $pattern = [System.Windows.Automation.TogglePattern]::Pattern
 
-# AccessKit populates its tree after a reader first connects. Only the
-# navigation button exposes a Toggle pattern with this name.
-function Get-ResultsButton {
-    foreach ($item in $root.FindAll($scope, $byName)) {
-        $toggle = $null
-        if ($item.Current.IsEnabled -and $item.TryGetCurrentPattern($pattern, [ref] $toggle)) {
-            return $toggle
+# AccessKit populates its tree after a reader first connects. Reacquire nodes
+# while the view changes. Names alone cannot distinguish headings from buttons.
+function Get-VerifiedJobControl {
+    param(
+        [string] $Name,
+        [System.Windows.Automation.ControlType] $Role,
+        [bool] $Enabled = $true,
+        [string] $ToggleState = ''
+    )
+    $byName = [System.Windows.Automation.PropertyCondition]::new(
+        [System.Windows.Automation.AutomationElement]::NameProperty, $Name)
+    $observed = 'missing'
+    for ($i = 0; $i -lt 50; $i++) {
+        try {
+            foreach ($item in $root.FindAll($scope, $byName)) {
+                $current = $item.Current
+                $observed = '{0} enabled={1}' -f $current.ControlType.ProgrammaticName, $current.IsEnabled
+                if ($null -ne $Role -and $current.ControlType.Id -ne $Role.Id) { continue }
+                if ($current.IsEnabled -ne $Enabled) { continue }
+                $toggle = $null
+                if ($ToggleState) {
+                    if (-not $item.TryGetCurrentPattern($pattern, [ref] $toggle)) { continue }
+                    $state = $toggle.Current.ToggleState.ToString()
+                    $observed += " toggle=$state"
+                    if ($state -ne $ToggleState) { continue }
+                }
+                Write-Host "Windows UI Automation [$Name] $observed"
+                return $toggle
+            }
+        } catch [System.Windows.Automation.ElementNotAvailableException] {
+            # A node was replaced during the switch from Suche to Treffer.
         }
+        Start-Sleep -Milliseconds 150
     }
+    throw "UI Automation mismatch for [$Name], expected $($Role.ProgrammaticName) enabled=$Enabled toggle=$ToggleState, observed $observed"
 }
 
-for ($i = 0; $i -lt 50; $i++) {
-    $button = Get-ResultsButton
-    if ($button) { break }
-    Start-Sleep -Milliseconds 150
-}
-if (-not $button) { throw 'No enabled Treffer button in the accessibility tree' }
-if ($button.Current.ToggleState -ne 'Off') { throw 'Expected to start on Suche' }
-$button.Toggle()
-for ($i = 0; $i -lt 40; $i++) {
-    Start-Sleep -Milliseconds 150
-    $button = Get-ResultsButton
-    if ($button -and $button.Current.ToggleState -eq 'On') {
-        Write-Host 'Windows UI Automation confirmed that Treffer is selected'
-        exit 0
+$built = $env:JOBFINDER_TEST_BUILT_ZIP -eq '1'
+$button = [System.Windows.Automation.ControlType]::Button
+$edit = [System.Windows.Automation.ControlType]::Edit
+$checkbox = [System.Windows.Automation.ControlType]::CheckBox
+$combo = [System.Windows.Automation.ControlType]::ComboBox
+if ($ProfileSetup) {
+    $null = Get-VerifiedJobControl 'Profilname' $edit
+    $null = Get-VerifiedJobControl 'Profil anlegen' $button
+    $null = Get-VerifiedJobControl 'Suche' $button $true 'On'
+    foreach ($name in @('Treffer', 'Bewerbungen', 'Lebenslauf')) {
+        $null = Get-VerifiedJobControl $name $button $false
     }
+    exit 0
 }
-throw 'Treffer did not become the active view'
+
+# The independently checked historical ZIP only promised a selectable Treffer button.
+if ($built) {
+    $null = Get-VerifiedJobControl 'Suche' $button $true 'On'
+    $null = Get-VerifiedJobControl 'Suchprofil' $combo
+    $null = Get-VerifiedJobControl 'Ort oder Region' $edit
+    $null = Get-VerifiedJobControl 'Zielregion erforderlich' $checkbox $true 'Off'
+} else {
+    $button = $null
+}
+$results = Get-VerifiedJobControl 'Treffer' $button $true 'Off'
+$results.Toggle()
+$null = Get-VerifiedJobControl 'Treffer' $button $true 'On'
+Write-Host 'Windows UI Automation confirmed that Treffer is selected'
+if ($built) {
+    $null = Get-VerifiedJobControl 'Suche' $button $true 'Off'
+    $null = Get-VerifiedJobControl 'Filtern nach' $edit
+    $null = Get-VerifiedJobControl 'Statusfilter' $combo
+    $null = Get-VerifiedJobControl 'Remote oder hybrid' $checkbox $true 'Off'
+}
