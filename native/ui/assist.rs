@@ -301,7 +301,7 @@ impl App {
             format!("{} · {}", e.job.title, e.employer_label()),
             18.,
         ));
-        design::hint(ui, target.address());
+        design::hint(ui, target.form_url());
         ui.label("Schon beim Ausfüllen können Kontaktdaten und Lebenslauf an den Anbieter gehen. Ohne eindeutig passenden Stellentitel füllt die App nichts aus. Anmeldung, Sicherheitsabfragen und weitere Fragen übernimmst du selbst.");
         ui.add_space(4.);
         ui.label(design::bold(ui, "Kontaktdaten", 18.));
@@ -464,7 +464,7 @@ impl App {
         if let Some(result) = last {
             browser_result(ui, result);
         }
-        design::hint(ui, format!("Bisheriges Formular: {address}"));
+        design::hint(ui, format!("Versandsperre für: {address}"));
         ui.label(design::bold(ui, "Ergebnis festhalten", 18.));
         ui.label("Die App erkennt spätere Schritte im Browser nicht. Hier vermerkst du das Ergebnis, ohne etwas zu versenden.");
         if self.w.entries[key].status == "Versand prüfen"

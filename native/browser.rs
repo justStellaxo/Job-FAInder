@@ -93,6 +93,11 @@ impl Target {
         })
     }
 
+    /// The actual destination can differ from the shared posting address.
+    pub fn form_url(&self) -> &str {
+        &self.form
+    }
+
     /// Identifies the posting for the lock and for display.
     pub fn address(&self) -> &str {
         &self.posting
@@ -161,6 +166,7 @@ const LIMIT: usize = 10 * 1024 * 1024;
 const MANUAL: &str = "Nichts ausgefüllt: Formular nicht erkannt, Anmeldung nötig oder Seite nicht erreichbar. Bitte im Browser selbst bewerben.";
 const FILLED: &str = "Bekannte Felder ausgefüllt, nichts abgesendet. Bitte im Browser prüfen, ergänzen und selbst absenden.";
 const UNSENT: &str = "Ausgefüllt, aber nicht abgesendet: Das Formular enthält weitere Fragen oder weicht vom erwarteten Aufbau ab. Bitte im Browser prüfen und selbst absenden.";
+const CHANGED_TITLE: &str = "Der Stellentitel hat sich geändert. Daten können bereits übertragen sein. Bitte nicht absenden. Prüfe Stelle und Eingang im Browser und im Postfach.";
 const UNCLEAR: &str = "Versand unklar. Bitte den Eingang direkt prüfen und nicht erneut absenden.";
 const CONFIRMED: &str = "Das Formular hat den Eingang der Bewerbung bestätigt.";
 
@@ -191,7 +197,12 @@ impl Outcome {
         if reply == Some("manual") {
             return false;
         }
-        (self.stage, self.text) = (Stage::Unclear, UNCLEAR.into());
+        let warning = if reply == Some("titleChanged") {
+            CHANGED_TITLE
+        } else {
+            UNCLEAR
+        };
+        (self.stage, self.text) = (Stage::Unclear, warning.into());
         reply == Some("clicked")
     }
 
@@ -271,7 +282,12 @@ pub fn assist(
         anyhow!("Chrome/Chromium konnte nicht isoliert gestartet werden. Bitte manuell bewerben.")
     })?;
     let args = arguments(title, company, contact, cv);
-    Ok(drive(&mut page, &target.form, args, send && target.submits))
+    Ok(drive(
+        &mut page,
+        target.form_url(),
+        args,
+        send && target.submits,
+    ))
 }
 
 fn arguments(title: &str, company: &str, contact: &Contact, cv: &Document) -> Value {
@@ -304,6 +320,7 @@ fn drive(page: &mut cdp::Page, url: &str, args: Value, send: bool) -> Outcome {
     };
     let (complete, mut outcome) = match entered {
         Entered::Nothing => return Outcome::new(Stage::Nothing, MANUAL),
+        Entered::TitleChanged => return Outcome::new(Stage::Unclear, CHANGED_TITLE),
         Entered::Unclear => return Outcome::new(Stage::Unclear, UNCLEAR),
         Entered::Known(report) => (
             report.ready_to_submit(),
@@ -377,6 +394,7 @@ impl Report {
 
 enum Entered {
     Nothing,
+    TitleChanged,
     Unclear,
     Known(Report),
 }
@@ -384,12 +402,14 @@ enum Entered {
 fn fill(page: &mut cdp::Page, args: Value) -> Result<Entered> {
     match page.step("fill", args)?.as_str() {
         "filled" => (),
+        "titleChanged" => return Ok(Entered::TitleChanged),
         "manual" => return Ok(Entered::Nothing),
         _ => return Ok(Entered::Unclear),
     }
     // Pages may check or reset the values.
     sleep(Duration::from_millis(850));
     Ok(match page.step("report", Value::Null)?.as_str() {
+        "titleChanged" => Entered::TitleChanged,
         "unclear" => Entered::Unclear,
         text => Entered::Known(serde_json::from_str(text)?),
     })

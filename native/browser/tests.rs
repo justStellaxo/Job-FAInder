@@ -774,7 +774,22 @@ fn reviewed_form_checks_the_visible_posting_before_and_during_each_transfer() ->
             json!([0, "Demo Muster", "", 0])
         );
         assert_eq!(outcome.stage, Stage::Unclear);
+        assert!(outcome.text.contains("Stellentitel") && outcome.text.contains("nicht absenden"));
     }
+    // A changed posting after a clean report cancels the last click and
+    // must not recommend finishing an application for the wrong role.
+    assert!(entered(&mut page, &local_page(FORM), args.clone())?.complete);
+    evaluate(
+        &mut page,
+        "document.querySelector('h1').innerText='Changed after report'",
+    )?;
+    let mut result = Outcome::new(Stage::Filled, UNSENT);
+    let response = page.step("submit", Value::Null)?;
+    assert!(!result.check_submit_reply(Some(&response)));
+    assert_eq!(evaluate(&mut page, "count")?, 0);
+    assert_eq!(result.stage, Stage::Unclear);
+    assert!(result.text.contains("Stellentitel") && result.text.contains("nicht absenden"));
+    assert!(!result.text.contains("selbst absenden"));
     // Lever-style role headings can allow filling, never an extra click.
     let html = FORM.replace(
         "<h1>Example vacancy</h1>",

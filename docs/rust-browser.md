@@ -28,8 +28,11 @@ sofort hochladen. Das Schließen des Fensters ruft diese Daten nicht zurück.
   `jobs.eu.lever.co` und `jobs.ashbyhq.com`. Die Assistenz entfernt Parameter
   und Fragmente und ergänzt für Lever `/apply`, für Ashby `/application`.
   Liegt eine Greenhouse-Stelle auf der Seite des Arbeitgebers, öffnet die App
-  das zugehörige Greenhouse-Formular und füllt es nur aus. Die Adressform ist
-  nicht mit echten Stellen geprüft. Andere Karriereseiten bleiben manuell.
+  das zugehörige Greenhouse-Formular und füllt es nur aus. Vor der Freigabe
+  siehst du die vollständige Zieladresse des Formulars. Der direkte und der
+  eingebettete Weg zur gleichen Stelle teilen sich die Versandsperre. Dieses
+  eingebettete Formular wurde ausschließlich lokal nachgestellt. Andere
+  Karriereseiten bleiben manuell.
 * Vor der ersten Eingabe vergleicht die App den freigegebenen Stellentitel
   mit der sichtbaren Überschrift. Fehlt sie, gibt es mehrere oder weicht
   der Text ab, bleiben Kontakt und Datei bei dir. Prüfe die Stelle selbst

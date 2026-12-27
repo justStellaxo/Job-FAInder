@@ -577,3 +577,38 @@ fn jumps_to_output_and_form_are_local_and_grant_no_permissions() -> Result<()> {
 }
 
 mod owners;
+
+#[test]
+fn the_hosted_form_displays_its_actual_destination_and_keeps_the_shared_lock() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    let key = show_form(&mut app, dir.path())?;
+    let url = "https://example.invalid/karriere/test?ref=extern";
+    app.w.entries.get_mut(&key).unwrap().job.url = url.into();
+    let _ = frame_of(TALL.y, &mut app, &ctx, vec![]);
+    let form = frame_of(TALL.y, &mut app, &ctx, vec![])
+        .into_iter()
+        .map(|(s, _)| s)
+        .collect::<Vec<_>>()
+        .join("\n");
+    let (_, review) = form
+        .split_once("Einzelbewerbung im sichtbaren Browser")
+        .unwrap();
+    let (as_shown, _) = review.split_once(CHECK).expect("Freigabe");
+    let destination = "https://job-boards.greenhouse.io/embed/job_app?for=example&token=123";
+    assert!(as_shown.contains(destination), "{as_shown}");
+    assert!(!as_shown.contains("ref=extern"));
+    assert!(!review.contains(SEND));
+    let out = output(&mut app, &ctx, TALL, vec![]);
+    assert!(find(&out, "Nur ausfüllen").unwrap().is_disabled());
+    press_at(&mut app, &ctx, TALL, CHECK);
+    let out = output(&mut app, &ctx, TALL, vec![]);
+    assert!(!find(&out, "Nur ausfüllen").unwrap().is_disabled());
+    let e = &app.w.entries[&key];
+    let actual = browser::posting_target(e.board.as_ref().unwrap(), &e.job).unwrap();
+    assert_eq!(actual.address(), ADDRESS);
+    assert!(!actual.submits());
+    app.w.entries.get_mut(&key).unwrap().job.url = ADDRESS.into();
+    assert!(!allowed(&mut app, &ctx));
+    Ok(())
+}

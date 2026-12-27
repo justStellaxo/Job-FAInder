@@ -228,6 +228,7 @@ pub(super) const INSTALL: &str = r#"
     expected = {first:arg.first, last:arg.last, full:arg.first+' '+arg.last, email:arg.email, phone:arg.phone, title:arg.title, company:arg.company};
     if (strict) strict = fillStrict(arg);
     const filled = strict || (!disclosed && fillKnown());
+    if (disclosed && !samePosting()) return 'titleChanged';
     if (disclosed && lost()) return 'unclear';
     return filled || disclosed ? 'filled' : 'manual';
   }
@@ -250,6 +251,7 @@ pub(super) const INSTALL: &str = r#"
   }
   function report() {
     if (strict && !matches()) strict = false;
+    if (disclosed && !samePosting()) return 'titleChanged';
     if (disclosed && lost()) return 'unclear';
     const filled = [], open = new Set(), known = new Set();
     if (!area?.isConnected) return JSON.stringify({complete:false, filled, open:['Formular hat sich geändert, alle Angaben prüfen']});
@@ -286,6 +288,7 @@ pub(super) const INSTALL: &str = r#"
     return JSON.stringify({complete:strict, filled, open:[...open].slice(0,30)});
   }
   function submit() {
+    if (disclosed && !samePosting()) return 'titleChanged';
     if (!strict || attempted || !matches() || heading.length !== 1 || !heading[0]) return 'manual';
     const candidates = buttons();
     if (candidates.length !== 1) return 'manual';

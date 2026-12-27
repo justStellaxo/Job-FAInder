@@ -34,7 +34,13 @@ leer. Wechselte die Überschrift nach der ersten Eingabe, blieben E-Mail
 und Datei leer und der Versuch galt als ungeklärt. Eine einzelne passende
 Stellenüberschrift der zweiten Ebene nach dem Muster von Lever erlaubte nur
 das Ausfüllen. Die lokale Testseite mit passendem Haupttitel registrierte
-genau einen Klick nach der ausdrücklichen Einzelfreigabe.
+genau einen Klick nach der ausdrücklichen Einzelfreigabe. Ein zusätzlicher
+Titelwechsel nach dem letzten Bericht und unmittelbar vor der Aktion
+ergab null Klicks. Danach warnt die App vor dem Absenden und behält die
+Sperre bei. Der Oberflächentest
+`the_hosted_form_displays_its_actual_destination_and_keeps_the_shared_lock`
+prüft unabhängig davon, dass auch für ein eingebettetes Formular schon
+vor der Freigabe die tatsächliche Zieladresse angezeigt wird.
 
 Der neue Prüflauf mit Chrome for Testing 159.0.8154.112 unter Linux nutzte
 ausschließlich lokale Testformulare und erfundene Daten. Bubblewrap trennte
