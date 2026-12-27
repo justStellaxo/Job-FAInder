@@ -8,6 +8,195 @@ const DUMMY_ID: &str = "FiktiveAdzunaKennungNurFuerTests";
 const DUMMY_KEY: &str = "FiktiverAdzunaSchluesselOhneZugang";
 const DUMMY_TOKEN: &str = "FiktiverOpenAISchluesselOhneZugang";
 
+fn damaged_active_profile(dir: &Path, another: bool) -> Result<i64> {
+    let db = Store::open(dir)?;
+    let mut profile = Profile {
+        name: "Nord".into(),
+        query: "Rust".into(),
+        sources: vec![Source::new("Demo", "")],
+        schedule: Schedule {
+            hours: 6,
+            last: 1,
+            min_score: 0,
+        },
+        ..Default::default()
+    };
+    if another {
+        db.create(&profile)?;
+    }
+    profile.name = "Süd".into();
+    let id = db.create(&profile)?;
+    db.remember_profile(id)?;
+    db.backup(&dir.join("vorher.sqlite3"))?;
+    drop(db);
+    let db = Connection::open(dir.join("workspace.sqlite3"))?;
+    db.execute(
+        "UPDATE profiles SET data=? WHERE id=?",
+        rusqlite::params![
+            r#"{"name":"Süd","schedule":{"hours":"FiktivePrivatnotiz"}}"#,
+            id
+        ],
+    )?;
+    Ok(id)
+}
+
+#[test]
+fn unreadable_active_profile_waits_for_explicit_choice_without_saving_or_searching() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let damaged = damaged_active_profile(dir.path(), true)?;
+    let workspace = dir.path().join("workspace.sqlite3");
+    let original = records(&workspace)?;
+    let mut app = App::new(Store::open(dir.path())?, false)?;
+    assert!(app.choosing_profile());
+    assert!(app.error.contains("nicht lesbar"));
+    assert!(!app.error.contains("FiktivePrivatnotiz") && !app.error.contains("Süd"));
+    let ctx = egui::Context::default();
+    style(&ctx);
+    let screen = shell::screen(&mut app, &ctx);
+    assert!(shell::find(&screen, "Sicherung wiederherstellen").is_some());
+    for label in [
+        "Suchen",
+        "Profil anlegen",
+        "Alte Datenbank importieren",
+        "Profil löschen",
+    ] {
+        assert!(shell::find(&screen, label).is_none());
+    }
+    let size = egui::vec2(1180., 800.);
+    shell::press_at(&mut app, &ctx, size, "Profil öffnen · Süd");
+    assert!(app.error.contains("Dieses Profil"));
+    assert!(!app.error.contains("FiktivePrivatnotiz") && !app.error.contains("Süd"));
+    assert!(app.choosing_profile() && !app.busy() && app.live.is_none());
+    assert_eq!(app.db.last_profile(&app.profiles), damaged);
+    app.save_all()?;
+    assert!(app.may_close());
+    assert_eq!(records(&workspace)?, original);
+
+    shell::press_at(&mut app, &ctx, size, "Profil öffnen · Nord");
+    assert!(app.error.is_empty() && app.id != 0 && app.id != damaged);
+    assert_eq!(app.w.profile.name, "Nord");
+    app.scheduled()?;
+    assert!(app.live.is_some());
+    finish(&mut app)?;
+    assert!(app.w.runs[0].scheduled);
+    let active = app.id;
+    let error = app.switch(damaged).unwrap_err().to_string();
+    assert!(!error.contains("FiktivePrivatnotiz"));
+    assert_eq!(app.id, active);
+    assert_eq!(records(&workspace)?["profiles"][1], original["profiles"][1]);
+    drop(app);
+    assert_eq!(App::new(Store::open(dir.path())?, false)?.id, active);
+    Ok(())
+}
+
+#[test]
+fn unreadable_entries_and_runs_never_publish_a_partial_profile() -> Result<()> {
+    for sql in [
+        "INSERT INTO entries(profile,key,data) VALUES(?,'test','{')",
+        "INSERT INTO runs(profile,data) VALUES(?,'{')",
+    ] {
+        let dir = tempfile::tempdir()?;
+        let db = Store::open(dir.path())?;
+        let id = db.create(&Profile {
+            name: "Test".into(),
+            query: "FiktivePrivatnotiz".into(),
+            ..Default::default()
+        })?;
+        db.remember_profile(id)?;
+        db.save_entry(id, "a", &Entry::default())?;
+        let path = dir.path().join("workspace.sqlite3");
+        Connection::open(&path)?.execute(sql, [id])?;
+        let before = records(&path)?;
+        let mut app = App::new(db, false)?;
+        assert!(app.choosing_profile());
+        assert!(
+            app.w.profile.query.is_empty() && app.w.entries.is_empty() && app.w.runs.is_empty()
+        );
+        assert!(!app.error.contains("FiktivePrivatnotiz"));
+        assert!(app.may_close());
+        assert_eq!(records(&path)?, before);
+    }
+    Ok(())
+}
+
+#[test]
+fn recovery_keeps_the_damaged_copy_and_pauses_restored_schedules_across_restart() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let id = damaged_active_profile(dir.path(), false)?;
+    let workspace = dir.path().join("workspace.sqlite3");
+    let damaged = records(&workspace)?;
+    let backup = dir.path().join("vorher.sqlite3");
+    let mut app = App::new(Store::open(dir.path())?, false)?;
+    let ctx = egui::Context::default();
+    style(&ctx);
+    app.check_backup(&workspace)?;
+    let error = finish(&mut app).unwrap_err().to_string();
+    assert!(!error.contains("Süd") && !error.contains("FiktivePrivatnotiz"));
+    assert!(app.choosing_profile());
+    app.check_backup(&backup)?;
+    finish(&mut app)?;
+    let screen = shell::screen(&mut app, &ctx);
+    assert!(
+        shell::find(&screen, "Jetzt wiederherstellen")
+            .unwrap()
+            .is_disabled()
+    );
+    assert!(shell::find(&screen, "Profil öffnen · Süd").is_none());
+    assert_eq!(records(&workspace)?, damaged);
+    click(
+        &mut app,
+        &ctx,
+        "Aktuelle Daten durch diese Sicherung ersetzen",
+    );
+    click(&mut app, &ctx, "Jetzt wiederherstellen");
+    assert!(app.pending.is_some());
+    finish(&mut app)?;
+    assert!(app.choosing_profile());
+    shell::screen(&mut app, &ctx);
+    assert!(app.live.is_none() && !app.busy());
+    let saved = std::fs::read_dir(app.db.backups())?.next().unwrap()?.path();
+    assert_eq!(records(&saved)?, damaged);
+    assert_eq!(records(&workspace)?, records(&backup)?);
+    drop(app);
+    let mut app = App::new(Store::open(dir.path())?, false)?;
+    shell::screen(&mut app, &ctx);
+    assert!(app.choosing_profile() && !app.busy() && app.live.is_none());
+    assert_eq!(records(&workspace)?, records(&backup)?);
+    click(&mut app, &ctx, "Profil öffnen · Süd");
+    assert_eq!(app.id, id);
+    app.scheduled()?;
+    assert!(app.live.is_some());
+    finish(&mut app)?;
+    assert!(app.w.runs[0].scheduled);
+    Ok(())
+}
+
+#[test]
+fn recovery_requires_a_persistent_pause_before_replacing_profiles() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    damaged_active_profile(dir.path(), false)?;
+    let workspace = dir.path().join("workspace.sqlite3");
+    let damaged = records(&workspace)?;
+    let mut app = App::new(Store::open(dir.path())?, false)?;
+    app.check_backup(&dir.path().join("vorher.sqlite3"))?;
+    finish(&mut app)?;
+    // Saving a choice must fail even when the test user has elevated rights.
+    std::fs::create_dir(
+        dir.path()
+            .join(format!("last-profile.{}.tmp", std::process::id())),
+    )?;
+    app.restore_backup()?;
+    assert!(
+        finish(&mut app)
+            .unwrap_err()
+            .to_string()
+            .contains("Schreibrechte")
+    );
+    assert!(app.choosing_profile());
+    assert_eq!(records(&workspace)?, damaged);
+    Ok(())
+}
+
 #[test]
 fn backup_keeps_original_files_and_excludes_both_session_keys() -> Result<()> {
     let dir = tempfile::tempdir()?;

@@ -14,7 +14,7 @@ impl Replacement {
     fn load(db: &Store, select: Option<i64>) -> Result<Self> {
         let profiles = db.profiles()?;
         let id = select
-            .filter(|id| profiles.iter().any(|(i, _)| i == id))
+            .filter(|id| *id == 0 || profiles.iter().any(|(i, _)| i == id))
             .or_else(|| profiles.first().map(|(i, _)| *i))
             .unwrap_or_default();
         let workspace = if id == 0 {
@@ -147,9 +147,15 @@ impl App {
         self.settled()?;
         self.data.backup = None;
         self.data.confirmed = false;
+        let recovery = self.choosing_profile();
         let path = path.to_owned();
         self.run_transfer("Sicherung wird geprüft …", move |_, transfer, _, _| {
-            let backup = Candidate::open_with(&path, transfer)?;
+            let checked = Candidate::open_with(&path, transfer);
+            let backup = if recovery {
+                checked.context("Die Sicherung konnte nicht geprüft werden. Bitte eine andere JobFINDER-Sicherung auswählen.")?
+            } else {
+                checked?
+            };
             Ok(Box::new(move |app| {
                 app.data.backup = Some(backup);
                 app.saved("Sicherung geprüft · bitte die angezeigten Profile kontrollieren");
@@ -165,13 +171,24 @@ impl App {
         }
         self.save_all()?;
         self.data.confirmed = false;
+        let recovery = self.choosing_profile();
         self.run_transfer(
             "Vorherigen Stand sichern und Sicherung wiederherstellen …",
-            |db, _, old, data| {
+            move |db, _, old, data| {
                 let backup = data.backup.as_ref().context("Bitte Sicherung auswählen.")?;
-                let saved = db.restore(backup)?;
+                // Persist the pause before replacing any rows. Even if the app
+                // exits after commit, a restored schedule must await a choice.
+                if recovery {
+                    db.remember_profile(0).context("Die Profilwahl konnte nicht zurückgesetzt werden. Daten unverändert. Bitte Schreibrechte und freien Speicher prüfen.")?;
+                }
+                let result = db.restore(backup);
+                let saved = if recovery {
+                    result.context("Wiederherstellung fehlgeschlagen. Bitte Schreibrechte und freien Speicher prüfen und JobFINDER neu starten.")?
+                } else {
+                    result?
+                };
                 *old = Workspace::default();
-                let state = Replacement::load(db, None);
+                let state = Replacement::load(db, recovery.then_some(0));
                 Ok(Box::new(move |app| {
                     app.discard_inputs();
                     app.install_replacement(state)?;

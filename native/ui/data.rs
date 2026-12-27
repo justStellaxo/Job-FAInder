@@ -429,10 +429,33 @@ impl App {
         Ok(false)
     }
 
-    /// True after the workspace was replaced or extended: the caller must not go on drawing.
-    pub(super) fn data(&mut self, ui: &mut Ui) -> Result<bool> {
+    pub(super) fn recovery(&mut self, ui: &mut Ui) -> Result<()> {
+        design::title(ui, "Profil öffnen");
+        ui.label("Geplante Suchen bleiben aus, bis du ein Profil öffnest. Dann können fällige Suchen sofort starten.");
+        ui.add_space(8.);
+        if self.backup_options(ui)? || self.data.backup.is_some() {
+            return Ok(());
+        }
+        ui.add_space(8.);
+        ui.separator();
+        ui.label(design::bold(ui, "Vorhandene Profile", 18.));
+        design::hint(
+            ui,
+            "Beim Öffnen eines Profils bleiben alle anderen Profile unverändert.",
+        );
+        for (id, name) in &self.profiles {
+            let button = egui::Button::new(format!("Profil öffnen · {name}")).wrap();
+            if ui.add(button).clicked() {
+                return self.switch(*id);
+            }
+        }
+        Ok(())
+    }
+
+    fn backup_options(&mut self, ui: &mut Ui) -> Result<bool> {
         ui.horizontal_wrapped(|ui| -> Result<()> {
-            if ui.button("Sicherung aller Profile erstellen").clicked()
+            if !self.choosing_profile()
+                && ui.button("Sicherung aller Profile erstellen").clicked()
                 && let Some(path) = self
                     .dialog
                     .clone()
@@ -478,7 +501,7 @@ impl App {
                     &mut self.data.confirmed,
                     "Aktuelle Daten durch diese Sicherung ersetzen",
                 );
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     restore = ui
                         .add_enabled(
                             self.data.confirmed,
@@ -502,6 +525,14 @@ impl App {
                 "Automatische Sicherungen enthalten auch später gelöschte Daten. Ordner: {}",
                 folder.display()
             ));
+        }
+        Ok(false)
+    }
+
+    /// True after the workspace was replaced or extended: the caller must not go on drawing.
+    pub(super) fn data(&mut self, ui: &mut Ui) -> Result<bool> {
+        if self.backup_options(ui)? {
+            return Ok(true);
         }
         if self.id != 0 {
             ui.horizontal_wrapped(|ui| -> Result<()> {

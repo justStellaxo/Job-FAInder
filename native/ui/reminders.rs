@@ -15,7 +15,7 @@ pub(super) struct State {
 
 impl State {
     pub(super) fn load(db: &Store, id: i64, profiles: usize) -> Self {
-        let others = if profiles > 1 {
+        let others = if id != 0 && profiles > 1 {
             db.other_reminders(id)
         } else {
             Ok(Vec::new())

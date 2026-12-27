@@ -33,7 +33,9 @@ impl Store {
                 .trim()
                 .parse::<i64>()
                 .ok()?;
-            available.iter().any(|p| p.0 == id).then_some(id)
+            // Zero explicitly pauses selection after recovery, even when a
+            // restored profile happens to reuse the previously active ID.
+            (id == 0 || available.iter().any(|p| p.0 == id)).then_some(id)
         };
         stored().unwrap_or_else(|| available.first().map_or(0, |p| p.0))
     }

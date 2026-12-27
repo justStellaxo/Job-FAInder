@@ -152,6 +152,19 @@ entfernt. Die Datei nicht von Hand als `workspace.sqlite3` austauschen, sonst
 können neuere Sperren verloren gehen. Vor Änderungen am Datenbankformat
 entsteht automatisch eine Sicherung.
 
+**Wenn ein Profil nicht lesbar ist.** Beim Start kannst du ein anderes
+Profil öffnen oder eine Sicherung prüfen. Das Öffnen eines anderen Profils
+ändert den defekten Eintrag nicht. Eine bestätigte Wiederherstellung
+ersetzt alle Profile und legt den bisherigen Stand im Unterordner
+`backups` ab. Auch nach einem Neustart warten geplante Suchen auf deine
+Profilwahl. Sobald du ein Profil öffnest, können fällige Suchen starten.
+
+**Wenn die Datenbank nicht lesbar ist.** Schließe JobFINDER, kopiere den
+gesamten oben genannten Datenordner samt Unterordnern an einen sicheren,
+privaten Ort und hole fachkundige Hilfe zur Wiederherstellung. Lass die
+Originaldateien unverändert. Auch eine beschädigte Datenbank kann noch
+Einträge und Versandsperren enthalten, die in älteren Sicherungen fehlen.
+
 **Wechsel von 0.1.x auf den aktuellen Entwicklungsstand.** Beim ersten Start
 sichert die App den alten Arbeitsbereich, bevor sie das Datenformat auf Stand 3
 anhebt. Ist die Sicherung nicht möglich, bleibt der alte Stand erhalten.

@@ -46,9 +46,12 @@ fn run() -> Result<()> {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1180., 800.])
             .with_min_inner_size([850., 590.])
-            .with_icon(eframe::icon_data::from_png_bytes(include_bytes!(
-                "../packaging/windows/jobfinder.png"
-            ))?),
+            .with_icon(
+                eframe::icon_data::from_png_bytes(include_bytes!(
+                    "../packaging/windows/jobfinder.png"
+                ))
+                .context("Das Programmsymbol ist beschädigt. Bitte JobFINDER neu installieren.")?,
+            ),
         ..Default::default()
     };
     eframe::run_native(
@@ -59,17 +62,18 @@ fn run() -> Result<()> {
             Ok(Box::new(app))
         }),
     )
-    .map_err(|e| anyhow::anyhow!("{e}"))
+    .map_err(|_| anyhow::anyhow!("Das Fenster konnte nicht geöffnet werden. Bitte die grafische Sitzung und den Grafiktreiber prüfen."))
 }
 
 fn main() -> std::process::ExitCode {
     if let Err(err) = run() {
-        eprintln!("{err:#}");
+        // An underlying SQLite or JSON error can contain local paths or saved text.
+        eprintln!("{err}");
         if !std::env::args().any(|s| s.starts_with("--")) {
             rfd::MessageDialog::new()
                 .set_title("JobFINDER")
                 .set_level(rfd::MessageLevel::Error)
-                .set_description(format!("{err:#}"))
+                .set_description(err.to_string())
                 .show();
         }
         return std::process::ExitCode::FAILURE;

@@ -408,11 +408,14 @@ struct Comparison {
 impl App {
     pub(super) fn new(db: Store, smoke: bool) -> Result<Self> {
         let profiles = db.profiles()?;
-        let id = db.last_profile(&profiles);
-        let w = if id == 0 {
-            Workspace::default()
+        let last = db.last_profile(&profiles);
+        let (id, w, error) = if last == 0 {
+            (0, Workspace::default(), String::new())
         } else {
-            db.load(id)?
+            match db.load(last) {
+                Ok(w) => (last, w, String::new()),
+                Err(_) => (0, Workspace::default(), "Das zuletzt verwendete Profil ist nicht lesbar. Bitte ein anderes Profil öffnen oder eine Sicherung wählen.".into()),
+            }
         };
         let reminders = reminders::State::load(&db, id, profiles.len());
         let schedule = schedule::State::load(&w);
@@ -443,7 +446,7 @@ impl App {
             run_notice: false,
             run: None,
             status: String::new(),
-            error: String::new(),
+            error,
             model: "gpt-6.2-sol".into(),
             token: String::new(),
             include_cv: false,
@@ -477,6 +480,12 @@ impl App {
 
     fn busy(&self) -> bool {
         self.pending.is_some() || self.run.is_some()
+    }
+
+    /// An existing workspace without an active profile is awaiting an explicit
+    /// choice. The empty placeholder must never be treated as a saved profile.
+    fn choosing_profile(&self) -> bool {
+        self.id == 0 && !self.profiles.is_empty()
     }
 
     /// Results belong to the open profile, so it cannot be exchanged meanwhile.
@@ -1176,6 +1185,9 @@ impl App {
     }
 
     fn content(&mut self, ui: &mut Ui) -> Result<()> {
+        if self.choosing_profile() {
+            return self.recovery(ui);
+        }
         if self.id == 0 && self.page != Page::Settings {
             return self.welcome(ui);
         }
@@ -1225,7 +1237,8 @@ impl App {
         {
             ctx.request_repaint_after(delay);
         }
-        if !self.closing {
+        let choosing = self.choosing_profile();
+        if !self.closing && !choosing {
             if shortcut(ctx, Modifiers::COMMAND, Key::Z)
                 && let Err(err) = self.undo()
             {
@@ -1240,7 +1253,11 @@ impl App {
         }
         let compact = ctx.screen_rect().width() < 760.;
         self.status_bar(ctx);
-        if compact {
+        if choosing {
+            egui::TopBottomPanel::top("recovery")
+                .frame(egui::Frame::NONE.fill(design::RAIL).inner_margin(12))
+                .show(ctx, design::brand);
+        } else if compact {
             egui::TopBottomPanel::top("compact")
                 .frame(
                     egui::Frame::NONE

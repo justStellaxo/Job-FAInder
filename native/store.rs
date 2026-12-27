@@ -44,6 +44,10 @@ pub struct Store {
 
 struct WorkspaceLock(File);
 
+const UNREADABLE: &str = "Die lokale Datenbank ist nicht lesbar. JobFINDER schließen und den gesamten Datenordner einschließlich der Sicherungen an einen sicheren Ort kopieren. Die Datei workspace.sqlite3 weder löschen noch ersetzen. Für die Wiederherstellung fachkundige Hilfe holen. Den Speicherort nennt die Anleitung unter „Daten und Wechsel“.";
+const NOT_WRITABLE: &str =
+    "Der Datenordner ist nicht zugänglich. Bitte Schreibrechte und freien Speicher prüfen.";
+
 impl Drop for WorkspaceLock {
     fn drop(&mut self) {
         // On Unix a child between fork and exec can briefly share the descriptor.
@@ -61,26 +65,44 @@ pub struct Erase {
     pub versions: bool,
 }
 
-/// Apply missing steps in one transaction. `dir` receives a backup before existing data changes.
+/// Apply missing steps in one transaction. Only an existing workspace has a
+/// backup destination. New databases and disposable preview copies have none.
 fn migrate(db: &mut Connection, schema: &[&str], dir: Option<&Path>) -> Result<()> {
-    let version: usize = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+    let version: usize = db
+        .query_row("PRAGMA user_version", [], |r| r.get(0))
+        .context(UNREADABLE)?;
     ensure!(
         version <= schema.len(),
         "Neuere Datenbankversion: bitte App aktualisieren."
     );
+    if dir.is_some() {
+        // Never initialize over a truncated or unrelated database. Check only
+        // the structure here. A damaged profile must not prevent opening others.
+        ensure!(version > 0, UNREADABLE);
+        db.prepare(
+            "SELECT p.id,p.name,p.data,e.profile,e.key,e.data,r.id,r.profile,r.data,a.target
+                    FROM profiles p, entries e, runs r, attempts a LIMIT 0",
+        )
+        .context(UNREADABLE)?;
+        if version >= 2 {
+            db.prepare("SELECT id,profile,name,data FROM files LIMIT 0")
+                .context(UNREADABLE)?;
+        }
+    }
     if version == schema.len() {
         return Ok(());
     }
-    if let Some(dir) = dir.filter(|_| version > 0) {
+    if let Some(dir) = dir {
         restore::rescue(db, dir, &format!("vor-schema-{}", schema.len()))
-            .context("Sicherung vor der Aktualisierung fehlgeschlagen. Daten unverändert.")?;
+            .context("Sicherung vor der Aktualisierung fehlgeschlagen. Daten unverändert. Bitte Schreibrechte und freien Speicher prüfen.")?;
     }
-    let tx = db.transaction()?;
+    let tx = db.transaction().context(NOT_WRITABLE)?;
     for step in &schema[version..] {
-        tx.execute_batch(step)?;
+        tx.execute_batch(step).context("Datenbank konnte nicht eingerichtet werden. Bitte Schreibrechte und freien Speicher prüfen.")?;
     }
-    tx.pragma_update(None, "user_version", schema.len())?;
-    tx.commit()?;
+    tx.pragma_update(None, "user_version", schema.len())
+        .context(NOT_WRITABLE)?;
+    tx.commit().context(NOT_WRITABLE)?;
     Ok(())
 }
 
@@ -124,31 +146,56 @@ fn configure(db: &Connection) -> Result<()> {
     Ok(())
 }
 
+fn workspace_connection(path: &Path) -> Result<Connection> {
+    let db = Connection::open_with_flags(
+        path,
+        OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )
+    .context(NOT_WRITABLE)?;
+    configure(&db).context(UNREADABLE)?;
+    Ok(db)
+}
+
 impl Store {
     pub fn open(dir: &Path) -> Result<Self> {
-        crate::private_files::create_dir_all(dir)?;
+        crate::private_files::create_dir_all(dir).context(NOT_WRITABLE)?;
         let lock = crate::private_files::writable()
             .create(true)
             .truncate(false)
             .read(true)
-            .open(dir.join("workspace.lock"))?;
-        fs2::FileExt::try_lock_exclusive(&lock).context("Arbeitsbereich bereits geöffnet")?;
-        let lock = Arc::new(WorkspaceLock(lock));
-        // SQLite's default creation mode permits other readers on Unix. Create
-        // an empty file under the workspace lock before handing it to SQLite.
-        let path = dir.join("workspace.sqlite3");
-        if let Err(error) = crate::private_files::writable()
-            .create_new(true)
-            .open(&path)
-            && error.kind() != std::io::ErrorKind::AlreadyExists
-        {
-            return Err(error).context("Datenbank konnte nicht angelegt werden. Bitte Schreibrechte und freien Speicher prüfen.");
+            .open(dir.join("workspace.lock"))
+            .context(NOT_WRITABLE)?;
+        if let Err(error) = fs2::FileExt::try_lock_exclusive(&lock) {
+            if error.kind() == std::io::ErrorKind::WouldBlock
+                || error.raw_os_error() == fs2::lock_contended_error().raw_os_error()
+            {
+                anyhow::bail!(
+                    "Arbeitsbereich bereits geöffnet. Bitte das andere JobFINDER-Fenster verwenden oder schließen."
+                );
+            }
+            anyhow::bail!(
+                "Der Arbeitsbereich konnte nicht gesperrt werden. Bitte Schreibrechte und Unterstützung für Dateisperren prüfen."
+            );
         }
-        let mut db = Connection::open_with_flags(
-            path,
-            OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-        )?;
-        configure(&db)?;
+        let lock = Arc::new(WorkspaceLock(lock));
+        let path = dir.join("workspace.sqlite3");
+        if !path.try_exists().context(NOT_WRITABLE)? {
+            // Create privately and publish only a complete database. A failed
+            // first launch must not leave an empty file resembling data loss.
+            let temp = tempfile::NamedTempFile::new_in(dir)
+                .context(NOT_WRITABLE)?
+                .into_temp_path();
+            let mut fresh = workspace_connection(&temp)?;
+            migrate(&mut fresh, SCHEMA, None)?;
+            drop(fresh);
+            temp.persist_noclobber(&path).context(NOT_WRITABLE)?;
+        }
+        // SQLite may silently fall back to a read-only connection.
+        crate::private_files::writable()
+            .read(true)
+            .open(&path)
+            .context(NOT_WRITABLE)?;
+        let mut db = workspace_connection(&path)?;
         migrate(&mut db, SCHEMA, Some(dir))?;
         Ok(Self {
             db,
@@ -179,10 +226,12 @@ impl Store {
     pub fn profiles(&self) -> Result<Vec<(i64, String)>> {
         let mut st = self
             .db
-            .prepare("SELECT id,name FROM profiles ORDER BY id")?;
-        Ok(st
-            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
-            .collect::<rusqlite::Result<_>>()?)
+            .prepare("SELECT id,name FROM profiles ORDER BY id")
+            .context(UNREADABLE)?;
+        st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .context(UNREADABLE)?
+            .collect::<rusqlite::Result<_>>()
+            .context(UNREADABLE)
     }
 
     pub fn create(&self, p: &Profile) -> Result<i64> {
@@ -236,7 +285,7 @@ impl Store {
                 w.entries.insert(key, e);
             },
             |run| w.runs.push(run),
-        )?;
+        ).context("Dieses Profil konnte nicht gelesen werden. Bitte ein anderes Profil öffnen oder eine Sicherung wählen.")?;
         // A saved text rating may predate the current radius. Its inputs also
         // change on an upgrade, or if the last profile edit preceded a restart.
         w.rerank();

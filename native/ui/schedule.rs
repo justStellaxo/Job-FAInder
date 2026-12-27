@@ -115,6 +115,9 @@ fn day_and_time(stamp: i64) -> String {
 impl App {
     /// Called once per frame; starts a due run.
     pub(super) fn scheduled(&mut self) -> Result<()> {
+        if self.id == 0 {
+            return Ok(());
+        }
         let now = chrono::Utc::now().timestamp();
         let p = &mut self.w.profile;
         if !due(&p.schedule, now)

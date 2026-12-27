@@ -105,6 +105,61 @@ fn legacy_application_is_not_new_when_its_board_returns_it_again() -> Result<()>
 }
 
 #[test]
+fn startup_distinguishes_workspace_contention_from_unwritable_paths() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let locked = dir.path().join("gesperrt");
+    let db = Store::open(&locked)?;
+    let blocked = message(Store::open(&locked));
+    assert!(blocked.contains("Arbeitsbereich bereits geöffnet"));
+    assert!(!blocked.contains("Schreibrechte"));
+    drop(db);
+    drop(Store::open(&locked)?);
+
+    let bad_dir = dir.path().join("Ordner");
+    std::fs::write(&bad_dir, "Testdatei")?;
+    let bad_lock = dir.path().join("Sperre");
+    std::fs::create_dir_all(bad_lock.join("workspace.lock"))?;
+    let bad_file = dir.path().join("Datei");
+    std::fs::create_dir_all(bad_file.join("workspace.sqlite3"))?;
+    for path in [&bad_dir, &bad_lock, &bad_file] {
+        let error = message(Store::open(path));
+        assert!(error.contains("Schreibrechte"));
+        assert!(!error.contains("bereits geöffnet") && !error.contains("nicht lesbar"));
+    }
+    assert!(!bad_lock.join("workspace.sqlite3").exists());
+    Ok(())
+}
+
+#[test]
+fn startup_never_initializes_or_migrates_over_unreadable_existing_files() -> Result<()> {
+    for sample in [
+        "",
+        "FiktivePrivatnotiz",
+        "CREATE TABLE fremd(x);",
+        "PRAGMA user_version=1;",
+        "PRAGMA user_version=3;",
+    ] {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("workspace.sqlite3");
+        if sample.ends_with(';') {
+            sql_file(&path, sample)?;
+        } else {
+            std::fs::write(&path, sample)?;
+        }
+        let before = std::fs::read(&path)?;
+        let error = Store::open(dir.path())
+            .err()
+            .expect("Fehler erwartet")
+            .to_string();
+        assert!(error.contains("nicht lesbar") && error.contains("Datenordner"));
+        assert!(!error.contains("FiktivePrivatnotiz"));
+        assert_eq!(std::fs::read(&path)?, before);
+        assert!(!dir.path().join("backups").exists());
+    }
+    Ok(())
+}
+
+#[test]
 fn legacy_import_keeps_decisions_notes_and_locks() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("old.db");
