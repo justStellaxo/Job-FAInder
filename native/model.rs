@@ -330,6 +330,12 @@ pub struct Entry {
     pub appointments: Vec<Appointment>,
     /// The posting as it was when the application left the app.
     pub applied_job: Option<Job>,
+    /// Supplements to the monthly proof only. Neither the live job nor its
+    /// application snapshot is edited when a missing field is filled in.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub proof_company: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub proof_title: String,
     /// Exact form used for the last reservation. A listing may move afterwards.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub form_address: String,

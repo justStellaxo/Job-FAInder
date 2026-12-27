@@ -593,9 +593,11 @@ impl App {
         }
         self.run_notice = false;
         self.history = Default::default();
+        self.report = Default::default();
     }
 
     fn select(&mut self, key: Option<String>) {
+        self.report.leave_details();
         self.apply.saved_mail = None;
         self.assist = self.assist.for_selection();
         self.detail.clear_link();

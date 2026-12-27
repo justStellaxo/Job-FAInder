@@ -305,3 +305,117 @@ fn calendar_write_failure_names_a_remedy_without_personal_details() -> Result<()
     assert!(!message.contains("Vertraulicher Inhalt") && !message.contains("Vorstellung.ics"));
     Ok(())
 }
+
+#[test]
+fn monthly_proof_links_back_to_selected_month_and_logs_each_supplement() -> Result<()> {
+    use super::shell::find;
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    ctx.style_mut(|s| s.animation_time = 0.);
+    let snapshot = Job {
+        company: "Siehe Anzeige (Mail von example.invalid)".into(),
+        source: "Jobalarm".into(),
+        ..Default::default()
+    };
+    let current = Job {
+        title: "Aktueller Titel".into(),
+        company: "Aktuelle Firma".into(),
+        source: "Manuell".into(),
+        ..Default::default()
+    };
+    for (key, date) in [("früher", "2026-11-02"), ("später", "2026-12-01")] {
+        app.w.entries.insert(
+            key.into(),
+            Entry {
+                job: current.clone(),
+                applied_job: Some(if key == "früher" {
+                    snapshot.clone()
+                } else {
+                    current.clone()
+                }),
+                status: "Beworben".into(),
+                channel: "E-Mail".into(),
+                origin: "Empfehlung".into(),
+                applied_on: date.into(),
+                ..Default::default()
+            },
+        );
+        app.save(key)?;
+    }
+    app.open_page(Page::Report);
+    press_at(&mut app, &ctx, TALL, "Monat");
+    press_at(&mut app, &ctx, TALL, "11/2026");
+    press_at(
+        &mut app,
+        &ctx,
+        TALL,
+        "Ohne Stellentitel · Keine Angabe: Arbeitgeber, Stelle",
+    );
+    assert_eq!(app.selected.as_deref(), Some("früher"));
+    edit(&mut app, &ctx, "Arbeitgeber im Nachweis", "Muster");
+    output(&mut app, &ctx, TALL, vec![Input::Text(" GmbH".into())]);
+    edit(&mut app, &ctx, "Stellentitel im Nachweis", "Küchenhilfe");
+    press_at(&mut app, &ctx, TALL, "← Zum Nachweis · 11/2026");
+    assert_eq!(app.page, Page::Report);
+    let list = output(&mut app, &ctx, TALL, vec![]);
+    let row = "02.11.2026 · Küchenhilfe · Muster GmbH";
+    assert!(find(&list, row).is_some());
+    assert!(find(&list, "01.12.2026").is_none());
+    assert!(
+        !frame_of(TALL.y, &mut app, &ctx, vec![])
+            .iter()
+            .any(|(s, _)| s.starts_with("Angaben fehlen bei"))
+    );
+    press_at(&mut app, &ctx, TALL, row);
+    edit(
+        &mut app,
+        &ctx,
+        "Arbeitgeber im Nachweis",
+        "Neue Muster GmbH",
+    );
+    app.open_page(Page::Applications);
+    app.select(Some("früher".into()));
+    let details = output(&mut app, &ctx, TALL, vec![]);
+    assert!(find(&details, "← Zur Liste").is_some());
+    assert!(find(&details, "← Zum Nachweis").is_none());
+    drop(app);
+    let app = App::new(Store::open(dir.path())?, false)?;
+    let e = &app.w.entries["früher"];
+    assert_eq!(e.job, current);
+    assert_eq!(e.applied_job.as_ref(), Some(&snapshot));
+    assert_eq!(e.proof_title, "Küchenhilfe");
+    assert_eq!(e.proof_company, "Neue Muster GmbH");
+    assert_eq!(e.activity.len(), 3);
+    assert!(e.activity[0].text.contains("Muster GmbH"));
+    assert!(e.activity[1].text.contains("Küchenhilfe"));
+    assert!(
+        e.activity[2]
+            .text
+            .contains("von „Muster GmbH“ auf „Neue Muster GmbH“")
+    );
+    assert!(app.w.entries["später"].proof_company.is_empty());
+    Ok(())
+}
+
+#[test]
+fn report_explains_empty_demo_and_leads_back_to_applications() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    let key = app.w.entries.keys().next().unwrap().clone();
+    app.decide(&key, "Beworben")?;
+    app.open_page(Page::Report);
+    let list = frame_of(TALL.y, &mut app, &ctx, vec![]);
+    assert!(
+        list.iter()
+            .any(|(s, _)| s.starts_with("1 Beispiel aus der Offline-Demo"))
+    );
+    assert!(
+        list.iter()
+            .any(|(s, _)| s == "Noch keine bestätigte Bewerbung")
+    );
+    assert!(!list.iter().any(|(s, _)| s.contains("Als PDF speichern")));
+    press_at(&mut app, &ctx, TALL, "Bewerbungen ansehen");
+    assert_eq!(app.page, Page::Applications);
+    assert_eq!(app.w.entries[&key].status, "Beworben");
+    Ok(())
+}

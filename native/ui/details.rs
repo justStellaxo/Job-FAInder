@@ -107,6 +107,20 @@ pub(super) fn set_status(e: &mut Entry, status: &str) {
         let prior = std::mem::take(&mut e.applied_on);
         log(e, format!("Bewerbungsdatum vor der Korrektur: {prior}"));
     }
+    if sent(&e.status)
+        && !sent(status)
+        && (!e.proof_company.is_empty() || !e.proof_title.is_empty())
+    {
+        log(
+            e,
+            format!(
+                "Nachweis vor der Statuskorrektur · Arbeitgeber „{}“ · Stelle „{}“",
+                e.proof_company, e.proof_title
+            ),
+        );
+        e.proof_company.clear();
+        e.proof_title.clear();
+    }
     log(e, format!("{} → {status}", e.status));
     if sent(status) && !sent(&e.status) || status == "Beworben" && e.applied_job.is_none() {
         e.applied_job = Some(e.job.clone());
@@ -359,16 +373,23 @@ impl App {
         if self.focus_details || self.detail.key != key {
             self.look_up(key);
         }
-        let back = ui.button("← Zur Liste");
+        let report = self.report.back_label();
+        let back = ui.button(report.as_deref().unwrap_or("← Zur Liste"));
         if std::mem::take(&mut self.focus_details)
             && ui.input(|i| i.pointer.time_since_last_click() > 0.5)
         {
             back.request_focus();
         }
         if back.clicked() {
-            self.navigate(self.page, !back.clicked_by(egui::PointerButton::Primary));
+            let page = if report.is_some() {
+                Page::Report
+            } else {
+                self.page
+            };
+            self.navigate(page, !back.clicked_by(egui::PointerButton::Primary));
             return Ok(());
         }
+        self.proof_fields(ui, key)?;
         let e = self.w.entries.get_mut(key).unwrap();
         ui.heading(&e.job.title);
         if let Some(reference) = e.job.page_reference() {

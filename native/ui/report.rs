@@ -12,11 +12,37 @@ pub(super) struct State {
     /// The newest month is chosen once per profile.
     basis: i64,
     gap_page: usize,
+    opened: bool,
+    editing: Option<Edit>,
+}
+
+/// Coalesce typing in one field into one history item, still saving every edit.
+struct Edit {
+    id: egui::Id,
+    index: usize,
+    before: String,
+}
+
+impl State {
+    pub(super) fn leave_details(&mut self) {
+        self.opened = false;
+        self.editing = None;
+    }
+
+    pub(super) fn back_label(&self) -> Option<String> {
+        self.opened.then(|| {
+            if self.month.is_empty() {
+                "← Zum Nachweis · Alle Monate".into()
+            } else {
+                format!("← Zum Nachweis · {}", self.month)
+            }
+        })
+    }
 }
 
 /// An unclear submission is no application yet.
 fn counts(e: &Entry) -> bool {
-    sent(&e.status) && e.status != "Versand prüfen"
+    sent(&e.status) && e.status != "Versand prüfen" && posting(e).source != "Demo"
 }
 
 fn month(e: &Entry) -> Option<String> {
@@ -26,6 +52,26 @@ fn month(e: &Entry) -> Option<String> {
 /// A later refresh must not rewrite the posting the applicant actually answered.
 fn posting(e: &Entry) -> &Job {
     e.applied_job.as_ref().unwrap_or(&e.job)
+}
+
+fn original_company(e: &Entry) -> Option<&str> {
+    posting(e).employer_name(e.board.as_ref())
+}
+
+fn company(e: &Entry) -> Option<&str> {
+    match e.proof_company.trim() {
+        "" => original_company(e),
+        name => Some(name),
+    }
+}
+
+fn title(e: &Entry) -> Option<&str> {
+    match (e.proof_title.trim(), posting(e).title.trim()) {
+        ("", "") if e.initiative => Some("Initiativbewerbung"),
+        ("", "") => None,
+        ("", original) => Some(original),
+        (value, _) => Some(value),
+    }
 }
 
 /// Where the job was found. Empty if the user has to add it.
@@ -51,14 +97,8 @@ fn result(e: &Entry) -> &str {
 fn missing(e: &Entry) -> Vec<&'static str> {
     [
         ("Bewerbungsdatum", details::date(&e.applied_on).is_none()),
-        (
-            "Arbeitgeber",
-            posting(e).employer_name(e.board.as_ref()).is_none(),
-        ),
-        (
-            "Stelle",
-            !e.initiative && posting(e).title.trim().is_empty(),
-        ),
+        ("Arbeitgeber", company(e).is_none()),
+        ("Stelle", title(e).is_none()),
         ("Bewerbungsweg", e.channel.trim().is_empty()),
         ("Fundort", origin(e).trim().is_empty()),
     ]
@@ -75,7 +115,7 @@ fn chosen<'a>(w: &'a Workspace, wanted: &str) -> Vec<(&'a String, &'a Entry)> {
         .filter(|(_, e)| counts(e))
         .filter(|(_, e)| wanted.is_empty() || month(e).as_deref() == Some(wanted))
         .collect();
-    list.sort_by_key(|(_, e)| (details::date(&e.applied_on), &posting(e).company));
+    list.sort_by_key(|(_, e)| (details::date(&e.applied_on), company(e)));
     list
 }
 
@@ -84,14 +124,8 @@ fn cells(e: &Entry) -> [String; HEADER.len()] {
     let job = posting(e);
     [
         date.map_or(String::new(), |d| d.format("%d.%m.%Y").to_string()),
-        job.employer_name(e.board.as_ref())
-            .unwrap_or("Keine Angabe")
-            .into(),
-        match job.title.trim() {
-            "" if e.initiative => "Initiativbewerbung".into(),
-            "" => "Keine Angabe".into(),
-            title => title.into(),
-        },
+        company(e).unwrap_or("Keine Angabe").into(),
+        title(e).unwrap_or("Keine Angabe").into(),
         job.location.clone(),
         e.channel.clone(),
         origin(e).into(),
@@ -191,10 +225,98 @@ fn figures<'a>(list: impl Iterator<Item = (String, &'a Entry)>) -> BTreeMap<Stri
     all
 }
 
+fn supplement(
+    ui: &mut Ui,
+    e: &mut Entry,
+    label: &str,
+    value: fn(&mut Entry) -> &mut String,
+    editing: &mut Option<Edit>,
+) -> bool {
+    let input = value(e);
+    let mut text = std::borrow::Cow::Borrowed(input.as_str());
+    let name = ui.label(design::bold(ui, label, 16.)).id;
+    let response = ui
+        .add(
+            egui::TextEdit::singleline(&mut text)
+                .id_salt(label)
+                .margin(egui::Margin::symmetric(10, 7))
+                .desired_width(f32::INFINITY),
+        )
+        .labelled_by(name);
+    let changed = response.changed() && text.as_ref() != input.as_str();
+    if changed {
+        let next = text.into_owned();
+        let after = next.trim().to_owned();
+        let prior = std::mem::replace(input, next);
+        let before = match editing.take() {
+            Some(edit) if edit.id == response.id && edit.index + 1 == e.activity.len() => {
+                e.activity.pop();
+                edit.before
+            }
+            _ => prior.trim().to_owned(),
+        };
+        if before != after {
+            *editing = Some(Edit {
+                id: response.id,
+                index: e.activity.len(),
+                before: before.clone(),
+            });
+            let old = if before.is_empty() {
+                "ohne Angabe"
+            } else {
+                &before
+            };
+            let new = if after.is_empty() {
+                "ohne Angabe"
+            } else {
+                &after
+            };
+            details::log(e, format!("{label} · von „{old}“ auf „{new}“"));
+        }
+    }
+    if !response.has_focus() && editing.as_ref().is_some_and(|edit| edit.id == response.id) {
+        *editing = None;
+    }
+    changed
+}
+
 impl App {
+    /// Called only on the exact application opened from the monthly proof.
+    pub(super) fn proof_fields(&mut self, ui: &mut Ui, key: &str) -> Result<()> {
+        let e = self.w.entries.get_mut(key).unwrap();
+        if !self.report.opened || !counts(e) {
+            return Ok(());
+        }
+        let employer = original_company(e).is_none() || !e.proof_company.is_empty();
+        let role =
+            (!e.initiative && posting(e).title.trim().is_empty()) || !e.proof_title.is_empty();
+        if !employer && !role {
+            return Ok(());
+        }
+        let mut changed = false;
+        ui.push_id(("proof", self.id, key), |ui| {
+            ui.label(design::bold(ui, "Angaben für den Nachweis", 20.));
+            design::hint(ui, "Änderungen werden im Verlauf gespeichert. Die ursprüngliche Anzeige bleibt unverändert.");
+            if employer {
+                changed |= supplement(ui, e, "Arbeitgeber im Nachweis", |e| &mut e.proof_company, &mut self.report.editing);
+            }
+            if role {
+                changed |= supplement(ui, e, "Stellentitel im Nachweis", |e| &mut e.proof_title, &mut self.report.editing);
+            }
+            ui.separator();
+        });
+        if changed {
+            self.save(key)?;
+        }
+        Ok(())
+    }
+
     pub(super) fn report(&mut self, ui: &mut Ui) -> Result<()> {
-        ui.heading("Nachweis der Bewerbungen");
-        ui.label("Eigene Übersicht aus den Einträgen dieses Profils. Welche Form eine Behörde verlangt, bitte dort erfragen.");
+        design::title(ui, "Nachweis der Bewerbungen");
+        design::hint(
+            ui,
+            "Eigene Übersicht aus den Einträgen dieses Profils. Welche Form eine Behörde verlangt, bitte dort erfragen.",
+        );
         let mut months: Vec<_> = self
             .w
             .entries
@@ -210,7 +332,7 @@ impl App {
             self.report = State {
                 month: months.first().map_or(String::new(), |m| m.to_string()),
                 basis: self.id,
-                gap_page: 0,
+                ..Default::default()
             };
         }
         let previous = self.report.month.clone();
@@ -227,8 +349,28 @@ impl App {
         }
         let list = chosen(&self.w, wanted);
         let mut open = None;
-        let unclear = self.w.entries.values();
-        let unclear = unclear.filter(|e| e.status == "Versand prüfen").count();
+        let demos = self
+            .w
+            .entries
+            .values()
+            .filter(|e| sent(&e.status) && posting(e).source == "Demo")
+            .count();
+        if demos > 0 {
+            design::hint(
+                ui,
+                format!(
+                    "{} aus der Offline-Demo {} im Nachweis nicht mit.",
+                    counted(demos, "Beispiel", "Beispiele"),
+                    if demos == 1 { "zählt" } else { "zählen" }
+                ),
+            );
+        }
+        let unclear = self
+            .w
+            .entries
+            .values()
+            .filter(|e| e.status == "Versand prüfen" && posting(e).source != "Demo")
+            .count();
         if unclear > 0 {
             ui.label(format!(
                 "{} mit ungeklärtem Versand {} nicht enthalten. Unter Bewerbungen nach „Versand prüfen“ filtern.",
@@ -252,7 +394,15 @@ impl App {
         *page = (*page).min(pages.saturating_sub(1));
         if !gaps.is_empty() {
             ui.group(|ui| {
-                ui.strong(format!("Angaben fehlen bei {}", gaps.len()));
+                ui.label(design::bold(
+                    ui,
+                    format!("Angaben fehlen bei {}", gaps.len()),
+                    18.,
+                ));
+                design::hint(
+                    ui,
+                    "Öffne eine Bewerbung, um die fehlenden Angaben zu ergänzen.",
+                );
                 if pages > 1 {
                     ui.horizontal_wrapped(|ui| {
                         if *page > 0 && ui.button("Vorherige Hinweise").clicked() {
@@ -265,12 +415,10 @@ impl App {
                     });
                 }
                 for (key, e, gaps) in gaps.iter().skip(*page * PAGE).take(PAGE) {
-                    let job = posting(e);
                     let text = format!(
                         "{} · {}: {}",
-                        job.title,
-                        job.employer_name(e.board.as_ref())
-                            .unwrap_or("Keine Angabe"),
+                        title(e).unwrap_or("Ohne Stellentitel"),
+                        company(e).unwrap_or("Keine Angabe"),
                         gaps.join(", ")
                     );
                     if as_link(ui.link(text)).clicked() {
@@ -279,7 +427,25 @@ impl App {
                 }
             });
         }
-        ui.strong(counted(list.len(), "Bewerbung", "Bewerbungen"));
+        if list.is_empty() && gaps.is_empty() {
+            ui.add_space(16.);
+            if wanted.is_empty() {
+                ui.heading("Noch keine bestätigte Bewerbung");
+                ui.label("Sobald du eine versandte Bewerbung als „Beworben“ markierst, erscheint sie hier. Für den Nachweis kannst du dann einen Monat wählen und die Übersicht speichern.");
+            } else {
+                ui.heading("In diesem Monat liegt keine bestätigte Bewerbung vor.");
+                design::hint(ui, "Wähle einen anderen Monat oder „Alle Monate“.");
+            }
+            if design::primary(ui, "Bewerbungen ansehen") {
+                self.navigate(Page::Applications, true);
+            }
+            return Ok(());
+        }
+        ui.label(design::bold(
+            ui,
+            counted(list.len(), "Bewerbung", "Bewerbungen"),
+            20.,
+        ));
         let mut message = None;
         if !list.is_empty() {
             let file = format!("Bewerbungen-{}", wanted.replace('/', "-"));
@@ -330,7 +496,10 @@ impl App {
                 .filter(|(_, value)| !value.trim().is_empty())
                 .map(|(label, value)| format!("{label}: {value}"))
                 .collect();
-            ui.label(rest.join("  ·  "));
+            design::hint(ui, rest.join("  ·  "));
+            if !e.proof_title.trim().is_empty() || !e.proof_company.trim().is_empty() {
+                design::hint(ui, "Enthält eigene Ergänzungen für den Nachweis.");
+            }
         }
         let all = chosen(&self.w, "");
         if !all.is_empty() {
@@ -372,9 +541,9 @@ impl App {
             self.saved(message);
         }
         if open.is_some() {
-            self.page = Page::Applications;
-            self.filter = Filter::default();
+            self.open_page(Page::Applications);
             self.select(open);
+            self.report.opened = true;
         }
         Ok(())
     }
@@ -628,6 +797,120 @@ mod tests {
             assert!(!output.contains("Anderes Board") && !output.contains("geaendert"));
         }
         Ok(())
+    }
+
+    #[test]
+    fn search_hints_and_missing_employers_can_be_supplemented_for_proof_only() {
+        for (source, name) in [
+            ("Jobalarm", "Siehe Anzeige (Mail von example.invalid)"),
+            ("Websuche", "jobs.example.invalid"),
+            ("SearXNG", "jobs.example.invalid"),
+            ("Adzuna", "Siehe Anzeige"),
+            ("Manuell", ""),
+        ] {
+            let mut e = entry("Koch", "Beworben", "2026-12-01");
+            e.job.source = source.into();
+            e.job.company = name.into();
+            e.job.url = "https://www.jobs.example.invalid/123".into();
+            e.applied_job = Some(e.job.clone());
+            assert!(missing(&e).contains(&"Arbeitgeber"), "{source}");
+            assert_eq!(cells(&e)[1], "Keine Angabe");
+            e.proof_company = "Beispiel GmbH".into();
+            assert_eq!(cells(&e)[1], "Beispiel GmbH");
+            assert!(!missing(&e).contains(&"Arbeitgeber"));
+            assert_eq!(e.job.company, name);
+            assert_eq!(posting(&e), &e.job);
+        }
+        let mut genuine = entry("Koch", "Beworben", "2026-12-01");
+        genuine.job.source = "Adzuna".into();
+        assert_eq!(cells(&genuine)[1], "Beispiel GmbH");
+    }
+
+    #[test]
+    fn proof_supplements_survive_restart_in_all_formats_but_not_a_new_application() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let mut app = App::new(Store::open(dir.path())?, false)?;
+        app.new_name = "Nur Test".into();
+        app.create()?;
+        let mut e = entry("", "Beworben", "2026-12-01");
+        e.job.company.clear();
+        e.applied_job = Some(e.job.clone());
+        e.proof_company = "Musterfirma".into();
+        e.proof_title = "Küchenhilfe".into();
+        e.job.company = "Neue Firma".into();
+        e.job.title = "Nachträglich geändert".into();
+        app.w.entries.insert("test".into(), e);
+        app.save("test")?;
+        drop(app);
+        let mut app = App::new(Store::open(dir.path())?, false)?;
+        let list = chosen(&app.w, "12/2026");
+        assert_eq!(list.len(), 1);
+        assert!(missing(list[0].1).is_empty());
+        let mut outputs = vec![table(HEADER, list.iter().map(|(_, e)| cells(e)))];
+        let text = document("Testprofil", "12/2026", &list);
+        for extension in ["pdf", "docx"] {
+            let path = dir.path().join(format!("Test.{extension}"));
+            cv::export(&path, &text)?;
+            outputs.push(cv::read(&path)?);
+        }
+        for output in outputs {
+            let plain: String = output.split_whitespace().collect();
+            assert!(
+                plain.contains("Musterfirma") && plain.contains("Küchenhilfe"),
+                "{output}"
+            );
+            assert!(!plain.contains("NeueFirma") && !plain.contains("Nachträglich"));
+        }
+        let e = app.w.entries.get_mut("test").unwrap();
+        details::set_status(e, "Gespräch");
+        assert_eq!(cells(e)[1], "Musterfirma");
+        details::set_status(e, "In Arbeit");
+        details::set_status(e, "Beworben");
+        assert!(e.proof_company.is_empty() && e.proof_title.is_empty());
+        assert_eq!(cells(e)[1], "Neue Firma");
+        assert!(
+            e.activity
+                .iter()
+                .any(|a| a.text.contains("Musterfirma") && a.text.contains("Küchenhilfe"))
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn demo_snapshots_and_unclear_submissions_stay_out_of_proof_and_figures() {
+        let mut w = Workspace::default();
+        for (title, status, source) in [
+            ("Probe", "Gespräch", "Demo"),
+            ("Noch offen", "Versand prüfen", "Lever"),
+            ("Verifiziert", "Beworben", "Lever"),
+        ] {
+            let mut e = entry(title, status, "2026-12-01");
+            e.job.source = source.into();
+            e.applied_job = Some(e.job.clone());
+            e.job.source = "Andere Quelle".into();
+            w.entries.insert(title.into(), e);
+        }
+        for period in ["", "12/2026"] {
+            let list = chosen(&w, period);
+            assert_eq!(list.len(), 1);
+            let text = document("", period, &list);
+            assert!(text.contains("Verifiziert"));
+            assert!(!text.contains("Probe") && !text.contains("Noch offen"));
+        }
+        let all = figures(
+            w.entries
+                .values()
+                .filter(|e| counts(e))
+                .map(|e| ("alle".into(), e)),
+        );
+        assert_eq!(
+            all["alle"],
+            Figures {
+                applications: 1,
+                answers: 0,
+                interviews: 0
+            }
+        );
     }
 
     #[test]
