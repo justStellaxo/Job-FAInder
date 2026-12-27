@@ -522,6 +522,7 @@ impl App {
     }
 
     fn select(&mut self, key: Option<String>) {
+        self.apply.saved_mail = None;
         self.assist = self.assist.for_selection();
         self.detail.clear_link();
         self.comparison = None;

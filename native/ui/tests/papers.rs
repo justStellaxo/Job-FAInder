@@ -787,3 +787,52 @@ fn cv_deletion_waits_for_a_search_still_using_its_skills() -> Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn a_mail_export_only_reopens_for_the_same_approved_documents_in_the_same_order() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    click(&mut app, &ctx, "Rust Developer");
+    let key = app.selected.clone().unwrap();
+    let mut ids = Vec::new();
+    for name in ["Zeugnis", "Zertifikat"] {
+        let file = app
+            .db
+            .add_file(app.id, &format!("{name}.pdf"), &pdf(name, name)?)?;
+        ids.push(file.id);
+        app.w.profile.documents.push(file);
+    }
+    app.persist_profile()?;
+    let e = app.w.entries.get_mut(&key).unwrap();
+    e.letter = "Mit freundlichen Grüßen".into();
+    e.documents.clone_from(&ids);
+    e.mail_draft = Some(MailDraft {
+        to: "team@example.invalid".into(),
+        subject: "Bewerbung".into(),
+        body: "Guten Tag".into(),
+    });
+    press_named(&mut app, &ctx, "Ich habe die Unterlagen");
+    for i in 0..4 {
+        let path = dir.path().join(format!("Version-{i}.eml"));
+        app.export_to(&key, Export::Mail, path.clone())?;
+        // Simulate a change and renewed consent before the queued reply arrives.
+        match i {
+            0 => app.w.profile.documents.swap(0, 1),
+            1 => {
+                app.w.entries.get_mut(&key).unwrap().documents.pop();
+            }
+            2 => {
+                app.w.profile.documents.remove(1);
+            }
+            _ => {}
+        }
+        app.approved = true;
+        finish(&mut app)?;
+        assert!(path.exists());
+        assert_eq!(app.db.load(app.id)?.entries[&key].versions.len(), i + 1);
+        assert_eq!(app.apply.saved_mail, (i == 3).then_some(path));
+    }
+    app.select(None);
+    assert!(app.apply.saved_mail.is_none());
+    Ok(())
+}

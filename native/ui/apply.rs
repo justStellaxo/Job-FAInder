@@ -362,10 +362,9 @@ impl App {
         Ok(())
     }
 
-    fn refresh_review(&mut self, key: &str) {
+    fn review_id(&self, key: &str, today: chrono::NaiveDate) -> u64 {
         let (e, p) = (&self.w.entries[key], &self.w.profile);
         let mut hash = DefaultHasher::new();
-        let today = chrono::Local::now().date_naive();
         (&e.draft, &e.letter, today, e.initiative).hash(&mut hash);
         (
             &e.job.title,
@@ -388,7 +387,13 @@ impl App {
             format!("{:?}{:?}", p.contact, e.people),
         )
             .hash(&mut hash);
-        let hash = hash.finish();
+        hash.finish()
+    }
+
+    fn refresh_review(&mut self, key: &str) {
+        let (e, p) = (&self.w.entries[key], &self.w.profile);
+        let today = chrono::Local::now().date_naive();
+        let hash = self.review_id(key, today);
         if self.apply.review.as_ref().is_none_or(|(h, _)| *h != hash) {
             self.approved = false;
             self.apply.saved_mail = None;
@@ -628,6 +633,25 @@ impl App {
         Ok(export)
     }
 
+    /// Attachments are immutable. Their order, names and the CV selection can
+    /// change while an older, already approved version is being written.
+    fn mail_bundle(&self, key: &str) -> (u64, bool, Vec<Attachment>) {
+        let e = &self.w.entries[key];
+        let files = self
+            .w
+            .profile
+            .documents
+            .iter()
+            .filter(|file| e.documents.contains(&file.id))
+            .cloned()
+            .collect();
+        (
+            self.review_id(key, chrono::Local::now().date_naive()),
+            self.uses_original(e),
+            files,
+        )
+    }
+
     /// Parts of the combined PDF in their fixed order, and the size of the stored files.
     fn contents(&self, e: &Entry) -> (Vec<String>, usize) {
         let mut names = Vec::new();
@@ -766,6 +790,7 @@ impl App {
             }
             .eml()?;
         }
+        let bundle = mail.as_ref().map(|_| self.mail_bundle(key));
         let parts = self.parts(e)?;
         let name = documents::file_name(
             &[
@@ -826,7 +851,10 @@ impl App {
                 app.record(&key, label, text, &path, &bytes)?;
                 if app.apply.owner.0 == id
                     && app.apply.owner.1 == key
+                    && app.selected.as_deref() == Some(&key)
+                    && app.approved
                     && let Some((to, subject, body)) = &mail
+                    && bundle.as_ref() == Some(&app.mail_bundle(&key))
                     && let Some(current) =
                         app.w.entries.get(&key).and_then(|e| e.mail_draft.as_ref())
                     && (&current.to, &current.subject, &current.body) == (to, subject, body)

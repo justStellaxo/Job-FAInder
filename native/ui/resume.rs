@@ -340,11 +340,15 @@ impl App {
             self.db.save_profile(self.id, &p)?;
             self.w.profile = p;
             self.apply.resume.remove = None;
+            self.apply.saved_mail = None;
+            self.approved = false;
             self.db.delete_file(file.id)?;
             self.saved(
                 "Anlage gelöscht · Sicherungen und frühere Fassungen können sie weiter enthalten",
             );
         } else if changed {
+            self.apply.saved_mail = None;
+            self.approved = false;
             self.persist_profile()?;
         }
         Ok(())
