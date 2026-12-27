@@ -71,13 +71,13 @@ fn attribution(ui: &mut Ui, job: &Job, board: Option<&Source>) {
                 "Euro Remote Talent" => "Jobs by Euro Remote Talent".into(),
                 _ => format!("Stelle bei {}", job.source),
             };
-            as_link(ui.hyperlink_to(label, &job.url));
+            design::external(ui, &label, &job.url);
             if job.source == "Nomado24" {
-                as_link(ui.hyperlink_to("Powered by Nomado24", "https://www.nomado24.de"));
+                design::external(ui, "Powered by Nomado24", "https://www.nomado24.de");
             }
             if job.source == "Karriere.NRW" {
-                as_link(ui.hyperlink_to("Datensatz bei Open.NRW", sources::NRW_DATASET));
-                as_link(ui.hyperlink_to("dl-de/by-2-0", sources::NRW_LICENSE));
+                design::external(ui, "Datensatz bei Open.NRW", sources::NRW_DATASET);
+                design::external(ui, "dl-de/by-2-0", sources::NRW_LICENSE);
             }
         });
         if job.source == "Karriere.NRW" {

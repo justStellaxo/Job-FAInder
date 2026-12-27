@@ -25,6 +25,25 @@ pub(super) fn heading(ui: &mut Ui, e: &Entry) {
         ),
         18.,
     ));
+    if let Some(day) = parse_date(&e.job.details.expires) {
+        let today = Local::now().date_naive();
+        let date = day.format("%d.%m.%Y");
+        let text = if day < today {
+            format!("Bewerbungsfrist abgelaufen · {date}")
+        } else if e.closed || !e.missing_since.is_empty() {
+            format!("Ursprüngliche Bewerbungsfrist {date}")
+        } else if day == today {
+            format!("Bewerbungsfrist heute · {date}")
+        } else {
+            format!("Bewerbungsfrist {date}")
+        };
+        let color = if day <= today {
+            ui.visuals().warn_fg_color
+        } else {
+            NAVY
+        };
+        ui.label(design::bold(ui, text, 16.).color(color));
+    }
     if let Some(reference) = e.job.page_reference() {
         design::hint(ui, format!("Stellenkennung: {reference}"));
     }
@@ -62,32 +81,32 @@ pub(super) fn description(ui: &mut Ui, key: &str, e: &Entry, region: &mut Option
                 18.,
             ))
             .id_salt(("description", key))
-            .show(ui, |ui| ui.label(&e.job.description));
+            .show(ui, |ui| design::paragraph(ui, &e.job.description));
             if disclosure.body_returned.is_none() {
-                ui.label(short);
+                design::paragraph(ui, short);
             }
         } else {
             ui.label(design::bold(ui, "Stellenbeschreibung", 18.));
-            ui.label(&e.job.description);
+            design::paragraph(ui, &e.job.description);
         }
     }
     if let Some(hint) = &e.original_hint {
         ui.collapsing("Ursprünglicher Suchhinweis", |ui| {
             ui.label(&hint.source);
-            ui.label(hint.text());
-            ui.small(hint.details.summary());
+            design::paragraph(ui, hint.text());
+            design::explanation(ui, hint.details.summary());
         });
     }
-    let summary = e.job.overview();
+    let summary = e.job.below_heading(&e.read_facts());
     if !summary.is_empty() {
-        design::hint(ui, summary);
+        design::explanation(ui, summary);
     }
     let mut score = format!("Passung zum Profil: {} %", e.score);
     if !e.reasons.is_empty() {
         score.push_str("  ·  ");
         score.push_str(&e.reasons.join("  ·  "));
     }
-    ui.label(RichText::new(score).color(ACCENT).size(16.));
+    design::paragraph(ui, RichText::new(score).color(ACCENT).size(16.));
     let known: Vec<_> = [
         ("Erfasst am", &e.first_seen),
         ("Zuletzt geladen", &e.last_seen),
@@ -99,7 +118,7 @@ pub(super) fn description(ui: &mut Ui, key: &str, e: &Entry, region: &mut Option
     .map(|(k, v)| format!("{k}: {v}"))
     .collect();
     if !known.is_empty() {
-        design::hint(ui, known.join("  ·  "));
+        design::explanation(ui, known.join("  ·  "));
     }
     pay::comparison(ui, region);
 }

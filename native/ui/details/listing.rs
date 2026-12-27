@@ -217,11 +217,10 @@ impl App {
         ui.horizontal_wrapped(|ui| {
             if web_url(&e.job.url).is_some() {
                 if supported && self.detail.link.is_none() {
-                    if as_link(ui.link("Originalanzeige prüfen und öffnen")).clicked() {
+                    if design::link(ui, "Originalanzeige prüfen und öffnen").clicked() {
                         ask = Some(true);
                     }
-                } else if as_link(ui.hyperlink_to("Originalanzeige öffnen", &e.job.url)).clicked()
-                {
+                } else if design::external(ui, "Originalanzeige öffnen", &e.job.url).clicked() {
                     self.detail.link = None;
                 }
             }

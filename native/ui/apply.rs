@@ -108,8 +108,8 @@ impl Review {
                 } else {
                     &source.title
                 };
-                as_link(ui.hyperlink_to(name, &source.url));
-                ui.small(&source.snippet);
+                design::external(ui, name, &source.url);
+                design::explanation(ui, &source.snippet);
                 copy.push_str(&format!("\n• {name} · {}\n{}", source.snippet, source.url));
             }
             let question = "Welche dieser Hinweise betreffen die Stelle? Prüfe die Quelle und frage beim Unternehmen nach.";

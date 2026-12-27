@@ -31,7 +31,7 @@ pub(super) fn region(location: &str) -> Option<usize> {
 
 pub(super) fn comparison(ui: &mut Ui, region: &mut Option<usize>) {
     ui.collapsing("Gehaltsorientierung in Deutschland", |ui| {
-        as_link(ui.hyperlink_to("Gehälter im Entgeltatlas nachschlagen", SALARIES));
+        design::external(ui, "Gehälter im Entgeltatlas nachschlagen", SALARIES);
         ui.horizontal_wrapped(|ui| {
             let name = "Arbeitsort für den Vergleich";
             ui.label(name);
@@ -50,8 +50,8 @@ pub(super) fn comparison(ui: &mut Ui, region: &mut Option<usize>) {
             ui.strong(format!("{area} · Median {} € brutto im Monat", euros(median)));
             ui.label(format!("Die mittleren 50 % verdienten zwischen {} und {} € brutto im Monat.", euros(lo), euros(hi)));
         }
-        ui.small("Alle Berufe, sozialversicherungspflichtige Vollzeitbeschäftigte der Kerngruppe am 31.12.2025, ohne Auszubildende. Die Statistik macht keine Aussage zum Gehalt dieser Stelle.");
-        as_link(ui.hyperlink_to("Bundesagentur für Arbeit · Entgeltstatistik 2025, Abbildung 12 (PDF)", SOURCE));
+        design::explanation(ui,"Alle Berufe, sozialversicherungspflichtige Vollzeitbeschäftigte der Kerngruppe am 31.12.2025, ohne Auszubildende. Die Statistik macht keine Aussage zum Gehalt dieser Stelle.");
+        design::external(ui, "Bundesagentur für Arbeit · Entgeltstatistik 2025, Abbildung 12 (PDF)", SOURCE);
     });
 }
 

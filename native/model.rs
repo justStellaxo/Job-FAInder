@@ -66,15 +66,19 @@ impl Metadata {
     }
 
     pub fn summary(&self) -> String {
+        self.fields(&self.expires)
+    }
+
+    fn fields(&self, expires: &str) -> String {
         let deadline = if self.expired() {
             "Abgelaufen seit"
         } else {
             "Frist"
         };
         [
-            ("Veröffentlicht", &self.published),
+            ("Veröffentlicht", self.published.as_str()),
             ("Aktualisiert laut Quelle", &self.updated),
-            (deadline, &self.expires),
+            (deadline, expires),
             ("Vertrag", &self.contract_label()),
             ("Sprache", &self.language_label()),
             ("Vergütung laut Quelle", &self.salary_label()),

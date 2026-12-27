@@ -571,7 +571,7 @@ impl App {
                         company(e).unwrap_or("Keine Angabe"),
                         posting(e).source,
                     );
-                    if as_link(ui.link(RichText::new(text).color(ACCENT).underline())).clicked() {
+                    if design::link(ui, &text).clicked() {
                         open = Some((*key).clone());
                     }
                 }
@@ -617,7 +617,7 @@ impl App {
                         company(e).unwrap_or("Keine Angabe"),
                         gaps.join(", ")
                     );
-                    if as_link(ui.link(RichText::new(text).color(ACCENT).underline())).clicked() {
+                    if design::link(ui, &text).clicked() {
                         request = missing_fields(e).next().map(|(_, target)| target);
                         open = Some((*key).clone());
                     }
@@ -645,7 +645,7 @@ impl App {
             ui.separator();
             let [date, company, title, rest @ ..] = cells(e);
             let date = if date.is_empty() { "Ohne Datum" } else { &date };
-            if as_link(ui.link(format!("{date} · {title} · {company}"))).clicked() {
+            if design::link(ui, &format!("{date} · {title} · {company}")).clicked() {
                 open = Some((*key).clone());
             }
             let rest: Vec<_> = HEADER[3..]

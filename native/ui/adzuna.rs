@@ -62,7 +62,7 @@ pub(super) fn attribution(ui: &mut Ui, job: &Job, board: Option<&Source>) {
         logo(ui, country);
         if job.details.salary.starts_with(ESTIMATE) {
             image_link(ui, ICON, "Adzuna Jobsworth", JOBSWORTH, HINT);
-            link(ui.link("Adzuna Jobsworth"), JOBSWORTH, HINT);
+            link(design::link(ui, "Adzuna Jobsworth"), JOBSWORTH, HINT);
         }
     });
 }

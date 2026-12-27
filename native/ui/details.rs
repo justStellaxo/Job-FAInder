@@ -458,7 +458,7 @@ impl App {
                 ui.strong("Vor der Bewerbung genauer prüfen");
                 for hint in &self.detail.cautions {
                     ui.label(format!("{}:", hint.label));
-                    ui.small(format!("„{}“", hint.passage));
+                    design::explanation(ui, format!("„{}“", hint.passage));
                 }
                 ui.small("Automatische Textsuche. Ein Treffer beweist nichts, und ohne Treffer ist eine Anzeige nicht geprüft.");
             });
@@ -836,8 +836,13 @@ impl App {
             }
             for item in &e.research {
                 if web_url(&item.url).is_some() {
-                    as_link(ui.hyperlink_to(&item.title, &item.url));
-                    ui.small(&item.snippet);
+                    let title = if item.title.trim().is_empty() {
+                        &item.url
+                    } else {
+                        &item.title
+                    };
+                    design::external(ui, title, &item.url);
+                    design::explanation(ui, &item.snippet);
                 }
             }
         }

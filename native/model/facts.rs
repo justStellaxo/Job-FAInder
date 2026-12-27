@@ -276,24 +276,35 @@ impl Job {
     }
 
     /// Details for people: what the source says, what was read from the text and what is missing.
+    #[cfg(test)]
     pub fn overview(&self) -> String {
         self.overview_with(&self.facts())
     }
 
     pub fn overview_with(&self, facts: &Facts) -> String {
-        self.summary_with(facts, true)
+        self.summary_with(facts, true, self.details.summary())
+    }
+
+    /// The detail heading already includes a readable deadline. Other
+    /// wording supplied by the source must stay available below the text.
+    pub(crate) fn below_heading(&self, facts: &Facts) -> String {
+        if super::parse_date(&self.details.expires).is_some() {
+            self.summary_with(facts, true, self.details.fields(""))
+        } else {
+            self.overview_with(facts)
+        }
     }
 
     /// The full posting always lists the missing data. In the compact list
     /// retain known fields, inference sources and warnings, without a repeated
     /// inventory of empty fields below every title.
     pub fn summary_for_list(&self, facts: &Facts) -> String {
-        self.summary_with(facts, false)
+        self.summary_with(facts, false, self.details.summary())
     }
 
-    fn summary_with(&self, facts: &Facts, include_missing: bool) -> String {
+    fn summary_with(&self, facts: &Facts, include_missing: bool, fields: String) -> String {
         let d = &self.details;
-        let mut lines = vec![d.summary()];
+        let mut lines = vec![fields];
         if let Some(level) = self.level() {
             lines.push(format!("Stufe: {level}"));
         }
