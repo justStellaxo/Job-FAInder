@@ -66,7 +66,7 @@ impl Position {
             "schedule":self.schedule,
             "seniority":self.seniority,
             "location": self.office,
-            "description": self.value.join(" "),
+            "description": self.value,
         })
     }
 }

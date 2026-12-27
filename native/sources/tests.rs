@@ -238,6 +238,28 @@ fn personio_xml() {
 }
 
 #[test]
+fn personio_keeps_work_mode_evidence_in_separate_sections() {
+    for (second, expected) in [
+        ("Teilzeit nicht möglich", Mode::Remote),
+        ("Homeoffice nicht möglich", Mode::Unknown),
+    ] {
+        let body = format!(
+            "<workzag-jobs><position><id>1</id><name>Buchhaltung</name><jobDescriptions>
+             <jobDescription><value>Homeoffice möglich</value></jobDescription>
+             <jobDescription><value>{second}</value></jobDescription>
+             </jobDescriptions></position></workzag-jobs>"
+        );
+        let mut job = one("Personio", &body);
+        assert_eq!(job.mode(), expected, "{second}");
+        job.settle_mode();
+        assert_eq!(job.mode(), expected, "{second}");
+        let mut workspace = crate::model::Workspace::default();
+        workspace.profile.remote = true;
+        assert!(workspace.add(job, None).is_some());
+    }
+}
+
+#[test]
 fn rss_variants_and_invalid_xml() {
     let rss = r#"<rss xmlns:tt="urn:tt"><channel><title>Example</title>
         <item><title>Foo: Developer</title><link>https://example.org/jobs/42</link>
@@ -319,6 +341,24 @@ fn json_feed_variants() {
             .iter()
             .all(|j| j.remote)
     );
+}
+
+#[test]
+fn only_the_remote_ok_terms_header_is_skipped() -> Result<()> {
+    let lever = r#"[{"id":"a","text":"Koch","hostedUrl":"https://example.org/a","legal":null},
+                    {"id":"b","text":"Service","hostedUrl":"https://example.org/b","legal":"Info"}]"#;
+    let batch = pages("Lever", &idle(), |_| Ok(lever.into()))?;
+    assert_eq!((batch.loaded, batch.jobs.len()), (2, 2));
+    assert_eq!(
+        batch.listing(&Source::new("Lever", "acme"), "Lever:acme:a"),
+        Listing::Open
+    );
+    let job = r#"{"id":"1","position":"QA","url":"https://example.org/1","legal":"Info"}"#;
+    for header in ["", r#"{"legal":"Notice"},"#] {
+        let batch = pages("Remote OK", &idle(), |_| Ok(format!("[{header}{job}]")))?;
+        assert_eq!((batch.loaded, batch.rejected, batch.jobs.len()), (1, 0, 1));
+    }
+    Ok(())
 }
 
 #[test]
@@ -752,6 +792,30 @@ fn sources_fill_change_date_level_and_address() {
         ("Bewerbung bitte an jobs@firma.de.", "jobs@firma.de"),
         ("Bewirb dich: a@firma.de oder b@firma.de", ""),
         ("Datenschutz: privacy@firma.de", ""),
+        ("Bewerbungen nur online. Datenschutz: privacy@firma.de", ""),
+        (
+            "Bewerbung ausschließlich online. Kontakt: personal@firma.de",
+            "",
+        ),
+        ("Keine Bewerbungen an jobs@firma.de", ""),
+        ("Bewerbungen an jobs@firma.de sind nicht möglich.", ""),
+        ("Fragen zur Bewerbung an service@firma.de", ""),
+        ("Datenschutz: bewerbung-datenschutz@firma.de", ""),
+        ("Kontakt: bewerbung@firma.de", ""),
+        ("Apply online. Privacy notice: privacy@example.org", ""),
+        ("Do not send your CV to staff@example.org.", ""),
+        ("Bewerbung an a@firma.de. Lebenslauf an b@firma.de.", ""),
+        ("Bewerbung an a@firma.de oder b@firma.de.", ""),
+        (
+            "Bewerbung an a@firma.de. Datenschutz: b@firma.de.",
+            "a@firma.de",
+        ),
+        (
+            "Bitte senden Sie Ihre Unterlagen per E-Mail an: jobs@example.org.",
+            "jobs@example.org",
+        ),
+        ("Send your CV to hiring@example.org.", "hiring@example.org"),
+        ("Bewirb dich: karriere@firma.de", "karriere@firma.de"),
     ] {
         let body = serde_json::json!({"jobs": [{"id": 1, "title": "A", "absolute_url": "https://example.org/1", "content": text}]});
         assert_eq!(
@@ -1234,6 +1298,57 @@ fn deadline_day_is_open_and_further_sites_count() {
 }
 
 #[test]
+fn additional_sites_are_searchable_without_a_primary_location() {
+    let lever = r#"[{"id":"a","text":"Koch","hostedUrl":"https://example.org/a",
+        "categories":{"location":" ","allLocations":["Bonn"," Berlin ","Bonn",""]}}]"#;
+    let ashby = r#"{"jobs":[{"id":"b","title":"Koch","jobUrl":"https://example.org/b",
+        "secondaryLocations":[{"location":"Bonn"},{"location":"Berlin"},{"location":"Bonn"}]}]}"#;
+    let region = crate::model::geo::Region::new("Berlin", 0).unwrap();
+    for job in [
+        one("Lever", lever),
+        one("Lever EU", lever),
+        one("Ashby", ashby),
+    ] {
+        assert_eq!(job.location, "Bonn; Berlin");
+        assert_eq!(region.fit(&job.location).inside, Some(true));
+    }
+}
+
+#[test]
+fn schema_postal_codes_survive_with_and_without_a_city() {
+    let region = crate::model::geo::Region::new("Köln", 25).unwrap();
+    for (address, expected, nearby) in [
+        (
+            serde_json::json!({"postalCode":"50667","addressCountry":"DE"}),
+            "50667, DE",
+            true,
+        ),
+        (
+            serde_json::json!({"postalCode":50667,"addressLocality":"Köln","addressCountry":{"name":"DE"}}),
+            "50667 Köln, DE",
+            true,
+        ),
+        (
+            serde_json::json!({"postalCode":"50667","addressLocality":"50667 Köln"}),
+            "50667 Köln",
+            true,
+        ),
+        (
+            serde_json::json!({"postalCode":"01067","addressLocality":"Dresden"}),
+            "01067 Dresden",
+            false,
+        ),
+    ] {
+        let data = serde_json::json!({"@type":"JobPosting","title":"Koch",
+            "url":"https://example.org/a","jobLocation":{"address":address}});
+        let row = posting::rows(&data).pop().unwrap();
+        let job = listings::posting("Manuell", "", "Firma", &row).unwrap();
+        assert_eq!(job.location, expected);
+        assert_eq!(region.fit(&job.location).inside, Some(nearby));
+    }
+}
+
+#[test]
 fn every_source_has_a_rule_and_external_portals_are_never_fetched() {
     let names: HashSet<_> = POLICIES.iter().map(|p| p.name).collect();
     assert_eq!(names.len(), POLICIES.len());
@@ -1565,6 +1680,25 @@ fn overlapping_smartrecruiters_pages_cannot_prove_a_posting_is_missing() -> Resu
             }
         );
     }
+    Ok(())
+}
+
+#[test]
+fn duplicate_ids_on_a_single_board_page_do_not_prove_a_removal() -> Result<()> {
+    let source = Source::new("Greenhouse", "acme");
+    let body = r#"{"meta":{"total":2},"jobs":[
+        {"id":"a","title":"Koch","absolute_url":"https://example.org/a"},
+        {"id":"a","title":"Koch","absolute_url":"https://example.org/a"}
+    ]}"#;
+    let batch = pages("Greenhouse", &idle(), |_| Ok(body.into()))?;
+    assert_eq!((batch.loaded, batch.repeated, batch.jobs.len()), (2, 1, 1));
+    assert!(!batch.complete());
+    assert!(batch.error.is_some());
+    assert_eq!(batch.listing(&source, "Greenhouse:acme:a"), Listing::Open);
+    assert_eq!(
+        batch.listing(&source, "Greenhouse:acme:b"),
+        Listing::Unknown
+    );
     Ok(())
 }
 

@@ -490,12 +490,9 @@ fn collect(
             batch.error = Some("SmartRecruiters meldet keine verlässliche Gesamtzahl. Die Liste kann Lücken haben. Bitte die Quelle erneut abrufen.".into());
         }
     }
-    // Both boards count rows by offset. Even a partially repeated page can
-    // hide an omitted posting, including on the last, shorter RSS page.
-    if matches!(policy.name, "SmartRecruiters" | "Teamtailor")
-        && batch.repeated > 0
-        && batch.error.is_none()
-    {
+    // Repeated IDs can hide an omitted posting even on a single page whose
+    // row count matches the board's total. Overlap is normal for search results.
+    if BOARDS.contains(&policy.name) && batch.repeated > 0 && batch.error.is_none() {
         batch.error = Some(format!(
             "{} hat Stellen mehrfach geliefert. Die Liste kann Lücken haben. Bitte die Quelle erneut abrufen.",
             policy.name

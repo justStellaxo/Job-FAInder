@@ -45,8 +45,15 @@ pub(super) fn read(source: &str, board: &str, body: &str, batch: &mut Batch) -> 
     let today = Local::now().date_naive().to_string();
     let before = batch.repeated;
     let mut count = 0;
-    // Remote OK sends its terms as the first entry.
-    for row in rows.iter().filter(|row| row.get("legal").is_none()) {
+    for (index, row) in rows.iter().enumerate() {
+        // Only Remote OK prefixes its feed with a terms notice.
+        if source == "Remote OK"
+            && index == 0
+            && !text(row, &["legal"]).is_empty()
+            && external_id(row).is_none()
+        {
+            continue;
+        }
         count += 1;
         let Some(job) = posting(source, board, employer, row) else {
             batch.rejected += 1;
@@ -229,6 +236,11 @@ fn sections(parts: Vec<&str>) -> Vec<String> {
 }
 
 fn description_sections(source: &str, row: &Value) -> Vec<String> {
+    if source == "Personio"
+        && let Some(parts) = row["description"].as_array()
+    {
+        return sections(parts.iter().filter_map(Value::as_str).collect());
+    }
     if source == "Pinpoint" {
         let keys = [
             "description",
@@ -278,7 +290,7 @@ fn description_sections(source: &str, row: &Value) -> Vec<String> {
     ))]
 }
 
-fn location(row: &Value) -> String {
+fn primary_location(row: &Value) -> String {
     if let Some(places) = row["locations"].as_array() {
         let names = places
             .iter()
@@ -316,25 +328,37 @@ fn location(row: &Value) -> String {
             _ => text(place, &["fullLocation", "name", "city"]).to_owned(),
         };
         if !name.trim().is_empty() {
-            let mut names = vec![name.trim()];
-            // Further sites from Lever and Ashby matter for the region filter.
-            let others = [
-                &row["categories"]["allLocations"],
-                &row["secondaryLocations"],
-            ];
-            for other in others.into_iter().filter_map(Value::as_array).flatten() {
-                let other = other
-                    .as_str()
-                    .unwrap_or_else(|| text(other, &["location"]))
-                    .trim();
-                if !other.is_empty() && !names.contains(&other) {
-                    names.push(other);
-                }
-            }
-            return names.join("; ");
+            return name;
         }
     }
     String::new()
+}
+
+fn location(row: &Value) -> String {
+    // Lever and Ashby may list further sites even without a primary location.
+    let primary = primary_location(row);
+    let others = [
+        &row["categories"]["allLocations"],
+        &row["secondaryLocations"],
+    ];
+    if !others.iter().any(|value| value.is_array()) {
+        return primary;
+    }
+    let mut names = primary
+        .split("; ")
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>();
+    for other in others.into_iter().filter_map(Value::as_array).flatten() {
+        let other = other
+            .as_str()
+            .unwrap_or_else(|| text(other, &["location"]))
+            .trim();
+        if !other.is_empty() && !names.contains(&other) {
+            names.push(other);
+        }
+    }
+    names.join("; ")
 }
 
 // Structured workplace data takes priority over keywords.
@@ -518,29 +542,46 @@ fn email(row: &Value, description: &str) -> String {
         Regex::new(r"(?i)\b[a-z0-9._%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}\b").unwrap()
     });
     static PURPOSE: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"(?i)bewirb|bewerb|lebenslauf|unterlagen|\bapply|\bapplication|\bresume|\bcv\b")
-            .unwrap()
+        Regex::new(concat!(
+            r"(?i)\b(?:bewirb dich|bewerben sie sich|bewerbung(?:en|sunterlagen)?|lebenslauf|",
+            r"unterlagen|apply|applications?|resum[eé]|cv)\b(?:\s+bitte)?",
+            r"(?:\s+(?:per|via|by)\s+e-?mail)?(?:\s+(?:an|to|at)\b\s*:?|\s*:)\s*$"
+        ))
+        .unwrap()
     });
+    static OTHER: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(concat!(
+            r"(?i)\b(?:kein(?:e[nrms]?)?|nicht|nie|ohne|nur online|ausschließlich|datenschutz\w*|",
+            r"(?:rück)?fragen?|auskunft|widerruf|privacy|no|never|not|don['’]t|questions?|unsubscribe)\b"
+        )).unwrap()
+    });
+    static BOUNDARY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[.!?;]\s+|[\r\n]+").unwrap());
+    // An address in the structured application contact is stronger than prose.
     let named = text(row, &["mailbox_email", "email"]);
     if ADDRESS.find(named).is_some_and(|m| m.as_str() == named) {
         return named.into();
     }
-    let mut found: Vec<&str> = Vec::new();
-    for hit in ADDRESS.find_iter(description) {
-        let mut start = hit.start().saturating_sub(120);
-        while !description.is_char_boundary(start) {
-            start -= 1;
-        }
-        if PURPOSE.is_match(&description[start..hit.end()])
-            && !found.iter().any(|s| s.eq_ignore_ascii_case(hit.as_str()))
-        {
-            found.push(hit.as_str());
-        }
+    // A keyword inside an address is not evidence. Keep it in the same sentence
+    // and require an explicit addressee, rather than a nearby mention of applying.
+    if !description.contains('@') {
+        return String::new();
     }
-    match found[..] {
-        [one] => one.into(),
-        _ => String::new(),
+    let mut found: Option<&str> = None;
+    for sentence in BOUNDARY.split(description) {
+        let mut addresses = ADDRESS.find_iter(sentence);
+        let Some(hit) = addresses.next() else {
+            continue;
+        };
+        if !PURPOSE.is_match(&sentence[..hit.start()]) || OTHER.is_match(sentence) {
+            continue;
+        }
+        let different = |s: &str| !s.eq_ignore_ascii_case(hit.as_str());
+        if found.is_some_and(different) || addresses.any(|a| different(a.as_str())) {
+            return String::new();
+        }
+        found = Some(hit.as_str());
     }
+    found.unwrap_or_default().into()
 }
 
 fn details(source: &str, row: &Value, description: &str) -> Metadata {
@@ -704,8 +745,13 @@ pub(super) fn posting(source: &str, board: &str, employer: &str, row: &Value) ->
     let mut details = details(source, row, &description);
     // Keep the compact display for multi-field sources. Unknown modes are
     // evaluated again by Job::settle_mode, which still needs the boundaries.
-    if sections.len() > 1 && mode != Mode::Unknown {
-        description = sections.join(" ");
+    if sections.len() > 1 && (mode != Mode::Unknown || source == "Personio") {
+        let compact = sections.join(" ");
+        // Personio also displays neutral sections compactly. Preserve the
+        // boundaries if joining them would turn a conflict into a decision.
+        if mode != Mode::Unknown || Mode::from_parts("", &compact) == Mode::Unknown {
+            description = compact;
+        }
     }
     // Keep Recruitee's default in the raw job, but distinguish it from an explicit
     // onsite requirement. Mode display and filtering only use supported evidence.

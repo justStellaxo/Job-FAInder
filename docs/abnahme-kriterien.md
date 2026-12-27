@@ -30,7 +30,7 @@ Dienst noch persönliche Unterlagen.
 
 | Kennung | Prüfkriterium | Stand | Beleg |
 | --- | --- | --- | --- |
-| A-01.1 | Homeoffice und mobiles Arbeiten werden auch beim Altimport und in benachbarten Listenpunkten erkannt. | Erfüllt | `legacy_import_keeps_decisions_notes_and_locks`, `adjacent_benefits_cannot_negate_home_office`, `separate_provider_fields_cannot_negate_offered_home_office`, `bilingual_work_modes` |
+| A-01.1 | Homeoffice und mobiles Arbeiten werden auch beim Altimport und in benachbarten Listenpunkten erkannt. | Erfüllt | `legacy_import_keeps_decisions_notes_and_locks`, `adjacent_benefits_cannot_negate_home_office`, `separate_provider_fields_cannot_negate_offered_home_office`, `bilingual_work_modes`, `personio_keeps_work_mode_evidence_in_separate_sections` |
 | A-01.2 | Tage, Anteile und Absagen ergeben Vor Ort, Hybrid oder Remote. | Erfüllt | `contradictions_and_limits`, `denied_remote_and_hybrid_work_in_short_and_long_postings`, `a_pasted_workplace_label_also_reaches_the_remote_filter`, `home_office_exclusions_and_other_benefits_stay_in_their_clause` |
 | A-01.3 | Office im Berufstitel oder in einem Programmnamen bestimmt keinen Arbeitsort. | Erfüllt | `office_titles_do_not_override_the_personio_description`, `bilingual_work_modes` |
 | A-01.4 | Mehr als 30 kurze und lange Formulierungen sind geprüft. | Erfüllt | `bilingual_work_modes`, `long_texts_need_a_clear_statement`, `contradictions_and_limits` |
@@ -156,7 +156,7 @@ Dienst noch persönliche Unterlagen.
 | Kennung | Prüfkriterium | Stand | Beleg |
 | --- | --- | --- | --- |
 | B-04.1 | Eine abgelaufene Frist oder eine Schließung durch die Firma ist gekennzeichnet. | Erfüllt | `deadline_day_is_open_and_further_sites_count`, `closed_and_expired_postings_are_distinct_from_missing_jobs` |
-| B-04.2 | Nur eine vollständige Arbeitgeberliste belegt, dass eine Stelle fehlt. Leere SmartRecruiters-Antworten bleiben offen. | Erfüllt | `board_status_requires_positive_evidence_or_a_complete_board`, `overlapping_smartrecruiters_pages_cannot_prove_a_posting_is_missing`, `incomplete_boards_and_empty_smartrecruiters_never_remove_a_saved_job`, `absent_or_changing_totals_never_prove_a_smartrecruiters_job_is_gone`, `overlapping_teamtailor_pages_keep_missing_jobs_unconfirmed` |
+| B-04.2 | Nur eine vollständige Arbeitgeberliste belegt, dass eine Stelle fehlt. Leere SmartRecruiters-Antworten bleiben offen. | Erfüllt | `board_status_requires_positive_evidence_or_a_complete_board`, `overlapping_smartrecruiters_pages_cannot_prove_a_posting_is_missing`, `incomplete_boards_and_empty_smartrecruiters_never_remove_a_saved_job`, `absent_or_changing_totals_never_prove_a_smartrecruiters_job_is_gone`, `overlapping_teamtailor_pages_keep_missing_jobs_unconfirmed`, `only_the_remote_ok_terms_header_is_skipped`, `duplicate_ids_on_a_single_board_page_do_not_prove_a_removal` |
 | B-04.3 | Text, Fundort, Datum und Notizen bleiben auch bei verschwundenen Anzeigen gespeichert. | Erfüllt | `incomplete_boards_and_empty_smartrecruiters_never_remove_a_saved_job`, `closed_and_expired_postings_are_distinct_from_missing_jobs` |
 | B-04.4 | Vor Originalanzeige und Formular prüft die App die Arbeitgeberliste. Danach ist ein neuer Klick nötig. | Erfüllt | `the_board_is_checked_before_any_form_reservation`, `a_new_or_changed_posting_cannot_reuse_the_checked_form`, `the_original_link_requires_a_current_check_only_for_employer_boards`, `repeated_omission_of_the_description_warns_without_an_endless_search_loop`, `application_snapshot_names_a_deadline_change_even_when_text_is_identical`, `comparison_covers_structured_posting_changes_and_ignores_layout` |
 
@@ -175,7 +175,7 @@ Dienst noch persönliche Unterlagen.
 | Kennung | Prüfkriterium | Stand | Beleg |
 | --- | --- | --- | --- |
 | B-06.1 | Titel, Firma, Link und eigener Text reichen aus. Eine Stelle ohne Link ist möglich. | Erfüllt | `jobs_without_a_link_stay_apart`, `a_known_external_link_accepts_pasted_text_without_losing_its_history` |
-| B-06.2 | Eine frei lesbare Stellenanzeige erscheint zunächst zur Prüfung. | Erfüllt | `page_becomes_a_manual_job`, `found_jobs_and_mail_links_need_a_click` |
+| B-06.2 | Eine frei lesbare Stellenanzeige erscheint zunächst zur Prüfung. | Erfüllt | `page_becomes_a_manual_job`, `found_jobs_and_mail_links_need_a_click`, `schema_postal_codes_survive_with_and_without_a_city`, `additional_sites_are_searchable_without_a_primary_location` |
 | B-06.3 | Ein bekannter Suchhinweis lässt sich ohne Abruf mit eigenem Text vervollständigen. | Erfüllt | `a_known_external_link_accepts_pasted_text_without_losing_its_history`, `closed_portals_and_private_addresses_are_never_contacted` |
 | B-06.4 | Bewertung, Gruppierung und Nachverfolgung funktionieren bei eigenen Stellen. | Erfüllt | `cautions_keep_a_manual_job_visible_and_its_score_unchanged`, `earlier_applications_and_lookalikes_are_shown` |
 

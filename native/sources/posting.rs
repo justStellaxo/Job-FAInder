@@ -122,7 +122,15 @@ fn place(value: &Value) -> String {
     .map(name)
     .find(|s| !s.is_empty())
     .unwrap_or_default();
-    [city, name(&address["addressCountry"])]
+    let postal = name(&address["postalCode"]);
+    let locality = if postal.is_empty() || city.split_whitespace().next() == Some(postal.as_str()) {
+        city
+    } else if city.is_empty() {
+        postal
+    } else {
+        format!("{postal} {city}")
+    };
+    [locality, name(&address["addressCountry"])]
         .into_iter()
         .filter(|s| !s.is_empty())
         .collect::<Vec<_>>()
