@@ -62,6 +62,9 @@ Arbeitsbereich anschließend nicht mehr öffnen.
   schützt die Verbindung zur Sprachausgabe bei neueren Desktop-Nachrichten.
   Die Linux-Anbindung für Bildschirmleser braucht noch eine ältere Bibliothek.
   Die [lokale Anpassung](vendor/zbus/NOTICE) wird separat gegen neue Meldungen geprüft.
+- Bildschirmleser unter Linux erkennen gesperrte Schaltflächen, etwa für
+  die kostenpflichtige Anfrage, jetzt als inaktiv. Die Änderung übernimmt
+  die [Korrektur von AccessKit](https://github.com/AccessKit/accesskit/commit/6ee0558b6315b3ef1594db24ce45a030ecac7cb5).
 
 ## [0.2.0](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.2.0) · Vorabversion vom 27.12.2026
 

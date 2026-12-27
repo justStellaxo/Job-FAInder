@@ -52,6 +52,8 @@ winresource = "0.1"
 [patch.crates-io]
 # AccessKit still uses zbus 4. See vendor/zbus/NOTICE for the security backport.
 zbus = { path = "vendor/zbus" }
+# Keep disabled controls unavailable in the Linux accessibility tree (AccessKit #788).
+accesskit_atspi_common = { path = "vendor/accesskit_atspi_common" }
 
 [profile.dev.package."*"]
 debug = 0

@@ -1,0 +1,24 @@
+JobFINDER carries a local AccessKit AT-SPI state correction for Linux.
+Upstream code by the AccessKit contributors, distributed under the MIT
+option of the upstream license. See LICENSE for the full text.
+
+Upstream source: https://crates.io/crates/accesskit_atspi_common/0.10.1
+Original .crate SHA-256: 7c5dd55e6e94949498698daf4d48fb5659e824d7abec0d394089656ceaf99d4f
+Revision: https://github.com/AccessKit/accesskit/tree/405d578cdfd8496ee79020d24cfaac8c29a8a48f/platforms/atspi-common
+License: https://github.com/AccessKit/accesskit/blob/405d578cdfd8496ee79020d24cfaac8c29a8a48f/LICENSE-MIT
+Fix: https://github.com/AccessKit/accesskit/commit/6ee0558b6315b3ef1594db24ce45a030ecac7cb5
+
+Changes on 2026-12-27 for JobFINDER, version 0.10.1+jobfinder.1
+- Copied src, Cargo.toml, Cargo.toml.orig and README.md from the registry
+  archive. Trimmed one final blank line from Cargo.toml.orig.
+  Added the upstream MIT license from the same commit, disabled
+  publishing and added the local version suffix.
+- In src/node.rs applied the state mapping from the upstream change #788
+  as shipped in 0.21.2. Disabled controls no longer expose the enabled or
+  sensitive state, including buttons that do not support the read-only state.
+- Spelled out the inferred lifetime on the root_window return type in
+  src/adapter.rs to keep diagnostics clean with recent Rust compilers.
+
+Remove the override and separate audit when the window toolkit supports a
+fixed upstream version. Keep running packaging/linux/availability.py on
+the actual Linux archive to verify the states of the controls.

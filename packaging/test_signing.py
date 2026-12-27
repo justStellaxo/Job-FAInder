@@ -127,10 +127,15 @@ class SigningTests(unittest.TestCase):
                 audit_backport.check_report(status, report(*findings))
 
     def test_local_library_keeps_its_notice_license_and_build_revision(self):
-        crate = bundle.ROOT / "vendor/zbus"
+        for name, version in (("zbus", "4.4.0"), ("accesskit_atspi_common", "0.10.1")):
+            with self.subTest(name=name):
+                self.check_local_license(name, version)
+
+    def check_local_license(self, name, version):
+        crate = bundle.ROOT / "vendor" / name
         app = {"id": "app", "name": "jobfinder", "version": "0", "source": None}
         local = {
-            "id": "backport", "name": "zbus", "version": "4.4.0+jobfinder.1",
+            "id": "backport", "name": name, "version": version + "+jobfinder.1",
             "source": None, "license": "MIT", "manifest_path": str(crate / "Cargo.toml"),
         }
         metadata = {
@@ -141,15 +146,15 @@ class SigningTests(unittest.TestCase):
             "packages": [app, local],
         }
         std = self.root / "share/doc/rust"
-        std.mkdir(parents=True)
+        std.mkdir(parents=True, exist_ok=True)
         (std / "COPYRIGHT-library.html").touch()
         os.environ["GITHUB_SHA"] = "ab" * 20
         responses = ["host: test", json.dumps(metadata), str(self.root)]
         with patch.object(bundle, "rust", side_effect=responses):
-            bundle.rust_licenses(self.dist / "licenses")
-        packaged = (self.dist / "licenses/rust-crates.txt").read_text("utf-8")
-        self.assertIn(f"/tree/{os.environ['GITHUB_SHA']}/vendor/zbus", packaged)
-        self.assertNotIn("crates.io/crates/zbus/4.4.0+jobfinder", packaged)
+            bundle.rust_licenses(self.dist / name)
+        packaged = (self.dist / name / "rust-crates.txt").read_text("utf-8")
+        self.assertIn(f"/tree/{os.environ['GITHUB_SHA']}/vendor/{name}", packaged)
+        self.assertNotIn(f"crates.io/crates/{name}/{version}+jobfinder", packaged)
         self.assertNotIn(str(bundle.ROOT), packaged)
         for notice in ("LICENSE", "NOTICE"):
             self.assertIn((crate / notice).read_text("utf-8").strip(), packaged)

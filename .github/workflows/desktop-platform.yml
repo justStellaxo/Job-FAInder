@@ -170,13 +170,14 @@ jobs:
         run: python packaging/bundle.py
       - name: Check the unpacked Linux archive, native profile creation and restart
         if: runner.os == 'Linux'
-        timeout-minutes: 5
+        timeout-minutes: 7
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb xauth python3-xlib python3-gi gir1.2-gtk-3.0 libegl1 libgl1 libgl1-mesa-dri libglx-mesa0 \
+          sudo apt-get install -y xvfb xauth python3-xlib python3-gi gir1.2-gtk-3.0 gir1.2-atspi-2.0 at-spi2-core dbus-daemon libglib2.0-bin libegl1 libgl1 libgl1-mesa-dri libglx-mesa0 \
             libx11-6 libx11-xcb1 libxcursor1 libxi6 libxkbcommon0 libxkbcommon-x11-0
           timeout 150 xvfb-run -a /usr/bin/python3 packaging/linux/smoke.py
           timeout 60 xvfb-run -a /usr/bin/python3 packaging/linux/paste.py
+          timeout 85 /usr/bin/python3 packaging/linux/availability.py
       - name: Open extracted Windows ZIP and run scheduled search while minimized
         if: runner.os == 'Windows'
         timeout-minutes: 4
