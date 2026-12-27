@@ -1428,6 +1428,51 @@ fn absent_or_changing_totals_never_prove_a_smartrecruiters_job_is_gone() -> Resu
 }
 
 #[test]
+fn overlapping_teamtailor_pages_keep_missing_jobs_unconfirmed() -> Result<()> {
+    let source = Source::new("Teamtailor", "acme");
+    for overlap in [true, false] {
+        let mut calls = 0;
+        let mut batch = pages("Teamtailor", &idle(), |url| {
+            calls += 1;
+            match calls {
+                1 => Ok(sample("Teamtailor", 0, 100, true)),
+                2 => {
+                    assert!(url.query_pairs().any(|(k, v)| k == "offset" && v == "100"));
+                    Ok(sample(
+                        "Teamtailor",
+                        if overlap { 99 } else { 100 },
+                        2,
+                        false,
+                    ))
+                }
+                _ => panic!("unexpected extra page"),
+            }
+        })?;
+        assert_eq!((calls, batch.loaded), (2, 102));
+        assert_eq!(batch.jobs.len(), 102 - usize::from(overlap));
+        assert_eq!(batch.complete(), !overlap);
+        let report = batch.report(batch.jobs.len(), 0, Duration::ZERO);
+        assert_eq!(report.contains("unvollständig"), overlap, "{report}");
+        batch.jobs.clear();
+        for id in ["0", "99", "100"] {
+            assert_eq!(
+                batch.listing(&source, &format!("Teamtailor:acme:{id}")),
+                Listing::Open
+            );
+        }
+        assert_eq!(
+            batch.listing(&source, "Teamtailor:acme:123"),
+            if overlap {
+                Listing::Unknown
+            } else {
+                Listing::Missing
+            }
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn overlapping_smartrecruiters_pages_cannot_prove_a_posting_is_missing() -> Result<()> {
     let source = Source::new("SmartRecruiters", "acme");
     for overlap in [true, false] {

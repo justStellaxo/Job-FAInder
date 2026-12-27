@@ -206,7 +206,7 @@ fn build(entries: &BTreeMap<String, Entry>) -> HashMap<String, Arc<Vec<String>>>
             .iter()
             .map(|k| {
                 let job = &entries[*k].job;
-                if by_url && job.independent_listing() {
+                if by_url && (job.independent_listing() || job.source == "Manuell") {
                     identity(job)
                 } else {
                     None
@@ -508,6 +508,60 @@ mod tests {
         feed.description = original;
         w.add(feed, None);
         assert_eq!(w.group(&a).len(), 2);
+    }
+
+    #[test]
+    fn a_shared_link_cannot_override_a_manually_recorded_city() {
+        let url = "https://example.org/stelle";
+        for source in ["Manuell", "Personio"] {
+            for city in ["Berlin", "50667 Köln"] {
+                let mut w = Workspace::default();
+                let mut manual = job("Manuell", "Koch", "Nord GmbH", "Köln", "Küche");
+                manual.url = url.into();
+                manual.id = manual.key();
+                let key = manual.key();
+                w.capture(
+                    key.clone(),
+                    Entry {
+                        job: manual,
+                        status: "Beworben".into(),
+                        notes: "Gespräch in Köln".into(),
+                        ..Default::default()
+                    },
+                );
+                let mut next = job(source, "Koch", "Nord", city, "Küche");
+                next.url = format!("{url}/");
+                let other = next.key();
+                if source == "Manuell" {
+                    next.id = other.clone();
+                    w.capture(
+                        other.clone(),
+                        Entry {
+                            job: next,
+                            status: "Merkliste".into(),
+                            ..Default::default()
+                        },
+                    );
+                } else {
+                    assert_eq!(w.add(next, None).as_ref(), Some(&other));
+                }
+                assert_ne!(other, key);
+                assert_eq!(w.group(&key).contains(&other), city != "Berlin");
+                let owner = if city == "Berlin" { &other } else { &key };
+                assert_eq!(&w.status_key(&other), owner);
+                assert_eq!(&w.tracker(&other), owner);
+            }
+        }
+        // A web hit may name only the domain and a heading from the result.
+        let mut w = Workspace::default();
+        let mut manual = job("Manuell", "Koch", "Nord", "Köln", "Küche");
+        manual.url = url.into();
+        let key = w.add(manual, None).unwrap();
+        let mut hit = job("SearXNG", "Stellenangebote", "example.org", "", "Kurz");
+        hit.url = format!("{url}/");
+        let hint = w.add(hit, None).unwrap();
+        assert_ne!(hint, key);
+        assert_eq!(w.group(&hint), [key, hint.clone()]);
     }
 
     #[test]

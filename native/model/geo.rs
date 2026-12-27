@@ -180,11 +180,18 @@ struct Token {
     to: usize,
     /// Separate locations, including lists joined by words or a spaced dash.
     part: usize,
+    /// Keep a city and its comma-separated country together in a list of addresses.
+    address: usize,
+}
+
+fn joins_places(word: &str) -> bool {
+    matches!(word, "und" | "oder" | "and" | "or")
 }
 
 fn tokens(src: &str) -> Vec<Token> {
     let mut out: Vec<Token> = Vec::new();
     let mut part = 0;
+    let mut address = 0;
     let mut from = None;
     for (i, c) in src.char_indices().chain([(src.len(), ',')]) {
         // Combining marks and digits belong to the word.
@@ -199,9 +206,10 @@ fn tokens(src: &str) -> Vec<Token> {
             } else if let Some(street) = text.strip_suffix("strasse") {
                 text = format!("{street}str");
             }
-            if matches!(text.as_str(), "und" | "oder" | "and" | "or") {
+            if joins_places(&text) {
                 // Keep the token for compound place names such as Frankfurt (Oder).
                 part += 1;
+                address += 1;
             }
             if !LINKING.contains(&text.as_str()) {
                 out.push(Token {
@@ -209,6 +217,7 @@ fn tokens(src: &str) -> Vec<Token> {
                     from,
                     to: i,
                     part,
+                    address,
                 });
             }
         }
@@ -216,6 +225,7 @@ fn tokens(src: &str) -> Vec<Token> {
             && src[..i].ends_with(char::is_whitespace)
             && src[i + 1..].starts_with(char::is_whitespace);
         part += usize::from(dash || !matches!(c, ' ' | '-' | '.' | '\u{a0}'));
+        address += usize::from(dash || matches!(c, ';' | '/' | '|' | '\n' | '–' | '—'));
     }
     out
 }
@@ -423,6 +433,43 @@ fn spot(tokens: &[Token], starts: bool) -> Option<Spot> {
     }
 }
 
+/// A final country may qualify several places. With multiple countries, assign
+/// each place its own qualifier before a different country's codes are discarded.
+fn local_countries(tokens: &[Token], items: &[Item]) -> Vec<Option<&'static str>> {
+    let countries = items
+        .iter()
+        .filter_map(|item| match item.spot {
+            Spot::Area(area) if !area.country.is_empty() => {
+                Some((&tokens[item.first], area.country))
+            }
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    if !countries.windows(2).any(|pair| pair[0].1 != pair[1].1) {
+        return vec![];
+    }
+    // In a comma-only list, resolve ties by the order of the first address:
+    // "1010, Schweiz, 4020, Österreich" or "Schweiz, 1010, Österreich, 4020".
+    let prefix = matches!(items[0].spot, Spot::Area(_));
+    items
+        .iter()
+        .map(|item| {
+            let place = &tokens[item.first];
+            countries
+                .iter()
+                .filter(|(country, _)| country.address == place.address)
+                .min_by_key(|(country, _)| {
+                    (
+                        country.part.abs_diff(place.part),
+                        (country.from < place.from) != prefix,
+                        country.from.abs_diff(place.from),
+                    )
+                })
+                .map(|&(_, name)| name)
+        })
+        .collect()
+}
+
 /// Everything recognised in a text, longest names first, with qualifiers applied:
 /// "Köln, DE" is one place, "Halle, NRW" is not the one in Sachsen-Anhalt.
 fn scan(src: &str, location: bool) -> (Vec<Token>, Vec<Item>, Vec<Area>) {
@@ -441,8 +488,13 @@ fn scan(src: &str, location: bool) -> (Vec<Token>, Vec<Item>, Vec<Area>) {
             {
                 continue;
             }
-            let starts =
-                i == 0 || tokens[i - 1].part != tokens[i].part || tokens[i - 1].text.len() <= 2;
+            let starts = i == 0
+                || tokens[i - 1].part != tokens[i].part
+                || tokens[i - 1].text.len() <= 2
+                || joins_places(&tokens[i - 1].text)
+                || items
+                    .last()
+                    .is_some_and(|item| item.last + 1 == i && matches!(item.spot, Spot::Area(_)));
             let Some(mut spot) = spot(&tokens[i..i + n], starts) else {
                 continue;
             };
@@ -493,6 +545,7 @@ fn scan(src: &str, location: bool) -> (Vec<Token>, Vec<Item>, Vec<Area>) {
             item.spot = Spot::Area(*area);
         }
     }
+    let countries = local_countries(&tokens, &items);
     for n in 0..items.len() {
         let (before, rest) = items.split_at_mut(n);
         let (item, after) = rest.split_first_mut().expect("item");
@@ -502,10 +555,20 @@ fn scan(src: &str, location: bool) -> (Vec<Token>, Vec<Item>, Vec<Area>) {
                 let part = tokens[item.last].part;
                 let after = after
                     .iter_mut()
-                    .filter(|i| location || tokens[i.first].part == part);
-                for other in before.iter_mut().chain(after) {
+                    .enumerate()
+                    .map(|(i, item)| (n + 1 + i, item))
+                    .filter(|(_, i)| {
+                        location || !countries.is_empty() || tokens[i.first].part == part
+                    });
+                for (i, other) in before.iter_mut().enumerate().chain(after) {
                     match &mut other.spot {
                         Spot::Place(places, _) | Spot::Code(places) => {
+                            if !countries.is_empty()
+                                && !area.country.is_empty()
+                                && countries[i] != Some(area.country)
+                            {
+                                continue;
+                            }
                             if places.iter().any(|p| area.holds(p)) {
                                 places.retain(|p| area.holds(p));
                                 used = true;
@@ -1031,6 +1094,49 @@ mod tests {
         assert_eq!(inside("1010 Wien", 25, "Lausanne"), Some(false));
         assert_eq!(inside("1010, Österreich", 25, "Wien"), Some(true));
         assert_eq!(inside("1010, Schweiz", 25, "Lausanne"), Some(true));
+    }
+
+    #[test]
+    fn country_qualifiers_belong_to_their_own_address_in_cross_border_lists() {
+        for places in [
+            "CH-1010; AT-4020",
+            "AT-4020; CH-1010",
+            "CH-1010, AT-4020",
+            "Schweiz 1010 / Österreich 4020",
+            "1010, Schweiz; 4020, Österreich",
+            "4020, Österreich oder 1010, Schweiz",
+            "1010, Schweiz, 4020, Österreich",
+            "Österreich, 4020, Schweiz, 1010",
+        ] {
+            assert_eq!(targets(places).len(), 2, "{places}");
+            assert_eq!(
+                canonical(places),
+                canonical("Lausanne; AT-4020"),
+                "{places}"
+            );
+            for (city, matched) in [
+                ("Lausanne", true),
+                ("Linz", true),
+                ("Basel", false),
+                ("Wien", false),
+            ] {
+                for km in [0, 25] {
+                    assert_eq!(inside(city, km, places), Some(matched), "{city}: {places}");
+                    assert_eq!(inside(places, km, city), Some(matched), "{places}: {city}");
+                }
+            }
+        }
+        // A single trailing country qualifies both locations as before.
+        for places in ["1010, 4020, Österreich", "1010 / 4020, Österreich"] {
+            for city in ["Wien", "Linz"] {
+                assert_eq!(inside(city, 25, places), Some(true), "{city}: {places}");
+                assert_eq!(inside(places, 25, city), Some(true), "{places}: {city}");
+            }
+            assert_eq!(inside("Basel", 25, places), Some(false));
+            assert_eq!(inside("Lausanne", 25, places), Some(false));
+        }
+        // No country was chosen for the address in the middle.
+        assert_eq!(inside("Basel", 25, "CH-1010; 4020; AT-8010"), None);
     }
 
     #[test]

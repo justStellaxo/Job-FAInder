@@ -488,13 +488,18 @@ fn collect(
             batch.error = Some(EMPTY_SMART_BOARD.into());
         } else if unstable_total && !batch.notes.iter().any(|n| n.starts_with("gekürzt")) {
             batch.error = Some("SmartRecruiters meldet keine verlässliche Gesamtzahl. Die Liste kann Lücken haben. Bitte die Quelle erneut abrufen.".into());
-        } else if batch.repeated > 0 {
-            // The offset counts rows, even when the board shifts between requests.
-            // Reaching totalFound with repeated IDs cannot prove a job is missing.
-            batch.error = Some(
-                "SmartRecruiters hat Stellen mehrfach geliefert. Die Liste kann Lücken haben. Bitte die Quelle erneut abrufen.".into(),
-            );
         }
+    }
+    // Both boards count rows by offset. Even a partially repeated page can
+    // hide an omitted posting, including on the last, shorter RSS page.
+    if matches!(policy.name, "SmartRecruiters" | "Teamtailor")
+        && batch.repeated > 0
+        && batch.error.is_none()
+    {
+        batch.error = Some(format!(
+            "{} hat Stellen mehrfach geliefert. Die Liste kann Lücken haben. Bitte die Quelle erneut abrufen.",
+            policy.name
+        ));
     }
     if !batch.engines.is_empty() && batch.loaded == 0 && batch.error.is_none() {
         batch.error = Some("Keine Antwort der Suchmaschinen. Später erneut versuchen.".into());
