@@ -44,6 +44,31 @@ fn refuse(dir: &std::path::Path, table: &str) -> Result<rusqlite::Connection> {
 }
 
 #[test]
+fn removing_the_adzuna_key_stops_only_its_pending_countries() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = app(dir.path())?;
+    app.finder
+        .set_test_access(sources::adzuna::Key::new("Test", "NurTest")?);
+    let de = Source::new("Adzuna", "de");
+    let at = Source::new("Adzuna", "at");
+    let demo = Source::new("Demo", "");
+    let tx = running(&mut app, vec![de.clone(), at.clone(), demo.clone()]);
+    ctx.style_mut(|s| s.animation_time = 0.);
+    for label in [
+        "Adzuna mit eigenem Schlüssel durchsuchen",
+        "Zugangsdaten löschen",
+    ] {
+        shell::press_at(&mut app, &ctx, egui::vec2(1180., 6000.), label);
+    }
+    let cancel = &app.live.as_ref().unwrap().cancel;
+    assert!(cancel.stopped(&de) && cancel.stopped(&at));
+    assert!(!cancel.stopped(&demo));
+    assert!(app.finder.access().is_none());
+    tx.send(Event::Finished(false)).unwrap();
+    finish(&mut app)
+}
+
+#[test]
 fn cached_feed_keeps_its_download_date_when_saved_in_a_later_run() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let (mut app, _) = app(dir.path())?;

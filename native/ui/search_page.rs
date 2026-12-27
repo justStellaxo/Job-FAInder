@@ -3,6 +3,7 @@ mod saved;
 use super::*;
 use crate::mail::{self, Lead};
 use sources::adzuna::{self, Key as Access};
+use std::cell::OnceCell;
 
 type BoardProbe = fn(&Source, &AtomicBool) -> Result<String>;
 
@@ -29,8 +30,8 @@ pub(super) struct State {
     origin: String,
     initiative: bool,
     leads: Vec<(bool, Lead)>,
-    access: Option<Access>,
-    loaded: bool,
+    /// Moved to the new active page before the old draft can be parked.
+    access: OnceCell<Option<Access>>,
     app_id: String,
     app_key: String,
     portal_filter: String,
@@ -44,8 +45,17 @@ pub(super) struct State {
 impl State {
     #[cfg(test)]
     pub(super) fn set_test_access(&mut self, key: Access) {
-        self.access = Some(key);
-        self.loaded = true;
+        self.access = OnceCell::from(Some(key));
+    }
+
+    /// Keep the one session credential on the active page. Neither the
+    /// credential nor unfinished password inputs belong in a profile draft.
+    pub(super) fn replace_inputs(&mut self, mut next: Self) -> Self {
+        self.app_id = String::new();
+        self.app_key = String::new();
+        // A parked draft cannot even consult the Windows credential store.
+        next.access = std::mem::replace(&mut self.access, OnceCell::from(None));
+        std::mem::replace(self, next)
     }
 
     pub(super) fn reset_board(&mut self) {
@@ -71,12 +81,17 @@ impl State {
     }
 
     /// The stored Adzuna access, read once per session.
-    pub(super) fn access(&mut self) -> Option<Access> {
-        if !self.loaded {
-            self.loaded = true;
-            self.access = adzuna::load();
-        }
-        self.access.clone()
+    pub(super) fn access(&self) -> Option<&Access> {
+        self.access.get_or_init(adzuna::load).as_ref()
+    }
+
+    /// Manual and scheduled runs must agree about what can be queried.
+    pub(super) fn ready_sources(&self, sources: &[Source]) -> Vec<Source> {
+        sources
+            .iter()
+            .filter(|s| s.name != "Adzuna" || self.access().is_some())
+            .cloned()
+            .collect()
     }
 }
 
@@ -154,7 +169,6 @@ impl App {
             ui,
             "Mehrere Rollen oder Orte mit Kommas trennen. Die beste Passung steht zuerst.",
         );
-        let access = self.finder.access().is_some();
         let p = &mut self.w.profile;
         let mut changed = design::fields(
             ui,
@@ -173,12 +187,7 @@ impl App {
                 .checkbox(&mut p.remote, "Reine Präsenzstellen ausblenden")
                 .changed();
         });
-        let ready: Vec<Source> = p
-            .sources
-            .iter()
-            .filter(|s| access || s.name != "Adzuna")
-            .cloned()
-            .collect();
+        let ready = self.finder.ready_sources(&p.sources);
         if ready.len() < p.sources.len() {
             ui.label("Adzuna wird ausgelassen, weil die Zugangsdaten fehlen.");
         }
@@ -628,14 +637,21 @@ impl App {
                 } else {
                     "Gilt nur für diese Sitzung und wird nicht gespeichert."
                 });
-                if ui.button("Zugangsdaten übernehmen").clicked() {
+                let shared = self.profiles.len() > 1 || self.w.profile.schedule.hours > 0;
+                let activate = if shared {
+                    ui.label("Der Zugang gilt für alle Profile. Wo Adzuna schon ausgewählt ist, können fällige Suchen sofort Titel und Ort übermitteln.");
+                    "Für alle Profile und geplanten Suchen übernehmen"
+                } else {
+                    "Zugangsdaten übernehmen"
+                };
+                if ui.button(activate).clicked() {
                     result = Access::new(&state.app_id, &state.app_key).and_then(|key| {
-                        let kept = adzuna::save(&key);
-                        state.access = Some(key);
+                        let kept = adzuna::save(&key)?;
+                        state.access = OnceCell::from(Some(key));
                         state.app_id.clear();
                         state.app_key.clear();
                         self.forget_editors = true;
-                        self.status = if kept? {
+                        self.status = if kept {
                             "Adzuna-Zugangsdaten gespeichert. Jetzt Länder wählen."
                         } else {
                             "Adzuna-Zugangsdaten gelten für diese Sitzung. Jetzt Länder wählen."
@@ -647,6 +663,7 @@ impl App {
                 return;
             }
             let chosen = &mut self.w.profile.sources;
+            ui.label("Die Länderauswahl gilt für dieses Profil. Wenn du den Zugang löschst, endet die Adzuna-Suche in allen Profilen. Andere Quellen bleiben aktiv.");
             ui.horizontal_wrapped(|ui| {
                 for (code, country) in adzuna::COUNTRIES {
                     let source = Source::new("Adzuna", code);
@@ -664,10 +681,16 @@ impl App {
             if ui.button("Zugangsdaten löschen").clicked() {
                 result = adzuna::delete();
                 if result.is_ok() {
-                    state.access = None;
+                    state.access = OnceCell::from(None);
+                    self.forget_editors = true;
+                    if let Some(live) = &self.live {
+                        for source in live.open.iter().filter(|s| s.name == "Adzuna") {
+                            live.cancel.stop(source);
+                        }
+                    }
                     chosen.retain(|s| s.name != "Adzuna");
                     changed = true;
-                    self.status = "Adzuna-Zugangsdaten gelöscht".into();
+                    self.status = "Adzuna-Zugangsdaten für alle Profile gelöscht. Bereits gesendete Anfragen lassen sich nicht zurückholen.".into();
                 }
             }
         });
@@ -1737,6 +1760,90 @@ mod tests {
         frame(&mut app, &ctx, TALL, vec![]);
         assert_eq!(app.finder.portal_title, "Redaktion");
         assert!(app.finder.portal_place.is_empty() && !app.busy());
+        Ok(())
+    }
+
+    #[test]
+    fn adzuna_access_follows_the_session_even_without_a_draft() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let (mut app, ctx) = start(dir.path())?;
+        let first = app.id;
+        app.finder.set_test_access(Access::new("Test", "NurTest")?);
+        app.new_name = "Zweites".into();
+        app.create()?;
+        assert!(app.finder.access().is_some());
+        app.switch(first)?;
+        assert!(app.finder.access().is_some());
+        click(&mut app, &ctx, "Adzuna mit eigenem Schlüssel durchsuchen");
+        click(&mut app, &ctx, "Zugangsdaten löschen");
+        assert!(app.finder.access().is_none());
+        assert!(sees(
+            &mut app,
+            &ctx,
+            "Für alle Profile und geplanten Suchen übernehmen"
+        ));
+        assert!(!sees(&mut app, &ctx, "Zugangsdaten übernehmen"));
+        Ok(())
+    }
+
+    #[test]
+    fn parked_inputs_never_restore_deleted_or_unsubmitted_adzuna_credentials() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let (mut app, ctx) = start(dir.path())?;
+        let first = app.id;
+        app.w.profile.sources = vec![Source::new("Adzuna", "de")];
+        app.manual.title = "Angefangene Stelle".into();
+        app.finder.set_test_access(Access::new("Test", "NurTest")?);
+        app.new_name = "Zweites".into();
+        app.create()?;
+        let second = app.id;
+        assert!(
+            app.parked
+                .get_mut(&first)
+                .unwrap()
+                .finder
+                .access()
+                .is_none()
+        );
+        // Simulate the same key being available through the Windows vault.
+        app.finder.set_test_access(Access::new("Test", "NurTest")?);
+        click(&mut app, &ctx, "Adzuna mit eigenem Schlüssel durchsuchen");
+        click(&mut app, &ctx, "Zugangsdaten löschen");
+        app.switch(first)?;
+        assert_eq!(app.manual.title, "Angefangene Stelle");
+        assert!(app.finder.access().is_none());
+        assert!(sees(&mut app, &ctx, "Adzuna wird ausgelassen"));
+        app.finder.app_id = "Test".into();
+        app.finder.app_key = "NichtUebernommen".into();
+        app.switch(second)?;
+        assert!(app.finder.app_id.is_empty() && app.finder.app_key.is_empty());
+        let parked = &app.parked[&first].finder;
+        assert!(parked.app_id.is_empty() && parked.app_key.is_empty());
+        app.switch(first)?;
+        assert!(app.finder.app_id.is_empty() && app.finder.app_key.is_empty());
+        assert_eq!(app.manual.title, "Angefangene Stelle");
+        Ok(())
+    }
+
+    #[test]
+    fn scheduled_search_waits_for_adzuna_access_but_keeps_other_sources() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let (mut app, _) = start(dir.path())?;
+        app.w.profile.query = "Koch".into();
+        app.w.profile.schedule.hours = 6;
+        app.w.profile.schedule.last = 1;
+        app.w.profile.sources = vec![Source::new("Adzuna", "de")];
+        assert!(app.finder.access().is_none());
+        app.scheduled()?;
+        assert!(!app.busy());
+        assert_eq!(app.w.profile.schedule.last, 1);
+        let demo = Source::new("Demo", "");
+        app.w.profile.sources.push(demo.clone());
+        app.scheduled()?;
+        assert_eq!(app.live.as_ref().unwrap().open, [demo]);
+        crate::ui::tests::finish(&mut app)?;
+        assert!(app.w.runs[0].failed.is_empty());
+        assert_eq!(app.w.profile.sources.len(), 2);
         Ok(())
     }
 

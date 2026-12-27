@@ -538,14 +538,16 @@ impl App {
     fn switch_inputs(&mut self, id: i64) {
         let exists = |id| self.profiles.iter().any(|p| p.0 == id);
         self.parked.retain(|&id, _| exists(id));
-        if exists(self.id) && self.current_input() {
+        let park = exists(self.id) && self.current_input();
+        let finder = self.finder.replace_inputs(Default::default());
+        if park {
             self.parked.insert(
                 self.id,
                 Inputs {
                     manual: std::mem::take(&mut self.manual),
                     board: std::mem::take(&mut self.board),
                     platform: std::mem::take(&mut self.platform),
-                    finder: std::mem::take(&mut self.finder),
+                    finder,
                     table: self.data.table.take(),
                 },
             );
@@ -554,13 +556,12 @@ impl App {
         self.data = Default::default();
         self.apply = Default::default();
         self.late = None;
-        self.finder = Default::default();
         self.manual = Job::default();
         self.board.clear();
         self.platform = sources::BOARDS[0].into();
         if let Some(inputs) = self.parked.remove(&id) {
             self.manual = inputs.manual;
-            self.finder = inputs.finder;
+            self.finder.replace_inputs(inputs.finder);
             self.board = inputs.board;
             self.platform = inputs.platform;
             self.data.table = inputs.table;
@@ -570,7 +571,7 @@ impl App {
     fn discard_inputs(&mut self) {
         self.forget_editors = true;
         self.parked.clear();
-        self.finder = Default::default();
+        self.finder.replace_inputs(Default::default());
         self.manual = Job::default();
         self.board.clear();
         self.data.table = None;
@@ -807,7 +808,11 @@ impl App {
         );
         self.persist_profile()?;
         let p = &self.w.profile;
-        let adzuna = self.finder.access();
+        let adzuna = if sources.iter().any(|s| s.name == "Adzuna") {
+            self.finder.access().cloned()
+        } else {
+            None
+        };
         let request = Request {
             sources: sources.clone(),
             query: p.query.clone(),

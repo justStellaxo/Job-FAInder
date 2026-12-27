@@ -131,15 +131,18 @@ impl App {
             return Ok(());
         }
         let now = chrono::Utc::now().timestamp();
-        let p = &mut self.w.profile;
+        let p = &self.w.profile;
         if !due(&p.schedule, now)
             || p.sources.is_empty()
             || sources::terms(&p.query).next().is_none()
         {
             return Ok(());
         }
-        let sources = p.sources.clone();
         if self.busy() || self.closing {
+            return Ok(());
+        }
+        let sources = self.finder.ready_sources(&p.sources);
+        if sources.is_empty() {
             return Ok(());
         }
         // Set first: a run that cannot start must not be tried again in every frame.
@@ -251,6 +254,15 @@ impl App {
         }
         let p = &self.w.profile;
         if let Some(time) = next(&p.schedule) {
+            let missing_access =
+                p.sources.iter().any(|s| s.name == "Adzuna") && self.finder.access().is_none();
+            if missing_access {
+                ui.label("Adzuna wird ausgelassen, weil die Zugangsdaten fehlen.");
+                if p.sources.iter().all(|s| s.name == "Adzuna") {
+                    ui.label("Die geplante Suche wartet auf einen Zugang oder eine andere Quelle.");
+                    return Ok(());
+                }
+            }
             ui.label(
                 if p.sources.is_empty() || sources::terms(&p.query).next().is_none() {
                     "Es fehlen noch Suchbegriff oder Quellen auf der Seite „Suche“.".into()

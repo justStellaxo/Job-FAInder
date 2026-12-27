@@ -144,7 +144,7 @@ Dienst noch persönliche Unterlagen.
 
 | Kennung | Prüfkriterium | Stand | Beleg |
 | --- | --- | --- | --- |
-| B-03.1 | Die geplante Suche ist anfangs ausgeschaltet. Quellen und Mindestpassung sind je Profil getrennt. Hinweise überstehen einen Neustart. | Erfüllt | `due_after_the_interval_and_missed_runs_count_once`, `notice_counts_new_jobs_from_the_chosen_score`, `scheduled_notice_survives_restart_until_opened`, `pending_notices_are_profile_local_and_never_resurrect_after_retry_or_dismissal` |
+| B-03.1 | Die geplante Suche ist anfangs ausgeschaltet. Quellen und Mindestpassung sind je Profil getrennt. Hinweise überstehen einen Neustart. | Erfüllt | `due_after_the_interval_and_missed_runs_count_once`, `notice_counts_new_jobs_from_the_chosen_score`, `scheduled_notice_survives_restart_until_opened`, `pending_notices_are_profile_local_and_never_resurrect_after_retry_or_dismissal`, `scheduled_search_waits_for_adzuna_access_but_keeps_other_sources` |
 | B-03.2 | Die Oberfläche erklärt die Bedingung, dass Programm und Profil geöffnet bleiben müssen. | Erfüllt | `schedule_explains_that_the_app_and_profile_must_be_open` |
 | B-03.3 | Ein verpasster Lauf wird höchstens einmal nachgeholt. | Erfüllt | `due_after_the_interval_and_missed_runs_count_once`, `a_due_schedule_searches_once_and_reports_new_jobs` |
 | B-03.4 | Beim ersten Fund zählt eine Gruppe einmal. Ein weiterer Fundort löst keine erneute Meldung aus. | Erfüllt | `first_sighting_counts_a_group_once_across_sources_and_only_in_its_first_run`, `a_new_source_never_announces_an_old_ignored_or_applied_job_as_fresh`, `legacy_application_is_not_new_when_its_board_returns_it_again` |
@@ -305,7 +305,7 @@ Dienst noch persönliche Unterlagen.
 | S-06 | Eine Profil-API ist nach Nutzerentscheidung ausgenommen. Die lokale Datenbank trennt die Profile. | Bewusst entfallen | Nutzerentscheidung zur Web-API in [A-09](anforderungsabgleich.md), lokale Prüfung mit `workflow_survives_restart_and_isolates_profiles`. |
 | S-07 | Notizen ohne Statuswechsel bleiben nach erneutem Fund und Neustart erhalten. | Erfüllt | `rank_filter_and_repeat`, `tracker_follows_the_group_after_a_new_board_restart_undo_and_split` |
 | S-08a | Leere oder fehlende Links in den heutigen Websuchergebnissen lassen weitere Treffer unberührt. SerpApi ist kein Anbieter der Rust-App. | Erfüllt | `an_empty_or_missing_result_link_does_not_hide_the_next_web_result`, `every_source_has_a_rule_and_external_portals_are_never_fetched` |
-| S-08b | Adzuna benötigt eine eingerichtete Verbindung. | Erfüllt | `adzuna_needs_access_and_opened_sections_fit` |
+| S-08b | Adzuna benötigt eine eingerichtete Verbindung. | Erfüllt | `adzuna_needs_access_and_opened_sections_fit`, `adzuna_access_follows_the_session_even_without_a_draft`, `parked_inputs_never_restore_deleted_or_unsubmitted_adzuna_credentials`, `removing_the_adzuna_key_stops_only_its_pending_countries` |
 | S-08c | Auch verneinte Hybridarbeit zählt als Absage. | Erfüllt | `denied_remote_and_hybrid_work_in_short_and_long_postings` |
 | S-08d | Obergrenzen, Wartezeiten und Teilfehler erhalten bereits abgerufene Seiten. | Erfüllt | `paging_stops_at_the_end_or_at_the_visible_cap`, `later_failure_and_cancel_keep_earlier_pages`, `feed_interval_survives_restart_and_damaged_files` |
 | S-09 | Zeichnen, Blättern und Filtern der geladenen Stellen benötigen keine weiteren Datenbankabfragen je Treffer. | Erfüllt | `drawing_paging_and_filtering_results_issue_no_entry_reads` |
