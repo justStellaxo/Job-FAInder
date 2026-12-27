@@ -282,7 +282,16 @@ fn drive(page: &mut cdp::Page, url: &str, args: Value, send: bool) -> Outcome {
     while Instant::now() < until {
         match page.step("receipt", Value::Null).as_deref() {
             Ok("confirmed") => {
-                (outcome.stage, outcome.text) = (Stage::Confirmed, CONFIRMED.into());
+                // Wait for a possible navigation or an additional verification step.
+                // Both checks must see an unambiguous receipt in the same document.
+                sleep(Duration::from_millis(350));
+                if page
+                    .step("receipt", Value::Null)
+                    .as_deref()
+                    .is_ok_and(|s| s == "confirmed")
+                {
+                    (outcome.stage, outcome.text) = (Stage::Confirmed, CONFIRMED.into());
+                }
                 break;
             }
             Ok("wait") => sleep(Duration::from_millis(250)),

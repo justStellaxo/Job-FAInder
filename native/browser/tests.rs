@@ -477,9 +477,17 @@ fn offline_chrome() -> Result<()> {
             "{replacement}"
         );
     }
-    let moved = FORM.replace("++window.count;", "++window.count; location.hash = 'next';");
-    let (outcome, count) = run(&moved, true, "count")?;
-    assert_eq!((outcome.stage, count), (Stage::Unclear, json!(1)));
+    // Chrome can refuse fragment navigation of a data URL. Use the history API to
+    // reproduce a change of address deterministically and verify the actual URL.
+    for change in [
+        "history.replaceState(null, '', '#next');",
+        "setTimeout(() => history.replaceState(null, '', '#next'), 100);",
+    ] {
+        let moved = FORM.replace("++window.count;", &format!("++window.count; {change}"));
+        let (outcome, values) = run(&moved, true, "[count,location.hash]")?;
+        assert_eq!(values, json!([1, "#next"]));
+        assert_eq!(outcome.stage, Stage::Unclear);
+    }
     // A click handler can remove the form and show a success message without submitting.
     let swallowed = FORM.replace("</script>", r#"
         document.querySelector('button').onclick = event => {
