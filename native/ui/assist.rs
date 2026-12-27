@@ -185,6 +185,30 @@ fn settle(e: &mut Entry, before: &Entry, contact: &Contact, outcome: &Outcome) {
     }
 }
 
+fn browser_result(ui: &mut Ui, outcome: &Outcome) {
+    ui.label(&outcome.text);
+    if !outcome.filled.is_empty() {
+        ui.label(format!("Ausgefüllt: {}", outcome.filled.join(", ")));
+    }
+    if !outcome.open.is_empty() {
+        ui.label("Im Browser noch offen:");
+        for question in &outcome.open {
+            ui.label(format!("•  {question}"));
+        }
+    }
+}
+
+fn check_delivery(ui: &mut Ui, locked: bool) {
+    ui.label(design::bold(ui, "Versand prüfen", 19.).color(ui.visuals().warn_fg_color));
+    ui.label("Prüfe im Browser und im Postfach, ob die Bewerbung eingegangen ist. Sende sie bei Unsicherheit nicht erneut ab.");
+    if !locked {
+        design::hint(
+            ui,
+            "Sobald du sicher bist, ändere oben den Status der Bewerbung.",
+        );
+    }
+}
+
 impl App {
     fn review_form(&self, key: &str, target: &Target, draft: bool) -> Review {
         let p = &self.w.profile;
@@ -228,28 +252,21 @@ impl App {
             .flatten();
         if current.is_none() && reservation.is_none() {
             self.assist.invalidate();
-            if open {
-                ui.small("Bewerbung über die Originalanzeige abschließen. Danach den Status hier aktualisieren.");
+            if status == "Versand prüfen" {
+                check_delivery(ui, false);
+            } else if open {
+                design::hint(
+                    ui,
+                    "Bewerbung über die Originalanzeige abschließen. Danach den Status hier aktualisieren.",
+                );
             }
             return Ok(());
         }
         ui.separator();
-        ui.strong("Einzelbewerbung im sichtbaren Browser");
+        ui.heading("Einzelbewerbung im sichtbaren Browser");
         if self.assist.running {
             ui.label("Die Assistenz arbeitet gerade im Browser.");
             return Ok(());
-        }
-        if let Some(outcome) = &self.assist.last {
-            ui.label(outcome.text.as_str());
-            if !outcome.filled.is_empty() {
-                ui.label(format!("Ausgefüllt: {}", outcome.filled.join(", ")));
-            }
-            if !outcome.open.is_empty() {
-                ui.label("Im Browser noch offen:");
-                for question in &outcome.open {
-                    ui.label(format!("•  {question}"));
-                }
-            }
         }
         if let Some(address) = reservation {
             return self.unresolved(ui, key, address, current);
@@ -264,29 +281,60 @@ impl App {
         self.assist.unsent = false;
         if !open {
             self.assist.invalidate();
-            ui.small(
-                "Diese Bewerbung ist als versandt eingetragen. Die Assistenz bleibt gesperrt.",
-            );
+            // A saved decision supersedes any instruction to finish in the browser.
+            if status == "Versand prüfen" {
+                check_delivery(ui, false);
+            } else if sent(status) {
+                if let Some(result) = &self.assist.last
+                    && result.stage == Stage::Confirmed
+                {
+                    browser_result(ui, result);
+                }
+                ui.label(format!(
+                    "Status „{status}“ · Die Assistenz bleibt gesperrt."
+                ));
+            } else {
+                design::hint(
+                    ui,
+                    "Diese Stelle ist ignoriert. Über „Wiederherstellen“ kannst du sie erneut bearbeiten.",
+                );
+            }
             return Ok(());
         }
-        ui.label(format!("{}   /   {}", e.job.title, e.employer_label()));
-        ui.label(target.address());
-        ui.label("Auch beim Ausfüllen können Kontakt und Dokument bereits an den Anbieter gehen. Weitere Fragen und Sicherheitsabfragen beantwortest du im Browser selbst.");
-        let columns = if ui.available_width() < 420. { 1 } else { 2 };
+        if let Some(result) = &self.assist.last
+            && result.stage == Stage::Nothing
+        {
+            browser_result(ui, result);
+        }
+        ui.label(design::bold(
+            ui,
+            format!("{} · {}", e.job.title, e.employer_label()),
+            18.,
+        ));
+        design::hint(ui, target.address());
+        ui.label("Schon beim Ausfüllen können Kontaktdaten und Lebenslauf an den Anbieter gehen. Anmeldung, Sicherheitsabfragen und weitere Fragen übernimmst du selbst.");
+        ui.add_space(4.);
+        ui.label(design::bold(ui, "Kontaktdaten", 18.));
+        design::hint(
+            ui,
+            "Vorname, Nachname und E-Mail sind erforderlich. Änderungen werden lokal für das ganze Profil gespeichert.",
+        );
         let contact = &mut self.w.profile.contact;
-        let mut changed = false;
-        ui.columns(columns, |cols| {
-            let last = columns - 1;
-            changed |= field(&mut cols[0], "Vorname", &mut contact.first);
-            changed |= field(&mut cols[last], "Nachname", &mut contact.last);
-            changed |= field(&mut cols[0], "E-Mail", &mut contact.email);
-            changed |= field(&mut cols[last], "Telefon", &mut contact.phone);
-        });
+        let mut changed = design::fields(
+            ui,
+            ("Vorname", &mut contact.first),
+            ("Nachname", &mut contact.last),
+        );
+        changed |= design::fields(
+            ui,
+            ("E-Mail", &mut contact.email),
+            ("Telefon", &mut contact.phone),
+        );
         if changed {
             self.assist.invalidate();
             self.persist_profile()?;
         }
-        ui.small("Die Kontaktdaten gelten für das ganze Profil und bleiben lokal gespeichert.");
+        ui.label(design::bold(ui, "Lebenslauf für das Formular", 18.));
 
         let p = &self.w.profile;
         let e = &self.w.entries[key];
@@ -295,7 +343,7 @@ impl App {
             Some(_) => ready && self.assist.draft.unwrap_or_default(),
             None => true,
         };
-        ui.horizontal_wrapped(|ui| {
+        ui.vertical(|ui| {
             if let Some(file) = &p.cv_file {
                 ui.radio_value(
                     &mut draft,
@@ -308,8 +356,13 @@ impl App {
             });
         });
         if !ready {
-            ui.small(
-                "Der Entwurf ist wählbar, sobald er oben ausgefüllt und als geprüft bestätigt ist.",
+            design::hint(
+                ui,
+                if p.cv_file.is_none() {
+                    "Importiere einen Lebenslauf als PDF oder Word-Datei oder erstelle und bestätige oben den Entwurf."
+                } else {
+                    "Für eine angepasste Fassung erstelle und bestätige oben den Entwurf."
+                },
             );
         }
         if self.assist.draft != Some(draft) && p.cv_file.is_some() {
@@ -322,6 +375,12 @@ impl App {
         }
         self.assist.show(self.review_form(key, &target, draft));
         let repeated = self.detail.applied_before();
+        ui.separator();
+        if repeated {
+            ui.label("Für diese Stelle gibt es schon eine Bewerbung. Die App kann nur ausfüllen. Prüfe, ob du dich erneut bewerben möchtest.");
+        } else if !target.submits() {
+            ui.label("Die Anzeige liegt auf der Seite des Arbeitgebers. Das Greenhouse-Formular kannst du ausfüllen lassen und im Browser selbst absenden.");
+        }
         ui.checkbox(
             &mut self.assist.checked,
             "Stelle, Kontaktdaten und Datei geprüft",
@@ -336,14 +395,27 @@ impl App {
         let mut action = None;
         if let Some((send, check)) = &self.assist.offer {
             check.display(ui);
-            let label = if *send {
-                "Jetzt einmal absenden"
+            let (title, hint) = if *send {
+                (
+                    "2 · Einmaligen Versand freigeben",
+                    "Nur „Jetzt einmal absenden“ erlaubt der App, diese Bewerbung zu versenden. Offene Fragen beantwortest du selbst im Browser.",
+                )
             } else {
-                "Jetzt nur ausfüllen"
+                (
+                    "2 · Im Browser weiterarbeiten",
+                    "Die App füllt bekannte Felder aus. Du prüfst die Angaben und sendest selbst im Browser ab.",
+                )
             };
+            ui.label(design::bold(ui, title, 18.));
+            ui.label(hint);
             let mut cancel = false;
             ui.horizontal_wrapped(|ui| {
-                if ui.button(label).clicked() {
+                let proceed = if *send {
+                    ui.button("Jetzt einmal absenden").clicked()
+                } else {
+                    primary(ui, "Jetzt nur ausfüllen")
+                };
+                if proceed {
                     action = Some(*send);
                 }
                 cancel = ui.button("Zurück zur Prüfung").clicked();
@@ -352,10 +424,11 @@ impl App {
                 self.assist.offer = None;
             }
         } else {
-            ui.small("Vor dem Öffnen fragt die App die Stellenliste erneut ab. Erst der nächste Klick öffnet das Formular.");
-            ui.horizontal_wrapped(|ui| {
-                ui.add_enabled_ui(self.assist.checked, |ui| {
-                    if ui.button("Nur ausfüllen").clicked() {
+            ui.label(design::bold(ui, "1 · Anzeige prüfen", 18.));
+            ui.label("Die App prüft zuerst die Stellenliste, ohne Bewerbungsdaten zu übertragen. Erst danach entscheidest du, ob du fortfährst.");
+            ui.add_enabled_ui(self.assist.checked, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    if primary(ui, "Nur ausfüllen") {
                         action = Some(false);
                     }
                     if target.submits()
@@ -367,18 +440,13 @@ impl App {
                 });
             });
         }
-        if repeated {
-            ui.small("Kein automatisches Absenden: Für diese Stelle gibt es schon eine Bewerbung.");
-        } else if !target.submits() {
-            ui.small("Die Anzeige liegt auf der Seite des Arbeitgebers. Das zugehörige Greenhouse-Formular wird nur ausgefüllt, absenden musst du selbst.");
-        }
         if let Some(send) = action {
             self.start(key, target, draft, send)?;
         }
         Ok(())
     }
 
-    /// The form was open, but the app cannot see what happened in the browser afterwards.
+    /// The form is reserved. Only the user can resolve an uncertain handover.
     fn unresolved(
         &mut self,
         ui: &mut Ui,
@@ -392,16 +460,39 @@ impl App {
             self.assist.invalidate();
             self.assist.release = Some(release);
         }
-        ui.label(format!("Bisheriges Formular: {address}"));
-        ui.label("Das Formular war bereits geöffnet. Ob eine Bewerbung abgesendet wurde, kann die App nicht erkennen. Bitte Browser und Postfach prüfen.");
-        if ui.button("Ich habe die Bewerbung abgesendet").clicked() {
+        let last = self
+            .assist
+            .last
+            .as_ref()
+            .filter(|result| matches!(result.stage, Stage::Filled | Stage::Unclear));
+        if last.is_some_and(|result| result.stage == Stage::Filled) {
+            ui.label(design::bold(ui, "Im Browser weiterarbeiten", 19.));
+        } else {
+            check_delivery(ui, true);
+        }
+        if let Some(result) = last {
+            browser_result(ui, result);
+        }
+        design::hint(ui, format!("Bisheriges Formular: {address}"));
+        ui.label(design::bold(ui, "Ergebnis festhalten", 18.));
+        ui.label("Die App erkennt spätere Schritte im Browser nicht. Hier vermerkst du das Ergebnis, ohne etwas zu versenden.");
+        if ui
+            .add_enabled(
+                !self.assist.unsent,
+                egui::Button::new("Ich habe die Bewerbung abgesendet"),
+            )
+            .clicked()
+        {
             return self.decide(key, "Beworben");
         }
+        ui.separator();
         ui.checkbox(
             &mut self.assist.unsent,
             "Geprüft: Es wurde keine Bewerbung abgesendet",
         );
-        ui.small("Eine zu Unrecht aufgehobene Sperre kann zu einer doppelten Bewerbung führen.");
+        ui.small(
+            "Lass die Sperre bei Unsicherheit bestehen, um eine doppelte Bewerbung zu vermeiden.",
+        );
         if ui
             .add_enabled(self.assist.unsent, egui::Button::new("Sperre aufheben"))
             .clicked()
@@ -668,6 +759,146 @@ mod tests {
         )?;
         app.w.entries.insert(hosted.into(), e);
         Ok((app, hosted.into(), before, hosted.into()))
+    }
+
+    /// Draw just the form at a narrow width, without opening any page.
+    fn form_view(app: &mut App, key: &str) -> (String, Vec<String>) {
+        let ctx = egui::Context::default();
+        style(&ctx);
+        ctx.enable_accesskit();
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(350., 2400.),
+            )),
+            ..Default::default()
+        };
+        let out = ctx.run(input, |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| app.assist(ui, key).unwrap());
+        });
+        let mut text = String::new();
+        for shape in out.shapes {
+            if let egui::Shape::Text(t) = shape.shape {
+                text.push_str(t.galley.text());
+                text.push('\n');
+            }
+        }
+        let disabled = out
+            .platform_output
+            .accesskit_update
+            .unwrap()
+            .nodes
+            .into_iter()
+            .filter(|(_, n)| n.role() == accesskit::Role::Button && n.is_disabled())
+            .filter_map(|(_, n)| n.label().map(str::to_owned))
+            .collect();
+        (text, disabled)
+    }
+
+    #[test]
+    fn form_review_distinguishes_the_board_check_from_each_final_action() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let mut app = App::new(Store::open(dir.path())?, false)?;
+        app.new_name = "Test".into();
+        app.create()?;
+        let key = "https://job-boards.greenhouse.io/example/jobs/123";
+        let mut e = entry("Greenhouse", "Greenhouse:example:123", key);
+        e.job.source = "Greenhouse".into();
+        e.job.title = "Labor".into();
+        app.w.entries.insert(key.into(), e);
+        app.select(Some(key.into()));
+        app.w.profile.contact = Contact {
+            first: "Alex".into(),
+            last: "Beispiel".into(),
+            email: "alex@example.invalid".into(),
+            ..Default::default()
+        };
+        let (empty, _) = form_view(&mut app, key);
+        assert!(empty.contains("Importiere einen Lebenslauf"));
+        assert!(!empty.contains("Nur ausfüllen"));
+        app.approved = true;
+        app.assist.simulate_missing_browser = true;
+        for send in [false, true] {
+            app.assist.checked = false;
+            let (start, _) = form_view(&mut app, key);
+            assert!(start.contains("1 · Anzeige prüfen"));
+            assert!(start.contains("ohne Bewerbungsdaten zu übertragen"));
+            assert!(start.contains("für das ganze Profil"));
+            assert!(!start.contains("Jetzt einmal absenden"));
+            assert!(app.assist.offer.is_none());
+            app.assist.checked = true;
+            app.detail.sample_board = Some(Ok(vec![app.w.entries[key].job.clone()].into()));
+            app.start(key, target(&app.w.entries[key]).unwrap(), true, send)?;
+            crate::ui::tests::finish(&mut app)?;
+            let (review, _) = form_view(&mut app, key);
+            assert_eq!(review.contains("2 · Im Browser weiterarbeiten"), !send);
+            assert_eq!(review.contains("2 · Einmaligen Versand freigeben"), send);
+            assert_eq!(review.contains("Jetzt einmal absenden"), send);
+            assert_eq!(review.contains("Jetzt nur ausfüllen"), !send);
+            assert!(review.contains("Zurück zur Prüfung"));
+            assert!(!app.db.locked(key)?);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn recording_a_manual_submission_replaces_the_browser_instructions() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let (mut app, key, before, address) = app(dir.path())?;
+        app.assist.key.clone_from(&key);
+        let mut result = outcome(Stage::Filled);
+        result.text = "Bitte selbst absenden.".into();
+        app.assisted(app.id, &key, &before, &address, &Contact::default(), result)?;
+        let (pending, disabled) = form_view(&mut app, &key);
+        assert!(pending.contains("Im Browser weiterarbeiten"));
+        assert!(pending.contains("Gehaltswunsch"));
+        assert!(pending.contains("ohne etwas zu versenden"));
+        assert!(disabled.iter().any(|label| label == "Sperre aufheben"));
+        app.assist.unsent = true;
+        let (_, disabled) = form_view(&mut app, &key);
+        assert!(
+            disabled
+                .iter()
+                .any(|label| label == "Ich habe die Bewerbung abgesendet")
+        );
+        app.assist.unsent = false;
+        app.decide(&key, "Beworben")?;
+        let (done, _) = form_view(&mut app, &key);
+        assert!(done.contains("Status „Beworben“"));
+        assert!(!done.contains("selbst absenden") && !done.contains("Gehaltswunsch"));
+        assert!(app.db.locked(&address)?);
+        Ok(())
+    }
+
+    #[test]
+    fn unknown_delivery_and_ignored_jobs_are_never_shown_as_sent() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let (mut app, key, _, address) = app(dir.path())?;
+        for stage in [Some(Stage::Unclear), None] {
+            app.assist.key.clone_from(&key);
+            app.assist.last = stage.map(outcome);
+            let (pending, _) = form_view(&mut app, &key);
+            assert!(pending.contains("Browser und im Postfach"));
+            assert!(pending.contains("nicht erneut ab"));
+            assert!(!pending.contains("Im Browser weiterarbeiten"));
+            assert!(app.db.locked(&address)?);
+        }
+        let other = "https://job-boards.greenhouse.io/example/jobs/456";
+        let mut e = entry("Greenhouse", "Greenhouse:example:456", other);
+        e.status = "Versand prüfen".into();
+        app.w.entries.insert(other.into(), e);
+        let (pending, _) = form_view(&mut app, other);
+        assert!(pending.contains("Versand prüfen") && pending.contains("ändere oben den Status"));
+        assert!(!pending.contains("als versandt"));
+        app.w.entries.get_mut(other).unwrap().board = None;
+        let (manual, _) = form_view(&mut app, other);
+        assert!(manual.contains("Versand prüfen") && manual.contains("ändere oben den Status"));
+        let e = app.w.entries.get_mut(other).unwrap();
+        e.board = Some(Source::new("Greenhouse", "example"));
+        e.status = "Ignoriert".into();
+        let (ignored, _) = form_view(&mut app, other);
+        assert!(ignored.contains("Wiederherstellen") && !ignored.contains("als versandt"));
+        Ok(())
     }
 
     #[test]
