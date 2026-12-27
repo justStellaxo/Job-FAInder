@@ -31,7 +31,7 @@ pub fn outside(
             number += 1;
         }
     };
-    (e.score, e.reasons) = profile.judge(&e.job).unwrap_or_else(excluded);
+    e.rate(profile);
     e.first_seen = Local::now().date_naive().to_string();
     if sent(&e.status) {
         e.applied_job = Some(e.job.clone());
@@ -97,6 +97,7 @@ impl App {
             updated.board = None;
             updated.job = e.job;
             updated.extracted = e.extracted;
+            updated.matching = e.matching;
             updated.score = e.score;
             updated.reasons = e.reasons;
             e = updated;

@@ -463,6 +463,34 @@ fn csv_is_safe_for_spreadsheets() {
 }
 
 #[test]
+fn erasing_a_cv_also_discards_the_cached_skill_explanations() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut store = Store::open(dir.path())?;
+    let mut w = Workspace::default();
+    w.profile.name = "Beispiel".into();
+    w.profile.confirmed.push("Sonderkenntnis".into());
+    let id = store.create(&w.profile)?;
+    let key = w.add(demo().remove(0), None).unwrap();
+    let raw = |db: &Store| -> Result<String> {
+        Ok(db.db.query_row(
+            "SELECT data FROM entries WHERE profile=? AND key=?",
+            params![id, key],
+            |row| row.get::<_, String>(0),
+        )?)
+    };
+    store.save_entry(id, &key, &w.entries[&key])?;
+    assert!(raw(&store)?.to_lowercase().contains("sonderkenntnis"));
+    store.clear_cv(id, &mut w, Erase::default())?;
+    assert!(!raw(&store)?.to_lowercase().contains("sonderkenntnis"));
+    for current in [w, store.load(id)?] {
+        let value = serde_json::to_string(&current.entries[&key])?;
+        assert!(!value.to_lowercase().contains("sonderkenntnis"));
+        assert!(current.profile.confirmed.is_empty());
+    }
+    Ok(())
+}
+
+#[test]
 fn workflow_survives_restart_and_isolates_profiles() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let mut db = Store::open(dir.path())?;

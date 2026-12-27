@@ -1,7 +1,9 @@
 use super::geo::Region;
 use super::matching::{Term, Text, fold};
 use super::professions::{Profession, plain, words};
-use super::{Job, Mode, Profile, Workspace, excluded};
+use super::{Entry, Job, Mode, Profile, Workspace, excluded};
+use serde::{Deserialize, Serialize};
+use std::hash::{DefaultHasher, Hash, Hasher};
 
 /// Skills in one posting that already give full points, so a long list costs nothing.
 const ENOUGH: usize = 5;
@@ -67,9 +69,49 @@ enum Hit {
     Missing,
 }
 
+/// Only the text-dependent part is expensive. A change of region can even
+/// reverse an exclusion, so keep the reasons from before the regional check.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Basis {
+    stamp: u64,
+    text: Result<TextScore, String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct TextScore {
+    role: Option<f64>,
+    skills: Option<f64>,
+    reasons: Vec<String>,
+    region_at: usize,
+}
+
+type Match = Result<(u32, Vec<String>), String>;
+
+fn stamp(input: impl Hash) -> u64 {
+    let mut hash = DefaultHasher::new();
+    input.hash(&mut hash);
+    hash.finish()
+}
+
+fn text_rules(p: &Profile) -> u64 {
+    stamp((
+        env!("CARGO_PKG_VERSION"),
+        3_u8, // Rule revision within a release series.
+        [&p.query, &p.skills, &p.exclude],
+        &p.confirmed,
+        p.require_title,
+        p.remote,
+    ))
+}
+
+pub fn rules(p: &Profile) -> u64 {
+    stamp((text_rules(p), &p.region, p.radius, p.require_region))
+}
+
 /// A profile with all search terms prepared, for rating many jobs.
 pub(super) struct Rating<'a> {
     profile: &'a Profile,
+    text_rules: u64,
     roles: Vec<Role>,
     exclude: Vec<(&'a str, Term)>,
     region: Option<Region>,
@@ -87,6 +129,7 @@ impl<'a> Rating<'a> {
         skills.dedup_by(|a, b| a.0 == b.0);
         Self {
             profile,
+            text_rules: text_rules(profile),
             roles: list(&profile.query).filter_map(Role::new).collect(),
             exclude: list(&profile.exclude).map(|s| (s, Term::new(s))).collect(),
             region: Region::new(&profile.region, profile.radius),
@@ -146,8 +189,25 @@ impl<'a> Rating<'a> {
         (hits, notes)
     }
 
-    /// Match in percent with its explanation, or the reason why a firm filter excludes the job.
-    pub fn judge(&self, job: &Job) -> Result<(u32, Vec<String>), String> {
+    fn inputs(&self, job: &Job) -> u64 {
+        stamp((
+            self.text_rules,
+            &job.title,
+            &job.description,
+            &job.company,
+            &job.source,
+            job.mode().label(),
+        ))
+    }
+
+    pub(super) fn basis(&self, job: &Job) -> Basis {
+        Basis {
+            stamp: self.inputs(job),
+            text: self.text(job),
+        }
+    }
+
+    fn text(&self, job: &Job) -> Result<TextScore, String> {
         let p = self.profile;
         let mode = job.mode();
         if p.remote && mode == Mode::Onsite {
@@ -162,8 +222,8 @@ impl<'a> Rating<'a> {
         let heading = plain(&job.title);
         let title = Text::heading(&heading);
         let body = Text::body(&job.description);
-        let mut score = 0.;
-        let mut maximum = 0.;
+        let mut role_points = None;
+        let mut skill_points = None;
         let mut reasons = Vec::new();
         let mut absent: Vec<String> = Vec::new();
 
@@ -183,8 +243,7 @@ impl<'a> Rating<'a> {
             }
         }
         if let Some((points, role, hits, notes)) = best {
-            score += points;
-            maximum += 50.;
+            role_points = Some(points);
             let mut in_title = Vec::new();
             let mut in_text = Vec::new();
             for (hit, (word, _)) in hits.into_iter().zip(&role.words) {
@@ -207,29 +266,8 @@ impl<'a> Rating<'a> {
             return Err("Suchwörter nicht vollständig im Titel".into());
         }
 
-        if let Some(region) = &self.region {
-            maximum += 20.;
-            let fit = region.fit(&job.location);
-            let points = match fit.inside {
-                Some(true) => 20,
-                Some(false) if p.require_region => {
-                    return Err(format!("Außerhalb der Zielregion: {}", fit.text));
-                }
-                _ if mode == Mode::Remote => 10,
-                Some(false) => 0,
-                None => 10,
-            };
-            score += f64::from(points);
-            let text = if fit.inside != Some(true) && mode == Mode::Remote {
-                "Remote statt Zielregion".into()
-            } else {
-                fit.text
-            };
-            reasons.push(format!("{text} {points}/20"));
-        }
-
+        let region_at = reasons.len();
         if !self.skills.is_empty() {
-            maximum += 30.;
             let employer = Term::phrase(&job.company);
             let mut found = Vec::new();
             let mut missing = Vec::new();
@@ -253,10 +291,10 @@ impl<'a> Rating<'a> {
                 None
             };
             if let Some(gap) = gap.filter(|_| points < 15.) {
-                score += 15.;
+                skill_points = Some(15.);
                 reasons.push(format!("{gap} · Kenntnisse offen 15/30"));
             } else {
-                score += points;
+                skill_points = Some(points);
                 absent.extend(missing);
                 let rule = if found.len() < enough {
                     format!(" · {} gefunden, volle Punkte ab {enough}", found.len())
@@ -282,6 +320,48 @@ impl<'a> Rating<'a> {
         if p.remote && mode == Mode::Unknown {
             reasons.push("Homeoffice unklar · in der Anzeige prüfen".into());
         }
+        Ok(TextScore {
+            role: role_points,
+            skills: skill_points,
+            reasons,
+            region_at,
+        })
+    }
+
+    pub(super) fn finish(&self, job: &Job, basis: &Basis) -> Match {
+        let base = basis.text.as_ref().map_err(Clone::clone)?;
+        let mut reasons = base.reasons.clone();
+        let mut score = base.role.unwrap_or_default();
+        let mut maximum = if base.role.is_some() { 50. } else { 0. };
+        if let Some(region) = &self.region {
+            let mode = job.mode();
+            maximum += 20.;
+            let fit = region.fit(&job.location);
+            let points = match fit.inside {
+                Some(true) => 20,
+                Some(false) if self.profile.require_region => {
+                    return Err(format!("Außerhalb der Zielregion: {}", fit.text));
+                }
+                _ if mode == Mode::Remote => 10,
+                Some(false) => 0,
+                None => 10,
+            };
+            score += f64::from(points);
+            let text = if fit.inside != Some(true) && mode == Mode::Remote {
+                "Remote statt Zielregion".into()
+            } else {
+                fit.text
+            };
+            reasons.insert(
+                base.region_at.min(reasons.len()),
+                format!("{text} {points}/20"),
+            );
+        }
+
+        if let Some(points) = base.skills {
+            score += points;
+            maximum += 30.;
+        }
         let percent = if maximum > 0. {
             score * 100. / maximum
         } else {
@@ -294,7 +374,8 @@ impl<'a> Rating<'a> {
 impl Profile {
     /// Match with the profile in percent plus its explanation, or the reason for excluding the job.
     pub fn judge(&self, job: &Job) -> Result<(u32, Vec<String>), String> {
-        Rating::new(self).judge(job)
+        let rating = Rating::new(self);
+        rating.finish(job, &rating.basis(job))
     }
 
     #[cfg(test)]
@@ -303,16 +384,42 @@ impl Profile {
     }
 }
 
+impl Entry {
+    pub fn rate(&mut self, profile: &Profile) {
+        self.rate_with(&Rating::new(profile));
+    }
+
+    /// True if the saved text evaluation needs replacing. A location change
+    /// alone can be restored from the saved profile and this same basis.
+    fn rate_with(&mut self, rating: &Rating<'_>) -> bool {
+        let stamp = rating.inputs(&self.job);
+        self.matching.take_if(|b| b.stamp != stamp);
+        let mut replace = false;
+        let basis = self.matching.get_or_insert_with(|| {
+            replace = true;
+            Basis {
+                stamp,
+                text: rating.text(&self.job),
+            }
+        });
+        (self.score, self.reasons) = rating.finish(&self.job, basis).unwrap_or_else(excluded);
+        replace
+    }
+}
+
 impl Workspace {
-    /// Rates all jobs again after a change of the profile. Returns the changed keys, which still
-    /// have to be saved. Jobs that no longer fit stay, with 0 % and the reason.
+    /// Scores always reflect the active location, even after reopening a profile.
+    /// Write changed bases and any newly touched postings, never the whole list
+    /// just to persist a different radius. Excluded jobs stay with their reason.
     pub fn rerank(&mut self) -> Vec<String> {
         let rating = Rating::new(&self.profile);
         let mut changed = Vec::new();
         for (key, e) in &mut self.entries {
-            let (score, reasons) = rating.judge(&e.job).unwrap_or_else(excluded);
-            if (score, &reasons) != (e.score, &e.reasons) {
-                (e.score, e.reasons) = (score, reasons);
+            let previous = (e.score, std::mem::take(&mut e.reasons));
+            if e.rate_with(&rating)
+                || (self.changes.touched.contains(key)
+                    && (e.score, &e.reasons) != (previous.0, &previous.1))
+            {
                 changed.push(key.clone());
             }
         }
@@ -630,6 +737,53 @@ mod tests {
         assert_eq!((e.score, e.notes.as_str()), (0, "Anrufen"));
         assert!(e.reasons[0].starts_with("Vom Profil ausgeschlossen"));
         assert_eq!(w.entries[&baker].score, 100);
+    }
+
+    #[test]
+    fn only_a_region_change_reuses_the_text_rating() {
+        let mut w = Workspace {
+            profile: profile("Koch", "Salz"),
+            ..Default::default()
+        };
+        let mut j = job("Koch", "Salz");
+        j.location = "Hürth, NRW".into();
+        let k = w.add(j, None).unwrap();
+        w.changes = Default::default();
+        w.profile.region = "Köln".into();
+        w.profile.require_region = true;
+
+        // A firm exclusion must be reversible without losing the text evidence.
+        for (radius, score) in [(25, 100), (1, 0), (25, 100)] {
+            w.profile.radius = radius;
+            assert!(w.rerank().is_empty());
+            let e = &w.entries[&k];
+            assert_eq!(e.score, score);
+            let fresh = w.profile.judge(&e.job).unwrap_or_else(excluded);
+            assert_eq!((e.score, &e.reasons), (fresh.0, &fresh.1));
+            if score == 100 {
+                assert!(e.reasons[2].contains("20/20"));
+                assert!(e.reasons[3].contains("salz"));
+            } else {
+                assert!(e.reasons[0].contains("Außerhalb"));
+            }
+        }
+
+        // Even a same-length edit, the provider of an excerpt, or a confirmed
+        // skill changes the text evaluation, independently of place.
+        w.entries.get_mut(&k).unwrap().job.description = "Mehl".into();
+        assert_eq!(w.rerank().as_slice(), std::slice::from_ref(&k));
+        assert_eq!(w.entries[&k].score, 70);
+        w.entries.get_mut(&k).unwrap().job.source = "Websuche".into();
+        assert_eq!(w.rerank().as_slice(), std::slice::from_ref(&k));
+        assert_eq!(w.entries[&k].score, 85);
+        w.profile.confirmed.push("Mehl".into());
+        w.profile.skills.clear();
+        assert_eq!(w.rerank().as_slice(), std::slice::from_ref(&k));
+        assert_eq!(w.entries[&k].score, 100);
+        w.profile.exclude = "Kantine".into();
+        w.entries.get_mut(&k).unwrap().job.company = "Kantine".into();
+        assert_eq!(w.rerank().as_slice(), std::slice::from_ref(&k));
+        assert!(w.entries[&k].reasons[0].contains("Firma ausgeschlossen"));
     }
 
     #[test]

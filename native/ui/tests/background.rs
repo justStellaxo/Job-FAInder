@@ -227,6 +227,56 @@ fn scores_follow_the_profile() -> Result<()> {
 }
 
 #[test]
+fn radius_changes_survive_restart_without_rewriting_postings() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = app(dir.path())?;
+    app.w.profile.region = "Köln".into();
+    app.w.profile.radius = 25;
+    app.w.profile.require_region = true;
+    let key = app
+        .w
+        .add(
+            Job {
+                title: "Rust Developer".into(),
+                location: "Leverkusen".into(),
+                description: "Erfahrung mit Rust".into(),
+                ..Default::default()
+            },
+            None,
+        )
+        .unwrap();
+    app.db.save_entry(app.id, &key, &app.w.entries[&key])?;
+    app.open_page(Page::Results);
+    frame(&mut app, &ctx, vec![]);
+    let id = app.id;
+    assert_eq!(app.w.entries[&key].score, 100);
+    drop(app);
+
+    // Reopen a completed list. Only profile writes are still possible.
+    let locked = refuse(dir.path(), "entries")?;
+    for (radius, expected) in [(1, 0), (25, 100)] {
+        let mut app = App::new(Store::open(dir.path())?, false)?;
+        app.open_page(Page::Results);
+        frame(&mut app, &ctx, vec![]);
+        assert_ne!(app.w.entries[&key].score, expected);
+        let mut next = app.filter.clone();
+        next.radius = radius;
+        app.apply_filter(next)?;
+        let current = &app.w.entries[&key];
+        assert_eq!(current.score, expected);
+        let reasons = current.reasons.clone();
+        assert!(app.unsaved.is_empty());
+        drop(app);
+        let loaded = Store::open(dir.path())?.load(id)?;
+        assert_eq!(loaded.profile.radius, radius);
+        assert_eq!(loaded.entries[&key].score, expected);
+        assert_eq!(loaded.entries[&key].reasons, reasons);
+    }
+    drop(locked);
+    Ok(())
+}
+
+#[test]
 fn open_results_refresh_before_the_search_finishes() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let (mut app, ctx) = app(dir.path())?;

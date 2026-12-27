@@ -1356,22 +1356,6 @@ impl App {
     }
 }
 
-/// Fingerprint of everything that decides on scores. A new version may rank differently.
-fn rules(p: &Profile) -> u64 {
-    use std::hash::{DefaultHasher, Hash, Hasher};
-    let mut out = DefaultHasher::new();
-    (
-        env!("CARGO_PKG_VERSION"),
-        2_u8, // Rule revision within a release series.
-        [&p.query, &p.region, &p.skills, &p.exclude],
-        &p.confirmed,
-        p.radius,
-        [p.require_title, p.require_region, p.remote],
-    )
-        .hash(&mut out);
-    out.finish()
-}
-
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         self.dialog = rfd::FileDialog::new().set_parent(frame);

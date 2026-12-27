@@ -208,3 +208,6 @@ fn large_backup_roundtrip() -> Result<()> {
     );
     Ok(())
 }
+
+#[cfg(not(debug_assertions))]
+mod saved;

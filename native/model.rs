@@ -12,6 +12,7 @@ pub use facts::LEVELS;
 pub use labels::LANGUAGES;
 pub use matching::negated;
 pub use mode::Mode;
+pub use rank::rules;
 use serde::{Deserialize, Serialize};
 use std::{
     cell::RefCell,
@@ -214,6 +215,9 @@ pub struct Entry {
     /// Derived only from the public posting, never from the user's profile.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub extracted: Option<facts::Extracted>,
+    /// Profile-dependent. Rebuild on every change of text or skills, including CV removal.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub matching: Option<rank::Basis>,
     pub status: String,
     pub notes: String,
     /// Relative order of explicit decisions and tracker edits within a duplicate group.
@@ -694,7 +698,9 @@ impl Workspace {
             job.details.retained_description = true;
         }
         job.settle_mode();
-        let rank = self.profile.judge(&job);
+        let rating = rank::Rating::new(&self.profile);
+        let basis = rating.basis(&job);
+        let rank = rating.finish(&job, &basis);
         // Neither a posting read from a source nor an excerpt may replace what
         // the user typed, and an excerpt never replaces a posting.
         if known.is_some_and(|e| {
@@ -749,6 +755,7 @@ impl Workspace {
         }
         entry.job = job;
         entry.prepare_facts();
+        entry.matching = Some(basis);
         if entry.first_seen.is_empty() {
             entry.first_seen.clone_from(&today);
         }

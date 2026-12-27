@@ -220,6 +220,9 @@ impl Store {
             },
             |run| w.runs.push(run),
         )?;
+        // A saved text rating may predate the current radius. Its inputs also
+        // change on an upgrade, or if the last profile edit preceded a restart.
+        w.rerank();
         Ok(w)
     }
 
@@ -409,15 +412,16 @@ impl Store {
         for (key, e) in &w.entries {
             let mut copy = e.clone();
             clear(&mut copy);
-            (copy.score, copy.reasons) = p.judge(&copy.job).unwrap_or_else(excluded);
+            copy.matching = None;
+            copy.rate(&p);
             Self::write(&tx, id, key, &copy)?;
-            scores.push((copy.score, copy.reasons));
+            scores.push((copy.score, copy.reasons, copy.matching));
         }
         tx.commit()?;
         w.profile = p;
         for (e, score) in w.entries.values_mut().zip(scores) {
             clear(e);
-            (e.score, e.reasons) = score;
+            (e.score, e.reasons, e.matching) = score;
         }
         Ok(())
     }
