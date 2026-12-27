@@ -75,23 +75,23 @@ ersetzt keinen Bedienversuch mit unabhängigen Testpersonen.
 
 ### Paket und verwendete Funktionen am 27.12.2026
 
-**0.2.0 mit [Quellstand `136d945`](https://github.com/justStellaxo/Job-FAInder/tree/136d94511a84fdd754d1cf4688091b7af424dae9)**
+**0.2.0 mit [Quellstand `e341e73`](https://github.com/justStellaxo/Job-FAInder/tree/e341e73ac2c2823aa2eea173a1eddf12d937fa18)**
 
-Der [Plattformlauf für Linux und Windows](https://github.com/justStellaxo/Job-FAInder/actions/runs/52103638579)
-bestand alle zehn Aufträge. Unter [Linux](https://github.com/justStellaxo/Job-FAInder/actions/runs/52103638579/job/161110202814)
-bestanden 818, unter [Windows](https://github.com/justStellaxo/Job-FAInder/actions/runs/52103638579/job/161110202889)
-811 reguläre Tests. Zusätzlich bestanden auf beiden Systemen jeweils vier
-Browserprüfungen. Unter Linux startete die [optimierte App](https://github.com/justStellaxo/Job-FAInder/actions/runs/52103638579/job/161110202857)
+Der [Plattformlauf für Linux und Windows](https://github.com/justStellaxo/Job-FAInder/actions/runs/52107805329)
+bestand alle zehn Aufträge. Unter [Linux](https://github.com/justStellaxo/Job-FAInder/actions/runs/52107805329/job/161123551938)
+bestanden 822, unter [Windows](https://github.com/justStellaxo/Job-FAInder/actions/runs/52107805329/job/161123551765)
+815 reguläre Tests. Zusätzlich bestanden auf beiden Systemen jeweils vier
+Browserprüfungen. Unter Linux startete die [optimierte App](https://github.com/justStellaxo/Job-FAInder/actions/runs/52107805329/job/161123551993)
 mit X11 sowie mit Wayland ohne X11. Der lokale Suchdienst bestand die
 Prüfung mit einer Testseite. Die [Windows-Prüfung der Bedienelemente und
 der Durchgang mit Orca](screenreaderpruefung.md) verwendeten die entpackten
 Programme. Ebenfalls bestanden die [Dokumentenprüfung und beide Offline-Mailtests](dokumentenpruefung.md).
 
 Auf dem Referenzrechner bestanden sowohl die Entwicklungsfassung als auch
-die optimierte Fassung alle 818 regulären Tests. Format und Clippy sowie
+die optimierte Fassung alle 822 regulären Tests. Format und Clippy sowie
 die zwölf Prüfungen der Paketwerkzeuge bestanden ebenfalls.
 Die Kontrolle der [Einzelbelege](abnahme-kriterien.md) fand alle 172
-Kennungen und 629 verschiedene Testnamen in der optimierten Fassung.
+Kennungen und 633 verschiedene Testnamen in der optimierten Fassung.
 Die zusätzlichen Prüfungen stehen in den jeweiligen Protokollen.
 
 **Sichtprüfung am entpackten Linux-Paket 0.2.0** unter Ubuntu 26.04.1
@@ -109,7 +109,8 @@ mit X11, ohne externen Netzwerkzugriff. Alle Daten waren erfunden.
   Ergänzung von „Ich habe 5 Jahre Erfahrung und einen Master.“ verlangte
   sie eine gesonderte Prüfung von Zahl, Abschluss und Erfahrungsangabe.
   Nach den ersten beiden Bestätigungen war jeweils eine weniger offen.
-  Nach der dritten stand der Fokus auf der noch leeren Gesamtbestätigung.
+  Nach der dritten Bestätigung führte die Tabulatortaste zur noch leeren
+  Gesamtbestätigung.
 - **E-Mail per Tastatur** Bei einem Entwurf mit dem Satz aus dem Lebenslauf
   führten Tabulator und Eingabetaste von der Gesamtbestätigung über
   „E-Mail vorbereiten“ ins Empfängerfeld. Die anschließende Eingabe landete
@@ -121,6 +122,16 @@ mit X11, ohne externen Netzwerkzugriff. Alle Daten waren erfunden.
   neuen Anzeige als Senior Rust Developer in Dresden. Der Hinweis auf den
   fehlenden Fundort im Nachweis öffnete direkt das passende Eingabefeld.
   Die Demo war in einem separaten Profil vom Nachweis ausgeschlossen.
+- **Blättern und Bearbeiten** Bei 45 fehlenden Fundorten behielten die
+  Tasten für die vorherige und die nächste Seite ihre Richtung. Nach
+  dem Rückweg zur ersten Seite landete „Betriebsmesse“ ausschließlich
+  bei der ersten Bewerbung. Alle 45 Datumsangaben blieben erhalten.
+- **Tabellenimport** Der GTK-Dialog öffnete die Testtabelle mit 25
+  Datenzeilen. Die Vorschau meldete 24 Wiederholungen. Beim Blättern
+  löste eine weitere Eingabetaste am Ende keinen Import aus. Erst die
+  eigene Bestätigung übernahm eine Stelle. Die [Speicherdialoge im
+  Monatsnachweis](dokumentenpruefung.md#monatliche-übersicht-aus-dem-linux-paket)
+  wurden ebenfalls mit dem entpackten Programm geprüft.
 - **N-6** 5.000 gespeicherte Stellen ergaben 250 Seiten. Der Textfilter
   „Pflegefachkraft Hamburg“ lieferte 250 Treffer auf 13 Seiten. Nach dem
   Neustart waren Eingabe, Trefferzahl und erste Titel gleich. Nach dem
@@ -285,7 +296,7 @@ Netzwerkzugriff.
 
 Der aktuelle Test für 0.2.0 prüft zusätzlich die vorherige Sicherung und
 den Schutz vor einem erneuten Schreiben durch die ältere Version. Der
-Linux-Entwicklungsstand und anschließend das [entpackte Linux-Paket aus `136d945`](https://github.com/justStellaxo/Job-FAInder/actions/runs/52103638579/job/161110965577)
+Linux-Entwicklungsstand und anschließend das [entpackte Linux-Paket aus `e341e73`](https://github.com/justStellaxo/Job-FAInder/actions/runs/52107805329/job/161124466484)
 bestanden am 27.12.2026 alle drei Wechsel von 0.1.0, 0.1.1 und 0.1.2. Zum Wiederholen mit Xvfb und `python3-xlib` je einen alten
 und den neuen Programmordner angeben. Die Testdaten liegen getrennt vom
 eigenen Profil.
@@ -499,21 +510,21 @@ wurde mit simulierten Werkzeugen geprüft.
 Für die Abnahme zählt die [Messung mit 5.000 gespeicherten Stellen](lastpruefung.md)
 einschließlich aller Filteränderungen und ihrer Rücknahme.
 
-**Entwicklungsstand 0.2.0 vom 27.12.2026** mit [Quellstand `136d945`](https://github.com/justStellaxo/Job-FAInder/commit/136d945)
+**Entwicklungsstand 0.2.0 vom 27.12.2026** mit [Quellstand `e341e73`](https://github.com/justStellaxo/Job-FAInder/commit/e341e73)
 unter Ubuntu 26.04.1 auf dem [Referenzrechner](lastpruefung.md). Beide
 Lasttests liefen nacheinander in der optimierten Fassung mit jeweils einem
 Testthread und niedriger Priorität.
 
 - `large_backup_roundtrip` erzeugte und speicherte 50.000 erfundene Stellen
-  in 47,55 s. Sichern einschließlich der Prüfung des Inhalts dauerte 1,00 s,
-  die gesonderte Prüfung der Sicherung 818,35 ms, das Wiederherstellen mit
-  Rücksicherung 2,82 s und das erneute Öffnen 1,75 s. Die Sicherung umfasste
+  in 49,25 s. Sichern einschließlich der Prüfung des Inhalts dauerte 1,19 s,
+  die gesonderte Prüfung der Sicherung 1,08 s, das Wiederherstellen mit
+  Rücksicherung 3,44 s und das erneute Öffnen 1,26 s. Die Sicherung umfasste
   292.892.672 Byte. Alle Einträge und die später hinzugekommene
   Versandsperre blieben erhalten.
 - `large_workspace` bestand mit 1.500 und 10.000 Stellen. Beim großen
-  Bestand dauerten Aufnahme und Bewertung 9,893 s, der erneute Lauf 2,190 s
-  und eine Neubewertung nach einer Änderung am Profil 633 ms. Das erste
-  Bild der Liste dauerte 3,30 ms, die Änderung des Textfilters 5,86 ms.
+  Bestand dauerten Aufnahme und Bewertung 11,036 s, der erneute Lauf 2,332 s
+  und eine Neubewertung nach einer Änderung am Profil 631 ms. Das erste
+  Bild der Liste dauerte 3,54 ms, die Änderung des Textfilters 5,80 ms.
   Für die vereinbarte Grenze zählen die [162 Einzelmessungen mit 5.000 Stellen](lastpruefung.md).
 
 **Zusätzliche Lasttests mit 0.1.2 am 27.12.2026** unter Ubuntu 26.04.1

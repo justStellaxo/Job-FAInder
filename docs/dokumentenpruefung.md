@@ -2,7 +2,7 @@
 
 ## Stand 0.2.0 vom 27.12.2026
 
-Der Test `external_documents` mit [Quellstand `136d945`](https://github.com/justStellaxo/Job-FAInder/commit/136d945)
+Der Test `external_documents` mit [Quellstand `e341e73`](https://github.com/justStellaxo/Job-FAInder/commit/e341e73)
 bestand unter Linux. Ein unabhängiger Vergleich mit PyMuPDF 2.3 bestätigte
 die Reihenfolge und das Bild aller vier Seiten der Bewerbungsmappe. Die
 Maildatei enthielt genau diese Mappe und den vollständigen Entwurf.
@@ -10,8 +10,8 @@ Der Jobalarm lieferte die beiden erwarteten Stellen. Alle Angaben waren
 erfunden. Es wurde keine Nachricht verschickt.
 
 In Thunderbird 162.0 öffnete sich der Entwurf sowohl unter Linux als auch
-im [Windows-Test](https://github.com/justStellaxo/Job-FAInder/actions/runs/52103671341/job/161110241804)
-mit dem Export aus `136d945` zum Bearbeiten. Der [Fenstervergleich](../packaging/windows/thunderbird.py)
+im [Windows-Test](https://github.com/justStellaxo/Job-FAInder/actions/runs/52107854095/job/161123715824)
+mit dem Export aus `e341e73` zum Bearbeiten. Der [Fenstervergleich](../packaging/windows/thunderbird.py)
 prüfte den Offlinemodus, die Empfängeradresse, den vollständigen Betreff,
 den Text und den Namen der einzigen Anlage. Die beiden Fensterbilder
 zeigten die Umlaute in Köln, Düsseldorf und Müller sowie die
@@ -22,6 +22,33 @@ getrennten Umgebung mit einem Wegwerfprofil. Beide Testprofile hatten
 keinen Postausgangsserver. Die zusätzliche Prüfung des öffentlichen ZIP
 unter Windows betraf weiterhin JobFINDER 0.1.2. Auf dem Windows-Testrechner
 waren weder Outlook noch die frühere Mail-App installiert.
+
+### Monatliche Übersicht aus dem Linux-Paket
+
+Auf Ubuntu 26.04.1 öffneten alle drei Speicheraktionen den GTK-Dateidialog
+des Programmfensters. Im Testprofil standen 48 erfundene Einträge. Der
+November enthielt 45 Bewerbungen. Ein Demoeintrag, eine ungeklärte
+Übergabe und eine Bewerbung aus dem Oktober gehörten nicht dazu.
+
+- **CSV** Alle 45 Datenzeilen und zehn Spalten stimmten. Die Tabelle
+  enthielt die ursprünglichen Stellentitel, den Arbeitgeber und Berlin als
+  Arbeitsort, auch wenn die aktuelle Anzeige eine andere Firma und Dresden
+  nannte. Der im Profil ergänzte Fundort „Betriebsmesse“ blieb erhalten.
+- **PDF** PyMuPDF las alle 45 Titel und die 45 zugehörigen Originallinks
+  aus den zehn Seiten. Zu jeder Überschrift standen Arbeitgeber und
+  Link auf derselben Seite. Der Abstand zum eigenen Arbeitgeber war
+  kleiner als der zur vorigen Bewerbung.
+- **Word** Die Datei enthielt je Bewerbung acht zusammenhängende Absätze.
+  Der letzte Absatz war von der nächsten Bewerbung getrennt. LibreOffice
+  Writer 26.2.7.3 öffnete die Datei ohne Netzverbindung. Der Ausdruck
+  ergab zehn Seiten. Alle 45 Titel, Arbeitgeber und Links blieben
+  zusammen. Die Seitenzahl kann mit dem Textprogramm oder der Schrift
+  wechseln. Die Ansicht in Microsoft Word selbst steht noch aus.
+
+Die vier ergänzenden [Prüfungen im Quellcode](../native/ui/report.rs)
+decken auch einen Eintrag mit 1.200 Wörtern im Fundort und wörtliche
+Sternchen in Bezeichnungen und Links ab. Die Datenbank enthielt nach den
+drei Exporten weiterhin alle 48 Einträge und keinen Versandversuch.
 
 ## Frühere Prüfungen
 
