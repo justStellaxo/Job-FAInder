@@ -298,8 +298,9 @@ ab. Die Quelldatei bleibt unverändert.
 Löschen des Lebenslaufs entfernt auch Originaldatei, Entwürfe, Anschreiben und
 KI-Antworten. Ob exportierte Fassungen und Anlagen ebenfalls verschwinden, fragt
 die App. Löschen eines Profils entfernt auch Treffer und Verlauf. Davor entsteht
-eine Sicherung, die das Profil noch enthält. Die formularbezogenen Versandsperren bleiben
-erhalten. Exportierte Dokumente und von Dritten empfangene Daten müssen
+eine Sicherung, die das Profil noch enthält. Hat ein verbleibendes Profil
+einen Zeitplan, warten die Suchen bis zur nächsten Profilwahl. Die
+formularbezogenen Versandsperren bleiben erhalten. Exportierte Dokumente und von Dritten empfangene Daten müssen
 separat behandelt werden.
 
 ## Lizenz und Quellcode

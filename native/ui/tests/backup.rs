@@ -837,3 +837,92 @@ fn editing_only_a_note_requires_a_new_restore_confirmation() -> Result<()> {
     assert!(app.db.backups().exists());
     Ok(())
 }
+
+#[test]
+fn deleting_the_open_profile_never_runs_another_profiles_scheduled_search() -> Result<()> {
+    for due in [true, false] {
+        let dir = tempfile::tempdir()?;
+        let db = Store::open(dir.path())?;
+        let planned = db.create(&Profile {
+            name: "Geplant".into(),
+            query: "Rust".into(),
+            sources: vec![Source::new("Demo", "")],
+            schedule: Schedule {
+                hours: 6,
+                min_score: 40,
+                last: if due {
+                    1
+                } else {
+                    chrono::Utc::now().timestamp()
+                },
+            },
+            ..Default::default()
+        })?;
+        let current = db.create(&Profile {
+            name: "Manuell".into(),
+            ..Default::default()
+        })?;
+        db.remember_profile(current)?;
+        let mut app = App::new(db, false)?;
+        let ctx = egui::Context::default();
+        style(&ctx);
+        assert_eq!(app.id, current);
+        app.delete_profile()?;
+        finish(&mut app)?;
+        let first = frame(&mut app, &ctx, vec![]);
+        assert!(
+            app.live.is_none() && app.run.is_none(),
+            "Ungewollter Suchlauf"
+        );
+        assert!(
+            app.choosing_profile()
+                && first
+                    .iter()
+                    .any(|(s, _)| s.contains("sofort online starten"))
+        );
+        assert_eq!(app.db.last_profile(&app.profiles), 0);
+        assert_eq!(app.profiles, [(planned, "Geplant".into())]);
+        drop(app);
+        let mut app = App::new(Store::open(dir.path())?, false)?;
+        assert!(app.choosing_profile());
+        assert!(app.db.load(planned)?.runs.is_empty());
+        click(&mut app, &ctx, "Profil öffnen · Geplant");
+        assert_eq!(app.id, planned);
+        frame(&mut app, &ctx, vec![]);
+        finish(&mut app)?;
+        assert_eq!(app.w.runs.len(), usize::from(due));
+        assert_eq!(app.w.profile.schedule.min_score, 40);
+    }
+    Ok(())
+}
+
+#[test]
+fn deleting_a_profile_requires_a_durable_pause_when_another_search_is_scheduled() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let db = Store::open(dir.path())?;
+    db.create(&Profile {
+        name: "Geplant".into(),
+        schedule: Schedule {
+            hours: 12,
+            ..Default::default()
+        },
+        ..Default::default()
+    })?;
+    let current = db.create(&Profile {
+        name: "Mein Profil".into(),
+        ..Default::default()
+    })?;
+    db.remember_profile(current)?;
+    let mut app = App::new(db, false)?;
+    std::fs::create_dir(
+        dir.path()
+            .join(format!("last-profile.{}.tmp", std::process::id())),
+    )?;
+    app.delete_profile()?;
+    assert!(finish(&mut app).is_err());
+    assert_eq!(app.id, current);
+    assert_eq!(app.db.profiles()?.len(), 2);
+    assert_eq!(app.db.load(current)?.profile.name, "Mein Profil");
+    assert_eq!(app.db.last_profile(&app.profiles), current);
+    Ok(())
+}

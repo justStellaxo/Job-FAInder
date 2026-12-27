@@ -259,9 +259,15 @@ impl App {
         self.run_transfer(
             "Sicherung erstellen und Profil löschen …",
             move |db, _, old, _| {
+                // Persist the choice before deleting the active row. A crash
+                // between commit and install must not run a different search.
+                let pause = db.remaining_schedule(id)?;
+                if pause {
+                    db.remember_profile(0).context("Die Profilwahl konnte nicht zurückgesetzt werden. Das Profil bleibt bestehen. Bitte Schreibrechte und freien Speicher prüfen.")?;
+                }
                 let saved = db.delete(id)?;
                 *old = Workspace::default();
-                let state = Replacement::load(db, None);
+                let state = Replacement::load(db, pause.then_some(0));
                 Ok(Box::new(move |app| {
                     app.install_replacement(state)?;
                     app.status = format!(

@@ -41,6 +41,20 @@ impl Store {
         stored().unwrap_or_else(|| available.first().map_or(0, |p| p.0))
     }
 
+    /// Do not select another profile implicitly if any remaining profile might
+    /// start a search. A malformed record also requires a deliberate choice.
+    pub(crate) fn remaining_schedule(&self, removed: i64) -> Result<bool> {
+        self.db
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM profiles WHERE id<>? AND CASE
+                 WHEN json_valid(data) THEN coalesce(json_extract(data,'$.schedule.hours'),0)<>0
+                 ELSE 1 END)",
+                [removed],
+                |r| r.get(0),
+            )
+            .context("Geplante Suchen konnten nicht geprüft werden. Das Profil bleibt bestehen.")
+    }
+
     /// Rebuild the same groups without reading profile data, drafts, contact
     /// details, calendar locations, or the actual text of a note. A posting
     /// without its own reminder can still control the group's status or date.

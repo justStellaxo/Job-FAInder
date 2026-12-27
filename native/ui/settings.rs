@@ -160,6 +160,12 @@ impl App {
             ui,
             "JobFINDER legt vorher automatisch eine unverschlüsselte Sicherung aller Profile an. Sie enthält auch das gelöschte Profil.",
         );
+        if self.profiles.len() > 1 {
+            design::hint(
+                ui,
+                "Wenn ein anderes Profil eine geplante Suche hat, wählst du danach selbst ein Profil aus. Bis dahin bleiben die Suchen aus.",
+            );
+        }
         ui.checkbox(
             &mut self.confirm_delete,
             format!(
