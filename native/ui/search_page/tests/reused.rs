@@ -211,3 +211,78 @@ fn the_next_board_run_respects_two_separate_jobs_at_an_alert_link() -> Result<()
     assert_ne!(w.status_key(&board), URL);
     Ok(())
 }
+
+#[test]
+fn a_confirmed_place_survives_the_original_hint_but_not_a_real_location_change() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = start(dir.path())?;
+    let key = hint(&mut app, "In Arbeit")?;
+    let original = app.w.entries[&key].job.clone();
+    let board = app.w.entries[&key].board.clone();
+    app.manual = full();
+    app.manual.title = "Kundenservice".into();
+    app.manual.location = "Berlin".into();
+    click(&mut app, &ctx, ALL[3]);
+    click(&mut app, &ctx, SAVE);
+    click(&mut app, &ctx, SAME);
+    let id = app.id;
+    drop(app);
+    for (incoming, expected) in [
+        ("Bonn", "Berlin"),
+        ("53111 Bonn", "Berlin"),
+        ("", "Berlin"),
+        ("Hamburg", "Hamburg"),
+        ("Bonn", "Bonn"),
+    ] {
+        let db = Store::open(dir.path())?;
+        let mut w = db.load(id)?;
+        let mut next = original.clone();
+        next.location = incoming.into();
+        next.details.expires = "2099-06-30".into();
+        assert_eq!(w.add(next, board.clone()).as_ref(), Some(&key));
+        let e = &w.entries[&key];
+        assert_eq!(e.job.location, expected, "source: {incoming}");
+        assert_eq!(e.job.title, "Kundenservice");
+        assert_eq!(e.job.details.expires, "2099-06-30");
+        assert_eq!(e.original_hint.as_deref(), Some(&original));
+        assert_eq!(e.draft, "Alte Fassung");
+        assert_eq!(e.status, "In Arbeit");
+        assert_eq!(w.entries.len(), 1);
+        assert!(w.changes.fresh.is_empty());
+        db.save_entry(id, &key, e)?;
+    }
+    Ok(())
+}
+
+#[test]
+fn an_explicitly_corrected_web_hit_recognises_its_old_headline_only() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = start(dir.path())?;
+    let mut web = Job {
+        source: "SearXNG".into(),
+        id: format!("SearXNG::{URL}"),
+        title: "Berater".into(),
+        company: "example.org".into(),
+        url: URL.into(),
+        ..Default::default()
+    };
+    let board = Some(Source::new("SearXNG", ""));
+    let key = app.w.add(web.clone(), board.clone()).unwrap();
+    app.save(&key)?;
+    app.manual = full();
+    click(&mut app, &ctx, ALL[3]);
+    click(&mut app, &ctx, SAVE);
+    click(&mut app, &ctx, SAME);
+    let mut w = app.db.load(app.id)?;
+    web.description = "Ein neuer kurzer Auszug".into();
+    assert_eq!(w.add(web.clone(), board.clone()).as_ref(), Some(&key));
+    assert!(w.changes.fresh.is_empty());
+    assert_eq!(w.entries[&key].job.title, "Service (m/w/d)");
+    assert_eq!(w.entries[&key].job.source, "Manuell");
+    web.title = "Verkäufer".into();
+    let next = w.add(web, board).unwrap();
+    assert_ne!(next, key);
+    assert_eq!(w.entries[&next].status, "Neu");
+    assert_eq!(w.group(&next), [next]);
+    Ok(())
+}

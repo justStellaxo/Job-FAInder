@@ -287,6 +287,9 @@ pub struct Entry {
     /// The original source fields, kept apart from the text supplied by the user.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub original_hint: Option<Box<Job>>,
+    /// Preserve a manually corrected location until the source reports a new one.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub corrected_location: bool,
     /// Derived only from the public posting, never from the user's profile.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub extracted: Option<facts::Extracted>,
@@ -608,7 +611,13 @@ impl Ids {
         // Manual entries and web hints follow their existing protection and
         // completion rules. Independent listings keep both origins or IDs.
         let independent = job.independent_listing() && old.job.independent_listing();
-        if !independent && !old.job.link_conflicts(job) {
+        let completed = old.job.source == "Manuell"
+            && old.original_hint.as_deref().is_some_and(|hint| {
+                hint.source == job.source
+                    && hint.listing_id() == job.listing_id()
+                    && !hint.link_conflicts(job)
+            });
+        if completed || !independent && !old.job.link_conflicts(job) {
             return key;
         }
         let base = format!("posting:{}:{}:{}", id.provider, id.board, id.external);
@@ -857,6 +866,7 @@ impl Workspace {
         let id = PostingId::new(&job, source.as_ref());
         let key = self.ids.resolve(&self.entries, &job, &id);
         let known = self.entries.get(&key);
+        let mut corrected_location = false;
         // A later search provides updated dates and terms, never replacement
         // text for a user-completed listing. A reused URL alone is insufficient.
         if let Some(old) = known
@@ -867,6 +877,17 @@ impl Workspace {
         {
             job.title.clone_from(&old.job.title);
             job.company.clone_from(&old.job.company);
+            if old.corrected_location
+                && let Some(hint) = old.original_hint.as_deref()
+                && (job.location.trim().is_empty()
+                    || fold(&job.location) == fold(&hint.location)
+                    || geo::canonical(&hint.location).is_some_and(|original| {
+                        geo::canonical(&job.location).as_ref() == Some(&original)
+                    }))
+            {
+                job.location.clone_from(&old.job.location);
+                corrected_location = true;
+            }
             job.description.clone_from(&old.job.description);
             job.work_mode = old.job.work_mode;
             job.remote = old.job.remote;
@@ -956,6 +977,7 @@ impl Workspace {
             entry.applied_job = Some(old.clone());
         }
         entry.job = job;
+        entry.corrected_location = corrected_location;
         entry.prepare_facts();
         entry.matching = Some(basis);
         if entry.first_seen.is_empty() {

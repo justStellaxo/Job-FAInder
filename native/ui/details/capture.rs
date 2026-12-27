@@ -121,6 +121,8 @@ fn complete_hint(old: &Entry, mut job: Job, origin: &str, profile: &Profile) -> 
         job.id.clone_from(&hint.id);
         job.url.clone_from(&hint.url);
         job.details.completed_excerpt = true;
+        updated.corrected_location =
+            !hint.location.trim().is_empty() && job.location != hint.location;
         if updated.origin.is_empty() {
             origin.clone_into(&mut updated.origin);
         }
