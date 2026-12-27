@@ -16,7 +16,7 @@ use anyhow::{Context, Result, bail, ensure};
 use std::{
     fs,
     io::{Read, Write},
-    path::Path,
+    path::{Path, PathBuf},
     process::Command,
 };
 use unicode_normalization::UnicodeNormalization;
@@ -26,6 +26,61 @@ pub const MAX_FILE: usize = 10 * 1024 * 1024;
 /// Many portals and mailboxes refuse larger files.
 pub const LARGE: usize = 5_000_000;
 
+/// Only the exact path selected in the save dialog may replace a file.
+/// Keep this distinction until publication, even for asynchronous exports.
+pub struct Output {
+    path: PathBuf,
+    new_only: bool,
+}
+
+impl Output {
+    pub fn for_format(path: &Path, extension: &str) -> Result<Self> {
+        ensure!(path.file_name().is_some(), "Der Dateiname fehlt.");
+        let mut path =
+            std::path::absolute(path).context("Bitte einen anderen Zielordner wählen.")?;
+        ensure!(
+            !path.is_dir(),
+            "Bitte einen Dateinamen wählen. Der gewählte Name gehört zu einem Ordner."
+        );
+        let appended = path.extension().is_none();
+        if appended {
+            path.set_extension(extension);
+        } else {
+            let actual = kind(&path);
+            ensure!(
+                actual == extension
+                    || matches!(
+                        (extension, actual.as_str()),
+                        ("md", "markdown") | ("txt", "text")
+                    ),
+                "Die Dateiendung passt nicht zum gewählten Format. Speichere die Datei mit der Endung .{extension}."
+            );
+        }
+        // A file that appears while an export is running was never
+        // selected for replacement in the dialog.
+        let new_only = !path.try_exists().context(
+            "Der Zielordner konnte nicht geprüft werden. Bitte einen anderen Ordner wählen.",
+        )?;
+        ensure!(
+            !appended || new_only,
+            "Der Name mit der Endung .{extension} ist bereits vergeben. Wähle einen anderen Namen oder wähle die vorhandene Datei ausdrücklich aus."
+        );
+        Ok(Self { path, new_only })
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    pub fn write(&self, bytes: &[u8]) -> Result<()> {
+        self.write_when(bytes, || Ok(()))
+    }
+
+    pub fn write_when(&self, bytes: &[u8], publish: impl FnOnce() -> Result<()>) -> Result<()> {
+        write_atomic(&self.path, bytes, self.new_only, publish)
+    }
+}
+
 /// Writes a file. An existing one is replaced only after the new one was written completely.
 pub fn write(path: &Path, bytes: &[u8]) -> Result<()> {
     write_when(path, bytes, || Ok(()))
@@ -34,6 +89,15 @@ pub fn write(path: &Path, bytes: &[u8]) -> Result<()> {
 /// The last cancellable moment is after the temporary file has reached disk
 /// but before the replacement becomes visible.
 pub fn write_when(path: &Path, bytes: &[u8], publish: impl FnOnce() -> Result<()>) -> Result<()> {
+    write_atomic(path, bytes, false, publish)
+}
+
+fn write_atomic(
+    path: &Path,
+    bytes: &[u8],
+    new_only: bool,
+    publish: impl FnOnce() -> Result<()>,
+) -> Result<()> {
     crate::private_files::check_output(path)?;
     let mut name = path
         .file_name()
@@ -52,6 +116,12 @@ pub fn write_when(path: &Path, bytes: &[u8], publish: impl FnOnce() -> Result<()
     {
         let _ = fs::remove_file(&temporary);
         return Err(error);
+    }
+    if new_only && written.is_ok() {
+        return tempfile::TempPath::try_from_path(temporary)?
+            .persist_noclobber(path)
+            .map_err(std::io::Error::from)
+            .context("Die Datei konnte nicht neu angelegt werden. Bitte einen anderen Namen oder Ordner wählen.");
     }
     if let Err(error) = written.and_then(|()| fs::rename(&temporary, path)) {
         let _ = fs::remove_file(&temporary);

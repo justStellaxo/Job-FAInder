@@ -264,10 +264,26 @@ impl App {
                     file.name,
                     documents::size(file.bytes as usize)
                 ));
-                if ui.button("Original speichern unter").clicked()
-                    && let Some(path) = self.dialog.clone().set_file_name(&file.name).save_file()
+                let extension = match file
+                    .name
+                    .rsplit_once('.')
+                    .map(|(_, ext)| ext.to_ascii_lowercase())
+                    .as_deref()
                 {
-                    documents::write(&path, &self.db.profile_file(self.id, &file)?)?;
+                    Some("pdf") => "pdf",
+                    Some("docx") => "docx",
+                    _ => "bin",
+                };
+                if ui.button("Original speichern unter").clicked()
+                    && let Some(path) = self
+                        .dialog
+                        .clone()
+                        .add_filter(extension.to_ascii_uppercase(), &[extension])
+                        .set_file_name(&file.name)
+                        .save_file()
+                {
+                    documents::Output::for_format(&path, extension)?
+                        .write(&self.db.profile_file(self.id, &file)?)?;
                     self.saved("Original gespeichert");
                 }
                 Ok(())

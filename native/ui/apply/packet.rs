@@ -64,22 +64,10 @@ impl App {
     }
 
     pub(super) fn output_name(&self, e: &Entry, export: &Export) -> String {
-        let (kind, extension) = match export {
-            Export::Draft(format) | Export::Letter(format) => (
-                if matches!(export, Export::Draft(_)) {
-                    "Lebenslauf"
-                } else {
-                    "Anschreiben"
-                },
-                match *format {
-                    "PDF" => "pdf",
-                    "Word" => "docx",
-                    "Markdown" => "md",
-                    _ => "txt",
-                },
-            ),
-            Export::Bundle => ("Bewerbung", "pdf"),
-            Export::Mail => ("Bewerbung", "eml"),
+        let kind = match export {
+            Export::Draft(_) => "Lebenslauf",
+            Export::Letter(_) => "Anschreiben",
+            Export::Bundle | Export::Mail => "Bewerbung",
         };
         documents::file_name(
             &[
@@ -87,7 +75,7 @@ impl App {
                 self.w.profile.contact.last.trim(),
                 e.employer().unwrap_or_default(),
             ],
-            extension,
+            export.extension(),
         )
     }
 

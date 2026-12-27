@@ -1373,9 +1373,15 @@ pub fn runs(text: &str) -> Vec<(&str, bool)> {
     out
 }
 
-/// Writes a draft as PDF, DOCX, Markdown or plain text, depending on the extension.
+/// The selected format determines the required suffix before rendering.
+pub fn export_as(path: &Path, format: &str, text: &str) -> Result<()> {
+    let output = documents::Output::for_format(path, format)?;
+    output.write(&render(output.path(), text)?)
+}
+
+#[cfg(test)]
 pub fn export(path: &Path, text: &str) -> Result<()> {
-    documents::write(path, &render(path, text)?)
+    export_as(path, &extension(path), text)
 }
 
 /// Build the file once so that an archive and its export are identical.

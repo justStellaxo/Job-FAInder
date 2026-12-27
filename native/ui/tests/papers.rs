@@ -1848,3 +1848,5 @@ fn opening_a_notice_disarms_the_previous_backup_replacement() -> Result<()> {
     assert!(!app.db.backups().exists());
     Ok(())
 }
+
+mod formats;

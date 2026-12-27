@@ -204,8 +204,13 @@ impl Preview {
 }
 
 fn publish_csv(path: &Path, text: &str, transfer: &Transfer) -> Result<()> {
+    let output = documents::Output::for_format(path, "csv")?;
+    write_table(&output, text, transfer)
+}
+
+fn write_table(output: &documents::Output, text: &str, transfer: &Transfer) -> Result<()> {
     transfer.check()?;
-    documents::write_when(path, text.as_bytes(), || transfer.commit()).context(
+    output.write_when(text.as_bytes(), || transfer.commit()).context(
         "CSV konnte nicht gespeichert werden. Datei in Excel schließen oder einen anderen Ordner mit Schreibzugriff wählen."
     )
 }
@@ -216,7 +221,7 @@ pub(super) fn write_csv(path: &Path, text: &str) -> Result<()> {
 
 impl App {
     pub(super) fn export_csv(&mut self, path: &Path, all: bool) -> Result<()> {
-        let path = path.to_owned();
+        let output = documents::Output::for_format(path, "csv")?;
         self.run_transfer(
             "CSV-Tabelle wird gespeichert …",
             move |_, transfer, w, _| {
@@ -233,7 +238,7 @@ impl App {
                         profile.judge(&e.job).map_or(0, |(score, _)| score)
                     })
                 };
-                publish_csv(&path, &table, transfer)?;
+                write_table(&output, &table, transfer)?;
                 Ok(Box::new(|app| {
                     app.saved("CSV exportiert · enthält Notizen und Bewerbungsstatus");
                     Ok(())
@@ -482,6 +487,7 @@ impl App {
                     .dialog
                     .clone()
                     .set_title("Unverschlüsselte Sicherung aller Profile speichern")
+                    .add_filter("JobFINDER-Sicherung", &["sqlite3"])
                     .set_file_name("JobFINDER-Backup.sqlite3")
                     .save_file()
             {
@@ -627,7 +633,12 @@ impl App {
                     ),
                 ] {
                     if ui.add(egui::Button::new(label).wrap()).clicked()
-                        && let Some(path) = self.dialog.clone().set_file_name(file).save_file()
+                        && let Some(path) = self
+                            .dialog
+                            .clone()
+                            .add_filter("CSV-Tabelle", &["csv"])
+                            .set_file_name(file)
+                            .save_file()
                     {
                         self.export_csv(&path, all)?;
                     }

@@ -159,6 +159,18 @@ pub(super) enum Export {
     Mail,
 }
 
+impl Export {
+    fn extension(&self) -> &'static str {
+        match self {
+            Self::Bundle | Self::Draft("PDF") | Self::Letter("PDF") => "pdf",
+            Self::Draft("Word") | Self::Letter("Word") => "docx",
+            Self::Draft("Markdown") => "md",
+            Self::Mail => "eml",
+            Self::Draft(_) | Self::Letter(_) => "txt",
+        }
+    }
+}
+
 fn warning(ui: &mut Ui, title: &str, items: &[String]) {
     if !items.is_empty() {
         ui.colored_label(
@@ -956,9 +968,11 @@ impl App {
 
     fn export(&mut self, key: &str, export: Export) -> Result<()> {
         let e = &self.w.entries[key];
+        let extension = export.extension();
         let Some(path) = self
             .dialog
             .clone()
+            .add_filter(extension.to_ascii_uppercase(), &[extension])
             .set_file_name(self.output_name(e, &export))
             .save_file()
         else {
@@ -983,15 +997,16 @@ impl App {
                     .is_some_and(|(_, review)| review.ready()),
             "Bitte zuerst die Aussagen und Unterlagen für diese Stelle prüfen und bestätigen."
         );
+        let output = documents::Output::for_format(&path, export.extension())?;
         let mail = match export {
             Export::Draft(format) => {
-                let bytes = cv::render(&path, &e.draft)?;
+                let bytes = cv::render(output.path(), &e.draft)?;
                 let text = e.draft.clone();
                 self.record(
                     key,
                     &format!("Lebenslauf als {format} exportiert"),
                     text,
-                    &path,
+                    &output,
                     &bytes,
                 )?;
                 self.saved("Lebenslauf exportiert");
@@ -1001,12 +1016,12 @@ impl App {
                 // Plain text has no bold type.
                 let plain = e.letter.replace("**", "");
                 let text = if format == "Text" { &plain } else { &e.letter };
-                let bytes = cv::render(&path, text)?;
+                let bytes = cv::render(output.path(), text)?;
                 self.record(
                     key,
                     &format!("Anschreiben als {format} exportiert"),
                     plain,
-                    &path,
+                    &output,
                     &bytes,
                 )?;
                 self.saved("Anschreiben exportiert");
@@ -1083,7 +1098,7 @@ impl App {
                     app.id == id && app.w.entries.contains_key(&key),
                     "Die Stelle ist nicht mehr geöffnet. Der Export wurde abgebrochen."
                 );
-                app.record(&key, label, text, &path, &bytes)?;
+                app.record(&key, label, text, &output, &bytes)?;
                 if app.apply.owner.0 == id
                     && app.apply.owner.1 == key
                     && app.selected.as_deref() == Some(&key)
@@ -1099,6 +1114,7 @@ impl App {
                         .last()
                         .and_then(|v| v.file.as_ref())
                 {
+                    let path = output.path().to_owned();
                     app.apply.mail_proof = Some(MailProof {
                         path: path.clone(),
                         file: file.clone(),
@@ -1128,13 +1144,13 @@ impl App {
         key: &str,
         label: &str,
         text: String,
-        path: &std::path::Path,
+        output: &documents::Output,
         bytes: &[u8],
     ) -> Result<()> {
         let mut copy = self.w.entries[key].clone();
         keep_text(&mut copy, label, text);
         self.db
-            .export_version(self.id, key, &mut copy, path, bytes)?;
+            .export_version(self.id, key, &mut copy, output, bytes)?;
         self.w.entries.insert(key.into(), copy);
         self.unsaved.remove(key);
         Ok(())

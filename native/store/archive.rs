@@ -26,10 +26,11 @@ impl Store {
         id: i64,
         key: &str,
         e: &mut Entry,
-        path: &Path,
+        output: &documents::Output,
         bytes: &[u8],
     ) -> Result<()> {
-        let name = path
+        let name = output
+            .path()
             .file_name()
             .context("Der Dateiname fehlt.")?
             .to_string_lossy();
@@ -37,7 +38,7 @@ impl Store {
         let tx = self.db.transaction().context(FAILED)?;
         Self::attach(&tx, id, e, &name, bytes).context(FAILED)?;
         Self::write(&tx, id, key, e).context(FAILED)?;
-        documents::write(path, bytes)?;
+        output.write(bytes)?;
         tx.commit().context(
             "Die Datei wurde geschrieben, die Kopie in der App konnte nicht gespeichert werden. Bitte freien Speicher prüfen und den Export wiederholen."
         )?;

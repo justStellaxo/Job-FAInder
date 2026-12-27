@@ -133,13 +133,13 @@ impl App {
     }
 
     pub(in crate::ui) fn create_backup(&mut self, path: &Path) -> Result<()> {
+        let output = documents::Output::for_format(path, "sqlite3")?;
         self.settled()?;
         self.save_all()?;
-        let path = path.to_owned();
         self.run_transfer(
             "Sicherung wird erstellt und geprüft …",
             move |db, _, _, _| {
-                db.backup(&path)?;
+                db.backup(output.path())?;
                 Ok(Box::new(|app| {
                     app.saved("SQLite-Sicherung erstellt · enthält persönliche Daten");
                     Ok(())

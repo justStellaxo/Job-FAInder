@@ -187,7 +187,13 @@ impl App {
     }
 
     pub(super) fn save_calendar(&mut self, name: &str, text: &str) -> Result<()> {
-        if let Some(path) = self.dialog.clone().set_file_name(name).save_file() {
+        if let Some(path) = self
+            .dialog
+            .clone()
+            .add_filter("Kalenderdatei", &["ics"])
+            .set_file_name(name)
+            .save_file()
+        {
             Self::write_calendar(&path, text)?;
             self.saved("Kalenderdatei gespeichert");
         }
@@ -195,7 +201,8 @@ impl App {
     }
 
     pub(in crate::ui) fn write_calendar(path: &std::path::Path, text: &str) -> Result<()> {
-        documents::write(path, text.as_bytes()).context(
+        let output = documents::Output::for_format(path, "ics")?;
+        output.write(text.as_bytes()).context(
             "Die Kalenderdatei konnte nicht geschrieben werden. Schließe eine geöffnete Datei oder wähle einen anderen Ordner mit Schreibzugriff.",
         )
     }

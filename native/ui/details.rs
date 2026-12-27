@@ -783,9 +783,16 @@ impl App {
                 _ => "bin",
             };
             let name = documents::file_name(&["Fassung"], safe);
-            if let Some(path) = self.dialog.clone().set_file_name(name).save_file() {
+            if let Some(path) = self
+                .dialog
+                .clone()
+                .add_filter(safe.to_ascii_uppercase(), &[safe])
+                .set_file_name(name)
+                .save_file()
+            {
+                let output = documents::Output::for_format(&path, safe)?;
                 let bytes = self.db.version_file(self.id, &file)?;
-                documents::write(&path, &bytes)?;
+                output.write(&bytes)?;
                 self.saved("Unveränderte Fassung gespeichert");
             }
         }

@@ -148,7 +148,7 @@ fn cells(e: &Entry) -> [String; HEADER.len()] {
     ]
 }
 
-/// Text for the document export: headings and bullets as `cv::export` reads them.
+/// Text for the document export: headings and bullets as `cv::render` reads them.
 fn document(name: &str, wanted: &str, list: &[(&String, &Entry)]) -> String {
     let line = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
     let period = if wanted.is_empty() {
@@ -479,6 +479,7 @@ impl App {
                     && let Some(path) = self
                         .dialog
                         .clone()
+                        .add_filter("CSV-Tabelle", &["csv"])
                         .set_file_name(format!("{file}.csv"))
                         .save_file()
                 {
@@ -499,7 +500,7 @@ impl App {
                     {
                         let c = &self.w.profile.contact;
                         let name = format!("{} {}", c.first, c.last);
-                        cv::export(&path, &document(&name, wanted, &list))?;
+                        cv::export_as(&path, extension, &document(&name, wanted, &list))?;
                         message = Some("Übersicht gespeichert");
                     }
                 }
