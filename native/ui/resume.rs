@@ -712,6 +712,9 @@ impl App {
 
     /// Unusable files are reported, the others are kept.
     pub(super) fn add_documents(&mut self, paths: Vec<PathBuf>) {
+        if paths.is_empty() {
+            return;
+        }
         self.launch("Prüfe Anlagen …", move || {
             let files: Vec<_> = paths.iter().map(|p| documents::attachment(p)).collect();
             Event::Done(Box::new(move |app| {

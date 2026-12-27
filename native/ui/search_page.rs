@@ -1095,17 +1095,7 @@ impl App {
                     .add_filter("E-Mail", &["eml"])
                     .pick_files()
             {
-                self.launch_cancellable("Lese Mails …", move |cancel| {
-                    let results: Vec<_> = paths
-                        .iter()
-                        .take_while(|_| !cancel.load(std::sync::atomic::Ordering::Relaxed))
-                        .map(|path| {
-                            let name = path.file_name().unwrap_or_default().to_string_lossy();
-                            mail::read(path).map_err(|err| anyhow!("{name}: {err}"))
-                        })
-                        .collect();
-                    Event::Done(Box::new(move |app| app.offer(results)))
-                });
+                self.read_alerts(paths);
             }
             if self.finder.leads.is_empty() {
                 return;
@@ -1152,6 +1142,23 @@ impl App {
             self.take_leads()?;
         }
         Ok(())
+    }
+
+    fn read_alerts(&mut self, paths: Vec<PathBuf>) {
+        if paths.is_empty() {
+            return;
+        }
+        self.launch_cancellable("Lese Mails …", move |cancel| {
+            let results: Vec<_> = paths
+                .iter()
+                .take_while(|_| !cancel.load(std::sync::atomic::Ordering::Relaxed))
+                .map(|path| {
+                    let name = path.file_name().unwrap_or_default().to_string_lossy();
+                    mail::read(path).map_err(|err| anyhow!("{name}: {err}"))
+                })
+                .collect();
+            Event::Done(Box::new(move |app| app.offer(results)))
+        });
     }
 
     fn offer(&mut self, results: Vec<Result<Vec<Lead>>>) -> Result<()> {
@@ -1223,6 +1230,25 @@ mod tests {
 
     mod directories;
     mod scheduled_input;
+
+    #[test]
+    fn cancelled_multi_file_dialogs_leave_work_and_messages_alone() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let mut app = App::new(Store::open(dir.path())?, false)?;
+        app.new_name = "Test".into();
+        app.create()?;
+        for action in [App::add_documents, App::read_alerts] {
+            app.status = "Gespeichert".into();
+            app.answer = "Hinweis".into();
+            app.approved = true;
+            action(&mut app, Vec::new());
+            assert!(app.pending.is_none());
+            assert_eq!(app.status, "Gespeichert");
+            assert_eq!(app.answer, "Hinweis");
+            assert!(app.approved);
+        }
+        Ok(())
+    }
 
     #[test]
     fn uncommitted_mail_links_also_need_a_close_decision() -> Result<()> {

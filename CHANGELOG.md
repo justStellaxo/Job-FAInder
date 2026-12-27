@@ -53,6 +53,12 @@ Arbeitsbereich anschließend nicht mehr öffnen.
   erhalten. Zusätzliche Angaben brauchen vor der Ausgabe eine Prüfung.
   Eine Bewerbung wird dabei nicht versendet.
 
+### Linux
+
+- Die Dateiauswahl verwendet eine neue Anbindung an das Desktop-Portal.
+  Ein Abbruch der Mehrfachauswahl lässt Hinweise, Anlagen und Jobalarme
+  unverändert.
+
 ## [0.2.0](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.2.0) · Vorabversion vom 27.12.2026
 
 **Vor dem ersten Start** bitte die bisherige Version schließen und den

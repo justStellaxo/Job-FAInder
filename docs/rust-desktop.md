@@ -5,7 +5,8 @@
 Entpacke das ganze Archiv. Unter Windows öffnest du `JobFINDER\jobfinder.exe`,
 unter Linux `JobFINDER/jobfinder` und auf dem Mac `JobFINDER.app`. Lass den
 Ordner `searxng` neben dem Programm. Du brauchst einen Desktop mit OpenGL
-und unter Linux einen Dateiauswahldienst (XDG-Portal). Die Vorabversion
+und unter Linux für die Dateiauswahl ein XDG-Portal mit der
+D-Bus-Bibliothek (`libdbus-1.so.3`) oder Zenity. Die Vorabversion
 hat keine Herausgebersignatur. macOS kann die App beim ersten Start
 blockieren, weil sie nicht notarisiert ist. Die Lizenzen liegen in `licenses`.
 
