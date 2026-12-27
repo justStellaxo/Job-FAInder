@@ -100,7 +100,7 @@ fn stamp(input: impl Hash) -> u64 {
 fn text_rules(p: &Profile) -> u64 {
     stamp((
         env!("CARGO_PKG_VERSION"),
-        7_u8, // Rule revision within a release series.
+        8_u8, // Rule revision within a release series.
         [&p.query, &p.skills, &p.exclude],
         &p.confirmed,
         p.targeted,
@@ -828,6 +828,61 @@ mod tests {
         p.require_title = true;
         assert!(p.judge(&posting).is_err());
         assert!(p.judge(&job("Python", "")).is_ok());
+    }
+
+    #[test]
+    fn qualified_logistics_jobs_do_not_match_general_warehouse_helpers() {
+        for (role, good, other) in [
+            (
+                "Fachkraft für Lagerlogistik",
+                "Warehouse Logistics Specialist",
+                "Lagerhelfer",
+            ),
+            ("Fachlagerist", "Fachlageristin", "Kommissionierer"),
+            (
+                "Kommissionierer",
+                "Order Picker",
+                "Fachkraft für Lagerlogistik",
+            ),
+            ("Lagerhelfer", "Warehouse Assistant", "Fachlagerist"),
+            ("Lagerhelfer", "Lagerhelferin", "Kommissionierer"),
+            ("Lager", "Lagerhelfer", "Fahrer"),
+        ] {
+            let mut p = profile(role, "");
+            p.focus_search(false);
+            for strict in [true, false] {
+                p.require_title = strict;
+                assert!(p.judge(&job(other, "")).is_err(), "{role} / {other}");
+                assert!(p.judge(&job(good, "")).is_ok(), "{role} / {good}");
+            }
+        }
+    }
+
+    #[test]
+    fn english_pronouns_do_not_turn_customer_support_into_it_support() {
+        let mut p = profile("IT Support", "");
+        p.focus_search(false);
+        for sentence in [
+            "It is a full-time position.",
+            "It’s a team effort.",
+            "It will be your job.",
+            "It starts in June.",
+            "We love it.",
+        ] {
+            assert!(
+                p.judge(&job("Customer Support", sentence)).is_err(),
+                "{sentence}"
+            );
+        }
+        for (title, text) in [
+            ("IT Support", ""),
+            ("it-support", ""),
+            ("Support", "Wir betreuen die IT."),
+            ("Support", "IT is a prerequisite."),
+            ("Support", "It-Sicherheit ist unser Schwerpunkt."),
+        ] {
+            assert!(p.judge(&job(title, text)).is_ok(), "{title} · {text}");
+        }
     }
 
     #[test]

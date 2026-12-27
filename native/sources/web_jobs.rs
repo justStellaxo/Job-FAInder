@@ -61,6 +61,22 @@ pub(crate) fn is_listing(url: &str, title: &str, body: &str) -> bool {
         )
         .unwrap()
     });
+    // A numeric slug may also identify a saved query. Reject unambiguous
+    // counts before looking for IDs. Plurals without a count need a second
+    // signal, since a portal name can follow an individual job title.
+    static COUNTED_ROLES: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(
+            r"(?ix)\b\d[\d.,]*\+?\s+(?:[\p{L}\d+.&/\#-]+\s+){1,6}
+            (?:jobs|stellen|stellenangebote|stellenanzeigen|positions|vacancies|openings)\b",
+        )
+        .unwrap()
+    });
+    static CATEGORY: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)^[^|·–—]{1,90}\s(?:jobs|stellen|stellenangebote|stellenanzeigen|vacancies|openings)\b").unwrap()
+    });
+    static SUBSCRIBE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)\b(?:suchauftrag|jobalarm|job[- ]?alert|suchagent|suche speichern|treffer filtern)\b").unwrap()
+    });
     static SINGLE: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"(?i)\b(?:[mwdxf]\s*[/|:]\s*[mwdxf]|gesucht|stellenausschreibung|stellenangebot|job\s*id|kennziffer|referenznummer)\b").unwrap()
     });
@@ -76,6 +92,25 @@ pub(crate) fn is_listing(url: &str, title: &str, body: &str) -> bool {
         Regex::new(r"(?i)(?:\s+[-–—]\s+|\s*[|·]\s*)(?:jobsuche(?:\s+der\s+bundesagentur\s+für\s+arbeit)?|jobs\s+bei\s+[^|·]{1,80})$").unwrap()
     });
     let path = link.path().trim_end_matches('/').to_ascii_lowercase();
+    if COUNTED_ROLES.is_match(title) {
+        return false;
+    }
+    if CATEGORY.is_match(title)
+        && !SINGLE.is_match(title)
+        && (path.split('/').any(|p| {
+            matches!(
+                p,
+                "jobs"
+                    | "stellen"
+                    | "stellenangebote"
+                    | "stellenanzeigen"
+                    | "offene-stellen"
+                    | "vacancies"
+            )
+        }) || SUBSCRIBE.is_match(body))
+    {
+        return false;
+    }
     if LIST.is_match(title) {
         let Some(suffix) = PORTAL_SUFFIX.find(title) else {
             return false;
@@ -424,6 +459,64 @@ mod tests {
             assert!(
                 !is_listing(address, "Pflege (m/w/d)", "Jetzt bewerben"),
                 "{address}"
+            );
+        }
+    }
+
+    #[test]
+    fn role_and_city_headings_on_job_indexes_are_not_individual_postings() {
+        for (path, title, body) in [
+            (
+                "/stellenangebote/berlin",
+                "124 Pflege Jobs – Berlin",
+                "Jetzt bewerben oder Suchauftrag anlegen",
+            ),
+            (
+                "/angebote/17354123",
+                "120 Nursing Jobs – Berlin",
+                "Apply now",
+            ),
+            (
+                "/pflege/berlin",
+                "1.243+ Altenpflege Stellenangebote | Berlin",
+                "Agentur",
+            ),
+            (
+                "/stellenangebote/berlin",
+                "Pflege Jobs – Berlin",
+                "Jetzt bewerben",
+            ),
+            (
+                "/pflege/berlin",
+                "Pflege Jobs – Berlin",
+                "Suchauftrag anlegen",
+            ),
+            ("/jobs/koeln", "IT Support Jobs (Köln)", "Jetzt bewerben"),
+            (
+                "/offene-stellen/berlin",
+                "Pflege Stellenanzeigen | Berlin",
+                "Karrierechancen",
+            ),
+        ] {
+            assert!(
+                !is_listing(&format!("https://jobs.example.org{path}"), title, body),
+                "{title} · {path}"
+            );
+        }
+        for (path, title) in [
+            ("/job/42", "Pflegefachkraft (m/w/d) – Berlin"),
+            ("/stellenangebote/it", "IT-Support (m/w/d) – Köln"),
+            ("/job/42", "Pflegefachkraft (m/w/d) | Pflege Jobs – Berlin"),
+            ("/career/rust", "Backend Developer | Jobs – Berlin"),
+            ("/stellenangebote/berlin", "Pflegefachkraft (m/w/d)"),
+        ] {
+            assert!(
+                is_listing(
+                    &format!("https://jobs.example.org{path}"),
+                    title,
+                    "Suchauftrag anlegen"
+                ),
+                "{title}"
             );
         }
     }

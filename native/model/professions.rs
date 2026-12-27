@@ -125,7 +125,12 @@ const GROUPS: &[&str] = &[
     "Event Manager|Veranstaltungsmanager|Veranstaltungskaufmann",
     "Travel Agent|Reiseverkehrskaufmann|Tourismuskaufmann|Reiseberater",
     // Logistics and transport
-    "Warehouse Worker|Lagerist|Lagermitarbeiter|Lagerhelfer|Lagerarbeiter|Fachlagerist|Fachkraft für Lagerlogistik|Warehouse Operative|Kommissionierer|Order Picker|Logistiker",
+    "Warehouse Worker|Lagerist|Lagermitarbeiter|Lagerarbeiter|Warehouse Operative",
+    "Warehouse Assistant|Warehouse Helper|Lagerhelfer",
+    "Warehouse Logistics Specialist|Fachkraft für Lagerlogistik",
+    "Fachlagerist",
+    "Kommissionierer|Order Picker",
+    "Logistiker|Logistician",
     "Forklift Driver|Staplerfahrer|Gabelstaplerfahrer",
     "Truck Driver|Berufskraftfahrer|LKW-Fahrer|Kraftfahrer|HGV Driver|Lastwagenfahrer",
     "Delivery Driver|Auslieferungsfahrer|Lieferfahrer|Paketzusteller|Zusteller|Kurierfahrer|Courier|Kurier",

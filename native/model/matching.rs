@@ -322,7 +322,11 @@ impl<'a> Text<'a> {
                 .split(|c: char| !c.is_alphanumeric())
                 .next()
                 .unwrap_or_default();
-            if (!self.heading && found.starts_with(char::is_lowercase))
+            // In English prose, sentence-initial "It" is a pronoun. Keep
+            // "IT" and hyphenated technical terms such as "It-Sicherheit".
+            if (!self.heading
+                && (found.starts_with(char::is_lowercase)
+                    || found == "It" && !rest.starts_with('-')))
                 || rest.starts_with(['+', '#'])
                 || rest.trim_start().starts_with('&')
                 || self.src[..self.at[start]].trim_end().ends_with(['&', '°'])
