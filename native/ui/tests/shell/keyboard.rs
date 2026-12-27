@@ -520,3 +520,150 @@ fn the_footer_gives_a_new_search_notice_priority_over_ready() -> Result<()> {
     assert!(find(&out, "Neue Stellen ansehen").is_some());
     Ok(())
 }
+
+#[test]
+fn the_first_job_and_filter_controls_fit_at_double_size() -> Result<()> {
+    for page in [Page::Results, Page::Applications] {
+        let dir = tempfile::tempdir()?;
+        let (mut app, ctx) = demo_app(dir.path())?;
+        for entry in app.w.entries.values_mut() {
+            entry.status = "Merkliste".into();
+        }
+        ctx.style_mut(|s| s.scroll_animation = egui::style::ScrollAnimation::none());
+        app.w.runs[0].scheduled = true;
+        app.w.runs[0].unread = true;
+        app.schedule = schedule::State::load(&app.w);
+        app.open_page(page);
+        for scoped in [false, true] {
+            app.filter.run = (page == Page::Results && scoped).then_some(0);
+            let out = settled(&mut app, &ctx, ZOOMED);
+            assert_nothing_cut(&out, "Doppelte Schriftgröße");
+            for caption in [
+                "Filtern nach",
+                "Statusfilter",
+                "Weitere Filter",
+                "Rust Developer",
+            ] {
+                let r = find(&out, caption)
+                    .unwrap_or_else(|| panic!("{caption}"))
+                    .bounds()
+                    .unwrap();
+                assert!(r.y0 >= 40. && r.y1 <= 255., "{page:?} · {caption} · {r:?}");
+            }
+            assert!(out.shapes.iter().any(|s|matches!(&s.shape, Shape::Text(t)
+                if t.galley.text()=="Rust Developer" && s.clip_rect.contains_rect(t.visual_bounding_rect()))));
+            assert!(find(&out, "Mindestpassung").is_none());
+        }
+        press_at(&mut app, &ctx, ZOOMED, "Weitere Filter");
+        let tall = egui::vec2(ZOOMED.x, 2600.);
+        let out = settled(&mut app, &ctx, tall);
+        for caption in [
+            "Remote oder hybrid",
+            "Mindestpassung",
+            "Nur aktive Stellen",
+            "Quelle",
+        ] {
+            assert!(find(&out, caption).is_some(), "{caption}");
+        }
+        assert_nothing_cut(&out, "Offene Filter");
+        press_at(&mut app, &ctx, tall, "Remote oder hybrid");
+        assert!(app.filter.criteria.remote);
+        press_at(&mut app, &ctx, tall, "Weitere Filter");
+        let compact = settled(&mut app, &ctx, ZOOMED);
+        assert!(find(&compact, "Mindestpassung").is_none());
+        let out = settled(&mut app, &ctx, tall);
+        assert!(find(&out, "Mindestpassung").is_some());
+        assert!(find(&out, "Filter zurücksetzen").is_some());
+        assert!(app.filter.criteria.remote);
+        press_at(&mut app, &ctx, tall, "Filter zurücksetzen");
+        assert!(!app.filter.criteria.remote);
+    }
+    Ok(())
+}
+
+#[test]
+fn the_employer_line_opens_each_row_without_an_extra_keyboard_stop() -> Result<()> {
+    for page in [Page::Results, Page::Applications] {
+        let dir = tempfile::tempdir()?;
+        let (mut app, ctx) = demo_app(dir.path())?;
+        let key = app
+            .w
+            .entries
+            .iter()
+            .find(|(_, e)| e.job.title == "Rust Developer")
+            .unwrap()
+            .0
+            .clone();
+        app.decide(&key, "Merkliste")?;
+        app.open_page(page);
+        let out = settled(&mut app, &ctx, NORMAL);
+        let targets = focusable(&out)
+            .into_iter()
+            .filter(|(_, name)| {
+                name.starts_with("Rust Developer") || name.starts_with("Nordlicht Beispiel")
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(targets.len(), 1, "{targets:?}");
+        let middle = out
+            .shapes
+            .iter()
+            .find_map(|s| match &s.shape {
+                Shape::Text(t) if t.galley.text().starts_with("Nordlicht Beispiel") => {
+                    Some(t.visual_bounding_rect().center())
+                }
+                _ => None,
+            })
+            .unwrap();
+        let pointer = |pressed| Input::PointerButton {
+            pos: middle,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        let hover = output(&mut app, &ctx, NORMAL, vec![Input::PointerMoved(middle)]);
+        assert_eq!(
+            hover.platform_output.cursor_icon,
+            egui::CursorIcon::PointingHand
+        );
+        output(&mut app, &ctx, NORMAL, vec![pointer(true)]);
+        output(&mut app, &ctx, NORMAL, vec![pointer(false)]);
+        assert_eq!(app.selected.as_ref(), Some(&key));
+        assert_eq!(app.w.entries[&key].status, "Merkliste");
+        assert!(app.view.cursor.is_some());
+    }
+    Ok(())
+}
+
+#[test]
+fn a_long_note_stays_complete_in_details_but_not_in_the_results_preview() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    let key = app
+        .w
+        .entries
+        .iter()
+        .find(|(_, e)| e.job.title == "Rust Developer")
+        .unwrap()
+        .0
+        .clone();
+    let note = "Rückruf\nbitte vorbereiten\n".repeat(90) + "Ende.";
+    app.w.entries.get_mut(&key).unwrap().notes = note.clone();
+    app.save(&key)?;
+    let out = settled(&mut app, &ctx, NORMAL);
+    let s = out
+        .shapes
+        .iter()
+        .find_map(|s| match &s.shape {
+            Shape::Text(t) if t.galley.text().starts_with("Notiz: ") => Some(t.galley.text()),
+            _ => None,
+        })
+        .unwrap();
+    assert!(s.ends_with('…') && s.chars().count() <= 180 && !s.contains('\n'));
+    let next = find(&out, "Frontend Engineer").unwrap().bounds().unwrap();
+    assert!(next.y1 < f64::from(NORMAL.y));
+    press_named(&mut app, &ctx, "Rust Developer");
+    let out = settled(&mut app, &ctx, NORMAL);
+    assert_eq!(find(&out, "Notizen").unwrap().value(), Some(note.as_str()));
+    assert_eq!(app.db.load(app.id)?.entries[&key].notes, note);
+    Ok(())
+}

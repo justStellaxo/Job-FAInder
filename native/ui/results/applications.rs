@@ -199,7 +199,9 @@ impl App {
                 } else {
                     &job.location
                 };
-                ui.label(format!("{company}  ·  {location}  ·  {}", job.source));
+                if employer_line(ui, format!("{company}  ·  {location}  ·  {}", job.source)) {
+                    open = Some(key.clone());
+                }
                 if details::sent(status) && status != "Versand prüfen" {
                     if let Some(day) = details::date(&e.applied_on) {
                         design::hint(ui, format!("Beworben am {}", day.format("%d.%m.%Y")));
@@ -262,20 +264,7 @@ impl App {
             if !task.next_task.trim().is_empty() {
                 ui.label(format!("Nächste Aufgabe: {}", task.next_task));
             }
-            if !task.notes.trim().is_empty() {
-                let mut chars = task.notes.trim().chars();
-                let mut short: String = chars.by_ref().take(170).collect();
-                if chars.next().is_some() {
-                    short.push('…');
-                }
-                design::hint(
-                    ui,
-                    format!(
-                        "Notiz: {}",
-                        short.split_whitespace().collect::<Vec<_>>().join(" ")
-                    ),
-                );
-            }
+            note_preview(ui, &task.notes);
             if !details::sent(status) {
                 if e.closed || job.details.expired() || !e.missing_since.is_empty() {
                     ui.colored_label(

@@ -87,7 +87,7 @@ pub fn style(ctx: &egui::Context) {
     });
 }
 
-fn weight(ui: &Ui, size: f32) -> FontId {
+pub(super) fn weight(ui: &Ui, size: f32) -> FontId {
     let mut font = TextStyle::Heading.resolve(ui.style());
     font.size = size;
     font

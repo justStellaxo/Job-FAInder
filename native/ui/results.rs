@@ -7,6 +7,42 @@ use std::{
 };
 
 mod applications;
+mod toolbar;
+
+/// Pointing at the employer opens the same record as the keyboard link.
+/// Keep just one tab stop per posting.
+fn employer_line(ui: &mut Ui, text: String) -> bool {
+    let sense = egui::Sense::click().difference(egui::Sense::focusable_noninteractive());
+    let line = ui
+        .add(egui::Label::new(text).selectable(false).sense(sense))
+        .on_hover_cursor(egui::CursorIcon::PointingHand);
+    if line.hovered() {
+        let rect = line.rect;
+        ui.painter().hline(
+            rect.x_range(),
+            rect.bottom(),
+            egui::Stroke::new(1_f32, ACCENT),
+        );
+    }
+    line.clicked()
+}
+
+fn note_preview(ui: &mut Ui, notes: &str) {
+    if !notes.trim().is_empty() {
+        let mut chars = notes.trim().chars();
+        let mut short: String = chars.by_ref().take(170).collect();
+        if chars.next().is_some() {
+            short.push('…');
+        }
+        design::hint(
+            ui,
+            format!(
+                "Notiz: {}",
+                short.split_whitespace().collect::<Vec<_>>().join(" ")
+            ),
+        );
+    }
+}
 
 const PER_PAGE: usize = 20;
 
@@ -499,6 +535,7 @@ impl App {
         }
         ui.spacing_mut().item_spacing = egui::vec2(10., 4.);
         let mut f = self.filter.clone();
+        let narrow = ui.available_width() < 525.;
         let mut history = false;
         ui.horizontal_wrapped(|ui| {
             design::title(
@@ -510,8 +547,11 @@ impl App {
                 },
             );
             if let Some(run) = f.run.and_then(|n| self.w.runs.get(n)) {
-                design::hint(ui, format!("Lauf vom {}", run.time));
-                if ui.button("Alle Läufe").clicked() {
+                let caption = format!("Lauf vom {}", run.time);
+                if !narrow {
+                    design::hint(ui, &caption);
+                }
+                if ui.button("Alle Läufe").on_hover_text(&caption).clicked() {
                     if f.temporary {
                         f = Filter::from_profile(&self.w.profile);
                     } else {
@@ -519,7 +559,15 @@ impl App {
                         f.fresh = false;
                     }
                 }
-                ui.checkbox(&mut f.fresh, "Nur neu in diesem Lauf");
+                let label = "Nur neu in diesem Lauf";
+                let check = ui.checkbox(&mut f.fresh, if narrow { "Nur neu" } else { label });
+                if narrow {
+                    ui.ctx().accesskit_node_builder(check.id, |node| {
+                        node.set_label(label);
+                        node.set_description(caption.clone());
+                    });
+                    check.on_hover_text(format!("{label} · {caption}"));
+                }
                 history = !run.failed.is_empty()
                     && ui.button("Quellenfehler im Verlauf ansehen").clicked();
             } else if !applications
@@ -535,70 +583,21 @@ impl App {
             self.open_page(Page::History);
             return Ok(());
         }
-        let mut expanded = self.view.expanded.contains(&self.page);
-        ui.horizontal_wrapped(|ui| {
-            let label = ui.label(design::bold(ui, "Filtern nach", 16.)).id;
-            ui.add(
-                egui::TextEdit::singleline(&mut f.text)
-                    .id_salt("filter-term")
-                    .margin(egui::Margin::symmetric(10, 6))
-                    .desired_width((ui.max_rect().width() - 579.).clamp(162., 320.))
-                    .hint_text(RichText::new("Rolle, Firma oder Ort").color(design::MUTED)),
-            )
-            .labelled_by(label);
-            if ui.checkbox(&mut f.criteria.remote, "Remote oder hybrid").on_hover_text("Unbekannte Angaben bleiben sichtbar, bis du sie unter den weiteren Filtern ausblendest.").changed() && f.criteria.remote {
-                f.criteria.remote_only = false;
-            }
-            choice(
-                ui,
-                "Statusfilter",
-                "Alle Status",
-                &mut f.stage,
-                applications.then_some(applications::DRAFT).into_iter().chain(
-                    STAGES.iter().copied().filter(|name| !applications || !matches!(*name, "Neu" | "Ignoriert"))
-                ),
-            );
-            let label = SCORES
-                .iter()
-                .find(|(score, _)| *score == f.criteria.min_score)
-                .map_or("Eigene Mindestpassung", |(_, label)| label);
-            let combo = row_combo(ui, "min_score", label).show_ui(ui, |ui| {
-                for &(score, label) in SCORES {
-                    ui.selectable_value(&mut f.criteria.min_score, score, label);
-                }
-                reveal_focus(ui);
-            });
-            describe_combo(&combo.response, "Mindestpassung", label);
-            if ui.max_rect().width() >= 745. && ui.available_size_before_wrap().x < 350. {
-                ui.end_row();
-            }
-            if applications {
-                ui.checkbox(&mut f.criteria.newest, "Neueste Bewerbung zuerst")
-                    .on_hover_text("Sonst stehen die frühesten Wiedervorlagen oben.");
-            } else {
-                result_order(ui, &mut f.criteria);
-                ui.checkbox(&mut f.criteria.show_ignored, "Ignorierte zeigen");
-            }
-            let details = "Quelle, Datum, Vertrag, Sprache, Stufe und Gehalt";
-            let caption = if ui.max_rect().width() < 890. {
-                "Weitere Filter"
-            } else {
-                details
-            };
-            let more = ui
-                .add(egui::Button::new(caption).selected(expanded))
-                .on_hover_text(details);
-            if more.clicked() {
-                expanded = !expanded;
-                if expanded {
-                    self.view.expanded.insert(self.page);
-                } else {
-                    self.view.expanded.remove(&self.page);
-                }
-            }
-            ui.ctx()
-                .accesskit_node_builder(more.id, |node| node.set_expanded(expanded));
-        });
+        let toolbar::Toolbar {
+            expanded,
+            count_area,
+        } = toolbar::filters(
+            ui,
+            &mut f,
+            applications,
+            narrow,
+            self.view.expanded.contains(&self.page),
+        );
+        if expanded {
+            self.view.expanded.insert(self.page);
+        } else {
+            self.view.expanded.remove(&self.page);
+        }
         if !applications
             && (expanded
                 || f.radius > 0
@@ -670,48 +669,56 @@ impl App {
         }
         *page = (*page).min(count.saturating_sub(1) / PER_PAGE);
         ui.spacing_mut().interact_size.y = 24.;
-        ui.horizontal_wrapped(|ui| {
-            let mut text = if applications && v.list.counts.total > v.list.application_groups {
-                let total = v.list.counts.total;
-                if count == total {
-                    format!(
-                        "{total} Einträge für {}",
-                        counted(v.list.application_groups, "Stelle", "Stellen")
-                    )
-                } else {
-                    format!("{count} von {total} Einträgen")
-                }
+        let mut text = if applications && v.list.counts.total > v.list.application_groups {
+            let total = v.list.counts.total;
+            if count == total {
+                format!(
+                    "{total} Einträge für {}",
+                    counted(v.list.application_groups, "Stelle", "Stellen")
+                )
             } else {
-                v.list.counts.label(count)
-            };
-            if v.list.ignored > 0 {
-                text.push_str(&format!(" · {} ignoriert ausgeblendet", v.list.ignored));
+                format!("{count} von {total} Einträgen")
             }
-            ui.label(design::bold(ui, text, 16.).color(design::MUTED));
-            if applications && count > 1 {
-                design::hint(
-                    ui,
-                    if self.filter.criteria.newest {
-                        "·  Nach Bewerbungsdatum"
-                    } else {
-                        "·  Wiedervorlagen zuerst"
-                    },
-                );
-            }
-            if count > PER_PAGE {
-                ui.label(format!(
-                    "Seite {} von {}",
-                    *page + 1,
-                    count.div_ceil(PER_PAGE)
-                ));
-            }
-            if *page > 0 && ui.button("Vorherige").clicked() {
-                *page -= 1;
-            }
-            if count > PER_PAGE * (*page + 1) && ui.button("Weitere").clicked() {
-                *page += 1;
-            }
-        });
+        } else {
+            v.list.counts.label(count)
+        };
+        if v.list.ignored > 0 {
+            text.push_str(&format!(" · {} ignoriert ausgeblendet", v.list.ignored));
+        }
+        let width = |ui: &Ui| {
+            ui.painter()
+                .layout_no_wrap(text.clone(), design::weight(ui, 16.), design::MUTED)
+                .size()
+                .x
+        };
+        if let Some(area) = count_area
+            && count <= PER_PAGE
+            && width(ui).ceil() <= area.width()
+        {
+            ui.new_child(
+                egui::UiBuilder::new()
+                    .max_rect(area)
+                    .layout(egui::Layout::right_to_left(egui::Align::Center)),
+            )
+            .label(design::bold(ui, text, 16.).color(design::MUTED));
+        } else {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(design::bold(ui, text, 16.).color(design::MUTED));
+                if count > PER_PAGE {
+                    ui.label(format!(
+                        "Seite {} von {}",
+                        *page + 1,
+                        count.div_ceil(PER_PAGE)
+                    ));
+                }
+                if *page > 0 && ui.button("Vorherige").clicked() {
+                    *page -= 1;
+                }
+                if count > PER_PAGE * (*page + 1) && ui.button("Weitere").clicked() {
+                    *page += 1;
+                }
+            });
+        }
         let mut go = None;
         if count == 0 {
             ui.add_space(18.);
@@ -813,14 +820,14 @@ impl App {
                         let font = egui::TextStyle::Small.resolve(ui.style());
                         let width = ui
                             .painter()
-                            .layout_no_wrap(score.clone(), font, ACCENT)
+                            .layout_no_wrap(score.clone(), font, design::MUTED)
                             .size()
                             .x;
                         let room = ui.available_size_before_wrap().x;
                         if room > width + 1. {
                             ui.add_space(room - width - 1.);
                         }
-                        ui.label(RichText::new(score).small().color(ACCENT))
+                        ui.label(RichText::new(score).small().color(design::MUTED))
                             .on_hover_text(e.reasons.join("\n"));
                         if !e.changed_on.is_empty() {
                             ui.strong(format!("Textänderung erkannt am {}", e.changed_on));
@@ -846,26 +853,29 @@ impl App {
                             ui.strong("Suchhinweis");
                         }
                     });
-                    ui.label(format!(
-                        "{}  ·  {}  ·  {}  ·  {}",
-                        e.employer_label(),
-                        if e.job.location.is_empty() {
-                            "Ort nicht angegeben"
-                        } else {
-                            &e.job.location
-                        },
-                        e.job.source,
-                        e.job.mode().label()
-                    ));
+                    if employer_line(
+                        ui,
+                        format!(
+                            "{}  ·  {}  ·  {}  ·  {}",
+                            e.employer_label(),
+                            if e.job.location.is_empty() {
+                                "Ort nicht angegeben"
+                            } else {
+                                &e.job.location
+                            },
+                            e.job.source,
+                            e.job.mode().label()
+                        ),
+                    ) {
+                        select = Some(key.clone());
+                    }
                     if !tracker.follow_up.is_empty() {
                         ui.strong(format!("Wiedervorlage: {}", tracker.follow_up));
                     }
                     if !tracker.next_task.is_empty() {
                         ui.label(format!("Nächste Aufgabe: {}", tracker.next_task));
                     }
-                    if !tracker.notes.is_empty() {
-                        ui.label(format!("Notiz: {}", tracker.notes));
-                    }
+                    note_preview(ui, &tracker.notes);
                     if !overview.is_empty() {
                         design::hint(ui, overview.as_str());
                     }
