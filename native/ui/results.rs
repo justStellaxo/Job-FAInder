@@ -6,6 +6,8 @@ use std::{
     collections::{HashMap, HashSet},
 };
 
+mod applications;
+
 const PER_PAGE: usize = 20;
 
 /// The filtered list. Reused while the list stays open with the same filter and entries;
@@ -50,6 +52,8 @@ struct Listing {
     /// Position from which all entries lack a publication date.
     undated: usize,
     ignored: usize,
+    /// Separate applications can concern the same vacancy.
+    application_groups: usize,
 }
 
 #[derive(Default)]
@@ -112,6 +116,7 @@ pub(super) fn choice<'a>(
             value.as_str()
         },
     )
+    .height((ui.ctx().screen_rect().height() - 150.).clamp(125., 470.))
     .show_ui(ui, |ui| {
         ui.selectable_value(value, String::new(), all);
         for name in options {
@@ -275,13 +280,12 @@ impl Filter {
 impl App {
     /// Entries for the open list in its order. `keep` stays in, whatever the filter says.
     fn list(&self, keep: Option<&str>) -> Listing {
-        let applications = self.page == Page::Applications;
+        if self.page == Page::Applications {
+            return self.application_list(keep);
+        }
         let (w, f) = (&self.w, &self.filter);
         let matcher = f.matcher();
-        let alphabetical = f
-            .criteria
-            .alphabetical
-            .filter(|_| !applications && !f.criteria.newest);
+        let alphabetical = f.criteria.alphabetical.filter(|_| !f.criteria.newest);
         let groups = w.groups();
         let run = f.run.and_then(|n| w.runs.get(n));
         let mut out = Listing::default();
@@ -299,8 +303,7 @@ impl App {
             let status = w.entries[lead].status.as_str();
             let kept = keep.and_then(|k| members.iter().find(|m| *m == k));
             if kept.is_none()
-                && (applications && matches!(status, "Neu" | "Ignoriert")
-                    || run.is_some_and(|run| members.iter().all(|k| !run.lists(k, f.fresh))))
+                && run.is_some_and(|run| members.iter().all(|k| !run.lists(k, f.fresh)))
             {
                 continue;
             }
@@ -347,22 +350,14 @@ impl App {
                 None
             };
             let name = alphabetical.map(|order| alphabetical_key(e, order));
-            let due = if applications {
-                w.tracking(members)
-                    .map(|key| w.entries[key].follow_up.as_str())
-                    .filter(|s| !s.is_empty())
-                    .unwrap_or("~")
-            } else {
-                "~"
-            };
-            found.push((due, Reverse(date), name, Reverse(e.score), shown));
+            found.push((Reverse(date), name, Reverse(e.score), shown));
         }
         // The last field is the unique entry key, so all ties are deterministic.
         found.sort_unstable();
         out.undated = if f.criteria.newest {
             found
                 .iter()
-                .rposition(|(_, date, ..)| date.0.is_some())
+                .rposition(|(date, ..)| date.0.is_some())
                 .map_or(0, |n| n + 1)
         } else {
             found.len()
@@ -520,7 +515,9 @@ impl App {
                 "Statusfilter",
                 "Alle Status",
                 &mut f.stage,
-                STAGES.iter().copied(),
+                applications.then_some(applications::DRAFT).into_iter().chain(
+                    STAGES.iter().copied().filter(|name| !applications || !matches!(*name, "Neu" | "Ignoriert"))
+                ),
             );
             let label = SCORES
                 .iter()
@@ -537,7 +534,8 @@ impl App {
                 ui.end_row();
             }
             if applications {
-                ui.checkbox(&mut f.criteria.newest, "Neueste zuerst");
+                ui.checkbox(&mut f.criteria.newest, "Neueste Bewerbung zuerst")
+                    .on_hover_text("Sonst stehen die frühesten Wiedervorlagen oben.");
             } else {
                 result_order(ui, &mut f.criteria);
                 ui.checkbox(&mut f.criteria.show_ignored, "Ignorierte zeigen");
@@ -627,11 +625,33 @@ impl App {
         *page = (*page).min(count.saturating_sub(1) / PER_PAGE);
         ui.spacing_mut().interact_size.y = 24.;
         ui.horizontal_wrapped(|ui| {
-            let mut text = v.list.counts.label(count);
+            let mut text = if applications && v.list.counts.total > v.list.application_groups {
+                let total = v.list.counts.total;
+                if count == total {
+                    format!(
+                        "{total} Einträge für {}",
+                        counted(v.list.application_groups, "Stelle", "Stellen")
+                    )
+                } else {
+                    format!("{count} von {total} Einträgen")
+                }
+            } else {
+                v.list.counts.label(count)
+            };
             if v.list.ignored > 0 {
                 text.push_str(&format!(" · {} ignoriert ausgeblendet", v.list.ignored));
             }
             ui.label(design::bold(ui, text, 16.).color(design::MUTED));
+            if applications && count > 1 {
+                design::hint(
+                    ui,
+                    if self.filter.criteria.newest {
+                        "·  Nach Bewerbungsdatum"
+                    } else {
+                        "·  Wiedervorlagen zuerst"
+                    },
+                );
+            }
             if count > PER_PAGE {
                 ui.label(format!(
                     "Seite {} von {}",
@@ -661,8 +681,8 @@ impl App {
                 );
             } else if applications {
                 ui.heading("Noch keine Bewerbungen");
-                ui.label("Hier findest du vorgemerkte Stellen und den Stand deiner Bewerbungen.");
-                if ui.button("Zu den Treffern").clicked() {
+                ui.label("Sobald du eine Stelle merkst oder einen Entwurf beginnst, findest du sie hier. Nach dem Versand kannst du Antworten und Termine nachtragen.");
+                if design::primary(ui, "Zu den Treffern") {
                     go = Some(Page::Results);
                 }
             } else if self.filter.run.is_some() {
@@ -686,6 +706,16 @@ impl App {
         if v.saved.get(&self.page) != Some(&self.filter) {
             v.saved.insert(self.page, self.filter.clone());
         }
+        if let Some(page) = go {
+            self.open_page(page);
+            return Ok(());
+        }
+        if applications {
+            if let Some(key) = self.application_rows(ui, first) {
+                self.select(Some(key));
+            }
+            return Ok(());
+        }
         let groups = self.w.groups();
         let c = &self.filter.criteria;
         let mut select = None;
@@ -704,7 +734,7 @@ impl App {
                 (e.job.summary_for_list(&facts), pay)
             });
             let others = groups.get(key).map_or(&[][..], |g| g.as_slice());
-            let tracker = &self.w.entries[self.w.tracking(others).unwrap_or(key)];
+            let tracker = &self.w.entries[&self.w.tracker(key)];
             let status = self.w.leading(others).unwrap_or(key);
             let status = self.w.entries.get(status).map_or("", |e| &e.status);
             ui.separator();
@@ -828,9 +858,7 @@ impl App {
                 });
         }
         drop(groups);
-        if let Some(page) = go {
-            self.open_page(page);
-        } else if select.is_some() {
+        if select.is_some() {
             self.select(select);
         }
         Ok(())

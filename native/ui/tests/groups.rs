@@ -634,3 +634,71 @@ fn editing_one_of_two_actual_applications_never_replaces_the_other_task() -> Res
     assert!(dates.contains(&"2020-03-05") && dates.contains(&"2020-04-04"));
     Ok(())
 }
+
+#[test]
+fn applications_list_keeps_each_submission_accessible_and_filters_its_own_status() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = app(dir.path())?;
+    ctx.style_mut(|s| s.animation_time = 0.);
+    run(&mut app, &["Arbeitnow", "Personio"], false)?;
+    let own = job("Personio").key();
+    let feed = job("Arbeitnow").key();
+    for (key, status, date, label) in [
+        (&own, "Gespräch", "2026-03-04", "Termin anfragen"),
+        (&feed, "Versand prüfen", "", "Eingang klären"),
+    ] {
+        let e = app.w.entries.get_mut(key).unwrap();
+        details::set_status(e, status);
+        e.applied_on = date.into();
+        e.notes = format!("Notiz {label}");
+        e.next_task = label.to_owned();
+        app.save(key)?;
+    }
+    drop(app);
+    let mut app = App::new(Store::open(dir.path())?, false)?;
+    assert_eq!(app.w.group(&own).len(), 2);
+    app.open_page(Page::Applications);
+    let rows = shown(&mut app, &ctx);
+    for marker in [
+        "2 Einträge für 1 Stelle",
+        "Koch",
+        "Koch (m/w/d)",
+        "Gespräch",
+        "Versand prüfen",
+        "Beworben am 04.03.2026",
+        "Nächste Aufgabe: Termin anfragen",
+        "Nächste Aufgabe: Eingang klären",
+    ] {
+        assert_eq!(
+            rows.iter().filter(|s| *s == marker).count(),
+            1,
+            "{marker}: {rows:?}"
+        );
+    }
+    assert!(rows.iter().all(|s| !s.contains("hier einmal gezählt")));
+    for (status, shown_key, title, other) in [
+        ("Versand prüfen", &feed, "Koch", "Koch (m/w/d)"),
+        ("Gespräch", &own, "Koch (m/w/d)", "Koch"),
+    ] {
+        press_at(&mut app, &ctx, TALL, "Statusfilter");
+        press_at(&mut app, &ctx, TALL, status);
+        let rows = shown(&mut app, &ctx);
+        assert!(
+            rows.iter().any(|s| s == title) && !rows.iter().any(|s| s == other),
+            "{rows:?}"
+        );
+        press_at(&mut app, &ctx, TALL, title);
+        assert_eq!(app.selected.as_ref(), Some(shown_key));
+        press_at(&mut app, &ctx, TALL, "← Zur Liste");
+        assert_eq!(app.filter.stage, status);
+    }
+    app.open_page(Page::Results);
+    let rows = shown(&mut app, &ctx);
+    assert_eq!(
+        rows.iter()
+            .filter(|s| s.contains("hier einmal gezählt"))
+            .count(),
+        1
+    );
+    Ok(())
+}

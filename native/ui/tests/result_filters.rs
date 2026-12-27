@@ -449,3 +449,246 @@ fn remote_class_and_known_closures_use_independent_filters_and_return_after_rest
     assert!(shown(&mut app, &ctx).contains(&"6 von 7 Stellen".to_string()));
     Ok(())
 }
+
+#[test]
+fn applications_recover_unmarked_drafts_without_treating_them_as_submitted() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut w = Workspace::default();
+    w.profile.name = "Einstieg".into();
+    for title in [
+        "Anschreiben",
+        "Laborstelle",
+        "Nachricht",
+        "Gemerkter Entwurf",
+        "Ignoriert",
+        "Nur angesehen",
+        "Schon versandt",
+    ] {
+        let job = Job {
+            title: title.into(),
+            company: format!("Firma {title}"),
+            source: "Manuell".into(),
+            ..Default::default()
+        };
+        let mut e = Entry {
+            job,
+            status: "Neu".into(),
+            ..Default::default()
+        };
+        match title {
+            "Anschreiben" => e.letter = "Text".into(),
+            "Laborstelle" => e.draft = "CV".into(),
+            "Nachricht" => {
+                e.mail_draft = Some(MailDraft {
+                    subject: "Bewerbung".into(),
+                    ..Default::default()
+                })
+            }
+            "Gemerkter Entwurf" => {
+                e.draft = "Weitere Fassung".into();
+                e.status = "Merkliste".into();
+            }
+            "Ignoriert" => {
+                e.draft = "Alt".into();
+                e.status = "Ignoriert".into();
+            }
+            "Nur angesehen" => e.letter = "  ".into(),
+            _ => {
+                e.letter = "Text".into();
+                details::set_status(&mut e, "Beworben");
+            }
+        }
+        w.entries.insert(title.into(), e);
+    }
+    save(dir.path(), &w)?;
+    let (mut app, ctx) = open(dir.path())?;
+    app.open_page(Page::Applications);
+    assert_eq!(ordered_titles(&mut app, &ctx).len(), 5);
+    press_at(&mut app, &ctx, TALL, "Statusfilter");
+    let menu = output(&mut app, &ctx, TALL, vec![]);
+    let options = menu.platform_output.accesskit_update.as_ref().unwrap();
+    let option = |name: &str| {
+        options
+            .nodes
+            .iter()
+            .any(|(_, n)| n.label() == Some(name) && n.role() != accesskit::Role::Label)
+    };
+    assert!(!option("Neu") && !option("Ignoriert"));
+    press_at(&mut app, &ctx, TALL, "Entwurf");
+    let mut titles = ordered_titles(&mut app, &ctx);
+    titles.sort();
+    assert_eq!(
+        titles,
+        [
+            "Anschreiben",
+            "Gemerkter Entwurf",
+            "Laborstelle",
+            "Nachricht"
+        ]
+    );
+    press_at(&mut app, &ctx, TALL, "Anschreiben");
+    assert_eq!(app.selected.as_deref(), Some("Anschreiben"));
+    let e = &app.db.load(app.id)?.entries["Anschreiben"];
+    assert_eq!((&e.status[..], &e.letter[..]), ("Neu", "Text"));
+    assert!(e.applied_on.is_empty() && e.applied_job.is_none());
+    Ok(())
+}
+
+#[test]
+fn sorting_applications_prefers_valid_reminders_or_chosen_application_dates() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut w = Workspace::default();
+    w.profile.name = "Sortieren".into();
+    for (role, pub_day, sent, task, score) in [
+        ("Nord", "2026-10-11", "2026-10-11", "2000-02-31", 100),
+        ("West", "2026-10-10", "2026-10-14", "2030-04-04", 10),
+        ("Süd", "2026-10-12", "2026-10-13", "2030-04-03", 15),
+        ("Ost", "2026-10-13", "", "", 20),
+    ] {
+        let job = Job {
+            title: role.into(),
+            company: "Großhandel".into(),
+            source: "Manuell".into(),
+            details: Metadata {
+                published: pub_day.into(),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let mut e = Entry {
+            job,
+            status: "Neu".into(),
+            score,
+            follow_up: task.into(),
+            ..Default::default()
+        };
+        details::set_status(
+            &mut e,
+            if sent.is_empty() {
+                "Merkliste"
+            } else {
+                "Beworben"
+            },
+        );
+        e.applied_on = sent.into();
+        w.entries.insert(role.into(), e);
+    }
+    save(dir.path(), &w)?;
+    let (mut app, ctx) = open(dir.path())?;
+    app.open_page(Page::Applications);
+    let list = ordered_titles(&mut app, &ctx);
+    assert_eq!(&list[..2], ["Süd", "West"]);
+    assert!(
+        shown(&mut app, &ctx)
+            .iter()
+            .any(|s| s == "Wiedervorlage prüfen: 2000-02-31")
+    );
+    press_at(&mut app, &ctx, TALL, "Neueste Bewerbung zuerst");
+    assert_eq!(
+        ordered_titles(&mut app, &ctx),
+        ["West", "Süd", "Nord", "Ost"]
+    );
+    let display = shown(&mut app, &ctx);
+    assert!(display.iter().any(|s| s == "Ohne Bewerbungsdatum"));
+    assert!(!display.iter().any(|s| s == "Ohne Veröffentlichungsdatum"));
+    Ok(())
+}
+
+#[test]
+fn application_search_uses_the_posting_as_it_was_when_sent() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut w = Workspace::default();
+    w.profile.name = "Bewerbung".into();
+    let mut e = Entry {
+        job: Job {
+            title: "Bauzeichnerin".into(),
+            company: "Nord".into(),
+            source: "Manuell".into(),
+            location: "Essen".into(),
+            ..Default::default()
+        },
+        status: "Neu".into(),
+        ..Default::default()
+    };
+    details::set_status(&mut e, "Beworben");
+    e.job.title = "Bauleitung".into();
+    e.job.company = "Büro Mitte".into();
+    e.job.location = "Koblenz".into();
+    w.entries.insert("Nord".into(), e);
+    save(dir.path(), &w)?;
+    let (mut app, ctx) = open(dir.path())?;
+    app.open_page(Page::Applications);
+    press_at(&mut app, &ctx, TALL, "Filtern nach");
+    output(
+        &mut app,
+        &ctx,
+        TALL,
+        vec![Input::Text("Nord Essen Bauzeichnerin".into())],
+    );
+    let rows = shown(&mut app, &ctx);
+    assert!(rows.iter().any(|s| s == "Bauzeichnerin"), "{rows:?}");
+    assert!(rows.iter().any(|s| s.starts_with("Nord  ·  Essen")));
+    assert!(
+        rows.iter()
+            .any(|s| s.contains("seit der Bewerbung geändert"))
+    );
+    press_at(&mut app, &ctx, TALL, "Bauzeichnerin");
+    assert_eq!(app.selected.as_deref(), Some("Nord"));
+    app.open_page(Page::Results);
+    assert!(shown(&mut app, &ctx).iter().any(|s| s == "Bauleitung"));
+    assert_eq!(app.db.load(app.id)?.entries["Nord"].job.title, "Bauleitung");
+    Ok(())
+}
+
+#[test]
+fn application_rows_show_the_next_valid_appointment_of_open_applications() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut w = Workspace::default();
+    w.profile.name = "Termine".into();
+    let today = Local::now().date_naive();
+    let tomorrow = today + Days::new(1);
+    let at = |title: &str, time: String| Appointment {
+        title: title.into(),
+        time,
+        ..Default::default()
+    };
+    for (title, status) in [("Offen", "Gespräch"), ("Ende", "Absage")] {
+        let job = Job {
+            title: title.into(),
+            source: "Manuell".into(),
+            ..Default::default()
+        };
+        let mut e = Entry {
+            job,
+            status: "Neu".into(),
+            follow_up: tomorrow.to_string(),
+            ..Default::default()
+        };
+        details::set_status(&mut e, status);
+        e.appointments = vec![
+            at("Ungültig", format!("{today} 25:00")),
+            at("Vorbei", format!("{} 10:00", today - Days::new(1))),
+            at("Später", format!("{tomorrow} 12:00")),
+            at(title, format!("{tomorrow} 09:00")),
+        ];
+        w.entries.insert(title.into(), e);
+    }
+    save(dir.path(), &w)?;
+    let (mut app, ctx) = open(dir.path())?;
+    app.open_page(Page::Applications);
+    let rows = shown(&mut app, &ctx);
+    let dates: Vec<_> = rows
+        .iter()
+        .filter(|s| s.starts_with("Nächster Termin"))
+        .cloned()
+        .collect();
+    assert_eq!(
+        dates,
+        [format!(
+            "Nächster Termin: {} 09:00 · Offen",
+            tomorrow.format("%d.%m.%Y")
+        )]
+    );
+    assert!(rows.contains(&format!("Wiedervorlage: {}", tomorrow.format("%d.%m.%Y"))));
+    Ok(())
+}
