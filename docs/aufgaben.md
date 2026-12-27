@@ -72,10 +72,10 @@ Die [Abnahme](rust-abnahme.md) nennt die geprüften Abläufe und ihre Grenzen.
 | Ausfüllen und Absenden im Browser getrennt | ✅ [Leere Lever-Originalvorlage und nachgebildete Greenhouse-Fragen](formularpruefung.md) in Chrome lokal ausgefüllt. Pflichtfragen und CAPTCHA blieben offen. Keine Eingaben auf fremden Seiten. |
 | Warnung vor Doppelbewerbungen, auch profilübergreifend | ✅ |
 | Anzeigentext beim Bewerben festhalten | ✅ |
-| Kontakte und Termine mit Uhrzeit, Kalenderdatei, Termine der nächsten 7 Tage auf der Startseite | ✅ |
+| Kontakte und Termine mit Uhrzeit, Kalenderdatei, Termine der nächsten 7 Tage auf der Startseite | ✅ [Drei Kalenderdateien](dokumentenpruefung.md#monatsnachweis-und-kalender) einschließlich Winter- und Sommerzeit unabhängig eingelesen |
 | Stelle ohne Link und Initiativbewerbung | ✅ |
 | CSV mit Bewerbungsdatum und -weg, CSV-Import mit Vorschau | ✅ |
-| Nachweis der Eigenbemühungen je Monat als CSV, PDF und Word | ✅ |
+| Nachweis der Eigenbemühungen je Monat als CSV, PDF und Word | ✅ [Neun Exporte](dokumentenpruefung.md#monatsnachweis-und-kalender) aus der Linux-Oberfläche geprüft, DOCX zusätzlich in LibreOffice Writer geöffnet |
 | Hinweise auf unseriöse Anzeigen | ✅ |
 | „Anzeige noch offen?“ vor der Bewerbung | ✅ Erneuter Abruf beider echten Boards. Verschwundene und unvollständige Anzeigen mit Testdaten geprüft. |
 | Sicherung vor dem Löschen eines Profils | ✅ |

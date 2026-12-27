@@ -29,6 +29,47 @@ wurde separat mit anonymisierten Originalnachrichten geprüft.
 Das Musterzeugnis enthält keine Formularfelder
 oder digitalen Signaturen.
 
+## Monatsnachweis und Kalender
+
+Am 27.12.2026 lief das entpackte [Linux-Paket 0.1.1](rust-abnahme.md#011-als-entwurf)
+unter Ubuntu 26.04 in einer eigenen X11-Sitzung ohne Internetzugang.
+Die Offline-Demo lieferte drei Stellen. Im temporären Profil erhielt
+die erste eine Bewerbung im Dezember, die zweite ein Gespräch nach einer
+Bewerbung im November und die dritte den Status „Versand prüfen“.
+Alle drei enthielten außerdem eine fiktive private Notiz.
+
+Über „Nachweis“ und den GTK-Dateidialog wurden für jeden Zeitraum
+eine CSV-, eine PDF- und eine DOCX-Datei gespeichert.
+
+| Auswahl | Enthaltene Bewerbungen | Ergebnis |
+| --- | --- | --- |
+| November 2026 | Data Analyst vom 18.11.2026 | Gespräch |
+| Dezember 2026 | Rust Developer vom 22.12.2026 | Noch keine Antwort |
+| Alle Monate | beide in zeitlicher Reihenfolge | beide Ergebnisse |
+
+Die neun Dateien enthielten weder die ungeklärte Bewerbung noch die
+Notizen. In jeder CSV stimmten die acht Spalten mit den erwarteten Werten
+überein. LibreOffice Writer 26.2.7.3 öffnete die drei DOCX-Dateien und
+exportierte sie jeweils als einseitige PDF. Nach Vereinheitlichen von
+Leerraum und Aufzählungszeichen stimmte der Text der Writer-Ausgabe,
+der App-PDF und des mit `python-docx` 1.2.0 gelesenen Word-Dokuments
+überein. Für die PDF-Texte kam PyMuPDF 2.3 zum Einsatz. Microsoft Word
+selbst wurde hier nicht verwendet.
+
+Aus der Detailansicht wurden außerdem drei ICS-Dateien gespeichert.
+`icalendar` 6.3.1 las jeweils genau einen Eintrag. Alle drei hatten
+verschiedene Kennungen und keine Einladungsempfänger.
+
+| Eintrag | Eingelesener Beginn | Prüfung |
+| --- | --- | --- |
+| Wiedervorlage | 31.12.2026, ganztägig | Datum und Status ohne private Notiz |
+| Gespräch im Winter | 30.12.2026 um 10:30 Uhr, UTC+1 | eine Stunde, Kontakt und Ort mit Umlauten, Komma und Semikolon |
+| Gespräch im Sommer | 07.07.2027 um 14:45 Uhr, UTC+2 | eine Stunde, Kontakt und Ort |
+
+Auf der Startseite erschien der Dezembertermin innerhalb der nächsten
+sieben Tage. Der Julitermin lag außerhalb dieses Zeitraums und blieb
+ausgeblendet. Es wurde kein Kalenderkonto verbunden.
+
 ## Jobalarm von PeelJobs
 
 Die unveränderte [Django-Vorlage von PeelJobs](https://github.com/MicroPyramid/opensource-job-portal/blob/master/backend/templates/email/job_alert.html)
