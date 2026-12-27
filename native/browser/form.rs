@@ -9,7 +9,7 @@ pub(super) const INSTALL: &str = r#"
 target => {
   if (window !== top || location.href !== target) return;
   let interrupted = false, attempted = false, filling = false, possibleSubmit = false;
-  let strict = false, tainted = false;
+  let strict = false, tainted = false, submitted = false, submitter;
   const all = (selector, root = document) => Array.from(root.querySelectorAll(selector));
   const visible = el => el.checkVisibility({opacityProperty:true, visibilityProperty:true})
     && el.getClientRects().length && !el.closest('[inert],[aria-hidden=true]');
@@ -31,21 +31,40 @@ target => {
   };
   const names = {first:'Vorname', last:'Nachname', full:'Name', email:'E-Mail', phone:'Telefon'};
   const submitText = /^(submit application|submit my application|bewerbung (absenden|senden))$/i;
-  const success = /^(thank you for applying|thanks for applying|application submitted|your application has been (submitted|received)|we['’]ve received your application|vielen dank für (deine|ihre) bewerbung)[.! ]*$/i;
+  const success = /^(thank you for applying|thanks for applying|application submitted|your application has been (submitted|received)|we['’]ve received your application|vielen dank für (deine|ihre) bewerbung)[.!]?$/i;
+  const named = /^(?:(?:thank you|thanks) for applying to |vielen dank für (?:deine|ihre) bewerbung bei )(.+)$/i;
   const tidy = text => (text || '').trim().replace(/\s+/g,' ');
   const label = el => tidy(el.innerText || el.value);
   // Listen from document creation, including before the first inspection.
   for (const event of ['pointerdown', 'keydown', 'pagehide', 'popstate', 'hashchange']) {
     window.addEventListener(event, () => { interrupted = true }, true);
   }
-  window.addEventListener('submit', () => { if (!attempted) possibleSubmit = true }, true);
+  window.addEventListener('submit', event => {
+    if (!attempted || submitted || !event.isTrusted || event.target !== form || event.submitter !== submitter) {
+      possibleSubmit = true;
+    } else {
+      submitted = true;
+    }
+  }, true);
   window.addEventListener('click', event => {
     if (attempted) return;
     interrupted = true;
     const button = event.target.closest?.('button,input[type=submit],[role=button]');
     if (button && (button.type === 'submit' || submitText.test(label(button)))) possibleSubmit = true;
   }, true);
-  const receipts = () => all('h1,h2,h3,[role=heading],[role=status]').filter(e => visible(e) && success.test(label(e)));
+  // A pre-existing message blocks filling even before we know the employer's name.
+  const receipts = () => all('h1,h2,h3,[role=heading],[role=status]')
+    .filter(e => visible(e) && (success.test(label(e)) || named.test(label(e))));
+  function confirmed(text) {
+    // Do not overlook a caveat or another step outside the receipt heading.
+    const page = tidy(document.body.innerText);
+    if (page !== text && page !== heading[0] + ' ' + text) return false;
+    if (success.test(text)) return true;
+    const tail = named.exec(text)?.[1];
+    const company = tidy(expected.company);
+    return company.length > 0 && company.length <= 80 && /[\p{L}\p{N}]/u.test(company)
+      && (tail === company || tail === company + '.' || tail === company + '!');
+  }
   const buttons = () => all('button,input[type=submit],[role=button]').filter(e => visible(e) && submitText.test(label(e)));
   const moved = () => location.href !== target || document.URL !== target;
   const blocked = () => interrupted || possibleSubmit || moved()
@@ -189,7 +208,7 @@ target => {
     const bytes = new Uint8Array(arg.data.length);
     for (let i=0; i<bytes.length; ++i) bytes[i] = arg.data.charCodeAt(i);
     file = new File([bytes],arg.name,{type:arg.mime});
-    expected = {first:arg.first, last:arg.last, full:arg.first+' '+arg.last, email:arg.email, phone:arg.phone, title:arg.title};
+    expected = {first:arg.first, last:arg.last, full:arg.first+' '+arg.last, email:arg.email, phone:arg.phone, title:arg.title, company:arg.company};
     if (strict) strict = fillStrict(arg);
     return strict || fillKnown() ? 'filled' : 'manual';
   }
@@ -271,6 +290,7 @@ target => {
           || (el !== button && el !== upload && !el.value.trim())) return 'manual';
     }
     attempted = true;
+    submitter = button;
     button.click();
     return 'clicked';
   }
@@ -285,10 +305,13 @@ target => {
       case 'report': return report();
       case 'submit': return submit();
       case 'receipt':
-        if (!attempted || blocked()) return 'unclear';
-        if (receipts().length === 1 && !buttons().length && !document.querySelector(resume)
-            && !container.isConnected && !document.querySelector('[aria-invalid=true],[role=alert]:not(:empty)')) return 'confirmed';
-        return 'wait';
+        if (!attempted || !submitted || blocked()) return 'unclear';
+        const found = receipts();
+        if (!found.length) return 'wait';
+        if (found.length === 1 && !buttons().length && !document.querySelector(resume)
+            && !container.isConnected && !document.querySelector('[aria-invalid=true],[aria-busy=true],[role=alert]:not(:empty)')
+            && confirmed(label(found[0]))) return 'confirmed';
+        return 'unclear';
       default: return 'manual';
     }
   };

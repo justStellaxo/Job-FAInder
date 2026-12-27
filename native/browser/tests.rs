@@ -159,6 +159,8 @@ const GREENHOUSE: &str = r#"<meta charset="utf-8">
   <label for="permit">Arbeitserlaubnis</label><select id="permit" required><option></option><option>Ja</option></select>
   <label for="origin">Fundort</label><select id="origin" required><option></option><option>Andere</option></select>
   <input name="details"><input name="profile"><input name="website">
+  <label>IBAN <input name="iban" placeholder="DE00TEST"></label>
+  <label>Ausweisnummer <input name="ausweisnummer" placeholder="TEST123"></label>
   <input type="hidden" name="longitude"><input type="hidden" name="latitude">
   <label>Wohnort <input name="location" required></label>
   <button type="submit">Submit application</button>
@@ -184,7 +186,7 @@ fn offline_greenhouse_questions() -> Result<()> {
     };
     let bytes = b"PK\x03\x04\x00\xff";
     let cv = Document::new("lokal/Lebenslauf Ü.docx", bytes.to_vec())?;
-    let args = arguments("Musterstelle", &contact, &cv);
+    let args = arguments("Musterstelle", "Example GmbH", &contact, &cv);
     let mut page = cdp::Page::launch()?;
     let result = drive(&mut page, &local_page(GREENHOUSE), args.clone(), true);
     assert_eq!(result.stage, Stage::Filled);
@@ -200,6 +202,8 @@ fn offline_greenhouse_questions() -> Result<()> {
         form.location.value, ...Array.from(form.querySelectorAll('select'), el => el.selectedIndex)]"#;
     let empty = json!([0, 0, 0, "", "", "", "", "", "", "", "", 0, 0]);
     assert_eq!(evaluate(&mut page, untouched)?, empty);
+    let sensitive = "[form.iban.value, form.ausweisnummer.value]";
+    assert_eq!(evaluate(&mut page, sensitive)?, json!(["", ""]));
     let attachment = page.call(
         "Runtime.evaluate",
         json!({
@@ -227,6 +231,8 @@ fn offline_greenhouse_questions() -> Result<()> {
         transfer.items.add(new File(['vorher'], 'Vorhanden.pdf'));
         form.resume.files = transfer.files;
         form.phone.value = '1111';
+        form.iban.value = 'DE00TEST';
+        form.ausweisnummer.value = 'TEST123';
         </script>"#,
     );
     let result = drive(&mut page, &local_page(&previous), args, false);
@@ -244,6 +250,10 @@ fn offline_greenhouse_questions() -> Result<()> {
         json!(["1111", "Vorhanden.pdf"])
     );
     assert_eq!(evaluate(&mut page, untouched)?, empty);
+    assert_eq!(
+        evaluate(&mut page, sensitive)?,
+        json!(["DE00TEST", "TEST123"])
+    );
     Ok(())
 }
 
@@ -257,7 +267,7 @@ fn offline_chrome() -> Result<()> {
         ..Default::default()
     };
     let cv = Document::new("Lebenslauf Demo.pdf", b"%PDF-\x00\xff\n".to_vec())?;
-    let args = arguments("Example vacancy", &contact, &cv);
+    let args = arguments("Example vacancy", "Example", &contact, &cv);
     let mut page = cdp::Page::launch()?;
     let url = local_page(FORM);
 
@@ -265,11 +275,41 @@ fn offline_chrome() -> Result<()> {
     assert!(report.complete && report.open.is_empty(), "{report:?}");
     assert_eq!(report.filled, ["Name", "E-Mail", "Lebenslauf"]);
     assert_eq!(evaluate(&mut page, "count")?, 0);
+    assert_eq!(page.step("receipt", Value::Null)?, "unclear");
     assert_eq!(page.step("submit", Value::Null)?, "clicked");
     assert_eq!(page.step("receipt", Value::Null)?, "confirmed");
     assert_eq!(evaluate(&mut page, "[count,correct]")?, json!([1, true]));
     assert_eq!(page.step("submit", Value::Null)?, "manual");
     assert_eq!(evaluate(&mut page, "count")?, 1);
+    // With send=false the user still has an editable tab after the driver returns.
+    let manual = drive(&mut page, &url, args.clone(), false);
+    assert_eq!(manual.stage, Stage::Filled);
+    assert!(manual.text.contains("nichts abgesendet"));
+    evaluate(&mut page, "document.querySelector('[name=name]').select()")?;
+    page.call("Input.insertText", json!({"text":"Manuelle Änderung"}))?;
+    assert_eq!(
+        evaluate(
+            &mut page,
+            "[count,document.querySelector('[name=name]').value]"
+        )?,
+        json!([0, "Manuelle Änderung"])
+    );
+
+    for (company, text) in [
+        ("Example", "Thank you for applying to Example"),
+        (
+            "Example GmbH",
+            "Vielen Dank für deine Bewerbung bei Example GmbH!",
+        ),
+    ] {
+        let html = FORM.replace("Application submitted!", text);
+        let mut named = args.clone();
+        named["company"] = json!(company);
+        let outcome = drive(&mut page, &local_page(&html), named, true);
+        assert_eq!(outcome.stage, Stage::Confirmed, "{text}");
+        assert_eq!(evaluate(&mut page, "[count,correct]")?, json!([1, true]));
+    }
+
     let mut run = |html: &str, send: bool, values: &str| -> Result<(Outcome, Value)> {
         let outcome = drive(&mut page, &local_page(html), args.clone(), send);
         Ok((outcome, evaluate(&mut page, values)?))
@@ -305,6 +345,7 @@ fn offline_chrome() -> Result<()> {
         "<input autocomplete=username>",
         "<button formaction='https://example.invalid'>Other</button>",
         "<h2>Application submitted!</h2>",
+        "<h2>Thank you for applying to Example</h2>",
     ] {
         let html = FORM.replace("<form method=post>", &format!("<form method=post>{extra}"));
         let (outcome, values) = run(&html, true, email)?;
@@ -422,6 +463,45 @@ fn offline_chrome() -> Result<()> {
         assert_eq!((outcome.stage, count), (Stage::Unclear, json!(1)));
     }
 
+    for replacement in [
+        "Thank you for applying to Example GmbH",
+        "Thank you for applying to Example if you completed all steps",
+        "Thank you for applying to Example!</h2><p>Please verify your email.</p><h2>",
+        "Thank you for applying to Example!</h2><h2>Application submitted!",
+    ] {
+        let html = FORM.replace("Application submitted!", replacement);
+        let (outcome, count) = run(&html, true, "count")?;
+        assert_eq!(
+            (outcome.stage, count),
+            (Stage::Unclear, json!(1)),
+            "{replacement}"
+        );
+    }
+    let moved = FORM.replace("++window.count;", "++window.count; location.hash = 'next';");
+    let (outcome, count) = run(&moved, true, "count")?;
+    assert_eq!((outcome.stage, count), (Stage::Unclear, json!(1)));
+    // A click handler can remove the form and show a success message without submitting.
+    let swallowed = FORM.replace("</script>", r#"
+        document.querySelector('button').onclick = event => {
+            event.preventDefault();
+            document.querySelector('form').outerHTML = '<h2>Thank you for applying to Example!</h2>';
+        };
+        </script>"#);
+    let (outcome, count) = run(&swallowed, true, "count")?;
+    assert_eq!((outcome.stage, count), (Stage::Unclear, json!(0)));
+
+    let synthetic = FORM.replace(
+        "</script>",
+        r#"
+        document.querySelector('button').onclick = function(event) {
+            event.preventDefault();
+            this.form.dispatchEvent(new SubmitEvent('submit', {bubbles:true, submitter:this}));
+        };
+        </script>"#,
+    );
+    let (outcome, count) = run(&synthetic, true, "count")?;
+    assert_eq!((outcome.stage, count), (Stage::Unclear, json!(1)));
+
     for mutation in [
         "document.querySelector('form').action = 'https://example.invalid'",
         "document.querySelector('[name=email]').value = 'other@example.invalid'",
@@ -483,7 +563,11 @@ fn local_lever_form() -> Result<()> {
         ..Default::default()
     };
     let cv = Document::new("Test.pdf", b"%PDF-1.7".to_vec())?;
-    let Entered::Known(report) = fill(&mut page, arguments("Musterstelle", &contact, &cv))? else {
+    let Entered::Known(report) = fill(
+        &mut page,
+        arguments("Musterstelle", "Example GmbH", &contact, &cv),
+    )?
+    else {
         return Err(anyhow!("Testformular nicht ausgefüllt"));
     };
     assert_eq!(report.filled, ["Name", "E-Mail", "Telefon", "Lebenslauf"]);

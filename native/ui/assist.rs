@@ -404,8 +404,15 @@ impl App {
             "Browser läuft · Bitte das Formular dort prüfen",
             move || {
                 let title = &before.job.title;
-                let outcome = browser::assist(&target, title, &contact, &document, send)
-                    .unwrap_or_else(|err| Outcome::nothing(err.to_string()));
+                let outcome = browser::assist(
+                    &target,
+                    title,
+                    &before.job.company,
+                    &contact,
+                    &document,
+                    send,
+                )
+                .unwrap_or_else(|err| Outcome::nothing(err.to_string()));
                 Event::Done(Box::new(move |app| {
                     app.assisted(id, &key, &before, target.address(), &contact, outcome)
                 }))

@@ -217,6 +217,7 @@ impl Document {
 pub fn assist(
     target: &Target,
     title: &str,
+    company: &str,
     contact: &Contact,
     cv: &Document,
     send: bool,
@@ -228,16 +229,16 @@ pub fn assist(
     let mut page = cdp::Page::launch().map_err(|_| {
         anyhow!("Chrome/Chromium konnte nicht isoliert gestartet werden. Bitte manuell bewerben.")
     })?;
-    let args = arguments(title, contact, cv);
+    let args = arguments(title, company, contact, cv);
     Ok(drive(&mut page, &target.form, args, send && target.submits))
 }
 
-fn arguments(title: &str, contact: &Contact, cv: &Document) -> Value {
+fn arguments(title: &str, company: &str, contact: &Contact, cv: &Document) -> Value {
     // Transport each byte as one JS code unit. No local path or file permission
     // is given to the browser or the web page.
     let data: String = cv.bytes.iter().copied().map(char::from).collect();
     json!({
-        "title":title,
+        "title":title, "company":company,
         "first":contact.first.trim(), "last":contact.last.trim(),
         "email":contact.email.trim(), "phone":contact.phone.trim(),
         "name":cv.name, "mime":cv.mime, "data":data
