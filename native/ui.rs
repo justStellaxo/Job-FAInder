@@ -1132,6 +1132,7 @@ impl App {
 
     fn open_page(&mut self, page: Page) {
         if page != self.page {
+            self.data.confirmed = false;
             self.run_notice = false;
             if self.page == Page::Resume {
                 self.erase = Erase::default();

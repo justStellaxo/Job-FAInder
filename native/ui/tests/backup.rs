@@ -8,6 +8,220 @@ const DUMMY_ID: &str = "FiktiveAdzunaKennungNurFuerTests";
 const DUMMY_KEY: &str = "FiktiverAdzunaSchluesselOhneZugang";
 const DUMMY_TOKEN: &str = "FiktiverOpenAISchluesselOhneZugang";
 
+#[test]
+fn comparison_keeps_unreadable_local_profile_visible_without_exposing_its_contents() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    damaged_active_profile(dir.path(), true)?;
+    let mut app = App::new(Store::open(dir.path())?, false)?;
+    app.check_backup(&dir.path().join("vorher.sqlite3"))?;
+    finish(&mut app)?;
+    let ctx = egui::Context::default();
+    style(&ctx);
+    let view = frame(&mut app, &ctx, vec![]);
+    for label in [
+        "Süd: 0 Stellen, 0 Suchläufe, Profil nicht lesbar",
+        "Süd: 0 Stellen, 0 Suchläufe, ohne Lebenslauf",
+    ] {
+        assert!(view.iter().any(|(s, _)| s.starts_with(label)), "{label}");
+    }
+    assert!(view.iter().all(|(s, _)| !s.contains("FiktivePrivatnotiz")));
+    assert!(app.choosing_profile());
+    click(
+        &mut app,
+        &ctx,
+        "Aktuelle Daten durch diese Sicherung ersetzen",
+    );
+    let out = shell::screen(&mut app, &ctx);
+    assert!(
+        !shell::find(&out, "Jetzt wiederherstellen")
+            .unwrap()
+            .is_disabled()
+    );
+    Ok(())
+}
+
+#[test]
+fn settings_explain_scope_and_privacy_before_export_and_fit_at_double_zoom() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = shell::demo_app(dir.path())?;
+    app.open_page(Page::Settings);
+    app.token = DUMMY_TOKEN.into();
+    let view = frame_of(4000., &mut app, &ctx, vec![]);
+    let y = |needle: &str| {
+        view.iter()
+            .find(|(text, _)| text.contains(needle))
+            .unwrap_or_else(|| panic!("missing {needle}"))
+            .1
+            .y
+    };
+    let backup = y("Sicherung aller Profile erstellen");
+    for label in [
+        "alle Profile mit Stellen",
+        "API-Schlüssel und unfertige Eingaben",
+        "Die Datei ist unverschlüsselt",
+        "alle lokalen Profile ersetzt",
+    ] {
+        assert!(y(label) < backup, "{label}");
+    }
+    assert!(y("Notizen und Bewerbungsstatus") < y("Stellen als CSV exportieren"));
+    assert!(y("auch das gelöschte Profil") < y("Profil „Test“ samt Stellen"));
+    assert!(
+        view.iter()
+            .any(|(s, _)| s.contains(&dir.path().join("workspace.sqlite3").display().to_string()))
+    );
+    assert!(
+        view.iter()
+            .any(|(s, _)| s.contains(&app.db.backups().display().to_string()))
+    );
+    for width in [425., 850., 1180.] {
+        let size = egui::vec2(width, 4000.);
+        shell::output(&mut app, &ctx, size, vec![]);
+        let out = shell::output(&mut app, &ctx, size, vec![]);
+        shell::assert_nothing_cut(&out, "Einstellungen");
+        assert!(shell::unnamed(&out).is_empty());
+        assert!(
+            out.shapes.iter().all(
+                |s| !matches!(&s.shape, Shape::Text(t) if t.galley.text().contains(DUMMY_TOKEN))
+            )
+        );
+        let update = out.platform_output.accesskit_update.as_ref().unwrap();
+        assert!(
+            update
+                .nodes
+                .iter()
+                .all(|(_, n)| !n.value().unwrap_or_default().contains(DUMMY_TOKEN))
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn editing_connection_inputs_dismisses_only_the_old_test_result() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = shell::demo_app(dir.path())?;
+    app.open_page(Page::Settings);
+    let size = egui::vec2(1180., 4000.);
+    for field in ["Modell", "API-Schlüssel", "Lokale Basis-URL"] {
+        app.probe_result = "Test mit vorherigen Einstellungen".into();
+        app.status.clone_from(&app.probe_result);
+        app.error = "Andere Meldung".into();
+        shell::press_at(&mut app, &ctx, size, field);
+        shell::output(&mut app, &ctx, size, vec![Input::Text("x".into())]);
+        assert!(
+            app.probe_result.is_empty() && app.status.is_empty(),
+            "{field}"
+        );
+        assert_eq!(app.error, "Andere Meldung");
+    }
+    assert_eq!(app.token, "x");
+    assert_eq!(app.local_url, "x");
+    app.probe_result = "Verbindungstest fehlgeschlagen".into();
+    app.error.clone_from(&app.probe_result);
+    shell::press_at(&mut app, &ctx, size, "Schlüssel entfernen");
+    assert!(app.error.is_empty() && app.probe_result.is_empty() && app.token.is_empty());
+    Ok(())
+}
+
+#[test]
+fn recovery_compares_saved_profiles_and_requires_review_after_a_local_change() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut app = App::new(Store::open(dir.path())?, false)?;
+    add_profile(&mut app, "Nord", "https://example.invalid/1")?;
+    let backup = dir.path().join("Nord.sqlite3");
+    app.db.backup(&backup)?;
+    add_profile(&mut app, "Süd", "https://example.invalid/2")?;
+    app.open_page(Page::Settings);
+    app.check_backup(&backup)?;
+    finish(&mut app)?;
+    let ctx = egui::Context::default();
+    style(&ctx);
+    let view = frame(&mut app, &ctx, vec![]);
+    for label in [
+        "Auf diesem Rechner",
+        "2 Profile, 2 Versandsperren",
+        "Geprüfte Sicherung",
+        "1 Profil, 1 Versandsperre",
+        "Süd: 1 Stelle, 1 Suchlauf, mit Lebenslauf, 3 Dateien",
+    ] {
+        assert!(view.iter().any(|(s, _)| s == label), "{label} in {view:?}");
+    }
+    assert_eq!(
+        view.iter()
+            .filter(|(s, _)| s.starts_with("Nord: 1 Stelle"))
+            .count(),
+        2
+    );
+    let narrow = egui::vec2(425., 2500.);
+    shell::output(&mut app, &ctx, narrow, vec![]);
+    shell::assert_nothing_cut(&shell::output(&mut app, &ctx, narrow, vec![]), "Vergleich");
+    shell::screen(&mut app, &ctx);
+    click(
+        &mut app,
+        &ctx,
+        "Aktuelle Daten durch diese Sicherung ersetzen",
+    );
+    app.db.add_file(app.id, "Zusatz.pdf", b"Zusatz")?;
+    click(&mut app, &ctx, "Jetzt wiederherstellen");
+    finish(&mut app)?;
+    assert!(app.status.contains("erneut prüfen"));
+    assert_eq!(app.db.profiles()?.len(), 2);
+    assert!(!app.db.backups().exists());
+    let out = shell::screen(&mut app, &ctx);
+    assert!(
+        shell::find(&out, "Jetzt wiederherstellen")
+            .unwrap()
+            .is_disabled()
+    );
+    assert!(
+        frame(&mut app, &ctx, vec![])
+            .iter()
+            .any(|(s, _)| s.contains("Süd: 1 Stelle, 1 Suchlauf, mit Lebenslauf, 4 Dateien"))
+    );
+    click(
+        &mut app,
+        &ctx,
+        "Aktuelle Daten durch diese Sicherung ersetzen",
+    );
+    click(&mut app, &ctx, "Jetzt wiederherstellen");
+    finish(&mut app)?;
+    assert_eq!(app.db.profiles()?.len(), 1);
+    assert!(app.db.locked("https://example.invalid/2")?);
+    Ok(())
+}
+
+#[test]
+fn cancelling_an_empty_backup_keeps_the_existing_csv_preview() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut app = App::new(Store::open(dir.path())?, false)?;
+    let backup = dir.path().join("Leer.sqlite3");
+    app.db.backup(&backup)?;
+    app.new_name = "Nur hier".into();
+    app.create()?;
+    let csv = dir.path().join("Stellen.csv");
+    std::fs::write(&csv, "Titel;Firma\nBeispiel;Test")?;
+    app.read_table(&csv)?;
+    finish(&mut app)?;
+    app.open_page(Page::Settings);
+    app.check_backup(&backup)?;
+    finish(&mut app)?;
+    let ctx = egui::Context::default();
+    style(&ctx);
+    let view = frame(&mut app, &ctx, vec![]);
+    assert!(
+        view.iter()
+            .any(|(s, _)| s.contains("Danach ist die Profilliste leer"))
+    );
+    assert!(
+        view.iter()
+            .any(|(s, _)| s.contains("Vorschauen aller Profile gehen verloren"))
+    );
+    click(&mut app, &ctx, "Wiederherstellung abbrechen");
+    assert!(app.data.table.is_some());
+    assert_eq!(app.w.profile.name, "Nur hier");
+    assert!(shell::find(&shell::screen(&mut app, &ctx), "Zeilen übernehmen").is_some());
+    Ok(())
+}
+
 fn damaged_active_profile(dir: &Path, another: bool) -> Result<i64> {
     let db = Store::open(dir)?;
     let mut profile = Profile {
@@ -475,5 +689,46 @@ fn profile_deletion_uses_a_worker_and_restores_its_original_safety_copy() -> Res
     finish(&mut app)?;
     assert_eq!(app.w.entries.len(), 3);
     assert_eq!(records(&dir.path().join("workspace.sqlite3"))?, expected);
+    Ok(())
+}
+
+#[test]
+fn editing_only_a_note_requires_a_new_restore_confirmation() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = shell::demo_app(dir.path())?;
+    let backup = dir.path().join("Alt.sqlite3");
+    app.db.backup(&backup)?;
+    app.open_page(Page::Settings);
+    app.check_backup(&backup)?;
+    finish(&mut app)?;
+    let confirm = "Aktuelle Daten durch diese Sicherung ersetzen";
+    let restore = "Jetzt wiederherstellen";
+    click(&mut app, &ctx, confirm);
+    let key = app.w.entries.keys().next().unwrap().clone();
+    app.w.entries.get_mut(&key).unwrap().notes = "Neue Rückfrage".into();
+    app.save(&key)?;
+    click(&mut app, &ctx, restore);
+    finish(&mut app)?;
+    assert_eq!(app.db.load(app.id)?.entries[&key].notes, "Neue Rückfrage");
+    assert!(!app.db.backups().exists());
+    assert!(app.status.contains("erneut prüfen"));
+    assert!(
+        shell::find(&shell::screen(&mut app, &ctx), restore)
+            .unwrap()
+            .is_disabled()
+    );
+    click(&mut app, &ctx, confirm);
+    app.open_page(Page::Search);
+    app.open_page(Page::Settings);
+    assert!(
+        shell::find(&shell::screen(&mut app, &ctx), restore)
+            .unwrap()
+            .is_disabled()
+    );
+    click(&mut app, &ctx, confirm);
+    click(&mut app, &ctx, restore);
+    finish(&mut app)?;
+    assert!(app.db.load(app.id)?.entries[&key].notes.is_empty());
+    assert!(app.db.backups().exists());
     Ok(())
 }

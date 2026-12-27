@@ -133,11 +133,13 @@ fn locked(db: &Connection) -> Result<BTreeSet<String>> {
         .collect::<rusqlite::Result<_>>()?)
 }
 
+#[derive(PartialEq)]
 pub struct Summary {
     pub name: String,
     pub jobs: usize,
     pub runs: usize,
     pub cv: bool,
+    pub(crate) unreadable: bool,
     pub files: usize,
 }
 
@@ -148,11 +150,22 @@ pub struct Candidate {
     pub file: PathBuf,
     pub profiles: Vec<Summary>,
     pub attempts: usize,
+    /// What will be replaced. A damaged workspace may only be partly readable.
+    pub(crate) current: Option<(Vec<Summary>, usize)>,
     /// Also includes deleted files and dangling selections from earlier versions.
     last_file: i64,
 }
 
 impl Candidate {
+    /// Called in the worker at preview and again immediately before restoring.
+    /// A failed local inventory must not prevent recovery from a good backup.
+    pub(crate) fn refresh_current(&mut self, store: &Store) -> bool {
+        let current = store.inventory().ok();
+        let changed = self.current != current;
+        self.current = current;
+        changed
+    }
+
     #[cfg(test)]
     pub fn open(file: &Path) -> Result<Self> {
         Self::open_with(file, &Transfer::default())
@@ -237,6 +250,7 @@ impl Candidate {
                 jobs,
                 runs,
                 cv: !profile.cv.is_empty() || profile.cv_file.is_some(),
+                unreadable: false,
                 files: db.query_row("SELECT count(*) FROM files WHERE profile=?", [id], |r| {
                     r.get(0)
                 })?,
@@ -250,12 +264,58 @@ impl Candidate {
             file: file.into(),
             profiles,
             attempts,
+            current: None,
             last_file,
         })
     }
 }
 
 impl Store {
+    /// Only compare stamps taken on this same UI connection. total_changes
+    /// covers local edits, data_version also covers the separate worker.
+    pub(crate) fn workspace_revision(&self) -> (u64, Option<i64>) {
+        (
+            self.db.total_changes(),
+            self.db
+                .query_row("PRAGMA data_version", [], |row| row.get(0))
+                .ok(),
+        )
+    }
+
+    /// Count saved rows without loading job descriptions, files or search
+    /// results. Profile data may be precisely what the user needs to recover.
+    fn inventory(&self) -> Result<(Vec<Summary>, usize)> {
+        let mut query = self.db.prepare(
+            "SELECT p.name, p.data, coalesce(j.n,0), coalesce(r.n,0), coalesce(f.n,0)
+             FROM profiles p
+             LEFT JOIN (SELECT profile,count(*) n FROM entries GROUP BY profile) j ON j.profile=p.id
+             LEFT JOIN (SELECT profile,count(*) n FROM runs GROUP BY profile) r ON r.profile=p.id
+             LEFT JOIN (SELECT profile,count(*) n FROM files GROUP BY profile) f ON f.profile=p.id
+             ORDER BY p.id",
+        )?;
+        let profiles = query
+            .query_map([], |row| {
+                let profile = row
+                    .get_ref(1)?
+                    .as_str()
+                    .ok()
+                    .and_then(|text| serde_json::from_str::<Profile>(text).ok());
+                Ok(Summary {
+                    name: row.get(0)?,
+                    jobs: row.get(2)?,
+                    runs: row.get(3)?,
+                    files: row.get(4)?,
+                    unreadable: profile.is_none(),
+                    cv: profile.is_some_and(|p| !p.cv.is_empty() || p.cv_file.is_some()),
+                })
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        let attempts = self
+            .db
+            .query_row("SELECT count(*) FROM attempts", [], |row| row.get(0))?;
+        Ok((profiles, attempts))
+    }
+
     pub fn backups(&self) -> PathBuf {
         self.dir.join("backups")
     }

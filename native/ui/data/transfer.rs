@@ -143,20 +143,30 @@ impl App {
         )
     }
 
+    fn restore_revision(&self) -> ((u64, Option<i64>), bool) {
+        (
+            self.db.workspace_revision(),
+            self.profile_unsaved || !self.unsaved.is_empty(),
+        )
+    }
+
     pub(in crate::ui) fn check_backup(&mut self, path: &Path) -> Result<()> {
         self.settled()?;
         self.data.backup = None;
         self.data.confirmed = false;
         let recovery = self.choosing_profile();
         let path = path.to_owned();
-        self.run_transfer("Sicherung wird geprüft …", move |_, transfer, _, _| {
+        self.run_transfer("Sicherung wird geprüft …", move |db, transfer, _, _| {
             let checked = Candidate::open_with(&path, transfer);
-            let backup = if recovery {
+            let mut backup = if recovery {
                 checked.context("Die Sicherung konnte nicht geprüft werden. Bitte eine andere JobFINDER-Sicherung auswählen.")?
             } else {
                 checked?
             };
+            backup.refresh_current(db);
+            transfer.check()?;
             Ok(Box::new(move |app| {
+                app.data.revision = app.restore_revision();
                 app.data.backup = Some(backup);
                 app.saved("Sicherung geprüft · bitte die angezeigten Profile kontrollieren");
                 Ok(())
@@ -169,13 +179,25 @@ impl App {
         if self.data.backup.is_none() {
             return Ok(());
         }
-        self.save_all()?;
+        // The inventory cannot reveal a changed note or a replaced attachment.
+        // Compare before save_all, which itself writes the current profile.
+        let edited = self.data.revision != self.restore_revision();
         self.data.confirmed = false;
+        self.save_all()?;
         let recovery = self.choosing_profile();
         self.run_transfer(
             "Vorherigen Stand sichern und Sicherung wiederherstellen …",
-            move |db, _, old, data| {
-                let backup = data.backup.as_ref().context("Bitte Sicherung auswählen.")?;
+            move |db, transfer, old, data| {
+                let backup = data.backup.as_mut().context("Bitte Sicherung auswählen.")?;
+                let changed = backup.refresh_current(db);
+                transfer.check()?;
+                if changed || edited {
+                    return Ok(Box::new(|app| {
+                        app.data.revision = app.restore_revision();
+                        app.status = "Lokale Daten geändert. Bitte den Vergleich erneut prüfen.".into();
+                        Ok(())
+                    }));
+                }
                 // Persist the pause before replacing any rows. Even if the app
                 // exits after commit, a restored schedule must await a choice.
                 if recovery {

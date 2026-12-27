@@ -12,7 +12,8 @@ use std::path::Path;
 pub(super) struct Data {
     report: Vec<Count>,
     backup: Option<Candidate>,
-    confirmed: bool,
+    pub(super) confirmed: bool,
+    revision: ((u64, Option<i64>), bool),
     pub(super) table: Option<Table>,
     pub(super) transfer: Option<Transfer>,
 }
@@ -408,6 +409,7 @@ impl App {
             && let Some(path) = self
                 .dialog
                 .clone()
+                .set_title("JobFINDER-Sicherung zur Prüfung auswählen")
                 .add_filter("Sicherung", &["sqlite3"])
                 .add_filter("Alle Dateien", &["*"])
                 .pick_file()
@@ -420,7 +422,11 @@ impl App {
 
     pub(super) fn choose_legacy(&mut self, ui: &mut Ui) -> Result<bool> {
         if ui.button("Alte Datenbank importieren").clicked()
-            && let Some(path) = self.dialog.clone().pick_file()
+            && let Some(path) = self
+                .dialog
+                .clone()
+                .set_title("Kopie der alten Datenbank auswählen")
+                .pick_file()
         {
             self.import_file(&path)?;
             self.page = Page::Settings;
@@ -433,7 +439,7 @@ impl App {
         design::title(ui, "Profil öffnen");
         ui.label("Geplante Suchen bleiben aus, bis du ein Profil öffnest. Dann können fällige Suchen sofort starten.");
         ui.add_space(8.);
-        if self.backup_options(ui)? || self.data.backup.is_some() {
+        if self.backup_options(ui)? {
             return Ok(());
         }
         ui.add_space(8.);
@@ -453,12 +459,29 @@ impl App {
     }
 
     fn backup_options(&mut self, ui: &mut Ui) -> Result<bool> {
+        let recovery = self.choosing_profile();
+        if self.data.backup.is_none() {
+            ui.heading("Sicherung und Wiederherstellung");
+            if !recovery {
+                ui.label("JobFINDER sichert alle Profile mit Stellen, Bewerbungen, Notizen, Suchläufen, Lebensläufen, Anlagen und Versandsperren. API-Schlüssel und unfertige Eingaben werden nicht gesichert.");
+                ui.label(design::bold(
+                    ui,
+                    "Die Datei ist unverschlüsselt. Wähle einen geschützten Speicherort.",
+                    17.,
+                ));
+            }
+            design::hint(
+                ui,
+                "Beim Wiederherstellen prüfst du zuerst die Datei. Erst nach deiner Bestätigung werden alle lokalen Profile ersetzt.",
+            );
+        }
         ui.horizontal_wrapped(|ui| -> Result<()> {
-            if !self.choosing_profile()
-                && ui.button("Sicherung aller Profile erstellen").clicked()
+            if !recovery
+                && design::primary(ui, "Sicherung aller Profile erstellen")
                 && let Some(path) = self
                     .dialog
                     .clone()
+                    .set_title("Unverschlüsselte Sicherung aller Profile speichern")
                     .set_file_name("JobFINDER-Backup.sqlite3")
                     .save_file()
             {
@@ -475,56 +498,101 @@ impl App {
             let pending = self.unfinished_input();
             let mut restore = false;
             let mut cancel = false;
-            ui.group(|ui| {
-                ui.strong("Geprüfte Sicherung");
-                ui.label(backup.file.display().to_string());
-                for p in &backup.profiles {
+            ui.add_space(8.);
+            ui.heading("Vor dem Wiederherstellen prüfen");
+            design::hint(ui, format!("Ausgewählte Datei · {}", backup.file.display()));
+            let sides = [
+                (
+                    "Auf diesem Rechner",
+                    backup.current.as_ref().map(|(p, n)| (p, *n)),
+                ),
+                (
+                    "Geprüfte Sicherung",
+                    Some((&backup.profiles, backup.attempts)),
+                ),
+            ];
+            let side = |ui: &mut Ui, index: usize| {
+                let (title, data) = sides[index];
+                ui.label(design::bold(ui, title, 18.));
+                let Some((profiles, attempts)) = data else {
+                    ui.label("Die lokalen Daten lassen sich nicht vollständig zählen. Die Wiederherstellung bleibt möglich.");
+                    return;
+                };
+                ui.label(format!(
+                    "{}, {}",
+                    counted(profiles.len(), "Profil", "Profile"),
+                    counted(attempts, "Versandsperre", "Versandsperren")
+                ));
+                for p in profiles {
                     ui.label(format!(
                         "{}: {}, {}, {}, {}",
                         p.name,
                         counted(p.jobs, "Stelle", "Stellen"),
                         counted(p.runs, "Suchlauf", "Suchläufe"),
-                        if p.cv { "mit Lebenslauf" } else { "ohne Lebenslauf" },
+                        if p.unreadable {
+                            "Profil nicht lesbar"
+                        } else if p.cv {
+                            "mit Lebenslauf"
+                        } else {
+                            "ohne Lebenslauf"
+                        },
                         counted(p.files, "Datei", "Dateien")
                     ));
                 }
-                ui.label(format!(
-                    "{}, {}",
-                    counted(backup.profiles.len(), "Profil", "Profile"),
-                    counted(backup.attempts, "Versandsperre", "Versandsperren")
-                ));
-                ui.label("Ersetzt alle aktuellen Profile, Stellen und Lebensläufe. Vorher wird der aktuelle Stand automatisch gesichert. Bestehende Versandsperren bleiben erhalten.");
-                if pending {
-                    ui.strong("Auch unfertige Eingaben und Vorschauen aller Profile gehen verloren. Sie sind in keiner Sicherung enthalten.");
-                }
-                ui.checkbox(
-                    &mut self.data.confirmed,
-                    "Aktuelle Daten durch diese Sicherung ersetzen",
-                );
-                ui.horizontal_wrapped(|ui| {
-                    restore = ui
-                        .add_enabled(
-                            self.data.confirmed,
-                            egui::Button::new("Jetzt wiederherstellen"),
-                        )
-                        .clicked();
-                    cancel = ui.button("Verwerfen").clicked();
+            };
+            ui.separator();
+            if ui.available_width() >= 750. {
+                ui.columns(2, |cols| {
+                    side(&mut cols[0], 0);
+                    side(&mut cols[1], 1);
                 });
+            } else {
+                side(ui, 0);
+                ui.add_space(6.);
+                side(ui, 1);
+            }
+            ui.separator();
+            ui.label("Alle lokalen Profile mit Stellen, Bewerbungen, Suchläufen und Unterlagen werden ersetzt. Die Versandsperren beider Seiten bleiben erhalten.");
+            design::hint(
+                ui,
+                format!(
+                    "JobFINDER sichert vorher den aktuellen Stand unverschlüsselt in {}",
+                    self.db.backups().display()
+                ),
+            );
+            if backup.profiles.is_empty() {
+                ui.colored_label(
+                    ui.visuals().error_fg_color,
+                    "Diese Sicherung enthält keine Profile. Danach ist die Profilliste leer.",
+                );
+            }
+            if pending {
+                ui.label(design::bold(ui,"Unfertige Eingaben und Vorschauen aller Profile gehen verloren. Sie sind in keiner Sicherung enthalten.",17.));
+            }
+            ui.checkbox(
+                &mut self.data.confirmed,
+                "Aktuelle Daten durch diese Sicherung ersetzen",
+            );
+            ui.horizontal_wrapped(|ui| {
+                restore = ui
+                    .add_enabled(
+                        self.data.confirmed,
+                        egui::Button::new("Jetzt wiederherstellen"),
+                    )
+                    .clicked();
+                cancel = ui.button("Wiederherstellung abbrechen").clicked();
             });
             if restore {
                 self.restore_backup()?;
                 return Ok(true);
             }
             if cancel {
-                self.data = Data::default();
+                self.data.backup = None;
+                self.data.confirmed = false;
+                self.status =
+                    "Wiederherstellung abgebrochen. Die lokalen Daten bleiben erhalten.".into();
             }
-        }
-        let folder = self.db.backups();
-        if folder.is_dir() {
-            ui.small(format!(
-                "Automatische Sicherungen enthalten auch später gelöschte Daten. Ordner: {}",
-                folder.display()
-            ));
+            return Ok(true);
         }
         Ok(false)
     }
@@ -535,6 +603,12 @@ impl App {
             return Ok(true);
         }
         if self.id != 0 {
+            ui.add_space(12.);
+            ui.heading("Tabellen für dieses Profil");
+            design::hint(
+                ui,
+                "Exporte enthalten auch Notizen und Bewerbungsstatus. Beim Import prüfst du die Vorschau. Vorhandene Stellen bleiben erhalten.",
+            );
             ui.horizontal_wrapped(|ui| -> Result<()> {
                 for (label, file, all) in [
                     ("Stellen als CSV exportieren", "Stellen.csv", true),
@@ -544,7 +618,7 @@ impl App {
                         false,
                     ),
                 ] {
-                    if ui.button(label).clicked()
+                    if ui.add(egui::Button::new(label).wrap()).clicked()
                         && let Some(path) = self.dialog.clone().set_file_name(file).save_file()
                     {
                         self.export_csv(&path, all)?;
@@ -570,8 +644,18 @@ impl App {
                 return Ok(true);
             }
         }
-        ui.add_space(8.);
-        ui.label("Daten der bisherigen Version: Programm beenden, die SQLite-Datenbank (Stand 0008) kopieren und die Kopie auswählen. Sie wird nur gelesen.");
+        ui.add_space(12.);
+        ui.heading("Daten aus der früheren Version");
+        design::hint(
+            ui,
+            "Beende die alte Version und wähle eine Kopie der SQLite-Datenbank (Stand 0008). Die Kopie bleibt unverändert. Alte Profile kommen als neue Profile hinzu.",
+        );
+        if self.id != 0 {
+            design::hint(
+                ui,
+                "Hat die alte Datenbank kein Profil, werden ihre Quellen dem aktuellen Profil hinzugefügt.",
+            );
+        }
         if self.choose_legacy(ui)? {
             return Ok(true);
         }

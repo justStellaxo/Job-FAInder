@@ -1,58 +1,124 @@
 use super::*;
 
+fn section(ui: &mut Ui) {
+    ui.add_space(12.);
+    ui.separator();
+    ui.add_space(6.);
+}
+
 impl App {
     pub(super) fn settings(&mut self, ui: &mut Ui) -> Result<()> {
-        ui.heading("Profile und Daten");
+        design::title(ui, "Einstellungen");
+        ui.add_space(6.);
         let free = !self.busy();
         if !free {
-            ui.label(
-                "Während einer Suche oder Aufgabe gesperrt, weil das Ergebnis zu diesem Profil gehört.",
-            );
+            ui.label("Profile und Daten kannst du wieder ändern, sobald die laufende Aufgabe oder Suche beendet ist.");
         }
-        if ui.add_enabled_ui(free, |ui| self.profiles(ui)).inner? {
+        if ui.add_enabled_ui(free, |ui| self.data(ui)).inner? {
+            return Ok(());
+        }
+        section(ui);
+        ui.heading("Suchprofile");
+        design::hint(
+            ui,
+            "Ein neues Profil hat eigene Stellen, Bewerbungen und Unterlagen. Deine anderen Profile bleiben erhalten.",
+        );
+        let create = ui
+            .add_enabled_ui(free, |ui| {
+                field(ui, "Neuer Profilname", &mut self.new_name);
+                ui.button("Profil anlegen").clicked()
+            })
+            .inner;
+        if create {
+            self.create()?;
             return Ok(());
         }
         if self.id != 0 {
-            ui.separator();
+            ui.add_space(12.);
             self.schedule_settings(ui)?;
+            section(ui);
+            if ui.add_enabled_ui(free, |ui| self.profile_removal(ui)).inner {
+                self.delete_profile()?;
+                return Ok(());
+            }
         }
-        ui.separator();
-        ui.heading("Darstellung und Speicherort");
+        section(ui);
+        // Keep the tested values fixed until a pending test returns or is cancelled.
+        ui.add_enabled_ui(self.pending.is_none(), |ui| self.connections(ui));
+        section(ui);
+        ui.heading("Schriftgröße");
         ui.label(if cfg!(target_os = "macos") {
-            "Schriftgröße mit ⌘ und + oder − ändern. ⌘ und 0 setzt sie zurück."
+            "Mit ⌘ und + oder − vergrößern oder verkleinern. Mit ⌘ und 0 zurücksetzen."
         } else {
-            "Schriftgröße mit Strg und + oder − ändern. Strg und 0 setzt sie zurück."
+            "Mit Strg und + oder − vergrößern oder verkleinern. Mit Strg und 0 zurücksetzen."
         });
-        ui.label("Profile, Stellen und Unterlagen liegen lokal in einer SQLite-Datenbank.");
-        ui.separator();
-        ui.heading("SearXNG");
-        field(
+        section(ui);
+        ui.heading("Lokale Daten");
+        let backups = self.db.backups();
+        if let Some(dir) = backups.parent() {
+            ui.label(format!(
+                "Datenbank · {}",
+                dir.join("workspace.sqlite3").display()
+            ));
+        }
+        ui.label(format!("Automatische Sicherungen · {}", backups.display()));
+        design::hint(
             ui,
-            "Lokale Basis-URL für diese Sitzung · leer = mitgelieferte Suche",
-            &mut self.local_url,
+            "Die Dateien sind unverschlüsselt. Ältere Sicherungen können auch später gelöschte Daten enthalten.",
         );
+        ui.add_space(12.);
+        self.about(ui)
+    }
+
+    fn connections(&mut self, ui: &mut Ui) {
+        ui.heading("Websuche mit SearXNG");
+        design::hint(
+            ui,
+            "Für die mitgelieferte Suche das Feld leer lassen. Die Adresse gilt nur für diese Sitzung. SearXNG leitet Suchbegriffe an Suchmaschinen weiter.",
+        );
+        if field(ui, "Lokale Basis-URL", &mut self.local_url) {
+            self.clear_probe();
+        }
         if ui
             .button("SearXNG mit dem Suchwort „jobs“ testen")
             .clicked()
         {
+            self.clear_probe();
             let local_url = self.local_url.clone();
             self.launch_cancellable("Teste Websuche …", move |cancel| {
                 Event::Message(crate::search::probe(&local_url, cancel))
             });
         }
-        ui.separator();
+        ui.add_space(12.);
         ui.heading("OpenAI · optional");
-        ui.label("Nur für diese Sitzung. Test und Einzelanalysen senden Daten an api.openai.com und können Kosten verursachen.");
-        field(ui, "Modell", &mut self.model);
-        let label = ui.label("API-Schlüssel").id;
-        ui.add(
-            egui::TextEdit::singleline(&mut self.token)
-                .password(true)
-                .desired_width(f32::INFINITY),
-        )
-        .labelled_by(label);
-        ui.horizontal(|ui| {
+        ui.label(
+            "Der API-Schlüssel gilt nur für diese Sitzung und ist in keinem Profil gespeichert.",
+        );
+        design::hint(
+            ui,
+            "Verbindungstest und Analysen senden Anfragen an api.openai.com und können Kosten verursachen. Der Test verwendet weder Stellen noch Lebensläufe.",
+        );
+        let model_changed = field(ui, "Modell", &mut self.model);
+        let token_changed = ui
+            .vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 4.;
+                let label = ui.label(design::bold(ui, "API-Schlüssel", 16.)).id;
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.token)
+                        .password(true)
+                        .margin(egui::Margin::symmetric(10, 7))
+                        .desired_width(f32::INFINITY),
+                )
+                .labelled_by(label)
+                .changed()
+            })
+            .inner;
+        if model_changed || token_changed {
+            self.clear_probe();
+        }
+        ui.horizontal_wrapped(|ui| {
             if ui.button("Verbindung testen").clicked() {
+                self.clear_probe();
                 let (key, model) = (self.token.clone(), self.model.clone());
                 self.launch_ai("Teste OpenAI …", move |cancel| {
                     Event::Message(ai::probe(&key, &model, cancel))
@@ -60,44 +126,49 @@ impl App {
             }
             if ui.button("Schlüssel entfernen").clicked() {
                 self.token.clear();
-                self.probe_result.clear();
+                self.clear_probe();
             }
         });
         if !self.probe_result.is_empty() {
-            ui.strong("Letzter Verbindungstest");
-            ui.label(&self.probe_result);
+            ui.label(design::bold(ui, "Letzter Verbindungstest", 17.));
+            let result = ui.label(&self.probe_result);
+            announce(&result, accesskit::Live::Polite);
         }
-        ui.separator();
-        self.about(ui)
     }
 
-    /// True after the profile was replaced: the caller must not go on drawing.
-    fn profiles(&mut self, ui: &mut Ui) -> Result<bool> {
-        if self.data(ui)? {
-            return Ok(true);
+    fn clear_probe(&mut self) {
+        if self.error == self.probe_result {
+            self.error.clear();
         }
-        ui.separator();
-        field(ui, "Neuer Profilname", &mut self.new_name);
-        if ui.button("Profil anlegen").clicked() {
-            self.create()?;
-            return Ok(true);
+        if self.status == self.probe_result {
+            self.status.clear();
         }
-        if self.id != 0 {
-            ui.checkbox(
-                &mut self.confirm_delete,
-                format!(
-                    "Profil „{}“ samt Stellen und Lebenslauf löschen",
-                    self.w.profile.name
-                ),
-            );
-            if self.confirm_delete && self.current_input() {
-                ui.strong("Unfertige Eingaben und Vorschauen in diesem Profil gehen verloren. Sie sind in keiner Sicherung enthalten.");
-            }
-            if self.confirm_delete && ui.button("Endgültig löschen").clicked() {
-                self.delete_profile()?;
-                return Ok(true);
-            }
+        self.probe_result.clear();
+    }
+
+    fn profile_removal(&mut self, ui: &mut Ui) -> bool {
+        ui.heading(
+            design::bold(ui, "Aktuelles Profil löschen", 22.).color(ui.visuals().error_fg_color),
+        );
+        ui.label("Damit entfernst du auch die Bewerbungen, Suchläufe und Unterlagen dieses Profils. Andere Profile und Versandsperren bleiben erhalten.");
+        design::hint(
+            ui,
+            "JobFINDER legt vorher automatisch eine unverschlüsselte Sicherung aller Profile an. Sie enthält auch das gelöschte Profil.",
+        );
+        ui.checkbox(
+            &mut self.confirm_delete,
+            format!(
+                "Profil „{}“ samt Stellen und Lebenslauf löschen",
+                self.w.profile.name
+            ),
+        );
+        if !self.confirm_delete {
+            return false;
         }
-        Ok(false)
+        if self.current_input() {
+            ui.label(design::bold(ui, "Unfertige Eingaben und Vorschauen in diesem Profil gehen verloren. Sie sind in keiner Sicherung enthalten.",17.));
+        }
+        ui.button(design::bold(ui, "Endgültig löschen", 17.).color(ui.visuals().error_fg_color))
+            .clicked()
     }
 }
