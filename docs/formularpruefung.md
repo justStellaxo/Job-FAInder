@@ -37,8 +37,8 @@ keinen Befehl über die Verbindung schickt. Mit der Änderung gelangen zwei
 Durchläufe mit derselben Datei in der isolierten VM, einmal auch während
 des parallelen Release-Builds. Der gesamte Test einschließlich Start,
 Ausfüllen, Vergleich und Schließen dauerte 55 beziehungsweise 68 Sekunden.
-Eine Wiederholung auf `a3b6192` dauerte 41 Sekunden. Es blieben dieselben
-vier Eingaben offen und es gab keine Übermittlung.
+Weitere Durchläufe auf `a3b6192` und `4dafe85` dauerten 41 und 24 Sekunden.
+Es blieben dieselben vier Eingaben offen und es gab keine Übermittlung.
 Das belegt die Feldzuordnung im gespeicherten HTML.
 Das Verhalten der Anbieterskripte und der tatsächliche Upload bleiben offen.
 
@@ -70,7 +70,7 @@ wurden nicht übernommen.
 
 ## Was der Browser geprüft hat
 
-Der [Plattformlauf](https://github.com/justStellaxo/Job-FAInder/actions/runs/52040028411)
+Der [Plattformlauf](https://github.com/justStellaxo/Job-FAInder/actions/runs/52042807614)
 bestand unter Windows und Ubuntu mit den folgenden Prüfungen.
 
 1. Im ersten Durchlauf ist die Versandoption im Test aktiv. Die Assistenz darf

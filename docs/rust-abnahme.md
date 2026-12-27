@@ -57,16 +57,16 @@ OCR, mehrere Lebenslaufversionen und Modell-Evaluation.
 ## Prüfungen
 
 **Linux, 27.12.2026, Version 0.1.1**. Unter Ubuntu 26.04 bestanden die
-245 regulären Tests im Debug- und Release-Build, die Formatprüfung und Clippy.
+248 regulären Tests im Debug- und Release-Build, die Formatprüfung und Clippy.
 Die zusätzlichen Prüfungen decken die
 [originalen Jobalarme](jobalarmpruefung.md), [Karriere.NRW](feeds.md), die
 [Bewerbungsformulare](formularpruefung.md) und die Bedienung mit
 [Orca](screenreaderpruefung.md) ab. Die Live- und Lasttests laufen gezielt
 getrennt von den regulären Tests.
 
-Im [Plattformlauf zu `a3b6192`](https://github.com/justStellaxo/Job-FAInder/actions/runs/52040028411)
-bestanden unter Ubuntu 24.04 alle 245 regulären Tests und unter Windows
-alle 244. Der zusätzliche Unix-Test hält einen Dateideskriptor beim
+Im [Plattformlauf zu `4dafe85`](https://github.com/justStellaxo/Job-FAInder/actions/runs/52042807614)
+bestanden unter Ubuntu 24.04 alle 248 regulären Tests und unter Windows
+alle 247. Der zusätzliche Unix-Test hält einen Dateideskriptor beim
 Schließen des Arbeitsbereichs offen. Pro System liefen drei weitere
 Chrome-Tests und zehn Pakettests. Die Prüfsummen beider Archive stimmten
 auch nach dem Download überein. Das entpackte Windows-ZIP zeigte nach einer
@@ -74,6 +74,14 @@ geplanten Suche bei minimiertem Fenster die drei Demo-Treffer. Unter Ubuntu
 26.04 wurden das entpackte Linux-Archiv, SearXNG, die Profilanlage, die
 geplante Suche mit Neustart, drei Fensterbreiten unter X11, der native
 Wayland-Start und die Ausgabe über Orca geprüft.
+
+Unter X11 wurde die Anzeigeskalierung der App über
+`WINIT_X11_SCALE_FACTOR` auf 150 und 200 Prozent gesetzt. Statt 1.180 × 800
+Pixeln hatte das Startfenster 1.770 × 1.200 und 2.360 × 1.600 Pixel.
+Bei beiden Skalierungen konnte der Test mit Maus und Tastatur ein Profil
+anlegen. Nach der geplanten Offline-Demo waren beim Neustart alle drei
+Treffer und genau ein Lauf vorhanden. Das Datenverzeichnis enthielt
+Leerzeichen und Umlaute.
 
 Im X11-Fenster übernahm eine geplante Suche alle zehn Einträge der
 zwischengespeicherten öffentlichen Antwort von Karriere.NRW. Sie blieben nach
@@ -124,7 +132,7 @@ Bewerbung gespeicherte Anzeige, die Anlage einschließlich Inhalt, die
 Versandsperre und den einmaligen Suchlauf. Zusätzlich prüft sie die Integrität
 der SQLite-Datenbank. Unter Ubuntu 26.04 bestanden drei aufeinanderfolgende
 Durchläufe mit jeweils frischem Testprofil. Der Test bestand anschließend
-auch mit dem auf Ubuntu 24.04 gebauten [Linux-Archiv aus GitHub Actions](https://github.com/justStellaxo/Job-FAInder/actions/runs/52040028411).
+auch mit dem auf Ubuntu 24.04 gebauten [Linux-Archiv aus GitHub Actions](https://github.com/justStellaxo/Job-FAInder/actions/runs/52042807614).
 
 Zum Wiederholen mit Xvfb und `python3-xlib` die beiden entpackten Programme
 angeben. Sie laufen im privaten Testfenster mit einem eigenen Datenverzeichnis.

@@ -16,9 +16,9 @@ Dispatcher lief mit dem stummen Modul `dummy`. Die Rollen spricht Orca bei
 
 Der Ablauf bestand im korrigierten Debug-Build und im optimierten
 Linux-Build der Version 0.1.1. Er bestand auch mit dem Programm aus dem
-[entpackten Archiv zu `a3b6192`](https://github.com/justStellaxo/Job-FAInder/actions/runs/52040028411).
+[entpackten Archiv zu `4dafe85`](https://github.com/justStellaxo/Job-FAInder/actions/runs/52042807614).
 Die SHA-256-Prüfsumme der entpackten Datei `JobFINDER/jobfinder` lautet
-`ab8097b3a540de7929f460cbb3ea4dd470867a63deaeaafd69a190194ebdda85`.
+`73d686963768b505156fc8ad724fdeeb8f10919b982063efd82b24390bb0201e`.
 
 Der Prüflauf bestand in rund 70 Sekunden. Die SHA-256-Prüfsumme der
 getesteten Datei `target/debug/jobfinder` lautet

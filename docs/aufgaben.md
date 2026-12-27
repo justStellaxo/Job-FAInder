@@ -46,7 +46,7 @@ Die [Abnahme](rust-abnahme.md) nennt die geprüften Abläufe und ihre Grenzen.
 | Arbeitgeberboard aus einer Adresse erkennen und vor dem Speichern prüfen | ✅ Erkennung, Listen und Probeabrufe bei öffentlichen Boards |
 | softgarden als weitere Plattform, Lever mit EU-Zugang | ✅ Abrufe einschließlich [Einzelanzeigen](quellenpruefung.md) |
 | Stelle über ihren Link übernehmen, mit Vorschau | ✅ Vorschau mit Titel, Firma und Text bei softgarden und Lever EU |
-| Websuche auf Deutsch, je Zieltitel eine Anfrage, Treffer als „Suchhinweis“ | ✅ SearXNG lieferte zehn Suchhinweise für Rust in Berlin. Einzelne Suchmaschinen fielen aus. |
+| Websuche auf Deutsch, je Zieltitel eine Anfrage, Treffer als „Suchhinweis“ | ✅ [Suchlauf und Gegenprobe](quellenpruefung.md#suche-im-web-und-versionsabfrage) mit getrennten Hinweisen und ausgelassenen Infoseiten. Einzelne Suchmaschinen fielen aus. |
 | Portalliste für Deutschland, Österreich und die Schweiz | ✅ [116 Links in sieben Gruppen](portale.md). 96 öffnen eine feste Seite. Die Webprüfung dokumentiert auch unbestätigte Parameter und Zugangsbeschränkungen. |
 | Startquellen mit einem Klick, verständliche Fehlermeldungen | ✅ |
 | Adzuna mit eigenem Schlüssel | 🟡 [Quellenlogo, Symbol und Links](adzuna.md) und [API-Beispiele](adzunapruefung.md) geprüft. Der [optionale Live-Test](lokale-abnahme.md) benötigt gültige Zugangsdaten. |
@@ -95,11 +95,11 @@ Die [Abnahme](rust-abnahme.md) nennt die geprüften Abläufe und ihre Grenzen.
 | Bibliotheken mit gemeldeten Schwachstellen aktualisiert | ✅ `quick-xml 0.30` kommt nur unter Linux über egui herein und ist in `.cargo/audit.toml` begründet ausgenommen |
 | Programmsymbol, Versionsangaben und Version aus einer Quelle | ✅ |
 | Bedienungsanleitung, Funktionsstand und [CHANGELOG](../CHANGELOG.md) | ✅ |
-| Prüfung der Abhängigkeiten und Release-Entwurf in GitHub Actions | ✅ [Audit zu 0.1.1](https://github.com/justStellaxo/Job-FAInder/actions/runs/52040044814) und [Entwurf v0.1.0](https://github.com/justStellaxo/Job-FAInder/actions/runs/52020846747) mit geprüften Archiven und SHA-256-Dateien für alle drei Plattformen. 0.1.0 als Vorabversion veröffentlicht. |
+| Prüfung der Abhängigkeiten und Release-Entwurf in GitHub Actions | ✅ [Audit zu 0.1.1](https://github.com/justStellaxo/Job-FAInder/actions/runs/52042835213) und [Entwurf v0.1.0](https://github.com/justStellaxo/Job-FAInder/actions/runs/52020846747) mit geprüften Archiven und SHA-256-Dateien für alle drei Plattformen. 0.1.0 als Vorabversion veröffentlicht. |
 | Versionssuche auf Klick | ✅ Nach Freigabe über die öffentliche GitHub-API geprüft. Die App meldet „Version 0.1.0 ist aktuell.“ |
-| Paketbau für Windows mit dem neuen Stand | ✅ [ZIP 0.1.1](https://github.com/justStellaxo/Job-FAInder/actions/runs/52040028411) entpackt, mit lokaler SearXNG-Abfrage und echtem Fenster auf dem Windows-Testsystem geprüft |
-| Durchklicken der App mit einem Testprofil | ✅ Offline-Ablauf in egui und echte Fenster. [Windows](https://github.com/justStellaxo/Job-FAInder/actions/runs/52040028411) mit UI Automation und Sichtprüfung der Fensterbilder. Linux mit Maus, Tastatur und [Orca](screenreaderpruefung.md). |
-| Paketbau für Linux | ✅ [Archiv 0.1.1](https://github.com/justStellaxo/Job-FAInder/actions/runs/52040028411) mit SearXNG, grafischer Profilerstellung und Neustart unter Ubuntu 24.04 und 26.04 geprüft |
+| Paketbau für Windows mit dem neuen Stand | ✅ [ZIP 0.1.1](https://github.com/justStellaxo/Job-FAInder/actions/runs/52042807614) entpackt, mit lokaler SearXNG-Abfrage und echtem Fenster auf dem Windows-Testsystem geprüft |
+| Durchklicken der App mit einem Testprofil | ✅ Offline-Ablauf in egui und echte Fenster. [Windows](https://github.com/justStellaxo/Job-FAInder/actions/runs/52042807614) mit UI Automation und Sichtprüfung der Fensterbilder. Linux mit Maus, Tastatur und [Orca](screenreaderpruefung.md). |
+| Paketbau für Linux | ✅ [Archiv 0.1.1](https://github.com/justStellaxo/Job-FAInder/actions/runs/52042807614) mit SearXNG, grafischer Profilerstellung und Neustart unter Ubuntu 24.04 und 26.04 geprüft |
 | macOS-Paket | ✅ [Apple-Silicon-Archiv](https://github.com/justStellaxo/Job-FAInder/actions/runs/52021234353) mit nativem Fenster und lokaler Suche. Keine Herausgebersignatur. |
 | Signatur (Windows) und Notarisierung (macOS) | 🟡 [Optionale Signierung und Notarisierung](signierung.md) implementiert, zehn Paket- und Signaturtests erfolgreich. Echte Zertifikate fehlen. |
 
