@@ -21,6 +21,8 @@ pub(super) struct State {
     last: Option<Outcome>,
     /// The browser was started. No lock may be released before its result is known.
     running: bool,
+    #[cfg(test)]
+    pub(super) simulate_missing_browser: bool,
 }
 
 /// The consent is for these exact inputs, including the immutable file ID.
@@ -39,6 +41,14 @@ struct Review {
 }
 
 impl State {
+    fn browser_installed(&self) -> bool {
+        #[cfg(test)]
+        if self.simulate_missing_browser {
+            return false;
+        }
+        browser::installed()
+    }
+
     pub(super) fn for_selection(&self) -> Self {
         Self {
             running: self.running,
@@ -453,7 +463,7 @@ impl App {
             });
         }
         ensure!(
-            browser::installed(),
+            self.assist.browser_installed(),
             "Chrome oder Chromium fehlt. Die Stelle bleibt für die Assistenz verfügbar."
         );
         let (name, bytes, text) = match &p.cv_file {

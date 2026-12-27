@@ -377,3 +377,39 @@ fn repeated_omission_of_the_description_warns_without_an_endless_search_loop() -
     assert!(!app.db.locked(ADDRESS)?);
     Ok(())
 }
+
+#[test]
+fn missing_browser_leaves_the_checked_form_unreserved_and_retryable() -> Result<()> {
+    for (action, proceed) in [
+        ("Nur ausfüllen", "Jetzt nur ausfüllen"),
+        (SEND, "Jetzt einmal absenden"),
+    ] {
+        let dir = tempfile::tempdir()?;
+        let (mut app, ctx) = demo_app(dir.path())?;
+        let key = show_form(&mut app, dir.path())?;
+        let before = app.w.entries[&key].clone();
+        approve(&mut app, &ctx);
+        app.assist.simulate_missing_browser = true;
+        for _ in 0..2 {
+            app.detail.sample_board = Some(Ok(vec![before.job.clone()].into()));
+            press_at(&mut app, &ctx, TALL, action);
+            finish(&mut app)?;
+            assert!(app.detail.sample_board.is_none());
+            press_at(&mut app, &ctx, TALL, proceed);
+            assert!(
+                app.error.contains("Chrome oder Chromium fehlt"),
+                "{}",
+                app.error
+            );
+            assert!(app.pending.is_none() && !app.db.locked(ADDRESS)?);
+            let stored = app.db.load(app.id)?;
+            for e in [&app.w.entries[&key], &stored.entries[&key]] {
+                assert_eq!(e.status, before.status);
+                assert!(e.applied_job.is_none() && e.applied_on.is_empty());
+                assert!(e.versions.is_empty() && e.form_address.is_empty());
+            }
+            assert!(allowed(&mut app, &ctx));
+        }
+    }
+    Ok(())
+}

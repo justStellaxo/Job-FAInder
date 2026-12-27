@@ -8,6 +8,11 @@ pub(super) struct State {
     /// The name belongs only to the board being added. Store it with the
     /// profile once the check succeeds or the user accepts a failed check.
     employer: Option<(Source, String)>,
+    /// A suggestion never consumes the address field. A manual check may
+    /// consume only the exact address and platform submitted for that check.
+    checked_input: Option<(String, String)>,
+    #[cfg(test)]
+    sample_probe: Option<fn(&Source) -> Result<String>>,
     /// A board that did not answer the check, with the reason.
     rejected: Option<(Source, String)>,
     /// Boards seen in web results, with the state they were collected for.
@@ -38,6 +43,7 @@ impl State {
 
     pub(super) fn reset_board(&mut self) {
         self.employer = None;
+        self.checked_input = None;
         self.rejected = None;
     }
 
@@ -297,6 +303,7 @@ impl App {
 
     fn boards(&mut self, ui: &mut Ui) -> Result<()> {
         let mut check = None;
+        let mut input = None;
         ui.strong("Arbeitgeber hinzufügen");
         ui.horizontal_wrapped(|ui| {
             let label = ui
@@ -317,6 +324,7 @@ impl App {
             describe_combo(&combo.response, "Plattform", &self.platform);
             if ui.button("Prüfen und hinzufügen").clicked() && !self.board.trim().is_empty() {
                 check = Some(board(&self.platform, self.board.trim()));
+                input = Some((self.platform.clone(), self.board.clone()));
             }
         });
         match sources::detect(&self.board) {
@@ -348,6 +356,7 @@ impl App {
                             .clicked()
                         {
                             check = Some(Ok(source.clone()));
+                            input = self.finder.checked_input.clone();
                         }
                         dismiss = ui.button("Nicht hinzufügen").clicked();
                     });
@@ -433,6 +442,7 @@ impl App {
         }
         if let Some(source) = check {
             self.check_board(source?)?;
+            self.finder.checked_input = input;
         }
         Ok(())
     }
@@ -460,6 +470,10 @@ impl App {
     }
 
     fn check_board(&mut self, source: Source) -> Result<()> {
+        #[cfg(test)]
+        if let Some(probe) = self.finder.sample_probe {
+            return self.check_board_with(source, probe);
+        }
         self.check_board_with(source, |s| sources::probe(s, &AtomicBool::new(false)))
     }
 
@@ -502,8 +516,13 @@ impl App {
             self.w.profile.employers.insert(source.label(), name.into());
         }
         employers::add(&mut self.w.profile, source);
+        if let Some((platform, address)) = &self.finder.checked_input
+            && platform == &self.platform
+            && address == &self.board
+        {
+            self.board.clear();
+        }
         self.finder.reset_board();
-        self.board.clear();
         self.persist_profile()
     }
 
@@ -929,6 +948,74 @@ mod tests {
             sender: "example.org".into(),
             date: "2026-12-26".into(),
         }
+    }
+
+    #[test]
+    fn finishing_a_board_check_only_clears_the_unchanged_submitted_address() -> Result<()> {
+        for (replacement, failed) in [
+            (None, false),
+            (Some("zweites-board"), false),
+            (Some("zweites-board"), true),
+        ] {
+            let dir = tempfile::tempdir()?;
+            let (mut app, ctx) = start(dir.path())?;
+            app.platform = "Greenhouse".into();
+            app.board = "erstes-board".into();
+            app.finder.sample_probe = Some(if failed {
+                |_| Err(anyhow!("Testfehler"))
+            } else {
+                |_| Ok("Gefunden".into())
+            });
+            click(&mut app, &ctx, "Prüfen und hinzufügen");
+            // Do not process the queued response until after the next edit.
+            if let Some(next) = replacement {
+                app.board = next.into();
+            }
+            let reply = app
+                .pending
+                .take()
+                .unwrap()
+                .recv_timeout(Duration::from_secs(5))?;
+            app.handle(reply)?;
+            if failed {
+                assert!(app.w.profile.sources.is_empty());
+                click(&mut app, &ctx, "Trotzdem hinzufügen");
+            }
+            assert_eq!(app.board, replacement.unwrap_or_default());
+            assert_eq!(
+                app.db.load(app.id)?.profile.sources,
+                [Source::new("Greenhouse", "erstes-board")]
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn adding_an_employer_suggestion_preserves_the_typed_address() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let (mut app, ctx) = start(dir.path())?;
+        let (name, sector, platform, id) = sources::EMPLOYERS[0];
+        app.board = "https://jobs.lever.co/anderes-board/123".into();
+        let address = app.board.clone();
+        app.finder.sample_probe = Some(|_| Ok("Gefunden".into()));
+        click(
+            &mut app,
+            &ctx,
+            &format!("Arbeitgeber auswählen · {} Vorschläge", employers::COUNT),
+        );
+        click(&mut app, &ctx, &format!("{name} · {sector}"));
+        let reply = app
+            .pending
+            .take()
+            .unwrap()
+            .recv_timeout(Duration::from_secs(5))?;
+        app.handle(reply)?;
+        assert_eq!(app.board, address);
+        assert_eq!(
+            app.db.load(app.id)?.profile.sources,
+            [Source::new(platform, id)]
+        );
+        Ok(())
     }
 
     #[test]
