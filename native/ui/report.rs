@@ -12,7 +12,7 @@ pub(super) struct State {
     /// The newest month is chosen once per profile.
     basis: i64,
     gap_page: usize,
-    opened: bool,
+    pub(super) opened: bool,
     editing: Option<Edit>,
 }
 

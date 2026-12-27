@@ -598,6 +598,8 @@ impl App {
 
     fn select(&mut self, key: Option<String>) {
         self.view.cursor = None;
+        self.detail.returning = None;
+        self.detail.request = None;
         self.report.leave_details();
         self.apply.saved_mail = None;
         self.assist = self.assist.for_selection();

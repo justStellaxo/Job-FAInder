@@ -357,10 +357,14 @@ impl App {
         ui.heading("Lebenslauf abgleichen");
         if cv.is_empty() {
             if ui.button("Lebenslauf importieren").clicked() {
-                self.select(None);
-                self.page = Page::Resume;
+                self.resume_from_posting(key);
+                return Ok(());
             }
-            return Ok(());
+            design::hint(
+                ui,
+                "Du kannst auch hier einen Entwurf schreiben. Angaben ohne Beleg im Lebenslauf bestätigst du vor der Ausgabe einzeln.",
+            );
+            return self.draft_editor(ui, key, false);
         }
         let mut edit = false;
         if e.draft.is_empty()
@@ -411,6 +415,11 @@ impl App {
                 }
             }
         });
+        self.draft_editor(ui, key, edit)
+    }
+
+    fn draft_editor(&mut self, ui: &mut Ui, key: &str, mut edit: bool) -> Result<()> {
+        let e = self.w.entries.get_mut(key).unwrap();
         edit |= text_area(
             ui,
             "Eigener Entwurf für diese Stelle · Änderungen werden lokal gespeichert",

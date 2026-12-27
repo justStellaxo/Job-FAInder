@@ -1414,3 +1414,142 @@ fn replacing_a_recipient_without_saved_contacts_revokes_mail_approval() -> Resul
     assert!(!app.approved && !path.exists() && app.pending.is_none());
     Ok(())
 }
+
+#[test]
+fn importing_a_missing_cv_can_return_to_the_same_posting_and_source_list() -> Result<()> {
+    for page in [Page::Results, Page::Applications] {
+        let dir = tempfile::tempdir()?;
+        let (mut app, ctx) = demo_app(dir.path())?;
+        ctx.style_mut(|s| s.scroll_animation = egui::style::ScrollAnimation::none());
+        let key = app
+            .w
+            .entries
+            .iter()
+            .find(|(_, e)| e.job.title == "Rust Developer")
+            .unwrap()
+            .0
+            .clone();
+        app.w.profile.cv.clear();
+        app.persist_profile()?;
+        app.decide(&key, "Merkliste")?;
+        app.open_page(page);
+        app.filter.text = "Rust".into();
+        press_named(&mut app, &ctx, "Rust Developer");
+        let run = app.filter.run;
+        assert_eq!(app.selected.as_deref(), Some(key.as_str()));
+        press_named(&mut app, &ctx, "Lebenslauf importieren");
+        assert_eq!(app.page, Page::Resume);
+        assert!(app.selected.is_none());
+        let back = "← Zurück zu Rust Developer";
+        assert!(find(&screen(&mut app, &ctx), back).is_some());
+        // Reading a file does not decide on the job or automatically copy a draft.
+        let path = dir.path().join("Lebenslauf.txt");
+        std::fs::write(
+            &path,
+            "Alex Beispiel\nRust und SQL\nEntwicklung von Anwendungen",
+        )?;
+        app.import_cv(&path);
+        finish(&mut app)?;
+        assert!(app.w.profile.cv.contains("Rust und SQL"));
+        press_named(&mut app, &ctx, back);
+        assert_eq!(app.page, page);
+        assert_eq!(app.selected.as_deref(), Some(key.as_str()));
+        let _ = screen(&mut app, &ctx);
+        let details = screen(&mut app, &ctx);
+        assert!(find(&details, "Vollständigen CV als Entwurf übernehmen").is_some());
+        assert!(!app.approved);
+        let e = &app.w.entries[&key];
+        assert_eq!(e.status, "Merkliste");
+        assert!(e.draft.is_empty() && e.applied_on.is_empty());
+        press_named(&mut app, &ctx, "← Zur Liste");
+        assert_eq!(app.page, page);
+        assert_eq!(app.filter.run, run);
+        assert_eq!(app.filter.text, "Rust");
+    }
+    Ok(())
+}
+
+#[test]
+fn resume_return_is_available_without_import_but_never_in_another_profile() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    let id = app.id;
+    app.w.profile.cv.clear();
+    app.persist_profile()?;
+    let back = "← Zurück zu Rust Developer";
+    press_named(&mut app, &ctx, "Rust Developer");
+    let key = app.selected.clone().unwrap();
+    press_named(&mut app, &ctx, "Lebenslauf importieren");
+    press_named(&mut app, &ctx, back);
+    assert_eq!(app.selected.as_ref(), Some(&key));
+    assert_eq!(app.w.entries[&key].status, "Neu");
+    assert!(app.w.profile.cv.is_empty());
+    press_named(&mut app, &ctx, "Lebenslauf importieren");
+    assert!(find(&screen(&mut app, &ctx), back).is_some());
+    app.new_name = "Zweites Profil".into();
+    app.create()?;
+    app.open_page(Page::Resume);
+    assert!(find(&screen(&mut app, &ctx), back).is_none());
+    app.switch(id)?;
+    app.open_page(Page::Resume);
+    assert!(find(&screen(&mut app, &ctx), back).is_none());
+    assert!(app.selected.is_none());
+    Ok(())
+}
+
+#[test]
+fn a_person_can_write_and_resume_an_unverified_draft_without_a_cv_file() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    app.w.profile.cv.clear();
+    app.persist_profile()?;
+    press_named(&mut app, &ctx, "Rust Developer");
+    let key = app.selected.clone().unwrap();
+    let draft = "Ich habe fünf Jahre Erfahrung mit Rust.";
+    press_named(&mut app, &ctx, "Eigener Entwurf");
+    output(&mut app, &ctx, TALL, vec![Input::Text(draft.into())]);
+    assert_eq!(app.db.load(app.id)?.entries[&key].draft, draft);
+    assert!(!app.approved && !app.busy());
+    assert!(find(&screen(&mut app, &ctx), "Ich habe die Unterlagen").is_none());
+    drop(app);
+    let mut app = App::new(Store::open(dir.path())?, false)?;
+    app.open_page(Page::Applications);
+    press_named(&mut app, &ctx, "Rust Developer");
+    let out = screen(&mut app, &ctx);
+    assert_eq!(find(&out, "Eigener Entwurf").unwrap().value(), Some(draft));
+    assert!(find(&out, "Ich habe die Unterlagen").is_none());
+    assert!(app.w.profile.cv.is_empty() && app.w.entries[&key].applied_on.is_empty());
+    Ok(())
+}
+
+#[test]
+fn drafts_can_be_erased_without_first_importing_a_resume() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    app.w.profile.cv.clear();
+    app.persist_profile()?;
+    let k = app.w.entries.keys().next().unwrap().clone();
+    let e = app.w.entries.get_mut(&k).unwrap();
+    e.draft = "Vorlauf".into();
+    e.letter = "Anschreiben".into();
+    e.notes = "Termin".into();
+    e.analysis = "Rückmeldung".into();
+    e.mail_draft = Some(MailDraft {
+        body: "Nachricht".into(),
+        ..Default::default()
+    });
+    app.save(&k)?;
+    app.open_page(Page::Resume);
+    let remove = "Bestätigungen, alle Entwürfe und Anschreiben entfernen";
+    press_named(&mut app, &ctx, remove);
+    assert!(!app.db.load(app.id)?.entries[&k].draft.is_empty());
+    assert!(!app.erase.versions && !app.erase.documents);
+    press_named(&mut app, &ctx, "Endgültig löschen");
+    let stored = app.db.load(app.id)?;
+    let saved = &stored.entries[&k];
+    assert!(saved.draft.is_empty() && saved.letter.is_empty() && saved.analysis.is_empty());
+    assert!(saved.mail_draft.is_none());
+    assert_eq!(saved.notes, "Termin");
+    assert!(find(&screen(&mut app, &ctx), remove).is_none());
+    Ok(())
+}

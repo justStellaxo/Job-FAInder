@@ -6,6 +6,16 @@ use std::path::Path;
 #[cfg(test)]
 mod tests;
 
+/// Only valid while visiting the CV page from this exact posting.
+/// Importing a new file replaces the CV editor, not the return route.
+pub(super) struct Origin {
+    profile: i64,
+    page: Page,
+    key: String,
+    cursor: Option<usize>,
+    from_report: bool,
+}
+
 #[derive(Default)]
 pub(super) struct State {
     replace: bool,
@@ -67,7 +77,40 @@ fn skill_boxes(ui: &mut Ui, skills: &[&String], confirmed: &mut Vec<String>, sou
 }
 
 impl App {
+    pub(super) fn resume_from_posting(&mut self, key: &str) {
+        let origin = Origin {
+            profile: self.id,
+            page: self.page,
+            key: key.into(),
+            cursor: self.view.cursor,
+            from_report: self.report.opened,
+        };
+        self.open_page(Page::Resume);
+        self.detail.returning = Some(origin);
+        self.focus_content = Some(PageFocus::First);
+    }
+
     pub(super) fn resume(&mut self, ui: &mut Ui) -> Result<()> {
+        if let Some(origin) = self.detail.returning.take()
+            && origin.profile == self.id
+            && let Some(entry) = self.w.entries.get(&origin.key)
+        {
+            let title = if entry.job.title.trim().is_empty() {
+                "der Bewerbung"
+            } else {
+                entry.job.title.trim()
+            };
+            let back = ui.button(format!("← Zurück zu {title}"));
+            if back.clicked() {
+                self.open_page(origin.page);
+                self.select(Some(origin.key));
+                self.view.cursor = origin.cursor;
+                self.report.opened = origin.from_report;
+                self.detail.request = Some(details::Section::Documents);
+                return Ok(());
+            }
+            self.detail.returning = Some(origin);
+        }
         self.cv_section(ui)?;
         ui.separator();
         self.contact_section(ui)?;
@@ -115,6 +158,20 @@ impl App {
             return Ok(());
         }
         if !known {
+            // A draft, cover letter or imported archive can predate the first CV.
+            if !self.w.profile.confirmed.is_empty()
+                || self.w.profile.cv_file.is_some()
+                || self.w.entries.values().any(|e| {
+                    !e.draft.is_empty()
+                        || !e.letter.is_empty()
+                        || e.mail_draft.is_some()
+                        || !e.analysis.is_empty()
+                        || !e.interview.is_empty()
+                        || !e.versions.is_empty()
+                })
+            {
+                self.remove_cv_section(ui)?;
+            }
             return Ok(());
         }
         if let Some(file) = self.w.profile.cv_file.clone() {
@@ -158,10 +215,16 @@ impl App {
         if !self.confirm_delete {
             self.erase = Erase::default();
         }
+        let has_cv = !self.w.profile.cv.is_empty() || self.w.profile.cv_file.is_some();
+        let caption = if has_cv {
+            REMOVE_CV
+        } else {
+            "Bestätigungen, alle Entwürfe und Anschreiben entfernen"
+        };
         if ui
             .checkbox(
                 &mut self.confirm_delete,
-                RichText::new(REMOVE_CV).small().color(design::MUTED),
+                RichText::new(caption).small().color(design::MUTED),
             )
             .changed()
         {
@@ -172,7 +235,11 @@ impl App {
         if !self.confirm_delete {
             return Ok(());
         }
-        ui.label("Entfernt auch die Originaldatei, Mailentwürfe und gespeicherte KI-Antworten. Kontaktdaten bleiben. Aufbewahrte Fassungen können diese Dateien und Angaben weiterhin enthalten.");
+        ui.label(if has_cv {
+            "Entfernt auch die Originaldatei, Mailentwürfe und gespeicherte KI-Antworten. Notizen und Kontaktdaten bleiben. Aufbewahrte Fassungen können diese Dateien und Angaben weiterhin enthalten."
+        } else {
+            "Entfernt auch Mailentwürfe und gespeicherte KI-Antworten. Notizen und Kontaktdaten bleiben. Aufbewahrte Fassungen können diese Angaben weiterhin enthalten."
+        });
         ui.checkbox(
             &mut self.erase.versions,
             "Auch exportierte und übergebene Fassungen entfernen",
@@ -182,13 +249,18 @@ impl App {
             "Auch Zeugnisse und andere Anlagen des Profils entfernen",
         );
         let folder = self.db.backups();
+        let subject = if has_cv {
+            "den Lebenslauf"
+        } else {
+            "die bisherigen Daten"
+        };
         let warning = if folder.is_dir() {
             format!(
-                "Sicherungen enthalten den Lebenslauf weiter. Das gilt für eigene Kopien und den Ordner {}.",
+                "Sicherungen enthalten {subject} weiter. Das gilt für eigene Kopien und den Ordner {}.",
                 folder.display()
             )
         } else {
-            "Selbst erstellte Sicherungen enthalten den Lebenslauf weiter.".into()
+            format!("Selbst erstellte Sicherungen enthalten {subject} weiter.")
         };
         ui.label(design::bold(ui, warning, 16.).color(ui.visuals().warn_fg_color));
         let busy = self.busy();
@@ -215,11 +287,17 @@ impl App {
             self.settled()?;
             self.db.clear_cv(self.id, &mut self.w, self.erase)?;
             self.cv_skills = None;
-            self.apply.resume = State::default();
+            self.apply = Default::default();
+            self.late = None;
+            self.view.basis = None;
             self.confirm_delete = false;
             self.erase = Erase::default();
             self.select(None);
-            self.saved("Lebenslauf und zugehörige Entwürfe gelöscht");
+            self.saved(if has_cv {
+                "Lebenslauf und zugehörige Entwürfe gelöscht"
+            } else {
+                "Entwürfe und Bestätigungen gelöscht"
+            });
         }
         Ok(())
     }

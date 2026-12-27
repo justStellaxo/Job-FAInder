@@ -19,6 +19,8 @@ use chrono::{Local, NaiveDate, Utc};
 #[derive(Default)]
 pub(super) struct State {
     key: String,
+    pub(super) returning: Option<resume::Origin>,
+    pub(super) request: Option<Section>,
     /// Applications of the other profiles. They change only with the profile.
     others: Option<Vec<(String, Entry)>>,
     prior: Vec<prior::Prior>,
@@ -485,7 +487,7 @@ impl App {
                 format!("Alt+I ignorieren  ·  Alt+M merken  ·  {UNDO_KEY} rückgängig"),
             );
         }
-        let mut request = None;
+        let mut request = self.detail.request.take();
         if self.jump_links(ui, key, &e.status, &mut request) {
             decision = Some("In Arbeit".into());
         }
