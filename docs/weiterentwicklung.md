@@ -46,6 +46,8 @@ enthält den vollständigen Abgleich mit den ursprünglichen Anforderungen.
 | Vorrang | Geprüfter Ablauf | Belege |
 | --- | --- | --- |
 | 1 | Pflichtfragen, Einwilligung und Formularwechsel verhindern ungewollte Übergaben | [Lokale Browserprüfung](formularpruefung.md), `an_open_question_overrides_an_inconsistent_completion_flag` |
+| 1 | Vor dem Ausfüllen stimmt der sichtbare Titel mit der Freigabe überein. Das eingebettete Formular zeigt seine Zieladresse. | `reviewed_form_checks_the_visible_posting_before_and_during_each_transfer`, `the_hosted_form_displays_its_actual_destination_and_keeps_the_shared_lock` |
+| 1 | Eine beschädigte Sicherung reicht für eine Löschung nicht aus. Ein Abbruch erhält die vorherige Profilwahl. | `deleting_requires_a_readable_copy_of_every_profile`, `only_the_committed_change_pauses_selection_before_a_different_scheduled_profile` |
 | 1 | Nur die ursprüngliche Bewerbung kann eine zugeordnete Versandsperre klären | `resolving_a_form_rechecks_the_stored_owner_before_either_write`, `ownerless_locks_require_a_separate_check_after_deletion_or_restore`, `an_unreadable_prior_profile_never_permits_send_and_reopening_retries_the_check` |
 | 1 | Ein Schließversuch verwirft keine laufende Übergabe | `closing_cannot_discard_a_required_task_or_decide_in_the_background` |
 | 1 | Lebenslauf und Anlage werden zusammen mit dem Profil gespeichert | `failed_cv_replacement_keeps_the_old_profile_and_file_until_retry`, `failed_profile_writes_leave_no_cv_or_attachment_even_when_delete_is_blocked` |
@@ -55,6 +57,7 @@ enthält den vollständigen Abgleich mit den ursprünglichen Anforderungen.
 | 1 | Verneinungen im Lebenslauf und zusätzliche persönliche Aussagen werden getrennt geprüft | `a_wrapped_denial_is_a_quote_only_with_its_context`, `a_new_clause_beside_a_quote_is_checked_in_each_document` |
 | 1 | Anrede, Empfänger und Dateien passen zur Freigabe | `recipient_determines_both_greeting_and_letter_address`, `a_mail_export_only_reopens_for_the_same_approved_documents_in_the_same_order` |
 | 1 | Anzeigen an wiederverwendeten Adressen behalten ihre eigene Bewerbung und ihre Entwürfe | `old_drafts_stay_with_the_original_posting_when_a_link_is_reused`, `the_next_board_run_respects_two_separate_jobs_at_an_alert_link`, `completing_the_unique_web_hint_at_a_reused_link_needs_consent` |
+| 2 | Die frühere Anzeige bleibt vor der aktuellen erkennbar. Ausgewählte Anlagen und bearbeitbare Entwürfe sind unterscheidbar. | `refreshed_postings_show_the_original_application_before_the_current_heading`, `a_selected_attachment_stays_visible_but_only_editable_text_counts_as_a_draft` |
 | 2 | Bei Abbruch, Drosselung und unvollständiger Antwort entsteht keine falsche Schließung | `stopping_a_partial_board_keeps_saved_entries_and_continues_other_sources`, `explicit_json_refusals_do_not_trigger_more_titles_or_pages`, `duplicate_ids_on_a_single_board_page_do_not_prove_a_removal` |
 | 2 | Arbeitsort, Präsenzregeln, Gehalt und verneinte Anforderungen bleiben unterscheidbar | `a_confirmed_place_survives_the_original_hint_but_not_a_real_location_change`, `home_office_exclusions_and_other_benefits_stay_in_their_clause`, `ambiguous_salaries_stay_unread`, `negated_titles_lists_and_employer_mentions_do_not_award_skill_points` |
 | 2 | Gespeicherte Suchen und Filter bleiben nach Neustart und neuen Läufen erreichbar | `saved_searches_survive_restart_profile_switch_and_restore`, `an_overdue_search_never_uses_the_first_letter_of_a_missing_role`, `notice_and_older_run_restore_the_original_results_filter_without_hiding_new_jobs` |
@@ -62,6 +65,7 @@ enthält den vollständigen Abgleich mit den ursprünglichen Anforderungen.
 | 2 | Eigene Aufgaben, Fristen und Termine je Bewerbung | `editing_one_of_two_actual_applications_never_replaces_the_other_task`, `only_open_saved_jobs_with_a_real_deadline_within_a_week_are_due`, `the_chosen_appointment_survives_removal_of_an_earlier_one_in_another_profile` |
 | 2 | Ungeklärte Übergaben und fehlende Monatsangaben lassen sich direkt bearbeiten | `checking_delivery_reopens_the_exact_entry_and_preserves_the_month_without_confirming`, `each_proof_hint_focuses_the_missing_field_for_immediate_typing` |
 | 3 | Alle sieben Seiten bei schmalem Fenster und doppelter Größe, korrekte Anzeige von Auswahl und Tastaturfokus | `compact_menu_keeps_every_destination_in_view_at_double_size`, `only_the_current_page_is_marked_even_when_tab_moves_elsewhere`, `primary_button_distinguishes_hover_press_and_keyboard_focus`, [Vorleseprüfung](screenreaderpruefung.md) |
+| 3 | Beim Vergrößern bleiben Suchfelder, Texteingabe und Rückgängig-Verlauf erreichbar. | `zoom_reveals_the_tab_target_without_undoing_manual_scrolling`, `search_fields_keep_focus_and_local_undo_across_column_changes` |
 | 4 | 5.000 Stellen, Versionswechsel und Paketprüfung | [Alle Messwerte](lastpruefung.md), [Prüfprotokolle der Plattformen](rust-abnahme.md#prüfungen) |
 
 ## Prüfungen am 27.12.2026
@@ -81,7 +85,16 @@ enthält den vollständigen Abgleich mit den ursprünglichen Anforderungen.
   passten alle Ziele ins Menü. Beim Tabben rückten die Schaltflächen für
   die Suche, das Wiederherstellen und den Tabellenexport vollständig ins
   Bild. Von der ersten Titelzeile öffnete die Eingabetaste die Anzeige.
-  `Strg+0` stellte die normale Größe wieder her.
+  `Strg+0` stellte die normale Größe wieder her. Beim Wechsel von zwei
+  Spalten auf eine blieben die Schreibposition und der sichtbare Fokus in
+  beiden Suchfeldern erhalten. `Strg+Z` entfernte jeweils den letzten
+  Testbuchstaben aus „RustX“ und „BerlinY“.
+- Eine gesonderte Prüfung verglich den angezeigten
+  Sicherungsumfang mit einer gespeicherten Testdatei. Vorläufige Anschreiben
+  und E-Mails waren darin enthalten, eine noch nicht übernommene
+  Importvorschau fehlte wie vorgesehen. Der Test
+  `the_backup_notice_includes_unfinished_drafts_but_excludes_import_previews`
+  prüft beides.
 - Orca folgte dem Weg von der Profilanlage über die Offline-Demo zur
   ersten Stelle und in deren Notizen. Die [Prüfung des Versionswechsels](rust-abnahme.md#versionswechsel-unter-linux)
   vergleicht unter anderem gespeicherte Dateien und Versandsperren.

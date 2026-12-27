@@ -1,5 +1,71 @@
 # Änderungen
 
+## 0.2.0 · In Vorbereitung
+
+**Vor dem ersten Start** bitte die bisherige Version schließen und den
+Datenordner mit den Sicherungen aufbewahren. Beim [Wechsel von 0.1.x](docs/rust-desktop.md#daten-und-wechsel)
+erstellt JobFINDER eine Sicherung und aktualisiert das Datenformat. Ältere
+Versionen können die aktualisierte Datenbank nicht öffnen.
+
+### Vom Einstieg zur Bewerbung
+
+- Die [weiße Oberfläche](docs/weiterentwicklung.md) zeigt Rolle, Ort und
+  Suchaktionen direkt beim Einstieg. Die sieben Bereiche lassen sich per
+  Tastatur erreichen. Bei schmalen Fenstern und bis zu 200 % Vergrößerung
+  rücken die Felder untereinander. Die Texteingabe bleibt dabei aktiv.
+- Die Trefferliste zeigt mehr Stellen auf einmal. Die Schaltflächen für die vorherige
+  und nächste Stelle wechseln auch die Listenseite. Beim Zurückkehren bleibt
+  die gerade gelesene Stelle markiert.
+- Die Anzeige steht vor der Bearbeitung. Ein eigener Entwurf führt zurück
+  zur Schreibposition. Eine ausgewählte Anlage bleibt auch ohne Entwurf
+  auffindbar. Vor dem Export stehen Empfänger, Dateinamen und Reihenfolge
+  der Unterlagen fest.
+- Die Bewerbungsübersicht führt direkt zu Aufgaben, Fristen, Gesprächen und
+  ungeklärten Übergaben. Ändert sich die Anzeige, bleiben die ursprünglichen
+  Angaben erkennbar, auch in Erinnerungen und im Kalender. Fehlende Angaben
+  lassen sich aus dem Monatsnachweis heraus ergänzen. Die Demo zählt dort
+  nicht als Bewerbung.
+
+### Suche und Stellenangebot
+
+- Jetzt stehen [88 Arbeitgeber](docs/arbeitgeber.md) zur Wahl, 38 mehr als
+  in 0.1.2. Namen und Branchen sind durchsuchbar. Hinzu kommen weiterhin
+  [zehn Feeds](docs/feeds.md) und [116 Portale zum manuellen Öffnen](docs/portale.md).
+- Mehrere benannte Suchen je Profil speichern auch Quellen und Filter.
+  Die Treffer lassen sich auf reine Remote-Stellen oder auf Angebote ohne
+  bekannte Schließung beschränken. Die Ortsauswahl für Deutschland,
+  Österreich, die Schweiz und Liechtenstein erkennt weitere Orte und Postleitzahlen.
+- Die App erläutert vor einer Suche, wohin Suchbegriffe gehen. Für die
+  Wiederholung mit einer abgewählten Suchmaschine ist eine neue Zustimmung
+  nötig. Zeitpläne berücksichtigen laufende Eingaben und merken sich die
+  gewählte Schwelle für Hinweise.
+- Unvollständige Abrufe markieren Stellen nicht als verschwunden. Wiederverwendete
+  Links, getrennte Bewerbungen und nachträglich ergänzte Anzeigen werden
+  beim Abgleich mit den gespeicherten Angaben berücksichtigt.
+
+### Schutz der eigenen Daten
+
+- Die [Formularhilfe](docs/rust-browser.md) zeigt das genaue Formularziel und
+  prüft den sichtbaren Stellentitel vor der ersten Eingabe und während der
+  Übergabe. Offene Fragen und Einwilligungen bleiben manuell. Bei unklarem
+  Versand schützt die Sperre auch über Profilgrenzen hinweg.
+- Texte, Dateivorschauen, Jobalarme und die Funktion „Rückgängig“ bleiben
+  beim zugehörigen Profil. Beim Ersetzen des Lebenslaufs werden Original
+  und Text gemeinsam gespeichert. Zusätzliche Behauptungen und Verneinungen
+  werden auch über Zeilenumbrüche hinweg geprüft.
+- Vor einer manuellen Sicherung oder einer Profillöschung prüft die App,
+  ob die Kopie lesbare Profile, Stellen und Suchläufe enthält. Eine
+  Wiederherstellung vergleicht den lokalen Stand erneut und verwendet die
+  geprüfte Kopie aus der Vorschau. Geplante Suchen anderer oder wiederhergestellter
+  Profile warten auf eine ausdrückliche Auswahl.
+- Die Pakete enthalten die Lizenztexte aller vier eingebundenen
+  Oberflächenschriften. Für ältere Pakete stehen die [ergänzenden Hinweise](docs/schriftlizenzen-0.1.txt)
+  separat bereit.
+
+Die [172 Einzelkriterien](docs/abnahme-kriterien.md), die
+[Messungen mit 5.000 Stellen](docs/lastpruefung.md) und die
+[verbleibenden externen Prüfungen](docs/aufgaben.md) sind einzeln dokumentiert.
+
 ## [0.1.2](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.1.2) · Vorabversion vom 27.12.2026
 
 ### Unterlagen und Bewerbungen
@@ -31,7 +97,7 @@
   Die CSV-Vorschau zeigt Probleme mit der jeweiligen Zeilennummer.
 - Die Tastaturbedienung und die Beschriftung für Bildschirmleser wurden
   überarbeitet. Erinnerungen aus anderen Profilen bleiben sichtbar.
-- Die [Messung mit 5.000 Stellen](docs/lastpruefung.md) prüft den Aufbau der
+- Die [Messung mit 5.000 Stellen](docs/lastpruefung-0.1.2.md) prüft den Aufbau der
   Trefferliste und jede Filteränderung einzeln. Für die
   [172 Kriterien](docs/abnahme-kriterien.md) sind die Belege und Grenzen aufgeführt.
 
