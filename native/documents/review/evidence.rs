@@ -34,6 +34,7 @@ fn unfinished(after: &str) -> bool {
 /// quotes. For example, neither half of "Keine Erfahrung mit\nRust" alone
 /// conveys the applicant's statement. Keep independent CV entries separate.
 fn review_lines(text: &str) -> impl Iterator<Item = &str> {
+    let in_denial = cv::denied_items(text);
     let (mut start, mut end) = (0, 0);
     text.split_inclusive('\n').filter_map(move |part| {
         end += part.len();
@@ -42,7 +43,8 @@ fn review_lines(text: &str) -> impl Iterator<Item = &str> {
         // Check the context on either side of the break, with the omitted
         // skill represented by an empty span at the boundary.
         if end < text.len()
-            && (cv::denied(line, line.len(), line.len())
+            && (in_denial(end)
+                || cv::denied(line, line.len(), line.len())
                 || cv::denied(next, 0, 0)
                 || unfinished(next))
         {
@@ -61,6 +63,7 @@ impl<'a> Lines<'a> {
     fn new(text: &'a str) -> Self {
         Self(
             review_lines(text)
+                .filter(|line| !denied_group(line))
                 .flat_map(sentences)
                 .map(|line| (line, words(line)))
                 .collect(),
@@ -83,10 +86,18 @@ impl<'a> Lines<'a> {
     }
 }
 
+fn denied_group(line: &str) -> bool {
+    line.split_once('\n')
+        .is_some_and(|(first, _)| cv::denial_heading(first))
+}
+
 fn sentences(line: &str) -> impl Iterator<Item = &str> {
     static STOP: LazyLock<Regex> = LazyLock::new(|| pattern(r"[.!?]\s+"));
     let mut start = 0;
+    // A final period on one bullet cannot make the next one a positive quote.
+    let grouped = denied_group(line);
     STOP.find_iter(line)
+        .filter(move |_| !grouped)
         .map(|m| m.end())
         .chain(std::iter::once(line.len()))
         .map(move |end| {
@@ -575,4 +586,36 @@ fn denying_a_skill_is_not_evidence_for_a_new_claim_or_an_interview_answer() {
             .iter()
             .all(|s| s.confirmations.is_empty())
     );
+}
+
+#[test]
+fn a_negated_bullet_is_only_confirmed_with_its_original_denial() {
+    let today = chrono::Local::now().date_naive();
+    for cv in [
+        "Keine Erfahrung mit:\n• Docker\n• SQL\nKenntnisse\nRust",
+        "Keine Erfahrung mit\nDocker.\n• SQL.\nKenntnisse\nRust",
+    ] {
+        let p = Profile {
+            cv: cv.to_owned(),
+            ..Default::default()
+        };
+        let mut e = Entry {
+            draft: cv.to_owned(),
+            ..Default::default()
+        };
+        assert!(evidence(&e, &p, today).statements.is_empty());
+        e.draft = "Rust".into();
+        assert!(evidence(&e, &p, today).statements.is_empty());
+        for claim in ["SQL", "• SQL", "• SQL.", "Ich nutze SQL."] {
+            e.draft = claim.into();
+            let checked = evidence(&e, &p, today);
+            assert!(
+                checked
+                    .statements
+                    .iter()
+                    .any(|s| !s.confirmations.is_empty()),
+                "{cv}: {claim}"
+            );
+        }
+    }
 }

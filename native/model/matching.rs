@@ -70,9 +70,12 @@ static NEGATED_AFTER: LazyLock<Regex> = LazyLock::new(|| {
 
 /// "keine Erfahrung mit Docker, Helm oder": everything listed after it is negated as well.
 static NEGATED_LIST: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"(?i)(?:^|[^\p{Alphabetic}])(?:kein(?:e[nrms]?)?|ohne|no|without)\s+(?:\p{Alphabetic}+\s+)?(?:erfahrung(?:en)?|kenntnisse|experience|knowledge)\s+(?:mit|in|with|of|im\s+bereich)\s+(?:[\w+#./-]+(?:\s*,\s*|\s+(?:und|oder|and|or|nor)\s+|\s*/\s*)){1,6}$",
-    )
+    Regex::new(concat!(
+        r"(?i)(?:^|[^\p{Alphabetic}])(?:kein(?:e[nrms]?)?|ohne|no|without)\s+",
+        r"(?:\p{Alphabetic}+\s+)?(?:erfahrung(?:en)?|kenntnisse|experience|knowledge)",
+        r"(?:\s+(?:mit|in|with|of|im\s+bereich)(?:\s*[:：]\s*|\s+)|\s*[:：]\s*)",
+        r"(?:[\w+#./-]+(?:\s*,\s*|\s+(?:und|oder|and|or|nor)\s+|\s*/\s*)){0,6}$",
+    ))
     .expect("negation pattern")
 });
 
@@ -89,8 +92,11 @@ pub fn negated(text: &str, start: usize, end: usize) -> bool {
     // "SQL\nKeine Erfahrung mit Docker" says nothing negative about SQL.
     // Keep wrapping within "SQL\nnicht erforderlich" and "SQL: keine Erfahrung".
     static NEXT_SUBJECT: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"(?i)^\s*(?:keine?|no)\s+(?:erfahrung|kenntnisse|experience|knowledge)\s+(?:mit|in|with|of)\s+\S")
-            .expect("negation belongs to a following skill")
+        Regex::new(concat!(
+            r"(?i)^\s*(?:keine?|no)\s+(?:erfahrung|kenntnisse|experience|knowledge)",
+            r"(?:\s+(?:mit|in|with|of|im\s+bereich)(?:\s*[:：]\s*|\s+)|\s*[:：]\s*)\S",
+        ))
+        .expect("negation belongs to a following skill")
     });
     let before = tail(&text[..start], 120);
     NEGATED_BEFORE.is_match(before)

@@ -1124,4 +1124,23 @@ Java Developer",
         let long = parse(&format!("Info\n{}\nSkills: Rust", &limit[..100_000])).unwrap();
         assert!(long.text.ends_with("## Skills\nRust"));
     }
+
+    #[test]
+    fn copied_lists_keep_the_denial_until_a_new_section() {
+        for heading in [
+            "Keine Erfahrung mit:",
+            "Keine Erfahrung mit",
+            "No experience with:",
+        ] {
+            for items in ["• Docker\n• SQL", "•\nDocker\n•\nSQL", "- Docker\n- SQL"] {
+                let p = parse(&format!(
+                    "LinkedIn\nInfo\n{heading}\n{items}\nKenntnisse\nRust"
+                ))
+                .unwrap();
+                assert!(p.text.contains("Docker") && p.text.contains("SQL"));
+                assert_eq!(cv::skills(&p.text), ["Rust"], "{}", p.text);
+                assert!(cv::skill_source(&p.text, "SQL").is_none());
+            }
+        }
+    }
 }

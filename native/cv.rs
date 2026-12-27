@@ -899,6 +899,62 @@ static LIST_GAP: LazyLock<Regex> = LazyLock::new(|| {
         .expect("list pattern")
 });
 
+/// A label on a line of its own sets the meaning of the following bullets.
+/// Do not extend an in-line denial ("no SQL") to unrelated new entries.
+pub(crate) fn denial_heading(line: &str) -> bool {
+    static HEADER: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(concat!(
+            r"(?i)\b(?:kein(?:e[nrms]?)?|ohne|no|without)\s+",
+            r"(?:(?:praktische[nr]?|berufliche[nr]?|fundierte[nr]?|relevante[nr]?|prior|practical|professional|hands-on)\s+)?",
+            r"(?:erfahrung(?:en)?|kenntnisse[n]?|praxis|experience|knowledge|skills)",
+            r"(?:\s+(?:mit|in|im umgang mit|im bereich|with|of))?\s*[:：]?\s*$"
+        ))
+        .expect("negative list heading")
+    });
+    HEADER.is_match(line.trim_end_matches(['*', ' ']))
+}
+
+/// Precompute ranges once per text, including a first wrapped item without
+/// its bullet and bullets copied on a line of their own. Keep the original
+/// bytes so exact quotes still include the denial and retain their offsets.
+pub(crate) fn denied_items(text: &str) -> impl Fn(usize) -> bool {
+    let mut ranges: Vec<Range<usize>> = Vec::new();
+    if text.contains('\n') {
+        let mut start = None;
+        let mut wrapped = false;
+        let mut end = 0;
+        for line in text.split_inclusive('\n') {
+            let at = end;
+            end += line.len();
+            let line = line.trim();
+            if let Some(first) = start {
+                if let Some(body) = bullet(line) {
+                    wrapped = body.is_empty();
+                    continue;
+                }
+                if wrapped && !line.is_empty() && heading(line).is_none() {
+                    wrapped = false;
+                    continue;
+                }
+                ranges.push(first..at);
+                start = None;
+            }
+            if denial_heading(line) {
+                start = Some(end);
+                wrapped = true;
+            }
+        }
+        if let Some(first) = start {
+            ranges.push(first..end);
+        }
+    }
+    move |at| {
+        ranges
+            .get(ranges.partition_point(|r| r.end <= at))
+            .is_some_and(|r| r.contains(&at))
+    }
+}
+
 /// Apply the same exclusions to dictionary matches and manually named skills.
 /// Only a denial attached to this skill counts, not one in the next clause.
 pub(crate) fn denied(text: &str, start: usize, end: usize) -> bool {
@@ -1026,7 +1082,11 @@ pub fn skill_source(cv: &str, skill: &str) -> Option<String> {
     let pattern = Regex::new(&format!("(?i){phrase}")).ok()?;
     let word = |c: char| c.is_alphanumeric() || matches!(c, '_' | '#' | '+');
     let mut links = LINKS.find_iter(cv).peekable();
+    let in_denial = denied_items(cv);
     for hit in pattern.find_iter(cv) {
+        if in_denial(hit.start()) {
+            continue;
+        }
         let before = &cv[..hit.start()];
         let after = &cv[hit.end()..];
         if before.ends_with(word) || after.starts_with(word) || denied(cv, hit.start(), hit.end()) {
@@ -1072,6 +1132,7 @@ pub fn evidence(cv: &str, job: &str) -> Vec<String> {
 fn mentions(text: &str) -> Vec<(&'static str, Range<usize>)> {
     let links: Vec<_> = LINKS.find_iter(text).map(|m| m.range()).collect();
     let mut found = Vec::new();
+    let in_denial = denied_items(text);
     let mut negated_end = None;
     let mut at = 0;
     while let Some(hit) = LEXICON
@@ -1103,7 +1164,8 @@ fn mentions(text: &str) -> Vec<(&'static str, Range<usize>)> {
         if !accepted(text, hit.start(), hit.end(), alias) {
             continue;
         }
-        let negated = denied(text, hit.start(), hit.end())
+        let negated = in_denial(hit.start())
+            || denied(text, hit.start(), hit.end())
             || negated_end.is_some_and(|end: usize| LIST_GAP.is_match(&text[end..hit.start()]));
         if negated {
             negated_end = Some(hit.end());
@@ -2039,5 +2101,48 @@ mod tests {
         assert!(export(&dir.0.join("b.txt"), " \n").is_err());
         assert!(export(&dir.0.join("missing").join("b.txt"), CV).is_err());
         assert_eq!(fs::read_dir(&dir.0).unwrap().count(), 2);
+    }
+
+    #[test]
+    fn a_denial_with_a_colon_belongs_to_its_own_items_only() {
+        for line in [
+            "Keine Erfahrung mit: Docker, SQL",
+            "Keine Kenntnisse: Docker und SQL",
+            "Keine Erfahrung mit:\n• Docker\n• SQL",
+            "No experience with: Docker or SQL",
+        ] {
+            let text = format!("Rust\n{line}\nKenntnisse\nGit");
+            assert_eq!(skills(&text), ["Rust", "Git"], "{text}");
+            assert!(skill_source(&text, "Docker").is_none(), "{text}");
+            assert!(skill_source(&text, "SQL").is_none(), "{text}");
+            assert_eq!(skill_source(&text, "Rust").as_deref(), Some("Rust"));
+        }
+        assert!(skills("Rust: keine Kenntnisse").is_empty());
+    }
+
+    #[test]
+    fn a_negative_bullet_list_has_no_positive_evidence_and_stops_before_new_claims() {
+        for heading in [
+            "Keine Erfahrung mit:",
+            "Keine Erfahrung mit",
+            "Keine Kenntnisse:",
+            "No experience with:",
+        ] {
+            let text =
+                format!("{heading}\r\n• Docker\r\n• SQL\r\n• Korbflechten\r\nKenntnisse\r\n• Rust");
+            assert_eq!(skills(&text), ["Rust"], "{text}");
+            for skill in ["Docker", "SQL", "Korbflechten"] {
+                assert!(skill_source(&text, skill).is_none(), "{text}: {skill}");
+            }
+            assert!(evidence(&text, "Docker, SQL").is_empty());
+            assert_eq!(gaps(&text, "Docker, SQL, Rust"), ["Docker", "SQL"]);
+            let later = format!("{text}\nIch nutze SQL.");
+            assert_eq!(skills(&later), ["Rust", "SQL"]);
+            assert!(skill_source(&later, "SQL").unwrap().contains("Ich nutze"));
+        }
+        assert_eq!(
+            skills("Keine Probleme mit:\n• Docker\n• SQL"),
+            ["Docker", "SQL"]
+        );
     }
 }

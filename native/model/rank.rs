@@ -100,7 +100,7 @@ fn stamp(input: impl Hash) -> u64 {
 fn text_rules(p: &Profile) -> u64 {
     stamp((
         env!("CARGO_PKG_VERSION"),
-        8_u8, // Rule revision within a release series.
+        9_u8, // Rule revision within a release series.
         [&p.query, &p.skills, &p.exclude],
         &p.confirmed,
         p.targeted,

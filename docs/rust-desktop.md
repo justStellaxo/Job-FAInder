@@ -207,7 +207,9 @@ die letzte Entscheidung zurück. Wischen verschickt keine Bewerbung.
    kommst, führt die Schaltfläche mit ihrem Titel zurück.
 3. **Dein Lebenslauftext ist bereits bestätigt.** Die Auswahl erkannter
    Kenntnisse ist freiwillig. Sie ergänzt die gewünschten Kenntnisse für
-   die Passung. Verwende für die Stelle passende Passagen, die Vorlage
+   die Passung. Stehen unter „Keine Erfahrung mit“ mehrere Listenpunkte,
+   bleibt diese Einschränkung beim Abgleich erhalten. Prüfe den Zusammenhang
+   nach einem Import. Verwende für die Stelle passende Passagen, die Vorlage
    für das Anschreiben, die Checkliste und die Gesprächsfragen.
 4. Unter **Zur Prüfung und Ausgabe** siehst du die ausgewählten Unterlagen.
    Wenn du **In der Mappe das Original-PDF statt des Entwurfs verwenden**

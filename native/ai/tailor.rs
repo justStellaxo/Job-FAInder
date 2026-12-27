@@ -377,10 +377,12 @@ fn apply(plan: Plan, job: &str, cv: &str) -> Result<Proposal> {
         }
         seen.insert(line);
     }
+    let in_denial = cv::denied_items(cv);
     let mut edits = plan
         .edits
         .iter()
         .filter_map(|edit| edit.location(&job, cv))
+        .filter(|(range, _)| !in_denial(range.start))
         .collect::<Vec<_>>();
     edits.sort_unstable_by_key(|(range, _)| range.start);
     if edits.windows(2).any(|pair| pair[0].0 == pair[1].0) {
@@ -862,5 +864,15 @@ mod tests {
         let job = "Keine Erfahrung mit Rust erforderlich. Tests mit SQL sind Pflicht.";
         assert!(proposal(job, "Keine Erfahrung mit Rust erforderlich.").is_ok());
         assert!(proposal(job, "Tests mit SQL sind Pflicht").is_ok());
+    }
+
+    #[test]
+    fn a_second_bullet_under_a_denial_cannot_become_experience() {
+        let old = "Tests in Rust entwickeln";
+        let cv = format!("Keine Erfahrung mit:\n• Dokumentation\n• {old}\n\n{CV}");
+        let plan = Plan {
+            edits: vec![edit(old, "Ich entwickle Tests in Rust")],
+        };
+        assert!(apply(plan, JOB, &cv).is_err());
     }
 }
