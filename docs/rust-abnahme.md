@@ -61,6 +61,23 @@ Die [Windows-Prüfung](screenreaderpruefung.md#windows-ui-automation-am-27122026
 und die [Übernahme älterer Arbeitsbereiche](#versionswechsel-unter-linux)
 wurden mit den Paketen des Entwurfs wiederholt.
 
+**Sichtprüfung am Linux-Paket 0.1.2** auf Ubuntu 26.04.1 unter X11 ohne
+Netzwerkzugriff. Alle Daten waren erfunden. Die Fensterbilder stammen aus
+getrennten Durchläufen außerhalb der Zeitmessung.
+
+- **A-06.2 bis A-06.4** Im eigenen Lebenslauf und im Anschreiben stand
+  „Ich arbeite mit Rust und SQL.“ Für die Passung zum Profil war allein
+  Rust ausgewählt. Die App zeigte den Satz als wörtlichen Beleg. Die
+  allgemeine Freigabe war direkt wählbar. Bei der Ergänzung „Ich habe
+  5 Jahre Erfahrung und einen Master.“ verlangte das Fenster erst
+  Einzelbestätigungen. Die Anzeige mit diesen Anforderungen war in beiden
+  Durchläufen gleich.
+- **N-6 und gespeicherter Filter** Die App zeigte alle 5.000 Teststellen
+  auf 250 Seiten. Nach Eingabe von „Entwicklungsteam Koeln“ blieben
+  250 Treffer auf 13 Seiten. Nach Beenden und erneutem Öffnen waren
+  Eingabe, Anzahl und erste Treffer gleich. Die Datenbank enthielt
+  weiterhin alle 5.000 Einträge und bestand die Integritätsprüfung.
+
 Im [Plattformlauf zu `12ad15e`](https://github.com/justStellaxo/Job-FAInder/actions/runs/52059626229)
 bestanden alle zehn Prüfaufträge auf Windows und Linux. Das [Linux-Programm](https://github.com/justStellaxo/Job-FAInder/actions/runs/52059626229/job/160969476629)
 öffnete ein Fenster unter X11 und unter Wayland ohne X11. Das [entpackte Linux-Archiv](https://github.com/justStellaxo/Job-FAInder/actions/runs/52059626229/job/160970068569)
