@@ -20,7 +20,13 @@ fn posting(i: usize, today: NaiveDate) -> Job {
     let cohort = i % 5;
     let age = [31, 14, 9, 2, 1][cohort];
     let d = &mut j.details;
-    d.published = (today - Days::new(age)).to_string();
+    let published = today - Days::new(age);
+    d.published = published.to_string();
+    // The saved Greenhouse postings have four-week deadlines. The oldest
+    // 500 have expired. Lever postings in the latest run have no deadline.
+    if j.source == "Greenhouse" {
+        d.expires = (published + Days::new(28)).to_string();
+    }
     d.contract = [
         "Vollzeit, unbefristet",
         "Vollzeit, befristet",
@@ -81,6 +87,12 @@ fn populate(dir: &Path, today: NaiveDate) -> Result<()> {
             e.status = "Merkliste".into();
         } else if i % 10 == 9 {
             e.status = "Ignoriert".into();
+        }
+        // Two further sets with unexpired deadlines, outside the latest run.
+        if i % 10 == 1 {
+            e.closed = true;
+        } else if i % 20 == 7 {
+            e.missing_since = (today - Days::new(1)).to_string();
         }
         if i.is_multiple_of(2) {
             run.keys.push(key.clone());
@@ -227,6 +239,13 @@ fn saved_results_5000() -> Result<()> {
     })?;
     m.filter("Passung ab 70 %", 1000, |f| f.criteria.min_score = 70)?;
     m.filter("Remote oder hybrid", 2500, |f| f.criteria.remote = true)?;
+    m.filter("Nur als remote eingestuft", 1250, |f| {
+        f.criteria.remote_only = true
+    })?;
+    // 500 expired, 500 closed and 250 missing postings.
+    m.filter("Nur aktive Stellen", 3750, |f| {
+        f.criteria.active_only = true
+    })?;
     m.filter("Neueste zuerst", COUNT, |f| f.criteria.newest = true)?;
     m.filter("Titel A–Z", COUNT, |f| {
         f.criteria.alphabetical = Some(Alphabetical::Title)
