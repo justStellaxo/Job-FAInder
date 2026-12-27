@@ -202,6 +202,8 @@ enum PageFocus {
     First,
     Posting(String),
     Run(history::Origin),
+    AgendaButton,
+    Reminder(reminders::Anchor),
 }
 
 /// Use egui's actual Tab order. The first enabled control depends on the
@@ -615,6 +617,7 @@ impl App {
         self.detail.returning = None;
         self.detail.request = None;
         self.report.leave_details();
+        self.reminders.origin = None;
         self.apply.leave_entry();
         self.assist = self.assist.for_selection();
         self.detail.clear_link();
@@ -1159,6 +1162,7 @@ impl App {
     }
 
     fn open_page(&mut self, page: Page) {
+        self.reminders.agenda = false;
         if page != self.page {
             self.data.confirmed = false;
             self.run_notice = false;
@@ -1254,6 +1258,9 @@ impl App {
         }
         if self.id == 0 && self.page != Page::Settings {
             return self.welcome(ui);
+        }
+        if self.page == Page::Applications && self.selected.is_none() && self.reminders.agenda {
+            return self.agenda(ui);
         }
         if self.selected.is_some() || matches!(self.page, Page::Results | Page::Applications) {
             self.update_scores()?;
@@ -1367,7 +1374,13 @@ impl App {
                 } else {
                     self.filter.page
                 };
-                let id = (self.page, self.selected.clone(), page, self.id);
+                let id = (
+                    self.page,
+                    self.selected.clone(),
+                    page,
+                    self.id,
+                    self.reminders.agenda,
+                );
                 // Mouse presses over disabled controls must not drag the page.
                 // Keep egui's keyboard stop even without the touch gesture.
                 let touch = ctx.input(|i| i.any_touches());
@@ -1398,7 +1411,12 @@ impl App {
                             });
                             // ScrollArea only scopes scroll position. Editors also
                             // need their own IDs for cursor and undo history.
-                            let scope = (self.id, self.page, self.selected.clone());
+                            let scope = (
+                                self.id,
+                                self.page,
+                                self.selected.clone(),
+                                self.reminders.agenda,
+                            );
                             if let Err(err) = ui.push_id(scope, |ui| self.content(ui)).inner {
                                 self.error = err.to_string();
                             }

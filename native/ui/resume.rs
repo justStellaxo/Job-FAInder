@@ -14,6 +14,7 @@ pub(super) struct Origin {
     key: String,
     cursor: Option<usize>,
     from_report: bool,
+    reminder: Option<reminders::Origin>,
 }
 
 #[derive(Default)]
@@ -122,6 +123,7 @@ impl App {
             key: key.into(),
             cursor: self.view.cursor,
             from_report: self.report.opened,
+            reminder: self.reminders.origin.take(),
         };
         self.open_page(Page::Resume);
         self.detail.returning = Some(origin);
@@ -153,6 +155,7 @@ impl App {
                 self.select(Some(origin.key));
                 self.view.cursor = origin.cursor;
                 self.report.opened = origin.from_report;
+                self.reminders.origin = origin.reminder;
                 self.detail.request = Some(details::Section::Documents);
                 return Ok(());
             }

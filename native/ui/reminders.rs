@@ -6,11 +6,63 @@ use chrono::{Days, Local, NaiveDate, NaiveTime};
 
 const PER_PAGE: usize = 5;
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum Category {
+    #[default]
+    All,
+    Tasks,
+    Appointments,
+    Deadlines,
+}
+
+/// A single posting can have several appointments. The same posting key can
+/// also belong to a different profile. Never use the page number as identity.
+#[derive(Clone)]
+pub(super) struct Anchor {
+    profile: i64,
+    key: String,
+    kind: Kind,
+    position: usize,
+}
+
+impl Anchor {
+    fn matches(&self, row: &Due<'_>) -> bool {
+        if row.posting.profile != self.profile || row.posting.key != self.key {
+            return false;
+        }
+        match (self.kind, row.kind) {
+            // Moving an appointment or deleting a different one may change
+            // both its time and position. Prefer its durable calendar ID.
+            (Kind::Appointment(_, _, Some(before)), Kind::Appointment(_, _, Some(after))) => {
+                before == after
+            }
+            (Kind::Appointment(_, before, _), Kind::Appointment(_, after, _)) => before == after,
+            (
+                Kind::FollowUp | Kind::Undated | Kind::Invalid,
+                Kind::FollowUp | Kind::Undated | Kind::Invalid,
+            ) => true,
+            (Kind::Deadline, Kind::Deadline) => true,
+            _ => false,
+        }
+    }
+}
+
+#[derive(Clone)]
+pub(super) struct Origin {
+    profile: i64,
+    page: Page,
+    row: Anchor,
+}
+
 pub(super) struct State {
     others: Vec<Reminder>,
     unavailable: bool,
     pub(super) show_others: bool,
-    page: usize,
+    pub(super) agenda: bool,
+    pub(super) origin: Option<Origin>,
+    category: Category,
+    agenda_page: usize,
+    search_page: usize,
     day: Option<NaiveDate>,
 }
 
@@ -25,7 +77,11 @@ impl State {
             unavailable: others.is_err(),
             others: others.unwrap_or_default(),
             show_others: true,
-            page: 0,
+            agenda: false,
+            origin: None,
+            category: Category::All,
+            agenda_page: 0,
+            search_page: 0,
             day: None,
         }
     }
@@ -41,11 +97,13 @@ struct Posting<'a> {
     status: &'a str,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 enum Kind {
-    Appointment(NaiveTime),
+    Appointment(NaiveTime, usize, Option<u64>),
     Deadline,
     FollowUp,
+    Undated,
+    Invalid,
 }
 
 #[derive(Clone, Copy)]
@@ -55,17 +113,36 @@ enum Action {
 }
 
 struct Due<'a> {
-    day: NaiveDate,
+    day: Option<NaiveDate>,
     kind: Kind,
     what: &'a str,
     posting: Posting<'a>,
 }
 
+/// Search announces due items at startup. The agenda covers the active
+/// profile's entire planning horizon, independently of the list filters.
+#[derive(Clone, Copy)]
+struct Window {
+    today: NaiveDate,
+    agenda: bool,
+}
+
 impl<'a> Posting<'a> {
+    fn local(profile: i64, name: &'a str, key: &'a str, e: &'a Entry, status: &'a str) -> Self {
+        Self {
+            profile,
+            name,
+            key,
+            title: &e.job.title,
+            company: e.reminder_employer(),
+            status,
+        }
+    }
+
     fn collect(
         self,
         out: &mut Vec<Due<'a>>,
-        today: NaiveDate,
+        window: Window,
         follow_up: &'a str,
         task: &'a str,
         appointments: &'a [Appointment],
@@ -74,41 +151,52 @@ impl<'a> Posting<'a> {
         if self.status == "Ignoriert" {
             return;
         }
-        if !follow_up.is_empty()
-            && let Some(day) = details::date(follow_up).filter(|d| *d <= today)
-        {
+        let today = window.today;
+        if !follow_up.is_empty() {
+            let day = details::date(follow_up);
             let what = match task.trim() {
                 "" => "Wiedervorlage",
                 task => task,
             };
-            out.push(Due {
-                day,
-                kind: Kind::FollowUp,
-                what,
-                posting: self,
-            });
+            if window.agenda || day.is_some_and(|d| d <= today) {
+                out.push(Due {
+                    day,
+                    kind: if day.is_some() {
+                        Kind::FollowUp
+                    } else {
+                        Kind::Invalid
+                    },
+                    what,
+                    posting: self,
+                });
+            }
         }
         if matches!(self.status, "Absage" | "Zurückgezogen") {
             return;
         }
-        let week = today..=today + Days::new(7);
-        if let Some(day) = deadline.filter(|d| week.contains(d)) {
+        let end = if window.agenda {
+            NaiveDate::MAX
+        } else {
+            today + Days::new(7)
+        };
+        let horizon = today..=end;
+        if let Some(day) = deadline.filter(|d| horizon.contains(d)) {
             out.push(Due {
-                day,
+                day: Some(day),
                 kind: Kind::Deadline,
                 what: "Bewerbungsfrist laut Anzeige",
                 posting: self,
             });
         }
-        for a in appointments {
-            if let Some(start) = a.starts_at().filter(|t| week.contains(&t.date())) {
+        for (index, a) in appointments.iter().enumerate() {
+            if let Some(start) = a.starts_at().filter(|t| horizon.contains(&t.date())) {
                 let what = match a.title.trim() {
                     "" => "Termin",
                     title => title,
                 };
                 out.push(Due {
-                    day: start.date(),
-                    kind: Kind::Appointment(start.time()),
+                    day: Some(start.date()),
+                    kind: Kind::Appointment(start.time(), index, a.uid),
                     what,
                     posting: self,
                 });
@@ -126,7 +214,11 @@ impl App {
             "" => "Wiedervorlage",
             text => text,
         };
-        let prior = format!("{} · {task}", entry.follow_up);
+        let prior = if entry.follow_up.is_empty() {
+            task.to_owned()
+        } else {
+            format!("{} · {task}", entry.follow_up)
+        };
         let calendar = entry.follow_up_uid.is_some();
         let message = match action {
             Action::Complete => {
@@ -156,25 +248,81 @@ impl App {
         Ok(())
     }
 
+    pub(super) fn reminder_back_label(&self) -> Option<String> {
+        let origin = self.reminders.origin.as_ref()?;
+        if origin.page == Page::Applications {
+            return Some("← Zu Aufgaben und Terminen".into());
+        }
+        let profile = self.profiles.iter().find(|(id, _)| *id == origin.profile);
+        Some(match profile {
+            Some((id, name)) if *id != self.id => format!("← Zur Suche · Profil „{name}“"),
+            _ => "← Zur Suche".into(),
+        })
+    }
+
+    pub(super) fn return_to_reminder(&mut self) -> Result<()> {
+        // Keep the route available if switching or saving fails.
+        let Some(origin) = self.reminders.origin.clone() else {
+            return Ok(());
+        };
+        if origin.profile != self.id {
+            self.settled()?;
+            self.save_all()?;
+            self.switch(origin.profile)?;
+        }
+        self.open_page(origin.page);
+        self.reminders.agenda = origin.page == Page::Applications;
+        self.focus_content = Some(PageFocus::Reminder(origin.row));
+        Ok(())
+    }
+
+    pub(super) fn agenda(&mut self, ui: &mut Ui) -> Result<()> {
+        ui.spacing_mut().item_spacing = egui::vec2(10., 6.);
+        if ui.button("← Zu Bewerbungen").clicked() {
+            self.reminders.agenda = false;
+            self.focus_content = Some(PageFocus::AgendaButton);
+            return Ok(());
+        }
+        design::title(ui, "Aufgaben und Termine");
+        design::hint(
+            ui,
+            format!(
+                "Profil „{}“ · unabhängig von den Listenfiltern",
+                self.w.profile.name
+            ),
+        );
+        ui.horizontal_wrapped(|ui| {
+            for (category, label) in [
+                (Category::All, "Alle"),
+                (Category::Tasks, "Aufgaben"),
+                (Category::Appointments, "Termine"),
+                (Category::Deadlines, "Fristen"),
+            ] {
+                if ui
+                    .selectable_value(&mut self.reminders.category, category, label)
+                    .changed()
+                {
+                    self.reminders.agenda_page = 0;
+                }
+            }
+        });
+        self.due(ui)?;
+        Ok(())
+    }
+
     /// Opening a reminder can switch profiles. Stop drawing the old page afterwards.
     pub(super) fn due(&mut self, ui: &mut Ui) -> Result<bool> {
         let today = Local::now().date_naive();
+        let agenda = self.reminders.agenda;
+        let window = Window { today, agenda };
         let mut due = Vec::new();
         // Refresh the date even if the app stays idle with scheduled searches off.
         ui.ctx().request_repaint_after(Duration::from_secs(60));
         for item in self.w.reminder_entries() {
             let e = item.entry;
-            Posting {
-                profile: self.id,
-                name: &self.w.profile.name,
-                key: item.key,
-                title: &e.job.title,
-                company: e.reminder_employer(),
-                status: item.status,
-            }
-            .collect(
+            Posting::local(self.id, &self.w.profile.name, item.key, e, item.status).collect(
                 &mut due,
-                today,
+                window,
                 item.follow_up,
                 &e.next_task,
                 &e.appointments,
@@ -185,66 +333,100 @@ impl App {
         let state = &mut self.reminders;
         if state.day != Some(today) {
             state.day = Some(today);
-            state.page = 0;
+            state.search_page = 0;
+            state.agenda_page = 0;
         }
-        if state.unavailable {
-            ui.colored_label(Color32::DARK_RED, "Weitere Profile konnten nicht auf Aufgaben, Termine und Fristen geprüft werden. Bitte die Profile einzeln öffnen.");
-        }
-        let local = due.len();
-        for r in &state.others {
-            Posting {
-                profile: r.profile,
-                name: &r.name,
-                key: &r.key,
-                title: &r.title,
-                company: &r.company,
-                status: &r.status,
+        if agenda {
+            // Undated tasks aren't part of the startup reminder projection.
+            // Don't resurrect a peer's task superseded by a shared edit.
+            for (key, e) in &self.w.entries {
+                if e.follow_up.is_empty()
+                    && !e.next_task.trim().is_empty()
+                    && self.w.tracker(key) == *key
+                {
+                    let status = self.w.task_status(key);
+                    if status != "Ignoriert" {
+                        due.push(Due {
+                            day: None,
+                            kind: Kind::Undated,
+                            what: e.next_task.trim(),
+                            posting: Posting::local(self.id, &self.w.profile.name, key, e, status),
+                        });
+                    }
+                }
             }
-            .collect(
-                &mut due,
-                today,
-                &r.follow_up,
-                &r.next_task,
-                &r.appointments,
-                r.deadline,
-            );
+            due.retain(|r| match state.category {
+                Category::All => true,
+                Category::Tasks => matches!(r.kind, Kind::FollowUp | Kind::Undated | Kind::Invalid),
+                Category::Appointments => matches!(r.kind, Kind::Appointment(..)),
+                Category::Deadlines => r.kind == Kind::Deadline,
+            });
+        } else if other_profiles(
+            ui,
+            &state.others,
+            state.unavailable,
+            state.show_others,
+            &mut due,
+            window,
+        ) {
+            state.show_others = true;
         }
-        if due.len() > local && !state.show_others {
-            let label = if due[local..].iter().any(|r| r.kind == Kind::Deadline) {
-                "Aufgaben, Termine und Fristen anderer Profile anzeigen"
-            } else {
-                "Wiedervorlagen und Termine anderer Profile anzeigen"
-            };
-            if ui.button(label).clicked() {
-                state.show_others = true;
-            } else {
-                due.truncate(local);
-            }
-        }
+        let page = if agenda {
+            &mut state.agenda_page
+        } else {
+            &mut state.search_page
+        };
         if due.is_empty() {
-            state.page = 0;
+            *page = 0;
+            if agenda {
+                ui.separator();
+                ui.heading(match state.category {
+                    Category::All => "Keine offenen Aufgaben, Termine oder Fristen",
+                    Category::Tasks => "Keine offenen Aufgaben",
+                    Category::Appointments => "Keine anstehenden Termine",
+                    Category::Deadlines => "Keine anstehenden Bewerbungsfristen",
+                });
+                design::hint(
+                    ui,
+                    "Unter „Notizen und Termine“ kannst du Aufgaben und Termine ergänzen. Fristen stammen aus offenen Anzeigen mit dem Status „Merkliste“ oder „In Arbeit“.",
+                );
+            }
             return Ok(false);
         }
         // Today's appointments and closing dates precede even a long backlog.
         due.sort_by_key(|r| {
             (
-                r.day != today,
+                r.day != Some(today),
+                r.day.is_none(),
                 r.day,
                 r.kind,
                 r.posting.profile,
                 r.posting.key,
             )
         });
-        let deadlines = due.iter().any(|r| r.kind == Kind::Deadline);
+        let mut focus = match &self.focus_content {
+            Some(PageFocus::Reminder(old)) => Some(
+                due.iter()
+                    .position(|r| old.matches(r))
+                    .unwrap_or_else(|| old.position.min(due.len() - 1)),
+            ),
+            _ => None,
+        };
+        if let Some(position) = focus {
+            *page = position / PER_PAGE;
+        }
         let pages = due.len().div_ceil(PER_PAGE);
-        state.page = state.page.min(pages - 1);
-        let mut open = None;
-        let mut action = None;
-        egui::Frame::group(ui.style())
-            .fill(Color32::WHITE)
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                let title = if deadlines {
+        *page = (*page).min(pages - 1);
+        let mut selected = None;
+        let frame = if agenda {
+            egui::Frame::NONE
+        } else {
+            egui::Frame::group(ui.style()).fill(Color32::WHITE)
+        };
+        frame.show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            if !agenda {
+                let title = if due.iter().any(|r| r.kind == Kind::Deadline) {
                     "Aufgaben, Termine und Bewerbungsfristen"
                 } else {
                     "Fällige Wiedervorlagen und Termine"
@@ -258,76 +440,239 @@ impl App {
                             profiles.into_iter().collect::<Vec<_>>().join(", ")
                         ));
                     }
-                    ui.horizontal_wrapped(|ui| {
-                        ui.label(format!("Seite {} von {pages}", state.page + 1));
-                        if state.page > 0 && ui.button("Vorherige Termine und Aufgaben").clicked() {
-                            state.page -= 1;
-                        }
-                        if state.page + 1 < pages
-                            && ui.button("Weitere Termine und Aufgaben").clicked()
-                        {
-                            state.page += 1;
-                        }
-                    });
                 }
-                for r in due.iter().skip(state.page * PER_PAGE).take(PER_PAGE) {
-                    let p = r.posting;
-                    let time = match r.kind {
-                        Kind::Appointment(time) => format!("{} {}", r.day, time.format("%H:%M")),
-                        _ => r.day.to_string(),
+            }
+            if pages > 1 {
+                let before = *page;
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(format!("Seite {} von {pages}", *page + 1));
+                    if *page > 0 && ui.button("Vorherige Termine und Aufgaben").clicked() {
+                        *page -= 1;
+                    }
+                    if *page + 1 < pages && ui.button("Weitere Termine und Aufgaben").clicked() {
+                        *page += 1;
+                    }
+                });
+                if before != *page {
+                    focus = Some(*page * PER_PAGE);
+                }
+            }
+            for (index, r) in due.iter().enumerate().skip(*page * PER_PAGE).take(PER_PAGE) {
+                let entry = agenda.then(|| &self.w.entries[r.posting.key]);
+                let restore = focus == Some(index);
+                if restore && (r.posting.profile == self.id || !busy) {
+                    self.focus_content = None;
+                }
+                if let Some(action) = r.draw(ui, self.id, busy, today, entry, restore) {
+                    let anchor = Anchor {
+                        profile: r.posting.profile,
+                        key: r.posting.key.into(),
+                        kind: r.kind,
+                        position: index,
                     };
-                    let label = format!(
-                        "{time} · {} · Profil „{}“ · {} · {} · {}",
-                        r.what, p.name, p.title, p.company, p.status
-                    );
-                    ui.horizontal_wrapped(|ui| {
-                        let enabled = p.profile == self.id || !busy;
-                        let link = as_link(ui.add_enabled(enabled, egui::Link::new(&label)));
-                        if link
-                            .on_disabled_hover_text(
-                                "Profilwechsel nach Abschluss der laufenden Aufgabe möglich.",
-                            )
-                            .clicked()
-                        {
-                            open = Some((p.profile, p.key.to_owned()));
-                        }
-                        if r.kind == Kind::FollowUp && p.profile == self.id {
-                            ui.push_id((p.profile, p.key), |ui| {
-                                for (name, change) in [
-                                    ("Erledigt", Action::Complete),
-                                    ("Auf morgen", Action::Tomorrow),
-                                ] {
-                                    let btn = ui.small_button(name);
-                                    ui.ctx().accesskit_node_builder(btn.id, |node| {
-                                        node.set_label(format!("{name} · {label}"));
-                                    });
-                                    if btn.clicked() {
-                                        action = Some((p.key.to_owned(), change));
-                                    }
-                                }
-                            });
-                        }
-                    });
+                    selected = Some((anchor, action));
                 }
-            });
-        if let Some((key, change)) = action {
-            self.change_task(&key, change, today)?;
-            ui.ctx().request_repaint();
-        }
-        let Some((id, key)) = open else {
+            }
+        });
+        let Some((row, action)) = selected else {
             return Ok(false);
         };
-        if id != self.id {
+        if let RowAction::Change(change) = action {
+            self.change_task(&row.key, change, today)?;
+            self.focus_content = Some(PageFocus::Reminder(row));
+            ui.ctx().request_repaint();
+            return Ok(false);
+        }
+        let origin = Origin {
+            profile: self.id,
+            page: self.page,
+            row,
+        };
+        if origin.row.profile != self.id {
             self.save_all()?;
-            self.switch(id)?;
+            self.switch(origin.row.profile)?;
         }
         ensure!(
-            self.w.entries.contains_key(&key),
+            self.w.entries.contains_key(&origin.row.key),
             "Stelle nicht mehr vorhanden. Bitte die Übersicht erneut öffnen."
         );
         self.open_page(Page::Applications);
-        self.filter = Filter::default();
-        self.select(Some(key));
+        self.select(Some(origin.row.key.clone()));
+        self.reminders.origin = Some(origin);
         Ok(true)
+    }
+}
+
+fn other_profiles<'a>(
+    ui: &mut Ui,
+    others: &'a [Reminder],
+    unavailable: bool,
+    show_others: bool,
+    due: &mut Vec<Due<'a>>,
+    window: Window,
+) -> bool {
+    if unavailable {
+        ui.colored_label(Color32::DARK_RED, "Weitere Profile konnten nicht auf Aufgaben, Termine und Fristen geprüft werden. Bitte die Profile einzeln öffnen.");
+    }
+    let local = due.len();
+    for r in others {
+        Posting {
+            profile: r.profile,
+            name: &r.name,
+            key: &r.key,
+            title: &r.title,
+            company: &r.company,
+            status: &r.status,
+        }
+        .collect(
+            due,
+            window,
+            &r.follow_up,
+            &r.next_task,
+            &r.appointments,
+            r.deadline,
+        );
+    }
+    if due.len() > local && !show_others {
+        let label = if due[local..].iter().any(|r| r.kind == Kind::Deadline) {
+            "Aufgaben, Termine und Fristen anderer Profile anzeigen"
+        } else {
+            "Wiedervorlagen und Termine anderer Profile anzeigen"
+        };
+        if ui.button(label).clicked() {
+            return true;
+        }
+        due.truncate(local);
+    }
+    false
+}
+
+enum RowAction {
+    Open,
+    Change(Action),
+}
+
+impl Due<'_> {
+    fn draw(
+        &self,
+        ui: &mut Ui,
+        current: i64,
+        busy: bool,
+        today: NaiveDate,
+        entry: Option<&Entry>,
+        restore: bool,
+    ) -> Option<RowAction> {
+        let p = self.posting;
+        let local = p.profile == current;
+        let enabled = local || !busy;
+        let (text, label) = if let Some(entry) = entry {
+            self.agenda_label(ui, today, entry)
+        } else {
+            let label = self.search_label();
+            (RichText::new(&label).color(ACCENT).underline(), label)
+        };
+        let mut action = None;
+        ui.push_id((p.profile, p.key, self.kind), |ui| {
+            ui.horizontal_wrapped(|ui| {
+                let link = as_link(ui.add_enabled(enabled, egui::Link::new(text)));
+                ui.ctx()
+                    .accesskit_node_builder(link.id, |node| node.set_label(label.clone()));
+                if restore && enabled {
+                    link.request_focus();
+                    link.scroll_to_me(None);
+                }
+                if link
+                    .on_disabled_hover_text(
+                        "Profilwechsel nach Abschluss der laufenden Aufgabe möglich.",
+                    )
+                    .clicked()
+                {
+                    action = Some(RowAction::Open);
+                }
+                if local && matches!(self.kind, Kind::FollowUp | Kind::Undated) {
+                    for (name, change) in [
+                        ("Erledigt", Action::Complete),
+                        ("Auf morgen", Action::Tomorrow),
+                    ] {
+                        if matches!(change, Action::Tomorrow) && self.day.is_some_and(|d| d > today)
+                        {
+                            continue;
+                        }
+                        let btn = ui.small_button(name);
+                        ui.ctx().accesskit_node_builder(btn.id, |node| {
+                            node.set_label(format!("{name} · {label}"));
+                        });
+                        if btn.clicked() {
+                            action = Some(RowAction::Change(change));
+                        }
+                    }
+                }
+            });
+        });
+        action
+    }
+
+    fn search_label(&self) -> String {
+        let p = self.posting;
+        let day = self.day.expect("Startup reminders always have a date");
+        let time = match self.kind {
+            Kind::Appointment(time, ..) => format!("{day} {}", time.format("%H:%M")),
+            _ => day.to_string(),
+        };
+        format!(
+            "{time} · {} · Profil „{}“ · {} · {} · {}",
+            self.what, p.name, p.title, p.company, p.status
+        )
+    }
+
+    fn agenda_label(&self, ui: &mut Ui, today: NaiveDate, entry: &Entry) -> (RichText, String) {
+        let p = self.posting;
+        ui.separator();
+        let date = self
+            .day
+            .map(|day| {
+                let formatted = day.format("%d.%m.%Y");
+                if day == today {
+                    format!("Heute · {formatted}")
+                } else if day < today {
+                    format!("Überfällig · {formatted}")
+                } else {
+                    formatted.to_string()
+                }
+            })
+            .unwrap_or_default();
+        let when = match self.kind {
+            Kind::Appointment(time, ..) => {
+                format!("Termin · {date} um {} Uhr", time.format("%H:%M"))
+            }
+            Kind::Deadline => format!("Frist · {date}"),
+            Kind::FollowUp => format!("Aufgabe · {date}"),
+            Kind::Undated => "Aufgabe · ohne Datum".into(),
+            Kind::Invalid => "Aufgabe · Datum prüfen".into(),
+        };
+        let color = if self.kind == Kind::Invalid || self.day.is_some_and(|day| day < today) {
+            ui.visuals().warn_fg_color
+        } else {
+            ACCENT
+        };
+        let status = if entry.job.source.is_empty() {
+            p.status.to_owned()
+        } else {
+            format!("{} · {}", p.status, entry.job.source)
+        };
+        ui.horizontal_wrapped(|ui| {
+            ui.label(design::bold(ui, &when, 16.).color(color));
+            design::hint(ui, &status);
+        });
+        let title = match p.title.trim() {
+            "" if entry.initiative => "Initiativbewerbung",
+            "" => "Stelle ohne Titel",
+            title => title,
+        };
+        let label = format!("{} · {title} · {}", self.what, p.company);
+        (
+            design::bold(ui, &label, 19.).color(NAVY),
+            format!("{label} · {when} · {status}"),
+        )
     }
 }

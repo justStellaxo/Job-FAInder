@@ -35,6 +35,7 @@ fn order(ui: &mut Ui, c: &mut Criteria, applications: bool) {
 }
 
 pub(super) struct Toolbar {
+    pub term: egui::Response,
     pub expanded: bool,
     pub count_area: Option<egui::Rect>,
 }
@@ -50,14 +51,14 @@ pub(super) fn filters(
     // Keep room for the first job on short screens, even with large text.
     let fold_score = extra && ui.ctx().screen_rect().height() < 740.;
     let mut count_area = None;
-    ui.horizontal_wrapped(|ui| {
+    let term = ui.horizontal_wrapped(|ui| {
         let label = ui.label(design::bold(ui, "Filtern nach", 16.)).id;
         let width = if narrow {
             (ui.available_size_before_wrap().x - 24.).max(125.)
         } else {
             (ui.max_rect().width() - if applications { 422. } else { 579. }).clamp(162., 320.)
         };
-        ui.add(
+        let term = ui.add(
             egui::TextEdit::singleline(&mut f.text)
                 .id_salt("filter-term")
                 .margin(egui::Margin::symmetric(10, 6))
@@ -113,7 +114,8 @@ pub(super) fn filters(
         }
         ui.ctx()
             .accesskit_node_builder(more.id, |node| node.set_expanded(expanded));
-    });
+        term
+    }).inner;
     if applications && !narrow || narrow && expanded {
         ui.horizontal_wrapped(|ui| order(ui, &mut f.criteria, applications));
     }
@@ -126,6 +128,7 @@ pub(super) fn filters(
         });
     }
     Toolbar {
+        term,
         expanded,
         count_area,
     }

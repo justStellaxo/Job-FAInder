@@ -4,11 +4,18 @@ use super::*;
 impl App {
     pub(super) fn posting_navigation(&mut self, ui: &mut Ui) -> bool {
         let report = self.report.back_label();
+        let reminder = self.reminder_back_label();
         let mut selected = None;
         let mut leave = false;
+        let mut to_list = false;
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 8.;
-            let back = ui.button(report.as_deref().unwrap_or("← Zur Liste"));
+            let back = ui.button(
+                reminder
+                    .as_deref()
+                    .or(report.as_deref())
+                    .unwrap_or("← Zur Liste"),
+            );
             if std::mem::take(&mut self.focus_details) {
                 if !ui.clip_rect().contains_rect(back.rect) {
                     back.scroll_to_me(Some(egui::Align::TOP));
@@ -18,6 +25,12 @@ impl App {
                 }
             }
             leave = back.clicked();
+            if reminder.is_some() {
+                to_list = design::link(ui, "← Zur Liste")
+                    .on_hover_text("Alle Bewerbungen des aktuellen Profils anzeigen")
+                    .clicked();
+                return;
+            }
             let Some(at) = self
                 .view
                 .cursor
@@ -42,7 +55,12 @@ impl App {
                 }
             }
         });
-        if leave {
+        if leave && reminder.is_some() {
+            if let Err(err) = self.return_to_reminder() {
+                self.error = err.to_string();
+            }
+            true
+        } else if leave || to_list {
             let page = if report.is_some() {
                 Page::Report
             } else {

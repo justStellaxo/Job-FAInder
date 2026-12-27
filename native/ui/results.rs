@@ -537,6 +537,7 @@ impl App {
         let mut f = self.filter.clone();
         let narrow = ui.available_width() < 525.;
         let mut history = false;
+        let mut agenda = false;
         ui.horizontal_wrapped(|ui| {
             design::title(
                 ui,
@@ -546,7 +547,15 @@ impl App {
                     "Treffer"
                 },
             );
-            if let Some(run) = f.run.and_then(|n| self.w.runs.get(n)) {
+            if applications {
+                let button = ui.button("Aufgaben und Termine");
+                if matches!(self.focus_content, Some(PageFocus::AgendaButton)) {
+                    button.request_focus();
+                    button.scroll_to_me(None);
+                    self.focus_content = None;
+                }
+                agenda = button.clicked();
+            } else if let Some(run) = f.run.and_then(|n| self.w.runs.get(n)) {
                 let caption = format!("Lauf vom {}", run.time);
                 if f.origin.is_some() {
                     let back = ui.button("← Zum Verlauf");
@@ -587,8 +596,7 @@ impl App {
                         history = ui.button("Quellenfehler im Verlauf ansehen").clicked();
                     }
                 }
-            } else if !applications
-                && let Some(run) = self.w.runs.first().filter(|run| !run.fresh.is_empty())
+            } else if let Some(run) = self.w.runs.first().filter(|run| !run.fresh.is_empty())
                 && ui
                     .button(format!("Neu seit dem letzten Lauf: {}", run.fresh.len()))
                     .clicked()
@@ -597,11 +605,17 @@ impl App {
                 self.focus_content = Some(PageFocus::First);
             }
         });
+        if agenda {
+            self.reminders.agenda = true;
+            self.focus_content = Some(PageFocus::First);
+            return Ok(());
+        }
         if history {
             self.return_to_run();
             return Ok(());
         }
         let toolbar::Toolbar {
+            term,
             expanded,
             count_area,
         } = toolbar::filters(
@@ -790,6 +804,10 @@ impl App {
         if applications {
             if let Some(key) = self.application_rows(ui, first) {
                 self.select_row(key);
+            } else if self.focus_content.take().is_some() {
+                // Initial keyboard focus and the fallback if a posting disappeared.
+                term.request_focus();
+                term.scroll_to_me(None);
             }
             return Ok(());
         }

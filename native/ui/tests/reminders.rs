@@ -790,3 +790,5 @@ fn quick_actions_touch_only_the_selected_task_and_keep_calendar_identity_until_d
     assert!(find(&out, "2020-03-").is_none());
     Ok(())
 }
+
+mod agenda;
