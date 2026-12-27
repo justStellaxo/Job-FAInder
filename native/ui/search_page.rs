@@ -20,6 +20,7 @@ pub(super) struct State {
     app_id: String,
     app_key: String,
     portal_filter: String,
+    employer_filter: String,
 }
 
 impl State {
@@ -210,14 +211,12 @@ impl App {
                     .desired_width(260.),
             )
             .labelled_by(label);
-            let combo = egui::ComboBox::from_id_salt("platform")
-                .selected_text(&self.platform)
-                .show_ui(ui, |ui| {
-                    for &name in sources::BOARDS {
-                        ui.selectable_value(&mut self.platform, name.into(), name);
-                    }
-                    reveal_focus(ui);
-                });
+            let combo = row_combo(ui, "platform", &self.platform).show_ui(ui, |ui| {
+                for &name in sources::BOARDS {
+                    ui.selectable_value(&mut self.platform, name.into(), name);
+                }
+                reveal_focus(ui);
+            });
             describe_combo(&combo.response, "Plattform", &self.platform);
             if ui.button("Prüfen und hinzufügen").clicked() && !self.board.trim().is_empty() {
                 check = Some(board(&self.platform, self.board.trim()));
@@ -231,7 +230,11 @@ impl App {
                 sources::hint(&self.platform)
             )),
         };
-        if let Some(source) = employers::choose(ui, &self.w.profile.sources) {
+        if let Some(source) = employers::choose(
+            ui,
+            &self.w.profile.sources,
+            &mut self.finder.employer_filter,
+        ) {
             check = Some(Ok(source));
         }
         if let Some((source, reason)) = &self.finder.rejected {
@@ -517,7 +520,7 @@ impl App {
     fn alerts(&mut self, ui: &mut Ui) -> Result<()> {
         let mut take = false;
         ui.collapsing("Jobalarm-Mails einlesen (.eml)", |ui| {
-            ui.label("Speichere Jobalarme von Portalen im Mailprogramm als .eml-Datei. Die App liest daraus nur Titel, Link, Absender-Domain und Datum. Sie öffnet keinen Link; manche führen über eine Zählseite des Portals.");
+            ui.label("Speichere Jobalarme im Mailprogramm als .eml-Datei. Die App liest Titel, Link, Absender-Domain und Datum aus. Sie öffnet keinen Link.");
             if ui.button("Mails auswählen").clicked()
                 && let Some(paths) = rfd::FileDialog::new()
                     .add_filter("E-Mail", &["eml"])
@@ -538,6 +541,7 @@ impl App {
                 return;
             }
             ui.label("Nicht jeder Link ist eine Stelle. Wähle aus, was du übernehmen möchtest.");
+            ui.label("Weiterleitungslinks können persönliche Kennungen enthalten. Übernommene Links werden lokal gespeichert und können in Exporten und Sicherungen stehen.");
             let leads = &mut self.finder.leads;
             for (on, lead) in leads.iter_mut() {
                 ui.checkbox(on, &lead.title);
@@ -548,6 +552,11 @@ impl App {
                     lead.sender,
                     lead.date
                 ));
+                egui::CollapsingHeader::new("Vollständige Adresse anzeigen")
+                    .id_salt(("mail-url", &lead.url))
+                    .show(ui, |ui| {
+                        ui.add(egui::Label::new(egui::RichText::new(&lead.url).monospace()).wrap());
+                    });
             }
             let chosen = leads.iter().filter(|(on, _)| *on).count();
             ui.horizontal_wrapped(|ui| {
@@ -557,7 +566,11 @@ impl App {
                 take = ui
                     .add_enabled(
                         chosen > 0,
-                        egui::Button::new(format!("{chosen} als Suchhinweise übernehmen")),
+                        egui::Button::new(if chosen == 1 {
+                            "1 als Suchhinweis übernehmen".to_owned()
+                        } else {
+                            format!("{chosen} als Suchhinweise übernehmen")
+                        }),
                     )
                     .clicked();
                 if ui.button("Liste verwerfen").clicked() {
@@ -585,7 +598,10 @@ impl App {
                 Err(err) => failed.push(err.to_string()),
             }
         }
-        self.status = format!("{} Links gefunden", self.finder.leads.len());
+        self.status = match self.finder.leads.len() {
+            1 => "1 Link gefunden".into(),
+            count => format!("{count} Links gefunden"),
+        };
         ensure!(failed.is_empty(), "{}", failed.join(" · "));
         Ok(())
     }
@@ -601,7 +617,7 @@ impl App {
                 origin: format!("Jobalarm von {}", lead.sender),
                 ..Default::default()
             };
-            let text = format!("Aus Jobalarm-Mail übernommen: {}", lead.url);
+            let text = format!("Aus Jobalarm von {} übernommen", lead.sender);
             details::log(&mut e, text);
             let taken = |k: &str| self.w.entries.contains_key(k) || keys.contains(k);
             if let Some((key, e)) = details::capture::outside(&self.w.profile, taken, e) {
@@ -612,8 +628,13 @@ impl App {
             }
         }
         self.db.add_entries(self.id, &added)?;
+        let label = if added.len() == 1 {
+            "Suchhinweis"
+        } else {
+            "Suchhinweise"
+        };
         self.status = format!(
-            "{} Suchhinweise übernommen, {known} schon vorhanden",
+            "{} {label} übernommen, {known} schon vorhanden",
             added.len()
         );
         self.w.entries.extend(added);
@@ -761,8 +782,18 @@ mod tests {
         app.finder.portal_filter = "ÖSTERREICH".into();
         assert!(sees(&mut app, &ctx, "hokify"));
         click(&mut app, &ctx, ALL[2]);
-        click(&mut app, &ctx, "Arbeitgeber auswählen · 30 Vorschläge");
+        click(
+            &mut app,
+            &ctx,
+            &format!("Arbeitgeber auswählen · {} Vorschläge", employers::COUNT),
+        );
         assert!(sees(&mut app, &ctx, "Lingoda · Bildung"));
+        app.finder.employer_filter = "  bildung ".into();
+        assert!(sees(&mut app, &ctx, "Lingoda · Bildung"));
+        assert!(!sees(&mut app, &ctx, "Unzer · Zahlungsverkehr"));
+        app.finder.employer_filter = "UNZER".into();
+        assert!(sees(&mut app, &ctx, "Unzer · Zahlungsverkehr"));
+        assert!(!sees(&mut app, &ctx, "Lingoda · Bildung"));
         assert!(!app.busy() && app.w.profile.sources.is_empty());
         Ok(())
     }
@@ -800,11 +831,36 @@ mod tests {
         app.finder.leads[1].0 = true;
         click(&mut app, &ctx, ALL[4]);
         click(&mut app, &ctx, "2 als Suchhinweise übernehmen");
-        assert_eq!(app.status, "1 Suchhinweise übernommen, 1 schon vorhanden");
+        assert_eq!(app.status, "1 Suchhinweis übernommen, 1 schon vorhanden");
         let w = app.db.load(app.id)?;
         assert_eq!(w.entries.len(), 2);
         assert_eq!(w.entries["https://firma.de/1"].job.title, "Köchin");
         assert_eq!(w.entries["https://firma.de/2"].job.source, "Jobalarm");
+        Ok(())
+    }
+
+    #[test]
+    fn mail_preview_hides_identifiers_and_history_omits_them() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let (mut app, ctx) = start(dir.path())?;
+        let url = "https://example.org/1?token=fake";
+        app.offer(vec![Ok(vec![lead(url)])])?;
+        assert_eq!(app.status, "1 Link gefunden");
+        click(&mut app, &ctx, ALL[4]);
+        assert!(sees(&mut app, &ctx, "Link zu example.org"));
+        assert!(!sees(&mut app, &ctx, "token=fake"));
+        click(&mut app, &ctx, "Vollständige Adresse anzeigen");
+        assert!(sees(&mut app, &ctx, url));
+        assert!(!app.busy() && app.db.load(app.id)?.entries.is_empty());
+        click(&mut app, &ctx, "Koch (m/w/d)");
+        click(&mut app, &ctx, "1 als Suchhinweis übernehmen");
+        let w = app.db.load(app.id)?;
+        let entry = w.entries.values().next().unwrap();
+        assert_eq!(entry.job.url, url);
+        assert_eq!(
+            entry.activity[0].text,
+            "Aus Jobalarm von example.org übernommen"
+        );
         Ok(())
     }
 

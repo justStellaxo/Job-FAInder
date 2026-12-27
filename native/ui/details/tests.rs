@@ -55,6 +55,36 @@ fn job(title: &str, url: &str) -> Job {
 }
 
 #[test]
+fn pay_comparison_is_local_and_kept_out_of_the_job() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut app = App::new(Store::open(dir.path())?, false)?;
+    let ctx = egui::Context::default();
+    style(&ctx);
+    ctx.style_mut(|s| s.animation_time = 0.);
+    app.new_name = "Test".into();
+    app.create()?;
+    let mut vacancy = job("Koch", "");
+    vacancy.location = "München".into();
+    vacancy.details.salary = "3.100 EUR pro Monat".into();
+    app.capture(vacancy, "", false)?;
+    let key = app.selected.clone().unwrap();
+    assert!(!sees(&mut app, &ctx, "4.363 €"));
+    click(&mut app, &ctx, "Gehaltsorientierung in Deutschland");
+    assert!(sees(&mut app, &ctx, "Bayern · Median 4.363 €"));
+    assert!(sees(&mut app, &ctx, "31.12.2025"));
+    assert!(sees(&mut app, &ctx, "Bundesagentur für Arbeit"));
+    assert!(sees(&mut app, &ctx, "3.100 EUR pro Monat"));
+    assert!(!app.busy());
+    let saved = app.db.load(app.id)?;
+    assert_eq!(
+        saved.entries[&key].job.details.salary,
+        "3.100 EUR pro Monat"
+    );
+    assert!(!crate::store::csv(saved.entries.values()).contains("4.363"));
+    Ok(())
+}
+
+#[test]
 fn earlier_applications_and_lookalikes_are_shown() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let mut app = App::new(Store::open(dir.path())?, false)?;

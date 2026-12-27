@@ -41,19 +41,22 @@ pub(super) fn choice<'a>(
     value: &mut String,
     options: impl Iterator<Item = &'a str>,
 ) {
-    let combo = egui::ComboBox::from_id_salt(name)
-        .selected_text(if value.is_empty() {
+    let combo = row_combo(
+        ui,
+        name,
+        if value.is_empty() {
             all
         } else {
             value.as_str()
-        })
-        .show_ui(ui, |ui| {
-            ui.selectable_value(value, String::new(), all);
-            for name in options {
-                ui.selectable_value(value, name.into(), name);
-            }
-            reveal_focus(ui);
-        });
+        },
+    )
+    .show_ui(ui, |ui| {
+        ui.selectable_value(value, String::new(), all);
+        for name in options {
+            ui.selectable_value(value, name.into(), name);
+        }
+        reveal_focus(ui);
+    });
     describe_combo(
         &combo.response,
         name,
@@ -78,14 +81,12 @@ fn criteria(ui: &mut Ui, c: &mut Criteria) {
             .iter()
             .find(|(days, _)| *days == c.days)
             .map_or("Eigener Zeitraum", |(_, label)| label);
-        let combo = egui::ComboBox::from_id_salt("age_filter")
-            .selected_text(age)
-            .show_ui(ui, |ui| {
-                for &(days, label) in AGES {
-                    ui.selectable_value(&mut c.days, days, label);
-                }
-                reveal_focus(ui);
-            });
+        let combo = row_combo(ui, "age_filter", age).show_ui(ui, |ui| {
+            for &(days, label) in AGES {
+                ui.selectable_value(&mut c.days, days, label);
+            }
+            reveal_focus(ui);
+        });
         describe_combo(&combo.response, "Alter der Anzeige", age);
         for (id, all, value, classes) in [
             ("Arbeitszeit", "Jede Arbeitszeit", &mut c.hours, HOURS),
@@ -298,7 +299,7 @@ impl App {
             ui.checkbox(&mut f.criteria.remote, "Remote oder hybrid");
             choice(
                 ui,
-                "Status",
+                "Statusfilter",
                 "Alle Status",
                 &mut f.stage,
                 STAGES.iter().copied(),
@@ -308,14 +309,12 @@ impl App {
                 .iter()
                 .find(|(score, _)| *score == f.criteria.min_score)
                 .map_or("Eigene Mindestpassung", |(_, label)| label);
-            let combo = egui::ComboBox::from_id_salt("min_score")
-                .selected_text(label)
-                .show_ui(ui, |ui| {
-                    for &(score, label) in SCORES {
-                        ui.selectable_value(&mut f.criteria.min_score, score, label);
-                    }
-                    reveal_focus(ui);
-                });
+            let combo = row_combo(ui, "min_score", label).show_ui(ui, |ui| {
+                for &(score, label) in SCORES {
+                    ui.selectable_value(&mut f.criteria.min_score, score, label);
+                }
+                reveal_focus(ui);
+            });
             describe_combo(&combo.response, "Mindestpassung", label);
             if !applications {
                 ui.checkbox(&mut f.criteria.show_ignored, "Ignorierte zeigen");

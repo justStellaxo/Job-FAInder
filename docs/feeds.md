@@ -1,6 +1,6 @@
-# Weitere Stellen für Europa und Remote-Arbeit
+# Weitere Stellen in Nordrhein-Westfalen, Europa und im Homeoffice
 
-Unter „Stellen suchen“ die gewünschten Feeds aktivieren. Für die drei Quellen
+Unter „Stellen suchen“ die gewünschten Feeds aktivieren. Für diese vier Quellen
 ist kein Konto erforderlich. Die App ruft feste öffentliche Listen ab. Titel,
 Ort und Lebenslauf aus dem Profil bleiben bei diesen Abrufen lokal. Bei einem
 weiteren Suchlauf innerhalb einer Stunde nutzt sie den lokalen Zwischenspeicher.
@@ -10,7 +10,30 @@ Wohnsitz oder an Präsenztage gebunden sein. Vor einer Bewerbung die verlinkte
 Anzeige und die Angaben des Arbeitgebers prüfen. Verschiedene Feeds können
 dieselbe Stelle enthalten.
 
-## Quellen und Nutzung
+## Öffentlicher Dienst in Nordrhein-Westfalen
+
+[Karriere.NRW](https://developer.karriere.nrw/) bietet über Open.NRW eine
+frei zugängliche Liste öffentlicher Stellen und Ausbildungsangebote. Die App
+ruft höchstens einmal pro Stunde die [erste Seite der Liste](https://api.karriere.nrw/v1.0/opennrw/suche)
+ohne Suchparameter ab. Der Link bei jeder Stelle führt zur vollständigen
+Ausschreibung auf Karriere.NRW. Die App lädt keine Detailseiten nach.
+
+Beim anonymen Abruf am 27.12.2026 lieferte die API mit HTTP 200 zehn verschiedene
+Einträge, darunter vier Ausbildungsangebote. Alle zehn enthielten Titel,
+Dienststelle, Ort, Veröffentlichungsdatum und Bewerbungsfrist. Die Antwort
+meldete insgesamt 1.368 Angebote auf 137 Seiten. Die verlinkte
+[API-Dokumentation von 2020](https://karriere.nrw/karriere.nrw-opendata-api.pdf)
+beschreibt keinen Parameter für Folgeseiten. Im Suchbericht weist „gekürzt“
+auf den Unterschied zwischen gelieferten Einträgen und Gesamtzahl hin.
+Für die vollständige Suche das [Landesportal](https://karriere.nrw/) öffnen.
+
+Die Daten stammen aus dem [Datensatz von Karriere.NRW bei Open.NRW](https://open.nrw/dataset/stellenangebote_des_stellenmarkt_nrw_1568013545)
+des Landesamts für Finanzen NRW und des Ministeriums der Finanzen des Landes NRW.
+Es gilt die Datenlizenz Deutschland – Namensnennung – Version 2.0
+([dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0)).
+Die App ändert die Daten durch Auswahl und Formatierung der Felder.
+
+## Europa und Remote-Arbeit
 
 - [Nomado24](https://www.nomado24.de/en/developers) erlaubt kostenfreie
   API-Abfragen mit Herkunftsangabe. Die App liest über die v1-API bis zu
@@ -32,7 +55,7 @@ dieselbe Stelle enthalten.
   App anhand der Kennung auf die Stellenansicht beim Anbieter. Angebote dürfen
   nicht als eigene Anzeigen auf anderen Portalen veröffentlicht werden.
 
-## Anonyme Stichprobe am 26.12.2026
+### Anonyme Stichprobe am 26.12.2026
 
 Alle drei öffentlichen JSON-Endpunkte antworteten mit HTTP 200. Die folgenden
 Zahlen beziehen sich auf die Antworten vor lokaler Filterung und Gruppierung.
@@ -44,7 +67,14 @@ Es wurden keine Stellenbeschreibungen über Detailseiten nachgeladen.
 | Euro Remote Talent | 50 | Standardgröße ohne Limitparameter. 50 verschiedene Kennungen mit Auszug und Link, keine Gehaltsangabe. Das dokumentierte Limit 100 wurde wegen der Stundenfrist nicht separat abgerufen. |
 | Remote Backend Jobs | 2 × 50 | 100 verschiedene Kennungen mit Ortsangabe und Textauszug. 25 mit Gehaltsangabe. Einzelne Titel und Regionsangaben widersprachen sich. |
 
-Die automatischen Tests verwenden künstliche Antworten. Sie prüfen unter anderem
+## Tests
+
+Die regulären Tests verwenden künstliche Antworten. Sie prüfen unter anderem
 Seitenwechsel, Links, Herkunftsangabe, fehlende Felder und die Trennung von
 Remote- und Hybridarbeit. Echte Abrufe erst nach Ablauf der jeweiligen
 Wartezeit wiederholen.
+
+Mit `cargo test sources::tests::live_karriere_nrw -- --ignored --exact --nocapture`
+lässt sich Karriere.NRW einzeln prüfen. Dieser Test nutzt für eine Stunde den
+eigenen Zwischenspeicher in `build/acceptance-feeds`. Fehlt eine aktuelle Antwort,
+ruft er die öffentliche Liste einmal ab.

@@ -80,7 +80,7 @@ Cmd+Q den Browser, das Schließen des Fensters genügt nicht.
 
 ```sh
 cargo test --offline browser::tests
-cargo test --offline browser:: -- --ignored
+cargo test --offline browser:: -- --ignored --skip local_lever_form
 ```
 
 Der zweite Test erfordert einen installierten Browser und läuft nur im
@@ -90,4 +90,6 @@ synthetische Bytes. Eine Content Security Policy blockiert externe Ressourcen
 und Formularübertragungen. Geprüft werden u. a. Ausfüllen ohne Klick,
 Sicherheitsabfragen, geänderte Felder oder Ziele, manuelle Eingriffe,
 einmaliges Klicken sowie eindeutige und fehlende Bestätigungen. Diese Tests
-belegen keine Kompatibilität mit aktuellen Live-Formularen.
+belegen keine Kompatibilität mit aktuellen Live-Formularen. Ein separater
+[Test mit einer lokal gespeicherten Lever-Seite](formularpruefung.md)
+benötigt eine eigene, leere HTML-Kopie.

@@ -336,6 +336,10 @@ fn offline_chrome() -> Result<()> {
             "<button>",
             r#"<input name=phone><input name=location>
             <label>Land<select required><option></option></select></label>
+            <div class="application-question">
+                <div class="application-label"><div class="text">Wunschtermin <span>✱</span></div></div>
+                <div class="application-field"><input required name="cards[1]" placeholder="Eingabe"></div>
+            </div>
             <input id=other type=file><input type=hidden id=hcaptchaResponseInput>
             <button id=hcaptchaSubmitBtn>"#,
         );
@@ -347,6 +351,7 @@ fn offline_chrome() -> Result<()> {
     assert_eq!(outcome.stage, Stage::Filled);
     assert!(outcome.open.iter().any(|s| s == captcha));
     assert!(outcome.open.iter().any(|s| s == "Land"));
+    assert!(outcome.open.iter().any(|s| s == "Wunschtermin"));
     assert_eq!(values, json!([0, 1, 0, ""]));
     for (extra, open) in [
         ("<div id=challenge-form></div>", captcha),
@@ -430,5 +435,80 @@ fn offline_chrome() -> Result<()> {
         assert_eq!(page.step("submit", Value::Null)?, "manual", "{mutation}");
         assert_eq!(evaluate(&mut page, "count")?, 0);
     }
+    Ok(())
+}
+
+/// Manual acceptance against a local, blank copy of a Lever application.
+#[test]
+#[ignore = "requires a saved public form and Chrome, see docs/formularpruefung.md"]
+fn local_lever_form() -> Result<()> {
+    let path = std::env::var_os("JOBFINDER_TEST_LEVER_HTML").ok_or_else(|| anyhow!("HTML"))?;
+    let meta = std::fs::metadata(&path)?;
+    ensure!(meta.is_file() && meta.len() < 2_000_000);
+    let doc = scraper::Html::parse_document(&std::fs::read_to_string(path)?);
+    let selector = scraper::Selector::parse("form#application-form").unwrap();
+    let mut forms = doc.select(&selector);
+    let form = forms.next().ok_or_else(|| anyhow!("Formular fehlt"))?;
+    ensure!(forms.next().is_none() && form.attr("action").is_none());
+    let other = scraper::Selector::parse("meta,base,iframe,object,embed,[formaction]").unwrap();
+    ensure!(form.select(&other).next().is_none());
+    // The form markup is not distributed. No site scripts, resources or
+    // outbound actions are allowed. The test only uses the fill operation.
+    let html = format!(
+        r#"<meta charset="utf-8"><meta http-equiv="Content-Security-Policy"
+        content="default-src 'none'; script-src 'none'; base-uri 'none'; form-action 'none'">
+        <h1>Musterstelle</h1>{}"#,
+        form.html()
+    );
+    let mut page = cdp::Page::launch()?;
+    ensure!(find_form(&mut page, &local_page(&html))? == "ready");
+    let baseline = r#"(() => {
+        const f = document.forms[0];
+        window.attempts = 0;
+        for (const event of ['click', 'submit']) {
+            f.addEventListener(event, e => { e.preventDefault(); ++window.attempts }, true);
+        }
+        window.rest = () => JSON.stringify(Array.from(f.elements)
+            .filter(e => !['name', 'email', 'phone', 'resume'].includes(e.name))
+            .map(e => [e.value, e.checked, e.selectedIndex, e.files?.length]));
+        window.initial = window.rest();
+        return ['name','email','phone','resume'].every(name => f.elements[name]?.value === '');
+    })()"#;
+    ensure!(evaluate(&mut page, baseline)? == true);
+    let contact = Contact {
+        first: "Demo".into(),
+        last: "Muster".into(),
+        email: "test@example.invalid".into(),
+        phone: "0000".into(),
+        ..Default::default()
+    };
+    let cv = Document::new("Test.pdf", b"%PDF-1.7".to_vec())?;
+    let Entered::Known(report) = fill(&mut page, arguments("Musterstelle", &contact, &cv))? else {
+        return Err(anyhow!("Testformular nicht ausgefüllt"));
+    };
+    assert_eq!(report.filled, ["Name", "E-Mail", "Telefon", "Lebenslauf"]);
+    ensure!(!report.complete && report.open.len() >= 4);
+    ensure!(report.open.iter().any(|label| label.contains("CAPTCHA")));
+    ensure!(
+        !report
+            .open
+            .iter()
+            .any(|label| label.starts_with("cards[") || label == "Type your response")
+    );
+    let checks = r#"(() => {
+        const fields = document.forms[0].elements;
+        return [window.attempts, window.initial === window.rest(),
+            fields.name.value === 'Demo Muster', fields.email.value === 'test@example.invalid',
+            fields.phone.value === '0000', fields.resume.files[0]?.name === 'Test.pdf'];
+    })()"#;
+    assert_eq!(
+        evaluate(&mut page, checks)?,
+        json!([0, true, true, true, true, true])
+    );
+    println!(
+        "{} ausgefüllt, {} offen, keine Übermittlung",
+        report.filled.len(),
+        report.open.len()
+    );
     Ok(())
 }

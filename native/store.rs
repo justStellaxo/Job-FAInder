@@ -26,7 +26,18 @@ const SCHEMA: &[&str] = &[
 pub struct Store {
     db: Connection,
     dir: PathBuf,
-    _lock: File,
+    // Drop after the connection to keep the workspace exclusive until SQLite closes.
+    _lock: WorkspaceLock,
+}
+
+struct WorkspaceLock(File);
+
+impl Drop for WorkspaceLock {
+    fn drop(&mut self) {
+        // On Unix a child between fork and exec can briefly share the descriptor.
+        // Closing our copy alone would leave the next app launch locked out.
+        let _ = fs2::FileExt::unlock(&self.0);
+    }
 }
 
 /// What goes together with the CV, its file and the texts written from it.
@@ -61,25 +72,30 @@ fn migrate(db: &mut Connection, schema: &[&str], dir: Option<&Path>) -> Result<(
     Ok(())
 }
 
-fn load(db: &Connection, id: i64) -> Result<Workspace> {
+/// Use the same deserializers to open a profile and to validate a backup.
+/// Validation can discard each item immediately, even for large workspaces.
+fn read_profile(
+    db: &Connection,
+    id: i64,
+    mut entry: impl FnMut(String, Entry),
+    mut run: impl FnMut(Run),
+) -> Result<Profile> {
     let json: String = db.query_row("SELECT data FROM profiles WHERE id=?", [id], |r| r.get(0))?;
-    let mut w = Workspace {
-        profile: serde_json::from_str(&json)?,
-        ..Default::default()
-    };
+    let profile = serde_json::from_str(&json)?;
     let mut st = db.prepare("SELECT key,data FROM entries WHERE profile=?")?;
     let mut rows = st.query([id])?;
     while let Some(row) = rows.next()? {
-        w.entries.insert(
+        entry(
             row.get(0)?,
-            serde_json::from_str(&row.get::<_, String>(1)?)?,
+            serde_json::from_str(row.get_ref(1)?.as_str()?)?,
         );
     }
     let mut st = db.prepare("SELECT data FROM runs WHERE profile=? ORDER BY id DESC")?;
-    for r in st.query_map([id], |r| r.get::<_, String>(0))? {
-        w.runs.push(serde_json::from_str(&r?)?);
+    let mut rows = st.query([id])?;
+    while let Some(row) = rows.next()? {
+        run(serde_json::from_str(row.get_ref(0)?.as_str()?)?);
     }
-    Ok(w)
+    Ok(profile)
 }
 
 impl Store {
@@ -92,6 +108,7 @@ impl Store {
             .write(true)
             .open(dir.join("workspace.lock"))?;
         fs2::FileExt::try_lock_exclusive(&lock).context("Arbeitsbereich bereits geöffnet")?;
+        let lock = WorkspaceLock(lock);
         let mut db = Connection::open(dir.join("workspace.sqlite3"))?;
         db.execute_batch(
             "PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON; PRAGMA trusted_schema=OFF;",
@@ -141,7 +158,16 @@ impl Store {
     }
 
     pub fn load(&self, id: i64) -> Result<Workspace> {
-        load(&self.db, id)
+        let mut w = Workspace::default();
+        w.profile = read_profile(
+            &self.db,
+            id,
+            |key, e| {
+                w.entries.insert(key, e);
+            },
+            |run| w.runs.push(run),
+        )?;
+        Ok(w)
     }
 
     pub fn save_profile(&self, id: i64, p: &Profile) -> Result<()> {

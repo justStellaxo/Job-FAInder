@@ -56,6 +56,11 @@ fn attribution(ui: &mut Ui, job: &Job, board: Option<&Source>) {
             if job.source == "Nomado24" {
                 as_link(ui.hyperlink_to("Powered by Nomado24", "https://www.nomado24.de"));
             }
+            if job.source == "Karriere.NRW" {
+                ui.small(sources::NRW_CREDIT);
+                as_link(ui.hyperlink_to("Datensatz bei Open.NRW", sources::NRW_DATASET));
+                as_link(ui.hyperlink_to("dl-de/by-2-0", sources::NRW_LICENSE));
+            }
         });
     }
 }
@@ -74,6 +79,9 @@ pub fn style(ctx: &egui::Context) {
         .or_default()
         .push("Hack".into());
     ctx.set_fonts(fonts);
+    // Keep the high-contrast palette and control sizes on the first frame
+    // and after the OS reports a different theme.
+    ctx.set_theme(egui::Theme::Light);
     let mut v = egui::Visuals::light();
     v.panel_fill = Color32::from_rgb(244, 247, 248);
     v.override_text_color = Some(NAVY);
@@ -116,12 +124,46 @@ fn text_area(ui: &mut Ui, name: &str, value: &mut String, rows: usize) -> bool {
     .changed()
 }
 
+/// egui lays out a ComboBox in a nested row. Wrap before creating that
+/// row, while its parent can still move the entire button to the next line.
+fn row_combo(ui: &mut Ui, id: &str, value: &str) -> egui::ComboBox {
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let text = ui.painter().layout_no_wrap(value.into(), font, NAVY);
+    let s = ui.spacing();
+    let width = (text.size().x + s.icon_width + s.icon_spacing + 2. * s.button_padding.x)
+        .max(s.combo_width);
+    let room = ui.available_size_before_wrap().x;
+    if room < width.ceil() && room < ui.max_rect().width() {
+        ui.end_row();
+    }
+    egui::ComboBox::from_id_salt(id).selected_text(value).wrap()
+}
+
 /// egui exposes neither the name nor the value of a combo box without a visible label.
 fn describe_combo(combo: &egui::Response, name: &str, value: &str) {
     combo.ctx.accesskit_node_builder(combo.id, |node| {
         node.set_label(name);
         node.set_value(value);
+        // The AT-SPI backend only exposes numeric values. Give Orca the
+        // selection in a property it can announce when focus enters the box.
+        #[cfg(target_os = "linux")]
+        node.set_description(value);
     });
+}
+
+/// egui gives the scroll surface and its vertical bar separate keyboard stops.
+fn describe_scroll(ctx: &egui::Context, area: egui::Id, label: &str) {
+    for (id, role) in [
+        (area.with("area"), accesskit::Role::ScrollView),
+        (area.with(1_usize), accesskit::Role::ScrollBar),
+    ] {
+        if ctx.read_response(id).is_some() {
+            ctx.accesskit_node_builder(id, |node| {
+                node.set_role(role);
+                node.set_label(label);
+            });
+        }
+    }
 }
 
 /// egui reports a link with selectable text as plain text.
@@ -958,6 +1000,9 @@ impl App {
     }
 
     fn render(&mut self, ctx: &egui::Context) {
+        ctx.accesskit_node_builder(egui::accesskit_root_id(), |window| {
+            window.set_label("JobFINDER");
+        });
         if let Err(e) = self.receive() {
             self.error = e.to_string();
         }
@@ -1046,17 +1091,18 @@ impl App {
                 .exact_width(205.)
                 .resizable(false)
                 .show(ctx, |ui| {
-                    egui::ScrollArea::vertical().show(ui, |ui| {
+                    let nav = egui::ScrollArea::vertical().show(ui, |ui| {
                         if let Err(err) = self.navigation(ui, false) {
                             self.error = err.to_string();
                         }
                         reveal_focus(ui);
                     });
+                    describe_scroll(ctx, nav.id, "Seitennavigation");
                 });
         }
         egui::CentralPanel::default().show(ctx, |ui| {
             let id = (self.page, self.selected.clone(), self.filter.page, self.id);
-            egui::ScrollArea::vertical().id_salt(id).show(ui, |ui| {
+            let content = egui::ScrollArea::vertical().id_salt(id).show(ui, |ui| {
                 let margin = if compact { 8. } else { 18. };
                 egui::Frame::NONE.inner_margin(margin).show(ui, |ui| {
                     ui.set_width(ui.available_width());
@@ -1073,6 +1119,7 @@ impl App {
                 reveal_focus(ui);
                 page_keys(ui);
             });
+            describe_scroll(ctx, content.id, "Seiteninhalt");
         });
         if self.closing {
             self.ask_to_close(ctx);

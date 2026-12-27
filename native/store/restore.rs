@@ -1,6 +1,6 @@
 //! Backups and their return. A chosen file is only ever read; checks and upgrades use a copy.
 
-use super::{SCHEMA, Store, load, migrate};
+use super::{SCHEMA, Store, migrate, read_profile};
 use crate::model::*;
 use anyhow::{Context, Result, ensure};
 use rusqlite::{Connection, OptionalExtension};
@@ -138,12 +138,14 @@ impl Candidate {
             .query_map([], |r| Ok((r.get(0)?, r.get::<_, String>(1)?)))?
             .collect::<rusqlite::Result<Vec<_>>>()?
         {
-            let w = load(&db, id).with_context(|| format!("Profil „{name}“ ist nicht lesbar."))?;
+            let (mut jobs, mut runs) = (0, 0);
+            let profile = read_profile(&db, id, |_, _| jobs += 1, |_| runs += 1)
+                .with_context(|| format!("Profil „{name}“ ist nicht lesbar."))?;
             profiles.push(Summary {
                 name,
-                jobs: w.entries.len(),
-                runs: w.runs.len(),
-                cv: !w.profile.cv.is_empty() || w.profile.cv_file.is_some(),
+                jobs,
+                runs,
+                cv: !profile.cv.is_empty() || profile.cv_file.is_some(),
                 files: db.query_row("SELECT count(*) FROM files WHERE profile=?", [id], |r| {
                     r.get(0)
                 })?,
@@ -194,17 +196,19 @@ impl Store {
             INSERT INTO main.files(id,profile,name,data) SELECT id,profile,name,data FROM backup.files;
             INSERT OR IGNORE INTO main.attempts(target) SELECT target FROM backup.attempts;",
         )?;
-        let rows = tx
-            .prepare("SELECT profile,key,data FROM main.entries")?
-            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
-            .collect::<rusqlite::Result<Vec<(i64, String, String)>>>()?;
-        for (id, key, data) in rows {
-            let mut e: Entry = serde_json::from_str(&data)?;
-            if matches!(e.status.as_str(), "Neu" | "Merkliste" | "In Arbeit")
-                && recent.contains(&target(&e.job.url))
-            {
-                e.status = "Versand prüfen".into();
-                Self::write(&tx, id, &key, &e)?;
+        // The backup is immutable during the scan. Reading it directly keeps
+        // memory bounded while updating the destination in the same transaction.
+        if !recent.is_empty() {
+            let mut statement = tx.prepare("SELECT profile,key,data FROM backup.entries")?;
+            let mut rows = statement.query([])?;
+            while let Some(row) = rows.next()? {
+                let mut e: Entry = serde_json::from_str(row.get_ref(2)?.as_str()?)?;
+                if matches!(e.status.as_str(), "Neu" | "Merkliste" | "In Arbeit")
+                    && recent.contains(&target(&e.job.url))
+                {
+                    e.status = "Versand prüfen".into();
+                    Self::write(&tx, row.get(0)?, row.get_ref(1)?.as_str()?, &e)?;
+                }
             }
         }
         tx.commit()?;

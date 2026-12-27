@@ -2,11 +2,26 @@
 
 ## 0.1.1
 
-- Zehn weitere Arbeitgeber stehen zur direkten Auswahl. Alle 30 lieferten beim Probeabruf Stellen.
+- [50 Arbeitgeber](docs/arbeitgeber.md) lassen sich nach Name und Branche filtern.
+  30 davon sind neu. Alle 50 lieferten bei den Probeabrufen Stellen.
+- [Karriere.NRW](docs/feeds.md) ergänzt als zehnter Feed Stellen und Ausbildungsangebote
+  im öffentlichen Dienst. Die App weist auf die begrenzte erste Seite hin.
 - Die Portalübersicht enthält Jobspresso und Startup Jobs. Veraltete oder eingeschränkte Links
   wurden ersetzt und die Suche bei Jobware sowie Randstad angepasst.
-- Jobalarme im geprüften Format von PeelJobs übernehmen die beiden Stellentitel
-  ohne die zusätzlichen Firmen-, Orts- und Navigationslinks.
+- Der Import von [Jobalarm-Mails](docs/jobalarmpruefung.md) erkennt die Titellinks von
+  zehn Anbietern einschließlich PeelJobs. Zieladressen lassen sich vor der Übernahme
+  aufklappen. Der Aktivitätsverlauf enthält keine zusätzliche Kopie des Links.
+- Regionale [Berufsbezeichnungen](docs/berufspruefung.md) und Schreibvarianten werden
+  besser erkannt. Eine Kochhilfe gilt bei der Suche nach einem Koch als eigener Beruf.
+- Die [Gehaltsorientierung](docs/rust-desktop.md#gehaltsorientierung-in-deutschland)
+  zeigt für Deutschland und alle Bundesländer den Median und die mittleren 50 Prozent.
+- Die Formularassistenz zeigt bei offenen Lever-Fragen den Fragetext an.
+- Die App benennt Fenster, Filter und Bildlaufleisten für Bildschirmleser. Bei schmalen
+  Fenstern wechseln Auswahlfelder bei Bedarf in die nächste Zeile.
+- Die Prüfung großer Sicherungen liest Stellen und Suchläufe einzeln.
+- Beim Neustart unter Linux bleibt der Arbeitsbereich auch dann verfügbar,
+  wenn ein gerade gestarteter Hilfsprozess noch einen Dateideskriptor hält.
+- Die Archive enthalten zusätzlich Anleitungen für Arbeitgeber und Feeds.
 - Die Paketprüfung erfasst auch Wayland und die Navigation im Windows-Fenster.
 
 ## [0.1.0](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.1.0) · Vorabversion vom 26.12.2026

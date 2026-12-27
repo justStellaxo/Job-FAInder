@@ -6,7 +6,12 @@ use anyhow::{Result, anyhow};
 use serde_json::{Value, json};
 use url::Url;
 
-pub(super) const NAMES: &[&str] = &["Nomado24", "Euro Remote Talent", "Remote Backend Jobs"];
+pub(super) const NAMES: &[&str] = &[
+    "Nomado24",
+    "Euro Remote Talent",
+    "Remote Backend Jobs",
+    "Karriere.NRW",
+];
 
 /// Neither paged feed returns a total. A full final page triggers the ordinary cap notice.
 pub(super) fn next(source: &str, count: usize, loaded: usize) -> Option<String> {
@@ -104,16 +109,51 @@ fn backend(row: &Value) -> Value {
     })
 }
 
+fn nrw(row: &Value) -> Value {
+    static UUID: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r"(?i)^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$").unwrap()
+    });
+    let url = row["uuid"]
+        .as_str()
+        .filter(|id| UUID.is_match(id))
+        .map(|id| format!("https://karriere.nrw/stellenausschreibung/{id}"));
+    // A department may publish on behalf of another office.
+    let Some(company) = ["contracting_authority", "authority"]
+        .iter()
+        .filter_map(|&key| row[key].as_str())
+        .find(|name| !name.trim().is_empty())
+    else {
+        return Value::Null;
+    };
+    json!({
+        "id": row["uuid"],
+        "url": url,
+        "title": row["title"],
+        "company": company,
+        "location": row["location"],
+        "publishedAt": row["published"],
+        "expiryDate": row["deadline"],
+        "employmentType": (row["jobtype"] == "apprenticeship").then_some("Ausbildung / Studium"),
+    })
+}
+
 pub(super) fn read(source: &str, body: &str) -> Result<Value> {
     let data: Value = serde_json::from_str(body).map_err(|_| anyhow!(CHANGED))?;
     let (items, convert): (_, fn(&Value) -> Value) = match source {
         "Nomado24" => (&data["data"], nomado),
         "Euro Remote Talent" => (&data["jobs"], euro),
         "Remote Backend Jobs" => (&data, backend),
+        "Karriere.NRW" => (&data["items"], nrw),
         _ => return Err(anyhow!(CHANGED)),
     };
     let rows = items.as_array().ok_or_else(|| anyhow!(CHANGED))?;
-    Ok(json!({"jobs": rows.iter().map(convert).collect::<Vec<_>>() }))
+    let mut page = json!({"jobs": rows.iter().map(convert).collect::<Vec<_>>() });
+    if source == "Karriere.NRW" {
+        // The API now returns a subset. Preserve the total so collect() marks it incomplete.
+        let total = data["count"].as_i64().filter(|&n| n >= rows.len() as i64);
+        page["totalCount"] = Value::from(total.ok_or_else(|| anyhow!(CHANGED))?);
+    }
+    Ok(page)
 }
 
 #[cfg(test)]

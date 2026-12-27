@@ -33,7 +33,7 @@ mod posting;
 mod xml;
 pub use link::{detect, hint};
 pub use page::read as read_page;
-pub use policy::{Access, POLICIES};
+pub use policy::{Access, NRW_CREDIT, NRW_DATASET, NRW_LICENSE, POLICIES};
 use policy::{Policy, policy};
 pub use portals::portals;
 
@@ -67,6 +67,7 @@ pub const FEEDS: &[&str] = &[
     "Nomado24",
     "Euro Remote Talent",
     "Remote Backend Jobs",
+    "Karriere.NRW",
 ];
 
 /// Titles or places of a profile field, in the order of the user.
@@ -74,6 +75,16 @@ pub fn terms(text: &str) -> impl Iterator<Item = &str> {
     text.split([',', ';', '\n'])
         .map(str::trim)
         .filter(|s| !s.is_empty())
+}
+
+/// Keep the data licence with offline exports, including a proof of applications.
+pub fn export_credit(source: &str) -> String {
+    match source {
+        "Karriere.NRW" => {
+            format!("Karriere.NRW · {NRW_CREDIT} · dl-de/by-2-0 {NRW_LICENSE} · {NRW_DATASET}")
+        }
+        _ => String::new(),
+    }
 }
 
 fn endpoint(source: &str, board: &str) -> Result<Url> {
@@ -132,6 +143,7 @@ fn endpoint(source: &str, board: &str) -> Result<Url> {
         "Remote Backend Jobs" => {
             "https://www.remotebackendjobs.com/api/jobs?regions=europe,worldwide&limit=50".into()
         }
+        "Karriere.NRW" => "https://api.karriere.nrw/v1.0/opennrw/suche".into(),
         _ => bail!("Unbekannte Stellenquelle."),
     };
     Ok(Url::parse(&address)?)

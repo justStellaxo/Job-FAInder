@@ -1,0 +1,73 @@
+# JobFINDER mit Orca unter Linux prüfen
+
+Am 27.12.2026 lief JobFINDER 0.1.1 auf Ubuntu 26.04.1 LTS (x86-64) mit
+Orca 50.3, AT-SPI 2.60.4 und Speech Dispatcher 0.12.1. Die Prüfung nutzte
+ein sichtbares Fenster auf einem virtuellen X11-Bildschirm (Xvfb), eigene
+D-Bus-Sitzungen, Softwaregrafik und ein leeres Profil. Der Testprozess
+hatte über Bubblewrap keinen Netzwerkzugriff. Alle Eingaben waren erfunden.
+
+Der [Prüfhelfer](../packaging/linux/reader.py) kontrolliert den Tastaturfokus
+über AT-SPI. Davon getrennt prüft er die Reihenfolge der von Orca zur
+Sprachausgabe erzeugten Texte im Debugprotokoll (`SPEECH OUTPUT`). Speech
+Dispatcher lief mit dem stummen Modul `dummy`. Die Rollen spricht Orca bei
+`LANG=C.UTF-8` auf Englisch aus, die Beschriftungen der App bleiben deutsch.
+
+## Beobachtungen
+
+Der Ablauf bestand im korrigierten Debug-Build und im optimierten
+Linux-Build der Version 0.1.1.
+
+Der Prüflauf bestand in rund 70 Sekunden. Die SHA-256-Prüfsumme der
+getesteten Datei `target/debug/jobfinder` lautet
+`fc994dadf4f17d424f3783a9de7718ff9b28e3de3b071ee1bbc8d3dfa1dff6a3`.
+
+| Handlung mit der Tastatur | Auszug aus der Orca-Ausgabe |
+| --- | --- |
+| Fenster öffnen und mit Tab zur Suche wechseln | „JobFINDER“, „Suche“, „toggle button pressed.“ |
+| „Profil anlegen“ ohne Namen mit Eingabe auslösen | „Profilname“, „entry.“, „Profil anlegen“, „button.“, „Fehler: Profilname fehlt.“ |
+| Fehler schließen, Profil `test` anlegen | „Bereit“, „Suchprofil“, „combo box.“, „test.“, „Seiteninhalt“ |
+| `rust` und `berlin` eingeben, mit Tab weitergehen | „Rolle oder Stichwörter“, „Ort oder Region“, „Nur Ortsname.“, „Alle Suchwörter im Titel“, „check box not checked.“ |
+| „Offline-Demo starten“ auslösen | „3 Treffer · 3 neu · 0 Quellenfehler · 0 gekürzt“, „Treffer“, „toggle button pressed.“ |
+| Statusfilter fokussieren und die erste Stelle öffnen | „Statusfilter“, „combo box.“, „Alle Status.“, „Rust Developer“, „link.“, „Status“, „Neu.“ |
+| „Merken →“ auslösen, mit Strg+Z zurücknehmen und mit Tab zu den Notizen gehen | „Rust Developer: Merkliste“, `Zurückgenommen: Rust Developer ist wieder „Neu“`, „Notizen“, „entry.“ |
+
+**Gegenprobe.** Beim vorherigen lokalen Release-Build der Version 0.1.1
+(`914c98ab0770…`) lieferte AT-SPI einen leeren Fensternamen. Orca sagte
+beim Fokuswechsel nur „frame“. Die erste Fassung des Helfers scheiterte
+deshalb beim erwarteten Text „JobFINDER“. Zwischenstände zeigten zwei
+weitere Probleme. Der Inhaltsbereich und die Bildlaufleiste hatten keine
+Namen. Bei Auswahlfeldern fehlte der aktuelle Wert in der Ansage. AT-SPI
+meldet die beiden Scrollbereiche jetzt als „panel“ und „scroll bar“ mit
+dem Namen „Seiteninhalt“. Die Auswahlwerte werden unter Linux zusätzlich
+als Beschreibung übermittelt. Der getrennte Name „Statusfilter“ verhindert,
+dass Orca „Alle Status“ als Wiederholung des Namens „Status“ auslässt.
+
+## Wiederholen
+
+Für die Prüfung unter Ubuntu reichen `orca`, `speech-dispatcher` mit `sd_dummy`, `at-spi2-core`, `gir1.2-atspi-2.0`, `python3-gi`, `python3-xlib`,
+`dbus-daemon`, `xvfb`, `xauth`, `xdotool` und die Grafikbibliotheken der App.
+
+Den Helfer im Projektordner mit dem Pfad zur gebauten App starten.
+
+```sh
+/usr/bin/python3 packaging/linux/reader.py target/debug/jobfinder
+```
+
+Der Pfad kann auch auf ein bereits entpacktes Linux-Programm verweisen.
+Der Helfer startet Xvfb und D-Bus selbst, beschränkt die Eingaben auf das
+fokussierte JobFINDER-Fenster und löscht Profil und Protokolle beim Beenden.
+Für dieselbe Netztrennung wie im Prüflauf das Testsystem offline betreiben.
+Die Ausgabe des Helfers hängt von Sprache und Orca-Version ab.
+
+## Grenzen
+
+Der übergeordnete AT-SPI-Knoten „application“ hat weiterhin einen leeren
+Namen. Beim Abruf des AT-SPI-Caches erschien die Warnung
+`Unknown object '/org/a11y/atspi/cache'`. Die Fokusereignisse und
+Ansagen der Tabelle kamen trotzdem an. Beim schnellen Durchtabben fehlten
+einzelne Ansagen, insbesondere bei zwei gleichzeitigen Testläufen mit nur
+0,25 Sekunden zwischen Tastendrücken. Der Helfer wartet daher jeweils
+0,65 Sekunden. Er prüft die genannten Stationen des Ablaufs.
+Offen bleiben Hörqualität, Braille, die Bedienung durch Menschen mit
+Sehbehinderung, weitere Fenster und Dialoge sowie die Ausgabe unter
+Wayland, Windows und macOS.

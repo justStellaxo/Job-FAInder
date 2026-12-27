@@ -125,3 +125,86 @@ fn large_workspace() -> Result<()> {
     }
     Ok(())
 }
+
+/// Exercise the real SQLite paths in a disposable directory. No feed requests.
+#[test]
+#[ignore = "50,000 synthetic jobs, needs about 2 GB of free storage"]
+fn large_backup_roundtrip() -> Result<()> {
+    use crate::store::Candidate;
+    const COUNT: usize = 50_000;
+    let dir = tempfile::tempdir()?;
+    let data = dir.path().join("test");
+    let backup = dir.path().join("copy.sqlite3");
+    let mut store = Store::open(&data)?;
+    let profile = Profile {
+        name: "Lasttest".into(),
+        query: "Rust Developer".into(),
+        ..Default::default()
+    };
+    let id = store.create(&profile)?;
+    let start = Instant::now();
+    // Keep at most one batch in memory before saving it.
+    for batch in 0..COUNT / 500 {
+        let mut w = Workspace {
+            profile: profile.clone(),
+            ..Default::default()
+        };
+        for i in batch * 500..(batch + 1) * 500 {
+            let key = w
+                .add(
+                    job(i),
+                    Some(Source::new("Greenhouse", &format!("board{}", i % 40))),
+                )
+                .unwrap();
+            w.entries.get_mut(&key).unwrap().notes = format!("Notiz {i} · Köln");
+        }
+        store.save_entries(id, &w, w.entries.keys())?;
+    }
+    let save = start.elapsed();
+    let start = Instant::now();
+    store.backup(&backup)?;
+    let size = backup.metadata()?.len();
+    let copy = start.elapsed();
+    let start = Instant::now();
+    let checked = Candidate::open(&backup)?;
+    assert_eq!(checked.profiles[0].jobs, COUNT);
+    let verify = start.elapsed();
+    // A lock taken after the backup must protect the right job after restoring.
+    let locked = job(COUNT / 2);
+    let key = locked.key();
+    let mut entry = Entry {
+        job: locked,
+        ..Default::default()
+    };
+    store.reserve(id, &key, &mut entry, &key)?;
+    let start = Instant::now();
+    let undo = store.restore(&checked)?;
+    let restore = start.elapsed();
+    assert!(undo.is_file());
+    drop(store);
+    let start = Instant::now();
+    let store = Store::open(&data)?;
+    let w = store.load(id)?;
+    let reopen = start.elapsed();
+    assert_eq!(w.entries.len(), COUNT);
+    assert!(store.locked(&key)?);
+    for i in 0..COUNT {
+        let original = job(i);
+        let e = &w.entries[&original.key()];
+        assert_eq!(e.job.id, original.id);
+        assert_eq!(e.job.description, original.description);
+        assert_eq!(e.notes, format!("Notiz {i} · Köln"));
+        assert_eq!(
+            e.status,
+            if i == COUNT / 2 {
+                "Versand prüfen"
+            } else {
+                "Neu"
+            }
+        );
+    }
+    println!(
+        "{COUNT} Stellen, {size} Byte: erstellen und speichern {save:.2?}, sichern {copy:.2?}, prüfen {verify:.2?}, wiederherstellen inkl. Rücksicherung {restore:.2?}, neu öffnen {reopen:.2?}"
+    );
+    Ok(())
+}

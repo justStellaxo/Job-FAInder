@@ -49,7 +49,7 @@ jobs:
       - run: cargo test --locked
       # Uses the Chrome of the runner image, local pages only.
       - name: Synthetic application forms
-        run: 'cargo test --locked browser:: -- --ignored'
+        run: 'cargo test --locked browser:: -- --ignored --skip local_lever_form'
 
   app:
     runs-on: ${{ inputs.os }}

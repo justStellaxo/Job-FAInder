@@ -13,12 +13,13 @@ und unter Linux ein Desktop mit Dateiauswahldienst (XDG-Portal) werden benötigt
 1. **Profil anlegen.** Mit **Offline-Demo starten** drei fiktive Stellen laden. Der Demo-Modus ruft
    keine Dienste auf. Die Beispielstellen sind mit „Demo“ beschriftet und haben keinen Bewerbungslink.
 2. **Suche:** Titel und Ort eingeben, mehrere mit Komma trennen. Die am besten passende Rolle zählt.
-   **Startquellen übernehmen** wählt die Websuche und neun öffentliche Feeds.
-   Bestehende Profile behalten ihre Auswahl. Nomado24, Euro Remote Talent und
-   Remote Backend Jobs lassen sich dort einzeln aktivieren.
+   **Startquellen übernehmen** wählt die Websuche und zehn öffentliche Feeds.
+   Bestehende Profile behalten ihre Auswahl. [Karriere.NRW](feeds.md) lässt sich
+   dort einzeln aktivieren und liefert die erste Seite ohne Suchbegriffe.
    - **Umkreis:** Luftlinie zwischen Ortsmittelpunkten in DE, AT, CH und LI, berechnet ohne Netzabfrage.
      Stellen ohne erkennbaren Ort bleiben sichtbar und sind gekennzeichnet.
-   - **Firmen** unter **Arbeitgeber auswählen** einzeln aktivieren oder eine
+   - Unter **Arbeitgeber auswählen** die [50 Vorschläge](arbeitgeber.md) nach Name
+     oder Branche filtern. Firmen einzeln aktivieren oder eine
      Karriere- oder Stellenadresse einfügen. Die App prüft das Board mit einem Abruf.
      Bei großen Firmen kann die Liste gekürzt sein. Fehlt bei einem späteren Abruf
      der Stellentext, kennzeichnet die App einen übernommenen früheren Text.
@@ -26,8 +27,11 @@ und unter Linux ein Desktop mit Dateiauswahldienst (XDG-Portal) werden benötigt
      Nach Name oder Gruppe filtern. Die App liest diese Portale nicht ein.
    - **Eigene Stelle erfassen:** von Hand, auch ohne Link und als Initiativbewerbung. **Stelle aus dem
      Link lesen** ruft `robots.txt` und die Seite einmal ab, gesperrte Portale und private Adressen nie.
-   - **Jobalarm-Mails:** Aus `.eml`-Dateien werden nur Titel, Link, Absender-Domain und Datum
-     übernommen. Links werden nicht geöffnet.
+   - **Jobalarm-Mails** liest Titel, Link, Absender-Domain und Datum aus `.eml`-Dateien.
+     **Vollständige Adresse anzeigen** blendet den Link zur Prüfung ein. Der Import öffnet
+     keinen Link. Erst nach Auswahl und Bestätigung landen die Hinweise im Profil.
+     Weiterleitungslinks können persönliche Kennungen enthalten, auch in Exporten und
+     Sicherungen. Vor der Weitergabe prüfen. [Geprüfte Vorlagen](jobalarmpruefung.md).
    - [Adzuna](adzuna.md) braucht einen eigenen Schlüssel. Windows speichert ihn in der
      Anmeldeinformationsverwaltung, auf anderen Systemen gilt er für die laufende Sitzung.
      Adzuna erhält Titel, Ort und Zugangsdaten.
@@ -76,6 +80,25 @@ und unter Linux ein Desktop mit Dateiauswahldienst (XDG-Portal) werden benötigt
 Adzuna und beim Öffnen eines Portal-Links, der Firmenname bei der Firmenrecherche. Feeds und
 Arbeitgeberboards werden ohne Suchbegriffe geladen, bewertet wird lokal. Eine bereits laufende lokale
 SearXNG-Instanz mit JSON-Format lässt sich in den Einstellungen für die Sitzung hinterlegen.
+
+## Gehaltsorientierung in Deutschland
+
+Eine Stelle öffnen und **Gehaltsorientierung in Deutschland** aufklappen. Für
+einen erkannten Arbeitsort wie Köln ist Nordrhein-Westfalen vorausgewählt.
+Bei mehreren erkannten Bundesländern oder einem unbekannten Ort die Region
+selbst wählen. Auch ein bundesweiter Vergleich ist möglich.
+
+Der Median teilt die Beschäftigten in zwei gleich große Hälften. Die Spanne
+zwischen dem 25. und 75. Perzentil zeigt, was die mittleren 50 Prozent
+verdienten. Die Angaben beziehen sich auf das monatliche Bruttoentgelt
+der sozialversicherungspflichtig Vollzeitbeschäftigten der Kerngruppe
+über alle Berufe hinweg. Die Werte bleiben von der Vergütung der Stelle,
+dem Gehaltsfilter, der Bewertung und dem CSV-Export getrennt.
+
+Quelle ist die [Statistik der Bundesagentur für Arbeit, Analyse zur Entgeltstatistik 2025, Abbildung 12](https://statistik.arbeitsagentur.de/DE/Statischer-Content/Statistiken/Fachstatistiken/Beschaeftigung/Generische-Publikationen/Blickpunkt-Arbeitsmarkt-Analyse-zur-Entgeltstatistik.pdf#page=18).
+Die Zahlen nach Arbeitsort zum 31.12.2025 sind lokal hinterlegt.
+Es gelten die [Nutzungshinweise der Statistik der BA](https://statistik.arbeitsagentur.de/DE/Home/Service/Impressum/impressum_node.html).
+Für einzelne Berufe gibt es einen separaten Link zum Entgeltatlas.
 
 ## Daten und Wechsel
 

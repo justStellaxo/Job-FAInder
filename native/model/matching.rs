@@ -21,7 +21,7 @@ fn normalized(src: &str) -> (Vec<char>, Vec<usize>) {
     let mut at = Vec::with_capacity(src.len() + 1);
     let mut vowel = false;
     for (i, c) in src.char_indices() {
-        if c == '\u{ad}' || (vowel && matches!(c, 'e' | 'E')) {
+        if c == '\u{ad}' || (vowel && matches!(c, 'e' | 'E' | '\u{308}')) {
             vowel = false;
             continue;
         }
@@ -37,7 +37,7 @@ fn normalized(src: &str) -> (Vec<char>, Vec<usize>) {
             'ö' | 'Ö' | 'ó' | 'ô' => push('o'),
             'ü' | 'Ü' | 'ú' | 'û' => push('u'),
             'é' | 'É' | 'è' | 'ê' => push('e'),
-            'ß' => {
+            'ß' | 'ẞ' => {
                 push('s');
                 push('s');
             }
@@ -410,6 +410,8 @@ mod tests {
             ("Verkauf", "Verkäuferin", "Verkäuferin"),
             ("Prüfung", "Pruefungen", "Pruefungen"),
             ("Pruefung", "PRÜFUNG", "PRÜFUNG"),
+            ("Prüfung", "Pru\u{308}fung", "Pru\u{308}fung"),
+            ("Schweissen", "SCHWEIẞEN", "SCHWEIẞEN"),
             ("Büro", "Buerokaufleute", "Buerokaufleute"),
             ("Strasse", "Straße", "Straße"),
         ] {

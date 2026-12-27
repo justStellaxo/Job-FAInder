@@ -2,6 +2,7 @@
 
 import hashlib
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -64,7 +65,7 @@ class SigningTests(unittest.TestCase):
         for path in (self.root / "target/release" / exe, self.dist / "searxng" / sidecar):
             path.parent.mkdir(parents=True)
             path.write_bytes(bytes.fromhex("cffaedfe"))
-        for name in ("docs/rust-desktop.md", "docs/rust-browser.md", "docs/adzuna.md", "LICENSE", "packaging/geonames.txt"):
+        for name in ("LICENSE", "packaging/geonames.txt", *(f"docs/{name}" for name in bundle.GUIDES)):
             (self.root / name).parent.mkdir(exist_ok=True)
             (self.root / name).touch()
         self.enterContext(patch.multiple(
@@ -96,6 +97,17 @@ class SigningTests(unittest.TestCase):
             Path(str(archive) + ".sha256").read_text().split()[0],
             hashlib.sha256(archive.read_bytes()).hexdigest(),
         )
+
+    def test_packaged_guides_have_working_relative_links(self):
+        os.environ["GITHUB_SHA"] = "a" * 40
+        bundle.guides(self.dist)
+        start = (self.dist / "README.md").read_text("utf-8")
+        self.assertIn("](feeds.md)", start)
+        self.assertIn(f"/blob/{'a' * 40}/docs/jobalarmpruefung.md", start)
+        for path in self.dist.glob("*.md"):
+            for url in re.findall(r"\]\(([^)#]+)", path.read_text("utf-8")):
+                if not url.startswith("https://"):
+                    self.assertTrue((self.dist / url).is_file(), (path, url))
 
     def test_windows_without_configuration_stays_unsigned(self):
         self.prepare(True)

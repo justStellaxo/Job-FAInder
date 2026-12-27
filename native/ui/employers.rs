@@ -3,21 +3,66 @@ use super::*;
 
 // Label, sector, platform and public employer ID. See docs/arbeitgeber.md.
 const BOARDS: &[(&str, &str, &str, &str)] = &[
+    ("Ace & Tate", "Augenoptik", "SmartRecruiters", "AceTate"),
+    (
+        "ALPADIA Language Schools",
+        "Bildung",
+        "SmartRecruiters",
+        "AlpadiaLanguageSchoolsSA",
+    ),
     ("Artemed", "Gesundheit", "SmartRecruiters", "ArtemedSE"),
+    (
+        "ATP architekten ingenieure",
+        "Bau und Planung",
+        "SmartRecruiters",
+        "ATParchitekteningenieure",
+    ),
+    (
+        "Austro Holding",
+        "Möbel und Industrie",
+        "SmartRecruiters",
+        "AustroHolding",
+    ),
+    ("BayWa", "Agrar und Technik", "SmartRecruiters", "BayWaAG"),
+    ("Bosch", "Industrie", "SmartRecruiters", "BoschGroup"),
     (
         "Breuninger",
         "Handel",
         "SmartRecruiters",
         "ebreuningergmbhco",
     ),
-    ("Bosch", "Industrie", "SmartRecruiters", "BoschGroup"),
+    (
+        "COMPO EXPERT",
+        "Düngemittel",
+        "SmartRecruiters",
+        "COMPOEXPERTGmbH",
+    ),
     ("Contentful", "Software", "Greenhouse", "contentful"),
     ("Contilia", "Gesundheit", "SmartRecruiters", "Contilia1"),
+    (
+        "Deloitte Österreich",
+        "Wirtschaftsprüfung",
+        "SmartRecruiters",
+        "DeloitteAT",
+    ),
+    ("DO & CO", "Catering", "SmartRecruiters", "DOCO1"),
+    (
+        "DOL Group",
+        "Landwirtschaft",
+        "SmartRecruiters",
+        "DOLGroupGmbH",
+    ),
     (
         "Drees & Sommer",
         "Bau und Planung",
         "SmartRecruiters",
         "DreesSommerSE",
+    ),
+    (
+        "ENERTRAG",
+        "Erneuerbare Energien",
+        "SmartRecruiters",
+        "ENERTRAG",
     ),
     (
         "European Homecare",
@@ -26,10 +71,29 @@ const BOARDS: &[(&str, &str, &str, &str)] = &[
         "EuropeanHomecareGmbH",
     ),
     ("Flink", "Lieferdienst", "SmartRecruiters", "Flink3"),
+    (
+        "G.RAU",
+        "Metallverarbeitung",
+        "SmartRecruiters",
+        "GRAUGmbHCoKG",
+    ),
+    (
+        "Gesellschaft für Gesundheit und Pädagogik",
+        "Pflege und Soziales",
+        "SmartRecruiters",
+        "GesellschaftFrGesundheitUndPdagogikMbH",
+    ),
     ("GetYourGuide", "Tourismus", "Ashby", "GetYourGuide"),
+    (
+        "Greiner",
+        "Kunststofftechnik",
+        "SmartRecruiters",
+        "GreinerAG",
+    ),
     ("H&M Group", "Handel", "SmartRecruiters", "HMGroup"),
     ("Hazelcast", "Software", "Pinpoint", "hazelcast"),
     ("JYSK", "Handel", "SmartRecruiters", "JYSK"),
+    ("Krombacher", "Getränke", "SmartRecruiters", "Krombacher"),
     ("Lingoda", "Bildung", "Pinpoint", "careersforyou"),
     (
         "McDonald’s Österreich",
@@ -37,6 +101,7 @@ const BOARDS: &[(&str, &str, &str, &str)] = &[
         "SmartRecruiters",
         "McDonaldsOesterreich",
     ),
+    ("METRO/MAKRO", "Großhandel", "SmartRecruiters", "METROMAKRO"),
     ("Motel One", "Hotellerie", "SmartRecruiters", "MotelOne"),
     ("Netlight", "IT-Beratung", "Lever", "netlight"),
     ("Octopus Energy", "Energie", "Lever", "octoenergy"),
@@ -46,6 +111,12 @@ const BOARDS: &[(&str, &str, &str, &str)] = &[
         "Handel",
         "SmartRecruiters",
         "REWEInternationalDienstleistungsgesellschaftmbH",
+    ),
+    (
+        "Rhein Group",
+        "Kfz-Handwerk",
+        "SmartRecruiters",
+        "RheinGroup",
     ),
     (
         "Robert Bosch Krankenhaus",
@@ -60,6 +131,7 @@ const BOARDS: &[(&str, &str, &str, &str)] = &[
         "SchnelleckeLogistics",
     ),
     ("Sika", "Bauchemie", "SmartRecruiters", "SikaAG"),
+    ("softgarden", "Software", "softgarden", "softgarden"),
     (
         "SR Technics",
         "Luftfahrt",
@@ -73,19 +145,47 @@ const BOARDS: &[(&str, &str, &str, &str)] = &[
         "SmartRecruiters",
         "SwissMedicalNetwork1",
     ),
+    ("Swissquote", "Bankwesen", "SmartRecruiters", "Swissquote"),
+    (
+        "Umdasch Group",
+        "Bau und Ladenbau",
+        "SmartRecruiters",
+        "UmdaschGroup",
+    ),
     ("Unzer", "Zahlungsverkehr", "Lever EU", "unzer"),
+    (
+        "Variosystems",
+        "Elektronikfertigung",
+        "SmartRecruiters",
+        "VariosystemsAG",
+    ),
     ("Vitos", "Gesundheit", "SmartRecruiters", "VitosgGmbH"),
     ("WAREMA", "Handwerk", "SmartRecruiters", "WAREMARenkhoffSE"),
+    (
+        "Werner & Mertz",
+        "Reinigungsmittel",
+        "SmartRecruiters",
+        "WernerMertzGmbH",
+    ),
     ("Xeneta", "Logistik", "Pinpoint", "xeneta"),
-    ("softgarden", "Software", "softgarden", "softgarden"),
 ];
 
-pub(super) fn choose(ui: &mut Ui, current: &[Source]) -> Option<Source> {
+pub(super) const COUNT: usize = BOARDS.len();
+
+pub(super) fn choose(ui: &mut Ui, current: &[Source], filter: &mut String) -> Option<Source> {
     let mut selected = None;
-    ui.collapsing(format!("Arbeitgeber auswählen · {} Vorschläge", BOARDS.len()), |ui| {
+    ui.collapsing(format!("Arbeitgeber auswählen · {COUNT} Vorschläge"), |ui| {
         ui.label("Ein Klick prüft das Board und fügt es bei Erfolg diesem Profil hinzu. Die Listen können internationale Stellen und Anzeigen ohne Volltext enthalten.");
+        field(ui, "Arbeitgeber nach Name oder Branche filtern", filter);
+        let term = filter.trim().to_lowercase();
+        let mut shown = 0;
         ui.horizontal_wrapped(|ui| {
             for &(name, sector, platform, id) in BOARDS {
+                if !term.is_empty() && !name.to_lowercase().contains(&term)
+                    && !sector.to_lowercase().contains(&term) {
+                    continue;
+                }
+                shown += 1;
                 let source = Source::new(platform, id);
                 let known = current.contains(&source);
                 let mark = if known { " · aktiv" } else { "" };
@@ -95,6 +195,7 @@ pub(super) fn choose(ui: &mut Ui, current: &[Source]) -> Option<Source> {
                 }
             }
         });
+        ui.small(format!("{shown} von {COUNT} Arbeitgebern"));
     });
     selected
 }

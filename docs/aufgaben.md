@@ -1,6 +1,6 @@
 # Aufgabenliste
 
-Stand 26.12.2026. Die Rust-App liegt als 0.1.1 auf `master`. Die [öffentliche Vorabversion 0.1.0](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.1.0)
+Stand 27.12.2026. Die Rust-App liegt als 0.1.1 auf `master`. Die [öffentliche Vorabversion 0.1.0](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.1.0)
 enthält den Programmstand `e430454`. Windows und Linux sind feste Testplattformen.
 Die [Abnahme](rust-abnahme.md) nennt die geprüften Abläufe und ihre Grenzen.
 
@@ -11,13 +11,15 @@ Die [Abnahme](rust-abnahme.md) nennt die geprüften Abläufe und ihre Grenzen.
 
 ## Stand der Abnahme
 
-- [30 Arbeitgeber](arbeitgeber.md), [Pinpoint](boards.md), [neun Feeds](feeds.md)
+- [50 Arbeitgeber](arbeitgeber.md), [Pinpoint](boards.md), [zehn Feeds](feeds.md)
   und die [Websuche](quellenpruefung.md) liefern Stellen oder Suchhinweise.
   [116 weitere Portale](portale.md) lassen sich gezielt im Browser öffnen.
 - Windows und Linux prüfen die entpackten Pakete mit echter lokaler Suche und
   getrennter Offline-Demo. Unter Windows läuft die Demo im minimierten Fenster.
 - [Bewerbungsmappe und Mailentwurf](dokumentenpruefung.md) wurden unter Linux und Windows
   mit einer extern erzeugten Anlage und Thunderbird geprüft. Kein Versand.
+- Unter Linux wurden ein natives Wayland-Fenster und die [Bedienung mit Orca](screenreaderpruefung.md)
+  unter X11 separat geprüft.
 
 ## 1. Datenverlust und falsche Treffer
 
@@ -43,13 +45,14 @@ Die [Abnahme](rust-abnahme.md) nennt die geprüften Abläufe und ihre Grenzen.
 | Websuche auf Deutsch, je Zieltitel eine Anfrage, Treffer als „Suchhinweis“ | ✅ SearXNG lieferte zehn Suchhinweise für Rust in Berlin. Einzelne Suchmaschinen fielen aus. |
 | Portalliste für Deutschland, Österreich und die Schweiz | ✅ [116 Links in sieben Gruppen](portale.md). 96 öffnen eine feste Seite. Die Webprüfung dokumentiert auch unbestätigte Parameter und Zugangsbeschränkungen. |
 | Startquellen mit einem Klick, verständliche Fehlermeldungen | ✅ |
-| Adzuna mit eigenem Schlüssel | 🟡 [Quellenlogo, Symbol und Links](adzuna.md) geprüft. Der [optionale Live-Test](lokale-abnahme.md) benötigt gültige Zugangsdaten. |
-| Jobalarm-Mails (`.eml`) lokal einlesen | 🟡 Mehrteilige Testmails und die [PeelJobs-Vorlage](dokumentenpruefung.md) mit erfundenen Daten geprüft. [Dateiprüfung mit erwarteter Trefferzahl](lokale-abnahme.md) vorhanden. Echte Portalnachrichten fehlen. |
+| Adzuna mit eigenem Schlüssel | 🟡 [Quellenlogo, Symbol und Links](adzuna.md) und [API-Beispiele](adzunapruefung.md) geprüft. Der [optionale Live-Test](lokale-abnahme.md) benötigt gültige Zugangsdaten. |
+| Jobalarm-Mails (`.eml`) lokal einlesen | ✅ [47 Titel und Links](jobalarmpruefung.md) aus sechs anonymisierten Originalmails und vier HTML-Auszügen sowie zwei Stellen aus der [PeelJobs-Vorlage](dokumentenpruefung.md). Übernahme erst nach Bestätigung. |
 | Umkreissuche mit GeoNames für DE, AT, CH und LI | ✅ |
-| Berufssynonyme DE/EN mit allen Geschlechterformen | ✅ |
+| Berufssynonyme DE/EN mit allen Geschlechterformen | ✅ [Fünf Testprofile und regionale Berufsbezeichnungen](berufspruefung.md) |
 | Kenntnisse gerechter werten, Verneinungen nicht zählen | ✅ |
 | Erfahrungsstufe, Arbeitszeit, Vertrag, Sprache und Gehalt aus dem Text | ✅ |
 | Aktualisierung laut Quelle und selbst erkannte Textänderung in Trefferliste, Details und CSV unterscheiden | ✅ |
+| Gehaltsorientierung nach Arbeitsort | ✅ [Deutschland und alle 16 Bundesländer](rust-desktop.md#gehaltsorientierung-in-deutschland), getrennt von der Vergütung der Stelle |
 
 ## 3. Bewerben
 
@@ -60,7 +63,7 @@ Die [Abnahme](rust-abnahme.md) nennt die geprüften Abläufe und ihre Grenzen.
 | E-Mail-Entwurf mit Anhängen | 🟡 [Thunderbird unter Windows und Linux](dokumentenpruefung.md) geprüft. Outlook und die frühere Mail-App fehlen auf dem Testsystem. |
 | Warnung bei Angaben, die nicht im Lebenslauf stehen | ✅ |
 | Kontaktdaten je Profil, Unterlagen-Checkliste, Gesprächsvorbereitung | ✅ |
-| Browserassistenz: Ausfüllen vom Absenden getrennt | 🟡 Echte Lever-Felder lesend geprüft. Lokale Chrome-Tests einschließlich [Greenhouse-Fragen](formularpruefung.md) und weiterer Uploads. Keine Eingabe in öffentliche Formulare. |
+| Ausfüllen und Absenden im Browser getrennt | ✅ [Leere Lever-Originalvorlage und nachgebildete Greenhouse-Fragen](formularpruefung.md) in Chrome lokal ausgefüllt. Pflichtfragen und CAPTCHA blieben offen. Keine Eingaben auf fremden Seiten. |
 | Warnung vor Doppelbewerbungen, auch profilübergreifend | ✅ |
 | Anzeigentext beim Bewerben festhalten | ✅ |
 | Kontakte und Termine mit Uhrzeit, Kalenderdatei, Termine der nächsten 7 Tage auf der Startseite | ✅ |
@@ -91,16 +94,17 @@ Die [Abnahme](rust-abnahme.md) nennt die geprüften Abläufe und ihre Grenzen.
 | Prüfung der Abhängigkeiten und Release-Entwurf in GitHub Actions | ✅ [Audit](https://github.com/justStellaxo/Job-FAInder/actions/runs/52018979864) und [Entwurf v0.1.0](https://github.com/justStellaxo/Job-FAInder/actions/runs/52020846747) mit geprüften Archiven und SHA-256-Dateien für alle drei Plattformen. Als Vorabversion veröffentlicht. |
 | Versionssuche auf Klick | ✅ Nach Freigabe über die öffentliche GitHub-API geprüft. Die App meldet „Version 0.1.0 ist aktuell.“ |
 | Paketbau für Windows mit dem neuen Stand | ✅ Entpacktes ZIP mit lokaler SearXNG-Abfrage und echtem Fenster im Windows-Runner geprüft |
-| Durchklicken der App mit einem Testprofil | ✅ Offline-Ablauf in egui auf beiden Plattformen, echte Fenster mit Testprofil. Unter Windows fehlt noch die manuelle Sichtprüfung. |
+| Durchklicken der App mit einem Testprofil | ✅ Offline-Ablauf in egui und echte Fenster. [Windows](https://github.com/justStellaxo/Job-FAInder/actions/runs/52031909346) mit UI Automation und Sichtprüfung der Fensterbilder. Linux mit Maus, Tastatur und [Orca](screenreaderpruefung.md). |
 | Paketbau für Linux | ✅ Archiv mit SearXNG, grafischer Profilerstellung und Neustart unter Ubuntu 24.04 und 26.04 geprüft |
 | macOS-Paket | ✅ [Apple-Silicon-Archiv](https://github.com/justStellaxo/Job-FAInder/actions/runs/52021234353) mit nativem Fenster und lokaler Suche. Keine Herausgebersignatur. |
-| Signatur (Windows) und Notarisierung (macOS) | 🟡 [Optionale Signierung und Notarisierung](signierung.md) implementiert, neun Offline-Tests erfolgreich. Echte Zertifikate fehlen. |
+| Signatur (Windows) und Notarisierung (macOS) | 🟡 [Optionale Signierung und Notarisierung](signierung.md) implementiert, zehn Paket- und Signaturtests erfolgreich. Echte Zertifikate fehlen. |
 
 ## Noch fehlende Prüfmittel
 
-- Ein eigener Adzuna-Zugang für eine echte Suchanfrage und anonymisierte Original-Jobalarme.
+- Ein eigener Adzuna-Zugang für eine echte Suchanfrage.
 - Eine lokale Windows-Sitzung mit Outlook und gegebenenfalls der alten Mail-App.
-- Ein ausdrücklich freigegebenes Testformular für einen externen Ausfülltest.
+- Für eine zusätzliche Prüfung der Anbieterskripte und Uploads wäre eine
+  freigegebene Testumgebung des Anbieters nötig. Die lokale Prüfung hatte keinen Netzwerkzugang.
 - Windows-Herausgeberzertifikat, Apple Developer ID und ein Schlüsselbundprofil für die Notarisierung.
 
 ## Bewusst nicht vorgesehen

@@ -1,6 +1,6 @@
 # Prüfung der Formularassistenz
 
-Stand 26.12.2026. Für automatisierte Eingaben wurde bei den drei geprüften
+Stand 27.12.2026. Für automatisierte Eingaben wurde bei den drei geprüften
 Anbietern kein ausdrücklich frei zugängliches Testformular gefunden.
 
 | Anbieter | Dokumentierter Testzugang |
@@ -9,7 +9,41 @@ Anbietern kein ausdrücklich frei zugängliches Testformular gefunden.
 | [Lever](https://hire.lever.co/developer/partner) | Der Anbieter richtet den Testzugang nach Freigabe der Partnerintegration ein. |
 | [Ashby](https://www.ashbyhq.com/integrations-directory) | Eine Testumgebung wird nach Prüfung und Freigabe der Integration bereitgestellt. |
 
-## Stichprobe und lokaler Nachbau
+## Eine echte Lever-Vorlage lokal ausfüllen
+
+Am 27.12. wurde die leere [Bewerbungsseite einer Unzer-Stelle](https://jobs.eu.lever.co/unzer/5f5eea30-bf44-4225-9cb6-56fd3397e1c8/apply)
+einmal als HTML abgerufen. Der Link kann nach Ende der Ausschreibung ablaufen.
+Nur das Formular aus dieser Datei wurde in der Prüfung verwendet. Die Kopie
+gehört weder zum Repository noch zum Download. Der Test lief in einer
+Linux-VM ohne Netzwerkkarte mit Chrome for Testing 159.0.8154.112 und
+eingeschalteter Browser-Sandbox. Nur die lokale Loopback-Verbindung zum
+Browser war verfügbar.
+
+Der Test `local_lever_form` verwendet ein leeres Formular ohne Zieladresse,
+ersetzt die Überschrift durch „Musterstelle“ und sperrt externe Ressourcen,
+Seitenskripte und Versand per Content Security Policy. Die Assistenz trug
+Vor- und Nachname ins gemeinsame Namensfeld ein, dazu eine Testadresse,
+eine fiktive Telefonnummer und eine lokale PDF-Attrappe. Drei Pflichtfragen
+und das CAPTCHA blieben offen. Die drei Fragen werden jetzt mit dem sichtbaren
+Fragetext angezeigt. Vorher erschienen zum Teil interne Feldnamen oder Platzhalter.
+Alle weiteren Felder, Auswahllisten und Einwilligungen waren unverändert.
+Das Formular registrierte weder einen Klick noch ein Absendeereignis.
+
+Der erste Versuch unter paralleler Build-Last lief beim Verbinden mit Chrome
+in ein Zeitlimit. Die unveränderte Testdatei bestand in der isolierten VM
+beim zweiten Durchlauf. Das belegt die Feldzuordnung im gespeicherten HTML.
+Das Verhalten der Anbieterskripte und der tatsächliche Upload bleiben offen.
+
+Für eine Wiederholung eine eigene, öffentlich freigegebene und leere
+Lever-Vorlage ohne persönliche Daten im Offline-Testsystem bereitstellen.
+Der Test setzt dieselben Feldtypen und offenen Pflichtfragen voraus.
+
+```sh
+JOBFINDER_TEST_LEVER_HTML=/absoluter/pfad/leer.html \
+  cargo test --offline --locked --release browser::tests::local_lever_form -- --ignored --exact --nocapture
+```
+
+## Greenhouse-Stichprobe und lokaler Nachbau
 
 Zwei anonyme GET-Anfragen an die [öffentliche Greenhouse Job Board API](https://docs.greenhouse.io/job-board.html)
 lieferten eine Stellenliste und das [Fragenschema einer einzelnen Münchner Stelle](https://boards-api.greenhouse.io/v1/boards/contentful/jobs/8327853?questions=true).
@@ -51,7 +85,7 @@ Ein installierter Chrome oder Chromium genügt für den Browserteil. Das Testpro
 erlaubt nur lokale `data:text/html`-Seiten und verwendet ein temporäres Profil.
 Die Seite sperrt externe Ressourcen und Formularübertragungen per Content Security
 Policy. Die [CI](../.github/workflows/desktop-platform.yml) erfasst den Test mit
-dem bestehenden Filter `browser::`.
+dem Filter `browser::` und lässt den Test mit lokaler Lever-Datei aus.
 
 ```sh
 cargo test --locked browser::tests::offline_greenhouse_questions -- --ignored --nocapture

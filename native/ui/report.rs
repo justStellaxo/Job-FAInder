@@ -13,7 +13,7 @@ pub(super) struct State {
     basis: i64,
 }
 
-const HEADER: [&str; 7] = [
+const HEADER: [&str; 8] = [
     "Datum",
     "Arbeitgeber",
     "Stelle",
@@ -21,6 +21,7 @@ const HEADER: [&str; 7] = [
     "Bewerbungsweg",
     "Fundort",
     "Ergebnis",
+    "Quellenhinweis",
 ];
 
 /// An unclear submission is no application yet.
@@ -86,6 +87,7 @@ fn cells(e: &Entry) -> [String; HEADER.len()] {
         e.channel.clone(),
         origin(e).into(),
         result(e).into(),
+        sources::export_credit(&e.job.source),
     ]
 }
 
@@ -380,6 +382,30 @@ mod tests {
         assert!(
             csv.contains("\"03.12.2026\";\"Beispiel GmbH\";\"Koch\";\"\";\"\";\"\";\"Absage\"")
         );
+    }
+
+    #[test]
+    fn public_service_credit_remains_in_proof_and_job_exports() {
+        let mut w = workspace();
+        let e = w.entries.get_mut("b").unwrap();
+        e.job.source = "Karriere.NRW".into();
+        assert!(e.job.excerpt());
+        let list = chosen(&w, "12/2026");
+        let text = document("Test", "12/2026", &list);
+        let proof = table(HEADER, list.iter().map(|(_, e)| cells(e)));
+        let jobs = crate::store::csv(w.entries.values());
+        for value in [
+            "Karriere.NRW",
+            sources::NRW_CREDIT,
+            "dl-de/by-2-0",
+            sources::NRW_LICENSE,
+            sources::NRW_DATASET,
+        ] {
+            for export in [&text, &proof, &jobs] {
+                assert!(export.contains(value), "{value}");
+            }
+        }
+        assert_eq!(text.matches("Quellenhinweis").count(), 1);
     }
 
     #[test]

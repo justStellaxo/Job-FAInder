@@ -45,7 +45,7 @@ const GROUPS: &[&str] = &[
     "Translator|Übersetzer",
     "Interpreter|Dolmetscher",
     // Care and health
-    "Registered Nurse|Nurse|Pflegefachkraft|Pflegefachmann|Pflegefachperson|Krankenpfleger|Gesundheits- und Krankenpfleger|Krankenschwester|Examinierte Pflegekraft|!Nursing Assistant|!Kinderkrankenpfleger",
+    "Registered Nurse|Nurse|Pflegefachkraft|Pflegefachmann|Pflegefachperson|Krankenpfleger|Gesundheits- und Krankenpfleger|Gesundheits- und Krankenpflegeperson|DGKP|Krankenschwester|Examinierte Pflegekraft|!Nursing Assistant|!Kinderkrankenpfleger",
     "Geriatric Nurse|Altenpfleger|Pflegefachkraft|Pflegefachmann|Pflegefachperson",
     "Pediatric Nurse|Kinderkrankenpfleger|Gesundheits- und Kinderkrankenpfleger|Kinderkrankenschwester",
     "Nursing Assistant|Pflegehelfer|Pflegehilfskraft|Pflegeassistent|Pflegefachassistent|Krankenpflegehelfer|Altenpflegehelfer|Caregiver|Care Assistant",
@@ -142,10 +142,10 @@ const GROUPS: &[&str] = &[
     "Painter|Maler|Maler und Lackierer",
     "Roofer|Dachdecker",
     "Bricklayer|Mason|Maurer",
-    "Tiler|Fliesenleger",
+    "Tiler|Fliesenleger|Plattenleger|Platten- und Fliesenleger",
     "Construction Worker|Bauarbeiter|Bauhelfer|Baufacharbeiter",
-    "Car Mechanic|Automotive Technician|Kfz-Mechatroniker|Kfz-Mechaniker|Kraftfahrzeugmechatroniker|Automechaniker|Automobil-Mechatroniker",
-    "Mechatronics Technician|Mechatroniker|!Kfz-Mechatroniker",
+    "Car Mechanic|Automotive Technician|Kfz-Mechatroniker|Kfz-Mechaniker|Kfz-Techniker|Kraftfahrzeugtechniker|Kraftfahrzeugmechatroniker|Automechaniker|Automobil-Mechatroniker",
+    "Mechatronics Technician|Mechatroniker|!Kfz-Mechatroniker|!Automobil-Mechatroniker",
     "Welder|Schweißer",
     "Industrial Mechanic|Industriemechaniker|Betriebsschlosser|Maschinenschlosser|Instandhaltungsmechaniker",
     "Metalworker|Metallbauer|Schlosser|Konstruktionsmechaniker",
@@ -157,7 +157,7 @@ const GROUPS: &[&str] = &[
     "Janitor|Caretaker|Hausmeister|Hauswart",
     "Cleaner|Reinigungskraft|Raumpfleger|Gebäudereiniger|Putzkraft|Reinigungsmitarbeiter",
     "Security Guard|Security Officer|Sicherheitsmitarbeiter|Sicherheitskraft|Wachmann|Fachkraft für Schutz und Sicherheit",
-    "Hairdresser|Hairstylist|Friseur|Coiffeur",
+    "Hairdresser|Hairstylist|Friseur|Coiffeur|Coiffeuse",
     "Beautician|Kosmetiker",
     "Tailor|Schneider|Änderungsschneider",
     "Firefighter|Feuerwehrmann",
@@ -166,8 +166,8 @@ const GROUPS: &[&str] = &[
     // Food and hotels
     "Cook|Koch|Line Cook|Chef de Partie|Jungkoch",
     "Head Chef|Executive Chef|Küchenchef|Chefkoch|Küchenleiter|Küchenleitung",
-    "Kitchen Assistant|Kitchen Porter|Küchenhilfe|Küchenhelfer|Spülkraft",
-    "Waiter|Waitress|Kellner|Servicekraft|Restaurantfachmann|Servicemitarbeiter Gastronomie",
+    "Kitchen Assistant|Kitchen Porter|Küchenhilfe|Kochhilfe|Küchenhelfer|Spülkraft",
+    "Waiter|Waitress|Kellner|Servicekraft|Restaurantfachmann|Fachmann für Restaurants und Veranstaltungsgastronomie|Servicemitarbeiter Gastronomie",
     "Bartender|Barkeeper|Barmann",
     "Restaurant Manager|Restaurantleiter|Restaurantleitung",
     "Hotel Clerk|Hotelfachmann",
@@ -225,7 +225,7 @@ pub fn words(role: &str) -> Vec<&str> {
 
 static MARKERS: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r"(?i)\(?\b(?:[mwfdxi](?:\s?[/|,*]\s?(?:[mwfdxi]|gn|divers))+|all genders|gn)\b\)?|[*:_/]-?(?:in(?:nen)?|frau|mann)\b|\(in(?:nen)?\)",
+        r"(?i)\(?\b(?:[mwfdxi](?:\s?[/|,*]\s?(?:[mwfdxi]|gn|divers))+|all genders|gn)\b\)?|[*:_/]-?(?:in(?:nen)?|frau|mann|euse)\b|\(in(?:nen)?\)",
     )
     .expect("gender pattern")
 });
@@ -279,6 +279,12 @@ fn key(words: &[&str]) -> String {
 struct Group {
     names: Vec<Term>,
     not: Vec<Term>,
+}
+
+impl Group {
+    fn allows(&self, text: &Text) -> bool {
+        !self.not.iter().any(|term| text.find(term).is_some())
+    }
 }
 
 /// All groups, and their numbers by the key of each name.
@@ -346,10 +352,15 @@ impl Profession {
         out
     }
 
+    /// Also check literal matches such as "Mechatroniker" in "Kfz-Mechatroniker".
+    pub fn allows(&self, text: &Text) -> bool {
+        self.groups.iter().any(|&id| TABLE.0[id].allows(text))
+    }
+
     /// Another name of the profession as written in the text.
     pub fn find<'a>(&self, text: &Text<'a>) -> Option<&'a str> {
         self.groups.iter().map(|&id| &TABLE.0[id]).find_map(|g| {
-            if g.not.iter().any(|t| text.find(t).is_some()) {
+            if !g.allows(text) {
                 return None;
             }
             // "Line Cook" rather than "Cook".

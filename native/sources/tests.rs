@@ -32,7 +32,7 @@ fn one(source: &str, body: &str) -> Job {
 #[test]
 fn board_and_feed_endpoints_are_fixed() {
     assert_eq!(BOARDS.len(), 11);
-    assert_eq!(FEEDS.len(), 9);
+    assert_eq!(FEEDS.len(), 10);
     let urls: HashSet<_> = BOARDS
         .iter()
         .chain(FEEDS)
@@ -1144,6 +1144,49 @@ fn pages(
 }
 
 #[test]
+fn nrw_keeps_deadlines_and_marks_a_partial_list() {
+    let source = "Karriere.NRW";
+    let body = r#"{"count":24,"pages":3,"items":[
+        {"uuid":"d9a41ae2-6af9-47ea-be1c-a8feaf330001","title":"Fachinformatik",
+         "contracting_authority":"Stadtmuseum","authority":"Stadt","location":"Bonn",
+         "published":"2026-01-03","deadline":"2099-01-30","jobtype":"apprenticeship",
+         "url":"https://example.org/ignore","description":"nicht im Feed"},
+        {"uuid":"d9a41ae2-6af9-47ea-be1c-a8feaf330002","title":"Büro",
+         "authority":"Kreis","deadline":"2001-01-01"},
+        {"uuid":"../test","title":"Ungültig","authority":"Stadt"}
+    ]}"#;
+    let batch = pages(source, &idle(), |url| {
+        assert_eq!(url.as_str(), "https://api.karriere.nrw/v1.0/opennrw/suche");
+        Ok(body.into())
+    })
+    .unwrap();
+    assert_eq!(
+        (batch.pages, batch.loaded, batch.inactive, batch.rejected),
+        (1, 3, 1, 1)
+    );
+    assert!(
+        batch
+            .report(1, 0, Duration::ZERO)
+            .contains("gekürzt (3 von 24)")
+    );
+    assert!(!batch.complete());
+    assert_eq!(batch.jobs.len(), 1);
+    let job = &batch.jobs[0];
+    assert_eq!(job.source, source);
+    assert_eq!(
+        job.url,
+        "https://karriere.nrw/stellenausschreibung/d9a41ae2-6af9-47ea-be1c-a8feaf330001"
+    );
+    assert_eq!(job.company, "Stadtmuseum");
+    assert_eq!(job.location, "Bonn");
+    assert_eq!(job.details.published, "2026-01-03");
+    assert_eq!(job.details.expires, "2099-01-30");
+    assert_eq!(job.details.contract, "Ausbildung / Studium");
+    assert!(!job.has_description());
+    assert!(parse(source, "latest", r#"{"items":[]}"#).is_err());
+}
+
+#[test]
 fn paging_stops_at_the_end_or_at_the_visible_cap() {
     let paged: Vec<_> = POLICIES.iter().filter(|p| p.pages > 1).collect();
     assert_eq!(paged.len(), 8);
@@ -1467,6 +1510,28 @@ fn live_pinpoint_board() -> Result<()> {
         assert!(job.url.contains("utm_source=Job-FAInder"));
         assert_eq!(detect(&job.url), Some(source.clone()));
     }
+    Ok(())
+}
+
+#[test]
+#[ignore = "Karriere.NRW only, one public GET unless cached for an hour"]
+fn live_karriere_nrw() -> Result<()> {
+    let cancel = idle();
+    let cx = Context {
+        feeds: Some(Path::new("build/acceptance-feeds")),
+        ..context(&cancel)
+    };
+    let begin = Instant::now();
+    let batch = fetch("Karriere.NRW", "latest", &cx)?;
+    println!("{}", batch.report(batch.jobs.len(), 0, begin.elapsed()));
+    assert_eq!(batch.pages, 1);
+    assert!(!batch.jobs.is_empty() && batch.rejected == 0);
+    assert!(batch.jobs.iter().all(|job| {
+        job.url
+            .starts_with("https://karriere.nrw/stellenausschreibung/")
+            && !job.details.published.is_empty()
+            && !job.has_description()
+    }));
     Ok(())
 }
 

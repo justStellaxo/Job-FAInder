@@ -1,6 +1,6 @@
 # Funktionsstand und Abnahme der Rust-App
 
-Stand: 26.12.2026. Die
+Stand 27.12.2026. Die
 Rust-App ersetzt die frühere Python-Version (Commit `0267f08`), deren Code entfernt wurde. Die Kriterien
 stehen im [Anforderungsabgleich](anforderungsabgleich.md). Die Prüfberichte zu
 [UI](audit-ui.md) und [Standalone](audit-standalone.md) betreffen den alten Stand.
@@ -16,7 +16,7 @@ Was umgesetzt, aber noch nicht unter echten Bedingungen geprüft ist, steht in d
 
 | Bereich | Stand | Grenze |
 | --- | --- | --- |
-| Suche | 10 Arbeitgeberplattformen mit 11 Zugängen, 30 Arbeitgeber zur Auswahl, 9 Feeds, SearXNG, Adzuna mit eigenem Schlüssel, 116 externe Portale | Mehrseitig bis zu einer sichtbaren Obergrenze. Portale werden nur im Browser geöffnet. Recruitee verlangt laut Anbieter ab 10.02.2027 einen Token des Arbeitgebers. |
+| Suche | 10 Arbeitgeberplattformen mit 11 Zugängen, [50 Arbeitgeber](arbeitgeber.md) zur Auswahl, 10 Feeds, SearXNG, [Adzuna](adzunapruefung.md) mit eigenem Schlüssel, 116 externe Portale | [Karriere.NRW](feeds.md) liefert die erste Seite, andere Quellen mehrere Seiten bis zur sichtbaren Obergrenze. Portale werden nur im Browser geöffnet. Recruitee verlangt laut Anbieter ab 10.02.2027 einen Token des Arbeitgebers. |
 | Eigene Stellen | Von Hand, aus einem Link, aus Jobalarm-Mails, aus CSV-Tabellen | Gelesen werden nur Seiten mit `JobPosting`-Daten oder erkennbarem Board. |
 | Regeln je Quelle | Tabelle mit Zugriffsart, Obergrenze, Abrufabstand, Regel-Link und Prüfdatum; Abrufabstände gelten auch nach Neustart | Für einen Teil der Portale fehlen belastbare Nutzungsbedingungen. |
 | Protokoll | Je Quelle geladen, übernommen, gefiltert mit Grund, verworfen, Dauer, Kürzung, ausgefallene Suchmaschinen | Ein Abbruch kann bis zu 20 Sekunden dauern, wenn ein Server nicht antwortet. |
@@ -32,7 +32,7 @@ Was umgesetzt, aber noch nicht unter echten Bedingungen geprüft ist, steht in d
 | Browserassistenz | Ausfüllen oder ein einzelner freigegebener Versand | [Grenzen](rust-browser.md). Die Feldstruktur eines öffentlichen Formulars wurde geprüft. Ausfüllen ausschließlich in lokalen Tests. |
 | Sicherung | Sichern, geprüftes Wiederherstellen, automatische Sicherung vor Formatänderungen und vor dem Löschen eines Profils, CSV-Export und -Import | Automatische Sicherungen werden nicht aufgeräumt. |
 | Alte Datenbank | Import von Profilen, aktivem CV-Text, Stellen, Status, Notizen, Sperren und Boards | [Umfang](rust-desktop.md). Keine Fakten, Entwürfe, inaktiven CVs oder PostgreSQL-Daten. |
-| Bedienbarkeit | Namen und Rollen für Bildschirmleser, Tastaturbedienung, Kontrast, Layout bei 200 % | Nur simuliert geprüft, nicht mit einem echten Bildschirmleser. |
+| Bedienbarkeit | Namen und Rollen für Bildschirmleser, Tastaturbedienung, Kontrast, Layout bei 200 % | [Orca unter Linux](screenreaderpruefung.md) mit aufgezeichneter Textausgabe, ohne Hör- oder Braille-Test. |
 
 **Mit der Python-Version entfallen:** Web-API und Dashboard, Docker,
 PostgreSQL, Hintergrunddienst, mehrstufige KI-Vorschläge mit Planungsnotizen,
@@ -45,18 +45,32 @@ OCR, mehrere Lebenslaufversionen und Modell-Evaluation.
 | A-01, A-03 | Umgesetzt | – |
 | A-02 | Teilweise | Aktualisierungsdatum der Quelle sichtbar und exportierbar. Bei Lever, Ashby, Personio und Pinpoint kann die Board-ID stehen bleiben, wenn kein Arbeitgebername hinterlegt ist. |
 | A-04 | Umgesetzt | Einzelne Suchmaschinen können ausfallen. |
-| A-05 | Teilweise | Bedingungen der meisten externen Portale prüfen. |
+| A-05 | Technisch umgesetzt | [Alle Portalgruppen geprüft](portale.md). Bei fehlender Erlaubnis bleibt es beim externen Link. Einzelne Bedingungen waren nicht zugänglich. |
 | A-06 | Umgesetzt | – |
-| A-07 | Teilweise | Die Berufsliste deckt nicht alle Felder ab. |
-| A-08 | Teilweise | Nur mit künstlichen Formularen geprüft. |
+| A-07 | Prüfkriterien erfüllt | [Fünf Berufsprofile und regionale Varianten](berufspruefung.md). Die Synonymliste ist begrenzt. Freie Begriffe bleiben möglich. |
+| A-08 | Lokal geprüft | [Originale Lever-Vorlage und nachgebildete Greenhouse-Fragen](formularpruefung.md). Keine Bewerbung an einen Arbeitgeber übertragen. |
 | A-09 | Bewusst reduziert | Kein vollständiger Bestandsimport. |
 | B-01 bis B-12 | Umgesetzt | Vorschau und erneuter Abruf bei softgarden und Lever EU geprüft. |
 | C-01 bis C-04, C-06 | Umgesetzt | Externe PDF-Anlage geprüft. Thunderbird unter Windows und Linux geprüft. Outlook und Windows-Mail offen. |
-| C-05 | Teilweise | Nur ein Link zum Entgeltatlas. |
+| C-05 | Umgesetzt | [Regionaler Vergleich](rust-desktop.md#gehaltsorientierung-in-deutschland) mit Quelle und Stichtag, getrennt von Stellenvergütung und Filtern. Daten für Deutschland, alle Berufe zusammen. |
 
 ## Prüfungen
 
-**Linux, 26.12.2026, Branch `rust/standalone-rework`**. Unter Ubuntu 26.04 bestanden
+**Linux, 27.12.2026, Version 0.1.1**. Unter Ubuntu 26.04 bestanden die
+241 regulären Tests im Debug- und Release-Build, die Formatprüfung und Clippy.
+Die zusätzlichen Prüfungen decken die
+[originalen Jobalarme](jobalarmpruefung.md), [Karriere.NRW](feeds.md), die
+[Bewerbungsformulare](formularpruefung.md) und die Bedienung mit
+[Orca](screenreaderpruefung.md) ab. Die Live- und Lasttests laufen gezielt
+getrennt von den regulären Tests.
+
+Die Datei mit der Arbeitsbereichssperre wird nach dem Schließen der
+Datenbank explizit entsperrt. Die Gegenprobe mit einem parallel gehaltenen
+Dateideskriptor meldete vorher beim erneuten Öffnen einen belegten
+Arbeitsbereich. Nach der Korrektur gelang die Wiedereröffnung, während
+der Zugriff einer zweiten Instanz auf die laufende App gesperrt blieb.
+
+**Linux, 26.12.2026, Version 0.1.0**. Unter Ubuntu 26.04 bestanden
 226 reguläre Rust-Tests auf `e430454`, Formatierung und Clippy. Die zwölf optionalen
 Tests laufen einzeln, unter anderem für Chrome, Quellen, Dokumente und Last.
 
@@ -77,7 +91,9 @@ Tests laufen einzeln, unter anderem für Chrome, Quellen, Dokumente und Last.
   Maus und Tastatur. Er hinterlegt einen Demo-Zeitplan in der Testdatenbank und prüft nach zwei
   Neustarts genau einen Lauf mit drei gespeicherten Treffern. Der ältere Stand mit minütlicher
   Prüfung verpasste das kurze Testfenster. `e430454` bestand unter Ubuntu 24.04 und 26.04
-  mit Xvfb und Softwaregrafik. Ein nativer Wayland-Test steht aus.
+  mit Xvfb und Softwaregrafik. Ein separater Fenstertest bestand unter nativem
+  Wayland mit Weston ohne X11 auf Ubuntu 26.04 sowie im
+  [Ubuntu-24.04-Lauf](https://github.com/justStellaxo/Job-FAInder/actions/runs/52031909422) für 0.1.1.
 - Im entpackten Linux-Paket zu `e430454` wurden zusätzlich „rust“ und „berlin“ eingegeben,
   die Offline-Demo gestartet und anschließend die Startquellen aktiviert. Nach dem Neustart
   blieben die drei Demo-Treffer, beide Eingaben, SearXNG und alle neun Feeds gespeichert.
@@ -86,35 +102,41 @@ Tests laufen einzeln, unter anderem für Chrome, Quellen, Dokumente und Last.
   mit einer für den Test bereitgestellten Mesa-Laufzeit. Der
   [Lauf zu 7ce5d5c](https://github.com/justStellaxo/Job-FAInder/actions/runs/52019760242)
   prüfte das minimierte Fenster und die gespeicherten Demo-Treffer. Die Grafikbibliotheken
-  des Testrechners sind kein Bestandteil des ZIP.
+  des Testrechners sind kein Bestandteil des ZIP. Die Bilder aus dem
+  [Test des veröffentlichten ZIP](https://github.com/justStellaxo/Job-FAInder/actions/runs/52031909346)
+  zeigten vor und nach dem Wechsel per UI Automation die Suche bzw. die drei
+  Treffer. Die Paketprüfung für 0.1.1 verwendet denselben Wechsel.
 - Im [Plattformlauf zu e430454](https://github.com/justStellaxo/Job-FAInder/actions/runs/52020820462)
   bestanden unter Windows und Ubuntu jeweils 226 reguläre Tests und zwei zusätzliche
   Chrome-Tests. Der Oberflächentest `click_through_offline_workflow` klickt in egui durch
   die Profilanlage, die Demo, Merken, Ignorieren und Bewerbungen. Er prüft die Merkliste
   nach dem Neustart und öffnet jede Hauptansicht.
-- Die Chrome-Tests prüfen ausschließlich lokale Formulare. Die Feldkombination aus einer
-  öffentlich aufrufbaren Lever-Stelle wurde lokal nachgebildet. Der zweite Upload und
+- Die Chrome-Tests prüfen ausschließlich lokale Formulare. Ein separater Test in einer
+  Linux-VM ohne Netzwerkkarte nutzte den Formularteil einer gespeicherten
+  [Lever-Seite](formularpruefung.md). Der zweite Upload im synthetischen Test und
   die Sicherheitsabfrage blieben unangetastet. Externe Formulare erhielten keine Daten.
 
 ```sh
 cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
-cargo test --locked browser:: -- --ignored
+cargo test --locked browser:: -- --ignored --skip local_lever_form
 # Mindestabstände vor Wiederholung beachten, insbesondere Remotive (6 Stunden).
 cargo test --locked live_sources -- --ignored --nocapture
 cargo test --locked live_employer_choices -- --ignored --nocapture
 cargo test --locked live_pinpoint_board -- --ignored --nocapture
 cargo test --locked live_version_check -- --ignored --nocapture
 cargo test --locked live_searxng_pages -- --ignored --nocapture
-cargo test --release --locked ui::load -- --ignored --nocapture
+cargo test --release --locked ui::load -- --ignored --nocapture --test-threads=1
 cargo run --locked -- --smoke-test
 # Ubuntu 24.04 oder neuer mit Xvfb, xauth, python3-xlib und genau einem Linux-Archiv in dist/
 xvfb-run -a /usr/bin/python3 packaging/linux/smoke.py
 ```
 
-`browser::` braucht Chrome oder Chromium und nutzt nur lokale, künstliche
-Formulare. Die Tests mit `live` rufen öffentliche Schnittstellen ohne
+`browser::` braucht Chrome oder Chromium und nutzt im Standardlauf mit
+`--skip local_lever_form` nur lokale, künstliche Formulare. Der
+[Test mit einer leeren HTML-Kopie](formularpruefung.md) läuft getrennt.
+Die Tests mit `live` rufen öffentliche Schnittstellen ohne
 Bewerberdaten ab. `--smoke-test` arbeitet mit einer temporären Datenbank und
 beendet sich nach drei Bildern.
 
@@ -157,25 +179,41 @@ wurde mit simulierten Werkzeugen geprüft.
 | Trefferliste, Folgebilder | 1,3 ms | 7 ms |
 | Textfilter, erstes Bild | 6 ms | 42 ms |
 
-**Last unter Ubuntu 26.04, Stand e430454**. Wegen der Speichergrenzen lief die
-vorhandene Debug-Testdatei mit einem Testthread und niedrigster Priorität.
-Das Profil hatte fünf Kenntnisse und die Beschreibungen waren durchschnittlich 4 KB groß.
-Die Zeiten sind wegen der fehlenden Optimierung nicht mit dem Windows-Release vergleichbar.
+**Last unter Ubuntu 26.04, Version 0.1.1, 27.12.2026**. Die optimierte
+Testdatei lief mit einem Testthread auf einem System mit sechs logischen
+CPUs und 24 GB RAM. Das Profil hatte fünf Kenntnisse und die Beschreibungen
+waren durchschnittlich 4 KB groß. Die Messwerte stammen aus einem einzelnen
+Lauf unter wechselnder Systemlast.
 
 | Vorgang | 1.500 Stellen | 10.000 Stellen |
 | --- | ---: | ---: |
-| Aufnehmen und bewerten | 2,74 s | 15,56 s |
-| Erneut abrufen, aus lokalen Testdaten | 2,78 s | 18,30 s |
-| Nach Profiländerung neu bewerten | 0,79 s | 5,27 s |
-| Trefferliste, erstes Bild | 234 ms | 267 ms |
-| Trefferliste, Folgebild | 1,10 ms | 1,19 ms |
-| Textfilter, erstes Bild | 46 ms | 301 ms |
+| Aufnehmen und bewerten | 455 ms | 2,23 s |
+| Erneut abrufen, aus lokalen Testdaten | 326 ms | 2,22 s |
+| Nach Profiländerung neu bewerten | 107 ms | 868 ms |
+| Trefferliste, erstes Bild | 29,97 ms | 43,91 ms |
+| Trefferliste, Folgebild | 0,19 ms | 0,21 ms |
+| Textfilter, erstes Bild | 2,15 ms | 14,66 ms |
 
 Laden und Speichern der Datenbank sind darin nicht enthalten. Neubewertung, Import und
 Wiederherstellung laufen im Oberflächenthread. Bei sehr großen Beständen steht das Fenster dabei kurz
 still.
 
+Der separate Test `large_backup_roundtrip` erzeugt 50.000 fiktive Stellen
+in einer temporären SQLite-Datenbank. Er erstellt und prüft die Sicherung,
+setzt danach eine Versandsperre, stellt den alten Stand wieder her und öffnet
+die Datenbank erneut. Alle 50.000 Kennungen, Beschreibungen, Notizen und
+Status stimmten. Die neuere Sperre blieb bei der richtigen Stelle wirksam.
+Die Sicherung war 270.811.136 Byte groß. Für diesen Test rund 2 GB freien
+Platz im temporären Verzeichnis einplanen.
+
+Während der Erstellung und Prüfung der Sicherung sank der beobachtete
+Spitzenwert des Prozessspeichers von 380 auf 28 MiB. Gemessen wurde unter
+Linux mit Stichproben von `VmRSS` etwa alle 18 ms, vor und nach der Umstellung
+auf zeilenweises Lesen. Beim erneuten Öffnen des gesamten Profils benötigt
+die App weiterhin Speicher für alle Stellen. Der Testprozess erreichte in
+dieser Phase rund 377 MiB.
+
 Die [CI](../.github/workflows/desktop.yml) baut und prüft Windows und Ubuntu 24.04
 bei Codeänderungen. Reine Änderungen der Abnahmeberichte lösen keinen Paketbau aus.
 macOS läuft nach Start von Hand. Maßgeblich ist das jeweilige CI-Ergebnis.
-Offen sind Herausgebersignatur, Notarisierung und ein Test mit echtem Bildschirmleser.
+Die offenen externen Prüfmittel stehen in der [Aufgabenliste](aufgaben.md#noch-fehlende-prüfmittel).

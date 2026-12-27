@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 import platform
 import plistlib
 import re
@@ -19,7 +20,9 @@ import signing
 
 ROOT = Path(__file__).resolve().parents[1]
 ICONS = ROOT / "packaging" / "windows"
-VERSION = tomllib.loads((ROOT / "Cargo.toml").read_text("utf-8"))["package"]["version"]
+PACKAGE = tomllib.loads((ROOT / "Cargo.toml").read_text("utf-8"))["package"]
+VERSION = PACKAGE["version"]
+GUIDES = ("rust-desktop.md", "rust-browser.md", "adzuna.md", "feeds.md", "arbeitgeber.md", "boards.md")
 DIST = ROOT / "dist"
 WINDOWS = sys.platform == "win32"
 MAC = sys.platform == "darwin"
@@ -93,6 +96,26 @@ def check_resources(exe: Path) -> None:
             raise RuntimeError(f"{exe.name} has no Windows resources: {text} is missing")
 
 
+def guides(data: Path) -> None:
+    """Keep instructions offline. Link web-only reports to the build revision."""
+    revision = os.environ.get("GITHUB_SHA", "")
+    if not re.fullmatch(r"[a-f0-9]{40}", revision):
+        revision = "master"
+    base = f"{PACKAGE['repository']}/blob/{revision}/docs"
+    names = {name: "README.md" if name == "rust-desktop.md" else name for name in GUIDES}
+
+    def relative_link(match: re.Match) -> str:
+        target = match.group(1)
+        if not (ROOT / "docs" / target).is_file():
+            raise RuntimeError(f"Missing documentation: {target}")
+        return "](" + names.get(target, f"{base}/{target}")
+
+    for source, output in names.items():
+        text = (ROOT / "docs" / source).read_text("utf-8")
+        text = re.sub(r"\]\(([\w.-]+\.md)(?=[)#])", relative_link, text)
+        (data / output).write_text(text, encoding="utf-8")
+
+
 def assemble(stage: Path, config: signing.Signing) -> Path:
     product = stage / ("JobFINDER.app" if MAC else "JobFINDER")
     folder = product / "Contents" / "MacOS" if MAC else product
@@ -118,9 +141,7 @@ def assemble(stage: Path, config: signing.Signing) -> Path:
             )
     shutil.copy2(ROOT / "target" / "release" / EXE, folder / EXE)
     shutil.copytree(DIST / "searxng", data / "searxng", symlinks=True)
-    shutil.copy2(ROOT / "docs" / "rust-desktop.md", data / "README.md")
-    shutil.copy2(ROOT / "docs" / "rust-browser.md", data / "rust-browser.md")
-    shutil.copy2(ROOT / "docs" / "adzuna.md", data / "adzuna.md")
+    guides(data)
     shutil.copy2(ROOT / "LICENSE", data / "LICENSE")
     rust_licenses(data / "licenses")
     shutil.copy2(ROOT / "packaging" / "geonames.txt", data / "licenses" / "geonames.txt")
@@ -155,7 +176,7 @@ def check_windows_zip(archive: Path, config: signing.Signing) -> None:
         with zipfile.ZipFile(archive) as package:
             package.extractall(folder)
         product = Path(folder) / "JobFINDER"
-        for name in ("README.md", "rust-browser.md", "adzuna.md", "LICENSE", "licenses/rust-crates.txt"):
+        for name in ("README.md", *GUIDES[1:], "LICENSE", "licenses/rust-crates.txt"):
             if not (product / name).is_file():
                 raise RuntimeError(f"{archive.name}: missing {name}")
         if config.windows:

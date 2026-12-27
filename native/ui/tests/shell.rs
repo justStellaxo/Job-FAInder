@@ -218,6 +218,8 @@ fn accesskit_tree_names_every_control() -> Result<()> {
         let combo = find(&out, "Status").unwrap();
         assert_eq!(combo.role(), Role::ComboBox);
         assert_eq!(combo.value(), Some(state.as_str()));
+        #[cfg(target_os = "linux")]
+        assert_eq!(combo.description(), Some(state.as_str()));
         for label in ["Notizen", "Wiedervorlage (JJJJ", "Eigener Entwurf"] {
             assert!(
                 matches!(
@@ -331,6 +333,73 @@ pub(super) fn assert_nothing_cut(out: &FullOutput, state: &str) {
             );
         }
     }
+}
+
+#[test]
+fn scroll_controls_announce_their_purpose() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    app.page = Page::Search;
+    for _ in 0..4 {
+        output(&mut app, &ctx, ZOOMED, vec![]);
+    }
+    let out = output(&mut app, &ctx, ZOOMED, vec![]);
+    let tree = nodes(&out);
+    for role in [Role::ScrollView, Role::ScrollBar] {
+        assert!(
+            tree.values()
+                .any(|n| n.role() == role && n.label() == Some("Seiteninhalt"))
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn filters_fit_when_a_window_is_resized_or_the_desktop_theme_changes() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    for theme in [egui::Theme::Light, egui::Theme::Dark] {
+        ctx.enable_accesskit();
+        for width in [
+            1024., 640., 720., 768., 850., 900., 960., 1080., 1140., 1280., 425.,
+        ] {
+            let size = egui::vec2(width, 1200.);
+            for page in [
+                Page::Results,
+                Page::Applications,
+                Page::Search,
+                Page::Settings,
+            ] {
+                app.open_page(page);
+                let input = RawInput {
+                    system_theme: Some(theme),
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
+                    ..Default::default()
+                };
+                let _ = ctx.run(input.clone(), |ctx| app.render(ctx));
+                let out = ctx.run(input, |ctx| app.render(ctx));
+                assert_nothing_cut(&out, &format!("{theme:?} {width} {page:?}"));
+                let tree = nodes(&out);
+                let window = tree
+                    .values()
+                    .find(|node| node.role() == Role::Window)
+                    .unwrap();
+                assert_eq!(window.label(), Some("JobFINDER"));
+                assert_eq!(ctx.style().visuals.override_text_color, Some(NAVY));
+                if matches!(page, Page::Results | Page::Applications) {
+                    for name in ["Statusfilter", "Mindestpassung"] {
+                        let node = find(&out, name).unwrap_or_else(|| panic!("{name} missing"));
+                        let bounds = node.bounds().unwrap();
+                        assert!(
+                            bounds.x0 >= 0. && bounds.x1 <= f64::from(width),
+                            "{name} outside {width}: {bounds:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 #[test]

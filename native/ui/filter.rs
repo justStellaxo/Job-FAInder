@@ -1,4 +1,4 @@
-use super::{RichText, Ui, describe_combo, egui, reveal_focus};
+use super::{RichText, Ui, describe_combo, reveal_focus, row_combo};
 use crate::model::{
     Criteria, Job, Mode, geo, parse_date,
     salary::{self, Salary},
@@ -73,14 +73,12 @@ pub(super) fn radius(ui: &mut Ui, region: &mut String, km: &mut u32) -> bool {
     let before = (region.clone(), *km);
     ui.horizontal_wrapped(|ui| {
         ui.label("Umkreis");
-        let combo = egui::ComboBox::from_id_salt("radius")
-            .selected_text(radius_label(*km))
-            .show_ui(ui, |ui| {
-                for &value in RADII {
-                    ui.selectable_value(km, value, radius_label(value));
-                }
-                reveal_focus(ui);
-            });
+        let combo = row_combo(ui, "radius", &radius_label(*km)).show_ui(ui, |ui| {
+            for &value in RADII {
+                ui.selectable_value(km, value, radius_label(value));
+            }
+            reveal_focus(ui);
+        });
         describe_combo(&combo.response, "Umkreis", &radius_label(*km));
         ui.small("Ortsdaten: GeoNames (CC BY 4.0)");
     });

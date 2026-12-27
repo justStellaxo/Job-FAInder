@@ -10,11 +10,12 @@ Exportfunktionen der Rust-App direkt. Der anschließende Sichttest lief in Thund
 | Entwurf | Pythons `email`-Modul las Empfänger, mehrzeiligen codierten Betreff, Nachricht mit Umlauten und die Kennzeichnung `X-Unsent: 1` korrekt. Die einzige Anlage ist bytegleich mit der exportierten PDF-Mappe. |
 | Thunderbird 162.0 | Die deutsche Linux-Version öffnete `Bewerbung.eml` im Fenster „Verfassen“. Nach dem Laden waren `team@example.org`, der vollständige Betreff, alle Textabsätze und ein Anhang `Bewerbung_Mueller.pdf` (11,3 kB) sichtbar. Getrenntes Offline-Testprofil unter Xvfb ohne SMTP-Server. Kein Versand ausgelöst. |
 | Jobalarm | Aus der künstlichen mehrteiligen Mail blieben zwei Stellen mit unterschiedlichen Adressen hinter `#` erhalten. Absenderdomain und Datum stimmen. Der Abmeldelink und ein Link in einer angehängten HTML-Datei wurden ausgelassen. |
-| Thunderbird unter Windows | Im [Windows-Test](https://github.com/justStellaxo/Job-FAInder/actions/runs/52025812548/job/160860399106) öffnete Thunderbird 162.0 die Datei im Verfassen-Fenster. Der Empfänger, der Betreff, der Text und die einzige PDF-Anlage stimmten beim automatischen Vergleich und bei der Sichtprüfung. Ein separater Navigationsschritt in JobFINDER schlug in diesem Lauf fehl. |
+| Thunderbird unter Windows | Im [Windows-Test](https://github.com/justStellaxo/Job-FAInder/actions/runs/52031909346) öffnete Thunderbird 162.0 die Datei im Verfassen-Fenster. Der Empfänger, der Betreff, der Text und die einzige PDF-Anlage stimmten beim automatischen Vergleich und bei der Sichtprüfung. Auch der Wechsel zur Trefferliste in JobFINDER gelang per UI Automation. |
 
 Auf dem Windows-Testsystem waren weder klassisches noch neues Outlook noch
-die frühere Mail-App installiert. Der Test mit zugestellten Originalnachrichten
-bleibt ebenfalls offen. Das Musterzeugnis enthält keine Formularfelder
+die frühere Mail-App installiert. Der [Import von Jobalarmen](jobalarmpruefung.md)
+wurde separat mit anonymisierten Originalnachrichten geprüft.
+Das Musterzeugnis enthält keine Formularfelder
 oder digitalen Signaturen.
 
 ## Jobalarm von PeelJobs

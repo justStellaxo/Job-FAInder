@@ -2,6 +2,7 @@ mod calendar;
 pub(super) mod capture;
 mod caution;
 mod contacts;
+mod pay;
 mod prior;
 
 use super::*;
@@ -18,6 +19,7 @@ pub(super) struct State {
     prior: Vec<prior::Prior>,
     cautions: Vec<caution::Hint>,
     repeats: Vec<String>,
+    pay_region: Option<usize>,
 }
 
 impl State {
@@ -162,6 +164,7 @@ impl App {
         self.detail.cautions = caution::hints(&e.job);
         self.detail.repeats = repeats;
         self.detail.prior = prior;
+        self.detail.pay_region = pay::region(&e.job.location);
         self.detail.key = key.into();
     }
 
@@ -356,6 +359,7 @@ impl App {
             self.ask_listing(key, board);
             return Ok(());
         }
+        pay::comparison(ui, &mut self.detail.pay_region);
         self.cautions(ui, key)?;
         if self.selected.as_deref() != Some(key) {
             return Ok(());
@@ -368,14 +372,12 @@ impl App {
         let mut advance = false;
         ui.horizontal_wrapped(|ui| {
             let mut stage = e.status.as_str();
-            let combo = egui::ComboBox::from_id_salt("review")
-                .selected_text(stage)
-                .show_ui(ui, |ui| {
-                    for &name in STAGES {
-                        ui.selectable_value(&mut stage, name, name);
-                    }
-                    reveal_focus(ui);
-                });
+            let combo = row_combo(ui, "review", stage).show_ui(ui, |ui| {
+                for &name in STAGES {
+                    ui.selectable_value(&mut stage, name, name);
+                }
+                reveal_focus(ui);
+            });
             describe_combo(&combo.response, "Status", &e.status);
             if stage != e.status {
                 if sent(&e.status) && !sent(stage) {

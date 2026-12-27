@@ -263,7 +263,24 @@ fn existing_data_is_saved_before_a_schema_upgrade() -> Result<()> {
     drop(Store::open(dir.path())?);
     assert_eq!(std::fs::read_dir(&backups)?.count(), 2);
     Connection::open(&file)?.pragma_update(None, "user_version", SCHEMA.len() + 1)?;
-    assert!(message(Store::open(dir.path())).contains("Neuere"));
+    let error = message(Store::open(dir.path()));
+    assert!(error.contains("Neuere"), "{error}");
+    Ok(())
+}
+
+#[test]
+#[cfg(unix)]
+fn closing_releases_the_workspace_even_during_process_start() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let open = Store::open(dir.path())?;
+    // A parallel child process can hold a duplicate between fork and exec.
+    let duplicate = open._lock.0.try_clone()?;
+    assert!(Store::open(dir.path()).is_err());
+    drop(open);
+    let reopened = Store::open(dir.path())?;
+    drop(duplicate);
+    assert!(Store::open(dir.path()).is_err());
+    drop(reopened);
     Ok(())
 }
 

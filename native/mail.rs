@@ -5,7 +5,7 @@ use crate::Job;
 use crate::model::{names_job, web_url};
 use anyhow::{Context, Result, ensure};
 use base64::Engine;
-use scraper::{Html, Selector};
+use scraper::{ElementRef, Html, Selector};
 use std::collections::HashSet;
 use std::path::Path;
 
@@ -134,7 +134,7 @@ fn parse(mail: &[u8]) -> Vec<Lead> {
     html(&head, body, 0, &mut pages);
     let mut seen = HashSet::new();
     let mut leads = Vec::new();
-    for (title, url) in pages.iter().flat_map(|page| links(page)) {
+    for (title, url) in pages.iter().flat_map(|page| links(page, &sender)) {
         if seen.insert(url.clone()) {
             leads.push(Lead {
                 title,
@@ -314,9 +314,65 @@ fn decode(raw: &[u8], charset: &str) -> String {
         .collect()
 }
 
-fn links(page: &str) -> Vec<(String, String)> {
+/// A sender is a layout hint only. The title may be a small part of a linked
+/// card. Always take the actual href, never an originalsrc or a redirect parameter.
+fn portal_titles(sender: &str) -> Option<Selector> {
+    let css = match sender {
+        "linkedin.com" => "a[href].font-bold.text-md",
+        "google.com" => "a[href] td > div > span:first-child",
+        "notification.prod.jobteaser.net" => ".card-content a[href] .t-head",
+        "alertes.lesjeudis.com" => "a[href] td > div:first-child",
+        "emails.hellowork.com" => ".bg-dark-cards a[href].dark-style-color",
+        // The middle link names the job, between employer and location.
+        "welcometothejungle.com" => ".job-item-inner tr:nth-child(3) a[href]",
+        "indeed.com" | "indeed.de" | "de.indeed.com" | "match.indeed.com" => {
+            "h2 a[href].strong-text-link"
+        }
+        "glassdoor.de" | "glassdoor.com" => {
+            "a[href] p[style*='font-weight:600'], a[href] p[style*='font-weight: 600']"
+        }
+        // Digest and single recommendation, respectively.
+        "app.instaffo.com" => {
+            "a[href][style*='font-weight:600'], a[href][style*='font-weight: 600'], \
+             div[style*='font-size:20px'] > a[href], div[style*='font-size: 20px'] > a[href]"
+        }
+        _ => return None,
+    };
+    Some(Selector::parse(css).unwrap())
+}
+
+fn listing(title: ElementRef<'_>, link: ElementRef<'_>) -> Option<(String, String)> {
+    let text: Vec<&str> = title.text().flat_map(str::split_whitespace).collect();
+    let title: String = text.join(" ").chars().take(200).collect();
+    let lower = title.to_lowercase();
+    let letters = title.chars().filter(|c| c.is_alphabetic()).count();
+    if letters < 4
+        || title.contains("://")
+        || BUTTONS.contains(&lower.as_str())
+        || PHRASES.iter().any(|s| lower.contains(s))
+    {
+        return None;
+    }
+    Some((title, tidy(link.attr("href")?.trim())?))
+}
+
+fn links(page: &str, sender: &str) -> Vec<(String, String)> {
     let doc = Html::parse_document(page);
     let anchors = Selector::parse("a[href]").unwrap();
+    if let Some(selector) = portal_titles(sender) {
+        let postings: Vec<_> = doc
+            .select(&selector)
+            .filter_map(|title| {
+                let link = std::iter::once(title)
+                    .chain(title.ancestors().filter_map(ElementRef::wrap))
+                    .find(|el| anchors.matches(el))?;
+                listing(title, link)
+            })
+            .collect();
+        if !postings.is_empty() {
+            return postings;
+        }
+    }
     // PeelJobs repeats the posting URL on its action button. Use that list
     // to distinguish vacancy titles from links to skills, locations and firms.
     // Never apply the provider's layout to links from another site.
@@ -336,24 +392,8 @@ fn links(page: &str) -> Vec<(String, String)> {
         .filter(|url| peel_jobs(url))
         .collect();
     doc.select(&anchors)
-        .filter_map(|link| {
-            let text: Vec<&str> = link.text().flat_map(str::split_whitespace).collect();
-            let title: String = text.join(" ").chars().take(200).collect();
-            let lower = title.to_lowercase();
-            let letters = title.chars().filter(|c| c.is_alphabetic()).count();
-            if letters < 4
-                || title.contains("://")
-                || BUTTONS.contains(&lower.as_str())
-                || PHRASES.iter().any(|s| lower.contains(s))
-            {
-                return None;
-            }
-            let url = tidy(link.attr("href")?.trim())?;
-            if !vacancies.is_empty() && peel_jobs(&url) && !vacancies.contains(&url) {
-                return None;
-            }
-            Some((title, url))
-        })
+        .filter_map(|link| listing(link, link))
+        .filter(|(_, url)| vacancies.is_empty() || !peel_jobs(url) || vacancies.contains(url))
         .collect()
 }
 
@@ -385,6 +425,86 @@ mod tests {
 
     fn titles(leads: &[Lead]) -> Vec<&str> {
         leads.iter().map(|l| l.title.as_str()).collect()
+    }
+
+    #[test]
+    fn portal_cards_only_use_the_title_and_its_own_link() {
+        let cases = [
+            (
+                "linkedin.com",
+                "<a href='URL' class='text-md font-bold'>Pflegekraft</a>",
+            ),
+            (
+                "google.com",
+                "<a href='URL'><table><tr><td>R</td><td><div><span>Pflegekraft</span><div>Berlin</div></div></td></tr></table></a>",
+            ),
+            (
+                "notification.prod.jobteaser.net",
+                "<div class='card-content'><a href='URL'>Klinik <span class='t-head'><b>Pflegekraft</b></span> Berlin</a></div>",
+            ),
+            (
+                "alertes.lesjeudis.com",
+                "<a href='URL'><table><tr><td><div>Pflegekraft</div><div>Berlin</div></td></tr></table></a>",
+            ),
+            (
+                "emails.hellowork.com",
+                "<div class='bg-dark-cards'><a class='dark-style-color' href='URL'>Pflegekraft</a><a href='https://example.org/apply'>Bewerben</a></div>",
+            ),
+            (
+                "welcometothejungle.com",
+                concat!(
+                    "<table class='job-item-inner'><tr><td><a href='https://example.org/firma'>Klinik</a></td></tr>",
+                    "<tr><td></td></tr><tr><td><a href='URL'>Pflegekraft</a></td></tr>",
+                    "<tr><td></td></tr><tr><td><a href='https://example.org/ort'>Berlin</a></td></tr></table>"
+                ),
+            ),
+            (
+                "indeed.com",
+                "<h2><a href='URL' class='strong-text-link'>Pflegekraft</a></h2>",
+            ),
+            (
+                "glassdoor.de",
+                "<a href='URL'>Klinik <p style='font-weight: 600'>Pflegekraft</p><p>Berlin</p></a>",
+            ),
+            (
+                "app.instaffo.com",
+                "<a style='font-weight:600' href='URL'>Pflegekraft</a>",
+            ),
+            (
+                "app.instaffo.com",
+                "<div style='font-size:20px'><a href='URL'>Pflegekraft</a></div>",
+            ),
+        ];
+        let url =
+            "https://eu.safelinks.protection.outlook.com/?url=https%3A%2F%2Fexample.org%2F1&test=2";
+        for (domain, card) in cases {
+            let card = card.replace(
+                "href='URL'",
+                &format!("href='{url}' originalsrc='https://example.org/wrong'"),
+            );
+            let mail = format!(
+                "From: test@{domain}\r\nContent-Type: text/html\r\n\r\n{card}\
+                <a href='https://example.org/account'>Mein Konto</a>"
+            );
+            let leads = parse(mail.as_bytes());
+            assert_eq!(titles(&leads), ["Pflegekraft"], "{domain}");
+            assert_eq!(leads[0].url, url, "{domain}");
+        }
+    }
+
+    #[test]
+    fn generic_alerts_need_no_specific_layout() {
+        let page = "<a href='https://example.org/1' class='font-bold text-md'>Produktmanager</a>\
+                    <a href='https://example.org/2'>Buchhaltung</a>";
+        for sender in ["linkedin.com.example.org", "google.com", "unbekannt"] {
+            assert_eq!(links(page, sender).len(), 2);
+        }
+        let changed = "<a href='mailto:test@example.org' class='font-bold text-md'>Service</a>\
+                       <a href='https://example.org/2'>Buchhaltung</a>";
+        assert_eq!(
+            links(changed, "linkedin.com"),
+            [("Buchhaltung".into(), "https://example.org/2".into())]
+        );
     }
 
     /// Only read the selected anonymous copy. Never print the path, mail or extracted links.

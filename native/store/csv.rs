@@ -1,7 +1,7 @@
 use crate::{cv, model::*};
 use anyhow::{Result, ensure};
 
-const HEADER: [&str; 22] = [
+const HEADER: [&str; 23] = [
     "Status",
     "Titel",
     "Arbeitgeber",
@@ -24,6 +24,7 @@ const HEADER: [&str; 22] = [
     "Zuletzt geladen",
     "Aktualisiert laut Quelle",
     "Textänderung erkannt am",
+    "Quellenhinweis",
 ];
 
 /// Spreadsheets run cells starting with these characters as formulas, even inside quotes.
@@ -58,6 +59,7 @@ pub fn csv<'a>(entries: impl IntoIterator<Item = &'a Entry>) -> String {
     let rows = entries.into_iter().map(|e| {
         let (job, d) = (&e.job, &e.job.details);
         let score = e.score.to_string();
+        let credit = crate::sources::export_credit(&job.source);
         let row: [&str; HEADER.len()] = [
             &e.status,
             &job.title,
@@ -81,6 +83,7 @@ pub fn csv<'a>(entries: impl IntoIterator<Item = &'a Entry>) -> String {
             &e.last_seen,
             &d.updated,
             &e.changed_on,
+            &credit,
         ];
         row.map(str::to_owned)
     });

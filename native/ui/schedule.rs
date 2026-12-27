@@ -138,14 +138,12 @@ impl App {
             };
             ui.label("Abstand");
             let text = label(s.hours);
-            let combo = egui::ComboBox::from_id_salt("schedule_hours")
-                .selected_text(&text)
-                .show_ui(ui, |ui| {
-                    for &(hours, name) in HOURS {
-                        ui.selectable_value(&mut s.hours, hours, name);
-                    }
-                    reveal_focus(ui);
-                });
+            let combo = row_combo(ui, "schedule_hours", &text).show_ui(ui, |ui| {
+                for &(hours, name) in HOURS {
+                    ui.selectable_value(&mut s.hours, hours, name);
+                }
+                reveal_focus(ui);
+            });
             describe_combo(&combo.response, "Abstand der geplanten Suche", &text);
             if s.hours > 0 {
                 ui.label("Hinweis bei");
@@ -154,14 +152,12 @@ impl App {
                     n => format!("neuen Stellen ab {n} %"),
                 };
                 let text = label(s.min_score);
-                let combo = egui::ComboBox::from_id_salt("schedule_score")
-                    .selected_text(&text)
-                    .show_ui(ui, |ui| {
-                        for &score in SCORES {
-                            ui.selectable_value(&mut s.min_score, score, label(score));
-                        }
-                        reveal_focus(ui);
-                    });
+                let combo = row_combo(ui, "schedule_score", &text).show_ui(ui, |ui| {
+                    for &score in SCORES {
+                        ui.selectable_value(&mut s.min_score, score, label(score));
+                    }
+                    reveal_focus(ui);
+                });
                 describe_combo(&combo.response, "Hinweis bei", &text);
             }
         });

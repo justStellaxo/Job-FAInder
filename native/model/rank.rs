@@ -21,9 +21,41 @@ fn shown(term: &str, found: &str) -> String {
     }
 }
 
-struct Role<'a> {
-    words: Vec<(&'a str, Term)>,
+struct Role {
+    words: Vec<(String, Term)>,
     professions: Vec<Profession>,
+}
+
+impl Role {
+    fn new(query: &str) -> Option<Self> {
+        let heading = plain(query);
+        let words = words(&heading);
+        if words.is_empty() {
+            return None;
+        }
+        let mut professions = Profession::all(&words);
+        if let [profession] = professions.as_mut_slice()
+            && profession.words.len() == words.len()
+        {
+            // Keep the user's spelling and connecting words in the explanation.
+            query.clone_into(&mut profession.name);
+        }
+        let words = words
+            .into_iter()
+            .enumerate()
+            .map(|(i, word)| {
+                // Keep partial scores for multi-word names. Only the profession table
+                // decides which compounds count (Koch vs. Jungkoch or Kochhilfe).
+                let term = if professions.iter().any(|p| p.words.contains(&i)) {
+                    Term::phrase(word)
+                } else {
+                    Term::new(word)
+                };
+                (word.to_owned(), term)
+            })
+            .collect();
+        Some(Self { professions, words })
+    }
 }
 
 #[derive(Clone, PartialEq)]
@@ -38,7 +70,7 @@ enum Hit {
 /// A profile with all search terms prepared, for rating many jobs.
 pub(super) struct Rating<'a> {
     profile: &'a Profile,
-    roles: Vec<Role<'a>>,
+    roles: Vec<Role>,
     exclude: Vec<(&'a str, Term)>,
     region: Option<Region>,
     skills: Vec<(String, Term)>,
@@ -55,14 +87,7 @@ impl<'a> Rating<'a> {
         skills.dedup_by(|a, b| a.0 == b.0);
         Self {
             profile,
-            roles: list(&profile.query)
-                .map(words)
-                .filter(|w| !w.is_empty())
-                .map(|w| Role {
-                    professions: Profession::all(&w),
-                    words: w.into_iter().map(|w| (w, Term::new(w))).collect(),
-                })
-                .collect(),
+            roles: list(&profile.query).filter_map(Role::new).collect(),
             exclude: list(&profile.exclude).map(|s| (s, Term::new(s))).collect(),
             region: Region::new(&profile.region, profile.radius),
             skills: skills
@@ -78,10 +103,16 @@ impl<'a> Rating<'a> {
         let mut hits: Vec<Hit> = role
             .words
             .iter()
-            .map(|(word, term)| {
-                if let Some(found) = title.find(term) {
+            .enumerate()
+            .map(|(i, (word, term))| {
+                let profession = role.professions.iter().find(|p| p.words.contains(&i));
+                if let Some(found) = title.find(term)
+                    && profession.is_none_or(|p| p.allows(title))
+                {
                     Hit::Title(shown(word, found))
-                } else if let Some(found) = body.find(term) {
+                } else if let Some(found) = body.find(term)
+                    && profession.is_none_or(|p| p.allows(body))
+                {
                     Hit::Text(shown(word, found))
                 } else {
                     Hit::Missing
@@ -161,7 +192,7 @@ impl<'a> Rating<'a> {
                     Hit::Title(s) => in_title.push(s),
                     Hit::Text(s) => in_text.push(s),
                     Hit::Joined(_) => (),
-                    Hit::Missing => absent.push((*word).into()),
+                    Hit::Missing => absent.push(word.clone()),
                 }
             }
             if !in_title.is_empty() {
@@ -346,7 +377,12 @@ mod tests {
         ] {
             let (score, reasons) = profile(query, skills).rank(&job(title, text)).unwrap();
             assert_eq!(score, 100, "{title}: {reasons:?}");
-            assert!(!reasons.join(" ").contains("Nicht in"), "{reasons:?}");
+            assert!(reasons[0].starts_with("Im Titel:"), "{reasons:?}");
+            assert!(
+                reasons.iter().any(|r| r.starts_with("In der Anzeige:")),
+                "{reasons:?}"
+            );
+            assert_eq!(reasons.last().unwrap(), "Kenntnisse 30/30", "{title}");
         }
         let (_, reasons) = profile("Pflege", "")
             .rank(&job("Pflegefachkraft", ""))
@@ -358,6 +394,82 @@ mod tests {
                 "Suchbegriffe 50/50"
             ]
         );
+    }
+
+    #[test]
+    fn title_filter_observes_profession_boundaries() {
+        for (query, title, other) in [
+            ("Koch", "Köchinnen", "Kochhilfe"),
+            ("Kochhilfe", "Küchenhilfe", "Koch"),
+            ("Köchin", "Jungkoch", "Chefkoch"),
+            ("Lehrer", "Lehrkraft", "Fahrlehrer"),
+            ("Entwickler", "Webentwicklerin", "Personalentwicklerin"),
+            ("Developer", "Software Engineer", "Business Developer"),
+            ("Mechatroniker", "Mechatronikerin", "Kfz-Mechatroniker"),
+            (
+                "Mechatronikerin",
+                "Mechatronics Technician",
+                "Automobil-Mechatronikerin",
+            ),
+            (
+                "Verwaltungsfachangestellte/r",
+                "Verwaltungsangestellter",
+                "Verwaltungsleitung",
+            ),
+            (
+                "Kfz-Techniker:in",
+                "Automobil-Mechatronikerin",
+                "Mechatroniker",
+            ),
+            (
+                "KraftfahrzeugtechnikerIn",
+                "Kfz-Mechaniker",
+                "Fahrradmechaniker",
+            ),
+            ("Krankenpfleger", "DGKP (m/w/d)", "Krankenpflegehelferin"),
+            (
+                "DGKP",
+                "Diplomierte Gesundheits- und Krankenpflegeperson",
+                "Pflegefachassistent",
+            ),
+            ("Fliesenlegerin", "Plattenleger/in EFZ", "Plattenlegerchef"),
+            (
+                "Platten- und Fliesenlegerin",
+                "Plattenleger EFZ",
+                "Bodenleger",
+            ),
+            ("Friseurin", "Coiffeuse EFZ", "Friseursalon"),
+            ("Coiffeur/-euse", "Friseur:in", "Kosmetikerin"),
+            (
+                "Restaurantfachfrau",
+                "Fachmann/-frau für Restaurants und Veranstaltungsgastronomie",
+                "Restaurantleitung",
+            ),
+            (
+                "Fachleute für Restaurants und Veranstaltungsgastronomie",
+                "Restaurantfachfrau EFZ",
+                "Hotelfachmann",
+            ),
+        ] {
+            let mut p = profile(query, "");
+            let (score, reasons) = p.judge(&job(other, "")).unwrap();
+            assert_eq!(score, 0, "{query} / {other}: {reasons:?}");
+            p.require_title = true;
+            assert!(p.judge(&job(other, title)).is_err(), "{query} / {other}");
+            let (score, reasons) = p.judge(&job(title, "")).unwrap();
+            assert_eq!(score, 100, "{query} / {title}: {reasons:?}");
+            assert_eq!(reasons[0], format!("Im Titel: {query}"));
+            assert!(
+                reasons[1].ends_with(&format!("als {query} erkannt")),
+                "{reasons:?}"
+            );
+        }
+        let p = Profile {
+            require_title: true,
+            ..profile("Python/R", "")
+        };
+        assert!(p.judge(&job("Python", "")).is_err());
+        assert!(p.judge(&job("Python und R", "")).is_ok());
     }
 
     #[test]

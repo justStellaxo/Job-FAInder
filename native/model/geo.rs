@@ -580,6 +580,31 @@ pub fn canonical(location: &str) -> Option<String> {
     (!names.is_empty()).then(|| names.join("; "))
 }
 
+/// Preselect a comparison region only when the detected locations agree.
+pub fn german_state(location: &str) -> Option<&'static str> {
+    let found = locate(location);
+    if found.abroad || !found.cantons.is_empty() {
+        return None;
+    }
+    let mut state = None;
+    let places = found.places.iter().flatten().map(|p| Area {
+        country: p.country,
+        state: p.state,
+    });
+    for area in places.chain(found.areas.iter().copied()) {
+        if area.country != "DE" {
+            return None;
+        }
+        if !area.state.is_empty() {
+            if state.is_some_and(|s| area.state != s) {
+                return None;
+            }
+            state = Some(area.state);
+        }
+    }
+    state
+}
+
 /// One alternative of the wanted region.
 pub struct Target {
     pub name: String,
@@ -883,6 +908,33 @@ mod tests {
         }
         assert_eq!(inside("Frankfurt", 0, "Frankfurt (Oder)"), Some(false));
         assert_eq!(canonical("Remote"), None);
+    }
+
+    #[test]
+    fn comparison_needs_one_german_state() {
+        for place in [
+            "Köln, DE",
+            "50667 Köln",
+            "Cologne, Germany",
+            "Bonn / Düsseldorf",
+            "NRW",
+        ] {
+            assert_eq!(german_state(place), Some("Nordrhein-Westfalen"), "{place}");
+        }
+        assert_eq!(german_state("Berlin"), Some("Berlin"));
+        assert_eq!(german_state("München"), Some("Bayern"));
+        for place in [
+            "",
+            "Remote",
+            "Deutschland",
+            "Bern",
+            "Vienna",
+            "Berlin, USA",
+            "Köln / Hamburg",
+            "Zürich / München",
+        ] {
+            assert_eq!(german_state(place), None, "{place}");
+        }
     }
 
     #[test]

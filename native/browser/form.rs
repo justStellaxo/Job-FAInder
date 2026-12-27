@@ -198,8 +198,11 @@ target => {
     const group = ['radio','checkbox'].includes(el.type) && el.closest('fieldset,[role=group],[role=radiogroup]');
     const by = (group || el).getAttribute('aria-labelledby');
     const linked = by && by.split(/\s+/).map(id => document.getElementById(id)?.innerText || '').join(' ');
+    // Lever puts the prompt in a sibling of the input wrapper. The control
+    // name may just be a field ID and its placeholder is usually generic.
+    const prompt = el.closest('.application-question')?.querySelector('.application-label .text');
     return tidy(group && group.querySelector('legend')?.innerText || linked || el.labels?.[0]?.innerText
-      || el.getAttribute('aria-label') || el.placeholder || el.getAttribute('name'));
+      || el.getAttribute('aria-label') || prompt?.innerText || el.placeholder || el.getAttribute('name'));
   }
   function answered(el) {
     if (['radio','checkbox'].includes(el.type)) return el.checked

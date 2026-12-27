@@ -127,7 +127,7 @@ fn admit(used: &mut Vec<i64>, now: i64) -> Result<()> {
     Ok(())
 }
 
-/// Counts a request against the free limits, also across restarts.
+/// Counts a request against our local limits, also across restarts.
 pub(super) fn spend(dir: Option<&Path>, now: i64) -> Result<()> {
     let mut used = USED
         .lock()
@@ -203,6 +203,53 @@ mod tests {
     use super::*;
 
     #[test]
+    fn documented_search_without_count_imports_a_german_excerpt() -> Result<()> {
+        use crate::sources::{Batch, listings};
+
+        // Synthetic fields based on example 1 at https://developer.adzuna.com/docs/search.
+        // The example omits count and contract_time, but includes a location hierarchy.
+        let body = r#"{
+            "__CLASS__": "Adzuna::API::Response::JobSearchResults",
+            "results": [{
+                "id": "0007",
+                "title": "Softwareentwicklung",
+                "company": {"display_name": "Beispielbetrieb"},
+                "location": {
+                    "area": ["Deutschland", "Bayern", "München"],
+                    "display_name": "M\u00fcnchen, Bayern"
+                },
+                "category": {"label": "Technik", "tag": "technik"},
+                "description": "Entwicklung und Prüfung …",
+                "created": "2026-10-12T10:00:00Z",
+                "redirect_url": "http://example.org/jobs/land/ad/0007",
+                "contract_type": "permanent",
+                "salary_min": 48000, "salary_max": 52000, "salary_is_predicted": 0
+            }]
+        }"#;
+        let mut batch = Batch::default();
+        let page = listings::read("Adzuna", "de", body, &mut batch)?;
+        assert_eq!(page.total, None);
+        assert_eq!(batch.jobs.len(), 1);
+        let job = &batch.jobs[0];
+        assert!(job.excerpt());
+        assert_eq!(job.id, "Adzuna:de:0007");
+        assert_eq!(job.location, "München, Bayern");
+        assert_eq!(job.description, "Entwicklung und Prüfung …");
+        assert_eq!(job.details.contract, "Unbefristet");
+        assert_eq!(job.details.salary, "48000–52000 EUR / Jahr");
+        Ok(())
+    }
+
+    #[test]
+    fn empty_results_are_distinct_from_an_invalid_response() {
+        let empty = read("de", r#"{"count":0,"results":[]}"#).unwrap();
+        assert_eq!(empty, json!({"totalCount": 0, "jobs": []}));
+        for body in [r#"{"error":"unavailable"}"#, r#"{"results":{}}"#, "{"] {
+            assert_eq!(read("de", body).unwrap_err().to_string(), CHANGED);
+        }
+    }
+
+    #[test]
     fn only_estimates_with_an_amount_get_the_jobsworth_label() {
         let data = read(
             "ch",
@@ -222,7 +269,7 @@ mod tests {
     }
 
     #[test]
-    fn requests_stay_within_the_free_limits() {
+    fn requests_stay_within_the_local_limits() {
         let mut used = Vec::new();
         for _ in 0..MINUTE {
             admit(&mut used, 1000).unwrap();

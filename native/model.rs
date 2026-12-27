@@ -406,6 +406,7 @@ impl Job {
                 | "Nomado24"
                 | "Euro Remote Talent"
                 | "Remote Backend Jobs"
+                | "Karriere.NRW"
         )
     }
 

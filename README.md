@@ -8,6 +8,12 @@ Die App braucht weder Webserver noch Docker oder API-Schlüssel. Nur die
 Websuche nutzt ein fremdes Programm: SearXNG liegt mit eigener Python-Laufzeit
 im Paket, läuft als getrennter Prozess auf `127.0.0.1` und startet nur bei Bedarf.
 
+Auf `master` stehen in **0.1.1** [50 Arbeitgeber](docs/arbeitgeber.md),
+zehn Stellenfeeds einschließlich [Karriere.NRW](docs/feeds.md) und
+[116 externe Portale](docs/portale.md) zur Verfügung. Die Portale öffnen sich
+auf Klick im Browser. Die Downloads unten enthalten die [Version 0.1.0](CHANGELOG.md)
+mit 20 Arbeitgebern und neun Feeds.
+
 ## Vorabversion 0.1.0 herunterladen
 
 | System | Paket | Start nach dem vollständigen Entpacken |
@@ -77,6 +83,7 @@ Laufen auf einem Windows-Rechner noch andere Programme mit Vorrang, baut
 - [Bedienung, Daten und Sicherung](docs/rust-desktop.md)
 - [Arbeitgeber](docs/arbeitgeber.md), [Pinpoint](docs/boards.md), [weitere Feeds](docs/feeds.md), [Adzuna](docs/adzuna.md) und [externe Portale](docs/portale.md)
 - [Quellenprüfung](docs/quellenpruefung.md) und [Dokumentenprüfung](docs/dokumentenpruefung.md)
+- [Jobalarme](docs/jobalarmpruefung.md), [Berufsbezeichnungen](docs/berufspruefung.md) und [Linux mit Orca](docs/screenreaderpruefung.md)
 - [Formularprüfung](docs/formularpruefung.md) und [lokale Abnahme mit eigenen Testdaten](docs/lokale-abnahme.md)
 - [Bewerbungsassistenz und Grenzen](docs/rust-browser.md)
 - [Funktionsstand und Prüfungen](docs/rust-abnahme.md)

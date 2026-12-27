@@ -129,6 +129,11 @@ const fn unchecked(name: &'static str, hosts: &'static str) -> Policy {
 
 const ONE: (&str, usize) = ("", 1);
 
+pub const NRW_CREDIT: &str = "Landesamt für Finanzen NRW / Ministerium der Finanzen des Landes NRW · Open.NRW · Daten geändert (Auswahl und Format)";
+pub const NRW_LICENSE: &str = "https://www.govdata.de/dl-de/by-2-0";
+pub const NRW_DATASET: &str =
+    "https://open.nrw/dataset/stellenangebote_des_stellenmarkt_nrw_1568013545";
+
 pub const POLICIES: &[Policy] = &[
     Policy {
         access: Access::Search,
@@ -232,7 +237,7 @@ pub const POLICIES: &[Policy] = &[
             "Adzuna",
             "api.adzuna.com",
             ONE,
-            "eigener Schlüssel nötig; je Titel 50 Treffer (höchstens 3 Titel), 25 Anfragen pro Minute, 250 pro Tag; Text nur als Ausschnitt",
+            "eigener Schlüssel nötig; je Titel 50 Treffer (höchstens 3 Titel), lokal auf 25 Anfragen pro Minute und 250 pro 24 h begrenzt; Text nur als Ausschnitt",
             "https://developer.adzuna.com/docs/terms_of_service",
         )
     },
@@ -315,6 +320,17 @@ pub const POLICIES: &[Policy] = &[
             60,
             "bis 250 Stellen für Europa oder weltweit (5 Seiten), stündlich, nur Auszüge",
             "https://www.remotebackendjobs.com/developers",
+        )
+    },
+    Policy {
+        checked: "27.12.2026",
+        ..feed(
+            "Karriere.NRW",
+            "api.karriere.nrw",
+            ONE,
+            60,
+            "erste Seite für den öffentlichen Dienst in NRW, nur Eckdaten, höchstens stündlich, dl-de/by-2-0",
+            NRW_DATASET,
         )
     },
     external(
