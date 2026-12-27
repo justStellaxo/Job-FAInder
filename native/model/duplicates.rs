@@ -312,10 +312,27 @@ impl Workspace {
             .collect()
     }
 
+    /// Similar postings can refer to distinct applications made before
+    /// they were grouped. Never edit one application's task through another.
+    pub(crate) fn separate_applications(&self, key: &str) -> bool {
+        self.groups().get(key).is_some_and(|group| {
+            group
+                .iter()
+                .filter(|k| super::application_status(&self.entries[*k].status))
+                .nth(1)
+                .is_some()
+        })
+    }
+
     /// Independent tasks remain visible until someone edits the group's follow-up.
     /// No peer entry is overwritten. A split or a later independent edit restores
     /// that source's own reminder without touching any other source.
     pub(crate) fn edited_follow_up(&mut self, tracker: &str) {
+        let owner = self.entries.get_mut(tracker).unwrap();
+        owner.follow_up_revision = owner.follow_up_revision.saturating_add(1);
+        if self.separate_applications(tracker) {
+            return;
+        }
         let peers = self
             .group(tracker)
             .into_iter()
@@ -325,15 +342,20 @@ impl Workspace {
                 (key, revision)
             })
             .collect::<Vec<_>>();
-        let owner = self.entries.get_mut(tracker).unwrap();
-        owner.follow_up_revision = owner.follow_up_revision.saturating_add(1);
-        owner.shared_follow_up.extend(peers);
+        self.entries
+            .get_mut(tracker)
+            .unwrap()
+            .shared_follow_up
+            .extend(peers);
     }
 
     pub(crate) fn follow_up_visible(&self, key: &str) -> bool {
         let e = &self.entries[key];
-        !e.follow_up.is_empty()
-            && self.groups().get(key).is_none_or(|group| {
+        if e.follow_up.is_empty() {
+            return false;
+        }
+        self.separate_applications(key)
+            || self.groups().get(key).is_none_or(|group| {
                 !group.iter().any(|other| {
                     other != key
                         && self.entries[other].shared_follow_up.get(key)
@@ -499,6 +521,9 @@ impl Workspace {
     }
 
     pub fn tracker(&self, key: &str) -> String {
+        if self.separate_applications(key) {
+            return self.status_key(key);
+        }
         self.groups()
             .get(key)
             .and_then(|g| self.tracking(g))

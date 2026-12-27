@@ -453,8 +453,19 @@ impl App {
         let owner = self.w.status_key(key);
         let tracker = self.w.tracker(key);
         let e = &self.w.entries[&owner];
+        let independent = self.w.separate_applications(key);
         if !self.detail.repeats.is_empty() {
-            ui.small("Status, Notiz, Aufgabe und Wiedervorlage gelten für diese Fundorte gemeinsam. Mit „Gehört nicht zusammen“ lassen sich verschiedene Stellen trennen.");
+            if independent {
+                design::hint(
+                    ui,
+                    "Zu dieser Stelle gibt es getrennte Bewerbungen. Status, Notiz und Aufgabe gehören jeweils zur ausgewählten Bewerbung.",
+                );
+            } else {
+                design::hint(
+                    ui,
+                    "Status, Notiz, Aufgabe und Wiedervorlage gelten für diese Fundorte gemeinsam. Mit „Gehört nicht zusammen“ lassen sich verschiedene Stellen trennen.",
+                );
+            }
             if owner != key && sent(&e.status) {
                 ui.strong(format!(
                     "Bewerbung über {} · Änderungen gelten für diese Bewerbung",
@@ -547,7 +558,12 @@ impl App {
         }
         // A newly discovered duplicate may already have its own task. Preserve
         // both until the person edits the shared task, even if they edit notes.
-        for other in self.w.group(key).iter().filter(|k| **k != tracker) {
+        for other in self
+            .w
+            .group(key)
+            .iter()
+            .filter(|k| !independent && **k != tracker)
+        {
             let item = &self.w.entries[other];
             if !item.follow_up.is_empty() && self.w.follow_up_visible(other) {
                 ui.small(format!(

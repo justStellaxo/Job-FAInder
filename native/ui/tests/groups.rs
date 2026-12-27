@@ -586,3 +586,51 @@ fn notice_and_older_run_restore_the_original_results_filter_without_hiding_new_j
     }
     Ok(())
 }
+
+#[test]
+fn editing_one_of_two_actual_applications_never_replaces_the_other_task() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = app(dir.path())?;
+    run(&mut app, &["Arbeitnow", "Personio"], false)?;
+    let own = job("Personio").key();
+    let feed = job("Arbeitnow").key();
+    for (key, status, date, label) in [
+        (&own, "Gespräch", "2020-03-04", "Termin anfragen"),
+        (&feed, "Versand prüfen", "2020-03-05", "Eingang klären"),
+    ] {
+        let e = app.w.entries.get_mut(key).unwrap();
+        details::set_status(e, status);
+        e.follow_up = date.into();
+        e.notes = format!("Notiz {label}");
+        e.next_task = label.to_owned();
+        app.save(key)?;
+    }
+    assert_eq!(app.w.group(&own).len(), 2);
+    for (key, label) in [(&feed, "Eingang klären"), (&own, "Termin anfragen")] {
+        app.select(Some(key.clone()));
+        let out = output(&mut app, &ctx, TALL, vec![]);
+        assert_eq!(find(&out, "Nächste Aufgabe").unwrap().value(), Some(label));
+        let words = shown(&mut app, &ctx);
+        assert!(words.iter().any(|s| s.contains("getrennte Bewerbungen")));
+        assert!(
+            !words
+                .iter()
+                .any(|s| s.contains("gilt die neue Wiedervorlage für alle"))
+        );
+    }
+    app.select(Some(own.clone()));
+    edit(&mut app, &ctx, "Notizen", "Neuer Kontakt");
+    edit(&mut app, &ctx, "Wiedervorlage (", "2020-04-04");
+    let stored = app.db.load(app.id)?;
+    assert_eq!(stored.entries[&own].notes, "Neuer Kontakt");
+    assert_eq!(stored.entries[&feed].notes, "Notiz Eingang klären");
+    assert!(stored.follow_up_visible(&own));
+    assert!(stored.follow_up_visible(&feed));
+    let dates = stored
+        .reminder_entries()
+        .map(|r| r.follow_up)
+        .collect::<Vec<_>>();
+    assert_eq!(dates.len(), 2);
+    assert!(dates.contains(&"2020-03-05") && dates.contains(&"2020-04-04"));
+    Ok(())
+}
