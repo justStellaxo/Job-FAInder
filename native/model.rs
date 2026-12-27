@@ -208,6 +208,9 @@ pub struct Entry {
     pub versions: Vec<Version>,
     /// Cover letter for this posting.
     pub letter: String,
+    /// Editable local message. Export paths and the assembled attachment are not part of this draft.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mail_draft: Option<MailDraft>,
     /// Ids of the profile documents chosen for this application.
     pub documents: Vec<i64>,
     pub people: Vec<Person>,
@@ -232,6 +235,14 @@ pub struct Entry {
     pub origin: String,
     /// Day and answer of the last question whether the job is still listed.
     pub checked: String,
+}
+
+#[derive(Default, Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MailDraft {
+    pub to: String,
+    pub subject: String,
+    pub body: String,
 }
 
 #[derive(Default, Clone, Debug, PartialEq, Serialize, Deserialize)]

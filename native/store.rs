@@ -291,6 +291,7 @@ impl Store {
         let clear = |e: &mut Entry| {
             e.draft.clear();
             e.letter.clear();
+            e.mail_draft = None;
             // The answers may quote the CV.
             e.analysis.clear();
             e.interview.clear();

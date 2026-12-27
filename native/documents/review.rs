@@ -1,7 +1,7 @@
-//! Hints before an application leaves the app. They point at passages and never block or decide.
+//! Text checks and interview preparation. A posting cannot substantiate the applicant’s experience.
 
 use crate::cv;
-use crate::model::{Job, Mode};
+use crate::model::{Entry, Job, Mode, Profile};
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -21,16 +21,15 @@ fn words(text: &str) -> String {
     out
 }
 
-static OPEN: LazyLock<Regex> = LazyLock::new(|| pattern(r"\[[^\[\]\n]+\]"));
+static OPEN: LazyLock<Regex> = LazyLock::new(|| pattern(r"\[[^\[\]]*\]"));
 
 /// Passages in square brackets that still have to be written.
 pub fn placeholders(text: &str) -> Vec<String> {
     OPEN.find_iter(text).map(|m| m.as_str().into()).collect()
 }
 
-/// Numbers, degrees and names in `text` that none of the sources contains. A heuristic:
-/// a hit may be correct and a wrong statement may be missing.
-pub fn claims(text: &str, sources: &[&str]) -> Vec<String> {
+/// Numbers, degrees and names worth checking, in order of category.
+fn terms(text: &str) -> Vec<String> {
     static NUMBER: LazyLock<Regex> = LazyLock::new(|| pattern(r"\d+(?:[.,:/]\d+)*"));
     static DEGREE: LazyLock<Regex> = LazyLock::new(|| {
         pattern(
@@ -85,15 +84,11 @@ pub fn claims(text: &str, sources: &[&str]) -> Vec<String> {
     ];
     let text = OPEN.replace_all(text, " ");
     let text = cv::normalize(&text);
-    let known = words(&sources.join("\n"));
     let mut found: Vec<String> = Vec::new();
     let mut note = |hit: &str| {
         let hit = hit.trim_matches(|c: char| !c.is_alphanumeric());
         let plain = words(hit);
-        if plain.trim().is_empty()
-            || known.contains(&plain)
-            || found.iter().any(|f| words(f).contains(&plain))
-        {
+        if plain.trim().is_empty() || found.iter().any(|f| words(f).contains(&plain)) {
             return;
         }
         found.push(hit.into());
@@ -102,10 +97,7 @@ pub fn claims(text: &str, sources: &[&str]) -> Vec<String> {
         note(hit.as_str());
     }
     for hit in DEGREE.captures_iter(&text) {
-        // "Bachelorabschluss" is covered by "Bachelor of Science".
-        let stem = hit.get(1).map(|m| m.as_str().to_lowercase());
-        let covered = stem.is_some_and(|stem| known.contains(&stem));
-        if !covered && !hit[0].to_lowercase().starts_with("diplomat") {
+        if !hit[0].to_lowercase().starts_with("diplomat") {
             note(&hit[0]);
         }
     }
@@ -139,9 +131,12 @@ pub fn claims(text: &str, sources: &[&str]) -> Vec<String> {
 }
 
 /// Known skills the documents mention but the CV does not, even if the posting asks for them.
-pub fn missing_skills(text: &str, cv: &str) -> Vec<String> {
+fn missing_skills(text: &str, cv: &str) -> Vec<String> {
     cv::gaps(cv, &OPEN.replace_all(text, " "))
 }
+
+mod evidence;
+pub use evidence::{Evidence, evidence};
 
 /// What the posting asks for, with the passage. Whether it is mandatory is for the reader.
 pub fn requirements(job: &str) -> Vec<(&'static str, String)> {
@@ -246,25 +241,29 @@ fn asked(job: &str) -> Vec<&str> {
 }
 
 /// Questions for preparing an interview, built from the texts without any service.
-pub fn questions(job: &Job, cv: &str) -> Vec<String> {
+pub fn questions(job: &Job, cv: &str, confirmed: &[String]) -> Vec<String> {
     let text = job.text();
-    let gaps = if cv.is_empty() {
-        vec![]
-    } else {
-        cv::gaps(cv, &text)
-    };
+    let known = cv::sources(cv);
     let mut out: Vec<String> = asked(&job.description)
         .into_iter()
         .map(|line| format!("Womit belegst du „{line}“?"))
         .collect();
-    for skill in cv::skills(&text) {
-        out.push(if gaps.contains(&skill) {
-            format!("{skill} steht in der Anzeige, aber nicht im Lebenslauf: Was kannst du dazu ehrlich sagen?")
-        } else {
-            format!("Welches Beispiel zeigt deine Erfahrung mit {skill}?")
-        });
+    for skill in cv::skills(&text).into_iter().take(20 - out.len()) {
+        let quote = known
+            .iter()
+            .find(|(s, _)| s == &skill)
+            .map(|(_, line)| line.as_str())
+            .filter(|line| !line.is_empty());
+        match (confirmed.contains(&skill), quote) {
+            (true, Some(line)) => {
+                out.push(format!("{skill} · Im Profil bestätigt · Lebenslauf „{line}“"));
+                out.push(format!("Welches Beispiel zeigt deine Erfahrung mit {skill}?"));
+            }
+            (true, None) => out.push(format!("{skill} · Im Profil bestätigt, ohne aktuelle Fundstelle. Welches Beispiel passt zur Stelle?")),
+            (false, Some(line)) => out.push(format!("{skill} · Im Lebenslauf erwähnt, unbestätigt „{line}“. Was trifft davon auf dich zu?")),
+            (false, None) => out.push(format!("{skill} steht in der Anzeige. Eigene Erfahrung ist nicht belegt. Welche Einarbeitung ist vorgesehen?")),
+        }
     }
-    out.truncate(20);
     out.push(format!(
         "Warum {}?",
         if job.company.trim().is_empty() {
@@ -306,10 +305,27 @@ mod tests {
     fn unsupported_claims_are_listed_once() {
         let job = "Nordlicht Beispiel GmbH sucht Rust Developer mit 5 Jahren Erfahrung";
         let letter = "Guten Tag,\n\nseit 2019 arbeite ich bei Beispiel Werke an 30 Projekten. Meinen Bachelorabschluss habe ich an der Hochschule Musterstadt gemacht, die 5 Jahre erfülle ich.\n[Noch 99 offen]";
-        assert_eq!(claims(letter, &[CV, job]), Vec::<String>::new());
+        let claims = |text: &str, cv: &str| {
+            let e = Entry {
+                letter: text.into(),
+                job: Job {
+                    description: job.into(),
+                    ..Default::default()
+                },
+                ..Default::default()
+            };
+            let p = Profile {
+                cv: cv.into(),
+                ..Default::default()
+            };
+            evidence(&e, &p, chrono::Local::now().date_naive())
+        };
+        let report = claims(letter, CV);
+        assert_eq!(report.posting, ["5"]);
+        assert!(report.missing.is_empty());
         let letter = "Seit 2017 leite ich 45 Personen bei Erfunden AG. Als Master of Arts habe ich mit Kim Neumann gearbeitet, davor bei Phantasia. Das SCADA-System kenne ich seit 2017. Bei Fragen melden Sie sich, bei Bedarf rufe ich an. Meine Arbeit überzeugt Ihre Firma.";
         assert_eq!(
-            claims(letter, &[CV, job]),
+            claims(letter, CV).missing,
             [
                 "2017",
                 "45",
@@ -321,9 +337,13 @@ mod tests {
             ]
         );
         // Part of a number or name is no evidence.
-        assert_eq!(claims("Rund 300 Projekte", &[CV]), ["300"]);
-        assert!(claims("diplomatisch, promptes Handeln, Drucker", &[CV]).is_empty());
-        assert!(claims("BERUFSERFAHRUNG\nPROJEKTE", &[]).is_empty());
+        assert_eq!(claims("Rund 300 Projekte", CV).missing, ["300"]);
+        assert!(
+            claims("diplomatisch, promptes Handeln, Drucker", CV)
+                .missing
+                .is_empty()
+        );
+        assert!(claims("BERUFSERFAHRUNG\nPROJEKTE", "").missing.is_empty());
     }
 
     #[test]
@@ -363,7 +383,7 @@ mod tests {
             description: "Aufgaben:\n- Dienste betreuen\nDein Profil\n- Erfahrung mit Rust und Docker\n- Freude an Teamarbeit\nWir bieten\n- Obstkorb für alle".into(),
             ..Default::default()
         };
-        let all = questions(&job, CV);
+        let all = questions(&job, CV, &["Rust".into()]);
         assert_eq!(all[0], "Womit belegst du „Erfahrung mit Rust und Docker“?");
         assert!(
             !all.iter()
@@ -376,9 +396,28 @@ mod tests {
         );
         assert!(all.iter().any(|q| q.contains("Gehaltsrahmen")));
         assert!(
-            questions(&job, "")
+            questions(&job, "", &[])
                 .iter()
                 .all(|q| !q.contains("nicht im Lebenslauf"))
         );
+    }
+
+    #[test]
+    fn interview_never_assumes_unconfirmed_experience() {
+        let job = Job {
+            description: "Rust und Kafka".into(),
+            ..Default::default()
+        };
+        for cv in ["", "Rust"] {
+            let text = questions(&job, cv, &[]).join("\n");
+            assert!(!text.contains("deine Erfahrung mit"));
+            assert!(text.contains("Kafka steht in der Anzeige. Eigene Erfahrung ist nicht belegt"));
+            if !cv.is_empty() {
+                assert!(text.contains("Rust · Im Lebenslauf erwähnt, unbestätigt „Rust“"));
+            }
+        }
+        let text = questions(&job, "", &["Rust".into()]).join("\n");
+        assert!(text.contains("Rust · Im Profil bestätigt, ohne aktuelle Fundstelle"));
+        assert!(!text.contains("deine Erfahrung mit"));
     }
 }

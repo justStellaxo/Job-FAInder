@@ -10,7 +10,7 @@ pub use bundle::{bundle, pages};
 pub use letter::{letter, mail_text, subject};
 pub use message::{Message, address};
 pub use pdf::{list, pdf, unsupported};
-pub use review::{claims, missing_skills, placeholders, questions, requirements};
+pub use review::{Evidence, evidence, placeholders, questions, requirements};
 
 use anyhow::{Context, Result, bail, ensure};
 use std::{

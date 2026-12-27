@@ -14,6 +14,7 @@ pub(super) struct State {
     draft: Option<bool>,
     checked: bool,
     reviewed: Option<Review>,
+    confirmations: Vec<bool>,
     unsent: bool,
     last: Option<Outcome>,
     /// The browser was started. No lock may be released before its result is known.
@@ -32,6 +33,7 @@ struct Review {
     original: Option<Attachment>,
     cv: String,
     confirmed: Vec<String>,
+    pending: Vec<String>,
     draft: Option<String>,
 }
 
@@ -46,12 +48,14 @@ impl State {
     pub(super) fn invalidate(&mut self) {
         self.checked = false;
         self.reviewed = None;
+        self.confirmations.clear();
         self.unsent = false;
     }
 
     fn show(&mut self, current: Review) {
         if self.reviewed.as_ref() != Some(&current) {
             self.invalidate();
+            self.confirmations.resize(current.pending.len(), false);
             self.reviewed = Some(current);
         }
     }
@@ -138,6 +142,11 @@ impl App {
             original: p.cv_file.clone(),
             cv: p.cv.clone(),
             confirmed: p.confirmed.clone(),
+            pending: if draft {
+                vec![]
+            } else {
+                self.unconfirmed_original().to_vec()
+            },
             draft: draft.then(|| e.draft.clone()),
         }
     }
@@ -243,10 +252,22 @@ impl App {
         }
         self.assist.show(self.review_form(key, &target, draft));
         let repeated = self.detail.applied_before();
-        ui.checkbox(
-            &mut self.assist.checked,
-            "Stelle, Kontaktdaten und Datei geprüft",
-        );
+        if let Some(review) = &self.assist.reviewed {
+            for (name, checked) in review.pending.iter().zip(&mut self.assist.confirmations) {
+                ui.checkbox(
+                    checked,
+                    format!("Für das Original im Browser bestätigen · {name}"),
+                );
+            }
+        }
+        let ready = self.assist.confirmations.iter().all(|ok| *ok);
+        self.assist.checked &= ready;
+        ui.add_enabled_ui(ready, |ui| {
+            ui.checkbox(
+                &mut self.assist.checked,
+                "Stelle, Kontaktdaten und Datei geprüft",
+            );
+        });
         let mut action = None;
         ui.horizontal_wrapped(|ui| {
             ui.add_enabled_ui(self.assist.checked, |ui| {
@@ -308,6 +329,7 @@ impl App {
         // Repeat the check at the boundary, before creating a document or taking a lock.
         ensure!(
             self.assist.checked
+                && self.assist.confirmations.iter().all(|ok| *ok)
                 && self.assist.reviewed.as_ref() == Some(&self.review_form(key, &target, draft))
                 && (!draft || self.approved)
                 && (!send || target.submits() && !self.detail.applied_before()),

@@ -48,7 +48,7 @@ cv_quote; gap = Anforderung, für die cv keinen Beleg enthält, mit cv_quote nul
         (Category::Company, "Firma (nur laut Anzeige)"),
         (Category::Task, "Aufgaben"),
         (Category::Requirement, "Anforderungen"),
-        (Category::Match, "Im Lebenslauf belegt"),
+        (Category::Match, "Im Lebenslauf erwähnt · unbestätigt"),
         (Category::Gap, "Im Lebenslauf nicht gefunden"),
         (Category::Question, "Offene Fragen"),
     ],
@@ -56,7 +56,8 @@ cv_quote; gap = Anforderung, für die cv keinen Beleg enthält, mit cv_quote nul
 
 pub const INTERVIEW: Task = Task {
     goal: "Du hilfst einer bewerbenden Person, sich auf ein Vorstellungsgespräch vorzubereiten. \
-Jede Aussage in requirement, task und question ist eine ausformulierte Frage.",
+Jede Aussage in requirement, task und question ist eine ausformulierte Frage. \
+Unterstelle keine Erfahrung. Angaben aus cv sind unbestätigte Textstellen.",
     categories: "Kategorien: requirement = Frage, die das Unternehmen zu einer Anforderung \
 wahrscheinlich stellt; task = Frage oder kleine Fallfrage zu einer Aufgabe; question = Rückfrage \
 der bewerbenden Person zu etwas, das die Anzeige offen lässt; company = Aussage der Anzeige über \
@@ -67,7 +68,10 @@ ehrliche Antwort vorbereiten sollte, mit cv_quote null.",
     sections: [
         (Category::Requirement, "Wahrscheinliche Fragen"),
         (Category::Task, "Fragen zu den Aufgaben"),
-        (Category::Match, "Beispiele aus dem Lebenslauf"),
+        (
+            Category::Match,
+            "Mögliche Beispiele aus dem Lebenslauf · unbestätigt",
+        ),
         (Category::Gap, "Ehrliche Antwort vorbereiten"),
         (Category::Question, "Eigene Rückfragen"),
         (Category::Company, "Zur Firma (nur laut Anzeige)"),

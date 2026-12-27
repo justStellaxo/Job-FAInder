@@ -128,3 +128,39 @@ fn consent_expires_after_contact_cv_posting_and_profile_changes() -> Result<()> 
     assert!(!app.db.locked(ADDRESS)?);
     Ok(())
 }
+
+#[test]
+fn the_browser_requires_each_unconfirmed_skill_in_the_original() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    show_form(&mut app, dir.path())?;
+    let path = dir.path().join("Original.pdf");
+    std::fs::write(&path, documents::pdf("CV", "Alex Beispiel\nRust und SQL")?)?;
+    app.import_cv(&path);
+    finish(&mut app)?;
+    let blocked = |app: &mut App| {
+        find(&output(app, &ctx, TALL, vec![]), CHECK)
+            .unwrap()
+            .is_disabled()
+    };
+    assert!(blocked(&mut app));
+    press_at(
+        &mut app,
+        &ctx,
+        TALL,
+        "Für das Original im Browser bestätigen · Rust",
+    );
+    assert!(blocked(&mut app));
+    press_at(
+        &mut app,
+        &ctx,
+        TALL,
+        "Für das Original im Browser bestätigen · SQL",
+    );
+    assert!(!blocked(&mut app));
+    approve(&mut app, &ctx);
+    app.w.profile.contact.last.push('x');
+    assert!(blocked(&mut app));
+    assert!(!allowed(&mut app, &ctx));
+    Ok(())
+}

@@ -14,52 +14,84 @@ pub(super) struct State {
     owner: (i64, String),
     /// Use the original PDF although there is a draft.
     original: bool,
-    pub(super) mail: Option<Mail>,
+    pub(super) saved_mail: Option<PathBuf>,
     review: Option<(u64, Review)>,
-}
-
-pub(super) struct Mail {
-    pub(super) to: String,
-    subject: String,
-    body: String,
-    pub(super) saved: Option<PathBuf>,
 }
 
 /// Hints computed from the texts, kept until one of them changes.
 struct Review {
     open: Vec<String>,
-    claims: Vec<String>,
-    skills: Vec<String>,
+    evidence: documents::Evidence,
+    original: Vec<String>,
+    checked_original: Vec<bool>,
     unsupported: Vec<char>,
     requirements: Vec<(&'static str, String)>,
     questions: Vec<String>,
 }
 
 impl Review {
-    fn new(e: &Entry, p: &Profile) -> Self {
-        let c = &p.contact;
-        let known = [
-            &c.first, &c.last, &c.email, &c.phone, &c.street, &c.city, &c.website,
-        ]
-        .map(String::as_str)
-        .into_iter()
-        .chain(e.people.iter().map(|p| p.name.as_str()))
-        .collect::<Vec<_>>()
-        .join("\n");
+    fn new(e: &Entry, p: &Profile, today: chrono::NaiveDate) -> Self {
         let job = e.job.text();
         let texts = format!("{}\n\n{}", e.letter, e.draft);
-        let today = chrono::Local::now().format("%d.%m.%Y").to_string();
+        let original: Vec<_> = if p.cv_file.is_some() {
+            cv::skills(&p.cv)
+                .into_iter()
+                .filter(|s| !p.confirmed.contains(s))
+                .collect()
+        } else {
+            vec![]
+        };
         Self {
             open: documents::placeholders(&texts),
-            claims: documents::claims(&texts, &[&p.cv, &job, &known, &today]),
-            skills: if p.cv.is_empty() {
-                vec![]
-            } else {
-                documents::missing_skills(&texts, &p.cv)
-            },
+            evidence: documents::evidence(e, p, today),
+            checked_original: vec![false; original.len()],
+            original,
             unsupported: documents::unsupported(&texts),
             requirements: documents::requirements(&job),
-            questions: documents::questions(&e.job, &p.cv),
+            questions: documents::questions(&e.job, &p.cv, &p.confirmed),
+        }
+    }
+    fn ready(&self, original: bool) -> bool {
+        self.open.is_empty()
+            && self
+                .evidence
+                .statements
+                .iter()
+                .flat_map(|s| &s.confirmations)
+                .all(|(_, ok)| *ok)
+            && (!original || self.checked_original.iter().all(|ok| *ok))
+    }
+
+    /// Research stays on this device. Read it live so even a saved AI answer uses current sources.
+    fn preparation(&self, ui: &mut Ui, research: &[Reference]) {
+        for question in &self.questions {
+            ui.label(format!("• {question}"));
+        }
+        let mut copy = self.questions.join("\n");
+        let mut sources = research
+            .iter()
+            .filter(|r| web_url(&r.url).is_some())
+            .peekable();
+        if sources.peek().is_some() {
+            let title = "Firmenrecherche · ungeprüfte Suchtreffer";
+            ui.strong(title);
+            copy.push_str(&format!("\n\n{title}"));
+            for source in sources {
+                let name = if source.title.trim().is_empty() {
+                    &source.url
+                } else {
+                    &source.title
+                };
+                as_link(ui.hyperlink_to(name, &source.url));
+                ui.small(&source.snippet);
+                copy.push_str(&format!("\n• {name} · {}\n{}", source.snippet, source.url));
+            }
+            let question = "Welche dieser Hinweise betreffen die Stelle? Prüfe die Quelle und frage beim Unternehmen nach.";
+            ui.label(question);
+            copy.push_str(&format!("\n{question}"));
+        }
+        if ui.button("Fragen kopieren").clicked() {
+            ui.ctx().copy_text(copy);
         }
     }
 }
@@ -86,13 +118,13 @@ impl App {
                 ..Default::default()
             };
         }
-        self.analysis(ui, key)?;
         self.compare(ui, key)?;
         if self.selected.is_none() {
             return Ok(());
         }
         self.letter(ui, key)?;
         self.refresh_review(key);
+        self.analysis(ui, key)?;
         self.checklist(ui, key)?;
         self.interview(ui, key)?;
         let e = &self.w.entries[key];
@@ -102,7 +134,22 @@ impl App {
         }
         ui.separator();
         ui.heading("Prüfen und ausgeben");
-        self.text_hints(ui);
+        if draft
+            && self.original_pdf().is_some()
+            && ui
+                .checkbox(
+                    &mut self.apply.original,
+                    "In der Mappe das Original-PDF statt des Entwurfs verwenden",
+                )
+                .changed()
+        {
+            self.approved = false;
+            self.apply.saved_mail = None;
+        }
+        if !self.text_hints(ui, self.uses_original(e)) {
+            self.approved = false;
+            return Ok(());
+        }
         ui.checkbox(
             &mut self.approved,
             "Ich habe die Unterlagen und ihre Aussagen für diese Stelle geprüft.",
@@ -110,7 +157,7 @@ impl App {
         if !self.approved {
             return Ok(());
         }
-        if let Some(export) = self.outputs(ui, key) {
+        if let Some(export) = self.outputs(ui, key)? {
             self.export(key, export)?;
         }
         Ok(())
@@ -123,6 +170,7 @@ impl App {
             ui.separator();
             ui.strong("Einzelanalyse · OpenAI");
             ui.label("Sendet die Stellenanzeige an api.openai.com. Die Antwort ist eine ungeprüfte Einschätzung und wird bei dieser Stelle gespeichert.");
+            ui.small("Bestätigungen und Firmenrecherche bleiben lokal. Ohne Anfrage kannst du unten „Gespräch vorbereiten“ verwenden.");
             if !self.w.profile.cv.is_empty() {
                 ui.checkbox(
                     &mut self.include_cv,
@@ -148,9 +196,13 @@ impl App {
         }
         let e = self.w.entries.get_mut(key).unwrap();
         let mut deleted = false;
-        for (title, text) in [
-            ("Gespeicherte KI-Einschätzung", &mut e.analysis),
-            ("Gespeicherte KI-Gesprächsvorbereitung", &mut e.interview),
+        for (title, text, interview) in [
+            ("Gespeicherte KI-Einschätzung", &mut e.analysis, false),
+            (
+                "Gespeicherte KI-Gesprächsvorbereitung",
+                &mut e.interview,
+                true,
+            ),
         ] {
             if text.is_empty() {
                 continue;
@@ -158,7 +210,12 @@ impl App {
             egui::CollapsingHeader::new(title)
                 .default_open(true)
                 .show(ui, |ui| {
+                    ui.small("Ungeprüfte KI-Antwort. Die Passung zum Profil wird unabhängig davon nach festen Regeln berechnet.");
                     ui.label(text.as_str());
+                    if interview && let Some((_, review)) = &self.apply.review {
+                        ui.strong("Aktueller Abgleich vor Ort · getrennt von der KI-Antwort");
+                        review.preparation(ui, &e.research);
+                    }
                     ui.horizontal_wrapped(|ui| {
                         if ui.button("Antwort kopieren").clicked() {
                             ui.ctx().copy_text(text.clone());
@@ -178,7 +235,8 @@ impl App {
                 self.token.clone(),
                 self.model.clone(),
                 self.w.entries[key].job.text(),
-                self.include_cv.then(|| self.w.profile.cv.clone()),
+                (self.include_cv && !self.w.profile.cv.is_empty())
+                    .then(|| self.w.profile.cv.clone()),
             );
             self.include_cv = false;
             let (id, key) = (self.id, key.to_owned());
@@ -197,7 +255,13 @@ impl App {
         Ok(())
     }
 
-    fn keep_answer(&mut self, id: i64, key: &str, interview: bool, text: String) -> Result<()> {
+    pub(super) fn keep_answer(
+        &mut self,
+        id: i64,
+        key: &str,
+        interview: bool,
+        text: String,
+    ) -> Result<()> {
         let e = self.w.entries.get_mut(key).filter(|_| self.id == id);
         let Some(e) = e else {
             self.answer = text;
@@ -245,11 +309,18 @@ impl App {
             "Im CV nicht erkannt: {}",
             comparison.missing.join(", ")
         ));
-        ui.small("Lokaler Textvergleich. Ein erwähnter Begriff ist keine bestätigte Anforderung.");
+        ui.small("Lokaler Textvergleich. Ein erwähnter Begriff ist keine bestätigte Kenntnis.");
         let mut edit = false;
         ui.collapsing("Belegte Passagen für den Entwurf auswählen", |ui| {
+            let mut open = BTreeSet::new();
             for passage in &comparison.evidence {
                 if !cv.contains(passage) {
+                    continue;
+                }
+                let unchecked: Vec<_> = cv::skills(passage).into_iter()
+                    .filter(|skill| !self.w.profile.confirmed.contains(skill)).collect();
+                if !unchecked.is_empty() {
+                    open.extend(unchecked);
                     continue;
                 }
                 ui.label(passage);
@@ -260,6 +331,10 @@ impl App {
                     e.draft.push_str(passage);
                     edit = true;
                 }
+            }
+            if !open.is_empty() {
+                let skills = open.into_iter().collect::<Vec<_>>().join(", ");
+                ui.small(format!("Für weitere Passagen bitte zuerst auf der Seite Lebenslauf bestätigen: {skills}"));
             }
         });
         if e.draft.is_empty()
@@ -314,11 +389,34 @@ impl App {
     fn refresh_review(&mut self, key: &str) {
         let (e, p) = (&self.w.entries[key], &self.w.profile);
         let mut hash = DefaultHasher::new();
-        (&e.draft, &e.letter, &e.job.title, &e.job.description).hash(&mut hash);
-        (&p.cv, format!("{:?}{:?}", p.contact, e.people)).hash(&mut hash);
+        let today = chrono::Local::now().date_naive();
+        (&e.draft, &e.letter, today, e.initiative).hash(&mut hash);
+        (
+            &e.job.title,
+            &e.job.company,
+            &e.job.description,
+            &e.job.location,
+        )
+            .hash(&mut hash);
+        (
+            &e.job.details.salary,
+            &e.job.details.contract,
+            e.job.remote,
+            e.job.work_mode.map(Mode::label),
+        )
+            .hash(&mut hash);
+        (
+            &p.cv,
+            &p.confirmed,
+            p.cv_file.as_ref().map(|f| f.id),
+            format!("{:?}{:?}", p.contact, e.people),
+        )
+            .hash(&mut hash);
         let hash = hash.finish();
         if self.apply.review.as_ref().is_none_or(|(h, _)| *h != hash) {
-            self.apply.review = Some((hash, Review::new(e, p)));
+            self.approved = false;
+            self.apply.saved_mail = None;
+            self.apply.review = Some((hash, Review::new(e, p, today)));
         }
     }
 
@@ -382,6 +480,7 @@ impl App {
                 }
             });
         if chosen {
+            self.apply.saved_mail = None;
             self.approved = false;
         }
         if edit || chosen {
@@ -397,31 +496,37 @@ impl App {
         egui::CollapsingHeader::new("Gespräch vorbereiten")
             .default_open(self.w.entries[key].status == "Gespräch")
             .show(ui, |ui| {
-                ui.label("Fragen aus Anzeige und Lebenslauf, lokal nach festen Regeln erstellt.");
-                for question in &review.questions {
-                    ui.label(format!("• {question}"));
-                }
-                if ui.button("Fragen kopieren").clicked() {
-                    ui.ctx().copy_text(review.questions.join("\n"));
-                }
+                ui.label("Fragen aus Anzeige, bestätigten Kenntnissen und Lebenslauf. Die Vorbereitung läuft auf diesem Gerät.");
+                review.preparation(ui, &self.w.entries[key].research);
             });
         Ok(())
     }
 
-    fn text_hints(&self, ui: &mut Ui) {
-        let Some((_, review)) = &self.apply.review else {
-            return;
+    fn text_hints(&mut self, ui: &mut Ui, original: bool) -> bool {
+        let Some((_, review)) = &mut self.apply.review else {
+            return false;
         };
+        let evidence = &mut review.evidence;
         warning(ui, "Noch offene Platzhalter", &review.open);
         warning(
             ui,
-            "Nicht im Lebenslauf, in der Anzeige oder in den Kontaktdaten gefunden, bitte prüfen",
-            &review.claims,
+            "Nur in der Anzeige, bei dir nicht belegt",
+            &evidence.posting,
+        );
+        warning(
+            ui,
+            "Im Lebenslauf erwähnt, bisher nicht bestätigt",
+            &evidence.unconfirmed,
+        );
+        warning(
+            ui,
+            "Keine Fundstelle im Lebenslauf, bitte prüfen",
+            &evidence.missing,
         );
         warning(
             ui,
             "Kenntnisse im Text, die der Lebenslauf nicht nennt",
-            &review.skills,
+            &evidence.skills,
         );
         if !review.unsupported.is_empty() {
             ui.colored_label(
@@ -432,7 +537,45 @@ impl App {
                 ),
             );
         }
-        ui.small("Einfache Textprüfung: Ein Hinweis kann unnötig sein, eine falsche Angabe unbemerkt bleiben.");
+        if !review.open.is_empty() {
+            ui.label("Ersetze oder entferne zuerst alle Platzhalter.");
+            return false;
+        }
+        if !evidence.statements.is_empty() {
+            ui.strong("Aussagen und Fundstellen");
+            ui.small("Ein Texttreffer belegt nur einzelne Wörter. Prüfe jede Aussage, korrigiere sie bei Bedarf und bestätige sie für diese Bewerbung.");
+            let mut index = 0;
+            for statement in &mut evidence.statements {
+                ui.group(|ui| {
+                    ui.strong(statement.document);
+                    ui.label(&statement.text);
+                    for note in &statement.notes {
+                        ui.small(note);
+                    }
+                    for (label, checked) in &mut statement.confirmations {
+                        index += 1;
+                        ui.checkbox(checked, format!("Aussage {index} bestätigen · {label}"));
+                    }
+                });
+            }
+        }
+        if original && !review.original.is_empty() {
+            warning(ui, "Im Original-PDF bisher unbestätigt", &review.original);
+            for (skill, checked) in review.original.iter().zip(&mut review.checked_original) {
+                ui.checkbox(
+                    checked,
+                    format!("Im Original für diese Bewerbung bestätigen · {skill}"),
+                );
+            }
+        }
+        review.ready(original)
+    }
+
+    pub(super) fn unconfirmed_original(&self) -> &[String] {
+        self.apply
+            .review
+            .as_ref()
+            .map_or(&[], |(_, review)| &review.original)
     }
 
     fn original_pdf(&self) -> Option<&Attachment> {
@@ -444,7 +587,7 @@ impl App {
         self.original_pdf().is_some() && (self.apply.original || e.draft.trim().is_empty())
     }
 
-    fn outputs(&mut self, ui: &mut Ui, key: &str) -> Option<Export> {
+    fn outputs(&mut self, ui: &mut Ui, key: &str) -> Result<Option<Export>> {
         let mut export = None;
         let e = &self.w.entries[key];
         let (draft, letter) = (!e.draft.trim().is_empty(), !e.letter.trim().is_empty());
@@ -472,16 +615,9 @@ impl App {
                 });
             }
         }
-        if draft && self.original_pdf().is_some() {
-            ui.checkbox(
-                &mut self.apply.original,
-                "In der Mappe das Original-PDF statt des Entwurfs verwenden",
-            );
-        }
-        let e = &self.w.entries[key];
         let (names, bytes) = self.contents(e);
         if names.is_empty() {
-            return export;
+            return Ok(export);
         }
         ui.label(format!("Bewerbungsmappe: {}", names.join(", ")));
         if bytes > documents::LARGE {
@@ -494,34 +630,47 @@ impl App {
             export = Some(Export::Bundle);
         }
         let contact = &self.w.profile.contact;
-        egui::CollapsingHeader::new("E-Mail-Entwurf").show(ui, |ui| {
-            let mail = self.apply.mail.get_or_insert_with(|| Mail {
-                to: std::iter::once(&e.job.details.email)
-                    .chain(e.people.iter().map(|p| &p.email))
-                    .find_map(|a| documents::address(a))
-                    .unwrap_or_default()
-                    .into(),
-                subject: documents::subject(e),
-                body: documents::mail_text(contact, e),
-                saved: None,
-            });
-            ui.label("Erstellt eine Datei mit der Bewerbungsmappe als Anhang. Die App verschickt nichts; gesendet wird erst in deinem Mailprogramm.");
-            field(ui, "Empfänger", &mut mail.to);
-            field(ui, "Betreff", &mut mail.subject);
-            text_area(ui, "Text der E-Mail", &mut mail.body, 7);
-            if ui.button("E-Mail-Entwurf speichern (.eml)").clicked() {
-                export = Some(Export::Mail);
-            }
-            if let Some(path) = &mail.saved {
-                if ui.button("Gespeicherten Entwurf im Mailprogramm öffnen").clicked()
-                    && let Err(err) = documents::open(path)
-                {
-                    self.error = err.to_string();
+        let e = self.w.entries.get_mut(key).unwrap();
+        let mut changed = false;
+        egui::CollapsingHeader::new("E-Mail-Entwurf")
+            .id_salt(("mail", self.id, key))
+            .show(ui, |ui| {
+                if e.mail_draft.is_none() {
+                    e.mail_draft = Some(MailDraft {
+                        to: std::iter::once(&e.job.details.email)
+                            .chain(e.people.iter().map(|p| &p.email))
+                            .find_map(|a| documents::address(a))
+                            .unwrap_or_default()
+                            .into(),
+                        subject: documents::subject(e),
+                        body: documents::mail_text(contact, e),
+                    });
+                    changed = true;
                 }
-                ui.small("Zeigt das Mailprogramm den Entwurf nur zum Lesen, dort „Als neue Nachricht bearbeiten“ oder „Weiterleiten“ wählen.");
-            }
-        });
-        export
+                let mail = e.mail_draft.as_mut().unwrap();
+                ui.label("Änderungen bleiben bei dieser Stelle gespeichert. Die Datei enthält die Bewerbungsmappe als Anhang. Die App verschickt nichts.");
+                changed |= field(ui, "Empfänger", &mut mail.to);
+                changed |= field(ui, "Betreff", &mut mail.subject);
+                changed |= text_area(ui, "Text der E-Mail", &mut mail.body, 7);
+                if changed {
+                    self.apply.saved_mail = None;
+                }
+                if ui.button("E-Mail-Entwurf speichern (.eml)").clicked() {
+                    export = Some(Export::Mail);
+                }
+                if let Some(path) = &self.apply.saved_mail {
+                    if ui.button("Gespeicherten Entwurf im Mailprogramm öffnen").clicked()
+                        && let Err(err) = documents::open(path)
+                    {
+                        self.error = err.to_string();
+                    }
+                    ui.small("Zeigt das Mailprogramm den Entwurf nur zum Lesen, dort „Als neue Nachricht bearbeiten“ oder „Weiterleiten“ wählen.");
+                }
+            });
+        if changed {
+            self.save(key)?;
+        }
+        Ok(export)
     }
 
     /// Parts of the combined PDF in their fixed order, and the size of the stored files.
@@ -600,7 +749,20 @@ impl App {
     }
 
     pub(super) fn export_to(&mut self, key: &str, export: Export, path: PathBuf) -> Result<()> {
+        self.refresh_review(key);
         let e = &self.w.entries[key];
+        ensure!(
+            self.selected.as_deref() == Some(key)
+                && self.apply.owner.0 == self.id
+                && self.apply.owner.1 == key
+                && self.approved
+                && self
+                    .apply
+                    .review
+                    .as_ref()
+                    .is_some_and(|(_, review)| review.ready(self.uses_original(e))),
+            "Bitte zuerst die Aussagen und Unterlagen für diese Stelle prüfen und bestätigen."
+        );
         let mail = match export {
             Export::Draft(format) => {
                 cv::export(&path, &e.draft)?;
@@ -619,11 +781,13 @@ impl App {
                 return Ok(());
             }
             Export::Bundle => None,
-            Export::Mail => self
-                .apply
-                .mail
-                .as_ref()
-                .map(|m| (m.to.clone(), m.subject.clone(), m.body.clone())),
+            Export::Mail => {
+                let draft = e
+                    .mail_draft
+                    .as_ref()
+                    .ok_or_else(|| anyhow!("Öffne zuerst den E-Mail-Entwurf."))?;
+                Some((draft.to.clone(), draft.subject.clone(), draft.body.clone()))
+            }
         };
         // An unusable address is reported before the files are put together.
         if let Some((to, subject, body)) = &mail {
@@ -691,8 +855,14 @@ impl App {
                 if app.id == id && app.w.entries.contains_key(&key) {
                     app.record(&key, label, text)?;
                 }
-                if let Some(draft) = app.apply.mail.as_mut().filter(|_| mail.is_some()) {
-                    draft.saved = Some(path);
+                if app.apply.owner.0 == id
+                    && app.apply.owner.1 == key
+                    && let Some((to, subject, body)) = &mail
+                    && let Some(current) =
+                        app.w.entries.get(&key).and_then(|e| e.mail_draft.as_ref())
+                    && (&current.to, &current.subject, &current.body) == (to, subject, body)
+                {
+                    app.apply.saved_mail = Some(path);
                 }
                 app.status = format!(
                     "{label} · Mappe: Seiten {pages}, Größe {}{}",

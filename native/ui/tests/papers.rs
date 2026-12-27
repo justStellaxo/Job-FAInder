@@ -177,6 +177,15 @@ fn letter_bundle_and_mail_draft() -> Result<()> {
     assert!(has("Platzhalter: [Warum diese Stelle"));
     assert!(has("die der Lebenslauf nicht nennt: Kafka"));
 
+    // Finish the letter before approving any of its claims.
+    assert!(find(&screen(&mut app, &ctx), "Ich habe die Unterlagen").is_none());
+    let letter = &mut app.w.entries.get_mut(&key).unwrap().letter;
+    for open in documents::placeholders(letter) {
+        *letter = letter.replace(&open, "");
+    }
+    for i in 1..=5 {
+        press_named(&mut app, &ctx, &format!("Aussage {i} bestätigen"));
+    }
     let title = "Verlangte Unterlagen und Anlagen · 0 von 2 vorhanden";
     open(&mut app, &ctx, title);
     app.approved = true;
@@ -192,6 +201,7 @@ fn letter_bundle_and_mail_draft() -> Result<()> {
     );
 
     let path = dir.path().join("Mappe.pdf");
+    press_named(&mut app, &ctx, "Ich habe die Unterlagen");
     app.export_to(&key, Export::Bundle, path.clone())?;
     finish(&mut app)?;
     let all = text(&std::fs::read(&path)?);
@@ -210,18 +220,32 @@ fn letter_bundle_and_mail_draft() -> Result<()> {
     app.approved = true;
     open(&mut app, &ctx, "E-Mail-Entwurf");
     let path = dir.path().join("Entwurf.eml");
-    app.apply.mail.as_mut().unwrap().to = "a@example.org, b@example.org".into();
+    app.w
+        .entries
+        .get_mut(&key)
+        .unwrap()
+        .mail_draft
+        .as_mut()
+        .unwrap()
+        .to = "a@example.org, b@example.org".into();
     assert!(app.export_to(&key, Export::Mail, path.clone()).is_err());
-    app.apply.mail.as_mut().unwrap().to = "jobs@example.org".into();
+    app.w
+        .entries
+        .get_mut(&key)
+        .unwrap()
+        .mail_draft
+        .as_mut()
+        .unwrap()
+        .to = "jobs@example.org".into();
     app.export_to(&key, Export::Mail, path.clone())?;
     finish(&mut app)?;
     let mail = std::fs::read_to_string(&path)?;
     assert!(mail.starts_with("X-Unsent: 1\r\nTo: jobs@example.org\r\n"));
     assert!(mail.contains("filename=\"Bewerbung_Mueller_Nordlicht-Beispiel-GmbH.pdf\""));
-    assert_eq!(app.apply.mail.as_ref().unwrap().saved.as_ref(), Some(&path));
+    assert_eq!(app.apply.saved_mail.as_ref(), Some(&path));
 
     // Everything is open now: names for screen readers, nothing cut at the smallest size.
-    app.apply.mail.as_mut().unwrap().saved = Some(path);
+    app.apply.saved_mail = Some(path);
     assert_eq!(unnamed(&screen(&mut app, &ctx)), vec![]);
     for page in [None, Some(Page::Resume)] {
         if let Some(page) = page {
@@ -242,11 +266,18 @@ fn answers_and_exports_stay_with_their_job() -> Result<()> {
     click(&mut app, &ctx, "Rust Developer");
     let key = app.selected.clone().unwrap();
     app.w.entries.get_mut(&key).unwrap().draft = "Müller **Rust**".into();
+    press_named(&mut app, &ctx, "Aussage 1 bestätigen");
+    press_named(&mut app, &ctx, "Ich habe die Unterlagen");
     for (format, file) in [("PDF", "a.pdf"), ("Word", "a.docx"), ("Text", "a.txt")] {
         let path = dir.path().join(file);
         app.export_to(&key, Export::Draft(format), path.clone())?;
         assert!(cv::read(&path)?.contains("Müller"));
         app.w.entries.get_mut(&key).unwrap().letter = "Brief **Köln**".into();
+        if format == "PDF" {
+            press_named(&mut app, &ctx, "Aussage 1 bestätigen");
+            press_named(&mut app, &ctx, "Aussage 2 bestätigen");
+            press_named(&mut app, &ctx, "Ich habe die Unterlagen");
+        }
         app.export_to(&key, Export::Letter(format), path.clone())?;
         assert_eq!(cv::read(&path)?, "Brief Köln");
     }
@@ -270,5 +301,311 @@ fn answers_and_exports_stay_with_their_job() -> Result<()> {
     );
     press_named(&mut app, &ctx, "Antwort löschen");
     assert!(app.db.load(app.id)?.entries[&key].interview.is_empty());
+    Ok(())
+}
+
+#[test]
+fn posting_and_unconfirmed_cv_mentions_need_separate_checks() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    click(&mut app, &ctx, "Rust Developer");
+    let key = app.selected.clone().unwrap();
+    let e = app.w.entries.get_mut(&key).unwrap();
+    e.job.description = "Master und 5 Jahre Erfahrung mit Rust gesucht.".into();
+    e.letter = "Den Master und die 5 Jahre erfülle ich. Ich nutze Rust.".into();
+    let texts = shown(&mut app, &ctx);
+    let has = |needle: &str| texts.iter().any(|s| s.contains(needle));
+    assert!(
+        has("Nur in der Anzeige, bei dir nicht belegt: 5 · Master"),
+        "{texts:?}"
+    );
+    assert!(has(
+        "5 · Nur in der Anzeige „Master und 5 Jahre Erfahrung mit Rust gesucht.“"
+    ));
+    assert!(has(
+        "Rust · Im Lebenslauf erwähnt, unbestätigt „Rust und SQL“"
+    ));
+    let path = dir.path().join("Brief.docx");
+    for i in 1..=3 {
+        assert!(find(&screen(&mut app, &ctx), "Ich habe die Unterlagen").is_none());
+        assert!(
+            app.export_to(&key, Export::Letter("Word"), path.clone())
+                .is_err()
+        );
+        assert!(!path.exists());
+        press_named(&mut app, &ctx, &format!("Aussage {i} bestätigen"));
+    }
+    press_named(&mut app, &ctx, "Ich habe die Unterlagen");
+    assert!(app.approved);
+    app.w.profile.confirmed.push("Rust".into());
+    let texts = shown(&mut app, &ctx);
+    assert!(!app.approved);
+    assert!(
+        texts
+            .iter()
+            .any(|s| s.contains("Rust · Im Profil bestätigt · Lebenslauf „Rust und SQL“"))
+    );
+    assert!(
+        !texts
+            .iter()
+            .any(|s| s.contains("Rust · Im Lebenslauf erwähnt, unbestätigt"))
+    );
+    Ok(())
+}
+
+#[test]
+fn new_figure_and_degree_are_blocked_even_if_the_general_box_was_checked() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    click(&mut app, &ctx, "Rust Developer");
+    let key = app.selected.clone().unwrap();
+    app.w.entries.get_mut(&key).unwrap().draft = "Master mit 45 Projekten".into();
+    let texts = shown(&mut app, &ctx);
+    assert!(
+        texts
+            .iter()
+            .any(|s| s.contains("bitte prüfen: 45 · Master"))
+    );
+    for i in 1..=2 {
+        app.approved = true;
+        let path = dir.path().join("cv.docx");
+        assert!(
+            app.export_to(&key, Export::Draft("Word"), path.clone())
+                .is_err()
+        );
+        assert!(!path.exists());
+        press_named(&mut app, &ctx, &format!("Aussage {i} bestätigen"));
+    }
+    assert!(find(&screen(&mut app, &ctx), "Ich habe die Unterlagen").is_some());
+    Ok(())
+}
+
+#[test]
+fn unconfirmed_skills_are_excluded_from_suggestions_and_checked_in_copies() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    app.w.profile.confirmed.push("Rust".into());
+    click(&mut app, &ctx, "Rust Developer");
+    open(&mut app, &ctx, "Belegte Passagen");
+    assert!(find(&screen(&mut app, &ctx), "Passage übernehmen").is_none());
+    assert!(
+        shown(&mut app, &ctx)
+            .iter()
+            .any(|s| s.contains("Lebenslauf bestätigen: SQL"))
+    );
+    press_named(&mut app, &ctx, "Vollständigen CV als Entwurf übernehmen");
+    let out = screen(&mut app, &ctx);
+    assert!(find(&out, "Aussage 1 bestätigen · SQL").is_some());
+    assert!(find(&out, "Ich habe die Unterlagen").is_none());
+    assert!(find(&out, "Lebenslauf als Word").is_none());
+    Ok(())
+}
+
+#[test]
+fn exports_require_finished_documents_and_explicit_approval() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    click(&mut app, &ctx, "Rust Developer");
+    let key = app.selected.clone().unwrap();
+    let e = app.w.entries.get_mut(&key).unwrap();
+    e.letter = "[Warum diese Stelle?]".into();
+    e.draft = "Beispiel".into();
+    let buttons = [
+        "Anschreiben als Word",
+        "Lebenslauf als PDF",
+        "Bewerbungsmappe als eine PDF",
+        "E-Mail-Entwurf",
+    ];
+    let check = |app: &mut App, visible| {
+        let out = output(app, &ctx, TALL, vec![]);
+        for button in buttons {
+            assert_eq!(find(&out, button).is_some(), visible, "{button}");
+        }
+    };
+    app.approved = true;
+    check(&mut app, false);
+    assert!(find(&screen(&mut app, &ctx), "Ich habe die Unterlagen").is_none());
+    app.w.entries.get_mut(&key).unwrap().letter = "Mit freundlichen Grüßen".into();
+    check(&mut app, false);
+    press_named(&mut app, &ctx, "Ich habe die Unterlagen");
+    check(&mut app, true);
+    app.w
+        .entries
+        .get_mut(&key)
+        .unwrap()
+        .draft
+        .push_str("\n[noch offen]");
+    check(&mut app, false);
+    assert!(!app.approved);
+    Ok(())
+}
+
+#[test]
+fn original_bundle_requires_each_open_skill_and_rechecks_after_replacement() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    let path = dir.path().join("CV.pdf");
+    std::fs::write(&path, pdf("CV", "Alex Muster\nRust und SQL")?)?;
+    app.import_cv(&path);
+    finish(&mut app)?;
+    click(&mut app, &ctx, "Rust Developer");
+    let _ = screen(&mut app, &ctx);
+    assert_eq!(app.unconfirmed_original(), ["Rust", "SQL"]);
+    for skill in ["Rust", "SQL"] {
+        assert!(find(&screen(&mut app, &ctx), "Ich habe die Unterlagen").is_none());
+        press_named(
+            &mut app,
+            &ctx,
+            &format!("Im Original für diese Bewerbung bestätigen · {skill}"),
+        );
+    }
+    press_named(&mut app, &ctx, "Ich habe die Unterlagen");
+    assert!(app.approved);
+    app.import_cv(&path);
+    finish(&mut app)?;
+    let out = screen(&mut app, &ctx);
+    assert!(!app.approved);
+    assert!(find(&out, "Ich habe die Unterlagen").is_none());
+    Ok(())
+}
+
+#[test]
+fn ai_consent_is_optional_and_interview_uses_live_local_sources() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    app.token = "offline".into();
+    click(&mut app, &ctx, "Rust Developer");
+    let key = app.selected.clone().unwrap();
+    let e = app.w.entries.get_mut(&key).unwrap();
+    e.job.description = "Rust und Kafka".into();
+    e.research = vec![
+        Reference {
+            title: "Firmenbericht".into(),
+            url: "https://example.org/bericht".into(),
+            snippet: "Ein neues Team entsteht.".into(),
+        },
+        Reference {
+            title: "Unsichere Quelle".into(),
+            url: "file:///test".into(),
+            snippet: String::new(),
+        },
+    ];
+    let texts = shown(&mut app, &ctx).join("\n");
+    assert!(texts.contains("Sendet die Stellenanzeige an api.openai.com"));
+    assert!(texts.contains("Bestätigungen und Firmenrecherche bleiben lokal"));
+    assert!(!app.include_cv);
+    press_named(
+        &mut app,
+        &ctx,
+        "Auch den vollständigen CV-Text einschließlich Kontaktdaten",
+    );
+    assert!(app.include_cv);
+    press_named(
+        &mut app,
+        &ctx,
+        "Auch den vollständigen CV-Text einschließlich Kontaktdaten",
+    );
+    assert!(!app.include_cv);
+    open(&mut app, &ctx, "Gespräch vorbereiten");
+    let texts = shown(&mut app, &ctx).join("\n");
+    assert!(texts.contains("Rust · Im Lebenslauf erwähnt, unbestätigt"));
+    assert!(texts.contains("Kafka steht in der Anzeige. Eigene Erfahrung ist nicht belegt"));
+    assert!(texts.contains("Ein neues Team entsteht."));
+    assert!(find(&screen(&mut app, &ctx), "Firmenbericht").is_some());
+    assert!(!texts.contains("Unsichere Quelle"));
+    assert!(app.pending.is_none());
+    open(&mut app, &ctx, "Gespräch vorbereiten");
+    app.keep_answer(app.id, &key, true, "Offline-Frage".into())?;
+    app.w.profile.confirmed.push("Rust".into());
+    let e = app.w.entries.get_mut(&key).unwrap();
+    e.research[0].title = "Neuer Bericht".into();
+    e.research[0].snippet = "Neu geprüft".into();
+    let texts = shown(&mut app, &ctx).join("\n");
+    assert!(texts.contains("Offline-Frage"));
+    assert!(texts.contains("Aktueller Abgleich vor Ort"));
+    assert!(texts.contains("Rust · Im Profil bestätigt"));
+    assert!(texts.contains("Neu geprüft") && !texts.contains("Ein neues Team entsteht."));
+    assert!(find(&screen(&mut app, &ctx), "Neuer Bericht").is_some());
+    assert!(
+        !app.db.load(app.id)?.entries[&key]
+            .interview
+            .contains("Rust")
+    );
+    assert!(app.pending.is_none());
+    Ok(())
+}
+
+#[test]
+fn ai_assessment_and_rule_based_score_remain_separate() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    click(&mut app, &ctx, "Rust Developer");
+    let key = app.selected.clone().unwrap();
+    let e = &app.w.entries[&key];
+    let (score, reasons) = (e.score, e.reasons.clone());
+    app.keep_answer(
+        app.id,
+        &key,
+        false,
+        "Abweichende Einschätzung der Testantwort".into(),
+    )?;
+    let texts = shown(&mut app, &ctx);
+    let assessment = texts
+        .iter()
+        .find(|s| s.contains("Abweichende Einschätzung"))
+        .unwrap();
+    let rating = texts
+        .iter()
+        .find(|s| s.starts_with("Passung zum Profil:"))
+        .unwrap();
+    assert!(rating.starts_with(&format!("Passung zum Profil: {score} %")));
+    assert!(!rating.contains("Testantwort") && !assessment.contains("Passung zum Profil"));
+    assert!(texts.iter().any(|s| s.contains("Ungeprüfte KI-Antwort")));
+    assert!(find(&screen(&mut app, &ctx), "Gespeicherte KI-Einschätzung").is_some());
+    let e = &app.db.load(app.id)?.entries[&key];
+    assert_eq!((e.score, &e.reasons), (score, &reasons));
+    Ok(())
+}
+
+#[test]
+fn mail_edits_stay_with_their_job_across_restart_and_cv_erasure() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    click(&mut app, &ctx, "Rust Developer");
+    let key = app.selected.clone().unwrap();
+    let id = app.id;
+    let other = app.w.entries.keys().find(|k| **k != key).unwrap().clone();
+    app.w.entries.get_mut(&key).unwrap().letter = "Mit freundlichen Grüßen".into();
+    press_named(&mut app, &ctx, "Ich habe die Unterlagen");
+    open(&mut app, &ctx, "E-Mail-Entwurf");
+    for (field, text) in [
+        ("Empfänger", "jobs@example.org"),
+        ("Betreff", "Kennwort Winter"),
+        ("Text der E-Mail", "Vielen Dank für das Gespräch."),
+    ] {
+        press_named(&mut app, &ctx, field);
+        output(&mut app, &ctx, TALL, vec![Input::Text(text.into())]);
+    }
+    let draft = app.db.load(id)?.entries[&key].mail_draft.clone().unwrap();
+    assert!(draft.to.contains("jobs@example.org"));
+    assert!(draft.subject.contains("Kennwort Winter"));
+    assert!(draft.body.contains("Vielen Dank für das Gespräch."));
+    app.apply.saved_mail = Some(dir.path().join("nur-lokal.eml"));
+    app.select(Some(other.clone()));
+    let _ = screen(&mut app, &ctx);
+    assert!(app.w.entries[&other].mail_draft.is_none());
+    assert!(app.apply.saved_mail.is_none());
+    app.select(Some(key.clone()));
+    press_named(&mut app, &ctx, "Ich habe die Unterlagen");
+    assert_eq!(app.w.entries[&key].mail_draft.as_ref(), Some(&draft));
+    drop(app);
+    let mut app = App::new(Store::open(dir.path())?, false)?;
+    app.switch(id)?;
+    assert_eq!(app.w.entries[&key].mail_draft.as_ref(), Some(&draft));
+    assert!(app.w.entries[&other].mail_draft.is_none());
+    assert!(app.apply.saved_mail.is_none());
+    app.db.clear_cv(id, &mut app.w, Erase::default())?;
+    assert!(app.w.entries[&key].mail_draft.is_none());
+    assert!(app.db.load(id)?.entries[&key].mail_draft.is_none());
     Ok(())
 }
