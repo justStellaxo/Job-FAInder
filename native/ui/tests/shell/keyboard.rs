@@ -679,6 +679,7 @@ mod resume_navigation;
 
 mod old_runs;
 
+mod pasted;
 mod polish;
 
 mod reading;

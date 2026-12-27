@@ -23,6 +23,31 @@ setzt sie zurück. Auf dem Mac steht `⌘` anstelle von `Strg`.
 In einem längeren Entwurf springst du mit `Strg+Pos1` zum Anfang und
 mit `Strg+Ende` zum Schluss. Auf dem Mac gehen auch `⌘+↑` und `⌘+↓`.
 
+## Eigenes Profil einfügen
+
+1. Klicke beim ersten Start oder unter **Lebenslauf** auf **Profil einfügen**.
+2. Öffne dein eigenes Profil bei LinkedIn, XING oder Greenhouse im Browser.
+   Klappe die Bereiche auf, die du übernehmen möchtest. Markiere mit
+   `Strg+A` die sichtbare Seite, kopiere mit `Strg+C` und füge sie mit
+   `Strg+V` in das Feld **Profiltext** ein. Auf dem Mac verwende `⌘`.
+   Auch Text aus einem eigenen Dokument ist möglich. Ein Link allein genügt
+   nicht. JobFINDER ruft keine Profilseiten ab und braucht keine Anmeldung.
+3. Prüfe die **Vorschau**. Die App erkennt typische Menüs, Profilabschnitte,
+   Überschriften und Listen. Das Ergebnis ist bearbeitbarer Text. Bilder,
+   Spalten und das grafische Layout der Website werden nicht kopiert.
+   `#` und `##` kennzeichnen Überschriften. Entferne Reste der Navigation,
+   fremde Angaben, Anmeldedaten und private Links. Beim Anlegen kannst du
+   den Profilnamen ändern.
+4. Übernimm auf Wunsch die angezeigten Kontaktdaten, die Rolle oder den Ort.
+   Vorhandene Felder bleiben erhalten. Bei einer geplanten Suche ändern
+   sich die Suchbegriffe und der Ort nicht. Prüfe Änderungen an Vorschlägen
+   erneut. Die Übernahme startet keine Suche.
+5. Lege das Profil an oder bestätige den Lebenslauf für das aktuelle Profil.
+   Der übernommene Text gilt als dein eigener, bestätigter Lebenslauf.
+   Beim Ersetzen entfällt die bisherige Originaldatei am Profil. Bestehende
+   Bewerbungen, frühere Fassungen, Anlagen und bestätigte Kenntnisse bleiben
+   erhalten. **Verwerfen** schließt die Vorschau ohne Speicherung.
+
 ## Stellen finden
 
 1. Trage unter **Suche** eine Rolle und einen Ort ein. Trenne mehrere

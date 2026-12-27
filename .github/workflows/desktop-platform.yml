@@ -173,9 +173,10 @@ jobs:
         timeout-minutes: 5
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb xauth python3-xlib libegl1 libgl1 libgl1-mesa-dri libglx-mesa0 \
+          sudo apt-get install -y xvfb xauth python3-xlib python3-gi gir1.2-gtk-3.0 libegl1 libgl1 libgl1-mesa-dri libglx-mesa0 \
             libx11-6 libx11-xcb1 libxcursor1 libxi6 libxkbcommon0 libxkbcommon-x11-0
           timeout 150 xvfb-run -a /usr/bin/python3 packaging/linux/smoke.py
+          timeout 60 xvfb-run -a /usr/bin/python3 packaging/linux/paste.py
       - name: Open extracted Windows ZIP and run scheduled search while minimized
         if: runner.os == 'Windows'
         timeout-minutes: 4

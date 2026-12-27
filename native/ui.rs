@@ -361,6 +361,7 @@ pub(super) struct App {
     new_name: String,
     board: String,
     manual: Job,
+    profile_text: Option<Box<resume::Paste>>,
     /// Unsubmitted inputs belong to one profile and only to this session.
     parked: std::collections::BTreeMap<i64, Inputs>,
     /// Recognised skills with the passage that names them.
@@ -453,6 +454,7 @@ struct Undo {
 }
 
 struct Inputs {
+    profile_text: Option<Box<resume::Paste>>,
     manual: Job,
     board: String,
     platform: String,
@@ -491,6 +493,7 @@ impl App {
             new_name: String::new(),
             board: String::new(),
             manual: Job::default(),
+            profile_text: None,
             parked: Default::default(),
             cv_skills: None,
             comparison: None,
@@ -592,11 +595,13 @@ impl App {
         let exists = |id| self.profiles.iter().any(|p| p.0 == id);
         self.parked.retain(|&id, _| exists(id));
         let park = exists(self.id) && self.current_input();
+        let profile_text = self.profile_text.take();
         let finder = self.finder.replace_inputs(Default::default());
         if park {
             self.parked.insert(
                 self.id,
                 Inputs {
+                    profile_text,
                     manual: std::mem::take(&mut self.manual),
                     board: std::mem::take(&mut self.board),
                     platform: std::mem::take(&mut self.platform),
@@ -613,6 +618,7 @@ impl App {
         self.board.clear();
         self.platform = sources::BOARDS[0].into();
         if let Some(inputs) = self.parked.remove(&id) {
+            self.profile_text = inputs.profile_text;
             self.manual = inputs.manual;
             self.finder.replace_inputs(inputs.finder);
             self.board = inputs.board;
@@ -624,6 +630,7 @@ impl App {
     fn discard_inputs(&mut self) {
         self.forget_editors = true;
         self.parked.clear();
+        self.profile_text = None;
         self.finder.replace_inputs(Default::default());
         self.manual = Job::default();
         self.board.clear();
@@ -1318,7 +1325,15 @@ impl App {
                     ui,
                     "Kein Konto nötig. Nach dem Anlegen kannst du die Offline-Demo starten.",
                 );
-                ui.add_space(14.);
+                ui.add_space(6.);
+                if self.profile_text_button(ui) {
+                    return Ok(());
+                }
+                design::hint(
+                    ui,
+                    "Eigenen Text von LinkedIn, XING oder Greenhouse kopieren.",
+                );
+                ui.add_space(10.);
                 ui.separator();
                 ui.add_space(6.);
                 ui.label(design::bold(ui, "Vorhandene Daten verwenden", 18.));
@@ -1342,6 +1357,11 @@ impl App {
     fn content(&mut self, ui: &mut Ui) -> Result<()> {
         if self.choosing_profile() {
             return self.recovery(ui);
+        }
+        if self.profile_text.is_some()
+            && (self.id == 0 && self.page == Page::Search || self.page == Page::Resume)
+        {
+            return self.profile_text_page(ui);
         }
         if self.id == 0 && self.page != Page::Settings {
             return self.welcome(ui);
@@ -1702,7 +1722,8 @@ impl App {
     }
 
     fn current_input(&self) -> bool {
-        self.manual != Job::default()
+        self.profile_text.as_ref().is_some_and(|p| p.has_input())
+            || self.manual != Job::default()
             || self.finder.has_input()
             || !self.board.trim().is_empty()
             || self.data.table.is_some()

@@ -16,7 +16,20 @@ impl App {
         if !free {
             ui.label("Profile und Daten kannst du wieder ändern, sobald die laufende Aufgabe oder Suche beendet ist.");
         }
-        if ui.add_enabled_ui(free, |ui| self.data(ui)).inner? {
+        let editing_first =
+            self.id == 0 && self.profile_text.as_ref().is_some_and(|p| p.has_input());
+        if editing_first {
+            design::hint(
+                ui,
+                "Prüfe oder verwirf den eingefügten Text vor dem Anlegen oder Importieren eines Profils.",
+            );
+            if primary(ui, "Zurück zum eingefügten Profil") {
+                self.navigate(Page::Search, true);
+                return Ok(());
+            }
+        }
+        let profiles_free = free && !editing_first;
+        if ui.add_enabled_ui(profiles_free, |ui| self.data(ui)).inner? {
             return Ok(());
         }
         section(ui);
@@ -26,7 +39,7 @@ impl App {
             "Ein neues Profil hat eigene Stellen, Bewerbungen und Unterlagen. Deine anderen Profile bleiben erhalten.",
         );
         let create = ui
-            .add_enabled_ui(free, |ui| {
+            .add_enabled_ui(profiles_free, |ui| {
                 field(ui, "Neuer Profilname", &mut self.new_name);
                 ui.button("Profil anlegen").clicked()
             })

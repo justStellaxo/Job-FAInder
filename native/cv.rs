@@ -22,6 +22,8 @@ use std::{
 };
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
+pub mod profile_text;
+
 const MAX_FILE: u64 = 20 * 1024 * 1024;
 const MAX_XML: u64 = 20 * 1024 * 1024;
 const MAX_TEXT: usize = 2 * 1024 * 1024;

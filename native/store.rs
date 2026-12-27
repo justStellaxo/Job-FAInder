@@ -458,10 +458,22 @@ impl Store {
         text: String,
         original: Option<(String, Vec<u8>)>,
     ) -> Result<()> {
-        const FAILED: &str = "Lebenslauf nicht gespeichert. Bitte freien Speicher und Schreibrechte prüfen und erneut versuchen.";
-        let tx = self.db.transaction().context(FAILED)?;
         let mut p = w.profile.clone();
         p.cv = text;
+        self.replace_profile_cv(id, w, p, original)
+    }
+
+    /// The reviewed profile text and any explicitly chosen suggestions
+    /// form a single change. Keep the old profile and files if it fails.
+    pub fn replace_profile_cv(
+        &mut self,
+        id: i64,
+        w: &mut Workspace,
+        mut p: Profile,
+        original: Option<(String, Vec<u8>)>,
+    ) -> Result<()> {
+        const FAILED: &str = "Lebenslauf nicht gespeichert. Bitte freien Speicher und Schreibrechte prüfen und erneut versuchen.";
+        let tx = self.db.transaction().context(FAILED)?;
         p.cv_file = original
             .map(|(name, bytes)| Self::insert_file(&tx, id, &name, &bytes))
             .transpose()?;

@@ -3,6 +3,9 @@
 use super::*;
 use std::path::Path;
 
+mod pasted;
+pub(super) use pasted::Paste;
+
 #[cfg(test)]
 mod tests;
 
@@ -44,6 +47,7 @@ enum Action {
     Replace,
     Contact,
     Documents,
+    Paste,
 }
 
 /// Transfer focus only after rendering the target. An Enter used to jump
@@ -176,10 +180,16 @@ impl App {
             if ui.button(format!("Anlagen ({count})")).clicked() {
                 action = Action::Documents;
             }
+            if self.profile_text_button(ui) {
+                action = Action::Paste;
+            }
         });
         if action != Action::None {
             self.cancel_resume_actions();
             self.apply.resume.replace = action == Action::Replace;
+        }
+        if action == Action::Paste {
+            return Ok(());
         }
         self.cv_section(ui, action)?;
         ui.separator();
@@ -512,6 +522,20 @@ impl App {
         Ok(())
     }
 
+    fn cv_replaced(&mut self) {
+        self.profile_unsaved = false;
+        self.cv_skills = None;
+        self.comparison = None;
+        self.apply.resume = State::default();
+        self.apply.saved_mail = None;
+        self.assist.invalidate();
+        self.approved = false;
+        self.include_cv = false;
+        self.confirm_delete = false;
+        self.erase = Erase::default();
+        self.forget_editors = true;
+    }
+
     pub(super) fn import_cv(&mut self, path: &Path) {
         let path = path.to_owned();
         self.launch("Lese Dokument …", move || {
@@ -523,16 +547,7 @@ impl App {
                     too_large,
                 } = import?;
                 app.db.replace_cv(app.id, &mut app.w, text, original)?;
-                app.profile_unsaved = false;
-                app.cv_skills = None;
-                app.comparison = None;
-                app.apply.resume = State::default();
-                app.apply.saved_mail = None;
-                app.assist.invalidate();
-                app.approved = false;
-                app.include_cv = false;
-                app.confirm_delete = false;
-                app.erase = Erase::default();
+                app.cv_replaced();
                 app.status = if too_large {
                     "Lebenslauf importiert · Original über 10 MB, nur der Text wurde gespeichert"
                 } else {
