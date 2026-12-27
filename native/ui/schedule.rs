@@ -143,27 +143,37 @@ impl App {
                 continue;
             };
             let text = notice.text();
-            egui::Frame::group(ui.style())
-                .fill(Color32::WHITE)
-                .show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    let label = ui.label(
-                        RichText::new(format!("{text} · geplante Suche vom {}", run.time)).strong(),
-                    );
+            let mut line = |ui: &mut Ui| {
+                let compact = ui.max_rect().width() < 700.
+                    && (self.page != Page::Search || self.selected.is_some());
+                if !compact {
+                    let label = ui.label(design::bold(
+                        ui,
+                        format!("{text} · geplante Suche vom {}", run.time),
+                        15.,
+                    ));
                     announce(&label, accesskit::Live::Polite);
-                    ui.horizontal_wrapped(|ui| {
-                        if ui
-                            .button(format!("Neue {} ansehen", notice.all.plural()))
-                            .clicked()
-                        {
-                            open = Some(n);
-                            done = Some(at);
-                        }
-                        if ui.button("Hinweis ausblenden").clicked() {
-                            done = Some(at);
-                        }
-                    });
-                });
+                }
+                if ui
+                    .button(format!("Neue {} ansehen", notice.all.plural()))
+                    .on_hover_text(format!("{text} · geplante Suche vom {}", run.time))
+                    .clicked()
+                {
+                    open = Some(n);
+                    done = Some(at);
+                }
+                if !compact && ui.button("Hinweis ausblenden").clicked() {
+                    done = Some(at);
+                }
+            };
+            if self.page == Page::Search && self.selected.is_none() {
+                ui.horizontal_wrapped(line);
+            } else {
+                // A notification must never push the posting or the user's work
+                // out of sight. All pending runs remain available on Search.
+                line(ui);
+                break;
+            }
         }
         if let Some(at) = done {
             let n = self.schedule.unseen[at];

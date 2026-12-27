@@ -319,3 +319,40 @@ fn the_search_page_can_save_and_recall_a_query_before_opening_a_source() -> Resu
     assert!(app.live.is_none());
     Ok(())
 }
+
+#[test]
+fn three_complete_results_fit_below_the_filters_even_with_scheduled_updates() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    let size = egui::vec2(1024., 697.);
+    let run = &mut app.w.runs[0];
+    run.scheduled = true;
+    run.unread = true;
+    app.schedule = schedule::State::load(&app.w);
+    for scoped in [false, true] {
+        app.filter.run = scoped.then_some(0);
+        let out = settled(&mut app, &ctx, size);
+        let title = find(&out, "Rust Developer").unwrap().bounds().unwrap();
+        assert!(title.y0 <= 190. && title.y0 >= 0., "{title:?}");
+        assert!(find(&out, "Neue Stellen ansehen").is_some());
+        assert_eq!(app.w.entries.len(), 3);
+        for entry in app.w.entries.values() {
+            for label in [
+                entry.job.title.clone(),
+                format!("{}  ·  ", entry.employer_label()),
+                format!("Passung zum Profil: {} %", entry.score),
+            ] {
+                assert!(
+                    out.shapes.iter().any(|s| matches!(&s.shape, Shape::Text(t)
+                    if t.galley.text().starts_with(&label)
+                        && s.clip_rect.contains_rect(t.visual_bounding_rect())
+                        && t.visual_bounding_rect().bottom() < size.y - 30.)),
+                    "{label}"
+                );
+            }
+        }
+        assert!(!out.shapes.iter().any(|s| matches!(&s.shape, Shape::Text(t)
+            if t.galley.text().starts_with("Keine Angabe: Veröffentlichungsdatum,"))));
+    }
+    Ok(())
+}

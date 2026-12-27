@@ -1182,9 +1182,6 @@ impl App {
         if self.selected.is_some() || matches!(self.page, Page::Results | Page::Applications) {
             self.update_scores()?;
         }
-        if self.page != Page::Search || self.selected.is_some() {
-            self.notices(ui);
-        }
         if let Some(key) = self.selected.clone() {
             return self.details(ui, &key);
         }
@@ -1405,6 +1402,9 @@ impl App {
         } else {
             let label = ui.colored_label(Color32::DARK_RED, format!("Fehler: {}", self.error));
             announce(&label, accesskit::Live::Assertive);
+        }
+        if self.page != Page::Search || self.selected.is_some() {
+            self.notices(ui);
         }
         if let Some(undo) = &self.undo
             && let Some(e) = self.w.entries.get(&undo.key)
