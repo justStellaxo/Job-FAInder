@@ -382,3 +382,70 @@ fn returning_to_a_list_keeps_its_page_and_original_run_after_a_scheduled_search(
     );
     Ok(())
 }
+
+#[test]
+fn remote_class_and_known_closures_use_independent_filters_and_return_after_restart() -> Result<()>
+{
+    let dir = tempfile::tempdir()?;
+    let mut w = Workspace::default();
+    w.profile.name = "Arbeitsweise".into();
+    for (title, mode) in [
+        ("Zuhause", Mode::Remote),
+        ("Wechsel", Mode::Hybrid),
+        ("Im Büro", Mode::Onsite),
+        ("Unbekannt", Mode::Unknown),
+        ("Geschlossen", Mode::Remote),
+        ("Nicht gefunden", Mode::Remote),
+        ("Abgelaufen", Mode::Remote),
+    ] {
+        let job = Job {
+            id: title.into(),
+            source: "Manuell".into(),
+            title: title.into(),
+            company: format!("Betrieb {title}"),
+            work_mode: Some(mode),
+            ..Default::default()
+        };
+        let k = w.add(job, None).unwrap();
+        let e = w.entries.get_mut(&k).unwrap();
+        match title {
+            "Geschlossen" => e.closed = true,
+            "Nicht gefunden" => e.missing_since = "2025-01-01".into(),
+            "Abgelaufen" => e.job.details.expires = "2025-01-01".into(),
+            _ => {}
+        }
+    }
+    save(dir.path(), &w)?;
+    let (mut app, ctx) = open(dir.path())?;
+    press_at(&mut app, &ctx, TALL, "Remote oder hybrid");
+    click(&mut app, &ctx, DETAILS);
+    press_at(&mut app, &ctx, TALL, "Nur als remote eingestuft");
+    press_at(&mut app, &ctx, TALL, "Nur aktive Stellen");
+    let list = shown(&mut app, &ctx);
+    assert!(!app.filter.criteria.remote);
+    assert!(
+        list.contains(&"1 von 7 Stellen".to_string()) && list.contains(&"Zuhause".to_string()),
+        "{list:?}"
+    );
+    drop(app);
+    let (mut app, ctx) = open(dir.path())?;
+    let list = shown(&mut app, &ctx);
+    for marker in [
+        "Nur als remote eingestuft ×",
+        "Nur aktive Stellen ×",
+        "1 von 7 Stellen",
+    ] {
+        assert!(list.contains(&marker.to_string()), "{marker}");
+    }
+    press_at(&mut app, &ctx, TALL, "Remote oder hybrid");
+    let list = shown(&mut app, &ctx);
+    assert!(!list.iter().any(|s| s == "Nur als remote eingestuft ×"));
+    assert!(
+        list.contains(&"3 von 7 Stellen".to_owned())
+            && list.contains(&"Wechsel".to_owned())
+            && list.contains(&"Unbekannt".to_owned())
+    );
+    press_at(&mut app, &ctx, TALL, "Nur aktive Stellen ×");
+    assert!(shown(&mut app, &ctx).contains(&"6 von 7 Stellen".to_string()));
+    Ok(())
+}

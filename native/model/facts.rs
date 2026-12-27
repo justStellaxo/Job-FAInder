@@ -281,6 +281,17 @@ impl Job {
     }
 
     pub fn overview_with(&self, facts: &Facts) -> String {
+        self.summary_with(facts, true)
+    }
+
+    /// The full posting always lists the missing data. In the compact list
+    /// retain known fields, inference sources and warnings, without a repeated
+    /// inventory of empty fields below every title.
+    pub fn summary_for_list(&self, facts: &Facts) -> String {
+        self.summary_with(facts, false)
+    }
+
+    fn summary_with(&self, facts: &Facts, include_missing: bool) -> String {
         let d = &self.details;
         let mut lines = vec![d.summary()];
         if let Some(level) = self.level() {
@@ -320,7 +331,7 @@ impl Job {
         if !read.is_empty() {
             lines.push(format!("Aus Text erkannt: {}", read.join(", ")));
         }
-        if !missing.is_empty() {
+        if include_missing && !missing.is_empty() {
             lines.push(format!("Keine Angabe: {}", missing.join(", ")));
         }
         lines.retain(|s| !s.is_empty());

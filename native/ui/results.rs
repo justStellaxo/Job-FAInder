@@ -173,6 +173,20 @@ fn alphabetical_key(entry: &Entry, order: Alphabetical) -> (bool, String) {
 
 fn criteria(ui: &mut Ui, c: &mut Criteria) {
     ui.horizontal_wrapped(|ui| {
+        if ui
+            .checkbox(&mut c.remote_only, "Nur als remote eingestuft")
+            .changed()
+            && c.remote_only
+        {
+            c.remote = false;
+        }
+        ui.checkbox(&mut c.active_only, "Nur aktive Stellen");
+    });
+    design::hint(
+        ui,
+        "„Remote möglich“ kann einzelne Präsenztage einschließen. „Aktiv“ blendet abgelaufene, geschlossene und nicht mehr gefundene Stellen aus. Der Filter startet keinen neuen Abruf.",
+    );
+    ui.horizontal_wrapped(|ui| {
         let sources = sources::BOARDS.iter().chain(sources::FEEDS).chain(&[
             "SearXNG", "Websuche", "Adzuna", "Jobalarm", "Demo", "Manuell",
         ]);
@@ -498,7 +512,9 @@ impl App {
                     .hint_text(RichText::new("Rolle, Firma oder Ort").color(design::MUTED)),
             )
             .labelled_by(label);
-            ui.checkbox(&mut f.criteria.remote, "Remote oder hybrid");
+            if ui.checkbox(&mut f.criteria.remote, "Remote oder hybrid").on_hover_text("Unbekannte Angaben bleiben sichtbar, bis du sie unter den weiteren Filtern ausblendest.").changed() && f.criteria.remote {
+                f.criteria.remote_only = false;
+            }
             choice(
                 ui,
                 "Statusfilter",
@@ -685,7 +701,7 @@ impl App {
             let (overview, pay) = v.read.entry(key.clone()).or_insert_with(|| {
                 let facts = e.read_facts();
                 let pay = d.source_salary().unwrap_or(&facts.salary).to_owned();
-                (e.job.overview_with(&facts), pay)
+                (e.job.summary_for_list(&facts), pay)
             });
             let others = groups.get(key).map_or(&[][..], |g| g.as_slice());
             let tracker = &self.w.entries[self.w.tracking(others).unwrap_or(key)];
@@ -775,15 +791,8 @@ impl App {
                     if !tracker.notes.is_empty() {
                         ui.label(format!("Notiz: {}", tracker.notes));
                     }
-                    // The complete overview including unknown fields is on the
-                    // posting. Keep any warning and every known value here.
-                    let compact = overview
-                        .split("  ·  ")
-                        .filter(|s| !s.starts_with("Keine Angabe: "))
-                        .collect::<Vec<_>>()
-                        .join("  ·  ");
-                    if !compact.is_empty() {
-                        design::hint(ui, compact);
+                    if !overview.is_empty() {
+                        design::hint(ui, overview.as_str());
                     }
                     attribution(ui, &e.job, e.board.as_ref());
                     let salary = Salary::parse(pay);

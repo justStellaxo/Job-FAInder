@@ -252,6 +252,12 @@ pub enum Alphabetical {
 #[serde(default)]
 pub struct Criteria {
     pub remote: bool,
+    /// Require the Remote class even when missing values are allowed.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub remote_only: bool,
+    /// Exclude postings known to be closed, missing or past their deadline.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub active_only: bool,
     pub source: String,
     pub days: u32,
     pub since: String,

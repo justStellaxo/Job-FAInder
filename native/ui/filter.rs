@@ -301,6 +301,16 @@ impl Filter {
         if c.remote {
             chip("Remote oder hybrid".into(), |f| f.criteria.remote = false);
         }
+        if c.remote_only {
+            chip("Nur als remote eingestuft".into(), |f| {
+                f.criteria.remote_only = false
+            });
+        }
+        if c.active_only {
+            chip("Nur aktive Stellen".into(), |f| {
+                f.criteria.active_only = false
+            });
+        }
         if !c.source.is_empty() {
             chip(format!("Quelle: {}", c.source), |f| {
                 f.criteria.source.clear()
@@ -369,11 +379,14 @@ impl Matcher<'_> {
         };
         let known = |value: Option<bool>| value.unwrap_or(!c.hide_missing);
         (c.source.is_empty() || job.source.eq_ignore_ascii_case(&c.source))
-            && (!c.remote
-                || known(match job.mode() {
-                    Mode::Unknown => None,
-                    mode => Some(mode != Mode::Onsite),
-                }))
+            && (!c.active_only || (!entry.closed && entry.missing_since.is_empty() && !d.expired()))
+            && (!(c.remote_only || c.remote)
+                || match job.mode() {
+                    Mode::Remote => true,
+                    Mode::Hybrid => !c.remote_only,
+                    Mode::Onsite => false,
+                    Mode::Unknown => !c.remote_only && !c.hide_missing,
+                })
             && self
                 .cutoff
                 .is_none_or(|cutoff| known(parse_date(&d.published).map(|date| date >= cutoff)))
@@ -479,6 +492,74 @@ mod tests {
                 assert!(draw(vec![]).1.is_none());
                 assert_eq!((region.as_str(), distance), (to, km));
             }
+        }
+    }
+
+    #[test]
+    fn remote_only_requires_the_remote_class_even_when_missing_values_are_allowed() {
+        let mut f = with(|c| c.remote_only = true);
+        for hide_missing in [false, true] {
+            f.criteria.hide_missing = hide_missing;
+            for mode in [Mode::Remote, Mode::Hybrid, Mode::Onsite, Mode::Unknown] {
+                let j = job(|j| {
+                    j.work_mode = Some(mode);
+                    j.remote = matches!(mode, Mode::Hybrid | Mode::Remote);
+                });
+                assert_eq!(f.includes(&j), mode == Mode::Remote, "{mode:?}");
+            }
+        }
+        f.criteria.remote = true;
+        assert!(!f.includes(&job(|j| j.work_mode = Some(Mode::Hybrid))));
+    }
+
+    #[test]
+    fn active_only_excludes_closed_missing_and_expired_until_reopened() {
+        use crate::model::Listing;
+        let all = Filter::default();
+        let active = with(|c| c.active_only = true);
+        let mut e = Entry::default();
+        let day = Local::now().date_naive();
+        assert!(active.matcher().includes(&e));
+        for state in [
+            Listing::Missing,
+            Listing::Closed {
+                expires: String::new(),
+            },
+        ] {
+            e.record_listing(&state, &day.to_string());
+            assert!(!active.matcher().includes(&e));
+            assert!(all.matcher().includes(&e));
+            e.record_listing(&Listing::Open, &day.to_string());
+            assert!(active.matcher().includes(&e));
+        }
+        e.job.details.expires = day.to_string();
+        assert!(active.matcher().includes(&e));
+        e.job.details.expires = (day - Days::new(1)).to_string();
+        assert!(!active.matcher().includes(&e));
+        assert!(all.matcher().includes(&e));
+    }
+
+    #[test]
+    fn remote_and_availability_filters_round_trip_and_clear_independently() {
+        let old: Criteria = serde_json::from_str(r#"{"remote":true}"#).unwrap();
+        assert!(old.remote && !old.remote_only && !old.active_only);
+        let f = with(|c| {
+            c.remote_only = true;
+            c.active_only = true;
+        });
+        let saved = serde_json::to_string(&f.criteria).unwrap();
+        assert_eq!(
+            serde_json::from_str::<Criteria>(&saved).unwrap(),
+            f.criteria
+        );
+        let chips = f.active();
+        assert_eq!(chips.len(), 2);
+        for (_, remaining) in chips {
+            assert_ne!(
+                remaining.criteria.remote_only,
+                remaining.criteria.active_only
+            );
+            assert_eq!(remaining.active().len(), 1);
         }
     }
 
