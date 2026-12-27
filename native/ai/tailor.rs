@@ -122,7 +122,7 @@ fn tailor_at(
     let model = check_model(model)?;
     let body = body(model, job, cv)?;
     let text = request(endpoint, key, &body, ANALYZE_TIMEOUT, cancel)?;
-    checked(&text, job, cv, cancel)
+    checked_plan(&text, job, cv, cancel, false)
 }
 
 pub(super) fn body(model: &str, job: &str, cv: &str) -> Result<Value> {
@@ -165,9 +165,22 @@ pub(super) fn body(model: &str, job: &str, cv: &str) -> Result<Value> {
 }
 
 pub(super) fn checked(text: &str, job: &str, cv: &str, cancel: &AtomicBool) -> Result<Proposal> {
+    checked_plan(text, job, cv, cancel, true)
+}
+
+fn checked_plan(
+    text: &str,
+    job: &str,
+    cv: &str,
+    cancel: &AtomicBool,
+    local: bool,
+) -> Result<Proposal> {
     crate::sources::check(cancel)?;
-    let plan: Plan = serde_json::from_str(text)
+    let mut plan: Plan = serde_json::from_str(text)
         .map_err(|_| anyhow!("Die KI-Antwort hat nicht das erwartete Format."))?;
+    if local && plan.edits.len() <= MAX_EDITS {
+        plan.edits.retain(Edit::same_activity);
+    }
     let proposal = apply(plan, job, cv)?;
     crate::sources::check(cancel)?;
     Ok(proposal)
@@ -315,6 +328,83 @@ fn content(line: &str) -> &str {
 }
 
 impl Edit {
+    // A real quote alone does not justify a rewrite. Restrict local edits to
+    // rearranging the same content, keeping even the qualifiers. Converting
+    // "erstellt" to "erstellte" is a change of tense, not an extra skill.
+    fn same_activity(&self) -> bool {
+        if self.job_quote.chars().count() > MAX_QUOTE_CHARS
+            || self.cv_quote.chars().count() > MAX_QUOTE_CHARS
+            || self.rewrite.chars().count() > MAX_STATEMENT_CHARS
+        {
+            return false;
+        }
+        fn words(s: &str) -> Vec<String> {
+            let mut terms: Vec<_> = s
+                .split(|c: char| !c.is_alphabetic() && !matches!(c, '+' | '#'))
+                .filter(|s| !s.is_empty())
+                .map(str::to_lowercase)
+                .filter(|w| !matches!(w.as_str(), "ich" | "habe" | "der" | "die" | "das"))
+                .map(|w| {
+                    if w.len() > 5 && w.ends_with("te") {
+                        w[..w.len() - 1].to_owned()
+                    } else {
+                        w
+                    }
+                })
+                .collect();
+            terms.sort_unstable();
+            terms
+        }
+        let source = words(&self.cv_quote);
+        if source != words(&self.rewrite) {
+            return false;
+        }
+        let skills = cv::skills(&self.job_quote);
+        if cv::skills(&self.cv_quote)
+            .iter()
+            .any(|term| skills.contains(term))
+        {
+            return true;
+        }
+        let ad = words(&self.job_quote);
+        source.iter().any(|word| {
+            let stem = word.strip_suffix('n').unwrap_or(word);
+            stem.chars().count() >= 4
+                && !matches!(
+                    stem,
+                    "eine"
+                        | "einer"
+                        | "einem"
+                        | "unser"
+                        | "dieser"
+                        | "deren"
+                        | "meine"
+                        | "wurde"
+                        | "sind"
+                        | "habe"
+                        | "werde"
+                )
+                && ad
+                    .iter()
+                    .any(|x| x == word || x == stem || x.strip_suffix('n') == Some(stem))
+        })
+    }
+
+    /// The words "geprüft" and "geplant" can be real past activities.
+    /// Only drop the existing "Ich habe" prefix in this special case.
+    fn past_activity(from: &str, to: &str) -> bool {
+        let Some(work) = from.strip_prefix("Ich habe ") else {
+            return false;
+        };
+        let bare = work.trim_end_matches('.');
+        let Some((subject, verb)) = bare.rsplit_once(' ') else {
+            return false;
+        };
+        matches!(verb, "geplant" | "geprüft")
+            && work.to_lowercase() == to.to_lowercase()
+            && prose(&format!("{subject} bearbeitet."))
+    }
+
     /// Locate the exact original bytes, never bytes produced by another edit.
     fn location(&self, job: &str, cv: &str) -> Option<(Range<usize>, Change)> {
         let from = self.cv_quote.trim();
@@ -325,8 +415,7 @@ impl Edit {
             || !(4..=MAX_STATEMENT_CHARS).contains(&size)
             || size * 2 < len
             || size > 2 * len
-            || !prose(from)
-            || !prose(to)
+            || !(prose(from) && prose(to) || Self::past_activity(from, to))
             || !anchored(from, to)
         {
             return None;

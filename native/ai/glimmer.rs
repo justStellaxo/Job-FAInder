@@ -5,6 +5,8 @@ use crate::sources::check;
 use anyhow::ensure;
 
 #[cfg(test)]
+mod corpus;
+#[cfg(test)]
 pub(crate) mod tests;
 
 const MODEL: &str = "glimmer-local";
@@ -152,10 +154,13 @@ impl Glimmer {
 /// Responses-specific switches or any external provider configuration.
 fn chat(source: &Value, budget: u32) -> Value {
     let schema = &source["text"]["format"];
-    let mut system = source["instructions"].as_str().unwrap().to_owned();
+    let mut system = source["instructions"]
+        .as_str()
+        .unwrap()
+        .replace("Höchstens 24 ", "Höchstens 8 ");
     match schema["name"].as_str() {
-        Some("job_hints") => system.push_str(" Wähle die wichtigsten belegbaren Punkte aus. Zitiere jeweils den ganzen Satz einschließlich Einschränkungen. Wähle bei passendem Lebenslauf vorrangig match, bei tatsächlich fehlendem Beleg gap. Bei einer offenen Regelung frage konkret nach. Kein Zitat aus Kontaktdaten. Fasse dich kurz und nutze höchstens acht Hinweise."),
-        Some("tailored_cv") => system.push_str(" Bevorzuge eine kurze Tätigkeitsbeschreibung ohne „Ich habe“. Verwende nur bereits belegte Wörter. Höchstens acht Änderungen."),
+        Some("job_hints") => system.push_str(" Wähle die wichtigsten belegbaren Punkte aus. Zitiere jeweils den ganzen Satz einschließlich Einschränkungen. Ein Wunsch ist keine Pflicht. Verneinungen, Alternativen und Obergrenzen beibehalten. Belege nur wirkliche Erfahrung mit match, kennzeichne fehlende Nachweise mit gap. Wünsche und Lernabsichten sind keine Erfahrung. Bei einer offenen Regelung frage konkret nach. Keine Kontaktdaten wiedergeben. Fasse dich kurz."),
+        Some("tailored_cv") => system.push_str(" Bevorzuge eine kurze Tätigkeitsbeschreibung ohne „Ich habe“. Behalte alle inhaltlichen Wörter der Originalzeile bei. Die Reihenfolge darf sich ändern. Ergänze keine neuen Wörter. Keine doppelten Zeilen ändern."),
         _ => {}
     }
     json!({

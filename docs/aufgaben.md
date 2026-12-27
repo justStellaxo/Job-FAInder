@@ -35,11 +35,12 @@ automatisierte Prüfungen und tatsächliche Modellantworten.
   Nachweise fortschreiben. Modell, Hardware, Zeit, Speicher und Freigabe
   getrennt vom Funktionstest dokumentieren.
 
-**Zwischenstand am 27.12.2026** Die lokale Verbindung und Belegprüfung
-sind unter Linux mit Antworten eines Testdienstes geprüft. Alle 48
-KI-Tests und die acht neuen Bedienprüfungen bestanden. Als Nächstes stehen
-der ausführbare lokale Textdienst, die Auswertung der 42 erfundenen Fälle
-und ein Modelllauf an. Eine Verbindung allein belegt keine Modellqualität.
+**Zwischenstand am 27.12.2026** Unter Linux bestehen die acht neuen
+Bedienprüfungen, die 30 vorgegebenen Musterantworten und alle zwölf
+Schutzfälle. Zwei der Schutzfälle prüfen die Bedienung. Alle Eingaben
+sind erfunden. Als Nächstes folgen der Textdienst, die Modellantworten und
+deren fachliche Bewertung. Die Prüfung festgelegter Antworten belegt
+keine Inferenz.
 
 ## Was noch offen ist
 

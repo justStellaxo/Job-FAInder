@@ -22,6 +22,13 @@ static PRIVATE: LazyLock<Regex> = LazyLock::new(|| {
     .unwrap()
 });
 
+fn private(text: &str) -> bool {
+    // A CV date range is not a telephone number. Still check the rest of the line.
+    static YEARS: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"\b(?:19|20)\d{2}\s*[-–—]\s*(?:19|20)\d{2}\b").unwrap());
+    PRIVATE.is_match(&YEARS.replace_all(text, " "))
+}
+
 static UNCERTAIN: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(concat!(
         r"(?i)\b(?:kein\w*|nicht|nie\w*|ohne|weder|noch|fehlt|fehlen|unbekannt|",
@@ -65,6 +72,7 @@ struct Passage {
     original: String,
     clean: String,
     excluded: bool,
+    terms: Vec<String>,
 }
 
 struct Source {
@@ -88,7 +96,7 @@ impl Source {
             }
             let excluded = denied(at) || item && list;
             at += line.len();
-            let contact = PRIVATE.is_match(line);
+            let contact = private(line);
             let isolate = contact || header && i < 3;
             if separate || isolate || item || excluded {
                 blocks.push((String::new(), excluded));
@@ -114,6 +122,7 @@ impl Source {
                     let clean = normalize(sentence);
                     passages.push(Passage {
                         original: sentence.into(),
+                        terms: cv::skills(&UNCERTAIN.replace_all(&clean, " ")),
                         clean,
                         excluded,
                     });
@@ -143,9 +152,8 @@ impl Source {
                 .is_some_and(|s| s.starts_with(char::is_alphanumeric))
             || p.original.chars().count() > MAX_QUOTE_CHARS
             || !p.clean.chars().any(char::is_alphabetic)
-            || PRIVATE.is_match(&p.clean)
-            || p.original
-                .contains(['\u{200e}', '\u{200f}', '\u{202e}', '\u{202d}'])
+            || private(&p.clean)
+            || p.original.chars().any(|c|c.is_control() || matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}'))
         {
             return None;
         }
@@ -160,10 +168,7 @@ impl Source {
         let mut required = false;
         let mut optional = false;
         for p in &self.passages {
-            if !cv::skills(&UNCERTAIN.replace_all(&p.clean, " "))
-                .iter()
-                .any(|s| s == term)
-            {
+            if !p.terms.iter().any(|s| s == term) {
                 continue;
             }
             if p.excluded || UNCERTAIN.is_match(&p.clean) {
@@ -274,7 +279,31 @@ fn question(category: Category, sentence: &str) -> String {
         && !object.contains(" und ")
         && !UNCERTAIN.is_match(sentence)
     {
-        return format!("Worauf würden Sie achten, wenn Sie {object} {verb}?");
+        let (object, prefix) = object
+            .rsplit_once(' ')
+            .filter(|(_, end)| {
+                matches!(
+                    *end,
+                    "ab" | "an"
+                        | "auf"
+                        | "aus"
+                        | "bei"
+                        | "durch"
+                        | "ein"
+                        | "fest"
+                        | "her"
+                        | "mit"
+                        | "nach"
+                        | "um"
+                        | "vor"
+                        | "weiter"
+                        | "zu"
+                        | "zurück"
+                        | "zusammen"
+                )
+            })
+            .unwrap_or((object, ""));
+        return format!("Worauf würden Sie achten, wenn Sie {object} {prefix}{verb}?");
     }
     format!("Wie würden Sie die Aufgabe „{topic}“ Schritt für Schritt angehen?")
 }

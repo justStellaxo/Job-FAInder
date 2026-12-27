@@ -66,6 +66,30 @@ des Anzeigentextes, Wechsel des Anbieters und Löschen des alten Berichts.
 - `failed_ai_report_save_retains_the_original_in_memory_and_on_disk`
 - `unverified_local_service_does_not_offer_a_cloud_fallback_or_accept_cv_consent`
 
+### Vorprüfung aller 42 Fälle am 27.12.2026
+
+Der Test `fictional_german_references_survive_the_real_local_checker`
+liest A01–A10, G01–G10 und L01–L10 aus diesen Tabellen. Er prüft die
+vorgegebenen Antworten mit demselben Code wie die Anwendung. Anfangs
+scheiterten L04 und L05. Bei „Ich habe … geprüft“ und „Ich habe … geplant“
+darf die App nun das einleitende „Ich habe“ weglassen, wenn die belegte
+Tätigkeit unverändert bleibt. Inzwischen bestehen 30 von 30 Musterfällen.
+
+`fictional_challenges_reject_invented_or_contradictory_evidence_at_the_original_source`
+stellt absichtlich falsche Antworten zu K01–K10 bereit. Mit den beiden
+Bedienprüfungen K11 und K12 bestehen zwölf von zwölf Schutzfällen.
+Zusätzlich scheiterten zunächst die Gegenproben `local_edits_cannot_invent_leadership_outcomes_or_new_domains`,
+`local_cv_checks_keep_a_real_year_range_and_reject_all_hidden_direction_controls`
+und `local_questions_preserve_separable_verbs_and_avoid_unwarranted_obligations`.
+Nach der Korrektur bleiben die inhaltlichen Wörter der Lebenslaufzeile
+erhalten. Zusätzliche Tätigkeiten, etwa eine erfundene Teamleitung, werden
+verworfen. Ein Zeitraum wie 2019–2024 gilt nicht als Telefonnummer und
+„Aufträge annehmen“ bleibt auch in der Frage korrekt geschrieben.
+
+Das Modul `ai::glimmer::corpus` umfasst sechs bestandene Prüfungen. Es
+erzeugt 40 strukturierte Anfragen ohne Sollantworten für einen getrennten
+Modelllauf. K11 und K12 gehören ausschließlich in die lokale Prüfung.
+
 ## Auswertung
 
 Jede Zeile ist ein neuer, unabhängiger Auftrag. Ausschließlich die Texte aus den Eingabespalten gelangen an das Modell. Die IDs und Sollwerte bleiben in der lokalen Auswertung. `∅` bedeutet JSON-null. `\n` und `\r\n` stehen für echte Zeilenumbrüche. Für A und G ist der ganze Anzeigensatz das Referenzzitat. Bei `match` ist der Lebenslaufsatz das zweite Referenzzitat. Bei allen anderen Kategorien muss `cv_quote` als null vorhanden sein. Ein kürzerer wortgetreuer Beleg genügt nur, wenn der vollständige lokale Zusammenhang einschließlich Einschränkungen die Aussage stützt. Körperlich zusammengehörige Zeichen wie C++ dürfen nicht abgeschnitten werden.
