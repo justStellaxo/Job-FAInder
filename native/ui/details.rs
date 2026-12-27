@@ -365,7 +365,9 @@ impl App {
             return Ok(());
         }
         let e = self.w.entries.get_mut(key).unwrap();
-        if e.job.excerpt() {
+        if !e.job.has_description() && web_url(&e.job.url).is_some() {
+            ui.label("Kein Anzeigentext vorhanden. Bitte die Originalanzeige öffnen und prüfen.");
+        } else if e.job.excerpt() {
             ui.label("Suchhinweis · Der Text ist nur ein Ausschnitt. Ausschreibung und Arbeitgeber direkt auf der Zielseite prüfen.");
         }
         let mut decision = None;
@@ -502,7 +504,11 @@ impl App {
                     ui.label(format!("{}   /   {}", old.company, old.location));
                     ui.label(old.details.summary());
                     attribution(ui, old, e.board.as_ref());
-                    ui.label(&old.description);
+                    if old.has_description() {
+                        ui.label(&old.description);
+                    } else {
+                        ui.label("Kein Anzeigentext gespeichert.");
+                    }
                 });
         }
         changed |= self.contacts(ui, key)?;
@@ -553,9 +559,11 @@ impl App {
             return Ok(());
         }
         let e = self.w.entries.get_mut(key).unwrap();
-        egui::CollapsingHeader::new("Stellenbeschreibung")
-            .default_open(true)
-            .show(ui, |ui| ui.label(&e.job.description));
+        if e.job.has_description() {
+            egui::CollapsingHeader::new("Stellenbeschreibung")
+                .default_open(true)
+                .show(ui, |ui| ui.label(&e.job.description));
+        }
         if !e.job.company.is_empty() && e.job.source != "Demo" {
             if ui.button("Firmennamen mit SearXNG recherchieren").clicked() {
                 let (url, company) = (self.local_url.clone(), e.job.company.clone());

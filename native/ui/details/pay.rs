@@ -49,7 +49,7 @@ pub(super) fn comparison(ui: &mut Ui, region: &mut Option<usize>) {
             ui.strong(format!("{area} · Median {} € brutto im Monat", euros(median)));
             ui.label(format!("Die mittleren 50 % verdienten zwischen {} und {} € brutto im Monat.", euros(lo), euros(hi)));
         }
-        ui.small("Alle Berufe, sozialversicherungspflichtige Vollzeitbeschäftigte der Kerngruppe am 31.12.2025. Die Statistik macht keine Aussage zum Gehalt dieser Stelle.");
+        ui.small("Alle Berufe, sozialversicherungspflichtige Vollzeitbeschäftigte der Kerngruppe am 31.12.2025, ohne Auszubildende. Die Statistik macht keine Aussage zum Gehalt dieser Stelle.");
         as_link(ui.hyperlink_to("Bundesagentur für Arbeit · Entgeltstatistik 2025, Abbildung 12 (PDF)", SOURCE));
     });
 }

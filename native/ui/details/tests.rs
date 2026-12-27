@@ -55,6 +55,27 @@ fn job(title: &str, url: &str) -> Job {
 }
 
 #[test]
+fn title_only_listing_points_to_the_original_and_retains_credits() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut app = App::new(Store::open(dir.path())?, false)?;
+    let ctx = egui::Context::default();
+    style(&ctx);
+    ctx.style_mut(|s| s.animation_time = 0.);
+    app.new_name = "Test".into();
+    app.create()?;
+    let mut vacancy = job("Ausbildung in Bonn", "https://karriere.nrw/stellen/test");
+    vacancy.source = "Karriere.NRW".into();
+    vacancy.description = vacancy.title.clone();
+    app.capture(vacancy, "", false)?;
+    assert!(sees(&mut app, &ctx, "Kein Anzeigentext vorhanden"));
+    assert!(sees(&mut app, &ctx, "dl-de/by-2-0"));
+    assert!(!sees(&mut app, &ctx, "Stellenbeschreibung"));
+    assert!(!sees(&mut app, &ctx, "nur ein Ausschnitt"));
+    assert!(!app.busy());
+    Ok(())
+}
+
+#[test]
 fn pay_comparison_is_local_and_kept_out_of_the_job() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let mut app = App::new(Store::open(dir.path())?, false)?;
@@ -72,6 +93,7 @@ fn pay_comparison_is_local_and_kept_out_of_the_job() -> Result<()> {
     click(&mut app, &ctx, "Gehaltsorientierung in Deutschland");
     assert!(sees(&mut app, &ctx, "Bayern · Median 4.363 €"));
     assert!(sees(&mut app, &ctx, "31.12.2025"));
+    assert!(sees(&mut app, &ctx, "ohne Auszubildende"));
     assert!(sees(&mut app, &ctx, "Bundesagentur für Arbeit"));
     assert!(sees(&mut app, &ctx, "3.100 EUR pro Monat"));
     assert!(!app.busy());

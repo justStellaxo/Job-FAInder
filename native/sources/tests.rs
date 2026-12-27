@@ -30,6 +30,24 @@ fn one(source: &str, body: &str) -> Job {
 }
 
 #[test]
+fn board_probe_shows_the_employer_without_overwriting_company_data() {
+    let source = Source::new("Lever", "netlight");
+    let mut batch = Batch::from(vec![Job {
+        title: "Beratung".into(),
+        company: source.board.clone(),
+        ..Default::default()
+    }]);
+    assert!(summary(&source, &batch).unwrap().ends_with("bei Netlight"));
+    batch.jobs[0].company = "Standort GmbH".into();
+    assert!(
+        summary(&source, &batch)
+            .unwrap()
+            .ends_with("bei Standort GmbH")
+    );
+    assert_eq!(employer_name(&Source::new("Pinpoint", "netlight")), None);
+}
+
+#[test]
 fn board_and_feed_endpoints_are_fixed() {
     assert_eq!(BOARDS.len(), 11);
     assert_eq!(FEEDS.len(), 10);

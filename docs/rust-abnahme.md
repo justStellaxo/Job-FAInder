@@ -43,7 +43,7 @@ OCR, mehrere Lebenslaufversionen und Modell-Evaluation.
 | ID | Stand | Offen |
 | --- | --- | --- |
 | A-01, A-03 | Umgesetzt | – |
-| A-02 | Teilweise | Aktualisierungsdatum der Quelle sichtbar und exportierbar. Bei Lever, Ashby, Personio und Pinpoint kann die Board-ID stehen bleiben, wenn kein Arbeitgebername hinterlegt ist. |
+| A-02 | Teilweise | Die App zeigt und exportiert das Aktualisierungsdatum der Quelle. Bei den 50 Vorschlägen ersetzt sie fehlende Firmennamen aus dem Verzeichnis. Bei weiteren Boards ohne Firmenangabe bleibt die Board-ID, bis ein eigener Name hinterlegt ist. |
 | A-04 | Umgesetzt | Einzelne Suchmaschinen können ausfallen. |
 | A-05 | Technisch umgesetzt | [Alle Portalgruppen geprüft](portale.md). Bei fehlender Erlaubnis bleibt es beim externen Link. Einzelne Bedingungen waren nicht zugänglich. |
 | A-06 | Umgesetzt | – |
@@ -57,12 +57,20 @@ OCR, mehrere Lebenslaufversionen und Modell-Evaluation.
 ## Prüfungen
 
 **Linux, 27.12.2026, Version 0.1.1**. Unter Ubuntu 26.04 bestanden die
-241 regulären Tests im Debug- und Release-Build, die Formatprüfung und Clippy.
+243 regulären Tests im Debug- und Release-Build, die Formatprüfung und Clippy.
 Die zusätzlichen Prüfungen decken die
 [originalen Jobalarme](jobalarmpruefung.md), [Karriere.NRW](feeds.md), die
 [Bewerbungsformulare](formularpruefung.md) und die Bedienung mit
 [Orca](screenreaderpruefung.md) ab. Die Live- und Lasttests laufen gezielt
 getrennt von den regulären Tests.
+
+Im X11-Fenster übernahm eine geplante Suche alle zehn Einträge der
+zwischengespeicherten öffentlichen Antwort von Karriere.NRW. Sie blieben nach
+dem Neustart erhalten. Der Suchverlauf zeigte die Kürzung auf zehn von 1.368
+Stellen und die Abrufzeit. Bei einer Dortmunder Ausbildungsstelle waren die
+Frist, die Quellenangabe, der Hinweis auf den fehlenden Volltext und die
+regionale Gehaltsorientierung mit dem Hinweis auf den Ausschluss von
+Auszubildenden sichtbar. Auch der native Wayland-Start ohne X11 gelang.
 
 Die Datei mit der Arbeitsbereichssperre wird nach dem Schließen der
 Datenbank explizit entsperrt. Die Gegenprobe mit einem parallel gehaltenen

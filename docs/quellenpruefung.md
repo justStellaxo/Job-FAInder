@@ -1,12 +1,16 @@
 # Prüfung öffentlicher Stellenquellen
 
 Der erste Durchlauf unter Linux am 26.12.2026 umfasste zehn Board-Zugänge und sechs Feeds.
-Die anschließenden Ergänzungen sind separat erfasst. Sie umfassen
-[Pinpoint](boards.md), [drei weitere Feeds](feeds.md) und die
-[20 auswählbaren Arbeitgeber](arbeitgeber.md). Die Ergebnisse überschneiden sich.
 Von 1.472 geladenen Einträgen blieben 1.460 nach dem Zusammenfassen wiederholter IDs
 innerhalb der jeweiligen Quelle. Arbeitnow lieferte elf Wiederholungen, We Work Remotely
 eine. Keine Antwort scheiterte beim Abruf oder beim Einlesen der Listen.
+
+Seitdem kamen [Pinpoint](boards.md) und [vier weitere Feeds](feeds.md) hinzu.
+Am 27.12.2026 lieferte die Prüfung der [50 auswählbaren Arbeitgeber](arbeitgeber.md)
+bei jeder Firma mindestens eine verwertbare Stelle. Die Ergebnisse überschneiden
+sich mit den hier dokumentierten Listen. Die erste Seite von Karriere.NRW
+lieferte zehn Angebote. Unter Linux waren alle zehn nach einem Neustart der
+App weiterhin im Testprofil vorhanden.
 
 Die Rust-Tests prüfen die öffentliche Schnittstelle, die Zuordnung der Adresse zum
 Board und die Zusammenfassung vor dem Speichern. Sie verwenden höchstens zwei Seiten

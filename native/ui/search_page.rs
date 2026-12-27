@@ -111,6 +111,15 @@ impl App {
                 }
             }
         });
+        if p.sources.iter().any(|source| source.name == "Karriere.NRW") {
+            ui.horizontal_wrapped(|ui| {
+                ui.small("Karriere.NRW liefert die erste Seite.");
+                as_link(ui.hyperlink_to(
+                    "Alle Angebote bei Karriere.NRW öffnen",
+                    "https://karriere.nrw/",
+                ));
+            });
+        }
         if changed {
             self.db.save_profile(self.id, p)?;
         }
@@ -266,10 +275,16 @@ impl App {
             let remove = ui
                 .horizontal_wrapped(|ui| {
                     if sources::NAMELESS.contains(&s.name.as_str()) {
-                        let name = employers.entry(label.clone()).or_default();
+                        let name = employers.entry(label.clone()).or_insert_with(|| {
+                            sources::employer_name(s).unwrap_or_default().into()
+                        });
                         let id = ui.label(format!("{label} · Name des Arbeitgebers")).id;
                         changed |= ui
-                            .add(egui::TextEdit::singleline(name).desired_width(180.))
+                            .add(
+                                egui::TextEdit::singleline(name)
+                                    .hint_text(sources::employer_name(s).unwrap_or("Name ergänzen"))
+                                    .desired_width(180.),
+                            )
                             .labelled_by(id)
                             .changed();
                     } else {

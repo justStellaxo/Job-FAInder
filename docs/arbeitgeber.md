@@ -6,11 +6,15 @@ Der Filter sucht lokal nach Teilen des Namens oder der Branche, etwa „Krombach
 Stellenliste und fügt sie bei Erfolg dem aktuellen Profil hinzu. Weitere Firmen
 lassen sich weiterhin per Karriereadresse ergänzen.
 
-Die beiden Prüfungen vom 26. und 27.12.2026 ergeben zusammen **16.591 gemeldete
-Einträge weltweit**. Das ist eine Summe zweier Momentaufnahmen vor den
-Abrufgrenzen und der lokalen Filterung. Sie kann Mehrfachanzeigen und Aufrufe
-zur Initiativbewerbung enthalten. Wie viele unterschiedliche Stellen heute in
-einer bestimmten Region verfügbar sind, zeigt erst die jeweilige Suche.
+Am 27.12.2026 zwischen 01:07 und 01:09 UTC fand die Rust-App bei jedem der
+50 Arbeitgeber mindestens eine verwertbare Stelle. Die Listen meldeten
+**16.589 Einträge weltweit** vor Abrufgrenzen, Profilfiltern und Dublettenprüfung.
+Die Zahl kann Initiativbewerbungen enthalten. Gegenüber den beiden früheren
+Stichproben in den Tabellen meldete Bosch 3.999 statt 4.001 Einträge.
+
+Fehlt der Firmenname in der Antwort, verwendet die App bei diesen 50 Vorschlägen
+den Namen aus der Liste. Für weitere Boards ohne Firmenangabe lässt sich unter
+**Stellen suchen** ein eigener Name ergänzen. Er gilt für die nächste Suche.
 
 ## 20 zusätzliche Arbeitgeber am 27.12.2026
 

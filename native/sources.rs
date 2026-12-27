@@ -23,6 +23,7 @@ use url::Url;
 
 pub mod adzuna;
 mod cache;
+mod employers;
 mod feeds;
 mod link;
 mod listings;
@@ -31,6 +32,7 @@ mod policy;
 mod portals;
 mod posting;
 mod xml;
+pub use employers::{EMPLOYERS, employer_name};
 pub use link::{detect, hint};
 pub use page::read as read_page;
 pub use policy::{Access, NRW_CREDIT, NRW_DATASET, NRW_LICENSE, POLICIES};
@@ -610,7 +612,12 @@ fn summary(source: &Source, batch: &Batch) -> Result<String> {
     Ok(match batch.jobs.first() {
         Some(job) => format!(
             "{label}: {count} Stellen gefunden, zum Beispiel „{}“ bei {}",
-            job.title, job.company
+            job.title,
+            if job.company == source.board {
+                employer_name(source).unwrap_or(&job.company)
+            } else {
+                &job.company
+            }
         ),
         None if count > 0 => format!("{label}: {count} Stellen gefunden, davon keine offen"),
         None => format!("{label}: Board gefunden, zurzeit ohne offene Stellen"),

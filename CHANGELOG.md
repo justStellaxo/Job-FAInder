@@ -4,8 +4,12 @@
 
 - [50 Arbeitgeber](docs/arbeitgeber.md) lassen sich nach Name und Branche filtern.
   30 davon sind neu. Alle 50 lieferten bei den Probeabrufen Stellen.
+  Wenn die Liste nur die technische Kennung liefert, zeigt die App bei diesen
+  Arbeitgebern den Firmennamen an.
 - [Karriere.NRW](docs/feeds.md) ergänzt als zehnter Feed Stellen und Ausbildungsangebote
-  im öffentlichen Dienst. Die App weist auf die begrenzte erste Seite hin.
+  im öffentlichen Dienst. Die App weist auf die begrenzte erste Seite hin
+  und verlinkt die vollständige Suche. Fehlt der Anzeigentext, verweist die
+  Detailansicht auf das Original.
 - Die Portalübersicht enthält Jobspresso und Startup Jobs. Veraltete oder eingeschränkte Links
   wurden ersetzt und die Suche bei Jobware sowie Randstad angepasst.
 - Der Import von [Jobalarm-Mails](docs/jobalarmpruefung.md) erkennt die Titellinks von

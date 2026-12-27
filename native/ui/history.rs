@@ -118,7 +118,9 @@ impl App {
             }
             for &source in &boards {
                 let label = source.label();
-                let name = p.employers.get(&label).filter(|s| !s.trim().is_empty());
+                let name = p.employers.get(&label).map(|name| name.trim())
+                    .filter(|name| !name.is_empty())
+                    .or_else(|| sources::employer_name(source));
                 ui.strong(name.map_or_else(|| label.clone(), |s| format!("{s} · {label}")));
                 let last = self
                     .w

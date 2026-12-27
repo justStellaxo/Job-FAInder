@@ -92,7 +92,8 @@ Der Median teilt die Beschäftigten in zwei gleich große Hälften. Die Spanne
 zwischen dem 25. und 75. Perzentil zeigt, was die mittleren 50 Prozent
 verdienten. Die Angaben beziehen sich auf das monatliche Bruttoentgelt
 der sozialversicherungspflichtig Vollzeitbeschäftigten der Kerngruppe
-über alle Berufe hinweg. Die Werte bleiben von der Vergütung der Stelle,
+über alle Berufe hinweg. Auszubildende gehören nicht zu dieser Gruppe.
+Die Werte bleiben von der Vergütung der Stelle,
 dem Gehaltsfilter, der Bewertung und dem CSV-Export getrennt.
 
 Quelle ist die [Statistik der Bundesagentur für Arbeit, Analyse zur Entgeltstatistik 2025, Abbildung 12](https://statistik.arbeitsagentur.de/DE/Statischer-Content/Statistiken/Fachstatistiken/Beschaeftigung/Generische-Publikationen/Blickpunkt-Arbeitsmarkt-Analyse-zur-Entgeltstatistik.pdf#page=18).

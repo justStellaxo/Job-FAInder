@@ -57,11 +57,13 @@ fn attribution(ui: &mut Ui, job: &Job, board: Option<&Source>) {
                 as_link(ui.hyperlink_to("Powered by Nomado24", "https://www.nomado24.de"));
             }
             if job.source == "Karriere.NRW" {
-                ui.small(sources::NRW_CREDIT);
                 as_link(ui.hyperlink_to("Datensatz bei Open.NRW", sources::NRW_DATASET));
                 as_link(ui.hyperlink_to("dl-de/by-2-0", sources::NRW_LICENSE));
             }
         });
+        if job.source == "Karriere.NRW" {
+            ui.small(sources::NRW_CREDIT);
+        }
     }
 }
 const UNDO_KEY: &str = if cfg!(target_os = "macos") {

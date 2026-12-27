@@ -25,7 +25,8 @@ meldete insgesamt 1.368 Angebote auf 137 Seiten. Die verlinkte
 [API-Dokumentation von 2020](https://karriere.nrw/karriere.nrw-opendata-api.pdf)
 beschreibt keinen Parameter für Folgeseiten. Im Suchbericht weist „gekürzt“
 auf den Unterschied zwischen gelieferten Einträgen und Gesamtzahl hin.
-Für die vollständige Suche das [Landesportal](https://karriere.nrw/) öffnen.
+Ist der Feed aktiv, führt **Alle Angebote bei Karriere.NRW öffnen** unter
+**Stellen suchen** zur vollständigen Suche im [Landesportal](https://karriere.nrw/).
 
 Die Daten stammen aus dem [Datensatz von Karriere.NRW bei Open.NRW](https://open.nrw/dataset/stellenangebote_des_stellenmarkt_nrw_1568013545)
 des Landesamts für Finanzen NRW und des Ministeriums der Finanzen des Landes NRW.

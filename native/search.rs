@@ -256,8 +256,13 @@ impl Request {
     }
 
     fn name_employer(&self, s: &Source, jobs: &mut [Job]) {
-        let name = self.employers.get(&s.label()).map(|name| name.trim());
-        if let Some(name) = name.filter(|name| !name.is_empty()) {
+        let name = self
+            .employers
+            .get(&s.label())
+            .map(|name| name.trim())
+            .filter(|name| !name.is_empty())
+            .or_else(|| sources::employer_name(s));
+        if let Some(name) = name {
             for job in jobs.iter_mut().filter(|job| job.company == s.board) {
                 job.company = name.into();
             }
@@ -385,7 +390,7 @@ mod tests {
     #[test]
     fn employer_name_replaces_only_the_board_id() {
         let source = Source::new("Lever", "acme");
-        let request = Request {
+        let mut request = Request {
             sources: vec![],
             query: String::new(),
             region: String::new(),
@@ -402,6 +407,17 @@ mod tests {
             (jobs[0].company.as_str(), &jobs[1].company),
             ("Acme GmbH", &other)
         );
+        let known = Source::new("Pinpoint", "careersforyou");
+        jobs[0].company = known.board.clone();
+        request.name_employer(&known, &mut jobs);
+        assert_eq!(jobs[0].company, "Lingoda");
+        request
+            .employers
+            .insert(known.label(), "Eigene Angabe".into());
+        jobs[0].company = known.board.clone();
+        request.name_employer(&known, &mut jobs);
+        assert_eq!(jobs[0].company, "Eigene Angabe");
+        assert_eq!(jobs[1].company, other);
     }
 
     #[test]
