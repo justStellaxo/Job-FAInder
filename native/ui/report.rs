@@ -270,12 +270,13 @@ impl App {
             let file = file.trim_end_matches('-');
             ui.horizontal_wrapped(|ui| -> Result<()> {
                 if ui.button("Als Tabelle (CSV) speichern").clicked()
-                    && let Some(path) = self.dialog.clone()
+                    && let Some(path) = self
+                        .dialog
+                        .clone()
                         .set_file_name(format!("{file}.csv"))
                         .save_file()
                 {
-                    std::fs::write(&path, table(HEADER, list.iter().map(|(_, e)| cells(e))))
-                        .map_err(|_| anyhow!("CSV konnte nicht gespeichert werden. Ist die Datei noch in Excel geöffnet?"))?;
+                    data::write_csv(&path, &table(HEADER, list.iter().map(|(_, e)| cells(e))))?;
                     message = Some("Übersicht als CSV gespeichert");
                 }
                 for (label, kind, extension) in [
@@ -283,7 +284,9 @@ impl App {
                     ("Als Word-Datei speichern", "Word", "docx"),
                 ] {
                     if ui.button(label).clicked()
-                        && let Some(path) = self.dialog.clone()
+                        && let Some(path) = self
+                            .dialog
+                            .clone()
                             .add_filter(kind, &[extension])
                             .set_file_name(format!("{file}.{extension}"))
                             .save_file()
@@ -350,7 +353,7 @@ impl App {
             }
         }
         if let Some(message) = message {
-            self.status = message.into();
+            self.saved(message);
         }
         if open.is_some() {
             self.page = Page::Applications;

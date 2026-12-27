@@ -5,6 +5,7 @@ mod papers;
 mod reminders;
 mod shell;
 mod skills;
+mod status;
 mod tracking;
 
 use super::*;

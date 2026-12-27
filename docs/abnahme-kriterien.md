@@ -204,6 +204,13 @@ zusätzlich den jeweiligen Bericht.
 | C-06c | Firmensuche erscheint mit Quellen neben der Vorbereitung. | Erfüllt | `ai_consent_is_optional_and_interview_uses_live_local_sources` |
 | C-06d | Vermutungen und ungeprüfte Angaben sind gekennzeichnet. | Erfüllt | `interview_never_assumes_unconfirmed_experience`, `ai_assessment_and_rule_based_score_remain_separate` |
 
+## N · Bedienbarkeit, Leistung und Fehlermeldungen
+
+| Kennung | Prüfkriterium | Stand | Beleg |
+| --- | --- | --- | --- |
+| N-3 | Kontrast und Bedienbarkeit bei 200 % bleiben auch bei langen Fehlermeldungen erhalten. | Erfüllt | `contrast_and_layout_in_every_state`, `sixty_file_errors_leave_close_and_retry_visible_at_double_zoom` |
+| N-7 | Fehler nennen Ursache und nächsten Schritt. Vertrauliche Inhalte bleiben geschützt. | Erfüllt | `csv_file_failures_explain_recovery_and_a_successful_retry_clears_the_error`, `calendar_write_failure_names_a_remedy_without_personal_details`, `an_unsaved_profile_survives_close_switch_and_retry`, `a_run_stays_until_it_is_saved`, `disconnected_task_offers_recovery_and_frees_the_task_slot`, `http_errors_are_clear_and_sanitized`, `adzuna_marks_estimates_and_never_shows_the_key` |
+
 ## S · Datenhaltung und Abfragen
 
 | Kennung | Prüfkriterium | Stand | Beleg |
@@ -224,12 +231,15 @@ zusätzlich den jeweiligen Bericht.
 | U-05 | Offene Eingaben bleiben bei Aufgaben, Vorschau und Schließen erhalten oder verlangen eine ausdrückliche Entscheidung. | Erfüllt | `an_unsaved_profile_survives_close_switch_and_retry`, `due_jobs_at_start_and_typed_text_survives`, `mail_edits_stay_with_their_job_across_restart_and_cv_erasure`, `closing_with_a_half_entered_job_requires_an_explicit_choice`, `uncommitted_mail_links_also_need_a_close_decision`, `only_selected_alert_links_leave_the_preview_after_saving`, `preview_survives_busy_reader_and_failed_replacement`, `accepting_a_preview_preserves_manual_work_and_other_postings` |
 | U-07 | Auch große Stellenlisten werden in kleinen Abschnitten gespeichert. Bedienen und Abbrechen bleiben möglich. | Erfüllt | `five_thousand_jobs_are_saved_in_chunks_and_never_rewritten_at_the_end`, `a_failed_chunk_is_retried_before_the_next_jobs_without_double_counting`, `the_app_stays_usable_during_a_search` |
 | U-08 | Bei „Nur ausfüllen“ bleibt das Formular ohne Versand zur manuellen Bearbeitung geöffnet. | Erfüllt | `offline_chrome`, `lock_and_status_follow_the_result` |
+| U-11 | Treffer aktualisieren sich schon während des Laufs. Eine laufende Eingabe wird bei Abschluss nicht unterbrochen. | Erfüllt | `open_results_refresh_before_the_search_finishes`, `finishing_a_search_preserves_typing_focus_and_offers_the_saved_run` |
 | U-12 | Die Einordnung berücksichtigt Absagen, Hybrid und Angaben der Quelle. | Erfüllt | `denied_remote_and_hybrid_work_in_short_and_long_postings`, `a_false_remote_flag_does_not_overrule_the_text`, `a_provider_default_is_not_an_office_requirement_in_the_remote_search` |
 | U-13 | Wortteile und verneinte Kenntnisse zählen nicht als eigener Beleg. | Erfüllt | `ignores_lookalikes`, `negated_skills_are_no_evidence`, `own_skill_requires_a_positive_whole_mention`, `negation_of_a_following_skill_does_not_consume_the_previous_one` |
 | U-14 | Nach dem Wechsel des Lebenslaufs erscheinen die neuen Fundstellen und die Bewertung wird aktualisiert. | Erfüllt | `replacing_the_cv_keeps_everything_else`, `manual_skill_is_confirmed_individually_reranked_and_sourced_after_restart` |
 | U-15 | Für Portal-Links lassen sich Titel und Ort einzeln wählen. Suchbegriffe im Profil bleiben unverändert. | Erfüllt | `external_portal_uses_selected_title_and_place_without_changing_the_profile`, `portals_search_the_first_title_in_the_first_place` |
 | U-16 | Bewerbungen, Aufgaben und Termine bleiben über den Neustart hinweg zugänglich. | Erfüllt | `due_jobs_at_start_and_typed_text_survives`, `startup_opens_last_profile_and_links_due_tasks_to_their_owners` |
 | U-18 | Die Korrektur eines Bewerbungsstatus braucht eine eigene Bestätigung. | Erfüllt | `sent_application_is_never_undone_by_accident` |
+| U-19 | Fehler erscheinen rot, werden als dringende Meldung an Lesehilfen ausgegeben und verdecken den Erfolg beim nächsten Versuch nicht. | Erfüllt | `accesskit_tree_names_every_control`, `successful_document_export_replaces_the_error_of_the_failed_write`, `successful_profile_creation_clears_an_old_error_but_a_schedule_does_not` |
 | U-20 | Eindeutiger Eingang auch mit passendem Firmennamen. Nach Weiterleitung oder bei Zweifeln bleibt der Versand offen. | Erfüllt | `offline_chrome`, `lock_and_status_follow_the_result` |
+| U-21 | Ausfälle von KI und Quellen werden erklärt. Der letzte Verbindungstest bleibt in den Einstellungen sichtbar. | Erfüllt | `http_errors_are_clear_and_sanitized`, `unusable_responses_are_sanitized`, `searxng_reports_failed_engines_and_keeps_results`, `connection_test_remains_in_settings_after_changing_pages` |
 | U-24 | Späte Ergebnisse bleiben bei der richtigen Bewerbung. | Erfüllt | `the_app_stays_usable_during_a_search`, `tasks_run_one_at_a_time_and_answer_the_right_job`, `a_completed_mail_export_never_opens_for_another_job` |
 | U-25 | Aufgaben starten nur einmal. Inhaltlich identische Anlagen werden auch bei anderem Namen erkannt. | Erfüllt | `tasks_run_one_at_a_time_and_answer_the_right_job`, `attachments_deduplicate_by_content_in_one_dialog_and_after_restart` |

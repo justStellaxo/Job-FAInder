@@ -48,6 +48,16 @@ fn counted(n: usize, one: &str, many: &str) -> String {
     format!("{n} {}", if n == 1 { one } else { many })
 }
 
+/// Keep bulk import errors short enough to identify the first failed files.
+fn file_failures(messages: &[String]) -> String {
+    let count = messages.len().min(3);
+    let mut text = messages[..count].join(" · ");
+    if messages.len() > count {
+        text.push_str(&format!(" · und {} weitere", messages.len() - count));
+    }
+    text
+}
+
 /// Keep credits with the listing, including snapshots saved for an application.
 fn attribution(ui: &mut Ui, job: &Job, board: Option<&Source>) {
     if job.source == "Adzuna" {
@@ -305,6 +315,8 @@ pub(super) struct App {
     /// Answer to a task whose job is no longer open.
     late: Option<(Option<String>, String)>,
     live: Option<Search>,
+    /// A finished search should not interrupt an edit on the search page.
+    run_notice: bool,
     /// Kept until it is saved, also after the search has ended.
     run: Option<Run>,
     status: String,
@@ -313,6 +325,8 @@ pub(super) struct App {
     token: String,
     include_cv: bool,
     answer: String,
+    /// The last connection test belongs to Settings, never to the selected job.
+    probe_result: String,
     detail: details::State,
     erase: Erase,
     approved: bool,
@@ -408,6 +422,7 @@ impl App {
             task: Default::default(),
             late: None,
             live: None,
+            run_notice: false,
             run: None,
             status: String::new(),
             error: String::new(),
@@ -415,6 +430,7 @@ impl App {
             token: String::new(),
             include_cv: false,
             answer: String::new(),
+            probe_result: String::new(),
             detail: Default::default(),
             erase: Default::default(),
             approved: false,
@@ -500,6 +516,7 @@ impl App {
         if self.db.remember_profile(id).is_err() {
             self.error = "Zuletzt geöffnetes Profil konnte nicht gespeichert werden. Schreibrechte im Datenordner prüfen.".into();
         }
+        self.run_notice = false;
         self.history = Default::default();
         Ok(())
     }
@@ -520,13 +537,25 @@ impl App {
         self.approved = false;
     }
 
+    /// Only explicit user actions can supersede an error. A scheduled search,
+    /// an unrelated background result or a redraw must not dismiss it.
+    fn saved(&mut self, message: &str) {
+        if !self.profile_unsaved
+            && self.unsaved.is_empty()
+            && (self.run.is_none() || self.live.is_some())
+        {
+            self.error.clear();
+        }
+        message.clone_into(&mut self.status);
+    }
+
     fn save(&mut self, key: &str) -> Result<()> {
         if let Some(e) = self.w.entries.get(key)
             && let Err(err) = self.db.save_entry(self.id, key, e)
         {
             self.unsaved.insert(key.into());
             self.close_unsaved = false;
-            return Err(anyhow!("Änderung noch nicht gespeichert: {err}"));
+            return Err(err.context("Änderung noch nicht gespeichert. Bitte freien Speicher und Schreibrechte prüfen und erneut speichern."));
         }
         self.unsaved.remove(key);
         Ok(())
@@ -564,7 +593,7 @@ impl App {
         }
         if let Err(err) = self.db.save_entries(self.id, &self.w, &self.unsaved) {
             self.close_unsaved = false;
-            return Err(anyhow!("Änderung noch nicht gespeichert: {err}"));
+            return Err(err.context("Änderung noch nicht gespeichert. Bitte freien Speicher und Schreibrechte prüfen und erneut speichern."));
         }
         self.unsaved.clear();
         Ok(())
@@ -656,6 +685,7 @@ impl App {
             employers: p.employers.clone(),
             adzuna,
         };
+        self.run_notice = false;
         self.run = Some(Run {
             time: chrono::Local::now().format("%d.%m.%Y %H:%M").to_string(),
             query: format!("{} · {}", p.query, p.region),
@@ -714,7 +744,12 @@ impl App {
             Event::Message(result) => {
                 let text = result?;
                 let key = self.task.key.take();
-                if self.selected == key {
+                if key.is_none() {
+                    if self.page != Page::Settings || self.selected.is_some() {
+                        self.status.clone_from(&text);
+                    }
+                    self.probe_result = text;
+                } else if self.selected == key {
                     self.answer = text;
                 } else {
                     let title = key.as_ref().and_then(|k| self.w.entries.get(k));
@@ -765,7 +800,10 @@ impl App {
             self.w.profile.ranked = 0;
             self.persist_profile()?;
         }
-        self.save_run(live.from)
+        let from = live
+            .from
+            .filter(|page| *page != Page::Search || !self.unfinished_input());
+        self.save_run(from)
     }
 
     fn save_run(&mut self, from: Option<Page>) -> Result<()> {
@@ -779,7 +817,7 @@ impl App {
         run.unread = notify;
         self.db
             .save_run(self.id, None, run)
-            .map_err(|err| anyhow!("Suchlauf noch nicht gespeichert: {err}"))?;
+            .map_err(|err| err.context("Suchlauf noch nicht gespeichert. Bitte freien Speicher und Schreibrechte prüfen und erneut speichern."))?;
         let short = run.logs.iter().filter(|s| s.contains("gekürzt")).count();
         self.status = format!(
             "{} Treffer · {} neu · {} Quellenfehler · {short} gekürzt{}",
@@ -793,6 +831,7 @@ impl App {
             }
         );
         let empty = run.keys.is_empty();
+        self.run_notice = from.is_none() && !run.scheduled && self.page == Page::Search;
         // The open list and the notices count runs from the newest one.
         self.filter.run = self.filter.run.map(|n| n + 1);
         if let Some(index) = expired {
@@ -889,6 +928,7 @@ impl App {
 
     fn open_page(&mut self, page: Page) {
         if page != self.page {
+            self.run_notice = false;
             self.select(None);
             self.confirm_delete = false;
             if page == Page::Applications || page == Page::Results {
@@ -967,6 +1007,12 @@ impl App {
         ctx.accesskit_node_builder(egui::accesskit_root_id(), |window| {
             window.set_label("JobFINDER");
         });
+        if let Some(search) = &mut self.live
+            && typing(ctx)
+        {
+            // Remember an edit even when the user has left the field by the last batch.
+            search.from = None;
+        }
         if let Err(e) = self.receive() {
             self.error = e.to_string();
         }
@@ -997,64 +1043,7 @@ impl App {
             }
         }
         let compact = ctx.screen_rect().width() < 640.;
-        egui::TopBottomPanel::bottom("status").show(ctx, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                self.running(ui);
-                if self.error.is_empty() {
-                    let idle = self.live.is_none() && self.pending.is_none();
-                    if idle || !self.status.is_empty() {
-                        let label = ui.label(if self.status.is_empty() {
-                            "Bereit"
-                        } else {
-                            &self.status
-                        });
-                        announce(&label, accesskit::Live::Polite);
-                    }
-                } else {
-                    let label =
-                        ui.colored_label(Color32::DARK_RED, format!("Fehler: {}", self.error));
-                    announce(&label, accesskit::Live::Assertive);
-                    if ui.button("Schließen").clicked() {
-                        self.error.clear();
-                    }
-                }
-                let mut result = Ok(());
-                let lost_run = self.run.is_some() && self.live.is_none();
-                if lost_run || !self.unsaved.is_empty() || self.profile_unsaved {
-                    if self.profile_unsaved {
-                        ui.strong("Profil nicht gespeichert");
-                    }
-                    if lost_run {
-                        ui.strong("Suchlauf nicht gespeichert");
-                    }
-                    if !self.unsaved.is_empty() {
-                        ui.strong(format!(
-                            "Nicht gespeicherte Stellen: {}",
-                            self.unsaved.len()
-                        ));
-                    }
-                    if ui.button("Erneut speichern").clicked() {
-                        self.error.clear();
-                        result = self.save_all();
-                    }
-                }
-                if let Some(undo) = &self.undo
-                    && let Some(e) = self.w.entries.get(&undo.key)
-                {
-                    let title: String = e.job.title.chars().take(40).collect();
-                    if ui
-                        .button(format!("Rückgängig: {title} → {}", undo.status))
-                        .on_hover_text(UNDO_KEY)
-                        .clicked()
-                    {
-                        result = self.undo();
-                    }
-                }
-                if let Err(err) = result {
-                    self.error = err.to_string();
-                }
-            });
-        });
+        self.status_bar(ctx);
         if !compact {
             egui::SidePanel::left("nav")
                 .exact_width(205.)
@@ -1094,6 +1083,96 @@ impl App {
             self.ask_to_close(ctx);
         }
         focus_ring(ctx);
+    }
+
+    fn status_bar(&mut self, ctx: &egui::Context) {
+        let height = (ctx.screen_rect().height() / 3.).clamp(72., 160.);
+        egui::TopBottomPanel::bottom("status").show(ctx, |ui| {
+            // The previous frame may have needed only one line.
+            ui.set_max_height(height);
+            let scroll = egui::ScrollArea::vertical()
+                .max_height(height)
+                .min_scrolled_height(0.)
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        if let Err(err) = self.status_controls(ui) {
+                            self.error = err.to_string();
+                        }
+                    });
+                    reveal_focus(ui);
+                });
+            describe_scroll(ctx, scroll.id, "Status und Meldungen");
+        });
+    }
+
+    fn status_controls(&mut self, ui: &mut Ui) -> Result<()> {
+        // Put recovery actions before any potentially long text.
+        if !self.error.is_empty() && ui.button("Schließen").clicked() {
+            self.error.clear();
+        }
+        let lost_run = self.run.is_some() && self.live.is_none();
+        if lost_run || !self.unsaved.is_empty() || self.profile_unsaved {
+            if ui.button("Erneut speichern").clicked() {
+                self.save_all()?;
+                self.error.clear();
+            } else {
+                if self.profile_unsaved {
+                    ui.strong("Profil nicht gespeichert");
+                }
+                if lost_run {
+                    ui.strong("Suchlauf nicht gespeichert");
+                }
+                if !self.unsaved.is_empty() {
+                    ui.strong(format!(
+                        "Nicht gespeicherte Stellen: {}",
+                        self.unsaved.len()
+                    ));
+                }
+            }
+        }
+        self.running(ui);
+        if self.run_notice
+            && self.page == Page::Search
+            && self.selected.is_none()
+            && let Some(run) = self.w.runs.first()
+        {
+            if run.keys.is_empty() {
+                if ui.button("Suchverlauf ansehen").clicked() {
+                    self.open_page(Page::History);
+                }
+            } else if ui.button("Treffer ansehen").clicked() {
+                self.run_notice = false;
+                self.show_run(0, false);
+            }
+        }
+        if self.error.is_empty() {
+            let idle = self.live.is_none() && self.pending.is_none();
+            if idle || !self.status.is_empty() {
+                let label = ui.label(if self.status.is_empty() {
+                    "Bereit"
+                } else {
+                    &self.status
+                });
+                announce(&label, accesskit::Live::Polite);
+            }
+        } else {
+            let label = ui.colored_label(Color32::DARK_RED, format!("Fehler: {}", self.error));
+            announce(&label, accesskit::Live::Assertive);
+        }
+        if let Some(undo) = &self.undo
+            && let Some(e) = self.w.entries.get(&undo.key)
+        {
+            let title: String = e.job.title.chars().take(40).collect();
+            if ui
+                .button(format!("Rückgängig: {title} → {}", undo.status))
+                .on_hover_text(UNDO_KEY)
+                .clicked()
+            {
+                self.undo()?;
+            }
+        }
+        Ok(())
     }
 
     fn running(&mut self, ui: &mut Ui) {

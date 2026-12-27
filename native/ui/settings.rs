@@ -27,6 +27,7 @@ impl App {
             .button("SearXNG mit dem Suchwort „jobs“ testen")
             .clicked()
         {
+            self.probe_result.clear();
             let local_url = self.local_url.clone();
             self.launch("Teste Websuche …", move || {
                 Event::Message(crate::search::probe(&local_url))
@@ -45,6 +46,7 @@ impl App {
         .labelled_by(label);
         ui.horizontal(|ui| {
             if ui.button("Verbindung testen").clicked() {
+                self.probe_result.clear();
                 let (key, model) = (self.token.clone(), self.model.clone());
                 self.launch("Teste OpenAI …", move || {
                     Event::Message(ai::probe(&key, &model))
@@ -52,11 +54,12 @@ impl App {
             }
             if ui.button("Schlüssel entfernen").clicked() {
                 self.token.clear();
-                self.answer.clear();
+                self.probe_result.clear();
             }
         });
-        if !self.answer.is_empty() {
-            ui.label(&self.answer);
+        if !self.probe_result.is_empty() {
+            ui.strong("Letzter Verbindungstest");
+            ui.label(&self.probe_result);
         }
         ui.separator();
         self.about(ui)

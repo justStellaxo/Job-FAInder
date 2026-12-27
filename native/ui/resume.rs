@@ -65,7 +65,7 @@ impl App {
         if !known {
             return Ok(());
         }
-        if let Some(file) = &self.w.profile.cv_file {
+        if let Some(file) = self.w.profile.cv_file.clone() {
             ui.horizontal_wrapped(|ui| -> Result<()> {
                 ui.label(format!(
                     "Original: {} · {}",
@@ -76,7 +76,7 @@ impl App {
                     && let Some(path) = self.dialog.clone().set_file_name(&file.name).save_file()
                 {
                     documents::write(&path, &self.db.file(file.id)?)?;
-                    self.status = "Original gespeichert".into();
+                    self.saved("Original gespeichert");
                 }
                 Ok(())
             })
@@ -341,9 +341,9 @@ impl App {
             self.w.profile = p;
             self.apply.resume.remove = None;
             self.db.delete_file(file.id)?;
-            self.status =
-                "Anlage gelöscht · Sicherungen und frühere Fassungen können sie weiter enthalten"
-                    .into();
+            self.saved(
+                "Anlage gelöscht · Sicherungen und frühere Fassungen können sie weiter enthalten",
+            );
         } else if changed {
             self.persist_profile()?;
         }
@@ -388,7 +388,7 @@ impl App {
                         duplicates.join(", ")
                     ));
                 }
-                ensure!(errors.is_empty(), errors.join(" · "));
+                ensure!(errors.is_empty(), file_failures(&errors));
                 Ok(())
             }))
         });

@@ -729,7 +729,7 @@ impl App {
                     &path,
                     &bytes,
                 )?;
-                self.status = "Lebenslauf exportiert".into();
+                self.saved("Lebenslauf exportiert");
                 return Ok(());
             }
             Export::Letter(format) => {
@@ -744,7 +744,7 @@ impl App {
                     &path,
                     &bytes,
                 )?;
-                self.status = "Anschreiben exportiert".into();
+                self.saved("Anschreiben exportiert");
                 return Ok(());
             }
             Export::Bundle => None,

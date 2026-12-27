@@ -704,7 +704,7 @@ impl App {
             1 => "1 Link gefunden".into(),
             count => format!("{count} Links gefunden"),
         };
-        ensure!(failed.is_empty(), "{}", failed.join(" · "));
+        ensure!(failed.is_empty(), "{}", file_failures(&failed));
         Ok(())
     }
 

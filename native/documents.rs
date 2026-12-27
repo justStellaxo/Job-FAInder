@@ -38,13 +38,13 @@ pub fn write(path: &Path, bytes: &[u8]) -> Result<()> {
         .write(true)
         .create_new(true)
         .open(&temporary)
-        .context("Im Zielordner kann nicht geschrieben werden.")?;
+        .context("Im Zielordner kann nicht geschrieben werden. Bitte einen anderen Ordner mit Schreibzugriff wählen.")?;
     let written = file.write_all(bytes).and_then(|()| file.sync_all());
     drop(file);
     if let Err(error) = written.and_then(|()| fs::rename(&temporary, path)) {
         let _ = fs::remove_file(&temporary);
         return Err(error).context(
-            "Die Datei konnte nicht gespeichert werden. Ist sie noch in einem anderen Programm geöffnet?",
+            "Die Datei konnte nicht gespeichert werden. Bitte die Datei in anderen Programmen schließen oder einen anderen Ordner wählen.",
         );
     }
     Ok(())

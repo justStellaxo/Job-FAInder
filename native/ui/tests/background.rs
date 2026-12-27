@@ -82,12 +82,18 @@ fn a_run_stays_until_it_is_saved() -> Result<()> {
     let tx = running(&mut app, vec![source.clone()]);
     let full = refuse(dir.path(), "entries")?;
     tx.send(batch(&source, demo())).unwrap();
-    assert!(app.receive().is_err());
+    let error = app.receive().unwrap_err().to_string();
+    assert!(
+        error.contains("Änderung") && error.contains("freien Speicher") && !error.contains("voll")
+    );
     assert_eq!((app.unsaved.len(), app.w.entries.len()), (3, 3));
     full.execute_batch("DROP TRIGGER full;")?;
     let full = refuse(dir.path(), "runs")?;
     tx.send(Event::Finished(false)).unwrap();
-    assert!(app.receive().is_err());
+    let error = app.receive().unwrap_err().to_string();
+    assert!(
+        error.contains("Suchlauf") && error.contains("freien Speicher") && !error.contains("voll")
+    );
     assert_eq!(app.run.as_ref().unwrap().keys.len(), 3);
     assert!(app.search(vec![source]).is_err());
     let id = app.id;

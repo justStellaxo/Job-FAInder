@@ -595,7 +595,7 @@ impl App {
             if let Some(path) = self.dialog.clone().set_file_name(name).save_file() {
                 let bytes = self.db.version_file(self.id, &file)?;
                 documents::write(&path, &bytes)?;
-                self.status = "Unveränderte Fassung gespeichert".into();
+                self.saved("Unveränderte Fassung gespeichert");
             }
         }
         if let Some(status) = decision {

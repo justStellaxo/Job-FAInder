@@ -3,6 +3,7 @@
 use super::details::{capture::outside, log};
 use super::*;
 use crate::store::{Candidate, Count, FIELDS, Sheet, csv};
+use anyhow::Context;
 use std::path::Path;
 
 #[derive(Default)]
@@ -38,10 +39,31 @@ fn fresh(w: &Workspace, sheet: &Sheet) -> (Vec<(String, Entry)>, usize) {
     (added, skipped)
 }
 
+pub(super) fn write_csv(path: &Path, text: &str) -> Result<()> {
+    documents::write(path, text.as_bytes()).context(
+        "CSV konnte nicht gespeichert werden. Datei in Excel schließen oder einen anderen Ordner mit Schreibzugriff wählen."
+    )
+}
+
 impl App {
+    pub(super) fn export_csv(&mut self, path: &Path, all: bool) -> Result<()> {
+        let entries = self
+            .w
+            .entries
+            .values()
+            .filter(|e| all || !matches!(e.status.as_str(), "Neu" | "Ignoriert"));
+        write_csv(path, &csv(entries))?;
+        self.saved("CSV exportiert · enthält Notizen und Bewerbungsstatus");
+        Ok(())
+    }
+
     pub(super) fn read_table(&mut self, path: &Path) -> Result<()> {
         self.data.sheet = None;
-        self.data.sheet = Some(Sheet::read(&std::fs::read(path)?)?);
+        let bytes = std::fs::read(path).context(
+            "CSV konnte nicht gelesen werden. Bitte prüfen, ob die Datei noch vorhanden ist und geöffnet werden darf, oder eine andere Datei wählen.",
+        )?;
+        self.data.sheet = Some(Sheet::read(&bytes)?);
+        self.saved("Tabelle gelesen · Spalten und Vorschau prüfen");
         Ok(())
     }
 
@@ -51,11 +73,11 @@ impl App {
         };
         let (added, skipped) = fresh(&self.w, sheet);
         self.db.add_entries(self.id, &added)?;
-        self.status = format!(
+        self.saved(&format!(
             "{} übernommen · {} ausgelassen",
             counted(added.len(), "Stelle", "Stellen"),
             counted(skipped, "Zeile", "Zeilen"),
-        );
+        ));
         self.w.entries.extend(added);
         self.view = Default::default();
         self.data.sheet = None;
@@ -161,7 +183,7 @@ impl App {
                     .save_file()
             {
                 self.db.backup(&path)?;
-                self.status = "SQLite-Sicherung erstellt · enthält persönliche Daten".into();
+                self.saved("SQLite-Sicherung erstellt · enthält persönliche Daten");
             }
             if ui.button("Sicherung wiederherstellen").clicked()
                 && let Some(path) = self
@@ -234,20 +256,15 @@ impl App {
                     ("Bewerbungen als CSV exportieren", "Bewerbungen.csv", false),
                 ] {
                     if ui.button(label).clicked()
-                        && let Some(path) =
-                            self.dialog.clone().set_file_name(file).save_file()
+                        && let Some(path) = self.dialog.clone().set_file_name(file).save_file()
                     {
-                        let entries = self.w.entries.values().filter(|e| {
-                            all || !matches!(e.status.as_str(), "Neu" | "Ignoriert")
-                        });
-                        std::fs::write(&path, csv(entries)).map_err(|_| {
-                            anyhow::anyhow!("CSV konnte nicht gespeichert werden. Datei in Excel schließen oder anderen Ordner wählen.")
-                        })?;
-                        self.status = "CSV exportiert · enthält Notizen und Bewerbungsstatus".into();
+                        self.export_csv(&path, all)?;
                     }
                 }
                 if ui.button("Tabelle (CSV) importieren").clicked()
-                    && let Some(path) = self.dialog.clone()
+                    && let Some(path) = self
+                        .dialog
+                        .clone()
                         .add_filter("CSV-Tabelle", &["csv", "txt", "tsv"])
                         .pick_file()
                 {
