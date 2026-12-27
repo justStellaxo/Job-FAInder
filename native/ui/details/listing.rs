@@ -210,6 +210,9 @@ impl App {
         if let Some(check) = &self.detail.link {
             check.display(ui);
         }
+        if !supported && web_url(&e.job.url).is_none() {
+            return Ok(());
+        }
         let mut ask = None;
         ui.horizontal_wrapped(|ui| {
             if web_url(&e.job.url).is_some() {
@@ -222,11 +225,17 @@ impl App {
                     self.detail.link = None;
                 }
             }
-            as_link(ui.hyperlink_to("Gehälter im Entgeltatlas nachschlagen", SALARIES));
+
             if supported && ui.button("Anzeige noch offen?").clicked() {
                 ask = Some(false);
             }
         });
+        if supported && self.detail.link.is_none() && web_url(&e.job.url).is_some() {
+            design::hint(
+                ui,
+                "Der erste Klick prüft die Stellenliste. Den Link zum Browser öffnest du danach selbst.",
+            );
+        }
         if let Some(open_link) = ask {
             self.ask_listing(key, move |app, result| {
                 if open_link {

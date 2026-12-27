@@ -58,3 +58,98 @@ impl App {
         }
     }
 }
+
+/// A jump is scoped to one drawing of one posting. It does not activate a
+/// control, change an application, start a browser or release an export.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::ui) enum Section {
+    Tracking,
+    Documents,
+    Review,
+    Form,
+}
+
+impl Section {
+    pub(in crate::ui) fn show<T>(
+        self,
+        ui: &mut Ui,
+        requested: Option<Self>,
+        render: impl FnOnce(&mut Ui) -> T,
+    ) -> T {
+        if requested != Some(self) {
+            return render(ui);
+        }
+        let start = ui.cursor().min;
+        let layer = ui.layer_id();
+        let count = ui
+            .ctx()
+            .viewport(|v| v.this_pass.widgets.get_layer(layer).count());
+        let result = render(ui);
+        super::focus_first(ui, count);
+        ui.scroll_to_rect(
+            egui::Rect::from_min_size(start, egui::vec2(1., 26.)).expand(8.),
+            Some(egui::Align::TOP),
+        );
+        result
+    }
+}
+
+/// egui otherwise wraps the first word of the link onto a new line and
+/// exposes a zero-width first line to keyboard and screen-reader users.
+fn section_link(ui: &mut Ui, title: &str) -> bool {
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let width = ui
+        .painter()
+        .layout_no_wrap(title.into(), font, ACCENT)
+        .size()
+        .x
+        .ceil();
+    if ui.available_size_before_wrap().x < width
+        && ui.available_size_before_wrap().x < ui.max_rect().width()
+    {
+        ui.end_row();
+    }
+    as_link(ui.link(RichText::new(title).color(ACCENT).underline())).clicked()
+}
+
+impl App {
+    pub(super) fn jump_links(
+        &self,
+        ui: &mut Ui,
+        key: &str,
+        status: &str,
+        request: &mut Option<Section>,
+    ) -> bool {
+        let entry = &self.w.entries[key];
+        let available =
+            !entry.closed && entry.missing_since.is_empty() && !entry.job.details.expired();
+        let ready = !entry.draft.trim().is_empty()
+            || !entry.letter.trim().is_empty()
+            || self.original_pdf().is_some();
+        let mut start = false;
+        ui.horizontal_wrapped(|ui| {
+            if available && matches!(status, "Neu" | "Merkliste") && !self.detail.applied_before() {
+                if primary(ui, "Bewerbung vorbereiten") {
+                    start = true;
+                    *request = Some(Section::Documents);
+                }
+            } else if status == "In Arbeit" {
+                if primary(ui, "Unterlagen bearbeiten") {
+                    *request = Some(Section::Documents);
+                }
+            } else if section_link(ui, "Zu den Unterlagen") {
+                *request = Some(Section::Documents);
+            }
+            if ready && section_link(ui, "Zur Prüfung und Ausgabe") {
+                *request = Some(Section::Review);
+            }
+            if section_link(ui, "Zu Notizen und Terminen") {
+                *request = Some(Section::Tracking);
+            }
+            if assist::has_form(entry) && section_link(ui, "Zur Formularhilfe") {
+                *request = Some(Section::Form);
+            }
+        });
+        start
+    }
+}

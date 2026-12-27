@@ -79,6 +79,10 @@ impl State {
 }
 
 /// The form must belong to the board and the posting that were loaded.
+pub(super) fn has_form(e: &Entry) -> bool {
+    target(e).is_some() || e.status == "Versand prüfen" && reserved_address(e).is_some()
+}
+
 fn target(e: &Entry) -> Option<Target> {
     let board = e.board.as_ref()?;
     posting_target(board, &e.job)

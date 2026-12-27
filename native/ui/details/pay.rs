@@ -31,6 +31,7 @@ pub(super) fn region(location: &str) -> Option<usize> {
 
 pub(super) fn comparison(ui: &mut Ui, region: &mut Option<usize>) {
     ui.collapsing("Gehaltsorientierung in Deutschland", |ui| {
+        as_link(ui.hyperlink_to("Gehälter im Entgeltatlas nachschlagen", SALARIES));
         ui.horizontal_wrapped(|ui| {
             let name = "Arbeitsort für den Vergleich";
             ui.label(name);

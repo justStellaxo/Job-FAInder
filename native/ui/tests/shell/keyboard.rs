@@ -394,3 +394,101 @@ fn compact_menu_keeps_every_destination_in_view_at_double_size() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn the_posting_comes_first_and_only_explicit_preparation_starts_work() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    ctx.style_mut(|s| {
+        s.animation_time = 0.;
+        s.scroll_animation = egui::style::ScrollAnimation::none();
+    });
+    let key = app
+        .w
+        .entries
+        .iter()
+        .find(|(_, e)| e.job.title == "Rust Developer")
+        .unwrap()
+        .0
+        .clone();
+    app.w.entries.get_mut(&key).unwrap().job.description = format!(
+        "Unser Team in Berlin. {}Schluss der Anzeige.",
+        "Wichtige Zusatzinformation. ".repeat(600)
+    );
+    app.save(&key)?;
+    press_at(&mut app, &ctx, MINIMUM, "Rust Developer");
+    let out = settled(&mut app, &ctx, MINIMUM);
+    let at = |s: &str| {
+        out.shapes
+            .iter()
+            .find_map(|s1| match &s1.shape {
+                Shape::Text(t)
+                    if t.galley.text().contains(s)
+                        && s1.clip_rect.contains_rect(t.visual_bounding_rect()) =>
+                {
+                    Some(t.pos.y)
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("{s} fehlt im ersten Bild"))
+    };
+    assert!(at("Rust Developer") < at("Unser Team in Berlin."));
+    let action = find(&out, "Bewerbung vorbereiten").unwrap();
+    assert!(action.bounds().unwrap().y1 < f64::from(MINIMUM.y - 46.));
+    assert!(
+        find(&out, "Notizen").unwrap().bounds().unwrap().y0
+            > f64::from(at("Unser Team in Berlin."))
+    );
+    assert_eq!(app.db.load(app.id)?.entries[&key].status, "Neu");
+    assert!(!app.approved);
+    press_at(&mut app, &ctx, MINIMUM, "Bewerbung vorbereiten");
+    // The following frame applies the requested scroll before settling.
+    output(&mut app, &ctx, MINIMUM, vec![]);
+    let out = settled(&mut app, &ctx, MINIMUM);
+    let e = &app.w.entries[&key];
+    assert_eq!(e.status, "In Arbeit");
+    assert!(e.draft.is_empty() && e.applied_on.is_empty() && e.applied_job.is_none());
+    assert_eq!(app.db.load(app.id)?.entries[&key].status, "In Arbeit");
+    assert!(!app.approved && !app.busy());
+    assert_eq!(
+        focused(&ctx, &out).2,
+        "Vollständigen CV als Entwurf übernehmen"
+    );
+    assert_eq!(app.selected.as_deref(), Some(key.as_str()));
+    app.open_page(Page::Applications);
+    assert!(find(&settled(&mut app, &ctx, MINIMUM), "Rust Developer").is_some());
+    Ok(())
+}
+
+#[test]
+fn exploring_sections_and_reading_the_complete_description_is_not_a_decision() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    ctx.style_mut(|s| {
+        s.animation_time = 0.;
+        s.scroll_animation = egui::style::ScrollAnimation::none();
+    });
+    click(&mut app, &ctx, "Rust Developer");
+    let key = app.selected.clone().unwrap();
+    let text = format!(
+        "Erste Zeile.\n{}Bewerbungsschluss am Freitag.",
+        "Öffnungszeiten, Aufgaben, Team und Tätigkeit. ".repeat(18)
+    );
+    app.w.entries.get_mut(&key).unwrap().job.description = text.clone();
+    let out = settled(&mut app, &ctx, NORMAL);
+    let complete = |out: &FullOutput| {
+        out.shapes
+            .iter()
+            .any(|s| matches!(&s.shape, Shape::Text(t) if t.galley.text()==text))
+    };
+    assert!(!complete(&out));
+    press_named(&mut app, &ctx, "Vollständige Stellenbeschreibung");
+    assert!(complete(&settled(&mut app, &ctx, NORMAL)));
+    press_named(&mut app, &ctx, "Zu Notizen und Terminen");
+    output(&mut app, &ctx, NORMAL, vec![]);
+    assert_eq!(focused(&ctx, &settled(&mut app, &ctx, NORMAL)).2, "Notizen");
+    assert_eq!(app.w.entries[&key].status, "Neu");
+    assert!(app.w.entries[&key].activity.is_empty());
+    assert!(!app.approved && !app.busy());
+    Ok(())
+}

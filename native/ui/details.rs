@@ -4,6 +4,8 @@ mod caution;
 mod contacts;
 mod listing;
 mod navigation;
+pub(super) use navigation::Section;
+mod overview;
 pub(super) use listing::Checked;
 mod pay;
 mod prior;
@@ -374,69 +376,16 @@ impl App {
         if self.focus_details || self.detail.key != key {
             self.look_up(key);
         }
+        ui.spacing_mut().item_spacing.y = 5.;
         if self.posting_navigation(ui) {
             return Ok(());
         }
+        overview::heading(ui, &self.w.entries[key]);
         self.proof_fields(ui, key)?;
-        let e = self.w.entries.get_mut(key).unwrap();
-        ui.heading(&e.job.title);
-        if let Some(reference) = e.job.page_reference() {
-            ui.small(format!("Stellenkennung: {reference}"));
-        }
-        ui.strong(format!(
-            "{}   /   {}   /   {}   /   {}",
-            e.employer_label(),
-            e.job.location,
-            e.job.mode().label(),
-            e.job.source
-        ));
-        ui.colored_label(
-            ACCENT,
-            format!(
-                "Passung zum Profil: {} %   ·   {}",
-                e.score,
-                e.reasons.join("   ·   ")
-            ),
-        );
-        let summary = e.job.overview();
-        if !summary.is_empty() {
-            ui.label(summary);
-        }
-        attribution(ui, &e.job, e.board.as_ref());
-        let known: Vec<_> = [
-            ("Erfasst am", &e.first_seen),
-            ("Zuletzt geladen", &e.last_seen),
-            ("Fundort", &e.origin),
-            ("Geprüft", &e.checked),
-        ]
-        .into_iter()
-        .filter(|(_, s)| !s.is_empty())
-        .map(|(k, v)| format!("{k}: {v}"))
-        .collect();
-        if !known.is_empty() {
-            ui.small(known.join("  ·  "));
-        }
-        if e.initiative {
-            ui.label("Initiativbewerbung ohne ausgeschriebene Stelle");
-        }
         self.original_link(ui, key)?;
-        pay::comparison(ui, &mut self.detail.pay_region);
         self.cautions(ui, key)?;
         if self.selected.as_deref() != Some(key) {
             return Ok(());
-        }
-        let e = self.w.entries.get_mut(key).unwrap();
-        if !e.job.has_description() && web_url(&e.job.url).is_some() {
-            ui.label("Kein Anzeigentext vorhanden. Bitte die Originalanzeige öffnen und prüfen.");
-        } else if e.job.excerpt() {
-            ui.label("Suchhinweis · Der Text ist nur ein Ausschnitt. Ausschreibung und Arbeitgeber direkt auf der Zielseite prüfen.");
-        }
-        if let Some(hint) = &e.original_hint {
-            ui.collapsing("Ursprünglicher Suchhinweis", |ui| {
-                ui.label(&hint.source);
-                ui.label(hint.text());
-                ui.small(hint.details.summary());
-            });
         }
         let owner = self.w.status_key(key);
         let tracker = self.w.tracker(key);
@@ -463,6 +412,7 @@ impl App {
         }
         let mut decision = None;
         let mut advance = false;
+        ui.separator();
         ui.horizontal_wrapped(|ui| {
             let mut stage = e.status.as_str();
             let combo = row_combo(ui, "review", stage)
@@ -524,14 +474,21 @@ impl App {
                         advance = true;
                     }
                 }
-                ui.small(format!(
-                    "Alt+I ignorieren · Alt+M merken · {UNDO_KEY} rückgängig"
-                ));
             }
             if e.status == "Ignoriert" && ui.button("Wiederherstellen").clicked() {
                 decision = Some("Neu".into());
             }
         });
+        if e.status == "Neu" {
+            design::hint(
+                ui,
+                format!("Alt+I ignorieren  ·  Alt+M merken  ·  {UNDO_KEY} rückgängig"),
+            );
+        }
+        let mut request = None;
+        if self.jump_links(ui, key, &e.status, &mut request) {
+            decision = Some("In Arbeit".into());
+        }
         if let Some(stage) = self.correction.clone() {
             ui.strong(format!("Status auf „{stage}“ korrigieren?"));
             ui.label("Das zieht keine versandte Bewerbung zurück. Eine Sperre der Browserassistenz bleibt bestehen. Das bisherige Bewerbungsdatum wird in den Verlauf verschoben.");
@@ -544,6 +501,9 @@ impl App {
                 }
             });
         }
+        overview::description(ui, key, &self.w.entries[key], &mut self.detail.pay_region);
+        ui.add_space(6.);
+        ui.separator();
         // A newly discovered duplicate may already have its own task. Preserve
         // both until the person edits the shared task, even if they edit notes.
         for other in self
@@ -562,7 +522,10 @@ impl App {
             }
         }
         let e = self.w.entries.get_mut(&tracker).unwrap();
-        let note_changed = notes(ui, e, &mut self.detail.editing_notes, (self.id, &tracker));
+        let note_changed = Section::Tracking.show(ui, request, |ui| {
+            ui.heading("Notizen und Termine");
+            notes(ui, e, &mut self.detail.editing_notes, (self.id, &tracker))
+        });
         let mut task_changed = false;
         let columns = if ui.available_width() < 420. { 1 } else { 2 };
         ui.columns(columns, |cols| {
@@ -725,11 +688,6 @@ impl App {
             return Ok(());
         }
         let e = self.w.entries.get_mut(key).unwrap();
-        if e.job.has_description() {
-            egui::CollapsingHeader::new("Stellenbeschreibung")
-                .default_open(true)
-                .show(ui, |ui| ui.label(&e.job.description));
-        }
         if e.job.source != "Demo"
             && let Some(company) = e.employer()
         {
@@ -747,9 +705,10 @@ impl App {
                 }
             }
         }
-        self.application(ui, key)?;
+        ui.spacing_mut().item_spacing.y = 8.;
+        self.application(ui, key, request)?;
         if self.selected.as_deref() == Some(key) {
-            self.assist(ui, key)?;
+            Section::Form.show(ui, request, |ui| self.assist(ui, key))?;
         }
         Ok(())
     }

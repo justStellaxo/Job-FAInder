@@ -157,14 +157,19 @@ fn warning(ui: &mut Ui, title: &str, items: &[String]) {
 }
 
 impl App {
-    pub(super) fn application(&mut self, ui: &mut Ui, key: &str) -> Result<()> {
+    pub(super) fn application(
+        &mut self,
+        ui: &mut Ui,
+        key: &str,
+        request: Option<details::Section>,
+    ) -> Result<()> {
         if self.apply.owner.0 != self.id || self.apply.owner.1 != key {
             self.apply = State {
                 owner: (self.id, key.into()),
                 ..Default::default()
             };
         }
-        self.compare(ui, key)?;
+        details::Section::Documents.show(ui, request, |ui| self.compare(ui, key))?;
         if self.selected.is_none() {
             return Ok(());
         }
@@ -181,6 +186,10 @@ impl App {
             }
             return Ok(());
         }
+        details::Section::Review.show(ui, request, |ui| self.review_outputs(ui, key, draft))
+    }
+
+    fn review_outputs(&mut self, ui: &mut Ui, key: &str, draft: bool) -> Result<()> {
         ui.add_space(6.);
         ui.separator();
         ui.heading("Prüfen und ausgeben");
@@ -666,7 +675,7 @@ impl App {
         review.ready()
     }
 
-    fn original_pdf(&self) -> Option<&Attachment> {
+    pub(super) fn original_pdf(&self) -> Option<&Attachment> {
         let file = self.w.profile.cv_file.as_ref()?;
         file.name.to_lowercase().ends_with(".pdf").then_some(file)
     }

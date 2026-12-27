@@ -531,3 +531,47 @@ fn missing_browser_leaves_the_checked_form_unreserved_and_retryable() -> Result<
     }
     Ok(())
 }
+
+#[test]
+fn jumps_to_output_and_form_are_local_and_grant_no_permissions() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    let key = show_form(&mut app, dir.path())?;
+    ctx.style_mut(|s| s.scroll_animation = egui::style::ScrollAnimation::none());
+    let size = egui::vec2(1024., 697.);
+    let visible = |app: &mut App, text: &str| {
+        let out = output(app, &ctx, size, vec![]);
+        out.shapes.iter().any(|s|matches!(&s.shape, Shape::Text(t) if t.galley.text().contains(text) && s.clip_rect.contains_rect(t.visual_bounding_rect())))
+    };
+    for (link, section) in [
+        ("Zur Prüfung und Ausgabe", "Prüfen und ausgeben"),
+        ("Zur Formularhilfe", "Einzelbewerbung im sichtbaren Browser"),
+    ] {
+        app.select(Some(key.clone()));
+        for _ in 0..4 {
+            output(&mut app, &ctx, size, vec![]);
+        }
+        assert!(visible(&mut app, "Der erste Klick prüft die Stellenliste"));
+        assert!(!visible(&mut app, section));
+        press_at(&mut app, &ctx, size, link);
+        for _ in 0..4 {
+            output(&mut app, &ctx, size, vec![]);
+        }
+        assert!(visible(&mut app, section), "{section}");
+        assert_eq!(app.w.entries[&key].status, "Neu");
+        assert!(!app.approved && !app.busy() && !app.db.locked(ADDRESS)?);
+        assert!(
+            find(&output(&mut app, &ctx, size, vec![]), SEND)
+                .unwrap()
+                .is_disabled()
+        );
+        assert!(
+            find(
+                &output(&mut app, &ctx, size, vec![]),
+                "Originalanzeige öffnen"
+            )
+            .is_none()
+        );
+    }
+    Ok(())
+}
