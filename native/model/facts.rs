@@ -1,10 +1,13 @@
 //! Working hours, contract, language, pay and level read from the posting itself. Only what is
 //! stated clearly; a contradiction counts as no answer.
 
-use super::Job;
 use super::matching::negated;
 use super::salary::Salary;
+use super::{Entry, Job};
 use regex::Regex;
+use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::LazyLock;
 
 const HELPER: &str = "Hilfskraft";
@@ -189,11 +192,47 @@ fn language(text: &str) -> Option<&'static str> {
 }
 
 /// Values taken from title and text, empty where they say nothing.
-#[derive(Default, Clone, Debug, PartialEq)]
+#[derive(Default, Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Facts {
     pub contract: String,
     pub language: String,
     pub salary: String,
+}
+
+/// Reuse the text scan when filtering a saved workspace. The fingerprint
+/// covers both inputs and the extraction revision. Never trust a stale scan.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Extracted {
+    stamp: u64,
+    facts: Facts,
+}
+
+impl Entry {
+    fn facts_stamp(&self) -> u64 {
+        let mut hash = DefaultHasher::new();
+        (1_u8, &self.job.title, &self.job.description).hash(&mut hash);
+        hash.finish()
+    }
+
+    pub fn prepare_facts(&mut self) {
+        let stamp = self.facts_stamp();
+        if self.extracted.as_ref().is_none_or(|old| old.stamp != stamp) {
+            self.extracted = Some(Extracted {
+                stamp,
+                facts: self.job.facts(),
+            });
+        }
+    }
+
+    pub fn read_facts(&self) -> Cow<'_, Facts> {
+        if let Some(saved) = &self.extracted
+            && saved.stamp == self.facts_stamp()
+        {
+            Cow::Borrowed(&saved.facts)
+        } else {
+            Cow::Owned(self.job.facts())
+        }
+    }
 }
 
 impl Job {
@@ -231,8 +270,11 @@ impl Job {
 
     /// Details for people: what the source says, what was read from the text and what is missing.
     pub fn overview(&self) -> String {
+        self.overview_with(&self.facts())
+    }
+
+    pub fn overview_with(&self, facts: &Facts) -> String {
         let d = &self.details;
-        let facts = self.facts();
         let mut lines = vec![d.summary()];
         if let Some(level) = self.level() {
             lines.push(format!("Stufe: {level}"));
@@ -285,6 +327,30 @@ mod tests {
             description: text.into(),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn saved_text_facts_are_reused_only_for_an_unchanged_posting() {
+        let mut e = Entry {
+            job: job("Koch", "Teilzeit, unbefristet. Gehalt: 63.000 € pro Jahr."),
+            ..Default::default()
+        };
+        e.prepare_facts();
+        let data = serde_json::to_string(&e).unwrap();
+        let mut e: Entry = serde_json::from_str(&data).unwrap();
+        assert!(matches!(e.read_facts(), Cow::Borrowed(_)));
+        assert!(e.read_facts().contract.contains("Teilzeit"));
+        assert!(e.read_facts().salary.contains("63.000"));
+        e.job.description = "Vollzeit".into();
+        assert!(matches!(e.read_facts(), Cow::Owned(_)));
+        assert!(e.read_facts().salary.is_empty());
+        assert_eq!(e.read_facts().contract, "Vollzeit");
+        e.prepare_facts();
+        e.job.title = "Ausbildung zum Koch".into();
+        assert!(e.read_facts().contract.contains("Ausbildung"));
+        e.prepare_facts();
+        assert_eq!(e.job.overview(), e.job.overview_with(&e.read_facts()));
+        assert!(matches!(e.read_facts(), Cow::Borrowed(_)));
     }
 
     #[test]

@@ -213,7 +213,9 @@ impl Store {
             &self.db,
             id,
             self.transfer.as_ref(),
-            |key, e| {
+            |key, mut e| {
+                // Older saved postings had no precomputed text fields.
+                e.prepare_facts();
                 w.entries.insert(key, e);
             },
             |run| w.runs.push(run),

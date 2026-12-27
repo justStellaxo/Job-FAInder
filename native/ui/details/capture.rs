@@ -12,6 +12,7 @@ pub fn outside(
         e.job.source = "Manuell".into();
     }
     e.job.settle_mode();
+    e.prepare_facts();
     let key = if web_url(&e.job.url).is_some() {
         e.job.id = e.job.key();
         if known(&e.job.id) {
@@ -95,6 +96,7 @@ impl App {
             }
             updated.board = None;
             updated.job = e.job;
+            updated.extracted = e.extracted;
             updated.score = e.score;
             updated.reasons = e.reasons;
             e = updated;

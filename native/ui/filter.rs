@@ -1,6 +1,8 @@
 use super::{RichText, Ui, describe_combo, reveal_focus, row_combo};
+#[cfg(test)]
+use crate::model::Job;
 use crate::model::{
-    Criteria, Job, LANGUAGES, Mode, geo, parse_date,
+    Criteria, Entry, LANGUAGES, Mode, geo, parse_date,
     salary::{self, Salary},
 };
 use chrono::{Days, Local, NaiveDate};
@@ -226,7 +228,10 @@ impl Filter {
 
     #[cfg(test)]
     fn includes(&self, job: &Job) -> bool {
-        self.matcher().includes(job)
+        self.matcher().includes(&Entry {
+            job: job.clone(),
+            ..Default::default()
+        })
     }
 
     fn cutoff(&self) -> Option<NaiveDate> {
@@ -345,11 +350,12 @@ pub(super) fn currency(c: &Criteria) -> &str {
 }
 
 impl Matcher<'_> {
-    pub fn includes(&self, job: &Job) -> bool {
+    pub fn includes(&self, entry: &Entry) -> bool {
+        let job = &entry.job;
         let c = self.criteria;
         let d = &job.details;
-        // Scans the whole text, so only when the source says nothing.
-        let facts = LazyCell::new(|| job.facts());
+        // Only consult the inferred values when the source says nothing.
+        let facts = LazyCell::new(|| entry.read_facts());
         let salary = || {
             if d.salary.trim().is_empty() {
                 facts.salary.as_str()

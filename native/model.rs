@@ -211,6 +211,9 @@ pub struct Criteria {
 #[serde(default)]
 pub struct Entry {
     pub job: Job,
+    /// Derived only from the public posting, never from the user's profile.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub extracted: Option<facts::Extracted>,
     pub status: String,
     pub notes: String,
     /// Relative order of explicit decisions and tracker edits within a duplicate group.
@@ -745,6 +748,7 @@ impl Workspace {
             }
         }
         entry.job = job;
+        entry.prepare_facts();
         if entry.first_seen.is_empty() {
             entry.first_seen.clone_from(&today);
         }

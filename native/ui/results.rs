@@ -250,7 +250,7 @@ impl App {
             }
             let fits = |k: &&String| {
                 let e = &w.entries[*k];
-                e.score >= f.criteria.min_score && matcher.includes(&e.job)
+                e.score >= f.criteria.min_score && matcher.includes(e)
             };
             let shown = kept.or_else(|| {
                 if f.stage.is_empty() || status == f.stage {
@@ -551,12 +551,13 @@ impl App {
             };
             let d = &e.job.details;
             let (overview, pay) = v.read.entry(key.clone()).or_insert_with(|| {
+                let facts = e.read_facts();
                 let pay = if d.salary.trim().is_empty() {
-                    e.job.facts().salary
+                    facts.salary.clone()
                 } else {
                     d.salary.clone()
                 };
-                (e.job.overview(), pay)
+                (e.job.overview_with(&facts), pay)
             });
             let others = groups.get(key).map_or(&[][..], |g| g.as_slice());
             let tracker = &self.w.entries[self.w.tracking(others).unwrap_or(key)];
