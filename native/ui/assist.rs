@@ -32,12 +32,18 @@ struct Review {
     profile: i64,
     key: String,
     job: Job,
+    employer: String,
     target: Target,
     contact: Contact,
     original: Option<Attachment>,
     cv: String,
     confirmed: Vec<String>,
     draft: Option<String>,
+}
+
+/// A board id alone cannot authenticate a confirmation naming a company.
+fn receipt_company(e: &Entry) -> &str {
+    e.employer().unwrap_or_default()
 }
 
 impl State {
@@ -187,6 +193,7 @@ impl App {
             profile: self.id,
             key: key.into(),
             job: e.job.clone(),
+            employer: receipt_company(e).into(),
             target: target.clone(),
             contact: p.contact.clone(),
             original: p.cv_file.clone(),
@@ -503,7 +510,7 @@ impl App {
                 let outcome = browser::assist(
                     &target,
                     title,
-                    &before.job.company,
+                    receipt_company(&before),
                     &contact,
                     &document,
                     send,
@@ -581,6 +588,21 @@ mod tests {
         e.job.id = id.into();
         e.job.url = url.into();
         e
+    }
+
+    #[test]
+    fn receipt_company_never_uses_an_unresolved_board_id() {
+        for (board, company, expected) in [
+            ("id-only", "id-only", ""),
+            ("netlight", "netlight", "Netlight"),
+            ("id-only", "Beispiel GmbH", "Beispiel GmbH"),
+        ] {
+            let mut e = entry("Lever", "", "");
+            e.board = Some(Source::new("Lever", board));
+            e.job.source = "Lever".into();
+            e.job.company = company.into();
+            assert_eq!(receipt_company(&e), expected);
+        }
     }
 
     #[test]

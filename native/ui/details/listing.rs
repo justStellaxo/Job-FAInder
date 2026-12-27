@@ -124,20 +124,37 @@ impl App {
         // reply does not change the stored text and cannot fix it by searching again.
         let text_missing =
             e.job.details.retained_description && current.is_some_and(|job| !job.has_description());
-        let changed = current.is_some_and(|j| {
-            let reidentified = e.board.as_ref().is_some_and(|b| {
-                !j.company.is_empty() && j.company != b.board && j.company != e.job.company
-            });
-            let previous = text_missing.then(|| Job {
-                description: j.description.clone(),
-                ..e.job.clone()
-            });
-            reidentified || differs(previous.as_ref().unwrap_or(&e.job), j) || e.job.url != j.url
-        });
-        let message = match status {
-            Listing::Open if changed => {
-                "Anzeige geändert. Bitte die Quelle erneut durchsuchen und den neuen Stand prüfen."
+        let changes = if let Some(job) = current {
+            // Compare against the same effective data a full search would save.
+            // A raw board id must not replace the locally resolved company name.
+            let mut candidate = job.clone();
+            if candidate.company.trim().is_empty()
+                || e.board
+                    .as_ref()
+                    .is_some_and(|b| candidate.company == b.board)
+            {
+                candidate.company.clone_from(&e.job.company);
             }
+            if text_missing {
+                candidate.description.clone_from(&e.job.description);
+                candidate.details.retained_description = true;
+            }
+            candidate.settle_mode();
+            let old = e.job.with_employer(e.board.as_ref());
+            let new = candidate.with_employer(e.board.as_ref());
+            posting_changes(&old, &new).collect::<Vec<_>>()
+        } else if matches!(status, Listing::Closed { expires } if !expires.is_empty() && *expires != e.job.details.expires)
+        {
+            vec!["Bewerbungsfrist"]
+        } else {
+            Vec::new()
+        };
+        let changed = !changes.is_empty();
+        let mut message = match status {
+            Listing::Open if changes == ["Bewerbungsfrist"] => {
+                "Die Frist wurde aktualisiert. Bitte die Bewerbung erneut prüfen."
+            }
+            Listing::Open if changed => "Bitte die Quelle erneut durchsuchen und den neuen Stand prüfen.",
             Listing::Open if text_missing => {
                 "Der aktuelle Anzeigentext fehlt. Der gespeicherte Text stammt aus einer früheren Suche. Bitte die Originalanzeige prüfen."
             }
@@ -147,7 +164,16 @@ impl App {
             Listing::Unknown => {
                 "Gültigkeit unklar. Liste nicht erreichbar oder unvollständig. Bitte direkt beim Arbeitgeber prüfen."
             }
-        };
+        }.to_owned();
+        if changed {
+            message = format!("Anzeige geändert ({}). {message}", changes.join(", "));
+            // This also applies to a separate "Anzeige noch offen?" check
+            // while a previously reviewed form is waiting for its final click.
+            if self.selected.as_deref() == Some(key) {
+                self.assist.invalidate();
+                self.approved = false;
+            }
+        }
         if let Some(j) = current
             && e.job.details.expires != j.details.expires
         {

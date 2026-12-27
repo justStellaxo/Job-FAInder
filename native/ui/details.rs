@@ -146,18 +146,45 @@ pub(super) fn keep_text(e: &mut Entry, label: &str, text: String) {
     });
 }
 
-/// Line breaks and blanks differ between two downloads of the same posting.
-fn differs(old: &Job, new: &Job) -> bool {
-    let plain = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+/// The live board check and the saved application snapshot must agree on
+/// what changed. Compare the effective workplace, not the provider's raw flag.
+fn posting_changes(old: &Job, new: &Job) -> impl Iterator<Item = &'static str> {
+    let (a, b) = (&old.details, &new.details);
     [
-        (&old.title, &new.title),
-        (&old.location, &new.location),
-        (&old.description, &new.description),
-        (&old.details.salary, &new.details.salary),
-        (&old.details.contract, &new.details.contract),
+        ("Titel", old.title.as_str(), new.title.as_str()),
+        ("Arbeitgeber", &old.company, &new.company),
+        ("Ort", &old.location, &new.location),
+        ("Arbeitsmodell", old.mode().label(), new.mode().label()),
+        ("Anzeigentext", &old.description, &new.description),
+        ("Vergütung", &a.salary, &b.salary),
+        ("Vertrag", &a.contract, &b.contract),
+        ("Bewerbungsfrist", &a.expires, &b.expires),
+        ("Sprache", &a.language, &b.language),
+        ("Erfahrungsstufe", &a.level, &b.level),
+        ("Bewerbungsadresse", &a.email, &b.email),
+        ("Veröffentlichungsdatum", &a.published, &b.published),
+        ("Aktualisierungsdatum", &a.updated, &b.updated),
+        ("Quelle", &old.source, &new.source),
+        ("Stellenkennung", &old.id, &new.id),
     ]
     .into_iter()
-    .any(|(a, b)| plain(a) != plain(b))
+    // Line breaks and blanks vary between downloads of the same posting.
+    .filter_map(|(name, before, after)| {
+        before
+            .split_whitespace()
+            .ne(after.split_whitespace())
+            .then_some(name)
+    })
+    .chain((old.url != new.url).then_some("Zieladresse"))
+    .chain(
+        (a.retained_description != b.retained_description)
+            .then_some("Verfügbarkeit des Anzeigentexts"),
+    )
+}
+
+#[cfg(test)]
+fn differs(old: &Job, new: &Job) -> bool {
+    posting_changes(old, new).next().is_some()
 }
 
 const SALARIES: &str = "https://web.arbeitsagentur.de/entgeltatlas/";
@@ -345,9 +372,10 @@ impl App {
         let e = self.w.entries.get_mut(key).unwrap();
         ui.heading(&e.job.title);
         ui.strong(format!(
-            "{}   /   {}   /   {}",
+            "{}   /   {}   /   {}   /   {}",
             e.employer_label(),
             e.job.location,
+            e.job.mode().label(),
             e.job.source
         ));
         ui.colored_label(
@@ -545,18 +573,29 @@ impl App {
             );
         }
         if let Some(old) = &e.applied_job {
-            let title = if differs(old, &e.job) {
-                "Anzeige bei der Bewerbung · weicht von der heutigen ab"
+            let old = old.with_employer(e.board.as_ref());
+            let current = e.job.with_employer(e.board.as_ref());
+            let changes = posting_changes(&old, &current).collect::<Vec<_>>();
+            let title = if changes.is_empty() {
+                "Anzeige bei der Bewerbung · unverändert".into()
             } else {
-                "Anzeige bei der Bewerbung · unverändert"
+                format!(
+                    "Anzeige bei der Bewerbung · {} geändert",
+                    changes.join(", ")
+                )
             };
             egui::CollapsingHeader::new(title)
                 .id_salt("applied_job")
                 .show(ui, |ui| {
                     ui.strong(&old.title);
-                    ui.label(format!("{}   /   {}", old.company, old.location));
+                    ui.label(format!(
+                        "{}   /   {}   /   {}",
+                        old.company,
+                        old.location,
+                        old.mode().label()
+                    ));
                     ui.label(old.details.summary());
-                    attribution(ui, old, e.board.as_ref());
+                    attribution(ui, &old, e.board.as_ref());
                     if old.has_description() {
                         ui.label(&old.description);
                     } else {
@@ -674,6 +713,36 @@ impl App {
             self.assist(ui, key)?;
         }
         Ok(())
+    }
+}
+
+#[test]
+fn comparison_covers_structured_posting_changes_and_ignores_layout() {
+    let old = Job {
+        title: "Rust Developer".into(),
+        ..Default::default()
+    };
+    let mut new = old.clone();
+    new.title = "Rust  \n Developer".into();
+    assert!(!differs(&old, &new));
+    new.company = "Beispiel GmbH".into();
+    new.url = "https://example.invalid/job".into();
+    new.work_mode = Some(Mode::Hybrid);
+    new.details.language = "de".into();
+    new.details.level = "Senior".into();
+    new.details.email = "jobs@example.invalid".into();
+    new.details.expires = "2099-03-15".into();
+    let fields = posting_changes(&old, &new).collect::<Vec<_>>();
+    for field in [
+        "Arbeitgeber",
+        "Zieladresse",
+        "Arbeitsmodell",
+        "Sprache",
+        "Erfahrungsstufe",
+        "Bewerbungsadresse",
+        "Bewerbungsfrist",
+    ] {
+        assert!(fields.contains(&field), "{field} fehlt in {fields:?}");
     }
 }
 

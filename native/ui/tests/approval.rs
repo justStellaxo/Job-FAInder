@@ -229,6 +229,124 @@ fn a_new_or_changed_posting_cannot_reuse_the_checked_form() -> Result<()> {
 }
 
 #[test]
+fn lever_workplace_change_revokes_fill_and_send_without_reserving_the_form() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    show_form(&mut app, dir.path())?;
+    let id = "33538a2f-d27d-4a96-8f05-fa4b0e4d940e";
+    let address = format!("https://jobs.lever.co/example/{id}");
+    let job = Job {
+        id: format!("Lever:example:{id}"),
+        source: "Lever".into(),
+        url: address.clone(),
+        title: "Rust Entwicklung in Bremen".into(),
+        company: "Beispiel GmbH".into(),
+        work_mode: Some(Mode::Remote),
+        remote: true,
+        ..Default::default()
+    };
+    let key = app
+        .w
+        .add(job.clone(), Some(Source::new("Lever", "example")))
+        .unwrap();
+    app.save(&key)?;
+    app.select(Some(key.clone()));
+    // The full search supplied a display name. The raw board repeats only its id.
+    let mut raw = job;
+    raw.company = "example".into();
+    approve(&mut app, &ctx);
+    app.detail.sample_board = Some(Ok(vec![raw.clone()].into()));
+    press_at(&mut app, &ctx, TALL, SEND);
+    finish(&mut app)?;
+    assert!(
+        find(
+            &output(&mut app, &ctx, TALL, vec![]),
+            "Jetzt einmal absenden"
+        )
+        .is_some()
+    );
+
+    raw.work_mode = Some(Mode::Onsite);
+    raw.remote = false;
+    // A check via the original link also has to cancel an earlier offer.
+    for action in ["Anzeige noch offen?", "Nur ausfüllen", SEND] {
+        app.detail.sample_board = Some(Ok(vec![raw.clone()].into()));
+        press_at(&mut app, &ctx, TALL, action);
+        finish(&mut app)?;
+        assert!(app.status.contains("Arbeitsmodell"), "{}", app.status);
+        assert!(!allowed(&mut app, &ctx));
+        let out = output(&mut app, &ctx, TALL, vec![]);
+        assert!(find(&out, "Jetzt einmal absenden").is_none());
+        assert!(find(&out, "Jetzt nur ausfüllen").is_none());
+        assert!(!app.db.locked(&format!("{address}/apply"))?);
+        let e = &app.db.load(app.id)?.entries[&key];
+        assert_eq!(e.job.mode(), Mode::Remote);
+        assert!(e.versions.is_empty() && e.applied_job.is_none());
+        if action != SEND {
+            approve(&mut app, &ctx);
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn renewed_deadline_needs_a_fresh_review_but_no_extra_search() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    let key = show_form(&mut app, dir.path())?;
+    let mut latest = app.w.entries[&key].job.clone();
+    latest.details.expires = "2099-02-01".into();
+    approve(&mut app, &ctx);
+    app.detail.sample_board = Some(Ok(vec![latest.clone()].into()));
+    press_at(&mut app, &ctx, TALL, SEND);
+    finish(&mut app)?;
+    assert!(app.status.contains("Bewerbungsfrist"));
+    assert!(!app.status.contains("erneut durchsuchen"));
+    assert!(!allowed(&mut app, &ctx));
+    assert_eq!(
+        app.db.load(app.id)?.entries[&key].job.details.expires,
+        "2099-02-01"
+    );
+    approve(&mut app, &ctx);
+    app.detail.sample_board = Some(Ok(vec![latest].into()));
+    press_at(&mut app, &ctx, TALL, SEND);
+    finish(&mut app)?;
+    assert!(
+        find(
+            &output(&mut app, &ctx, TALL, vec![]),
+            "Jetzt einmal absenden"
+        )
+        .is_some()
+    );
+    assert!(!app.db.locked(ADDRESS)?);
+    Ok(())
+}
+
+#[test]
+fn application_snapshot_names_a_deadline_change_even_when_text_is_identical() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    let key = show_form(&mut app, dir.path())?;
+    let e = app.w.entries.get_mut(&key).unwrap();
+    e.job.details.expires = "2099-01-01".into();
+    e.applied_job = Some(e.job.clone());
+    e.job.details.expires = "2099-02-01".into();
+    let _ = frame_of(TALL.y, &mut app, &ctx, vec![]);
+    let labels = frame_of(TALL.y, &mut app, &ctx, vec![]);
+    assert!(
+        labels
+            .iter()
+            .any(|(s, _)| s.contains("Anzeige bei der Bewerbung") && s.contains("Bewerbungsfrist"))
+    );
+    assert!(
+        !labels
+            .iter()
+            .any(|(s, _)| s.contains("Anzeige bei der Bewerbung · unverändert"))
+    );
+    Ok(())
+}
+
+#[test]
 fn the_original_link_requires_a_current_check_only_for_employer_boards() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let (mut app, ctx) = demo_app(dir.path())?;
