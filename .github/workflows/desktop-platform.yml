@@ -20,50 +20,57 @@ defaults:
 
 jobs:
   lint:
+    if: ${{ !startsWith(inputs.os, 'macos-') }}
     runs-on: ${{ inputs.os }}
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Rust stable
+      - &rust_tools
+        name: Rust stable
         run: |
           rustup toolchain install stable --profile minimal --component clippy,rustfmt --no-self-update
           rustup default stable
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: cargo fmt --check
-      - run: cargo clippy --locked --all-targets -- -D warnings
+      - &rust_cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - &format
+        run: cargo fmt --check
+      - &clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
 
   test:
+    if: ${{ !startsWith(inputs.os, 'macos-') }}
     runs-on: ${{ inputs.os }}
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+      - *checkout
       - name: Rust stable
         run: |
           rustup toolchain install stable --profile minimal --no-self-update
           rustup default stable
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: cargo test --locked
+      - *rust_cache
+      - &tests
+        run: cargo test --locked
       # Uses the Chrome of the runner image, local pages only.
-      - name: Synthetic application forms
+      - &forms
+        name: Synthetic application forms
         run: 'cargo test --locked browser:: -- --ignored --skip local_lever_form'
 
   app:
+    if: ${{ !startsWith(inputs.os, 'macos-') }}
     runs-on: ${{ inputs.os }}
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+      - *checkout
       - name: Rust stable
         run: |
           rustup toolchain install stable --profile minimal --no-self-update
           rustup default stable
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: cargo build --locked --release
+      - *rust_cache
+      - &app_build
+        run: cargo build --locked --release
       # The window libraries are loaded at run time.
       - name: Open a native window on Linux
         if: runner.os == 'Linux'
@@ -89,10 +96,6 @@ jobs:
           done
           test -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"
           timeout 60 target/release/jobfinder --smoke-test
-      - name: Open a native window on macOS
-        if: runner.os == 'macOS'
-        timeout-minutes: 2
-        run: target/release/jobfinder --smoke-test
       # Tar keeps the executable bit, upload-artifact alone does not.
       - run: tar -cf app.tar target/release/jobfinder${{ runner.os == 'Windows' && '.exe' || '' }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -102,26 +105,29 @@ jobs:
           retention-days: 1
 
   searxng:
+    if: ${{ !startsWith(inputs.os, 'macos-') }}
     runs-on: ${{ inputs.os }}
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - id: python
+      - *checkout
+      - &python
+        id: python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
       # All inputs are pinned in this folder, so an unchanged folder needs no rebuild.
-      - id: cache
+      - &search_cache
+        id: cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: dist/searxng
           key: searxng-${{ inputs.os }}-${{ runner.arch }}-${{ steps.python.outputs.python-version }}-${{ hashFiles('packaging/searxng/**') }}
-      - name: Build local search service
+      - &search_build
+        name: Build local search service
         if: steps.cache.outputs.cache-hit != 'true'
         run: python packaging/searxng/build.py
-      - name: Isolated local search and process shutdown
+      - &search_smoke
+        name: Isolated local search and process shutdown
         run: python packaging/searxng/smoke.py
       - run: tar -cf searxng.tar dist/searxng
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -132,12 +138,11 @@ jobs:
 
   package:
     needs: [lint, test, app, searxng]
+    if: ${{ !startsWith(inputs.os, 'macos-') }}
     runs-on: ${{ inputs.os }}
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+      - *checkout
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
@@ -151,9 +156,11 @@ jobs:
           pattern: build-*-${{ runner.os }}-${{ runner.arch }}
           merge-multiple: true
       - run: tar -xf app.tar && tar -xf searxng.tar
-      - name: Check package signing paths without credentials
+      - &sign_tests
+        name: Check package signing paths without credentials
         run: python packaging/test_signing.py
-      - name: Check SearXNG and assemble portable archive
+      - &bundle
+        name: Check SearXNG and assemble portable archive
         run: python packaging/bundle.py
       - name: Check the unpacked Linux archive, native profile creation and restart
         if: runner.os == 'Linux'
@@ -178,8 +185,41 @@ jobs:
           name: Windows-package-views
           path: target/jobfinder-*.png
           retention-days: 7
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - &upload_package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: JobFINDER-${{ runner.os }}-${{ runner.arch }}
           path: dist/JobFINDER-*
           if-no-files-found: error
+
+  # A single scarce Apple Silicon runner can test, build and package the app.
+  # Reuse the same checks as Linux and Windows without intermediate artifacts.
+  macos:
+    if: startsWith(inputs.os, 'macos-')
+    runs-on: ${{ inputs.os }}
+    timeout-minutes: 60
+    steps:
+      - *checkout
+      - *rust_tools
+      - *rust_cache
+      - *format
+      - *clippy
+      - *tests
+      - *forms
+      - *app_build
+      - *python
+      - *search_cache
+      - *search_build
+      - *search_smoke
+      - *sign_tests
+      - *bundle
+      - name: Verify the extracted macOS bundle, local search and native window
+        timeout-minutes: 4
+        run: |
+          target_dir=$(mktemp -d "$RUNNER_TEMP/JobFINDER test.XXXXXXXX")
+          tar -xzf dist/JobFINDER-*-Darwin-*.tar.gz -C "$target_dir"
+          cd "$target_dir"
+          codesign --verify --strict JobFINDER.app
+          JobFINDER.app/Contents/MacOS/jobfinder --check-searxng
+          JobFINDER.app/Contents/MacOS/jobfinder --smoke-test
+      - *upload_package

@@ -11,6 +11,7 @@ sofort hochladen. Das Schließen des Fensters ruft diese Daten nicht zurück.
 * Die App startet einen installierten Chrome oder Chromium in einem eigenen
   sichtbaren Fenster mit temporärem Profil. Die Assistenz verwendet weder
   vorhandene Browserprofile noch Python, Node oder einen separaten WebDriver.
+  Für den Start bis zum leeren Tab sind bis zu 60 Sekunden vorgesehen.
   Während der Prüfung bitte nicht gleichzeitig selbst absenden.
 * Unterstützt werden direkte HTTPS-Stellenlinks auf `boards.greenhouse.io`,
   `job-boards.greenhouse.io`, `job-boards.eu.greenhouse.io`, `jobs.lever.co`,

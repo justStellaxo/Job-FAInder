@@ -29,9 +29,15 @@ Fragetext angezeigt. Vorher erschienen zum Teil interne Feldnamen oder Platzhalt
 Alle weiteren Felder, Auswahllisten und Einwilligungen waren unverändert.
 Das Formular registrierte weder einen Klick noch ein Absendeereignis.
 
-Der erste Versuch unter paralleler Build-Last lief beim Verbinden mit Chrome
-in ein Zeitlimit. Die unveränderte Testdatei bestand in der isolierten VM
-beim zweiten Durchlauf. Das belegt die Feldzuordnung im gespeicherten HTML.
+Bei hoher Auslastung scheiterten einzelne Versuche an den getrennten
+Zeitlimits für den Start und die Verbindung zu Chrome. Für die gesamte
+Startphase bis zum leeren Tab stehen jetzt 60 Sekunden zur Verfügung.
+Ein lokaler Test prüft, dass die App bei bereits abgelaufenem Zeitlimit
+keinen Befehl über die Verbindung schickt. Mit der Änderung gelangen zwei
+Durchläufe mit derselben Datei in der isolierten VM, einmal auch während
+des parallelen Release-Builds. Der gesamte Test einschließlich Start,
+Ausfüllen, Vergleich und Schließen dauerte 55 beziehungsweise 68 Sekunden.
+Das belegt die Feldzuordnung im gespeicherten HTML.
 Das Verhalten der Anbieterskripte und der tatsächliche Upload bleiben offen.
 
 Für eine Wiederholung eine eigene, öffentlich freigegebene und leere

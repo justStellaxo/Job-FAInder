@@ -57,7 +57,7 @@ OCR, mehrere Lebenslaufversionen und Modell-Evaluation.
 ## Prüfungen
 
 **Linux, 27.12.2026, Version 0.1.1**. Unter Ubuntu 26.04 bestanden die
-243 regulären Tests im Debug- und Release-Build, die Formatprüfung und Clippy.
+244 regulären Tests im Debug- und Release-Build, die Formatprüfung und Clippy.
 Die zusätzlichen Prüfungen decken die
 [originalen Jobalarme](jobalarmpruefung.md), [Karriere.NRW](feeds.md), die
 [Bewerbungsformulare](formularpruefung.md) und die Bedienung mit
@@ -71,6 +71,30 @@ Stellen und die Abrufzeit. Bei einer Dortmunder Ausbildungsstelle waren die
 Frist, die Quellenangabe, der Hinweis auf den fehlenden Volltext und die
 regionale Gehaltsorientierung mit dem Hinweis auf den Ausschluss von
 Auszubildenden sichtbar. Auch der native Wayland-Start ohne X11 gelang.
+
+### Versionswechsel unter Linux
+
+Der [Upgrade-Test](../packaging/linux/upgrade.py) erstellt in einem temporären
+Arbeitsbereich mit dem entpackten Programm 0.1.0 ein Profil und startet die
+geplante Offline-Demo. Bei geschlossener App ergänzt das Skript Testdaten,
+darunter eine fiktive Dateianlage. Es öffnet die Bewerbungen mit der alten,
+dann zweimal mit der neuen Version. Bei beiden Starts von 0.1.1 muss die App
+die Bewertung neu berechnen und speichern. Die Prüfung vergleicht alle übrigen
+Profildaten, die drei Stellen mit Status, Notizen und Entwürfen, die bei der
+Bewerbung gespeicherte Anzeige, die Anlage einschließlich Inhalt, die
+Versandsperre und den einmaligen Suchlauf. Zusätzlich prüft sie die Integrität
+der SQLite-Datenbank. Unter Ubuntu 26.04 bestanden drei aufeinanderfolgende
+Durchläufe mit jeweils frischem Testprofil.
+
+Zum Wiederholen mit Xvfb und `python3-xlib` die beiden entpackten Programme
+angeben. Sie laufen im privaten Testfenster mit einem eigenen Datenverzeichnis.
+
+```sh
+xvfb-run -a /usr/bin/python3 packaging/linux/upgrade.py \
+  dist/JobFINDER/jobfinder dist/v0.1.1/JobFINDER/jobfinder
+```
+
+### Weitere Prüfungen
 
 Die Datei mit der Arbeitsbereichssperre wird nach dem Schließen der
 Datenbank explizit entsperrt. Die Gegenprobe mit einem parallel gehaltenen

@@ -1,6 +1,6 @@
 //! Minimal synchronous, single-tab Chrome DevTools Protocol client.
 use super::form;
-use anyhow::{Result, anyhow, bail, ensure};
+use anyhow::{Context, Result, anyhow, bail, ensure};
 use serde_json::{Value, json};
 use std::{
     fs,
@@ -92,19 +92,27 @@ fn sweep(root: &Path, age: Duration) {
     }
 }
 
+// Share one deadline across the cold start, handshake and initial blank tab.
+// No contact details or form actions are involved during this phase.
+const STARTUP_TIMEOUT: Duration = Duration::from_secs(60);
 const IO_TIMEOUT: Duration = Duration::from_secs(12);
 const WORLD: &str = "jobfinder-form";
 
-fn connect(child: &mut Child, dir: &Path) -> Result<WebSocket<TcpStream>> {
-    let until = Instant::now() + IO_TIMEOUT;
+fn remaining(until: Instant) -> Result<Duration> {
+    let left = until.saturating_duration_since(Instant::now());
+    ensure!(!left.is_zero(), "Chrome deadline elapsed");
+    Ok(left)
+}
+
+fn connect(child: &mut Child, dir: &Path, until: Instant) -> Result<WebSocket<TcpStream>> {
     let endpoint = loop {
-        ensure!(child.try_wait()?.is_none() && Instant::now() < until);
+        ensure!(child.try_wait()?.is_none(), "Chrome exited during startup");
         if let Ok(s) = fs::read_to_string(dir.join("DevToolsActivePort"))
             && s.lines().count() == 2
         {
             break s;
         }
-        sleep(Duration::from_millis(80));
+        sleep(remaining(until)?.min(Duration::from_millis(80)));
     };
     let mut lines = endpoint.lines();
     let port = lines.next().unwrap_or_default().parse::<u16>()?;
@@ -114,8 +122,8 @@ fn connect(child: &mut Child, dir: &Path) -> Result<WebSocket<TcpStream>> {
             .is_some_and(super::uuid)
     );
     let address = (Ipv4Addr::LOCALHOST, port).into();
-    let socket = TcpStream::connect_timeout(&address, IO_TIMEOUT)?;
-    socket.set_read_timeout(Some(IO_TIMEOUT))?;
+    let socket = TcpStream::connect_timeout(&address, remaining(until)?.min(IO_TIMEOUT))?;
+    socket.set_read_timeout(Some(remaining(until)?))?;
     socket.set_write_timeout(Some(IO_TIMEOUT))?;
     socket.set_nodelay(true)?;
     // Explicit loopback connection. No HTTP discovery, proxy or redirects.
@@ -162,7 +170,10 @@ impl Page {
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()?;
-        let result = connect(&mut child, profile.path()).and_then(Self::attach);
+        let until = Instant::now() + STARTUP_TIMEOUT;
+        let result = connect(&mut child, profile.path(), until)
+            .context("Starting Chrome")
+            .and_then(|socket| Self::attach(socket, until));
         if result.is_err() {
             let _ = child.kill();
         }
@@ -182,7 +193,7 @@ impl Page {
         result
     }
 
-    fn attach(socket: WebSocket<TcpStream>) -> Result<Self> {
+    fn attach(socket: WebSocket<TcpStream>, until: Instant) -> Result<Self> {
         let mut page = Self {
             socket,
             sequence: 0,
@@ -191,10 +202,13 @@ impl Page {
             #[cfg(test)]
             reaper: None,
         };
-        page.call("Browser.setDownloadBehavior", json!({"behavior":"deny"}))?;
-        let until = Instant::now() + IO_TIMEOUT;
+        page.call_until(
+            "Browser.setDownloadBehavior",
+            json!({"behavior":"deny"}),
+            until,
+        )?;
         let target = loop {
-            let targets = page.call("Target.getTargets", json!({}))?;
+            let targets = page.call_until("Target.getTargets", json!({}), until)?;
             let mut tabs = targets["targetInfos"]
                 .as_array()
                 .ok_or_else(|| anyhow!("targets"))?
@@ -206,37 +220,47 @@ impl Page {
                     break tab["targetId"].clone();
                 }
             }
-            ensure!(Instant::now() < until);
-            sleep(Duration::from_millis(80));
+            sleep(remaining(until)?.min(Duration::from_millis(80)));
         };
-        let result = page.call(
+        let result = page.call_until(
             "Target.attachToTarget",
             json!({"targetId":target, "flatten":true}),
+            until,
         )?;
         page.session = Some(string(&result["sessionId"])?);
-        page.call("Page.enable", json!({}))?;
+        page.call_until("Page.enable", json!({}), until)?;
         Ok(page)
     }
 
     pub(super) fn call(&mut self, method: &str, params: Value) -> Result<Value> {
+        let timeout = if method == "Page.navigate" {
+            Duration::from_secs(40)
+        } else {
+            IO_TIMEOUT
+        };
+        self.call_until(method, params, Instant::now() + timeout)
+    }
+
+    fn call_until(&mut self, method: &str, params: Value, until: Instant) -> Result<Value> {
         self.sequence += 1;
         let mut req = json!({"id":self.sequence, "method":method});
         req["params"] = params;
         if let Some(session) = &self.session {
             req["sessionId"] = json!(session);
         }
+        self.socket
+            .get_mut()
+            .set_write_timeout(Some(remaining(until)?.min(IO_TIMEOUT)))?;
         self.socket.send(Message::text(req.to_string()))?;
-        let until = Instant::now()
-            + if method == "Page.navigate" {
-                Duration::from_secs(40)
-            } else {
-                IO_TIMEOUT
-            };
         loop {
-            let remaining = until.saturating_duration_since(Instant::now());
-            ensure!(!remaining.is_zero());
-            self.socket.get_mut().set_read_timeout(Some(remaining))?;
-            let text = match self.socket.read()? {
+            self.socket
+                .get_mut()
+                .set_read_timeout(Some(remaining(until)?))?;
+            let text = match self
+                .socket
+                .read()
+                .with_context(|| format!("Chrome: {method}"))?
+            {
                 Message::Text(text) => text,
                 Message::Ping(_) | Message::Pong(_) => continue,
                 _ => bail!("CDP"),
@@ -330,6 +354,31 @@ impl Drop for Page {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn expired_startup_budget_sends_no_command() -> Result<()> {
+        use std::{io::Read, net::TcpListener};
+        use tungstenite::protocol::Role;
+
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
+        let stream = TcpStream::connect(listener.local_addr()?)?;
+        let (mut peer, _) = listener.accept()?;
+        let socket = WebSocket::from_raw_socket(stream, Role::Client, None);
+        let mut page = Page {
+            socket,
+            sequence: 0,
+            session: None,
+            controller: String::new(),
+            reaper: None,
+        };
+        assert!(
+            page.call_until("Target.getTargets", json!({}), Instant::now())
+                .is_err()
+        );
+        page.socket.get_mut().shutdown(std::net::Shutdown::Both)?;
+        assert_eq!(peer.read(&mut [0_u8])?, 0);
+        Ok(())
+    }
 
     #[test]
     fn only_abandoned_profiles_are_deleted() -> Result<()> {

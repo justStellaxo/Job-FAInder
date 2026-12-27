@@ -20,6 +20,8 @@
 - Die [Gehaltsorientierung](docs/rust-desktop.md#gehaltsorientierung-in-deutschland)
   zeigt für Deutschland und alle Bundesländer den Median und die mittleren 50 Prozent.
 - Die Formularassistenz zeigt bei offenen Lever-Fragen den Fragetext an.
+  Der Start von Chrome hat bei hoher Systemlast mehr Zeit. Die Assistenz
+  wiederholt keine Formulareingaben und keinen Versand.
 - Die App benennt Fenster, Filter und Bildlaufleisten für Bildschirmleser. Bei schmalen
   Fenstern wechseln Auswahlfelder bei Bedarf in die nächste Zeile.
 - Die Prüfung großer Sicherungen liest Stellen und Suchläufe einzeln.
@@ -27,6 +29,7 @@
   wenn ein gerade gestarteter Hilfsprozess noch einen Dateideskriptor hält.
 - Die Archive enthalten zusätzlich Anleitungen für Arbeitgeber und Feeds.
 - Die Paketprüfung erfasst auch Wayland und die Navigation im Windows-Fenster.
+  Unter Linux gibt es einen [Test für den Versionswechsel](packaging/linux/upgrade.py).
 
 ## [0.1.0](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.1.0) · Vorabversion vom 26.12.2026
 
