@@ -8,11 +8,15 @@ Die App braucht weder Webserver noch Docker oder API-Schlüssel. Nur die
 Websuche nutzt ein fremdes Programm: SearXNG liegt mit eigener Python-Laufzeit
 im Paket, läuft als getrennter Prozess auf `127.0.0.1` und startet nur bei Bedarf.
 
-Auf `master` stehen in **0.1.1** [50 Arbeitgeber](docs/arbeitgeber.md),
+Auf `master` stehen in **0.1.2** [50 Arbeitgeber](docs/arbeitgeber.md),
 zehn Stellenfeeds einschließlich [Karriere.NRW](docs/feeds.md) und
 [116 externe Portale](docs/portale.md) zur Verfügung. Die Portale öffnen sich
 auf Klick im Browser. Die Downloads unten enthalten die [Version 0.1.0](CHANGELOG.md)
 mit 20 Arbeitgebern und neun Feeds.
+
+Die [Einzelprüfung](docs/abnahme-kriterien.md) nennt für alle 172 Anforderungen
+die Tests, Entscheidungen und noch offenen Prüfungen. Die
+[Änderungsliste](CHANGELOG.md) beschreibt auch den Wechsel von älteren Versionen.
 
 ## Vorabversion 0.1.0 herunterladen
 

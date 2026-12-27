@@ -1,5 +1,49 @@
 # Änderungen
 
+## 0.1.2
+
+### Unterlagen und Bewerbungen
+
+- Der eigene Lebenslauf gilt für Entwurf, Export und Bewerbung als bestätigt.
+  Zusätzliche persönliche Aussagen sind einzeln zu prüfen, auch in Betreff
+  und Text der E-Mail. Aus der Anzeige zählen nur Firma, Titel und Ansprechperson
+  als Beleg. Eine geforderte Qualifikation gilt nicht als eigene Erfahrung.
+- Bei einem Wechsel von Profil, Lebenslauf, Kontaktdaten, Anzeige oder Ziel
+  verfällt die Freigabe für das Formular. Bei ungewissem Versand bleiben
+  die ursprüngliche Adresse und die Sperre auch nach einem Neustart erhalten.
+- Neu ausgegebene Unterlagen bleiben in der damaligen Fassung abrufbar,
+  wenn der Lebenslauf ersetzt oder eine Anlage gelöscht wird.
+  Die PDF-Ausgabe unterstützt zusätzliche europäische Schriftzeichen.
+- Notizen, Termine und der Bewerbungsstand bleiben beim Zusammenführen
+  und späteren Trennen von Treffern erhalten. Korrigierte Bewerbungsdaten
+  zählen in Monatsnachweisen und Statistiken nur noch für den richtigen Monat.
+
+### Suche und Bedienung
+
+- Bei mehrdeutigen Orten wie Frankfurt und Neustadt bietet die App eine Auswahl.
+  Die Filter berücksichtigen auch Gehalt und Vertragsart aus dem Anzeigentext.
+  Die Liste lässt sich nach Titel oder Firma sortieren.
+- Eine unvollständige Arbeitgeberliste reicht nicht aus, um eine Stelle als
+  verschwunden zu markieren. Vor dem Öffnen einer prüfbaren Arbeitgeberanzeige
+  oder eines Formulars zeigt die App das Ergebnis der erneuten Abfrage.
+- Einzelne Quellen lassen sich abbrechen und wiederholen. Auch bei Import,
+  Sicherung und Wiederherstellung bleibt das Fenster bedienbar.
+  Die CSV-Vorschau zeigt Probleme mit der jeweiligen Zeilennummer.
+- Die Tastaturbedienung und die Beschriftung für Bildschirmleser wurden
+  überarbeitet. Erinnerungen aus anderen Profilen bleiben sichtbar.
+- Die [Messung mit 5.000 Stellen](docs/lastpruefung.md) prüft den Aufbau der
+  Trefferliste und jede Filteränderung einzeln. Für die
+  [172 Kriterien](docs/abnahme-kriterien.md) sind die Belege und Grenzen aufgeführt.
+
+### Wechsel von einer älteren Version
+
+Vor dem Wechsel eine Sicherung anlegen. Bereits gelöschte Dateien lassen
+sich rückwirkend nicht ergänzen. Ältere Erinnerungen bleiben sichtbar,
+wenn die Daten keinen gemeinsamen Löschvorgang erkennen lassen. Beim
+ersten erneuten Import einer früher exportierten Wiedervorlage kann im
+Kalender ein zweiter Eintrag erscheinen. Ab jetzt hat jede Wiedervorlage
+eine eigene Kennung, auch bei derselben Stelle in zwei Profilen.
+
 ## 0.1.1
 
 - [50 Arbeitgeber](docs/arbeitgeber.md) lassen sich nach Name und Branche filtern.
