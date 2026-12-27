@@ -3,6 +3,41 @@ use std::collections::HashMap;
 
 const PER_PAGE: usize = 15;
 
+/// Runs are prepended. Remember the original button independently of any
+/// subsequent edits to "Nur neu" and of egui's position-dependent widget IDs.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) struct Origin {
+    number: usize,
+    stamp: egui::Id,
+    fresh: bool,
+}
+
+impl Origin {
+    pub(super) fn new(runs: &[Run], index: usize, fresh: bool) -> Self {
+        let run = &runs[index];
+        // Two searches can have the same query and time. A dismissed notice
+        // changes only 'unread', which must not invalidate the return path.
+        let stamp = egui::Id::new((
+            &run.time,
+            &run.query,
+            run.scheduled,
+            &run.keys,
+            &run.fresh,
+            &run.logs,
+        ));
+        Self {
+            number: runs.len() - index,
+            stamp,
+            fresh,
+        }
+    }
+
+    fn index(self, runs: &[Run]) -> Option<usize> {
+        let index = runs.len().checked_sub(self.number)?;
+        (self == Self::new(runs, index, self.fresh)).then_some(index)
+    }
+}
+
 #[derive(Default)]
 pub(super) struct State {
     /// Runs shown beyond the first page.
@@ -11,12 +46,60 @@ pub(super) struct State {
 
 impl App {
     pub(super) fn show_run(&mut self, n: usize, fresh: bool) {
+        if n >= self.w.runs.len() {
+            self.missing_run();
+            return;
+        }
         self.open_page(Page::Results);
-        self.filter = Filter::for_run(n, fresh, &self.w.profile);
+        self.filter = Filter::for_run(n, fresh, &self.w);
+        self.focus_content = Some(PageFocus::First);
+    }
+
+    fn missing_run(&mut self) {
+        self.view.reset_results();
+        self.filter = Filter::default();
+        self.open_page(Page::History);
+        self.focus_content = Some(PageFocus::First);
+        self.status = "Dieser Suchlauf ist nicht mehr im Verlauf.".into();
+    }
+
+    /// Never interpret an unavailable run as an unrestricted list of jobs.
+    pub(super) fn check_run(&mut self) {
+        if let Some(origin) = self.filter.origin
+            && self.w.runs.len().checked_sub(origin.number) != self.filter.run
+        {
+            let Some(index) = origin.index(&self.w.runs) else {
+                self.missing_run();
+                return;
+            };
+            self.filter.run = Some(index);
+        }
+    }
+
+    pub(super) fn return_to_run(&mut self) {
+        let origin = self.filter.origin.or_else(|| {
+            let index = self.filter.run.filter(|&n| n < self.w.runs.len())?;
+            Some(Origin::new(&self.w.runs, index, self.filter.fresh))
+        });
+        self.open_page(Page::History);
+        self.focus_content = Some(origin.map_or(PageFocus::First, PageFocus::Run));
     }
 
     pub(super) fn history(&mut self, ui: &mut Ui) -> Result<()> {
         ui.spacing_mut().item_spacing.y = 6.;
+        let target = if let Some(PageFocus::Run(origin)) = self.focus_content {
+            if let Some(index) = origin.index(&self.w.runs) {
+                self.history.more = self.history.more.max(index / PER_PAGE * PER_PAGE);
+                // In the regular results view "Nur neu" is also available
+                // when this run has no new jobs and no matching second button.
+                Some((index, origin.fresh && !self.w.runs[index].fresh.is_empty()))
+            } else {
+                self.missing_run();
+                None
+            }
+        } else {
+            None
+        };
         let runs = &self.w.runs;
         ui.horizontal_wrapped(|ui| {
             design::title(ui, "Suchverlauf");
@@ -58,21 +141,32 @@ impl App {
             // when a scheduled search finishes while its report is open.
             ui.push_id(("history", self.id, runs.len() - index), |ui| {
                 let excluded: usize = run.excluded.iter().map(|x| x.count).sum();
-                summary(ui, &self.w, run, excluded);
+                let context = summary(ui, &self.w, run, excluded);
                 ui.horizontal_wrapped(|ui| {
+                    let action = |button: egui::Response, fresh| {
+                        button.ctx.accesskit_node_builder(button.id, |node| {
+                            node.set_description(context.clone())
+                        });
+                        if target == Some((index, fresh)) {
+                            button.request_focus();
+                            button.scroll_to_me(None);
+                        }
+                        button.clicked()
+                    };
                     if run.keys.is_empty() {
-                        adjust |= ui.button("Suche anpassen").clicked();
+                        adjust |= action(ui.button("Suche anpassen"), false);
                     } else {
-                        let clicked = if index == 0 {
-                            primary(ui, "Treffer anzeigen")
+                        let button = if index == 0 {
+                            design::primary_response(ui, "Treffer anzeigen")
                         } else {
-                            ui.button("Treffer anzeigen").clicked()
+                            ui.button("Treffer anzeigen")
                         };
-                        if clicked {
+                        if action(button, false) {
                             open = Some((index, false));
                         }
                     }
-                    if !run.fresh.is_empty() && ui.button("Nur neue Treffer anzeigen").clicked() {
+                    if !run.fresh.is_empty() && action(ui.button("Nur neue Treffer anzeigen"), true)
+                    {
                         open = Some((index, true));
                     }
                     if !run.failed.is_empty()
@@ -103,11 +197,15 @@ impl App {
                 again = Some(sources);
             }
         }
+        if target.is_some() {
+            self.focus_content = None;
+        }
         if runs.len() > shown && ui.button("Ältere Läufe zeigen").clicked() {
             self.history.more += PER_PAGE;
+            self.focus_content = Some(PageFocus::Run(Origin::new(runs, shown, false)));
         }
         if adjust {
-            self.open_page(Page::Search);
+            self.navigate(Page::Search, true);
         } else if let Some((index, fresh)) = open {
             self.show_run(index, fresh);
         } else if let Some(sources) = again {
@@ -209,7 +307,7 @@ impl App {
     }
 }
 
-fn summary(ui: &mut Ui, w: &Workspace, run: &Run, excluded: usize) {
+fn summary(ui: &mut Ui, w: &Workspace, run: &Run, excluded: usize) -> String {
     // Older runs also use "role · place" when either or both fields are blank.
     let query = run
         .query
@@ -219,13 +317,13 @@ fn summary(ui: &mut Ui, w: &Workspace, run: &Run, excluded: usize) {
         "" => "Suche ohne Stichwort",
         query => query,
     };
+    let mut when = run.time.clone();
+    if run.scheduled {
+        when.push_str(" · geplante Suche");
+    }
     ui.horizontal_wrapped(|ui| {
         ui.label(design::bold(ui, title, 21.));
-        let mut when = run.time.clone();
-        if run.scheduled {
-            when.push_str(" · geplante Suche");
-        }
-        design::hint(ui, when);
+        design::hint(ui, &when);
     });
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().interact_size.y = 22.;
@@ -250,6 +348,7 @@ fn summary(ui: &mut Ui, w: &Workspace, run: &Run, excluded: usize) {
             ui.label(design::bold(ui, "Suche abgebrochen", 16.).color(ui.visuals().warn_fg_color));
         }
     });
+    format!("{title} · {when}")
 }
 
 fn retry_one(ui: &mut Ui, failed: &[Source], idle: bool) -> Option<Source> {

@@ -290,16 +290,16 @@ fn criteria(ui: &mut Ui, c: &mut Criteria) {
 }
 
 impl Filter {
-    pub(super) fn for_run(n: usize, fresh: bool, p: &Profile) -> Self {
+    pub(super) fn for_run(n: usize, fresh: bool, w: &Workspace) -> Self {
         Self {
             run: Some(n),
             fresh,
-            temporary: true,
+            origin: Some(history::Origin::new(&w.runs, n, fresh)),
             criteria: Criteria {
                 show_ignored: true,
                 ..Default::default()
             },
-            region: p.region.clone(),
+            region: w.profile.region.clone(),
             ..Default::default()
         }
     }
@@ -389,7 +389,7 @@ impl App {
                     && matcher.includes(e)
             };
             let shown = kept.or_else(|| {
-                if f.temporary
+                if f.origin.is_some()
                     && let Some(run) = run
                 {
                     // A notice can be triggered by a higher-scoring second
@@ -489,7 +489,7 @@ impl App {
             .saved
             .get(&page)
             .cloned()
-            .filter(|f| f.run.is_none_or(|n| n < self.w.runs.len()))
+            .filter(|f| f.origin.is_some() || f.run.is_none_or(|n| n < self.w.runs.len()))
             .unwrap_or_else(|| {
                 if page == Page::Results {
                     Filter::from_profile(&self.w.profile)
@@ -501,7 +501,7 @@ impl App {
 
     pub(super) fn apply_filter(&mut self, next: Filter) -> Result<()> {
         self.filter = next;
-        if self.page != Page::Results || self.filter.temporary {
+        if self.page != Page::Results || self.filter.origin.is_some() {
             return Ok(());
         }
         let f = &self.filter;
@@ -526,7 +526,7 @@ impl App {
     pub(super) fn results(&mut self, ui: &mut Ui) -> Result<()> {
         let applications = self.page == Page::Applications;
         // Applications start unfiltered; a search filter must not hide them.
-        if !applications && !self.filter.temporary {
+        if !applications && self.filter.origin.is_none() {
             self.filter.criteria.clone_from(&self.w.profile.criteria);
             if !self.filter.radius_paused {
                 self.filter.radius = self.w.profile.radius;
@@ -548,11 +548,20 @@ impl App {
             );
             if let Some(run) = f.run.and_then(|n| self.w.runs.get(n)) {
                 let caption = format!("Lauf vom {}", run.time);
+                if f.origin.is_some() {
+                    let back = ui.button("← Zum Verlauf");
+                    back.ctx.accesskit_node_builder(back.id, |node| {
+                        node.set_description(format!("{} · {caption}", run.query));
+                    });
+                    history = back.clicked();
+                }
                 if !narrow {
                     design::hint(ui, &caption);
+                } else if f.origin.is_some() {
+                    design::hint(ui, &run.time);
                 }
                 if ui.button("Alle Läufe").on_hover_text(&caption).clicked() {
-                    if f.temporary {
+                    if f.origin.is_some() {
                         f = Filter::from_profile(&self.w.profile);
                     } else {
                         f.run = None;
@@ -568,19 +577,28 @@ impl App {
                     });
                     check.on_hover_text(format!("{label} · {caption}"));
                 }
-                history = !run.failed.is_empty()
-                    && ui.button("Quellenfehler im Verlauf ansehen").clicked();
+                if !run.failed.is_empty() {
+                    if f.origin.is_some() {
+                        ui.colored_label(
+                            ui.visuals().error_fg_color,
+                            format!("{} Quellenfehler", run.failed.len()),
+                        );
+                    } else {
+                        history = ui.button("Quellenfehler im Verlauf ansehen").clicked();
+                    }
+                }
             } else if !applications
                 && let Some(run) = self.w.runs.first().filter(|run| !run.fresh.is_empty())
                 && ui
                     .button(format!("Neu seit dem letzten Lauf: {}", run.fresh.len()))
                     .clicked()
             {
-                f = Filter::for_run(0, true, &self.w.profile);
+                f = Filter::for_run(0, true, &self.w);
+                self.focus_content = Some(PageFocus::First);
             }
         });
         if history {
-            self.open_page(Page::History);
+            self.return_to_run();
             return Ok(());
         }
         let toolbar::Toolbar {
@@ -637,8 +655,10 @@ impl App {
                 if ui.small_button("Filter zurücksetzen").clicked() {
                     f = Filter {
                         run: f.run,
-                        temporary: f.temporary,
-                        radius_paused: !applications && !f.temporary && self.w.profile.radius > 0,
+                        origin: f.origin,
+                        radius_paused: !applications
+                            && f.origin.is_none()
+                            && self.w.profile.radius > 0,
                         region: f.region.clone(),
                         criteria: Criteria {
                             newest: f.criteria.newest,
@@ -744,7 +764,7 @@ impl App {
                 } else {
                     "Keine Treffer in diesem Lauf"
                 });
-                if ui.button("Suchverlauf ansehen").clicked() {
+                if self.filter.origin.is_none() && ui.button("Suchverlauf ansehen").clicked() {
                     go = Some(Page::History);
                 }
             } else {
@@ -760,7 +780,11 @@ impl App {
             v.saved.insert(self.page, self.filter.clone());
         }
         if let Some(page) = go {
-            self.open_page(page);
+            if page == Page::History {
+                self.return_to_run();
+            } else {
+                self.open_page(page);
+            }
             return Ok(());
         }
         if applications {

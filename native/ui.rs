@@ -201,6 +201,7 @@ fn shortcut(ctx: &egui::Context, modifiers: Modifiers, key: Key) -> bool {
 enum PageFocus {
     First,
     Posting(String),
+    Run(history::Origin),
 }
 
 /// Use egui's actual Tab order. The first enabled control depends on the
@@ -1145,6 +1146,10 @@ impl App {
     }
 
     fn navigate(&mut self, page: Page, keyboard: bool) {
+        if self.page == Page::Results && page == Page::History && self.filter.origin.is_some() {
+            self.return_to_run();
+            return;
+        }
         let target = keyboard.then(|| match &self.selected {
             Some(key) if page == self.page => PageFocus::Posting(key.clone()),
             _ => PageFocus::First,
@@ -1351,10 +1356,18 @@ impl App {
             }
             ctx.data_mut(|d| d.remove_by_type::<egui::text_edit::TextEditState>());
         }
+        if self.page == Page::Results && self.selected.is_none() {
+            self.check_run();
+        }
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE.fill(Color32::WHITE))
             .show(ctx, |ui| {
-                let id = (self.page, self.selected.clone(), self.filter.page, self.id);
+                let page = if self.page == Page::History {
+                    0
+                } else {
+                    self.filter.page
+                };
+                let id = (self.page, self.selected.clone(), page, self.id);
                 // Mouse presses over disabled controls must not drag the page.
                 // Keep egui's keyboard stop even without the touch gesture.
                 let touch = ctx.input(|i| i.any_touches());

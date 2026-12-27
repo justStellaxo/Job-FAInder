@@ -146,6 +146,10 @@ pub(super) fn fields(ui: &mut Ui, a: (&str, &mut String), b: (&str, &mut String)
 }
 
 pub(super) fn primary(ui: &mut Ui, label: &str) -> bool {
+    primary_response(ui, label).clicked()
+}
+
+pub(super) fn primary_response(ui: &mut Ui, label: &str) -> Response {
     let caption = bold(ui, label, 17.).color(Color32::WHITE);
     // A fixed Button::fill would suppress egui's hover, press and focus states.
     // Keep the native button's layout in wrapped rows and restore its neighbours.
@@ -160,9 +164,7 @@ pub(super) fn primary(ui: &mut Ui, label: &str) -> bool {
             .min_size(vec2(0., 38.)),
     );
     ui.visuals_mut().widgets = original;
-    button
-        .on_hover_cursor(egui::CursorIcon::PointingHand)
-        .clicked()
+    button.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 pub(super) fn brand(ui: &mut Ui) {
