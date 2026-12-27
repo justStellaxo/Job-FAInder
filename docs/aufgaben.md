@@ -18,8 +18,10 @@ Die [Abnahme](rust-abnahme.md) nennt die geprüften Abläufe und ihre Grenzen.
   getrennter Offline-Demo. Unter Windows läuft die Demo im minimierten Fenster.
 - [Bewerbungsmappe und Mailentwurf](dokumentenpruefung.md) wurden unter Linux und Windows
   mit einer extern erzeugten Anlage und Thunderbird geprüft. Kein Versand.
-- Unter Linux wurden ein natives Wayland-Fenster und die [Bedienung mit Orca](screenreaderpruefung.md)
-  unter X11 separat geprüft.
+- Unter Linux wurden [Dateidialoge unter X11, Sway und Weston](rust-abnahme.md#dateidialoge-unter-linux)
+  sowie die [Bedienung mit Orca](screenreaderpruefung.md) unter X11 geprüft.
+- Der [Lasttest](rust-abnahme.md#lastmessungen) prüfte die Sicherung und
+  Wiederherstellung von 50.000 fiktiven Stellen sowie die Suche in diesem Bestand.
 - Beim [Versionswechsel von 0.1.0 auf 0.1.1](rust-abnahme.md#versionswechsel-unter-linux)
   blieben Profil, Bewerbungen, Dateianlage, Notizen und Versandsperre erhalten.
 
@@ -93,11 +95,11 @@ Die [Abnahme](rust-abnahme.md) nennt die geprüften Abläufe und ihre Grenzen.
 | Bibliotheken mit gemeldeten Schwachstellen aktualisiert | ✅ `quick-xml 0.30` kommt nur unter Linux über egui herein und ist in `.cargo/audit.toml` begründet ausgenommen |
 | Programmsymbol, Versionsangaben und Version aus einer Quelle | ✅ |
 | Bedienungsanleitung, Funktionsstand und [CHANGELOG](../CHANGELOG.md) | ✅ |
-| Prüfung der Abhängigkeiten und Release-Entwurf in GitHub Actions | ✅ [Audit zu 0.1.1](https://github.com/justStellaxo/Job-FAInder/actions/runs/52038277222) und [Entwurf v0.1.0](https://github.com/justStellaxo/Job-FAInder/actions/runs/52020846747) mit geprüften Archiven und SHA-256-Dateien für alle drei Plattformen. 0.1.0 als Vorabversion veröffentlicht. |
+| Prüfung der Abhängigkeiten und Release-Entwurf in GitHub Actions | ✅ [Audit zu 0.1.1](https://github.com/justStellaxo/Job-FAInder/actions/runs/52040044814) und [Entwurf v0.1.0](https://github.com/justStellaxo/Job-FAInder/actions/runs/52020846747) mit geprüften Archiven und SHA-256-Dateien für alle drei Plattformen. 0.1.0 als Vorabversion veröffentlicht. |
 | Versionssuche auf Klick | ✅ Nach Freigabe über die öffentliche GitHub-API geprüft. Die App meldet „Version 0.1.0 ist aktuell.“ |
-| Paketbau für Windows mit dem neuen Stand | ✅ [ZIP 0.1.1](https://github.com/justStellaxo/Job-FAInder/actions/runs/52038249822) entpackt, mit lokaler SearXNG-Abfrage und echtem Fenster auf dem Windows-Testsystem geprüft |
-| Durchklicken der App mit einem Testprofil | ✅ Offline-Ablauf in egui und echte Fenster. [Windows](https://github.com/justStellaxo/Job-FAInder/actions/runs/52038435673) mit UI Automation und Sichtprüfung der Fensterbilder. Linux mit Maus, Tastatur und [Orca](screenreaderpruefung.md). |
-| Paketbau für Linux | ✅ [Archiv 0.1.1](https://github.com/justStellaxo/Job-FAInder/actions/runs/52038249822) mit SearXNG, grafischer Profilerstellung und Neustart unter Ubuntu 24.04 und 26.04 geprüft |
+| Paketbau für Windows mit dem neuen Stand | ✅ [ZIP 0.1.1](https://github.com/justStellaxo/Job-FAInder/actions/runs/52040028411) entpackt, mit lokaler SearXNG-Abfrage und echtem Fenster auf dem Windows-Testsystem geprüft |
+| Durchklicken der App mit einem Testprofil | ✅ Offline-Ablauf in egui und echte Fenster. [Windows](https://github.com/justStellaxo/Job-FAInder/actions/runs/52040028411) mit UI Automation und Sichtprüfung der Fensterbilder. Linux mit Maus, Tastatur und [Orca](screenreaderpruefung.md). |
+| Paketbau für Linux | ✅ [Archiv 0.1.1](https://github.com/justStellaxo/Job-FAInder/actions/runs/52040028411) mit SearXNG, grafischer Profilerstellung und Neustart unter Ubuntu 24.04 und 26.04 geprüft |
 | macOS-Paket | ✅ [Apple-Silicon-Archiv](https://github.com/justStellaxo/Job-FAInder/actions/runs/52021234353) mit nativem Fenster und lokaler Suche. Keine Herausgebersignatur. |
 | Signatur (Windows) und Notarisierung (macOS) | 🟡 [Optionale Signierung und Notarisierung](signierung.md) implementiert, zehn Paket- und Signaturtests erfolgreich. Echte Zertifikate fehlen. |
 

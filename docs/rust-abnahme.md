@@ -64,9 +64,9 @@ Die zusätzlichen Prüfungen decken die
 [Orca](screenreaderpruefung.md) ab. Die Live- und Lasttests laufen gezielt
 getrennt von den regulären Tests.
 
-Im [Plattformlauf zum Zwischenstand `8fc91ae`](https://github.com/justStellaxo/Job-FAInder/actions/runs/52038249822)
-bestanden unter Ubuntu 24.04 alle 244 regulären Tests und unter Windows
-alle 243. Der zusätzliche Unix-Test hält einen Dateideskriptor beim
+Im [Plattformlauf zu `a3b6192`](https://github.com/justStellaxo/Job-FAInder/actions/runs/52040028411)
+bestanden unter Ubuntu 24.04 alle 245 regulären Tests und unter Windows
+alle 244. Der zusätzliche Unix-Test hält einen Dateideskriptor beim
 Schließen des Arbeitsbereichs offen. Pro System liefen drei weitere
 Chrome-Tests und zehn Pakettests. Die Prüfsummen beider Archive stimmten
 auch nach dem Download überein. Das entpackte Windows-ZIP zeigte nach einer
@@ -99,6 +99,18 @@ zeigte ein Profil, drei Stellen und einen Suchlauf. Nach Bestätigung der
 Wiederherstellung und einem Neustart stand im Profil wieder „Rust“. Die
 automatisch angelegte Rücksicherung enthielt die neuere Angabe „python“.
 
+Mit dem entpackten Linux-Paket gelang auch unter **Wayland** das Anlegen
+eines Profils, das Speichern über den GTK-Dialog und das erneute Öffnen
+in der Sicherungsvorschau. Die Integritätsprüfung von SQLite lieferte für
+Arbeitsbereich und Sicherung jeweils `ok`. Beide enthielten genau das
+angelegte Testprofil. Die App und der GTK-Dialog liefen ohne X11.
+
+- Sway stellte auf einem virtuellen Bildschirm `zxdg_exporter_v2` bereit.
+  GTK meldete bei beiden Dialogen keine fehlende Fensterzuordnung.
+- Beim getesteten Weston fehlte der Export der Fensterkennung über
+  `xdg-foreign`. GTK meldete eine fehlende Zuordnung zum Hauptfenster.
+  Speichern, Öffnen und Vorschau funktionierten auch dort.
+
 ### Versionswechsel unter Linux
 
 Der [Upgrade-Test](../packaging/linux/upgrade.py) erstellt in einem temporären
@@ -112,7 +124,7 @@ Bewerbung gespeicherte Anzeige, die Anlage einschließlich Inhalt, die
 Versandsperre und den einmaligen Suchlauf. Zusätzlich prüft sie die Integrität
 der SQLite-Datenbank. Unter Ubuntu 26.04 bestanden drei aufeinanderfolgende
 Durchläufe mit jeweils frischem Testprofil. Der Test bestand anschließend
-auch mit dem auf Ubuntu 24.04 gebauten [Linux-Archiv aus GitHub Actions](https://github.com/justStellaxo/Job-FAInder/actions/runs/52038249822).
+auch mit dem auf Ubuntu 24.04 gebauten [Linux-Archiv aus GitHub Actions](https://github.com/justStellaxo/Job-FAInder/actions/runs/52040028411).
 
 Zum Wiederholen mit Xvfb und `python3-xlib` die beiden entpackten Programme
 angeben. Sie laufen im privaten Testfenster mit einem eigenen Datenverzeichnis.
@@ -273,7 +285,26 @@ auf zeilenweises Lesen. Beim erneuten Öffnen des gesamten Profils benötigt
 die App weiterhin Speicher für alle Stellen. Der Testprozess erreichte in
 dieser Phase rund 377 MiB. Auf `8fc91ae` bestätigte ein weiterer Lauf mit
 50.000 Stellen 28 MiB beim Sichern und Prüfen sowie 378 MiB beim erneuten
-Öffnen. Der gesamte Test dauerte 30,22 Sekunden.
+Öffnen. Der gesamte Test dauerte 30,22 Sekunden. Auf `a3b6192` dauerte er
+24,76 Sekunden und erreichte in den beiden Phasen 29 und 378 MiB.
+
+Mit einer Kopie dieser Sicherung lief **das entpackte Linux-Paket** zweimal
+unter X11 mit Softwaregrafik und ohne Netzwerk. Die Trefferliste umfasste
+50.000 Stellen auf 2.500 Seiten. Nach Eingabe von `49999` erschien bei beiden
+Starts genau die Stelle „Data Analyst (m/w/d) 49999“. Die Fensterbilder der
+gefilterten Liste waren bytegleich. Nach Wechsel zu den Bewerbungen und
+regulärem Beenden ergab die SQLite-Prüfung jeweils `ok`, 50.000 Einträge und
+keinen Suchlauf. Der größte bis dahin gemessene Prozessspeicher
+(`VmHWM` vor dem Schließen des Fensters) war 525 bzw. 516 MiB.
+
+Ein weiterer Durchlauf öffnete die Dateidialoge der entpackten App unter
+X11 mit demselben Testprofil. Der CSV-Export war 12.834.516 Byte groß.
+Alle 50.000 Zeilen hatten 23 Spalten. Jede Testnummer kam genau einmal vor.
+Originallinks, Notizen mit Umlauten, Firmennamen, Quellen und Status stimmten
+für jede Stelle. Anschließend wurden die Daten über die Oberfläche gesichert,
+in der Vorschau geprüft und wiederhergestellt. Sicherung, automatische
+Rücksicherung und Arbeitsbereich nach dem Neustart bestanden jeweils die
+SQLite-Integritätsprüfung und enthielten alle 50.000 Stellen.
 
 Die [CI](../.github/workflows/desktop.yml) baut und prüft Windows und Ubuntu 24.04
 bei Codeänderungen. Reine Änderungen der Abnahmeberichte lösen keinen Paketbau aus.

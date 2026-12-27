@@ -18,6 +18,11 @@ wurden die Unterlagen mit dem Rust-Export aus `8fc91ae` erstellt. Thunderbird
 PDF-Anlage im Verfassen-Fenster. Der automatische Abgleich und die Sichtprüfung
 bestanden. Das zusätzlich geprüfte öffentliche JobFINDER-ZIP war Version 0.1.0.
 
+Die [Wiederholung mit dem Export aus `a3b6192`](https://github.com/justStellaxo/Job-FAInder/actions/runs/52041195227)
+bestand ebenfalls. Die Sichtprüfung bestätigte erneut das Verfassen-Fenster
+mit der richtigen Adresse, dem vollständigen Betreff, den Absätzen und der
+einzigen PDF-Datei (11,3 kB). Es wurde keine Nachricht versendet.
+
 Auf dem Windows-Testsystem waren weder klassisches noch neues Outlook noch
 die frühere Mail-App installiert. Der [Import von Jobalarmen](jobalarmpruefung.md)
 wurde separat mit anonymisierten Originalnachrichten geprüft.
