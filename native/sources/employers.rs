@@ -402,6 +402,7 @@ impl crate::model::Job {
         // Old feeds and search hints kept transport details in the raw
         // company field. They identify a source, never an employer.
         if company.eq_ignore_ascii_case("Siehe Anzeige")
+            || (name == "Websuche" && company.eq_ignore_ascii_case("LinkedIn result"))
             || (name == "Jobalarm" && company.starts_with("Siehe Anzeige (Mail von "))
             || (FEEDS.contains(&name) && company == "latest")
             || (matches!(name, "Websuche" | "SearXNG" | "Jobalarm")

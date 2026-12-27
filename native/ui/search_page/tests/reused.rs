@@ -181,3 +181,33 @@ fn a_link_comparison_expires_on_edits_navigation_and_profile_changes() -> Result
     assert!(app.db.load(first)?.entries[&key].job.excerpt());
     Ok(())
 }
+
+#[test]
+fn the_next_board_run_respects_two_separate_jobs_at_an_alert_link() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = start(dir.path())?;
+    app.finder.leads.push((true, lead(URL)));
+    app.take_leads()?;
+    app.decide(URL, "Beworben")?;
+    app.open_page(Page::Search);
+    app.manual = full();
+    click(&mut app, &ctx, ALL[3]);
+    click(&mut app, &ctx, SAVE);
+    click(&mut app, &ctx, OTHER);
+    let separate = app.selected.clone().unwrap();
+    let mut w = app.db.load(app.id)?;
+    let listing = Job {
+        id: "Lever:test:1".into(),
+        source: "Lever".into(),
+        ..full()
+    };
+    let board = w.add(listing, Some(Source::new("Lever", "test"))).unwrap();
+    assert_ne!(board, URL);
+    assert_eq!(w.entries[URL].job.source, "Jobalarm");
+    assert_eq!(w.entries[URL].job.title, "Koch (m/w/d)");
+    assert_eq!(w.group(URL), [URL]);
+    assert_eq!(w.entries[&separate].status, "Merkliste");
+    assert_eq!(w.entries[URL].status, "Beworben");
+    assert_ne!(w.status_key(&board), URL);
+    Ok(())
+}

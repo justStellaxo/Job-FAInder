@@ -1470,3 +1470,27 @@ fn export_cannot_replace_the_database_or_any_of_its_control_files() -> Result<()
     assert!(Store::open(dir.path()).is_err());
     Ok(())
 }
+
+#[test]
+fn a_different_legacy_web_result_at_the_same_url_keeps_its_own_notes() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let old = dir.path().join("old.db");
+    legacy(
+        &old,
+        "UPDATE search_run_results SET title='Gärtner', review_notes='Gartenschau' WHERE source_name='web-search';",
+    )?;
+    let mut db = Store::open(&dir.path().join("import"))?;
+    let (id, _) = db.import(&old, None)?;
+    let w = db.load(id)?;
+    let key = "https://job-boards.greenhouse.io/muster/jobs/1";
+    assert!(!w.entries[key].notes.contains("Gartenschau"));
+    let hint = w
+        .entries
+        .values()
+        .find(|e| e.job.title == "Gärtner")
+        .unwrap();
+    assert_eq!(hint.job.source, "Websuche");
+    assert_eq!(hint.notes, "Gartenschau");
+    assert_eq!(w.group(key), [key]);
+    Ok(())
+}

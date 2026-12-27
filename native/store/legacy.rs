@@ -151,9 +151,9 @@ fn jobs(
         if job.mode() == Mode::Unknown {
             job.work_mode = mode;
         }
-        // A web excerpt must not replace the employer's own posting.
-        let key = Some(job.key()).filter(|k| web && w.entries.contains_key(k));
-        let Some(key) = key.or_else(|| w.add(job, None)) else {
+        // Use the live search rules: compatible web hits protect board text,
+        // incompatible titles at the same link keep their own decision.
+        let Some(key) = w.add(job, None) else {
             continue;
         };
         totals.jobs += 1;

@@ -609,9 +609,8 @@ impl Ids {
         };
         // Manual entries and web hints follow their existing protection and
         // completion rules. Independent listings keep both origins or IDs.
-        if !job.independent_listing()
-            || (!old.job.independent_listing() && !old.job.conflicts_with_manual(job))
-        {
+        let independent = job.independent_listing() && old.job.independent_listing();
+        if !independent && !old.job.link_conflicts(job) {
             return key;
         }
         let base = format!("posting:{}:{}:{}", id.provider, id.board, id.external);

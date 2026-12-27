@@ -123,12 +123,32 @@ impl Job {
         self.details_disagree(other, false)
     }
 
+    /// A page heading or the link itself is not a job title.
+    fn generic_heading(&self) -> bool {
+        matches!(self.source.as_str(), "SearXNG" | "Websuche" | "Jobalarm")
+            && (self.title.trim() == self.url.trim()
+                || matches!(
+                    fold(self.title.trim()).as_str(),
+                    "suche" | "stellenangebote" | "ausschnitt" | "suchhinweis"
+                ))
+    }
+
+    /// Even a partial posting can contradict another one. A manually edited
+    /// job with an explicit provider ID remains the same posting.
+    pub(crate) fn link_conflicts(&self, other: &Job) -> bool {
+        if self.source == "Manuell" && other.independent_listing() {
+            return self.conflicts_with_manual(other);
+        }
+        if other.source == "Manuell" && self.independent_listing() {
+            return other.conflicts_with_manual(self);
+        }
+        self.details_disagree(other, self.generic_heading() || other.generic_heading())
+    }
+
     /// Search services sometimes return just the page name as the title.
     /// An actual difference must be reviewed before attaching an existing draft.
     pub(crate) fn hint_disagrees(&self, full: &Job) -> bool {
-        let generic = matches!(self.source.as_str(), "SearXNG" | "Websuche" | "Jobalarm")
-            && fold(self.title.trim()) == "suche";
-        self.details_disagree(full, generic)
+        self.details_disagree(full, self.generic_heading())
     }
 
     fn details_disagree(&self, other: &Job, ignore_title: bool) -> bool {
@@ -269,8 +289,7 @@ fn build(entries: &BTreeMap<String, Entry>) -> HashMap<String, Arc<Vec<String>>>
             for (j, b) in keys.iter().enumerate().skip(i + 1) {
                 let (x, y) = (&entries[*a], &entries[*b]);
                 if !distinct_board_jobs(x, y)
-                    && !x.job.conflicts_with_manual(&y.job)
-                    && !y.job.conflicts_with_manual(&x.job)
+                    && !(by_url && x.job.link_conflicts(&y.job))
                     && !matches!((&details[i], &details[j]), (Some(a), Some(b)) if a != b)
                     && similar(&texts[i], &texts[j])
                     && !x.separate.contains(b)
