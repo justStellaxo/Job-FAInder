@@ -190,7 +190,7 @@ fn search_url(base: &str, query: &str, location: &str) -> Result<Url> {
 const MAX_BYTES: u64 = 20_000_000;
 const PAUSE: Duration = Duration::from_millis(500);
 /// Titles searched for in one run.
-const TITLES: usize = 3;
+pub(crate) const TITLES: usize = 3;
 
 pub(crate) fn check(cancel: &AtomicBool) -> Result<()> {
     if cancel.load(Ordering::Relaxed) {

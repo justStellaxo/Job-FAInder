@@ -42,7 +42,10 @@ impl Origin {
 pub(super) struct State {
     /// Runs shown beyond the first page.
     more: usize,
+    retry: Option<retry::Retry>,
 }
+
+mod retry;
 
 impl App {
     pub(super) fn show_run(&mut self, n: usize, fresh: bool) {
@@ -169,22 +172,13 @@ impl App {
                     {
                         open = Some((index, true));
                     }
-                    if !run.failed.is_empty()
-                        && ui
-                            .add_enabled(
-                                idle,
-                                egui::Button::new(
-                                    "Fehlende Quellen mit aktuellem Profil wiederholen",
-                                )
-                                .wrap(),
-                            )
-                            .clicked()
-                    {
-                        again = Some(run.failed.clone());
-                    }
                 });
-                if let Some(source) = retry_one(ui, &run.failed, idle) {
-                    again = Some(vec![source]);
+                if !run.failed.is_empty()
+                    && let Some(sources) =
+                        self.history
+                            .retry(ui, &self.w.profile, index, &run.failed, idle)
+                {
+                    again = Some(sources);
                 }
                 report(ui, run);
                 if excluded > 0 {
@@ -349,32 +343,6 @@ fn summary(ui: &mut Ui, w: &Workspace, run: &Run, excluded: usize) -> String {
         }
     });
     format!("{title} · {when}")
-}
-
-fn retry_one(ui: &mut Ui, failed: &[Source], idle: bool) -> Option<Source> {
-    if failed.len() < 2 {
-        return None;
-    }
-    let mut again = None;
-    let mut buttons = |ui: &mut Ui| {
-        ui.horizontal_wrapped(|ui| {
-            for source in failed {
-                let label = format!("Nur {} wiederholen", source.label());
-                if ui
-                    .add_enabled(idle, egui::Button::new(label).wrap())
-                    .clicked()
-                {
-                    again = Some(source.clone());
-                }
-            }
-        });
-    };
-    if failed.len() <= 3 {
-        buttons(ui);
-    } else {
-        ui.collapsing("Einzelne Quelle wiederholen", buttons);
-    }
-    again
 }
 
 /// Preserve every original line and its order within each section. Lead with

@@ -822,6 +822,7 @@ impl App {
         );
         self.persist_profile()?;
         let p = &self.w.profile;
+        self.history.cancel_retry();
         let adzuna = if sources.iter().any(|s| s.name == "Adzuna") {
             self.finder.access().cloned()
         } else {
@@ -1186,6 +1187,7 @@ impl App {
         self.reminders.agenda = false;
         if page != self.page {
             self.finder.cancel_comparison();
+            self.history.cancel_retry();
             self.data.confirmed = false;
             self.run_notice = false;
             if self.page == Page::Resume {

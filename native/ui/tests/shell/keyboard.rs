@@ -681,3 +681,27 @@ mod reading;
 mod posting;
 
 mod drafts;
+
+#[test]
+fn retry_of_an_unselected_search_engine_focuses_cancel_at_double_size() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    ctx.style_mut(|s| s.scroll_animation = egui::style::ScrollAnimation::none());
+    app.w.runs[0].failed = vec![Source::new("SearXNG", "")];
+    app.w.profile.sources.clear();
+    app.local_url = "http://127.0.0.1:0".into();
+    app.w.profile.query = "Lager".into();
+    app.w.profile.region = "Düsseldorf".into();
+    let size = egui::vec2(425., 295.);
+    press(&mut app, &ctx, size, Modifiers::COMMAND, Key::Num6);
+    let retry = "Fehlende Quellen mit aktuellem Profil wiederholen";
+    tab_to(&mut app, &ctx, size, retry);
+    press(&mut app, &ctx, size, Modifiers::NONE, Key::Enter);
+    let out = settled(&mut app, &ctx, size);
+    assert_eq!(focused(&ctx, &out).2, "Nicht wiederholen");
+    press(&mut app, &ctx, size, Modifiers::NONE, Key::Enter);
+    let out = settled(&mut app, &ctx, size);
+    assert_eq!(focused(&ctx, &out).2, retry);
+    assert!(!app.busy() && app.w.runs.len() == 1);
+    Ok(())
+}

@@ -58,8 +58,10 @@ setzt sie zurück. Auf dem Mac steht `⌘` anstelle von `Strg`.
   erkennbare Ratgeber und Seiten wie Wikipedia, Wiktionary und BERUFENET
   aus. Die Zahl steht im Verlauf. Ältere Hinweise bleiben gespeichert.
 - [Adzuna](adzuna.md) erhält bis zu drei Titel, den ersten Ort und deine
-  Zugangsdaten. Unter Windows liegen die Zugangsdaten in der
-  Anmeldeinformationsverwaltung, sonst gelten sie bis zum Beenden.
+  Zugangsdaten. Der Zugang gilt für **alle Profile**, die Länderauswahl je
+  Profil. Sobald du den Zugang einträgst, kann eine fällige Suche mit
+  bereits gewähltem Adzuna sofort starten. Windows speichert die Angaben in
+  der Anmeldeinformationsverwaltung, sonst gelten sie bis zum Beenden.
 - **Portale im Browser** enthält 116 Links in sieben Gruppen. Suche nach
   Name oder Gruppe und wähle gegebenenfalls Rolle und Ort. Der Browser
   öffnet das gewählte Ziel mit den im Link enthaltenen Suchangaben.
@@ -189,6 +191,13 @@ dass eine Anzeige echt ist.
 beobachteten Firmen. **Treffer anzeigen** oder **Nur neue Treffer anzeigen**
 schränkt die Ansicht auf einen Lauf ein. **Alle Läufe** hebt diese Auswahl
 auf. Die Filter deines Profils bleiben für die normale Suche erhalten.
+
+**Fehlende Quellen mit aktuellem Profil wiederholen** verwendet deine
+heutigen Suchangaben für die früheren Fehlerquellen. Prüfe Titel, Ort und
+Empfänger. Hast du die Websuche oder das betreffende Adzuna-Land inzwischen
+abgewählt, fragt die App nach deiner Zustimmung. **Einmalig wiederholen** gilt
+nur für diesen Lauf. Mit **Nicht wiederholen** kannst du abbrechen.
+Die gespeicherte Auswahl bleibt in beiden Fällen unverändert.
 
 Die **Geplante Suche** ist anfangs aus. Sie läuft alle 6, 12 oder 24 Stunden
 nur in der geöffneten App mit dem gewählten Profil. Eine verpasste Suche wird

@@ -232,3 +232,102 @@ fn a_disconnected_search_stops_progress_and_keeps_received_jobs() -> Result<()> 
     );
     Ok(())
 }
+
+#[test]
+fn a_history_retry_does_not_send_new_terms_to_a_removed_service_without_consent() -> Result<()> {
+    for single in [true, false] {
+        let dir = tempfile::tempdir()?;
+        let (mut app, ctx) = local_app(dir.path())?;
+        let web = Source::new("SearXNG", "");
+        let demo = Source::new("Demo", "");
+        app.w.profile.sources = vec![demo.clone()];
+        app.w.profile.query = "Pflege".into();
+        app.w.profile.region = "Bonn".into();
+        let mut failed = vec![web.clone()];
+        if single {
+            failed.push(demo.clone());
+        }
+        app.w.runs.push(Run {
+            query: "Büro · Berlin".into(),
+            failed,
+            ..Default::default()
+        });
+        app.open_page(Page::History);
+        let retry = if single {
+            "Nur SearXNG wiederholen"
+        } else {
+            "Fehlende Quellen mit aktuellem Profil wiederholen"
+        };
+        click(&mut app, &ctx, retry);
+        assert!(app.live.is_none() && app.run.is_none() && app.db.load(app.id)?.runs.is_empty());
+        let shown = frame(&mut app, &ctx, vec![]);
+        for part in [
+            "SearXNG",
+            "Suchmaschinen",
+            "Pflege",
+            "Bonn",
+            "nicht ausgewählt",
+        ] {
+            assert!(
+                shown.iter().any(|(s, _)| s.contains(part)),
+                "{part} · {shown:?}"
+            );
+        }
+        click(&mut app, &ctx, "Nicht wiederholen");
+        assert!(!app.busy() && app.db.load(app.id)?.runs.is_empty());
+        // The confirmation belongs to just this visit to history.
+        click(&mut app, &ctx, retry);
+        app.open_page(Page::Settings);
+        app.open_page(Page::History);
+        assert!(
+            !frame(&mut app, &ctx, vec![])
+                .iter()
+                .any(|(s, _)| s == "Einmalig wiederholen")
+        );
+        app.local_url = crate::search::tests::fixture(200, r#"{"results":[]}"#);
+        click(&mut app, &ctx, retry);
+        click(&mut app, &ctx, "Einmalig wiederholen");
+        finish(&mut app)?;
+        let saved = app.db.load(app.id)?;
+        assert_eq!(saved.runs.len(), 1);
+        assert_eq!(saved.runs[0].query, "Pflege · Bonn");
+        assert_eq!(saved.runs[0].ok, [web]);
+        assert_eq!(saved.profile.sources, [demo]);
+    }
+    Ok(())
+}
+
+#[test]
+fn history_retry_shows_the_actual_recipients_and_rechecks_each_adzuna_country() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = local_app(dir.path())?;
+    let web = Source::new("SearXNG", "");
+    app.w.profile.sources = vec![web.clone(), Source::new("Adzuna", "de")];
+    app.w.profile.region = "Wien, Bonn".into();
+    app.w.runs.push(Run {
+        query: "Andere Rolle · Ort".into(),
+        failed: vec![web, Source::new("Adzuna", "at")],
+        ..Default::default()
+    });
+    app.open_page(Page::History);
+    let shown = frame(&mut app, &ctx, vec![]);
+    for part in ["Suchmaschinen", "Zugangsdaten", "Wien", "Rust"] {
+        assert!(
+            shown.iter().any(|(s, _)| s.contains(part)),
+            "{part} · {shown:?}"
+        );
+    }
+    click(&mut app, &ctx, "Nur Adzuna at wiederholen");
+    let shown = frame(&mut app, &ctx, vec![]);
+    assert!(
+        shown
+            .iter()
+            .any(|(s, _)| s.contains("Adzuna at") && s.contains("nicht ausgewählt"))
+    );
+    assert!(!app.busy());
+    app.w.profile.query = "Buchhaltung".into();
+    let changed = frame(&mut app, &ctx, vec![]);
+    assert!(!changed.iter().any(|(s, _)| s == "Einmalig wiederholen"));
+    assert!(app.db.load(app.id)?.runs.is_empty());
+    Ok(())
+}

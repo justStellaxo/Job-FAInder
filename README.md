@@ -40,8 +40,10 @@ die folgenden Korrekturen gehören zum Entwicklungsstand.
   immer in dem Profil, in dem die Bewerbung begonnen wurde.
 - Starte die App nach einem Profilwechsel oder nach dem Entfernen eines
   Zugangsschlüssels neu. „Rückgängig“ kann sonst alte Eingaben wieder einfügen.
-- Schalte die geplante Suche vor dem Ändern von Suchbegriffen aus.
-  Vergleiche Titel und Firma vor einer Bewerbung, besonders wenn mehrere
+- Schalte geplante Suchen vor dem Ändern von Suchbegriffen und dem Löschen
+  von Profilen aus. Wiederhole eine fehlgeschlagene Suche nur, wenn die
+  damaligen Dienste deine aktuellen Suchbegriffe erhalten dürfen.
+- Vergleiche Titel und Firma vor einer Bewerbung, besonders wenn mehrere
   Stellen dieselbe Internetadresse verwenden.
 
 | System | Paket | Start nach dem vollständigen Entpacken |
