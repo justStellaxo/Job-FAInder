@@ -1672,13 +1672,15 @@ mod tests {
     fn exports_pdf_that_can_be_read_again() {
         let dir = Dir::new();
         let path = dir.0.join("Lebenslauf.pdf");
-        let text =
-            format!("{CV}\n\nÄÖÜ äöü ß € „Größe“ – é\n2019 – 2021\tMuster & Söhne (Zürich) \\");
+        let text = format!(
+            "{CV}\n\nŁukasz Şahin, Олена\nÄÖÜ äöü ß € „Größe“ – é\n2019 – 2021\tMuster & Söhne (Zürich) \\"
+        );
         export(&path, &text).unwrap();
         let back = read(&path).unwrap();
         for line in [
             "Max Muster",
             "• Aufbau einer Plattform mit Rust und PostgreSQL für 200 Kunden.",
+            "Łukasz Şahin, Олена",
             "ÄÖÜ äöü ß € „Größe“ – é",
             "2019 – 2021 Muster & Söhne (Zürich) \\",
         ] {
@@ -1687,7 +1689,9 @@ mod tests {
         assert_eq!(skills(&back), skills(CV));
         assert_eq!(check_pdf(fs::read(&path).unwrap()).unwrap(), 1);
         let error = export(&path, "Jan Łuczak ✓").unwrap_err().to_string();
-        assert!(error.contains('Ł') && error.contains('✓'), "{error}");
+        assert!(!error.contains('Ł') && error.contains('✓'), "{error}");
+        let error = export(&path, "Jan 花uczak ✓").unwrap_err().to_string();
+        assert!(error.contains('花') && error.contains('✓'), "{error}");
         assert!(read(&path).unwrap().contains("Max Muster"));
     }
 

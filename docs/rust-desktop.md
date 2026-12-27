@@ -56,13 +56,15 @@ und unter Linux ein Desktop mit Dateiauswahldienst (XDG-Portal) werden benötigt
    „Nicht mehr gefunden“ gilt nur nach vollständigem Abruf eines Arbeitgeberboards. Ohne Angabe der Quelle
    liest die App Stufe, Arbeitszeit, Vertrag, Sprache und Gehalt aus dem Text. Das kann falsch sein.
 5. **Lebenslauf:** TXT, Markdown, DOCX oder PDF mit Textebene importieren. PDF und DOCX bis 10 MB bleiben
-   unverändert gespeichert. Kenntnisse mit Fundstelle prüfen und bestätigen, nur bestätigte zählen.
+   unverändert gespeichert. Kenntnisse mit Fundstelle prüfen und bestätigen. Die Passung berücksichtigt auch die im Suchprofil gewünschten Kenntnisse.
    Kontaktdaten und Anlagen (PDF) ebenfalls hier eintragen. Grenzen: Datei 20 MB, Text 2 MB.
 6. **Stelle öffnen und Unterlagen vorbereiten:** Entwurf aus belegten Passagen, Gerüst für das Anschreiben,
    Checkliste und Gesprächsfragen. Nach der Bestätigung als PDF, Word oder Text ausgeben, einzeln oder als
    **Bewerbungsmappe**. Verschlüsselte PDFs werden abgelehnt, digitale Signaturen gelten in der Mappe
-   nicht mehr. PDFs kennen nur westeuropäische Zeichen, andere nennt die App vorher. Die Prüfung auf
-   unbelegte Angaben kann unnötig warnen und Fehler übersehen.
+   nicht mehr. Die PDF-Dateien enthalten die benötigten Zeichen der Schrift Carlito, darunter
+   erweiterte lateinische und kyrillische Buchstaben. Fehlende Zeichen nennt die App vor dem Export.
+   Offene Angaben und Kenntnisse einzeln bestätigen. Bitte den ganzen Text prüfen, denn auch eine
+   gefundene Textstelle kann etwas anderes bedeuten.
    Der **E-Mail-Entwurf** ist eine lokale `.eml`-Datei. Die App verschickt nichts.
 7. **Bewerben:** über die Originalanzeige oder mit der [Browserassistenz](rust-browser.md). Auch „Nur
    ausfüllen“ kann Daten an den Arbeitgeber übertragen. Die App warnt, wenn es für die Stelle schon eine

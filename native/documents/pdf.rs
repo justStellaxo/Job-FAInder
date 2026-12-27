@@ -1,12 +1,18 @@
-//! Text as A4 pages in Helvetica, one of the fonts every PDF reader has to provide.
+//! Text on A4 pages with an embedded font and searchable Unicode text.
+
+mod font;
 
 use crate::cv::{self, Style};
 use anyhow::{Result, ensure};
+use font::Fonts;
 use lopdf::{
     Document, Object, Stream,
     content::{Content, Operation},
     dictionary,
 };
+
+use std::collections::HashSet;
+use unicode_normalization::UnicodeNormalization;
 
 const PAGE: (f32, f32) = (595.28, 841.89);
 const LEFT: f32 = 70.9;
@@ -17,69 +23,41 @@ const BODY: f32 = 10.5;
 const TAB: f32 = 36.;
 const INDENT: f32 = 13.;
 
-/// Advance widths of Helvetica and Helvetica-Bold for the WinAnsi codes 32 to 255.
-#[rustfmt::skip]
-const WIDTHS: [[u16; 224]; 2] = [
-    [
-        278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556,
-        556, 556, 278, 278, 584, 584, 584, 556, 1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778,
-        667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556, 333, 556, 556, 500, 556, 556, 278, 556,
-        556, 222, 222, 500, 222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584, 0,
-        556, 0, 222, 556, 333, 1000, 556, 556, 333, 1000, 667, 333, 1000, 0, 611, 0, 0, 222, 222, 333, 333, 350, 556, 1000,
-        333, 1000, 500, 333, 944, 0, 500, 667, 278, 333, 556, 556, 556, 556, 260, 556, 333, 737, 370, 556, 584, 333, 737, 333,
-        400, 584, 333, 333, 333, 556, 537, 278, 333, 333, 365, 556, 834, 834, 834, 611, 667, 667, 667, 667, 667, 667, 1000, 722,
-        667, 667, 667, 667, 278, 278, 278, 278, 722, 722, 778, 778, 778, 778, 778, 584, 778, 722, 722, 722, 722, 667, 667, 611,
-        556, 556, 556, 556, 556, 556, 889, 500, 556, 556, 556, 556, 278, 278, 278, 278, 556, 556, 556, 556, 556, 556, 556, 584,
-        611, 556, 556, 556, 556, 500, 556, 500,
-    ],
-    [
-        278, 333, 474, 556, 556, 889, 722, 238, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556,
-        556, 556, 333, 333, 584, 584, 584, 611, 975, 722, 722, 722, 722, 667, 611, 778, 722, 278, 556, 722, 611, 833, 722, 778,
-        667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 333, 278, 333, 584, 556, 333, 556, 611, 556, 611, 556, 333, 611,
-        611, 278, 278, 556, 278, 889, 611, 611, 611, 611, 389, 556, 333, 611, 556, 778, 556, 556, 500, 389, 280, 389, 584, 0,
-        556, 0, 278, 556, 500, 1000, 556, 556, 333, 1000, 667, 333, 1000, 0, 611, 0, 0, 278, 278, 500, 500, 350, 556, 1000,
-        333, 1000, 556, 333, 944, 0, 500, 667, 278, 333, 556, 556, 556, 556, 280, 556, 333, 737, 370, 556, 584, 333, 737, 333,
-        400, 584, 333, 333, 333, 611, 556, 278, 333, 333, 365, 556, 834, 834, 834, 611, 722, 722, 722, 722, 722, 722, 1000, 722,
-        667, 667, 667, 667, 278, 278, 278, 278, 722, 722, 778, 778, 778, 778, 778, 584, 778, 722, 722, 722, 722, 667, 667, 611,
-        556, 556, 556, 556, 556, 556, 889, 556, 556, 556, 556, 556, 278, 278, 278, 278, 611, 611, 611, 611, 611, 611, 611, 584,
-        611, 611, 611, 611, 611, 556, 611, 556,
-    ],
-];
-
-fn encode(c: char) -> Option<u8> {
-    let c = match c {
-        // The non-breaking hyphen looks the same.
-        '\u{2010}' | '\u{2011}' => '-',
-        c => c,
-    };
-    (0x20..=0xFF)
-        .find(|b| cv::windows_1252(*b) == c)
-        .filter(|b| WIDTHS[0][usize::from(b - 32)] > 0)
+fn paragraphs(text: &str) -> Vec<cv::Block> {
+    cv::blocks(&cv::normalize(text).nfc().collect::<String>())
 }
 
-/// Characters the built-in font cannot show, each once.
+/// Characters the PDF font cannot show, each once.
 pub fn unsupported(text: &str) -> Vec<char> {
+    missing_characters(&paragraphs(text))
+}
+
+fn missing_characters(blocks: &[cv::Block]) -> Vec<char> {
     let mut out = Vec::new();
+    let mut seen = HashSet::new();
     // Bullets of any shape are drawn as "•" and are not part of the blocks.
-    for block in cv::blocks(&cv::normalize(text)) {
-        for c in block.text.chars() {
-            if c != '\t' && encode(c).is_none() && !out.contains(&c) {
-                out.push(c);
+    for block in blocks {
+        let heading = matches!(block.style, Style::Heading(_));
+        for (text, strong) in cv::runs(&block.text) {
+            for c in text.chars() {
+                if c != '\t' && !font::supports(c, heading || strong) && seen.insert(c) {
+                    out.push(c);
+                }
             }
         }
     }
     out
 }
 
-type Glyph = (u8, bool);
-/// Position in the line, bold, encoded text.
-type Segment = (f32, bool, Vec<u8>);
+type Glyph = (char, bool);
+/// Position in the line, bold, text.
+type Segment = (f32, bool, String);
 
-fn advance(x: f32, (code, bold): Glyph, size: f32) -> f32 {
-    if code == b'\t' {
+fn advance(x: f32, (c, bold): Glyph, size: f32) -> f32 {
+    if c == '\t' {
         ((x / TAB).floor() + 1.) * TAB
     } else {
-        x + f32::from(WIDTHS[usize::from(bold)][usize::from(code - 32)]) * size / 1000.
+        x + font::width(c, bold) * size / 1000.
     }
 }
 
@@ -88,12 +66,12 @@ fn segments(line: &[Glyph], size: f32) -> Vec<Segment> {
     let mut x = 0.;
     let mut open = false;
     for &(code, bold) in line {
-        if code == b'\t' {
+        if code == '\t' {
             open = false;
         } else if let Some((.., text)) = out.last_mut().filter(|s| open && s.1 == bold) {
             text.push(code);
         } else {
-            out.push((x, bold, vec![code]));
+            out.push((x, bold, code.to_string()));
             open = true;
         }
         x = advance(x, (code, bold), size);
@@ -104,13 +82,9 @@ fn segments(line: &[Glyph], size: f32) -> Vec<Segment> {
 fn wrap(text: &str, size: f32, bold: bool, width: f32) -> Vec<Vec<Segment>> {
     let glyphs: Vec<Glyph> = cv::runs(text)
         .into_iter()
-        .flat_map(|(part, strong)| {
-            part.chars()
-                .filter_map(|c| if c == '\t' { Some(b'\t') } else { encode(c) })
-                .map(move |code| (code, strong || bold))
-        })
+        .flat_map(|(part, strong)| part.chars().map(move |c| (c, strong || bold)))
         .collect();
-    let blank = |i: usize| matches!(glyphs.get(i), Some((b' ' | b'\t', _)));
+    let blank = |i: usize| matches!(glyphs.get(i), Some((' ' | '\t', _)));
     let mut lines = Vec::new();
     let mut start = 0;
     while start < glyphs.len() {
@@ -140,13 +114,13 @@ fn wrap(text: &str, size: f32, bold: bool, width: f32) -> Vec<Vec<Segment>> {
 
 type Page = Vec<Operation>;
 
-fn show(page: &mut Page, (x, y): (f32, f32), size: f32, bold: bool, text: Vec<u8>) {
+fn show(page: &mut Page, (x, y): (f32, f32), size: f32, bold: bool, text: Object) {
     let font = if bold { "F2" } else { "F1" };
     for (operator, operands) in [
         ("BT", vec![]),
         ("Tf", vec![font.into(), size.into()]),
         ("Td", vec![x.into(), y.into()]),
-        ("Tj", vec![Object::string_literal(text)]),
+        ("Tj", vec![text]),
         ("ET", vec![]),
     ] {
         page.push(Operation::new(operator, operands));
@@ -156,13 +130,14 @@ fn show(page: &mut Page, (x, y): (f32, f32), size: f32, bold: bool, text: Vec<u8
 /// A4 document from plain text with the headings, lists and `**bold**` parts of the Word export.
 /// Fails instead of replacing characters the font does not have, see `unsupported`.
 pub fn pdf(title: &str, text: &str) -> Result<Vec<u8>> {
-    let missing = unsupported(text);
+    let blocks = paragraphs(text);
+    let missing = missing_characters(&blocks);
     ensure!(
         missing.is_empty(),
         "Diese Zeichen kann das PDF nicht darstellen: {}. Bitte ersetzen oder Word verwenden.",
         list(&missing)
     );
-    let blocks = cv::blocks(&cv::normalize(text));
+    let mut fonts = Fonts::default();
     ensure!(!blocks.is_empty(), "Der Text ist leer.");
     let start = PAGE.1 - TOP;
     let mut done: Vec<Page> = Vec::new();
@@ -198,16 +173,22 @@ pub fn pdf(title: &str, text: &str) -> Result<Vec<u8>> {
             needed = leading;
             y -= leading;
             if bullet && index == 0 {
-                show(&mut page, (LEFT, y), size, false, vec![0x95]);
+                show(&mut page, (LEFT, y), size, false, fonts.encode("•", false));
             }
             for (x, bold, text) in line {
-                show(&mut page, (LEFT + indent + x, y), size, bold, text);
+                show(
+                    &mut page,
+                    (LEFT + indent + x, y),
+                    size,
+                    bold,
+                    fonts.encode(&text, bold),
+                );
             }
         }
         y -= after;
     }
     done.push(page);
-    save(title, done)
+    save(title, done, fonts)
 }
 
 pub fn list(chars: &[char]) -> String {
@@ -218,26 +199,18 @@ pub fn list(chars: &[char]) -> String {
         .join(", ")
 }
 
-fn save(title: &str, pages: Vec<Page>) -> Result<Vec<u8>> {
+fn save(title: &str, pages: Vec<Page>, mut fonts: Fonts) -> Result<Vec<u8>> {
     let count = pages.len();
     let mut doc = Document::with_version("1.7");
     let tree = doc.new_object_id();
-    let font = |name: &str| {
-        dictionary! {
-            "Type" => "Font", "Subtype" => "Type1", "BaseFont" => name, "Encoding" => "WinAnsiEncoding",
-        }
-    };
-    let resources = doc.add_object(dictionary! {
-        "Font" => dictionary! { "F1" => font("Helvetica"), "F2" => font("Helvetica-Bold") },
-    });
+    let resources = doc.new_object_id();
     let mut kids: Vec<Object> = Vec::new();
     for (index, mut page) in pages.into_iter().enumerate() {
         if count > 1 {
             let label = format!("Seite {} von {count}", index + 1);
-            let glyphs: Vec<Glyph> = label.bytes().map(|b| (b, false)).collect();
-            let width = glyphs.iter().fold(0., |x, g| advance(x, *g, 8.5));
+            let width = label.chars().fold(0., |x, c| advance(x, (c, false), 8.5));
             let at = ((PAGE.0 - width) / 2., 32.);
-            show(&mut page, at, 8.5, false, label.into_bytes());
+            show(&mut page, at, 8.5, false, fonts.encode(&label, false));
         }
         let content = Content { operations: page }.encode()?;
         let content = doc.add_object(Stream::new(dictionary! {}, content));
@@ -249,6 +222,9 @@ fn save(title: &str, pages: Vec<Page>) -> Result<Vec<u8>> {
             .into(),
         );
     }
+    // The font subsets now include the page numbers as well.
+    let dictionary = fonts.resources(&mut doc)?;
+    doc.set_object(resources, dictionary);
     doc.set_object(
         tree,
         dictionary! { "Type" => "Pages", "Kids" => kids, "Count" => count as i64 },
@@ -262,7 +238,7 @@ mod tests {
 
     fn width(line: &[Segment], size: f32) -> f32 {
         let (x, bold, text) = line.last().unwrap();
-        text.iter().fold(*x, |x, c| advance(x, (*c, *bold), size))
+        text.chars().fold(*x, |x, c| advance(x, (c, *bold), size))
     }
 
     #[test]
@@ -271,13 +247,10 @@ mod tests {
         let lines = wrap(&text, BODY, false, 200.);
         assert!(lines.len() > 6);
         assert!(lines.iter().all(|l| width(l, BODY) <= 200.));
-        let all: Vec<u8> = lines.iter().flatten().flat_map(|s| s.2.clone()).collect();
+        let all: String = lines.iter().flatten().map(|s| s.2.as_str()).collect();
         let expected = text.replace("**", "");
-        assert_eq!(
-            String::from_utf8(all).unwrap().replace(' ', ""),
-            expected.replace(' ', "")
-        );
-        assert!(lines[0].iter().any(|s| s.1 && s.2 == b"fettes Wort"));
+        assert_eq!(all.replace(' ', ""), expected.replace(' ', ""));
+        assert!(lines[0].iter().any(|s| s.1 && s.2 == "fettes Wort"));
         let columns = wrap("2020\tFirma", BODY, false, 200.);
         assert_eq!(columns[0][1].0, TAB);
         assert!(wrap("", BODY, false, 200.).is_empty());
@@ -301,10 +274,52 @@ mod tests {
     }
 
     #[test]
+    fn multilingual_lines_keep_their_text_and_font_subsets() -> Result<()> {
+        let text = "Łukasz **Şahin**, Олена\n**Łódź → Київ**\nGarcía-Илья‐Žan‑Çağrı";
+        let bytes = pdf("Bewerbung", text)?;
+        let back = pdf_extract::extract_text_from_mem(&bytes)?;
+        assert_eq!(back.trim(), text.replace("**", ""));
+
+        let doc = Document::load_mem(&bytes)?;
+        let fonts = doc.get_page_fonts(doc.page_iter().next().unwrap())?;
+        assert_eq!(fonts.len(), 2);
+        for font in fonts.values() {
+            assert!(font.has(b"ToUnicode"));
+            let descendant = font.get(b"DescendantFonts")?.as_array()?[0].as_reference()?;
+            let cid = doc.get_dictionary(descendant)?;
+            let descriptor = doc.get_dict_in_dict(cid, b"FontDescriptor")?;
+            let file = doc.get_object(descriptor.get(b"FontFile2")?.as_reference()?)?;
+            let subset = file.as_stream()?.get_plain_content()?;
+            let face = ttf_parser::Face::parse(&subset, 0).unwrap();
+            assert!((5..100).contains(&face.number_of_glyphs()));
+            let gids = doc.get_object(cid.get(b"CIDToGIDMap")?.as_reference()?)?;
+            let map = gids.as_stream()?.get_plain_content()?;
+            for &gid in map.as_chunks::<2>().0.iter().skip(1) {
+                let id = u16::from_be_bytes(gid);
+                assert!(id > 0 && id < face.number_of_glyphs());
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn wide_letters_and_long_character_maps_survive_line_breaks() -> Result<()> {
+        let mut text: String = ('Ā'..='ſ').collect();
+        text.push_str(&"ЖШЩ".repeat(80));
+        let lines = wrap(&text, BODY, false, 200.);
+        assert!(lines.len() > 10);
+        assert!(lines.iter().all(|l| width(l, BODY) <= 200.));
+        let back = pdf_extract::extract_text_from_mem(&pdf("Text", &text)?)?;
+        assert_eq!(back.split_whitespace().collect::<String>(), text);
+        Ok(())
+    }
+
+    #[test]
     fn unknown_characters_are_named() {
         assert!(unsupported("Größe\t€ „a“ – • Straße\u{2011}Weg\u{ad} a\u{308}\n").is_empty());
-        assert_eq!(unsupported("Łódź → Ł"), ['Ł', 'ź', '→']);
-        assert!(pdf("a", "→").unwrap_err().to_string().contains("„→“"));
+        assert!(unsupported("Łódź → Ł").is_empty());
+        assert_eq!(unsupported("Łódź 花✓ ⌘ 花"), ['花', '✓', '⌘']);
+        assert!(pdf("a", "⌘").unwrap_err().to_string().contains("„⌘“"));
         assert!(pdf("a", " \n").is_err());
     }
 }

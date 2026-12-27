@@ -20,6 +20,7 @@ import signing
 
 ROOT = Path(__file__).resolve().parents[1]
 ICONS = ROOT / "packaging" / "windows"
+FONT_LICENSE = ROOT / "native" / "documents" / "pdf" / "OFL.txt"
 PACKAGE = tomllib.loads((ROOT / "Cargo.toml").read_text("utf-8"))["package"]
 VERSION = PACKAGE["version"]
 GUIDES = ("rust-desktop.md", "rust-browser.md", "adzuna.md", "feeds.md", "arbeitgeber.md", "boards.md")
@@ -145,6 +146,7 @@ def assemble(stage: Path, config: signing.Signing) -> Path:
     shutil.copy2(ROOT / "LICENSE", data / "LICENSE")
     rust_licenses(data / "licenses")
     shutil.copy2(ROOT / "packaging" / "geonames.txt", data / "licenses" / "geonames.txt")
+    shutil.copy2(FONT_LICENSE, data / "licenses" / "Carlito-OFL.txt")
     if MAC:
         (data / "jobfinder.icns").write_bytes(icns((ICONS / "jobfinder.png").read_bytes()))
     elif WINDOWS:
@@ -176,7 +178,7 @@ def check_windows_zip(archive: Path, config: signing.Signing) -> None:
         with zipfile.ZipFile(archive) as package:
             package.extractall(folder)
         product = Path(folder) / "JobFINDER"
-        for name in ("README.md", *GUIDES[1:], "LICENSE", "licenses/rust-crates.txt"):
+        for name in ("README.md", *GUIDES[1:], "LICENSE", "licenses/rust-crates.txt", "licenses/Carlito-OFL.txt"):
             if not (product / name).is_file():
                 raise RuntimeError(f"{archive.name}: missing {name}")
         if config.windows:

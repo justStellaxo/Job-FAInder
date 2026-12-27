@@ -84,6 +84,19 @@ class SigningTests(unittest.TestCase):
         self.enterContext(patch.object(signing.sys, "platform", "win32" if windows else "darwin"))
         os.environ[signing.WINDOWS if windows else signing.MAC] = CERT
 
+    def test_pdf_font_license_in_all_packages(self):
+        self.prepare(False)
+        license_text = bundle.FONT_LICENSE.read_bytes()
+        self.assertIn(b"The Carlito Project Authors", license_text)
+        self.assertIn(b"SIL OPEN FONT LICENSE Version 1.1", license_text)
+        for platform in ("linux", "windows", "mac"):
+            with self.subTest(platform=platform), patch.multiple(
+                bundle, WINDOWS=platform == "windows", MAC=platform == "mac",
+            ), patch("signing.run"), patch.object(Path, "symlink_to"):
+                product = bundle.assemble(self.root / platform, signing.Signing())
+                data = product / "Contents/Resources" if platform == "mac" else product
+                self.assertEqual((data / "licenses/Carlito-OFL.txt").read_bytes(), license_text)
+
     def test_windows_verifies_both_executables_after_extraction(self):
         self.prepare(True)
         with patch("signing.run") as run:

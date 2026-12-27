@@ -19,6 +19,7 @@ use std::{
     path::Path,
     process::Command,
 };
+use unicode_normalization::UnicodeNormalization;
 
 /// Limit for one stored file.
 pub const MAX_FILE: usize = 10 * 1024 * 1024;
@@ -105,28 +106,52 @@ pub fn attachment(path: &Path) -> Result<(String, Vec<u8>)> {
 pub fn file_name(parts: &[&str], extension: &str) -> String {
     let clean = |part: &&str| {
         let mut out = String::new();
-        for c in part.chars() {
-            match c {
-                'ä' => out.push_str("ae"),
-                'ö' => out.push_str("oe"),
-                'ü' => out.push_str("ue"),
-                'Ä' => out.push_str("Ae"),
-                'Ö' => out.push_str("Oe"),
-                'Ü' => out.push_str("Ue"),
-                'ß' => out.push_str("ss"),
-                'à' | 'á' | 'â' => out.push('a'),
-                'è' | 'é' | 'ê' => out.push('e'),
-                'ç' => out.push('c'),
-                c if c.is_ascii_alphanumeric() => out.push(c),
-                _ if !out.is_empty() && !out.ends_with('-') => out.push('-'),
-                _ => {}
+        for c in part.nfc() {
+            let letters = match c {
+                'ä' => "ae",
+                'ö' => "oe",
+                'ü' => "ue",
+                'Ä' => "Ae",
+                'Ö' => "Oe",
+                'Ü' => "Ue",
+                'ß' => "ss",
+                'ẞ' => "SS",
+                // The Cyrillic hard and soft signs would otherwise add hyphens inside names.
+                'Ь' | 'ь' | 'Ъ' | 'ъ' => "",
+                c if c.is_alphanumeric() => any_ascii::any_ascii_char(c),
+                _ => "-",
+            };
+            // Transliterations may themselves contain punctuation or spaces.
+            for ch in letters.chars() {
+                if ch.is_ascii_alphanumeric() {
+                    out.push(ch);
+                } else if !out.is_empty() && !out.ends_with('-') {
+                    out.push('-');
+                }
+            }
+            if out.len() >= 40 {
+                break;
             }
         }
         out.truncate(40);
         out.trim_end_matches('-').to_owned()
     };
     let parts: Vec<_> = parts.iter().map(clean).filter(|p| !p.is_empty()).collect();
-    format!("{}.{extension}", parts.join("_"))
+    let mut name = parts.join("_");
+    if name.is_empty() {
+        name.push_str("Dokument");
+    }
+    // A standalone transliterated name can coincide with a Windows device.
+    let upper = name.to_ascii_uppercase();
+    if matches!(upper.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || matches!(
+            upper.as_bytes(),
+            [b'C', b'O', b'M', b'1'..=b'9'] | [b'L', b'P', b'T', b'1'..=b'9']
+        )
+    {
+        name.insert(0, '_');
+    }
+    format!("{name}.{extension}")
 }
 
 pub fn size(bytes: usize) -> String {
@@ -191,7 +216,7 @@ mod tests {
             ),
             (
                 "Lebenslauf",
-                "Lea Müller\n\n**Kenntnisse**\n- Messtechnik\n- Qualitätssicherung",
+                "Lea Müller\nŁukasz **Şahin**, Олена\n\n**Kenntnisse**\n- Messtechnik\n- Qualitätssicherung",
             ),
         ] {
             let filename = file_name(&[name], "pdf");
@@ -215,6 +240,60 @@ mod tests {
         if std::env::var_os("JOBFINDER_KEEP_DOCUMENTS").is_some() {
             println!("Testdateien in {}", dir.keep().display());
         }
+        Ok(())
+    }
+
+    #[test]
+    fn multilingual_file_names_are_safe() {
+        assert_eq!(file_name(&["Łukasz"], "pdf"), "Lukasz.pdf");
+        assert_eq!(file_name(&["Ольга"], "pdf"), "Olga.pdf");
+        assert_eq!(
+            file_name(&["Bewerbung", "Şahin-García", "Олена"], "pdf"),
+            "Bewerbung_Sahin-Garcia_Olena.pdf"
+        );
+        assert_eq!(
+            file_name(&["S\u{327}ahin", "Mu\u{308}ller"], "pdf"),
+            "Sahin_Mueller.pdf"
+        );
+        assert_eq!(file_name(&["../Олена\r\n\\Łódź"], "pdf"), "Olena-Lodz.pdf");
+        assert_eq!(file_name(&[".."], "pdf"), "Dokument.pdf");
+        assert_eq!(file_name(&["CÓN"], "pdf"), "_CON.pdf");
+    }
+
+    #[test]
+    fn mail_attachment_preserves_names_and_order() -> Result<()> {
+        use base64::{Engine, engine::general_purpose::STANDARD};
+
+        let letter = "Łukasz Şahin, Олена";
+        let cv = "Олена García in Łódź";
+        let parts = [
+            ("Anschreiben".into(), pdf("Brief", letter)?),
+            ("Lebenslauf".into(), pdf("CV", &format!("**{cv}**"))?),
+        ];
+        let bundle = bundle("Bewerbung", &parts)?;
+        let name = file_name(&["Bewerbung", "Şahin", "Олена"], "pdf");
+        let draft = Message {
+            to: "team@example.org",
+            subject: letter,
+            body: "Guten Tag",
+            files: vec![(name, "application/pdf", bundle.bytes)],
+        };
+        let mail = String::from_utf8(draft.eml()?)?;
+        let (_, payload) = mail
+            .split_once("filename=\"Bewerbung_Sahin_Olena.pdf\"\r\n\r\n")
+            .unwrap();
+        let data = payload.split_once("\r\n--").unwrap().0;
+        let bytes = STANDARD.decode(data.replace("\r\n", ""))?;
+        let pages = pdf_extract::extract_text_from_mem_by_pages(&bytes)?;
+        assert_eq!(pages.len(), 2);
+        assert_eq!(pages[0].trim(), letter);
+        assert_eq!(pages[1].trim(), cv);
+
+        // Reading the two pages as a CV must not add page markers.
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("Bewerbung.pdf");
+        write(&path, &bytes)?;
+        assert_eq!(crate::cv::read(&path)?, format!("{letter}\n\n{cv}"));
         Ok(())
     }
 

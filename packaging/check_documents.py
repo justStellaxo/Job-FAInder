@@ -60,6 +60,8 @@ def verify(folder: Path) -> None:
                     actual.save(folder / f"Seite-{position + 1}.png")
                     position += 1
         assert position == len(bundle)
+        assert "Łukasz Şahin, Олена" in bundle[1].get_text().splitlines()
+        assert all(glyph != 0 for span in bundle[1].get_texttrace() for _, glyph, *_ in span["chars"])
         assert "Prüfung" in bundle[2].get_text()
         assert bundle[3].get_images()
 

@@ -128,6 +128,14 @@ zusätzlich den jeweiligen Bericht.
 | C-01c | Ein bestätigtes Anschreiben lässt sich als Word-Datei ausgeben. | Erfüllt | `answers_and_exports_stay_with_their_job` |
 | C-01d | Ohne Freigabe kein Export, auch beim direkten Aufruf. | Erfüllt | `exports_require_finished_documents_and_explicit_approval` |
 
+## C-02 · PDF-Dokumente
+
+| Kennung | Prüfkriterium | Stand | Beleg |
+| --- | --- | --- | --- |
+| C-02a | Text im PDF lässt sich auswählen und wieder einlesen. | Erfüllt | `exports_pdf_that_can_be_read_again`, `multilingual_lines_keep_their_text_and_font_subsets` |
+| C-02b | Umlaute, erweiterte lateinische und kyrillische Namen bleiben erhalten. Nur Dateinamen verwenden eine Umschrift. | Erfüllt | `multilingual_file_names_are_safe`, `mail_attachment_preserves_names_and_order`, [unabhängiger PDF-Test vom 27.12.2026](dokumentenpruefung.md#mehrsprachige-namen--27122026) |
+| C-02c | Lesereihenfolge und Reihenfolge der Anlagen sind geprüft. | Erfüllt | `letter_bundle_and_mail_draft`, `parts_keep_their_order_and_pages`, `wide_letters_and_long_character_maps_survive_line_breaks` |
+
 ## C-04 · Zahlen zu Bewerbungen
 
 | Kennung | Prüfkriterium | Stand | Beleg |
@@ -157,6 +165,7 @@ zusätzlich den jeweiligen Bericht.
 
 | Kennung | Prüfkriterium | Stand | Beleg |
 | --- | --- | --- | --- |
+| U-04 | Beim Wiedereinlesen mehrseitiger PDFs fügt die App keine Seitenmarken in den Text ein. | Erfüllt | `multilingual_lines_keep_their_text_and_font_subsets`, `mail_attachment_preserves_names_and_order` |
 | U-05 | Profil, Notiz und Mailentwurf bleiben erhalten. Vor dem Verwerfen einer angefangenen Stelle und offener Jobalarm-Links fragt die App nach. | Erfüllt | `an_unsaved_profile_survives_close_switch_and_retry`, `due_jobs_at_start_and_typed_text_survives`, `mail_edits_stay_with_their_job_across_restart_and_cv_erasure`, `closing_with_a_half_entered_job_requires_an_explicit_choice`, `uncommitted_mail_links_also_need_a_close_decision` |
 | U-12 | Die Einordnung berücksichtigt Absagen, Hybrid und Angaben der Quelle. | Erfüllt | `denied_remote_and_hybrid_work_in_short_and_long_postings`, `a_false_remote_flag_does_not_overrule_the_text`, `a_provider_default_is_not_an_office_requirement_in_the_remote_search` |
 | U-24 | Späte Ergebnisse bleiben bei der richtigen Bewerbung. | Erfüllt | `the_app_stays_usable_during_a_search`, `tasks_run_one_at_a_time_and_answer_the_right_job`, `a_completed_mail_export_never_opens_for_another_job` |

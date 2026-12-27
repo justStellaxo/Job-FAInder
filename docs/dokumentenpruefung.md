@@ -210,3 +210,25 @@ Aufruf für jedes vorhandene Programm wiederholen. Er zeigt den Pfad zur erzeugt
   Seiten mit den PNG-Dateien im Testordner vergleichen.
 - **Kein Versand.** Weder „Senden“ noch „Später senden“ wählen. Fehlende Programme,
   Kontozwang und nicht verfügbare Vorschau ausdrücklich als ungeprüft festhalten.
+
+## Mehrsprachige Namen · 27.12.2026
+
+Unter Linux haben wir mit `external_documents` einen Lebenslauf mit Łukasz,
+Şahin und Олена als PDF erstellt und zusammen mit dem Anschreiben und
+einer extern erzeugten Anlage in einen lokalen Mailentwurf übernommen.
+PyMuPDF 2.3 las die PDF-Texte unabhängig von JobFINDER zurück und verglich
+die Seiten der Mappe mit den einzelnen Dokumenten. Alle Prüfungen bestanden.
+Es wurde keine Nachricht versendet.
+
+`multilingual_lines_keep_their_text_and_font_subsets` und
+`wide_letters_and_long_character_maps_survive_line_breaks` prüfen zusätzlich
+Zeilenumbruch und Lesereihenfolge. `mail_attachment_preserves_names_and_order`
+liest den tatsächlichen Anhang aus der Maildatei zurück. Nur automatisch
+vorgeschlagene Dateinamen verwenden eine lateinische Umschrift.
+
+Die unveränderten Schriftdateien stammen aus dem
+[Carlito-Verzeichnis von Google Fonts](https://github.com/google/fonts/tree/main/ofl/carlito).
+Der [Lizenztext](https://raw.githubusercontent.com/google/fonts/main/ofl/carlito/OFL.txt)
+liegt den Paketen als `licenses/Carlito-OFL.txt` bei.
+`python3 -m unittest discover -s packaging` bestand mit elf Tests,
+darunter `test_pdf_font_license_in_all_packages`.

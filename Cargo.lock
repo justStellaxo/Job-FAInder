@@ -188,6 +188,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "any_ascii"
+version = "0.3.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "90c6333e01ba7235575b6ab53e5af10f1c327927fd97c36462917e289557ea64"
+
+[[package]]
 name = "anyhow"
 version = "1.0.105"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2140,6 +2146,7 @@ dependencies = [
 name = "jobfinder"
 version = "0.1.1"
 dependencies = [
+ "any_ascii",
  "anyhow",
  "base64 0.22.1",
  "chrono",
@@ -2157,8 +2164,11 @@ dependencies = [
  "scraper",
  "serde",
  "serde_json",
+ "subsetter",
  "tempfile",
+ "ttf-parser",
  "tungstenite",
+ "unicode-normalization",
  "url",
  "winresource",
  "zip",
@@ -4024,6 +4034,15 @@ dependencies = [
  "quote",
  "rustversion",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "subsetter"
+version = "0.2.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "38803281d1c23166c5ebcb455439a5d2afe711cc909cf88af72448c297756ad6"
+dependencies = [
+ "rustc-hash 2.1.5",
 ]
 
 [[package]]
