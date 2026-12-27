@@ -260,7 +260,7 @@ pub fn questions(job: &Job, cv: &str, confirmed: &[String]) -> Vec<String> {
                 out.push(format!("Welches Beispiel zeigt deine Erfahrung mit {skill}?"));
             }
             (true, None) => out.push(format!("{skill} · Im Profil bestätigt, ohne aktuelle Fundstelle. Welches Beispiel passt zur Stelle?")),
-            (false, Some(line)) => out.push(format!("{skill} · Im Lebenslauf erwähnt, unbestätigt „{line}“. Was trifft davon auf dich zu?")),
+            (false, Some(line)) => out.push(format!("{skill} · Eigene Angabe im Lebenslauf „{line}“. Welches Beispiel passt zur Stelle?")),
             (false, None) => out.push(format!("{skill} steht in der Anzeige. Eigene Erfahrung ist nicht belegt. Welche Einarbeitung ist vorgesehen?")),
         }
     }
@@ -347,6 +347,49 @@ mod tests {
     }
 
     #[test]
+    fn exact_cv_sentences_are_accepted_but_a_number_in_a_different_context_is_not() {
+        let p = Profile {
+            cv: "5 Projekte abgeschlossen. Master in Informatik.\nRust und SQL\nKeine Erfahrung mit Docker".into(),
+            ..Default::default()
+        };
+        let mut e = Entry {
+            draft: p.cv.clone(),
+            letter: "Master in Informatik. Ich nutze Rust und SQL.".into(),
+            ..Default::default()
+        };
+        let review = |e: &Entry| evidence(e, &p, chrono::Local::now().date_naive());
+        let original = review(&e);
+        assert!(
+            original
+                .statements
+                .iter()
+                .all(|s| s.confirmations.is_empty()),
+            "{:?} {:?}",
+            cv::sources(&p.cv),
+            original
+                .statements
+                .iter()
+                .map(|s| (&s.text, &s.notes, &s.confirmations))
+                .collect::<Vec<_>>()
+        );
+        assert!(original.posting.is_empty() && original.missing.is_empty());
+        e.letter
+            .push_str(" Ich habe 5 Jahre Erfahrung mit Rust. Ich nutze Docker.");
+        let changed = review(&e);
+        let pending: Vec<_> = changed
+            .statements
+            .iter()
+            .filter(|s| !s.confirmations.is_empty())
+            .map(|s| s.text.as_str())
+            .collect();
+        assert_eq!(
+            pending,
+            ["Ich habe 5 Jahre Erfahrung mit Rust.", "Ich nutze Docker."]
+        );
+        assert_eq!(changed.skills, ["Docker"]);
+    }
+
+    #[test]
     fn skills_the_posting_wants_are_no_evidence() {
         assert_eq!(missing_skills("Rust und Docker [Kafka?]", CV), ["Docker"]);
     }
@@ -413,7 +456,7 @@ mod tests {
             assert!(!text.contains("deine Erfahrung mit"));
             assert!(text.contains("Kafka steht in der Anzeige. Eigene Erfahrung ist nicht belegt"));
             if !cv.is_empty() {
-                assert!(text.contains("Rust · Im Lebenslauf erwähnt, unbestätigt „Rust“"));
+                assert!(text.contains("Rust · Eigene Angabe im Lebenslauf „Rust“"));
             }
         }
         let text = questions(&job, "", &["Rust".into()]).join("\n");

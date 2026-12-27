@@ -86,10 +86,16 @@ fn tail(text: &str, max: usize) -> &str {
 
 /// Whether the words around `text[start..end]` say that it is not there or not needed.
 pub fn negated(text: &str, start: usize, end: usize) -> bool {
+    // "SQL\nKeine Erfahrung mit Docker" says nothing negative about SQL.
+    // Keep wrapping within "SQL\nnicht erforderlich" and "SQL: keine Erfahrung".
+    static NEXT_SUBJECT: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)^\s*(?:keine?|no)\s+(?:erfahrung|kenntnisse|experience|knowledge)\s+(?:mit|in|with|of)\s+\S")
+            .expect("negation belongs to a following skill")
+    });
     let before = tail(&text[..start], 120);
     NEGATED_BEFORE.is_match(before)
         || NEGATED_LIST.is_match(before)
-        || NEGATED_AFTER.is_match(&text[end..])
+        || NEGATED_AFTER.is_match(&text[end..]) && !NEXT_SUBJECT.is_match(&text[end..])
 }
 
 pub fn fold(s: &str) -> String {
@@ -371,6 +377,22 @@ mod tests {
             ("SAP", "SAPERLOT"),
         ] {
             assert_eq!(body(term, text), None, "{term} in {text}");
+        }
+    }
+
+    #[test]
+    fn negation_of_a_following_skill_does_not_consume_the_previous_one() {
+        for suffix in [
+            "\nKeine Erfahrung mit Docker",
+            "\nno experience with Docker",
+            " keine Kenntnisse in Docker",
+        ] {
+            let text = format!("SQL{suffix}");
+            assert!(!negated(&text, 0, 3));
+            assert!(negated(&text, text.len() - 6, text.len()));
+        }
+        for suffix in [": keine Erfahrung", "\nnicht erforderlich", " not required"] {
+            assert!(negated(&format!("SQL{suffix}"), 0, 3));
         }
     }
 

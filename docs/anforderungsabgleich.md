@@ -220,8 +220,8 @@ Ein Zeitraumfilter wirkt nur bei Suchmaschinen, die ihn unterstützen.
 **Grund:** Befunde 7 und 8. Der Produktplan verlangt eine Bestätigung durch die Person.
 
 **Abnahme**
-- Neu erkannte Fakten sind „unbestätigt“, mit Fundstelle sichtbar und einzeln oder gesammelt bestätigbar.
-- Unbestätigte Fakten fließen nicht in Vorschläge, Export oder Bewerbungen ein.
+- Für die Passung zum Profil sind neu erkannte Kenntnisse mit Fundstelle sichtbar und einzeln oder gesammelt bestätigbar.
+- **A-06.2, Nutzerentscheidung vom 26.12.2026** Der Text des eigenen Lebenslaufs gilt automatisch als bestätigt, auch für Vorschläge, Entwurf, Export und Bewerbung. Nur zusätzliche persönliche Angaben ohne Beleg im eigenen Lebenslauf müssen vor der allgemeinen Freigabe einzeln bestätigt werden. Die Stellenanzeige belegt ausschließlich Firma, Titel und Ansprechperson.
 - Enthält ein Vorschlag eine Zahl, ein Datum, eine Firma, einen Abschluss oder ein
   Werkzeug, das nicht im Beleg steht, ist er „zu prüfen“ und nicht direkt freigebbar.
 - Ein Test mit erfundener Kennzahl und erfundenem Abschluss weist beide Vorschläge ab.

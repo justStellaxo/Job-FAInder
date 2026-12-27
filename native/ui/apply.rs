@@ -22,8 +22,6 @@ pub(super) struct State {
 struct Review {
     open: Vec<String>,
     evidence: documents::Evidence,
-    original: Vec<String>,
-    checked_original: Vec<bool>,
     unsupported: Vec<char>,
     requirements: Vec<(&'static str, String)>,
     questions: Vec<String>,
@@ -33,25 +31,15 @@ impl Review {
     fn new(e: &Entry, p: &Profile, today: chrono::NaiveDate) -> Self {
         let job = e.job.text();
         let texts = format!("{}\n\n{}", e.letter, e.draft);
-        let original: Vec<_> = if p.cv_file.is_some() {
-            cv::skills(&p.cv)
-                .into_iter()
-                .filter(|s| !p.confirmed.contains(s))
-                .collect()
-        } else {
-            vec![]
-        };
         Self {
             open: documents::placeholders(&texts),
             evidence: documents::evidence(e, p, today),
-            checked_original: vec![false; original.len()],
-            original,
             unsupported: documents::unsupported(&texts),
             requirements: documents::requirements(&job),
             questions: documents::questions(&e.job, &p.cv, &p.confirmed),
         }
     }
-    fn ready(&self, original: bool) -> bool {
+    fn ready(&self) -> bool {
         self.open.is_empty()
             && self
                 .evidence
@@ -59,7 +47,6 @@ impl Review {
                 .iter()
                 .flat_map(|s| &s.confirmations)
                 .all(|(_, ok)| *ok)
-            && (!original || self.checked_original.iter().all(|ok| *ok))
     }
 
     /// Research stays on this device. Read it live so even a saved AI answer uses current sources.
@@ -146,7 +133,7 @@ impl App {
             self.approved = false;
             self.apply.saved_mail = None;
         }
-        if !self.text_hints(ui, self.uses_original(e)) {
+        if !self.text_hints(ui) {
             self.approved = false;
             return Ok(());
         }
@@ -309,18 +296,11 @@ impl App {
             "Im CV nicht erkannt: {}",
             comparison.missing.join(", ")
         ));
-        ui.small("Lokaler Textvergleich. Ein erwähnter Begriff ist keine bestätigte Kenntnis.");
+        ui.small("Text aus deinem Lebenslauf gilt für die Unterlagen als bestätigt. Die Auswahl der Kenntnisse für die Stellensuche bleibt davon unabhängig.");
         let mut edit = false;
         ui.collapsing("Belegte Passagen für den Entwurf auswählen", |ui| {
-            let mut open = BTreeSet::new();
             for passage in &comparison.evidence {
                 if !cv.contains(passage) {
-                    continue;
-                }
-                let unchecked: Vec<_> = cv::skills(passage).into_iter()
-                    .filter(|skill| !self.w.profile.confirmed.contains(skill)).collect();
-                if !unchecked.is_empty() {
-                    open.extend(unchecked);
                     continue;
                 }
                 ui.label(passage);
@@ -331,10 +311,6 @@ impl App {
                     e.draft.push_str(passage);
                     edit = true;
                 }
-            }
-            if !open.is_empty() {
-                let skills = open.into_iter().collect::<Vec<_>>().join(", ");
-                ui.small(format!("Für weitere Passagen bitte zuerst auf der Seite Lebenslauf bestätigen: {skills}"));
             }
         });
         if e.draft.is_empty()
@@ -502,7 +478,7 @@ impl App {
         Ok(())
     }
 
-    fn text_hints(&mut self, ui: &mut Ui, original: bool) -> bool {
+    fn text_hints(&mut self, ui: &mut Ui) -> bool {
         let Some((_, review)) = &mut self.apply.review else {
             return false;
         };
@@ -512,11 +488,6 @@ impl App {
             ui,
             "Nur in der Anzeige, bei dir nicht belegt",
             &evidence.posting,
-        );
-        warning(
-            ui,
-            "Im Lebenslauf erwähnt, bisher nicht bestätigt",
-            &evidence.unconfirmed,
         );
         warning(
             ui,
@@ -543,7 +514,7 @@ impl App {
         }
         if !evidence.statements.is_empty() {
             ui.strong("Aussagen und Fundstellen");
-            ui.small("Ein Texttreffer belegt nur einzelne Wörter. Prüfe jede Aussage, korrigiere sie bei Bedarf und bestätige sie für diese Bewerbung.");
+            ui.small("Neue Angaben bitte einzeln prüfen. Eine Anforderung der Firma belegt keine eigene Erfahrung.");
             let mut index = 0;
             for statement in &mut evidence.statements {
                 ui.group(|ui| {
@@ -559,23 +530,7 @@ impl App {
                 });
             }
         }
-        if original && !review.original.is_empty() {
-            warning(ui, "Im Original-PDF bisher unbestätigt", &review.original);
-            for (skill, checked) in review.original.iter().zip(&mut review.checked_original) {
-                ui.checkbox(
-                    checked,
-                    format!("Im Original für diese Bewerbung bestätigen · {skill}"),
-                );
-            }
-        }
-        review.ready(original)
-    }
-
-    pub(super) fn unconfirmed_original(&self) -> &[String] {
-        self.apply
-            .review
-            .as_ref()
-            .map_or(&[], |(_, review)| &review.original)
+        review.ready()
     }
 
     fn original_pdf(&self) -> Option<&Attachment> {
@@ -760,7 +715,7 @@ impl App {
                     .apply
                     .review
                     .as_ref()
-                    .is_some_and(|(_, review)| review.ready(self.uses_original(e))),
+                    .is_some_and(|(_, review)| review.ready()),
             "Bitte zuerst die Aussagen und Unterlagen für diese Stelle prüfen und bestätigen."
         );
         let mail = match export {

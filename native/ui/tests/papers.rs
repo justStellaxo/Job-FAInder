@@ -170,7 +170,8 @@ fn letter_bundle_and_mail_draft() -> Result<()> {
     assert!(letter.contains("Köln, ") && letter.contains("**Bewerbung als Rust Developer**"));
     app.w.entries.get_mut(&key).unwrap().letter =
         format!("{letter}\n\nIch habe 17 Jahre bei Phantasia gearbeitet und kenne Kafka.");
-    app.w.entries.get_mut(&key).unwrap().draft = "Alex Müller\n\nRust".into();
+    app.w.entries.get_mut(&key).unwrap().draft =
+        "Alex Müller\n\nRust\n\nWeitere praktische Erfahrung".into();
     let shown = shown(&mut app, &ctx);
     let has = |part: &str| shown.iter().any(|s| s.contains(part));
     assert!(has("bitte prüfen: 17 · Phantasia"), "{shown:?}");
@@ -311,14 +312,14 @@ fn answers_and_exports_stay_with_their_job() -> Result<()> {
 }
 
 #[test]
-fn posting_and_unconfirmed_cv_mentions_need_separate_checks() -> Result<()> {
+fn only_personal_claims_outside_the_cv_need_separate_checks() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let (mut app, ctx) = demo_app(dir.path())?;
     click(&mut app, &ctx, "Rust Developer");
     let key = app.selected.clone().unwrap();
     let e = app.w.entries.get_mut(&key).unwrap();
     e.job.description = "Master und 5 Jahre Erfahrung mit Rust gesucht.".into();
-    e.letter = "Den Master und die 5 Jahre erfülle ich. Ich nutze Rust.".into();
+    e.letter = "Den Master und die 5 Jahre erfülle ich. Ich nutze Rust. Ich kenne Kafka.".into();
     let texts = shown(&mut app, &ctx);
     let has = |needle: &str| texts.iter().any(|s| s.contains(needle));
     assert!(
@@ -328,9 +329,9 @@ fn posting_and_unconfirmed_cv_mentions_need_separate_checks() -> Result<()> {
     assert!(has(
         "5 · Nur in der Anzeige „Master und 5 Jahre Erfahrung mit Rust gesucht.“"
     ));
-    assert!(has(
-        "Rust · Im Lebenslauf erwähnt, unbestätigt „Rust und SQL“"
-    ));
+    assert!(has("Rust · Eigene Angabe im Lebenslauf „Rust und SQL“"));
+    assert!(has("Aussage 3 bestätigen · Kafka"));
+    assert!(!has("bestätigen · Rust"));
     let path = dir.path().join("Brief.docx");
     for i in 1..=3 {
         assert!(find(&screen(&mut app, &ctx), "Ich habe die Unterlagen").is_none());
@@ -354,7 +355,7 @@ fn posting_and_unconfirmed_cv_mentions_need_separate_checks() -> Result<()> {
     assert!(
         !texts
             .iter()
-            .any(|s| s.contains("Rust · Im Lebenslauf erwähnt, unbestätigt"))
+            .any(|s| s.contains("Rust · Eigene Angabe im Lebenslauf"))
     );
     Ok(())
 }
@@ -387,21 +388,34 @@ fn new_figure_and_degree_are_blocked_even_if_the_general_box_was_checked() -> Re
 }
 
 #[test]
-fn unconfirmed_skills_are_excluded_from_suggestions_and_checked_in_copies() -> Result<()> {
+fn cv_passages_and_whole_copies_require_only_the_general_document_review() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let (mut app, ctx) = demo_app(dir.path())?;
     app.w.profile.confirmed.push("Rust".into());
     click(&mut app, &ctx, "Rust Developer");
+    let key = app.selected.clone().unwrap();
     open(&mut app, &ctx, "Belegte Passagen");
-    assert!(find(&screen(&mut app, &ctx), "Passage übernehmen").is_none());
-    assert!(
-        shown(&mut app, &ctx)
-            .iter()
-            .any(|s| s.contains("Lebenslauf bestätigen: SQL"))
-    );
+    press_named(&mut app, &ctx, "Passage übernehmen");
+    let e = &app.db.load(app.id)?.entries[&key];
+    assert!(e.draft.contains("Rust und SQL"));
+    assert!(find(&screen(&mut app, &ctx), "Aussage 1 bestätigen").is_none());
+    app.w.entries.get_mut(&key).unwrap().draft.clear();
     press_named(&mut app, &ctx, "Vollständigen CV als Entwurf übernehmen");
+    app.w.entries.get_mut(&key).unwrap().letter = "Rust und SQL".into();
     let out = screen(&mut app, &ctx);
-    assert!(find(&out, "Aussage 1 bestätigen · SQL").is_some());
+    assert!(find(&out, "Aussage 1 bestätigen").is_none());
+    assert!(find(&out, "Ich habe die Unterlagen").is_some());
+    assert!(find(&out, "Lebenslauf als Word").is_none());
+    press_named(&mut app, &ctx, "Ich habe die Unterlagen");
+    let path = dir.path().join("Original.docx");
+    app.export_to(&key, Export::Draft("Word"), path.clone())?;
+    assert_eq!(cv::read(&path)?, app.w.profile.cv);
+    assert_eq!(app.w.profile.confirmed, ["Rust"]);
+    // The ranking choice is not proof after that passage is removed from the CV.
+    app.w.profile.cv = "Beispiel\nSQL".into();
+    let out = screen(&mut app, &ctx);
+    assert!(!app.approved);
+    assert!(find(&out, "Aussage 1 bestätigen · Rust").is_some());
     assert!(find(&out, "Ich habe die Unterlagen").is_none());
     assert!(find(&out, "Lebenslauf als Word").is_none());
     Ok(())
@@ -447,7 +461,7 @@ fn exports_require_finished_documents_and_explicit_approval() -> Result<()> {
 }
 
 #[test]
-fn original_bundle_requires_each_open_skill_and_rechecks_after_replacement() -> Result<()> {
+fn the_original_bundle_accepts_cv_text_and_rechecks_after_replacement() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let (mut app, ctx) = demo_app(dir.path())?;
     let path = dir.path().join("CV.pdf");
@@ -455,23 +469,23 @@ fn original_bundle_requires_each_open_skill_and_rechecks_after_replacement() -> 
     app.import_cv(&path);
     finish(&mut app)?;
     click(&mut app, &ctx, "Rust Developer");
-    let _ = screen(&mut app, &ctx);
-    assert_eq!(app.unconfirmed_original(), ["Rust", "SQL"]);
-    for skill in ["Rust", "SQL"] {
-        assert!(find(&screen(&mut app, &ctx), "Ich habe die Unterlagen").is_none());
-        press_named(
-            &mut app,
-            &ctx,
-            &format!("Im Original für diese Bewerbung bestätigen · {skill}"),
-        );
-    }
+    let key = app.selected.clone().unwrap();
+    let out = screen(&mut app, &ctx);
+    assert!(find(&out, "Im Original für diese Bewerbung bestätigen").is_none());
+    assert!(find(&out, "Ich habe die Unterlagen").is_some());
+    assert!(!app.approved);
     press_named(&mut app, &ctx, "Ich habe die Unterlagen");
     assert!(app.approved);
+    let bundle = dir.path().join("Mappe.pdf");
+    app.export_to(&key, Export::Bundle, bundle.clone())?;
+    finish(&mut app)?;
+    assert!(text(&std::fs::read(bundle)?).contains("Rust und SQL"));
     app.import_cv(&path);
     finish(&mut app)?;
     let out = screen(&mut app, &ctx);
     assert!(!app.approved);
-    assert!(find(&out, "Ich habe die Unterlagen").is_none());
+    assert!(find(&out, "Ich habe die Unterlagen").is_some());
+    assert!(find(&out, "Bewerbungsmappe als eine PDF").is_none());
     Ok(())
 }
 
@@ -514,7 +528,7 @@ fn ai_consent_is_optional_and_interview_uses_live_local_sources() -> Result<()> 
     assert!(!app.include_cv);
     open(&mut app, &ctx, "Gespräch vorbereiten");
     let texts = shown(&mut app, &ctx).join("\n");
-    assert!(texts.contains("Rust · Im Lebenslauf erwähnt, unbestätigt"));
+    assert!(texts.contains("Rust · Eigene Angabe im Lebenslauf"));
     assert!(texts.contains("Kafka steht in der Anzeige. Eigene Erfahrung ist nicht belegt"));
     assert!(texts.contains("Ein neues Team entsteht."));
     assert!(find(&screen(&mut app, &ctx), "Firmenbericht").is_some());

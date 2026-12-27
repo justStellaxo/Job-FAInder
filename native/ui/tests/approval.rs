@@ -130,7 +130,7 @@ fn consent_expires_after_contact_cv_posting_and_profile_changes() -> Result<()> 
 }
 
 #[test]
-fn the_browser_requires_each_unconfirmed_skill_in_the_original() -> Result<()> {
+fn the_browser_accepts_original_cv_text_but_still_checks_the_form() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let (mut app, ctx) = demo_app(dir.path())?;
     show_form(&mut app, dir.path())?;
@@ -138,29 +138,17 @@ fn the_browser_requires_each_unconfirmed_skill_in_the_original() -> Result<()> {
     std::fs::write(&path, documents::pdf("CV", "Alex Beispiel\nRust und SQL")?)?;
     app.import_cv(&path);
     finish(&mut app)?;
-    let blocked = |app: &mut App| {
-        find(&output(app, &ctx, TALL, vec![]), CHECK)
-            .unwrap()
-            .is_disabled()
-    };
-    assert!(blocked(&mut app));
-    press_at(
-        &mut app,
-        &ctx,
-        TALL,
-        "Für das Original im Browser bestätigen · Rust",
-    );
-    assert!(blocked(&mut app));
-    press_at(
-        &mut app,
-        &ctx,
-        TALL,
-        "Für das Original im Browser bestätigen · SQL",
-    );
-    assert!(!blocked(&mut app));
+    let out = output(&mut app, &ctx, TALL, vec![]);
+    assert!(!find(&out, CHECK).unwrap().is_disabled());
+    assert!(find(&out, "Für das Original im Browser bestätigen").is_none());
+    assert!(app.w.profile.confirmed.is_empty());
     approve(&mut app, &ctx);
     app.w.profile.contact.last.push('x');
-    assert!(blocked(&mut app));
     assert!(!allowed(&mut app, &ctx));
+    approve(&mut app, &ctx);
+    app.import_cv(&path);
+    finish(&mut app)?;
+    assert!(!allowed(&mut app, &ctx));
+    assert!(!app.db.locked(ADDRESS)?);
     Ok(())
 }

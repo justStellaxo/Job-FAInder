@@ -12,7 +12,6 @@ pub struct Evidence {
     pub missing: Vec<String>,
     pub posting: Vec<String>,
     pub skills: Vec<String>,
-    pub unconfirmed: Vec<String>,
     pub statements: Vec<Statement>,
 }
 
@@ -53,6 +52,24 @@ fn sentences(line: &str) -> impl Iterator<Item = &str> {
             sentence
         })
         .filter(|s| !s.is_empty())
+}
+
+fn only_known_skills(text: &str, known: &[(String, String)]) -> bool {
+    static INTRO: LazyLock<Regex> = LazyLock::new(|| {
+        pattern(
+            r"(?i)^(?:ich (?:nutze|kenne|verwende|arbeite mit)|kenntnisse(?: in)?|fähigkeiten|skills)\s*:?\s+",
+        )
+    });
+    static JOIN: LazyLock<Regex> =
+        LazyLock::new(|| pattern(r"(?i)\s*(?:[,;]|\bund\b|\band\b|&)\s*"));
+    let text = cv::bullet(text).unwrap_or(text).trim_end_matches('.');
+    let list = INTRO.replace(text, "");
+    JOIN.split(&list).all(|item| {
+        let item = item.trim().trim_matches('*');
+        known
+            .iter()
+            .any(|(s, line)| !line.is_empty() && s.eq_ignore_ascii_case(item))
+    })
 }
 
 pub fn evidence(e: &Entry, p: &Profile, today: NaiveDate) -> Evidence {
@@ -106,19 +123,13 @@ pub fn evidence(e: &Entry, p: &Profile, today: NaiveDate) -> Evidence {
                 .map(|(_, line)| format!(" „{line}“"))
                 .unwrap_or_default()
         };
-        let note = if p.confirmed.contains(&skill) {
-            let line = quote(&known);
-            if line.is_empty() {
-                format!("{skill} · Im Profil bestätigt, ohne aktuelle Fundstelle")
+        let note = if !gaps.contains(&skill) {
+            let from = if p.confirmed.contains(&skill) {
+                "Im Profil bestätigt · Lebenslauf"
             } else {
-                format!("{skill} · Im Profil bestätigt · Lebenslauf{line}")
-            }
-        } else if !gaps.contains(&skill) {
-            result.unconfirmed.push(skill.clone());
-            format!(
-                "{skill} · Im Lebenslauf erwähnt, unbestätigt{}",
-                quote(&known)
-            )
+                "Eigene Angabe im Lebenslauf"
+            };
+            format!("{skill} · {from}{}", quote(&known))
         } else if requested.iter().any(|(s, _)| s == &skill) {
             result.posting.push(skill.clone());
             format!("{skill} · Nur in der Anzeige{}", quote(&requested))
@@ -134,19 +145,24 @@ pub fn evidence(e: &Entry, p: &Profile, today: NaiveDate) -> Evidence {
         .iter()
         .chain(&result.skills)
         .chain(&result.posting)
-        .chain(&result.unconfirmed)
         .collect();
-    let original: HashSet<_> = p.cv.lines().map(str::trim).collect();
+    let original: HashSet<_> =
+        p.cv.lines()
+            .flat_map(|line| {
+                let line = line.trim();
+                let body = cv::bullet(line).unwrap_or(line);
+                std::iter::once(line).chain(sentences(body))
+            })
+            .collect();
     for (document, text) in [("Anschreiben", &letter), ("Lebenslauf", &draft)] {
         for line in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
-            let unchanged = original.contains(line);
-            if document == "Lebenslauf"
-                && unchanged
-                && cv::skills(line).iter().all(|s| p.confirmed.contains(s))
-            {
+            if original.contains(line) {
                 continue;
             }
             for sentence in sentences(line) {
+                if original.contains(sentence) {
+                    continue;
+                }
                 let mut sources = Vec::new();
                 let mut confirmations = Vec::new();
                 for term in terms(sentence).into_iter().chain(cv::skills(sentence)) {
@@ -160,13 +176,13 @@ pub fn evidence(e: &Entry, p: &Profile, today: NaiveDate) -> Evidence {
                     }
                 }
                 if sources.is_empty() {
-                    sources.push(if unchanged {
-                        format!("Wörtlich im Lebenslauf „{line}“")
-                    } else {
-                        "Keine Fundstelle erkannt. Bitte anhand deiner Unterlagen prüfen.".into()
-                    });
+                    sources.push(
+                        "Keine Fundstelle erkannt. Bitte anhand deiner Unterlagen prüfen.".into(),
+                    );
                 }
-                if confirmations.is_empty() {
+                // A section headed "Rust" and "Ich nutze Rust." repeat the same skill.
+                // New numbers, qualifications or changed context still need a separate check.
+                if confirmations.is_empty() && !only_known_skills(sentence, &known) {
                     confirmations.push(("Ganzen Satz".into(), false));
                 }
                 result.statements.push(Statement {

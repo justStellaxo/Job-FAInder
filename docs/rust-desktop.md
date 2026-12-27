@@ -63,8 +63,9 @@ und unter Linux ein Desktop mit Dateiauswahldienst (XDG-Portal) werden benötigt
    **Bewerbungsmappe**. Verschlüsselte PDFs werden abgelehnt, digitale Signaturen gelten in der Mappe
    nicht mehr. Die PDF-Dateien enthalten die benötigten Zeichen der Schrift Carlito, darunter
    erweiterte lateinische und kyrillische Buchstaben. Fehlende Zeichen nennt die App vor dem Export.
-   Offene Angaben und Kenntnisse einzeln bestätigen. Bitte den ganzen Text prüfen, denn auch eine
-   gefundene Textstelle kann etwas anderes bedeuten.
+   Der eigene Lebenslauf gilt für die Unterlagen als bestätigt. Neue persönliche
+   Angaben ohne Beleg im Lebenslauf einzeln prüfen. Danach die fertigen Unterlagen
+   für diese Stelle freigeben. Eine Anforderung der Firma belegt keine eigene Erfahrung.
    Der **E-Mail-Entwurf** ist eine lokale `.eml`-Datei. Die App verschickt nichts.
 7. **Bewerben:** über die Originalanzeige oder mit der [Browserassistenz](rust-browser.md). Auch „Nur
    ausfüllen“ kann Daten an den Arbeitgeber übertragen. Die App warnt, wenn es für die Stelle schon eine

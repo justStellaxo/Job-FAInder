@@ -34,8 +34,8 @@ zusätzlich den jeweiligen Bericht.
 | Kennung | Prüfkriterium | Stand | Beleg |
 | --- | --- | --- | --- |
 | A-06.1 | Erkannte Kenntnisse werden mit Fundstelle einzeln oder gesammelt bestätigt. | Erfüllt | `skills_name_their_source`, `resume_to_reviewed_draft_and_delete`, `replacing_the_cv_keeps_everything_else` |
-| A-06.2 | Nur bestätigte Vorschläge. Der eigene Lebenslauf bleibt als persönliche Aussage bearbeitbar. Offene Kenntnisse im Original erfordern Einzelbestätigung. | Nutzerentscheidung offen | `unconfirmed_skills_are_excluded_from_suggestions_and_checked_in_copies`, `original_bundle_requires_each_open_skill_and_rechecks_after_replacement`, `the_browser_requires_each_unconfirmed_skill_in_the_original`. [Frage zur Abnahme](aufgaben.md#entscheidung-zu-persönlichen-angaben) |
-| A-06.3 | Offene Aussagen sperren die Freigabe. Die Anzeige belegt keine persönlichen Fähigkeiten. | Erfüllt | `posting_and_unconfirmed_cv_mentions_need_separate_checks`, `unsupported_claims_are_listed_once` |
+| A-06.2 | Eigener Lebenslauftext ist für Entwurf, Export und Bewerbung automatisch bestätigt. Nur zusätzliche persönliche Angaben erfordern Einzelbestätigung. | Erfüllt | [Nutzerentscheidung vom 26.12.2026](anforderungsabgleich.md#a-06-lebenslauffakten-wirklich-bestätigen-lassen), `resume_to_reviewed_draft_and_delete`, `cv_passages_and_whole_copies_require_only_the_general_document_review`, `the_original_bundle_accepts_cv_text_and_rechecks_after_replacement`, `the_browser_accepts_original_cv_text_but_still_checks_the_form` |
+| A-06.3 | Offene Aussagen sperren die Freigabe. Die Anzeige belegt keine persönlichen Fähigkeiten. | Erfüllt | `only_personal_claims_outside_the_cv_need_separate_checks`, `unsupported_claims_are_listed_once` |
 | A-06.4 | Erfundene Zahl und erfundener Abschluss werden abgewiesen. | Erfüllt | `new_figure_and_degree_are_blocked_even_if_the_general_box_was_checked` |
 | A-06.5 | Vor dem KI-Aufruf sind Empfänger und Umfang sichtbar. Der lokale Weg bleibt möglich. | Erfüllt | `ai_consent_is_optional_and_interview_uses_live_local_sources`, `analysis_without_cv_sends_only_job`, `endpoint_is_fixed` |
 
@@ -137,8 +137,8 @@ zusätzlich den jeweiligen Bericht.
 
 | Kennung | Prüfkriterium | Stand | Beleg |
 | --- | --- | --- | --- |
-| C-01a | Der Briefrahmen enthält nur bekannte Angaben. Neue Aussagen sind einzeln zu bestätigen. | Erfüllt | `frame_uses_only_known_facts`, `posting_and_unconfirmed_cv_mentions_need_separate_checks` |
-| C-01b | Jede neue Aussage zeigt ihre Fundstelle oder weist auf fehlenden Nachweis hin. | Erfüllt | `posting_and_unconfirmed_cv_mentions_need_separate_checks`, `new_figure_and_degree_are_blocked_even_if_the_general_box_was_checked` |
+| C-01a | Der Briefrahmen enthält nur bekannte Angaben. Neue Aussagen sind einzeln zu bestätigen. | Erfüllt | `frame_uses_only_known_facts`, `only_personal_claims_outside_the_cv_need_separate_checks` |
+| C-01b | Jede neue Aussage zeigt ihre Fundstelle oder weist auf fehlenden Nachweis hin. | Erfüllt | `only_personal_claims_outside_the_cv_need_separate_checks`, `new_figure_and_degree_are_blocked_even_if_the_general_box_was_checked` |
 | C-01c | Ein bestätigtes Anschreiben lässt sich als Word-Datei ausgeben. | Erfüllt | `answers_and_exports_stay_with_their_job` |
 | C-01d | Ohne Freigabe kein Export, auch beim direkten Aufruf. | Erfüllt | `exports_require_finished_documents_and_explicit_approval` |
 
