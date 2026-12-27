@@ -104,6 +104,7 @@ impl App {
                             changed |= field(&mut cols[last], "Telefon", &mut p.phone);
                         });
                         let remove = ui.button("Kontakt entfernen").clicked();
+                        self.forget_editors |= remove;
                         changed |= remove;
                         ui.separator();
                         !remove
@@ -146,6 +147,7 @@ impl App {
                                 save = a.calendar(&e.job.with_employer(e.board.as_ref()), &e.people);
                             }
                             let remove = ui.button("Termin entfernen").clicked();
+                            self.forget_editors |= remove;
                             changed |= remove;
                             !remove
                         })

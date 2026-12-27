@@ -373,6 +373,7 @@ impl App {
                 .id;
             ui.add(
                 egui::TextEdit::singleline(&mut self.board)
+                    .id_salt("board-url")
                     .hint_text("z. B. jobs.lever.co/firma")
                     .desired_width(260.),
             )
@@ -463,6 +464,7 @@ impl App {
                         changed |= ui
                             .add(
                                 egui::TextEdit::singleline(name)
+                                    .id_salt(("board-name", &label))
                                     .hint_text(sources::employer_name(s).unwrap_or("Name ergänzen"))
                                     .desired_width(180.),
                             )
@@ -616,6 +618,7 @@ impl App {
                 let label = ui.label("App-Schlüssel").id;
                 ui.add(
                     egui::TextEdit::singleline(&mut state.app_key)
+                        .id_salt("adzuna-key")
                         .password(true)
                         .desired_width(f32::INFINITY),
                 )
@@ -631,6 +634,7 @@ impl App {
                         state.access = Some(key);
                         state.app_id.clear();
                         state.app_key.clear();
+                        self.forget_editors = true;
                         self.status = if kept? {
                             "Adzuna-Zugangsdaten gespeichert. Jetzt Länder wählen."
                         } else {

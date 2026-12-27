@@ -99,12 +99,14 @@ impl App {
             "Verbindungstest und Analysen senden Anfragen an api.openai.com und können Kosten verursachen. Der Test verwendet weder Stellen noch Lebensläufe.",
         );
         let model_changed = field(ui, "Modell", &mut self.model);
+        let token_id = ui.make_persistent_id("openai-key");
         let token_changed = ui
             .vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 4.;
                 let label = ui.label(design::bold(ui, "API-Schlüssel", 16.)).id;
                 ui.add(
                     egui::TextEdit::singleline(&mut self.token)
+                        .id(token_id)
                         .password(true)
                         .margin(egui::Margin::symmetric(10, 7))
                         .desired_width(f32::INFINITY),
@@ -126,6 +128,7 @@ impl App {
             }
             if ui.button("Schlüssel entfernen").clicked() {
                 self.token.clear();
+                ui.data_mut(|d| d.remove::<egui::text_edit::TextEditState>(token_id));
                 self.clear_probe();
             }
         });

@@ -783,3 +783,5 @@ fn due_jobs_at_start_and_typed_text_survives() -> Result<()> {
 }
 
 mod keyboard;
+
+mod editors;

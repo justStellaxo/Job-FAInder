@@ -537,6 +537,7 @@ impl App {
             let label = ui.label(design::bold(ui, "Filtern nach", 16.)).id;
             ui.add(
                 egui::TextEdit::singleline(&mut f.text)
+                    .id_salt("filter-term")
                     .margin(egui::Margin::symmetric(10, 6))
                     .desired_width((ui.max_rect().width() - 579.).clamp(162., 320.))
                     .hint_text(RichText::new("Rolle, Firma oder Ort").color(design::MUTED)),

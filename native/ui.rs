@@ -92,11 +92,16 @@ const UNDO_KEY: &str = if cfg!(target_os = "macos") {
 };
 
 fn field(ui: &mut Ui, name: &str, value: &mut String) -> bool {
+    keyed_field(ui, name, name, value)
+}
+
+fn keyed_field(ui: &mut Ui, id: impl std::hash::Hash, name: &str, value: &mut String) -> bool {
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing.y = 4.;
         let label = ui.label(design::bold(ui, name, 16.)).id;
         ui.add(
             egui::TextEdit::singleline(value)
+                .id_salt(("field", id))
                 .margin(egui::Margin::symmetric(10, 7))
                 .desired_width(f32::INFINITY),
         )
@@ -110,6 +115,7 @@ fn text_area(ui: &mut Ui, name: &str, value: &mut String, rows: usize) -> bool {
     let label = ui.label(name).id;
     ui.add(
         egui::TextEdit::multiline(value)
+            .id_salt(("area", name))
             .margin(egui::Margin::same(9))
             .desired_rows(rows)
             .desired_width(f32::INFINITY),
@@ -342,6 +348,8 @@ pub(super) struct App {
     correction: Option<String>,
     unsaved: BTreeSet<String>,
     profile_unsaved: bool,
+    /// Deletions and restores can reuse a numeric ID. Do not retain earlier text.
+    forget_editors: bool,
     close_unsaved: bool,
     /// Asking whether to end running work and close.
     closing: bool,
@@ -460,6 +468,7 @@ impl App {
             correction: None,
             unsaved: BTreeSet::new(),
             profile_unsaved: false,
+            forget_editors: false,
             close_unsaved: false,
             closing: false,
             focus_details: false,
@@ -559,6 +568,7 @@ impl App {
     }
 
     fn discard_inputs(&mut self) {
+        self.forget_editors = true;
         self.parked.clear();
         self.finder = Default::default();
         self.manual = Job::default();
@@ -571,6 +581,7 @@ impl App {
         self.profile_unsaved = false;
         self.close_unsaved = false;
         self.switch_inputs(id);
+        self.forget_editors = true;
         self.w = w;
         self.id = id;
         self.filter = Filter::default();
@@ -1195,7 +1206,7 @@ impl App {
                 ui.label("Dein Profil speichert Stellen, Bewerbungen und Unterlagen auf diesem Rechner.");
                 ui.add_space(8.);
                 let label = ui.label(design::bold(ui, "Profilname", 16.)).id;
-                let name=ui.add(egui::TextEdit::singleline(&mut self.new_name)
+                let name=ui.add(egui::TextEdit::singleline(&mut self.new_name).id_salt("first-profile")
                     .hint_text(RichText::new("z. B. Berufseinstieg Köln").color(design::MUTED))
                     .margin(egui::Margin::symmetric(10,7)).desired_width(width)).labelled_by(label);
                 if primary(ui,"Profil anlegen") || (name.lost_focus() && pressed_once(ui.ctx(), Modifiers::NONE, Key::Enter)) {
@@ -1317,6 +1328,14 @@ impl App {
                     describe_scroll(ctx, nav.id, "Seitennavigation");
                 });
         }
+        if std::mem::take(&mut self.forget_editors) {
+            if let Some(id) = ctx.memory(|m| m.focused())
+                && egui::TextEdit::load_state(ctx, id).is_some()
+            {
+                ctx.memory_mut(|m| m.surrender_focus(id));
+            }
+            ctx.data_mut(|d| d.remove_by_type::<egui::text_edit::TextEditState>());
+        }
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE.fill(Color32::WHITE))
             .show(ctx, |ui| {
@@ -1349,7 +1368,10 @@ impl App {
                                 let layer = ui.layer_id();
                                 ctx.viewport(|v| v.this_pass.widgets.get_layer(layer).count())
                             });
-                            if let Err(err) = self.content(ui) {
+                            // ScrollArea only scopes scroll position. Editors also
+                            // need their own IDs for cursor and undo history.
+                            let scope = (self.id, self.page, self.selected.clone());
+                            if let Err(err) = ui.push_id(scope, |ui| self.content(ui)).inner {
                                 self.error = err.to_string();
                             }
                             // The list consumes the request if it can restore a matching link.

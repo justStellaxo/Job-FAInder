@@ -286,6 +286,7 @@ impl App {
             // A running search may still hold scores based on the old CV.
             self.settled()?;
             self.db.clear_cv(self.id, &mut self.w, self.erase)?;
+            self.forget_editors = true;
             self.cv_skills = None;
             self.apply = Default::default();
             self.late = None;
@@ -482,7 +483,12 @@ impl App {
         let (mut changed, mut swap, mut delete) = (false, None, None);
         for (i, file) in list.iter_mut().enumerate() {
             let name = file.name.clone();
-            changed |= field(ui, &format!("Anlage {}", i + 1), &mut file.name);
+            changed |= keyed_field(
+                ui,
+                ("attachment", file.id),
+                &format!("Anlage {}", i + 1),
+                &mut file.name,
+            );
             ui.horizontal_wrapped(|ui| {
                 ui.small(documents::size(file.bytes as usize));
                 if row_button(ui, i > 0, "Nach oben", &name) {
@@ -511,6 +517,7 @@ impl App {
         }
         if let Some(i) = delete {
             self.db.remove_document(self.id, &mut self.w, i)?;
+            self.forget_editors = true;
             self.apply.resume.remove = None;
             self.apply.saved_mail = None;
             self.approved = false;
