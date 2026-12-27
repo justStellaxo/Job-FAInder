@@ -357,7 +357,7 @@ impl App {
             for (key, e) in &self.w.entries {
                 if e.follow_up.is_empty()
                     && !e.next_task.trim().is_empty()
-                    && self.w.tracker(key) == *key
+                    && self.w.task_visible(key)
                 {
                     let status = self.w.task_status(key);
                     if status != "Ignoriert" {

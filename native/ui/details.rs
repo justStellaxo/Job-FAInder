@@ -640,12 +640,19 @@ impl App {
             .filter(|k| !independent && **k != tracker)
         {
             let item = &self.w.entries[other];
-            if !item.follow_up.is_empty() && self.w.follow_up_visible(other) {
-                ui.small(format!(
-                    "Weitere Wiedervorlage bei {} · {} · {}",
-                    item.job.source, item.follow_up, item.next_task
-                ));
-                ui.small("Änderst du Datum oder Aufgabe, gilt die neue Wiedervorlage für alle Fundorte. Mit „Gehört nicht zusammen“ kannst du die bisherigen Aufgaben wieder einzeln bearbeiten.");
+            if self.w.task_visible(other) {
+                if item.follow_up.is_empty() {
+                    ui.small(format!(
+                        "Weitere Aufgabe bei {} · ohne Datum · {}",
+                        item.job.source, item.next_task
+                    ));
+                } else {
+                    ui.small(format!(
+                        "Weitere Wiedervorlage bei {} · {} · {}",
+                        item.job.source, item.follow_up, item.next_task
+                    ));
+                }
+                ui.small("Änderst du Datum oder Aufgabe, ersetzt die gemeinsame Aufgabe alle bisherigen. Mit „Gehört nicht zusammen“ kannst du die bisherigen Aufgaben wieder einzeln bearbeiten.");
             }
         }
         let e = self.w.entries.get_mut(&tracker).unwrap();

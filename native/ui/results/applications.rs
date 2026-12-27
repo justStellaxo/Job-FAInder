@@ -67,8 +67,7 @@ impl App {
                 let e = &w.entries[k];
                 has_draft(e)
                     || has_appointment(e)
-                    || (separate || status == "Neu")
-                        && (w.follow_up_visible(k) || !e.next_task.trim().is_empty())
+                    || (separate || status == "Neu") && w.task_visible(k)
             };
             let show_lead = !sent && status != "Neu" && !members.iter().any(work);
             let previous = out.counts.total;

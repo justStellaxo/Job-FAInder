@@ -792,3 +792,5 @@ fn quick_actions_touch_only_the_selected_task_and_keep_calendar_identity_until_d
 }
 
 mod agenda;
+
+mod grouped_tasks;

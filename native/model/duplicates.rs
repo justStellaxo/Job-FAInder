@@ -201,8 +201,12 @@ fn progress(status: &str) -> usize {
     }
 }
 
+fn has_task(e: &Entry) -> bool {
+    !e.follow_up.is_empty() || !e.next_task.trim().is_empty()
+}
+
 fn has_tracking(e: &Entry) -> bool {
-    !e.notes.is_empty() || !e.next_task.is_empty() || !e.follow_up.is_empty()
+    !e.notes.is_empty() || has_task(e)
 }
 
 /// A saved application always stays with its real source. Otherwise an explicit
@@ -348,7 +352,7 @@ impl Workspace {
         let peers = self
             .group(tracker)
             .into_iter()
-            .filter(|key| key != tracker && !self.entries[key].follow_up.is_empty())
+            .filter(|key| key != tracker && has_task(&self.entries[key]))
             .map(|key| {
                 let revision = self.entries[&key].follow_up_revision;
                 (key, revision)
@@ -362,8 +366,14 @@ impl Workspace {
     }
 
     pub(crate) fn follow_up_visible(&self, key: &str) -> bool {
+        !self.entries[key].follow_up.is_empty() && self.task_visible(key)
+    }
+
+    /// A due date is optional. Only an explicit edit to the shared task
+    /// supersedes a previously independent task at the same revision.
+    pub(crate) fn task_visible(&self, key: &str) -> bool {
         let e = &self.entries[key];
-        if e.follow_up.is_empty() {
+        if !has_task(e) {
             return false;
         }
         self.separate_applications(key)
@@ -517,8 +527,8 @@ impl Workspace {
             .rev()
             .filter_map(|key| self.entries.get(key).map(|e| (key, e)))
             .max_by_key(|(key, e)| {
-                // A note edited while apart cannot reintroduce a superseded date.
-                let current = e.follow_up.is_empty() || self.follow_up_visible(key);
+                // A note edited while apart cannot reintroduce a superseded task.
+                let current = !has_task(e) || self.task_visible(key);
                 let used = has_tracking(e);
                 // Between two existing notes a later change of status must
                 // never switch which text is being edited.
