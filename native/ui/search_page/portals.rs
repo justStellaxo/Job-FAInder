@@ -5,9 +5,15 @@ pub(super) static COUNT: std::sync::LazyLock<usize> =
     std::sync::LazyLock::new(|| sources::portals("", "").len());
 
 /// One selection per portal search. Revert to the first option when a term disappears.
-fn portal_choice(ui: &mut Ui, label: &str, text: &str, choice: &mut String) {
+fn portal_choice<'a>(
+    ui: &mut Ui,
+    label: &str,
+    terms: impl IntoIterator<Item = &'a str>,
+    choice: &mut String,
+) {
     let mut seen = BTreeSet::new();
-    let options: Vec<_> = sources::terms(text)
+    let options: Vec<_> = terms
+        .into_iter()
         .filter(|term| seen.insert(*term))
         .collect();
     if !options.contains(&choice.as_str()) {
@@ -43,8 +49,8 @@ impl App {
             }
             ui.label("Der Filter bleibt lokal. Beim Öffnen eines Links erhält das Portal je nach Anbieter Titel und/oder Ort. Links mit * senden keine Suchbegriffe. Suche dort von Hand.");
             let profile = &self.w.profile;
-            portal_choice(ui, "Titel für Portale", &profile.query, &mut state.portal_title);
-            portal_choice(ui, "Ort für Portale", &profile.region, &mut state.portal_place);
+            portal_choice(ui, "Titel für Portale", sources::terms(&profile.query), &mut state.portal_title);
+            portal_choice(ui, "Ort für Portale", sources::places(&profile.region), &mut state.portal_place);
             let filter = &mut state.portal_filter;
             field(ui, "Portale nach Name oder Gruppe filtern", filter);
             let query = fold(filter);

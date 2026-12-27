@@ -33,7 +33,7 @@ fn slug(text: &str) -> String {
 /// Portals search for one title in one place, so only the first of each is used.
 pub fn portals(query: &str, region: &str) -> Vec<Portal> {
     let query = terms(query).next().unwrap_or_default();
-    let place = terms(region).next().unwrap_or_default();
+    let place = super::places(region).first().copied().unwrap_or_default();
     let remote = place.eq_ignore_ascii_case("remote");
     let city = if remote { "" } else { place };
     let title = slug(query);

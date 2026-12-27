@@ -524,7 +524,12 @@ pub(crate) mod tests {
                 .filter(|(k, _)| k == "q")
                 .map(|(_, v)| v.into_owned())
                 .collect();
-            assert_eq!(terms, ["Stellenangebote Rust Berlin"]);
+            assert_eq!(
+                terms,
+                [
+                    r#"Stellenausschreibung Rust Berlin ("jetzt bewerben" OR "m/w/d") -site:indeed.com -site:indeed.de"#
+                ]
+            );
             let page = url
                 .query_pairs()
                 .find(|(k, _)| k == "pageno")

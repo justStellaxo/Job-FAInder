@@ -180,7 +180,7 @@ Rechenaufgabe mit Ergebnis 42 und benötigt keine antwortende Websuchmaschine.
 Am 27.12. ergab ein weiterer Suchlauf mit „Pflegefachkraft“ und „Köln“ zehn
 unterschiedliche Links. Unter den ersten Treffern waren ein Wikipedia-Artikel
 und Ratgeber zur Berufswahl. Die App bezeichnete sie in der Benachrichtigung
-als neue Stellen. Der Suchtext beginnt jetzt mit „Stellenangebote“. Die App
+als neue Stellen. In 0.2.0 begann der Suchtext daraufhin mit „Stellenangebote“. Die App
 erkennt einige Infoseiten an Adresse und Titel. Das ist eine Heuristik.
 Eine erfolgreiche Websuche belegt keine offene Stelle.
 
@@ -192,6 +192,26 @@ nannte außerdem eine ausgefallene Suchmaschine. Die Benachrichtigung lautete
 „2 neue Suchhinweise“. Nach Klick auf die Meldung erschienen die simulierte
 Pflegestelle und der Ausbildungsplatz, beide auch nach einem Neustart in der
 Datenbank. Bei einer Mischung aus Hinweisen und Stellen erscheint „Treffer“.
+
+### Einzelanzeigen in der Websuche am 27.12.2026
+
+Die [Suchschnittstelle von SearXNG](https://docs.searxng.org/dev/search_api.html)
+reicht den Suchtext an Suchmaschinen weiter. Diese können Zusätze unterschiedlich
+auswerten. JobFINDER sucht nach „Stellenausschreibung“, Rolle, Orten und
+Hinweisen wie „jetzt bewerben“. Es schließt Indeed in der Anfrage aus und prüft
+die zurückgegebenen Links und Ausschnitte lokal. Die App ruft keine Zielseiten
+ab. Eine [Einzelanzeige](https://developers.google.com/search/docs/appearance/structured-data/job-posting)
+beschreibt eine bestimmte Stelle. Joblisten, Suchseiten und erkennbare
+Berufsratgeber zählen daher gesondert. Die Erkennung kann Anzeigen übersehen.
+
+Im Linux-Test mit „Rust“ und „Berlin“ lieferte die erste Seite zehn Ergebnisse.
+Neun schieden bei der Prüfung der Einzelanzeigen aus. Ein Suchhinweis blieb.
+Brave meldete ein Anfragelimit und DuckDuckGo ein CAPTCHA. Der Abruf endete
+mit einem Hinweis auf die unvollständigen Ergebnisse. Kein weiterer Abruf.
+Im reproduzierbaren Test mit acht lokalen Treffern entfielen zwei Indeed-Links,
+eine Sammelseite und ein doppelter Link. Unter den vier verbliebenen Hinweisen
+blieb der Arbeitsort bei einem unbekannt. Das Wort „Kunden“ mit dem Ortsnamen
+im Text reicht als Beleg nicht aus.
 
 Der Versionsvergleich gegen die öffentliche GitHub-API meldete korrekt,
 dass noch keine veröffentlichte Version vorhanden war. Nach der Freigabe

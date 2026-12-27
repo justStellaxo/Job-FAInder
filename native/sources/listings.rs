@@ -63,6 +63,10 @@ pub(super) fn read(source: &str, board: &str, body: &str, batch: &mut Batch) -> 
             batch.repeated += 1;
         } else if source == "SearXNG" && career_guide(&job) {
             batch.guides += 1;
+        } else if source == "SearXNG"
+            && !super::web_jobs::is_listing(&job.url, &job.title, &job.description)
+        {
+            batch.directories += 1;
         } else if !active(row, &job.details.expires, &today) {
             batch.inactive += 1;
             if super::BOARDS.contains(&source) {
@@ -735,7 +739,7 @@ pub(super) fn posting(source: &str, board: &str, employer: &str, row: &Value) ->
     if title.is_empty() || company.is_empty() {
         return None;
     }
-    let location = plain(&location(row));
+    let mut location = plain(&location(row));
     let mut sections = description_sections(source, row);
     // Interpret each field as a separate statement. A restriction on part-time
     // work in one field must not negate home office offered in another.
@@ -744,6 +748,9 @@ pub(super) fn posting(source: &str, board: &str, employer: &str, row: &Value) ->
     } else {
         sections.join("\n")
     };
+    if source == "SearXNG" && location.is_empty() {
+        location = super::web_jobs::place(&title, &description).unwrap_or_default();
+    }
     let mode = work_mode(source, row, &title, &location, &description);
     let mut details = details(source, row, &description);
     // Keep the compact display for multi-field sources. Unknown modes are

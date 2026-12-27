@@ -390,7 +390,7 @@ fn searxng_parameters_results_and_redaction() {
         assert!(matches!(url.path(), "/search" | "/prefix/search"));
         assert_eq!(
             url.query().unwrap(),
-            "q=Stellenangebote+C%2B%2B+%26+Rust+K%C3%B6ln&format=json&language=de"
+            "q=Stellenausschreibung+C%2B%2B+%26+Rust+K%C3%B6ln+%28%22jetzt+bewerben%22+OR+%22m%2Fw%2Fd%22%29+-site%3Aindeed.com+-site%3Aindeed.de&format=json&language=de"
         );
     }
     for base in [
@@ -954,12 +954,15 @@ fn web_guides_are_counted_separately_and_leave_vacancies_intact() {
         {"title":"Ausbildung zur Pflegefachfrau","url":"https://beispielwikipedia.org/angebot"},
         {"title":"Pflegefachkraft (m/w/d) – Berufsbild und Aufgaben","url":"https://example.org/3"},
         {"title":"Stellenangebote Pflegefachkraft Köln","url":"https://example.org/suche"},
+        {"title":"Pflegefachkraft Köln","url":"https://example.org/job/4"},
         {"title":"Berufsbild: Pflege","url":"file:///invalid"}
     ]}).to_string();
     let mut batch = Batch::default();
     let first = listings::read("SearXNG", "", &response, &mut batch).unwrap();
     assert!(first.next.is_some() && !first.repeated);
-    assert_eq!((batch.loaded, batch.guides, batch.rejected), (9, 4, 1));
+    assert_eq!((batch.loaded, batch.guides, batch.rejected), (10, 4, 1));
+    assert_eq!(batch.directories, 1);
+    assert_eq!(batch.jobs[3].url, "https://example.org/job/4");
     assert_eq!(batch.jobs.len(), 4);
     assert_eq!(batch.jobs[0].title, "Pflegefachkraft (m/w/d)");
     assert!(
@@ -2081,7 +2084,12 @@ fn counts_add_up_and_repeated_pages_end_the_loop() {
     assert_eq!(batch.jobs.len(), 2);
     assert_eq!(
         batch.loaded,
-        batch.jobs.len() + batch.inactive + batch.repeated + batch.guides + batch.rejected
+        batch.jobs.len()
+            + batch.inactive
+            + batch.repeated
+            + batch.guides
+            + batch.directories
+            + batch.rejected
     );
     let log = batch.report(2, 0, Duration::ZERO);
     assert!(log.contains("4 verworfen") && log.contains("1 abgelaufen oder geschlossen"));
@@ -2515,3 +2523,43 @@ fn a_provider_default_is_not_an_office_requirement_in_the_remote_search() {
 }
 
 mod reused;
+
+#[test]
+fn web_search_picks_direct_jobs_over_indeed_search_pages_and_unrelated_locations() {
+    let response = serde_json::json!({"results": [
+        {"title":"Koch (m/w/d) in Bonn","url":"https://de.indeed.com/viewjob?jk=1"},
+        {"title":"Koch (m/w/d)","url":"https://www.indeed.co.uk/jobs?q=koch"},
+        {"title":"Koch Jobs in Bonn","url":"https://example.org/karriere/jobs"},
+        {"title":"Koch in Bonn","url":"https://example.org/stellen/kochen"},
+        {"title":"Koch in Berlin","url":"https://example.org/stellen/berlin","location":"Leverkusen"},
+        {"title":"Koch","url":"https://example.org/stellen/hilfe","content":"Kunden in Bonn."},
+        {"title":"Koch","url":"https://example.org/stellen/kantine","content":"Arbeitsort: Köln. Jetzt bewerben!"},
+        {"title":"Koch","url":"https://example.org/stellen/kantine","content":"Arbeitsort: Köln."}
+    ]}).to_string();
+    let mut batch = Batch::default();
+    listings::read("SearXNG", "", &response, &mut batch).unwrap();
+    assert_eq!(batch.jobs.len(), 4);
+    let places: Vec<_> = batch.jobs.iter().map(|j| j.location.as_str()).collect();
+    assert_eq!(places, ["Bonn", "Leverkusen", "", "Köln"]);
+    assert_eq!((batch.loaded, batch.repeated, batch.rejected), (8, 1, 0));
+    assert!(batch.complete());
+    assert!(
+        batch
+            .report(4, 0, Duration::ZERO)
+            .contains("3 Webtreffer ohne passende Einzelanzeige")
+    );
+    let query = search_url("http://127.0.0.1:8080", "Koch", "Bonn, Köln").unwrap();
+    let terms = query.query_pairs().find(|(k, _)| k == "q").unwrap().1;
+    assert!(terms.contains("Koch (Bonn OR Köln)") && terms.contains("-site:indeed.com"));
+}
+
+#[test]
+fn portal_search_keeps_the_qualifier_of_the_first_location() {
+    let items = portals("Pflege", "Halle, NRW; Hamburg");
+    let linked = items.iter().find(|p| p.name == "LinkedIn").unwrap();
+    assert!(
+        linked.url.ends_with("location=Halle%2C+NRW"),
+        "{}",
+        linked.url
+    );
+}

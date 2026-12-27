@@ -31,6 +31,7 @@ mod page;
 mod policy;
 mod portals;
 mod posting;
+mod web_jobs;
 mod xml;
 pub use employers::{EMPLOYERS, employer_name};
 pub use link::{detect, hint};
@@ -81,6 +82,48 @@ pub fn terms(text: &str) -> impl Iterator<Item = &str> {
     text.split([',', ';', '\n'])
         .map(str::trim)
         .filter(|s| !s.is_empty())
+}
+
+/// Countries and states following a city can belong to that same place.
+/// Preserve the original spelling, including any postal code or brackets.
+pub fn places(region: &str) -> Vec<&str> {
+    let mut places = Vec::new();
+    for line in region
+        .split([';', '\n'])
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        if !line.contains(',') {
+            places.push(line);
+            continue;
+        }
+        let targets = crate::model::geo::targets(line);
+        let mut starts = targets.iter().map(|t| t.range.start).peekable();
+        let mut first = None;
+        let mut offset = 0;
+        for term in line.split(',') {
+            let from = offset;
+            offset += term.len() + 1;
+            if term.trim().is_empty() {
+                continue;
+            }
+            // The atlas omits state and country suffixes as separate targets.
+            let new_place = starts.peek().is_some_and(|&n| n < offset);
+            while starts.next_if(|&n| n < offset).is_some() {}
+            if let Some(start) = first
+                && new_place
+            {
+                places.push(line[start..from].trim_matches([',', ' ', '\t']));
+            }
+            if first.is_none() || new_place {
+                first = Some(from);
+            }
+        }
+        if let Some(start) = first {
+            places.push(line[start..].trim_matches([',', ' ', '\t']));
+        }
+    }
+    places
 }
 
 /// Keep the data licence with offline exports, including a proof of applications.
@@ -175,11 +218,7 @@ fn search_url(base: &str, query: &str, location: &str) -> Result<Url> {
         path.push_str("/search");
     }
     url.set_path(&path);
-    let terms = ["Stellenangebote", query.trim(), location.trim()]
-        .into_iter()
-        .filter(|s| !s.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ");
+    let terms = web_jobs::query(query, location);
     url.query_pairs_mut()
         .append_pair("q", &terms)
         .append_pair("format", "json")
@@ -338,7 +377,7 @@ fn content(mut response: Response, cancel: &AtomicBool) -> Result<Vec<u8>> {
 }
 
 /// Everything one source delivered. `loaded` counts all received entries;
-/// `jobs`, `inactive`, `repeated`, `guides` and `rejected` add up to it.
+/// `jobs`, `inactive`, `repeated`, `guides`, `directories` and `rejected` add up to it.
 #[derive(Default, Debug)]
 pub struct Batch {
     pub jobs: Vec<Job>,
@@ -355,6 +394,8 @@ pub struct Batch {
     repeated: usize,
     /// Valid web results that describe a profession instead of a vacancy.
     guides: usize,
+    /// Portals and web results without an individual vacancy.
+    directories: usize,
     rejected: usize,
     pages: usize,
     notes: Vec<String>,
@@ -397,6 +438,7 @@ impl Batch {
         for (count, label) in [
             (self.inactive, "abgelaufen oder geschlossen"),
             (self.repeated, "doppelt"),
+            (self.directories, "Webtreffer ohne passende Einzelanzeige"),
             (
                 self.guides,
                 if self.guides == 1 {
@@ -469,6 +511,7 @@ impl Batch {
         self.inactive += other.inactive;
         self.repeated += other.repeated;
         self.guides += other.guides;
+        self.directories += other.directories;
         self.rejected += other.rejected;
         self.pages += other.pages;
         self.engines.extend(other.engines);
@@ -806,13 +849,14 @@ pub fn fetch(source: &str, board: &str, cx: &Context) -> Result<Batch> {
     let board = board.trim();
     if matches!(source, "SearXNG" | "Adzuna") {
         let titles = terms(cx.query).take(TITLES);
+        let locations = places(cx.location);
         let mut batch = if source == "Adzuna" {
             let key = cx.adzuna.ok_or_else(|| {
                 anyhow!(
                     "Keine Zugangsdaten hinterlegt. Auf der Suchseite unter „Adzuna“ eintragen."
                 )
             })?;
-            let place = terms(cx.location).next().unwrap_or_default();
+            let place = locations.first().copied().unwrap_or_default();
             let bases = titles
                 .map(|title| adzuna::url(board, key, title, place))
                 .collect::<Result<Vec<_>>>()?;
@@ -836,7 +880,7 @@ pub fn fetch(source: &str, board: &str, cx: &Context) -> Result<Batch> {
                 .notes
                 .push(format!("nur die ersten {TITLES} Titel gesucht"));
         }
-        if source == "Adzuna" && terms(cx.location).count() > 1 {
+        if source == "Adzuna" && locations.len() > 1 {
             batch.notes.push("nur der erste Ort gesucht".into());
         }
         return Ok(batch);
