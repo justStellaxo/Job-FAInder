@@ -44,20 +44,53 @@ pub fn outside(
 const KNOWN: &str =
     "Diese Stelle ist bereits unter „Treffer“ gespeichert. Die Eingaben bleiben hier stehen.";
 
+struct Hint<'a> {
+    key: &'a String,
+    old: &'a Entry,
+    shared_link: bool,
+}
+
 /// Storage keys may outlive a provider's old URL. Compare current links,
 /// including entries with secondary keys, before completing a search hint.
-fn hint_at<'a>(w: &'a Workspace, job: &Job) -> Result<Option<(&'a String, &'a Entry)>> {
+fn hint_at<'a>(w: &'a Workspace, job: &Job) -> Result<Option<Hint<'a>>> {
     if job.url.is_empty() || job.page_item() {
         return Ok(None);
     }
     let url = job.key();
-    let mut same = w.entries.iter().filter(|(_, entry)| entry.job.key() == url);
-    let found = same.next();
-    ensure!(
-        same.next().is_none(),
-        "Für diesen Link sind mehrere Stellen gespeichert. Bitte den direkten Link zur einzelnen Stelle verwenden. Die Eingaben bleiben hier stehen."
-    );
-    Ok(found)
+    let same: Vec<_> = w
+        .entries
+        .iter()
+        .filter(|(_, e)| e.job.key() == url)
+        .collect();
+    let shared_link = same.len() > 1;
+    let (key, old) = match same.as_slice() {
+        [] => return Ok(None),
+        [only] => *only,
+        _ => {
+            const AMBIGUOUS: &str = "Für diesen Link sind mehrere Stellen gespeichert. Bitte Titel, Arbeitgeber und Ort prüfen oder einen eindeutigen Link verwenden. Die Eingaben bleiben hier stehen.";
+            // A saved full posting can also make the choice ambiguous. Never
+            // choose an excerpt just because it is the only editable entry.
+            let mut matching = same
+                .iter()
+                .copied()
+                .filter(|(_, e)| !e.job.hint_disagrees(job));
+            let (key, old) = matching.next().context(AMBIGUOUS)?;
+            // A generic heading can be compatible without identifying a job.
+            ensure!(
+                matching.next().is_none()
+                    && old.job.excerpt()
+                    && !job.title.trim().is_empty()
+                    && !job.hint_disagrees(&old.job),
+                AMBIGUOUS
+            );
+            (key, old)
+        }
+    };
+    Ok(Some(Hint {
+        key,
+        old,
+        shared_link,
+    }))
 }
 
 fn complete_hint(old: &Entry, mut job: Job, origin: &str, profile: &Profile) -> Result<Entry> {
@@ -143,6 +176,7 @@ fn complete_hint(old: &Entry, mut job: Job, origin: &str, profile: &Profile) -> 
 #[derive(Debug)]
 pub(in crate::ui) struct Comparison {
     pub profile: i64,
+    pub shared_link: bool,
     pub key: String,
     pub previous: Job,
     pub status: String,
@@ -171,6 +205,8 @@ impl Comparison {
                 .get(&self.key)
                 .is_some_and(|e| e.job == self.previous)
             && self.status == app.w.task_status(&self.key)
+            && matches!(hint_at(&app.w, &self.entered), Ok(Some(hint))
+                if hint.shared_link == self.shared_link && hint.key == &self.key)
     }
 }
 
@@ -233,16 +269,27 @@ impl App {
             job.url.is_empty() || web_url(&job.url).is_some(),
             "Link vollständig mit https:// eintragen oder das Feld leer lassen."
         );
-        let (key, e) = if let Some((key, old)) = hint_at(&self.w, &job)? {
+        let (key, e) = if let Some(hint) = hint_at(&self.w, &job)? {
+            let Hint {
+                key,
+                old,
+                shared_link,
+            } = hint;
             ensure!(!initiative, KNOWN);
             let mut updated = complete_hint(old, job.clone(), origin.trim(), &self.w.profile)?;
             let mismatch = old.job.hint_disagrees(&updated.job);
             if let Some((review, _)) = reviewed {
-                ensure!(mismatch && &review.key == key, CHANGED);
-            } else if mismatch {
+                ensure!(
+                    (shared_link || mismatch)
+                        && review.shared_link == shared_link
+                        && &review.key == key,
+                    CHANGED
+                );
+            } else if shared_link || mismatch {
                 job.url = entered_url;
                 return Ok(Outcome::Compare(Box::new(Comparison {
                     profile: self.id,
+                    shared_link,
                     key: key.clone(),
                     previous: old.job.clone(),
                     status: self.w.task_status(key).into(),
@@ -259,7 +306,12 @@ impl App {
                 job.assign_page_id(&job.key(), "");
                 self.own_entry(job, origin, false)?
             } else {
-                if mismatch {
+                if shared_link {
+                    log(
+                        &mut updated,
+                        "Suchhinweis unter mehreren Stellen mit demselben Link bestätigt.".into(),
+                    );
+                } else if mismatch {
                     log(
                         &mut updated,
                         "Abweichende Angaben geprüft und dieselbe Stelle bestätigt.".into(),

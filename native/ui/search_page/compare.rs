@@ -35,7 +35,12 @@ impl Pending {
     pub fn show(&mut self, ui: &mut Ui) -> Action {
         let r = &self.review;
         let mut action = Action::Wait;
-        let label = ui.label(design::bold(ui, "Gleicher Link, andere Angaben", 18.));
+        let heading = if r.shared_link {
+            "Mehrere Stellen mit demselben Link"
+        } else {
+            "Gleicher Link, andere Angaben"
+        };
+        let label = ui.label(design::bold(ui, heading, 18.));
         announce(&label, accesskit::Live::Polite);
         if std::mem::take(&mut self.reveal) {
             label.scroll_to_me(Some(egui::Align::TOP));
@@ -51,6 +56,12 @@ impl Pending {
             .collect::<Vec<_>>()
             .join(" · ")
         };
+        if r.shared_link {
+            ui.label(format!(
+                "Deine Angaben passen zu einem Suchhinweis aus „{}“. Prüfe, ob du diesen Hinweis ergänzen möchtest.",
+                r.previous.source
+            ));
+        }
         ui.label(format!(
             "Gespeichert als „{}“ · {}",
             r.status,
