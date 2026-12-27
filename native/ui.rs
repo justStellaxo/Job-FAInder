@@ -112,16 +112,24 @@ fn keyed_field(ui: &mut Ui, id: impl std::hash::Hash, name: &str, value: &mut St
 }
 
 fn text_area(ui: &mut Ui, name: &str, value: &mut String, rows: usize) -> bool {
+    text_area_output(ui, name, value, rows).response.changed()
+}
+
+fn text_area_output(
+    ui: &mut Ui,
+    name: &str,
+    value: &mut String,
+    rows: usize,
+) -> egui::text_edit::TextEditOutput {
     let label = ui.label(name).id;
-    ui.add(
-        egui::TextEdit::multiline(value)
-            .id_salt(("area", name))
-            .margin(egui::Margin::same(9))
-            .desired_rows(rows)
-            .desired_width(f32::INFINITY),
-    )
-    .labelled_by(label)
-    .changed()
+    let mut output = egui::TextEdit::multiline(value)
+        .id_salt(("area", name))
+        .margin(egui::Margin::same(9))
+        .desired_rows(rows)
+        .desired_width(f32::INFINITY)
+        .show(ui);
+    output.response = output.response.labelled_by(label);
+    output
 }
 
 /// egui lays out a ComboBox in a nested row. Wrap before creating that
@@ -1463,6 +1471,14 @@ impl App {
                             }
                         });
                         reveal_focus(ui);
+                        // Keep the draft heading when it fits. For a taller editor,
+                        // leave space below the caret in the actual page viewport.
+                        if let Some(mut target) = self.apply.draft_scroll.take() {
+                            target.min.y = target
+                                .top()
+                                .max(target.bottom() - ui.clip_rect().height() * 0.75);
+                            ui.scroll_to_rect(target.expand(8.), Some(egui::Align::TOP));
+                        }
                         page_keys(ui);
                     });
                 describe_scroll(ctx, content.id, "Seiteninhalt");

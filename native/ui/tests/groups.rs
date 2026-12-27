@@ -1015,5 +1015,6 @@ fn regrouping_an_open_posting_never_writes_undo_history_to_another_tracker() -> 
     Ok(())
 }
 
+mod other_draft;
 mod refresh;
 mod related;

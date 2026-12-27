@@ -133,6 +133,99 @@ fn continuing_a_draft_focuses_its_editor_and_returns_to_the_same_filtered_row() 
 }
 
 #[test]
+fn resuming_long_drafts_reveals_the_caret_before_typing_and_keeps_undo() -> Result<()> {
+    for (field, keyboard) in [
+        ("Eigener Entwurf", false),
+        ("Text des Anschreibens", false),
+        ("Eigener Entwurf", true),
+        ("Text des Anschreibens", true),
+    ] {
+        let dir = tempfile::tempdir()?;
+        let (mut original, _) = demo_app(dir.path())?;
+        let key = rust_job(&original);
+        let text = (1..=60)
+            .map(|n| format!("Zeile {n} mit Übung"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let entry = original.w.entries.get_mut(&key).unwrap();
+        if field == "Eigener Entwurf" {
+            entry.draft = text.clone();
+        } else {
+            entry.letter = text.clone();
+        }
+        original.save(&key)?;
+        drop(original);
+
+        let mut app = App::new(Store::open(dir.path())?, false)?;
+        let ctx = egui::Context::default();
+        style(&ctx);
+        app.open_page(Page::Results);
+        app.filter.text = "Rust".into();
+        press_at(&mut app, &ctx, MINIMUM, "Rust Developer");
+        let read = |app: &App| -> Result<String> {
+            let saved = app.db.load(app.id)?;
+            let entry = &saved.entries[&key];
+            Ok(if field == "Eigener Entwurf" {
+                entry.draft.clone()
+            } else {
+                entry.letter.clone()
+            })
+        };
+        let resume = |app: &mut App| {
+            if keyboard {
+                tab_to(app, &ctx, MINIMUM, "Entwurf weiterbearbeiten");
+                press(app, &ctx, MINIMUM, Modifiers::NONE, Key::Enter);
+            } else {
+                press_at(app, &ctx, MINIMUM, "Entwurf weiterbearbeiten");
+            }
+            // Let the normal scroll animation finish without sending any key.
+            for _ in 0..30 {
+                output(app, &ctx, MINIMUM, vec![]);
+            }
+            let out = settled(app, &ctx, MINIMUM);
+            assert!(focused(&ctx, &out).2.starts_with(field));
+            let id = ctx.memory(|m| m.focused()).unwrap();
+            let editor = ctx.read_response(id).unwrap();
+            assert!(editor.rect.height() > MINIMUM.y);
+            let caret = out
+                .platform_output
+                .ime
+                .expect("Keine Schreibmarke")
+                .cursor_rect;
+            assert!(
+                editor.interact_rect.contains_rect(caret),
+                "{field}: {caret:?} außerhalb von {:?}",
+                editor.interact_rect
+            );
+        };
+
+        resume(&mut app);
+        assert_eq!(read(&app)?, text);
+        output(&mut app, &ctx, MINIMUM, vec![Input::Text("!".into())]);
+        assert_eq!(read(&app)?, format!("{text}!"));
+
+        // The next jump must use the saved cursor, not always the last row.
+        press(&mut app, &ctx, MINIMUM, Modifiers::CTRL, Key::Home);
+        for _ in 0..30 {
+            output(&mut app, &ctx, MINIMUM, vec![]);
+        }
+        app.select(None);
+        settled(&mut app, &ctx, MINIMUM);
+        app.select(Some(key.clone()));
+        for _ in 0..30 {
+            output(&mut app, &ctx, MINIMUM, vec![]);
+        }
+        resume(&mut app);
+        let id = ctx.memory(|m| m.focused()).unwrap();
+        let state = egui::TextEdit::load_state(&ctx, id).unwrap();
+        assert_eq!(state.cursor.char_range().unwrap().primary.index, 0);
+        press(&mut app, &ctx, MINIMUM, Modifiers::COMMAND, Key::Z);
+        assert_eq!(read(&app)?, text);
+    }
+    Ok(())
+}
+
+#[test]
 fn empty_or_unavailable_postings_never_offer_to_continue_a_draft() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let (mut app, ctx) = demo_app(dir.path())?;

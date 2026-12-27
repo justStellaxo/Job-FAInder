@@ -970,9 +970,8 @@ impl App {
                             for other in others {
                                 let source = &self.w.entries[other];
                                 let status = self.w.task_status(other);
-                                if design::link(ui, &format!("{} · {status}", source.job.source))
-                                    .clicked()
-                                {
+                                let label = details::source_label(source, status);
+                                if design::link(ui, &label).clicked() {
                                     select = Some(other.clone());
                                 }
                             }

@@ -30,6 +30,8 @@ pub(super) fn draft_section(e: &Entry) -> Option<Section> {
 pub(super) struct State {
     /// Belongs to the resume page, which has no field of its own in `App`.
     pub(super) resume: resume::State,
+    /// Consumed after the normal keyboard focus scroll in this same pass.
+    pub(super) draft_scroll: Option<egui::Rect>,
     /// Profile and entry the rest belongs to.
     owner: (i64, String),
     /// Use the original PDF although there is a draft.
@@ -44,6 +46,35 @@ pub(super) struct State {
 }
 
 impl State {
+    fn draft_area(
+        &mut self,
+        ui: &mut Ui,
+        name: &str,
+        value: &mut String,
+        rows: usize,
+        resume: bool,
+    ) -> bool {
+        let start = ui.cursor().top();
+        let out = text_area_output(ui, name, value, rows);
+        if resume {
+            // Focus after rendering so Enter on the shortcut cannot edit the text.
+            // Match TextEdit's saved selection or its initial cursor at the end.
+            out.response.request_focus();
+            let cursor = out
+                .state
+                .cursor
+                .range(&out.galley)
+                .map_or_else(|| out.galley.end(), |range| range.primary);
+            let mut target = out
+                .galley
+                .pos_from_cursor(&cursor)
+                .translate(out.galley_pos.to_vec2());
+            target.min.y = start;
+            self.draft_scroll = Some(target);
+        }
+        out.response.changed()
+    }
+
     pub(super) fn leave_entry(&mut self) {
         self.open_mail = false;
         self.discard_mail = false;
@@ -431,7 +462,7 @@ impl App {
                 ui,
                 "Du kannst auch hier einen Entwurf schreiben. Angaben ohne Beleg im Lebenslauf bestätigst du vor der Ausgabe einzeln.",
             );
-            return Section::Draft.show(ui, request, |ui| self.draft_editor(ui, key, false));
+            return self.draft_editor(ui, key, false, request);
         }
         let mut edit = false;
         if e.draft.is_empty()
@@ -482,16 +513,23 @@ impl App {
                 }
             }
         });
-        Section::Draft.show(ui, request, |ui| self.draft_editor(ui, key, edit))
+        self.draft_editor(ui, key, edit, request)
     }
 
-    fn draft_editor(&mut self, ui: &mut Ui, key: &str, mut edit: bool) -> Result<()> {
+    fn draft_editor(
+        &mut self,
+        ui: &mut Ui,
+        key: &str,
+        mut edit: bool,
+        request: Option<Section>,
+    ) -> Result<()> {
         let e = self.w.entries.get_mut(key).unwrap();
-        edit |= text_area(
+        edit |= self.apply.draft_area(
             ui,
             "Eigener Entwurf für diese Stelle · Änderungen werden lokal gespeichert",
             &mut e.draft,
             8,
+            request == Some(Section::Draft),
         );
         if edit {
             self.approved = false;
@@ -519,9 +557,13 @@ impl App {
                         edit = true;
                     }
                 }
-                edit |= Section::Letter.show(ui, request, |ui| {
-                    text_area(ui, "Text des Anschreibens", &mut e.letter, 14)
-                });
+                edit |= self.apply.draft_area(
+                    ui,
+                    "Text des Anschreibens",
+                    &mut e.letter,
+                    14,
+                    request == Some(Section::Letter),
+                );
                 design::hint(ui, "Für Fettdruck in PDF und Word den Text mit ** markieren.");
             });
         if edit {

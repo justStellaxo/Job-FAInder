@@ -70,6 +70,25 @@ pub(super) fn sent(status: &str) -> bool {
     application_status(status)
 }
 
+/// Only the posting that owns the text may advertise a draft. A shared
+/// submission status can belong to another posting in the same group.
+pub(super) fn source_label(entry: &Entry, status: &str) -> String {
+    let source = &entry.job.source;
+    let local = if sent(status) {
+        entry.status.as_str()
+    } else {
+        status
+    };
+    if !matches!(local, "Neu" | "Merkliste" | "In Arbeit") || apply::draft_section(entry).is_none()
+    {
+        format!("{source} · {status}")
+    } else if sent(status) {
+        format!("{source} · Entwurf · „{status}“ am anderen Fundort")
+    } else {
+        format!("{source} · {status} · Entwurf")
+    }
+}
+
 pub(super) fn date(text: &str) -> Option<NaiveDate> {
     NaiveDate::parse_from_str(text.trim(), "%Y-%m-%d").ok()
 }
@@ -463,7 +482,7 @@ impl App {
             ui.horizontal_wrapped(|ui| {
                 ui.small("Mögliche Dublette:");
                 let status = self.w.task_status(other);
-                let text = format!("{} · {} · {status}", o.job.title, o.job.source);
+                let text = format!("{} · {}", o.job.title, source_label(o, status));
                 if design::link(ui, &text).clicked() {
                     open = Some(other.clone());
                 }
