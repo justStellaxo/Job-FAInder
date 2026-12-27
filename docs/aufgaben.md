@@ -42,7 +42,10 @@ sind erfunden. Der Textdienst und der Rust-Client sind zusammen mit
 vorgegebenen Antworten geprüft. Der [zeitlich begrenzte Dienst](../tools/glimmer/README.md)
 und die Modellanbindung sind implementiert. Die 28 lokalen Dienstprüfungen
 verwenden eine simulierte Inferenz. Der echte Tokenizer hat die 40 für
-das Modell vorgesehenen Anfragen vollständig verarbeitet. Als Nächstes
+das Modell vorgesehenen Anfragen der ersten Fassung vollständig verarbeitet.
+Bei abgelehntem Zugang verlangt die App eine frische Verbindungsprobe.
+Der lokale Dienst und die App melden zu lange oder abgelehnte Antworten
+ohne Wiedergabe des übermittelten Textes. Als Nächstes
 folgen die Messung auf dem Gerät und die fachliche Bewertung der Ausgaben.
 
 ## Was noch offen ist

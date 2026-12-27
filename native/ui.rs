@@ -395,6 +395,7 @@ pub(super) struct App {
     answer: String,
     /// The last connection test belongs to Settings, never to the selected job.
     probe_result: String,
+    glimmer_probe: bool,
     detail: details::State,
     erase: Erase,
     approved: bool,
@@ -522,6 +523,7 @@ impl App {
             include_cv: false,
             answer: String::new(),
             probe_result: String::new(),
+            glimmer_probe: false,
             detail: Default::default(),
             erase: Default::default(),
             approved: false,
@@ -976,7 +978,18 @@ impl App {
             }
             Event::Batch(source, result, time) => self.add_batch(source, result, time),
             Event::Finished(cancelled) => self.end_search(cancelled)?,
-            Event::Done(apply) => apply(self)?,
+            Event::Done(apply) => apply(self).inspect_err(|error| {
+                // Both analysis and the draft preview first discard stale provider replies.
+                if error.is::<ai::glimmer::AccessRejected>() {
+                    if let Some(local) = self.glimmer.as_mut() {
+                        local.verified = false;
+                    }
+                    self.include_cv = false;
+                    if self.glimmer_probe {
+                        self.clear_probe();
+                    }
+                }
+            })?,
             Event::Message(result) => {
                 let key = self.task.key.take();
                 let text = match result {

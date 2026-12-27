@@ -73,6 +73,8 @@ async def handle(engine, body):
     except inference.InferenceError as error:
         status = {
             "invalid_response": 502,
+            "output_length_exceeded": 502,
+            "content_filtered": 502,
             "context_length_exceeded": 413,
             "insufficient_vram": 503,
         }.get(str(error), 503)

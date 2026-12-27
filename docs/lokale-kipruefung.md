@@ -128,6 +128,21 @@ Paket mit Rechenkernen verhindert den Start. Ein belegter Anschluss
 wird vor dem Laden erkannt. Der Test eines Laufzeitfehlers beendet den
 Dienst und die verdeckte Eingabe bricht bei ungeschütztem Terminal ab.
 
+### Zugang und fehlende Freigabe
+
+Vier Gegenproben scheiterten zunächst. Danach bestanden
+`local_prompts_only_request_personal_comparisons_with_cv_consent`,
+`rejected_local_credentials_need_a_fresh_probe_but_busy_does_not`,
+`local_access_must_meet_the_services_requirements_before_sending` und
+`local_incomplete_response_tells_the_user_what_went_wrong_without_echoing_content`.
+Die App fordert ohne Lebenslauf keinen Personenabgleich an.
+Bei abgelehntem Zugang bleiben frühere Ergebnisse und die getrennte
+Websuchprüfung erhalten. Für einen neuen Auftrag muss die Person die
+Verbindung erneut testen. Eine bloße Auslastung ändert den Zugang nicht.
+Die zusätzliche Bedienprobe
+`rejected_local_tailoring_resets_access_and_keeps_a_separate_web_probe`
+prüft denselben Ablauf vor einer Lebenslaufänderung.
+
 ## Auswertung
 
 Jede Zeile ist ein neuer, unabhängiger Auftrag. Ausschließlich die Texte aus den Eingabespalten gelangen an das Modell. Die IDs und Sollwerte bleiben in der lokalen Auswertung. `∅` bedeutet JSON-null. `\n` und `\r\n` stehen für echte Zeilenumbrüche. Für A und G ist der ganze Anzeigensatz das Referenzzitat. Bei `match` ist der Lebenslaufsatz das zweite Referenzzitat. Bei allen anderen Kategorien muss `cv_quote` als null vorhanden sein. Ein kürzerer wortgetreuer Beleg genügt nur, wenn der vollständige lokale Zusammenhang einschließlich Einschränkungen die Aussage stützt. Körperlich zusammengehörige Zeichen wie C++ dürfen nicht abgeschnitten werden.

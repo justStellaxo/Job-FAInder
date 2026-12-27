@@ -6,7 +6,7 @@ use std::sync::atomic::Ordering;
 use std::thread::{self, JoinHandle};
 use std::time::Instant;
 
-const TOKEN: &str = "demo-jobfinder-local";
+const TOKEN: &str = "demo-jobfinder-local-access";
 const JOB: &str = "Wir erwarten Erfahrung mit Rust.";
 const CV: &str = "Ich habe mit Rust Tests automatisiert.";
 
@@ -267,6 +267,9 @@ fn glimmer_errors_never_echo_bodies_or_follow_redirects() {
         (400, "context_length_exceeded", "kürzen"),
         (422, "", "Antwortformat"),
         (429, "", "ausgelastet"),
+        (502, "output_length_exceeded", "Längenlimit"),
+        (502, "content_filtered", "Inhaltsfilter"),
+        (502, "invalid_response", "Format"),
         (503, "insufficient_vram", "Grafikspeicher"),
         (503, "", "verfügbar"),
         (504, "", "abgelaufen"),
@@ -396,4 +399,65 @@ fn glimmer_client_accepts_only_validated_local_replies() -> Result<()> {
         server.join().unwrap();
     }
     Ok(())
+}
+
+#[test]
+fn local_prompts_only_request_personal_comparisons_with_cv_consent() {
+    for task in [&ANALYSIS, &INTERVIEW] {
+        for cv in [None, Some(CV)] {
+            let body = chat(&analysis_body(task, MODEL, JOB, cv), OUTPUT_BUDGET);
+            let prompt = body["messages"][0]["content"].as_str().unwrap();
+            let choices = &body["response_format"]["json_schema"]["schema"]["properties"]["hints"]
+                ["items"]["properties"]["category"]["enum"];
+            for category in ["match", "gap"] {
+                assert_eq!(
+                    choices.as_array().unwrap().iter().any(|v| v == category),
+                    cv.is_some(),
+                );
+                assert_eq!(
+                    prompt
+                        .split(|c: char| !c.is_alphabetic())
+                        .any(|s| s == category),
+                    cv.is_some()
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn local_incomplete_response_tells_the_user_what_went_wrong_without_echoing_content() {
+    for (reason, word) in [
+        ("length", "Längenlimit"),
+        ("content_filter", "Inhaltsfilter"),
+    ] {
+        let mut reply = response(json!({"text":"MARKER-ZEDER"}));
+        reply["choices"][0]["finish_reason"] = json!(reason);
+        let message = decode(&serde_json::to_vec(&reply).unwrap())
+            .unwrap_err()
+            .to_string();
+        assert!(message.contains(word), "{message}");
+        assert!(!message.contains("MARKER-ZEDER"));
+    }
+}
+
+#[test]
+fn local_access_must_meet_the_services_requirements_before_sending() {
+    let mut local = Glimmer {
+        test_port: Some(0),
+        ..Glimmer::default()
+    };
+    for bad in [
+        "x".repeat(23),
+        "x".repeat(513),
+        format!("sk-{}", "x".repeat(24)),
+        format!("{} ", "x".repeat(25)),
+    ] {
+        local.token = bad;
+        let error = local
+            .probe(&AtomicBool::new(false))
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("24") && !error.contains(&local.token));
+    }
 }

@@ -63,7 +63,7 @@ fn local_settings_probe_is_deliberate_and_consent_and_credentials_do_not_cross_p
     press_named(&mut app, &ctx, "Glimmer testen");
     finish(&mut app)?;
     let sent = server.join().unwrap();
-    assert!(app.probe_result.contains("Glimmer") && app.ai_ready());
+    assert!(app.probe_result.contains("Glimmer") && app.ai_ready() && app.glimmer_probe);
     for hidden in ["sk-extern", "Rust Developer", CV] {
         assert!(!sent.head.contains(hidden) && !sent.body.to_string().contains(hidden));
     }
@@ -269,5 +269,51 @@ fn unverified_local_service_does_not_offer_a_cloud_fallback_or_accept_cv_consent
     assert!(find(&out, "Für diese Anfrage").unwrap().is_disabled());
     assert!(find(&out, "API-Schlüssel").is_none());
     assert!(app.pending.is_none() && !app.include_cv);
+    Ok(())
+}
+
+#[test]
+fn rejected_local_credentials_need_a_fresh_probe_but_busy_does_not() -> Result<()> {
+    for code in [401, 403, 429] {
+        let dir = tempfile::tempdir()?;
+        let (mut app, ctx, key) = posting(dir.path())?;
+        let (local, server) = fixture(code, json!({"error":{"message":"MARKER-ZEDER"}}));
+        app.glimmer = Some(local);
+        app.probe_result = "Glimmer ist auf diesem Rechner erreichbar.".into();
+        app.glimmer_probe = true;
+        press_named(&mut app, &ctx, INCLUDE);
+        press_named(&mut app, &ctx, ANALYSE);
+        let error = finish(&mut app).unwrap_err().to_string();
+        server.join().unwrap();
+        assert!(!error.contains("MARKER-ZEDER"));
+        assert!(!app.include_cv && app.glimmer.is_some());
+        assert_eq!(app.w.entries[&key].analysis, "Bisherige Analyse");
+        assert_eq!(app.ai_ready(), code == 429);
+        if code != 429 {
+            assert!(!app.probe_result.contains("erreichbar") && !app.glimmer_probe);
+            assert!(error.contains("Einstellungen"));
+            assert!(find(&screen(&mut app, &ctx), ANALYSE).is_none());
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn rejected_local_tailoring_resets_access_and_keeps_a_separate_web_probe() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx, key) = posting(dir.path())?;
+    let (local, server) = fixture(403, json!({"error":{"message":"MARKER-ZEDER"}}));
+    app.glimmer = Some(local);
+    app.probe_result = "Websuche bereit".into();
+    press_named(&mut app, &ctx, "Lebenslauf mit KI anpassen");
+    press_named(&mut app, &ctx, "Für diese Anfrage beide Texte lokal");
+    press_named(&mut app, &ctx, "Lokal anpassen");
+    let error = finish(&mut app).unwrap_err().to_string();
+    server.join().unwrap();
+    assert!(!error.contains("MARKER-ZEDER") && error.contains("Einstellungen"));
+    assert!(!app.ai_ready() && !app.include_cv);
+    assert_eq!(app.probe_result, "Websuche bereit");
+    assert_eq!(app.db.load(app.id)?.profile.cv, CV);
+    assert!(app.w.entries[&key].draft.is_empty());
     Ok(())
 }

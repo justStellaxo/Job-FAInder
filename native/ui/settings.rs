@@ -138,7 +138,7 @@ impl App {
         ui.label("Glimmer verarbeitet Texte auf diesem Rechner. Starte zuerst deinen lokalen Dienst und teste die Verbindung ohne Bewerbungsdaten.");
         design::hint(
             ui,
-            "Nur den Zugang für JobFINDER verwenden. Er gilt für diese Sitzung. Bei einem Fehler bleibt die manuelle Bearbeitung möglich.",
+            "Der Zugang für JobFINDER gilt für diese Sitzung. Verwende 24 bis 512 Zeichen ohne Leerzeichen und Umlaute.",
         );
         let local = self.glimmer.as_mut().unwrap();
         let id = egui::Id::new("glimmer-key");
@@ -171,6 +171,7 @@ impl App {
                     Event::Done(Box::new(move |app| {
                         if app.ai_provider() == provider {
                             app.glimmer.as_mut().unwrap().verified = result.is_ok();
+                            app.glimmer_probe = result.is_ok();
                             app.handle(Event::Message(result))?;
                         }
                         Ok(())
@@ -240,7 +241,8 @@ impl App {
         token_changed
     }
 
-    fn clear_probe(&mut self) {
+    pub(super) fn clear_probe(&mut self) {
+        self.glimmer_probe = false;
         if self.error == self.probe_result {
             self.error.clear();
         }

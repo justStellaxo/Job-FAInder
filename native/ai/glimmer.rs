@@ -12,6 +12,20 @@ pub(crate) mod tests;
 const MODEL: &str = "glimmer-local";
 const OUTPUT_BUDGET: u32 = 4096;
 const REQUEST_ID: &str = "X-Request-ID";
+const TOO_LONG: &str = "Glimmer hat das Längenlimit der Antwort erreicht. Bitte den Anzeigentext auf den relevanten Abschnitt kürzen und erneut prüfen.";
+const FILTERED: &str = "Ein Inhaltsfilter hat die lokale Antwort gestoppt. Du kannst die Unterlagen von Hand bearbeiten.";
+
+/// Only a rejected project credential invalidates a successful probe.
+#[derive(Debug)]
+pub(crate) struct AccessRejected;
+
+impl std::fmt::Display for AccessRejected {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str("Glimmer hat den lokalen Zugang für JobFINDER abgelehnt. Bitte den Zugang in den Einstellungen prüfen und „Glimmer testen“ wählen.")
+    }
+}
+
+impl std::error::Error for AccessRejected {}
 
 /// This project token belongs to the local service alone. It is never saved
 /// with a profile. Settings invalidate the probe whenever the token changes.
@@ -74,13 +88,12 @@ impl Glimmer {
 
     fn request(&self, body: &Value, timeout: Duration, cancel: &AtomicBool) -> Result<String> {
         check(cancel)?;
-        let token = self.token.trim();
+        let token = self.token.as_str();
         ensure!(
-            !token.is_empty()
-                && token.len() <= 512
+            (24..=512).contains(&token.len())
                 && !token.starts_with("sk-")
                 && token.bytes().all(|b| b.is_ascii_graphic()),
-            "Bitte nur den lokalen Zugang für JobFINDER eingeben. Ein OpenAI-Schlüssel ist hier ungültig."
+            "Bitte den lokalen Zugang für JobFINDER mit 24 bis 512 druckbaren ASCII-Zeichen ohne Leerzeichen eingeben. Ein OpenAI-Schlüssel ist hier ungültig."
         );
         // The worker owns a short-lived runtime. Dropping this single future
         // closes the connection, even while waiting for headers or body data.
@@ -124,6 +137,9 @@ impl Glimmer {
             .await
             .map_err(network_error)?;
         let status = response.status();
+        if matches!(status, StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN) {
+            return Err(AccessRejected.into());
+        }
         ensure!(
             response.content_length().unwrap_or_default() <= MAX_RESPONSE_BYTES,
             "Die lokale Antwort ist zu groß."
@@ -157,10 +173,21 @@ fn chat(source: &Value, budget: u32) -> Value {
     let mut system = source["instructions"]
         .as_str()
         .unwrap()
-        .replace("Höchstens 24 ", "Höchstens 8 ");
+        .replace("Höchstens 24 ", "Höchstens 8 ")
+        .replace(
+            "Angaben aus cv sind unbestätigte Textstellen.",
+            "Zitiere die Angaben aus dem eigenen Lebenslauf unverändert.",
+        );
     match schema["name"].as_str() {
-        Some("job_hints") => system.push_str(" Wähle die wichtigsten belegbaren Punkte aus. Zitiere jeweils den ganzen Satz einschließlich Einschränkungen. Ein Wunsch ist keine Pflicht. Verneinungen, Alternativen und Obergrenzen beibehalten. Belege nur wirkliche Erfahrung mit match, kennzeichne fehlende Nachweise mit gap. Wünsche und Lernabsichten sind keine Erfahrung. Bei einer offenen Regelung frage konkret nach. Keine Kontaktdaten wiedergeben. Fasse dich kurz."),
-        Some("tailored_cv") => system.push_str(" Bevorzuge eine kurze Tätigkeitsbeschreibung ohne „Ich habe“. Behalte alle inhaltlichen Wörter der Originalzeile bei. Die Reihenfolge darf sich ändern. Ergänze keine neuen Wörter. Keine doppelten Zeilen ändern."),
+        Some("job_hints") => {
+            system.push_str(" Wähle die wichtigsten belegbaren Punkte aus. Zitiere jeweils den ganzen Satz einschließlich Einschränkungen. Ein Wunsch ist keine Pflicht. Verneinungen, Alternativen und Obergrenzen beibehalten.");
+            let categories = &schema["schema"]["properties"]["hints"]["items"]["properties"]["category"]["enum"];
+            if categories.as_array().is_some_and(|list| list.iter().any(|name| name=="match")) {
+                system.push_str(" Nutze match nur bei belegter eigener Erfahrung, gap nur bei fehlendem Nachweis. Wünsche und Lernabsichten sind keine Erfahrung.");
+            }
+            system.push_str(" Bei einer offenen Regelung frage konkret nach. Keine Kontaktdaten wiedergeben. Fasse dich kurz.");
+        }
+        Some("tailored_cv") => system.push_str(" Bevorzuge eine kurze Tätigkeitsbeschreibung. Beginnt die Zeile mit „Ich habe“, entferne nur diese beiden Wörter und schreibe den neuen Anfang groß. Behalte die übrigen Wörter und deren Zuordnung bei. Ergänze keine neuen Angaben. Keine doppelten Zeilen ändern."),
         _ => {}
     }
     json!({
@@ -210,12 +237,16 @@ fn network_error(error: reqwest::Error) -> anyhow::Error {
 fn local_error(status: StatusCode, bytes: &[u8]) -> &'static str {
     let reply: Value = serde_json::from_slice(bytes).unwrap_or_default();
     match (status.as_u16(), reply["error"]["code"].as_str()) {
-        (401 | 403, _) => "Glimmer hat den lokalen Zugang für JobFINDER abgelehnt.",
         (413, _) | (_, Some("context_length_exceeded")) => {
             "Die Texte sind für den verfügbaren Kontext zu lang. Bitte selbst kürzen und erneut prüfen."
         }
         (422, _) | (_, Some("unsupported_schema" | "unsupported_capability")) => {
             "Glimmer unterstützt das benötigte Antwortformat nicht."
+        }
+        (502, Some("output_length_exceeded")) => TOO_LONG,
+        (502, Some("content_filtered")) => FILTERED,
+        (502, Some("invalid_response")) => {
+            "Glimmer konnte die Antwort nicht im vereinbarten Format abschließen. Du kannst die Unterlagen von Hand bearbeiten."
         }
         (429, _) => "Glimmer ist gerade ausgelastet. Bitte später erneut versuchen.",
         (499, _) => "Der lokale Auftrag wurde abgebrochen.",
@@ -257,10 +288,12 @@ fn decode(bytes: &[u8]) -> Result<String> {
         response.model == MODEL && choice.index == 0,
         "Die lokale Modell- oder Antwortkennung stimmt nicht."
     );
-    ensure!(
-        choice.finish_reason == "stop",
-        "Glimmer hat die Antwort nicht vollständig abgeschlossen."
-    );
+    match choice.finish_reason.as_str() {
+        "stop" => {}
+        "length" => bail!(TOO_LONG),
+        "content_filter" => bail!(FILTERED),
+        _ => bail!("Glimmer hat die Antwort nicht vollständig abgeschlossen."),
+    }
     let message = choice.message;
     ensure!(
         message.role == "assistant"

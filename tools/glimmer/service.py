@@ -26,7 +26,7 @@ ERRORS = {
     422: {"unsupported_schema", "unsupported_capability"},
     429: {"busy"},
     499: {"cancelled"},
-    502: {"invalid_response"},
+    502: {"invalid_response", "output_length_exceeded", "content_filtered"},
     503: {"insufficient_vram", "model_unavailable"},
     504: {"timeout"},
 }

@@ -211,15 +211,21 @@ class TestModel(unittest.IsolatedAsyncioTestCase):
             for _ in range(2):
                 self.assertEqual(await model.generate(engine, request()), ('{"ok":true}', 16, 3))
             self.assertNotEqual(*engine.tickets)
-            engine.status = "length"
-            with self.assertRaises(service.Failure) as failure:
-                await serve.handle(engine, request())
-            self.assertEqual(failure.exception.status, 502)
+            for status, expected in (
+                ("length", "output_length_exceeded"),
+                ("content_filter", "content_filtered"),
+                ("unknown", "invalid_response"),
+            ):
+                engine.status = status
+                with self.assertRaises(service.Failure) as failure:
+                    await serve.handle(engine, request())
+                self.assertEqual(failure.exception.status, 502)
+                self.assertEqual(failure.exception.code, expected)
             engine.tokenizer = tokenizer(model.STANDARD)
             with self.assertRaises(service.Failure) as failure:
                 await serve.handle(engine, request())
             self.assertEqual(failure.exception.status, 413)
-            self.assertEqual(len(engine.tickets), 3)
+            self.assertEqual(len(engine.tickets), 5)
 
     async def test_offline_start_rejects_missing_kernels_before_engine_creation(self):
         from importlib.metadata import PackageNotFoundError

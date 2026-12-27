@@ -232,7 +232,14 @@ async def generate(engine, body):
         # Also cover cancellation while the asynchronous request is being registered.
         if final is None and not engine.errored:
             await engine.abort(ticket)
-    if final is None or len(final.outputs) != 1 or final.outputs[0].finish_reason != "stop":
+    if final is None or len(final.outputs) != 1:
         raise InferenceError("invalid_response")
     answer = final.outputs[0]
+    if answer.finish_reason != "stop":
+        raise InferenceError(
+            {
+                "length": "output_length_exceeded",
+                "content_filter": "content_filtered",
+            }.get(answer.finish_reason, "invalid_response")
+        )
     return answer.text, len(ids), len(answer.token_ids)
