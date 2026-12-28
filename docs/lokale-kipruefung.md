@@ -8,7 +8,8 @@ Zum [Aufgabenstand](aufgaben.md#lokale-ki-mit-glimmer) und zu den
 Vor der ersten Modellantwort hat das JobFINDER-Team die folgenden
 30 Positivfälle und zwölf Schutzfälle festgelegt. Alle Texte, Adressen
 und Kennungen sind erfunden. Die Tabellen nennen die Erwartungen.
-Modellinferenz und Geräteprüfung stehen noch aus.
+Der erste Stand enthält ausschließlich Prüfungen mit Musterantworten.
+Spätere Versuche mit Modellgewichten sind gesondert ausgewiesen.
 
 Für die spätere Auswertung die ausgewählten Belege, die Prüfung am
 Original und den sichtbaren Bericht getrennt beurteilen. Für Fehler
@@ -180,6 +181,29 @@ Fremdaussagen, verneinte Sätze mit Abkürzungen und einen zweiten,
 positiven Nachweis an anderer Stelle. Sie gilt für Lebenslauf,
 Anschreiben, E-Mail und die Vorbereitung des Gesprächs. Die Testnamen
 stehen unter [A-06.2](abnahme-kriterien.md).
+
+### Gemeinsames Schema und erster Geräteversuch am 28.12.2026
+
+Die beiden Prüfungen `test_shared_speech_schema_checks_minimums_and_confidence_after_generation`
+und `test_only_bounded_numeric_and_size_constraints_reach_the_worker`
+ergänzen die 28 Dienstprüfungen. Vor der Korrektur scheiterte die
+Sprachvorlage bereits an der Eingabeprüfung. Die beiden Textbeispiele
+der Partnerprojekte bestehen nun die Eingabeprüfung und die Prüfung
+ihrer jeweiligen Musterantwort. Die tatsächlichen Anwendungen und die
+Grammatikerzeugung mit vLLM sind damit noch nicht zusammen geprüft.
+
+Der erste Geräteversuch mit dem vorgesehenen NVFP4-Profil endete
+wegen einer Zeitüberschreitung vor der ersten Programmausgabe.
+Die Ressource wurde wieder freigegeben. Es liegen weder eine gemessene
+Modelllaufzeit noch Antworten von diesem Gerät vor.
+
+In einer gesonderten fachlichen Sichtung der vorgegebenen Antworten
+waren bei Analyse und Lebenslauf jeweils zehn von zehn Ergebnissen
+brauchbar. Bei den Gesprächsfragen waren es acht. G03 und G04 fragten
+nach Einarbeitung, obwohl die Stelle sichere SQL-Kenntnisse oder
+schriftliches Deutsch fordert. K05 verwarf die falsche Lücke, erklärte
+den Grund aber missverständlich. Diese Mängel betreffen die lokale
+Darstellung. Die Prüfung des Modells steht getrennt an.
 
 ## Auswertung
 

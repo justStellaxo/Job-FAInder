@@ -77,6 +77,13 @@ verwenden. Bei jedem neuen Start erneut eingeben.
   `Authorization: Bearer` mit dem Projektzugang, `X-Project` und eine frische
   UUID der Version 4 in `X-Request-ID`. Bilder, Werkzeuge, Streaming und
   gespeicherte Dialoge sind in dieser Ausführung deaktiviert.
+- Im Schema müssen alle Objektfelder benannt und erforderlich sein,
+  zusätzliche Felder sind ausgeschlossen. Unterstützt sind Listen,
+  Zeichenketten, ganze Zahlen, Wahrheitswerte und explizites `null`.
+  Zeichenketten dürfen eine feste Auswahl erlauben. Für `minLength`
+  und `minItems` ist 0 oder 1 möglich. Dezimalzahlen brauchen eine
+  Unter- und Obergrenze im Bereich 0 bis 1. Der Dienst prüft die
+  Antwort erneut am übermittelten Schema.
 - Das Standardprofil umfasst 32.768 Token einschließlich Vorlage und
   Antwort. Die App reserviert 4.096 für Text und 64 für die Probe.
   Für einen gesonderten Versuch auf geeigneter Hardware steht die

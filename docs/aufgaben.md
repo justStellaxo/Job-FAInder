@@ -53,8 +53,13 @@ in das Standardprofil.
 **28.12.2026** Die Prüfung von Dokumenten übernimmt eigenen Lebenslauftext
 weiterhin ohne einzelne Freigabe. Bei neuen Aussagen unterscheidet sie
 zwischen einer belegten eigenen Tätigkeit, einem Lernziel und fremder
-Erfahrung. Als Nächstes folgen der Lauf auf dem Gerät und die fachliche
-Bewertung durch das JobFINDER-Team.
+Erfahrung. Die beiden anderen Projektbeispiele passen jetzt zum
+gemeinsamen Schema. Zusammen bestehen 30 lokale Dienstprüfungen. Der
+erste Versuch auf der Grafikkarte endete vor dem Modellstart. Ein
+ergänzender CPU-Versuch mit anderen Gewichten dient der Fehlersuche.
+Das JobFINDER-Team überarbeitet zwei zu allgemeine Gesprächsfragen,
+prüft die Modellkennung vor dem Versand und bewertet anschließend die
+deutschen Antworten. Der Nachweis mit dem vorgesehenen Modell bleibt offen.
 
 ## Was noch offen ist
 

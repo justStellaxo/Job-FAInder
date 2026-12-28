@@ -192,6 +192,54 @@ class ServiceTest(unittest.IsolatedAsyncioTestCase):
         self.answer = '{"picture":501,"visible":null}'
         self.assertEqual((await self.post(body, "kitbash")).status, 200)
 
+    async def test_shared_speech_schema_checks_minimums_and_confidence_after_generation(self):
+        string = {"type": "string"}
+        item = closed(before=string, after=string, reason=string)
+        schema = closed(
+            spoken_text=string | {"minLength": 1},
+            delivery_labels={"type": "array", "items": string},
+            changes={"type": "array", "items": item},
+            confidence={"type": "number", "minimum": 0.0, "maximum": 1.0},
+            evidence={"type": "array", "minItems": 1, "items": string},
+        )
+        body = request("Lies zwei Farben vor.", name="speech_revision_proposal", schema=schema)
+        body["max_tokens"] = 512
+        reply = {
+            "spoken_text": "Rot und Blau.",
+            "delivery_labels": [],
+            "changes": [{"before": "und", "after": "und", "reason": "unverändert"}],
+            "confidence": 0.85,
+            "evidence": ["Zwei Farben"],
+        }
+        self.answer = json.dumps(reply)
+        self.assertEqual((await self.post(body, "wowvoice")).status, 200)
+        for modification in (
+            {"spoken_text": ""},
+            {"evidence": []},
+            {"confidence": -0.1},
+            {"confidence": 1.01},
+            {"confidence": True},
+            {"changes": [{"before": "Rot"}]},
+        ):
+            self.answer = json.dumps(reply | modification)
+            await self.error(await self.post(body, "wowvoice"), 502, "invalid_response")
+
+    async def test_only_bounded_numeric_and_size_constraints_reach_the_worker(self):
+        for option in (
+            {"type": "number", "minimum": True, "maximum": 1.0},
+            {"type": "number", "minimum": 1.5, "maximum": 0.5},
+            {"type": "number", "exclusiveMinimum": 0.0},
+            {"type": "string", "minLength": True},
+            {"type": "string", "minLength": 1000000000},
+            {"type": "array", "minItems": -1, "items": {"type": "string"}},
+            {"type": "array", "minItems": 1000000000, "items": {"type": "string"}},
+            {"type": "array", "minItems": 1, "items": {"$ref": "unsafe"}},
+        ):
+            await self.error(
+                await self.post(request(schema=closed(x=option))), 422, "unsupported_schema"
+            )
+        self.assertFalse(self.calls)
+
     async def test_hints_nullable_and_enum(self):
         string = {"type": "string"}
         item = closed(

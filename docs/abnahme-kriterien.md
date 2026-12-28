@@ -355,7 +355,9 @@ Dienst noch persönliche Unterlagen.
 
 Die [Aufgaben](aufgaben.md#lokale-ki-mit-glimmer) gehören dem JobFINDER-Team.
 Der [Prüfbericht](lokale-kipruefung.md) nennt die Teilnachweise und offenen
-Geräteprüfungen. Stand 27.12.2026.
+Geräteprüfungen. Stand 28.12.2026. Der erste Geräteversuch brach vor
+dem Modellstart ab. Zur fachlichen Freigabe gehört ein erfolgreicher
+Lauf mit dem vorgesehenen Modell und dessen Zeitgrenzen.
 
 - **KI-01 · Client geprüft, gemeinsamer Modellbetrieb offen.** Bewusste Auswahl und Probe ohne Profildaten. Genau
   ein Auftrag pro Aktion an den lokalen Textdienst. Richtige Modellkennung,

@@ -91,7 +91,29 @@ def _schema(node, depth=0):
     if depth == 0:
         return False
     if kind == "array":
-        return node.keys() == {"type", "items"} and _schema(node["items"], depth + 1)
+        # A nonempty array is sufficient for the shared evidence schema.
+        # Avoid multiplying large minimum lengths across nested arrays.
+        minimum = node.get("minItems", 0)
+        return (
+            node.keys() - {"minItems"} == {"type", "items"}
+            and type(minimum) is int
+            and minimum in (0, 1)
+            and _schema(node["items"], depth + 1)
+        )
+    if kind == "number":
+        low, high = node.get("minimum"), node.get("maximum")
+        return (
+            node.keys() == {"type", "minimum", "maximum"}
+            and type(low) in (float, int)
+            and type(high) in (float, int)
+            and 0 <= low <= high <= 1
+        )
+    if kind == "string" and "minLength" in node:
+        return (
+            node.keys() == {"type", "minLength"}
+            and type(node["minLength"]) is int
+            and node["minLength"] in (0, 1)
+        )
     if kind == "string" and "enum" in node:
         values = node["enum"]
         return (
