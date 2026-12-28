@@ -711,6 +711,8 @@ fn local_reports_preserve_phone_duties_and_salary_amounts_without_contact_detail
         "Sie stehen in direktem Kontakt mit Gästen.",
         "Sie pflegen den Kontakt zu Kunden.",
         "Das Jahresgehalt beträgt 55000 Euro brutto.",
+        "Das Jahresgehalt beträgt 48.000–55.000 Euro brutto.",
+        "Sie erhalten 60.000 bis 70.000 EUR im Jahr.",
     ] {
         let reply = hint(Category::Task, sentence, None);
         let report = render(&ANALYSIS, vec![reply], sentence, None);
@@ -931,4 +933,156 @@ fn local_upper_limit_needs_a_quantity_instead_of_a_destination() {
         let report = render(&ANALYSIS, vec![hint(Category::Task, job, None)], job, None).unwrap();
         assert_eq!(report.contains("Obergrenze"), limited, "{report}");
     }
+}
+
+#[test]
+fn short_quotes_keep_private_details_out_of_the_surrounding_passage() {
+    for task in [&ANALYSIS, &INTERVIEW] {
+        for cv in [
+            "Ich nutze Rust, Handy 0000.123.45.67.",
+            "Ich nutze Rust, erreichbar unter 0000.123.45.67.",
+            "Ich nutze Rust, Mobilnummer 12345.",
+            "Ich nutze Rust, Rückfragen beantwortet Alex Beispiel.",
+        ] {
+            let item = hint(Category::Match, "Rust", Some("Rust"));
+            assert!(render(task, vec![item], JOB, Some(cv)).is_err(), "{cv}");
+        }
+        let cv = "2021–2025 Ich nutze Rust.";
+        let item = hint(Category::Match, JOB, Some("Rust"));
+        assert!(render(task, vec![item], JOB, Some(cv)).is_ok());
+    }
+}
+
+#[test]
+fn reporting_or_reading_about_a_skill_is_not_a_personal_example() {
+    for task in [&ANALYSIS, &INTERVIEW] {
+        for cv in [
+            "Ich habe über die Entwicklung mit Rust gelesen.",
+            "Ich habe die Entwicklung mit Rust beobachtet.",
+            "Ich habe Entwickler bei der Arbeit mit Rust beobachtet.",
+            "Ich durfte der Entwicklung mit Rust zusehen.",
+            "Ich las einen Artikel über die Wartung mit Rust.",
+            "Ich habe ein Buch zur Entwicklung mit Rust gelesen.",
+            "Ich habe dokumentiert, wie der Ausbilder mit Rust arbeitet.",
+            "Ich habe mit SQL gearbeitet und beobachtet, wie der Ausbilder Rust nutzt.",
+            "Ich habe mit SQL gearbeitet und über die Entwicklung mit Rust gelesen.",
+        ] {
+            let item = hint(Category::Match, JOB, Some("Rust"));
+            assert!(render(task, vec![item], JOB, Some(cv)).is_err(), "{cv}");
+        }
+        for cv in [
+            "Ich habe mit Rust Anwendungen entwickelt.",
+            "Ich habe mit Rust gearbeitet und die Abläufe dokumentiert.",
+            "Ich habe mit Rust gearbeitet und über die Entwicklung mit SQL gelesen.",
+        ] {
+            let item = hint(Category::Match, JOB, Some("Rust"));
+            assert!(render(task, vec![item], JOB, Some(cv)).is_ok(), "{cv}");
+        }
+    }
+}
+
+#[test]
+fn a_learning_goal_neither_proves_nor_disproves_current_practice() {
+    let own = "Ich nutze Rust.";
+    for task in [&ANALYSIS, &INTERVIEW] {
+        for goal in [
+            "Ich möchte Rust vertiefen.",
+            "Ich will meine Kenntnisse in Rust weiter ausbauen.",
+        ] {
+            let cv = format!("{own} {goal}");
+            let item = hint(Category::Match, JOB, Some(own));
+            let report = render(task, vec![item], JOB, Some(&cv)).unwrap();
+            assert!(report.contains(own) && !report.contains(goal));
+            let item = hint(Category::Match, JOB, Some(goal));
+            assert!(render(task, vec![item], JOB, Some(goal)).is_err());
+        }
+        for denial in [
+            "Keine Erfahrung mit Rust.",
+            "Ohne Erfahrung mit Rust möchte ich Rust vertiefen.",
+            "Ich möchte Rust vertiefen, mir fehlt jede Erfahrung mit Rust.",
+        ] {
+            let item = hint(Category::Match, JOB, Some(own));
+            assert!(render(task, vec![item], JOB, Some(&format!("{own} {denial}"))).is_err());
+        }
+    }
+}
+
+#[test]
+fn exemptions_do_not_create_a_duty_or_tacitly_assume_a_shift() {
+    for task in [&ANALYSIS, &INTERVIEW] {
+        for job in [
+            "Von der Pflicht zur Rufbereitschaft sind Sie befreit.",
+            "Von der Pflicht zur Rufbereitschaft sind Sie ausgenommen.",
+            "Rufbereitschaft ist untersagt.",
+        ] {
+            let report =
+                render(task, vec![hint(Category::Question, job, None)], job, None).unwrap();
+            assert!(
+                !report.contains("• Pflicht") && !report.contains("Wie häufig fällt"),
+                "{report}"
+            );
+        }
+        let duty = "Die Rufbereitschaft ist Pflicht.";
+        let job = format!("{duty} Vom Nachtdienst sind Sie befreit.");
+        let report = render(task, vec![hint(Category::Question, duty, None)], &job, None).unwrap();
+        assert!(report.contains("• Pflicht") && report.contains("Wie häufig fällt"));
+    }
+}
+
+#[test]
+fn interview_questions_distinguish_working_conditions_from_equipment_and_training() {
+    for job in [
+        "Homeoffice ist untersagt.",
+        "Homeoffice ist verboten.",
+        "Sie installieren Homeoffice-Arbeitsplätze bei Kunden vor Ort.",
+    ] {
+        let q = interview_prompt(Category::Question, job);
+        assert!(!q.contains("mobil gearbeitet"), "{job} {q}");
+    }
+    for job in [
+        "Homeoffice ist möglich.",
+        "An zwei Tagen arbeiten Sie im Home-Office.",
+        "Sie arbeiten im Homeoffice, nach Absprache auch vor Ort.",
+    ] {
+        let q = interview_prompt(Category::Question, job);
+        assert!(q.contains("mobil gearbeitet"), "{job} {q}");
+    }
+    for (topic, other, expected, wrong) in [
+        (
+            "Die Rufbereitschaft fällt einmal pro Monat an.",
+            "Ein Tausch ist ausgeschlossen.",
+            "Dienstplan",
+            "Tausch",
+        ),
+        (
+            "Für den Empfang suchen wir Verstärkung in Teilzeit.",
+            "Wir bieten 2 Stunden Weiterbildung pro Woche.",
+            "Wie viele Wochenstunden",
+            "Auf welche Tage",
+        ),
+    ] {
+        let report = render(
+            &INTERVIEW,
+            vec![hint(Category::Question, topic, None)],
+            &format!("{topic} {other}"),
+            None,
+        )
+        .unwrap();
+        assert!(
+            report.contains(expected) && !report.contains(wrong),
+            "{report}"
+        );
+    }
+}
+
+#[test]
+fn reading_instructions_is_a_different_exercise_from_writing() {
+    let q = interview_prompt(
+        Category::Requirement,
+        "Sie müssen schriftliche Anweisungen auf Englisch verstehen.",
+    );
+    assert!(
+        q.contains("Englisch") && q.contains("Angaben") && !q.contains("erklären"),
+        "{q}"
+    );
 }

@@ -357,6 +357,57 @@ fn content(line: &str) -> &str {
     cv::bullet(line).unwrap_or(line).trim()
 }
 
+/// Moving a modifier is safe only for a named instrument. Other skills
+/// include personal attributes, care needs and leadership responsibilities.
+fn shared_instrument(tool: &str, posting: &str) -> bool {
+    const TOOLS: &[&str] = &[
+        "Rust",
+        "SQL",
+        "Python",
+        "Java",
+        "JavaScript",
+        "TypeScript",
+        "Kotlin",
+        "C++",
+        "C#",
+        "PHP",
+        "MATLAB",
+        "VBA",
+        "ABAP",
+        "Bash",
+        "PowerShell",
+        "PostgreSQL",
+        "MySQL",
+        "MariaDB",
+        "SQLite",
+        "Pandas",
+        "NumPy",
+        "PyTorch",
+        "TensorFlow",
+        "Excel",
+        "PowerPoint",
+        "SAP",
+        "DATEV",
+        "Jira",
+        "Confluence",
+        "Git",
+        "GitLab",
+        "Jenkins",
+        "Docker",
+        "Kubernetes",
+        "Selenium",
+        "Playwright",
+        "Cypress",
+        "Figma",
+        "Photoshop",
+        "InDesign",
+        "AutoCAD",
+        "SolidWorks",
+        "CATIA",
+    ];
+    TOOLS.contains(&tool) && cv::skills(posting).iter().any(|name| name == tool)
+}
+
 /// Compare a complete CV line with a narrowly defined grammatical variation.
 /// A bag of words cannot tell who led a team or which tool performed a task.
 fn same_statement(source: &str, replacement: &str, posting: &str) -> bool {
@@ -411,9 +462,7 @@ fn same_statement(source: &str, replacement: &str, posting: &str) -> bool {
                     | "simuliert"
                     | "getestet"
                     | "visualisiert"
-            ) || !cv::skills(tool)
-                .iter()
-                .any(|name| cv::skills(posting).contains(name))
+            ) || !shared_instrument(tool, posting)
             {
                 return false;
             }
@@ -489,19 +538,31 @@ impl Edit {
         })
     }
 
-    /// The words "geprüft" and "geplant" can be real past activities.
-    /// Only drop the existing "Ich habe" prefix in this special case.
+    /// Only drop "Ich habe" and the optional full stop for activities
+    /// that would otherwise trigger the confirmation or contact filters.
     fn past_activity(from: &str, to: &str) -> bool {
         let Some(work) = from.strip_prefix("Ich habe ") else {
             return false;
         };
-        let bare = work.trim_end_matches('.');
+        let bare = work.strip_suffix('.').unwrap_or(work);
+        if bare.to_lowercase() != to.strip_suffix('.').unwrap_or(to).to_lowercase() {
+            return false;
+        }
         let Some((subject, verb)) = bare.rsplit_once(' ') else {
             return false;
         };
-        matches!(verb, "geplant" | "geprüft")
-            && work.to_lowercase() == to.to_lowercase()
-            && prose(&format!("{subject} bearbeitet."))
+        if matches!(verb, "geplant" | "geprüft") {
+            return prose(&format!("{subject} bearbeitet."));
+        }
+        matches!(
+            verb,
+            "beraten" | "betreut" | "informiert" | "unterstützt" | "beantwortet"
+        ) && !grounded::private(from)
+            && [" am Telefon", " per Telefon"].iter().any(|medium| {
+                subject
+                    .strip_suffix(medium)
+                    .is_some_and(|object| prose(&format!("{object} {verb}.")))
+            })
     }
 
     /// Locate the exact original bytes, never bytes produced by another edit.
@@ -1111,6 +1172,57 @@ mod tests {
                 local_edit(job, original, original, valid).unwrap().draft,
                 valid
             );
+        }
+    }
+
+    #[test]
+    fn a_shared_skill_does_not_make_an_attribute_a_tool() {
+        let job = "Sie analysieren Stellen mit Personalverantwortung.";
+        let from = "Ich habe Stellen mit Personalverantwortung analysiert.";
+        let bad = "Mit Personalverantwortung analysierte ich Stellen.";
+        assert!(local_edit(job, from, from, bad).is_err());
+        let safe = "Stellen mit Personalverantwortung analysiert.";
+        assert_eq!(local_edit(job, from, from, safe).unwrap().draft, safe);
+        let from = "Ich habe Daten mit Excel analysiert.";
+        let safe = "Mit Excel analysierte ich Daten.";
+        let job = "Sie analysieren Daten mit Excel.";
+        assert_eq!(local_edit(job, from, from, safe).unwrap().draft, safe);
+    }
+
+    #[test]
+    fn complete_activities_can_drop_the_prefix_and_final_stop_without_changing_details() {
+        for (job, from, to) in [
+            (
+                "Sie prüfen eingehende Rechnungen.",
+                "Ich habe eingehende Rechnungen geprüft.",
+                "Eingehende Rechnungen geprüft",
+            ),
+            (
+                "Sie planen Schulungen.",
+                "Ich habe Schulungen für das Team geplant.",
+                "Schulungen für das Team geplant",
+            ),
+            (
+                "Sie beraten Kunden am Telefon.",
+                "Ich habe Kunden am Telefon beraten.",
+                "Kunden am Telefon beraten.",
+            ),
+            (
+                "Sie beraten Kunden per Telefon.",
+                "Ich habe Kunden per Telefon beraten.",
+                "Kunden per Telefon beraten",
+            ),
+        ] {
+            assert_eq!(local_edit(job, from, from, to).unwrap().draft, to);
+        }
+        let job = "Sie beraten Kunden am Telefon.";
+        for from in [
+            "Ich habe Kunden am Telefon 00001234567 beraten.",
+            "Ich habe Kunden am Telefon bei Frau Beispiel beraten.",
+            "Ich habe Kunden am Telefon beraten und den Kontakt bestätigt.",
+        ] {
+            let to = from.strip_prefix("Ich habe ").unwrap();
+            assert!(local_edit(job, from, from, to).is_err(), "{from}");
         }
     }
 

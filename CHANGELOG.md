@@ -19,6 +19,10 @@
   ein gefordertes Sprachniveau vom höheren Wunschniveau. Eine bereits
   genannte Wochenstundenzahl vermeidet die doppelte Frage nach dem
   Umfang der Teilzeitstelle.
+- Glimmer hält weitere Kontaktdaten aus den Zitaten heraus. Lektüre
+  und die Beobachtung fremder Tätigkeiten reichen in den geprüften
+  Fällen als Erfahrungsbeleg nicht aus. Eine Umstellung im Lebenslauf
+  darf keine Personalverantwortung nahelegen.
 - Der lokale Textdienst meldet die verbleibende Sitzungszeit auf Anfrage.
   Die gemeinsame Verbindungsprobe prüft auch, ob für eine erste
   Textauswertung noch genügend Zeit bleibt.

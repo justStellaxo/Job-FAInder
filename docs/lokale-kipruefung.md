@@ -542,6 +542,49 @@ gemessene Antwortzeit, keinen belegten Speicherbedarf und keine
 fachlich geprüften Antworten. Die getrennten CPU-Ergebnisse
 gelten nur für die dort verwendete Quantisierung.
 
+### Eigene Tätigkeiten und Rückfragen am 28.12.2026
+
+Acht neue Prüfungen scheiterten zunächst mit erfundenen Daten. In
+Analyse und Gespräch konnte ein kurzes Zitat den ganzen Satz samt
+einer mit Punkten gegliederten Telefonnummer in den Bericht übernehmen.
+Die lokale Prüfung lässt diese Fundstelle jetzt aus. Eine andere
+Tätigkeit im selben Text kann weiterhin einen eigenen Beleg liefern.
+Die Gegenproben umfassen einen Zeitraum im Lebenslauf, Beträge mit
+Tausenderpunkten und eine Gehaltsspanne.
+
+Ein Buch über die Entwicklung mit Rust oder die Beobachtung einer
+anderen Person belegt keine eigene Tätigkeit mit Rust. Wer Rust schon
+nutzt und die Kenntnisse vertiefen möchte, kann den ersten Satz als
+Beispiel verwenden. Ein ausdrücklicher Widerspruch bleibt gesperrt.
+
+Die Auswertung berücksichtigt Befreiungen von der Rufbereitschaft,
+Verbote von Heimarbeit und einen ausgeschlossenen Diensttausch. Die
+Installation von Homeoffice-Arbeitsplätzen und wöchentliche
+Fortbildungsstunden belegen keine entsprechenden Arbeitsbedingungen.
+Eine Frage zu schriftlichen Anweisungen auf Englisch übt das
+Leseverständnis. Hörverstehen und eigenes Schreiben bleiben getrennt.
+
+Bei „Ich habe Stellen mit Personalverantwortung analysiert.“ wäre
+„Mit Personalverantwortung analysierte ich Stellen.“ missverständlich.
+Die App verwirft diesen Vorschlag. „Stellen mit Personalverantwortung
+analysiert.“ bleibt möglich. Für eine solche Umstellung mit „mit“ prüft
+sie zusätzlich, ob beide Texte dasselbe bekannte Werkzeug nennen.
+Die Tests prüfen auch Kürzungen zur Kundenberatung am Telefon sowie
+zu geprüften Rechnungen und geplanten Schulungen ohne Schlusspunkt.
+
+Die Gegenproben verwenden vorbereitete Antworten. Die sprachlichen
+Regeln decken die geprüften Formulierungen ab. Vor der Übernahme
+bleibt die persönliche Prüfung des Vorschlags erforderlich.
+
+- `short_quotes_keep_private_details_out_of_the_surrounding_passage`
+- `reporting_or_reading_about_a_skill_is_not_a_personal_example`
+- `a_learning_goal_neither_proves_nor_disproves_current_practice`
+- `exemptions_do_not_create_a_duty_or_tacitly_assume_a_shift`
+- `interview_questions_distinguish_working_conditions_from_equipment_and_training`
+- `reading_instructions_is_a_different_exercise_from_writing`
+- `a_shared_skill_does_not_make_an_attribute_a_tool`
+- `complete_activities_can_drop_the_prefix_and_final_stop_without_changing_details`
+
 ## Auswertung
 
 Jede Zeile ist ein neuer, unabhängiger Auftrag. Ausschließlich die Texte aus den Eingabespalten gelangen an das Modell. Die IDs und Sollwerte bleiben in der lokalen Auswertung. `∅` bedeutet JSON-null. `\n` und `\r\n` stehen für echte Zeilenumbrüche. Für A und G ist der ganze Anzeigensatz das Referenzzitat. Bei `match` ist der Lebenslaufsatz das zweite Referenzzitat. Bei allen anderen Kategorien muss `cv_quote` als null vorhanden sein. Ein kürzerer wortgetreuer Beleg genügt nur, wenn der vollständige lokale Zusammenhang einschließlich Einschränkungen die Aussage stützt. Körperlich zusammengehörige Zeichen wie C++ dürfen nicht abgeschnitten werden.

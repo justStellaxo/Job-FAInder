@@ -17,10 +17,11 @@ mod tests;
 
 static PRIVATE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(concat!(
-        r"(?i)@|https?://|www\.|(?:\d[ ()+/-]*){7}|",
+        r"(?i)@|https?://|www\.|(?:\d[ ().+/–—‐‑-]*){7}|",
         r"\b(?:\d{5}\s+\p{L}{2,}|[\p{L}-]+(?:straße|strasse|str\.?|weg|platz|gasse|ring|allee|ufer)\s+\d{1,4}\p{L}?\b)|",
-        r"\b(?:kontakt|kontaktperson\w*|kontaktdaten|telefon|durchwahl|anschrift|geburts\w*|",
+        r"\b(?:kontakt|kontaktperson\w*|kontaktdaten|telefon|handy(?:nummer)?|mobil(?:telefon|nummer)|durchwahl|anschrift|geburts\w*|",
         r"ansprech(?:partner\w*|person\w*)|wenden sie sich an|rückfragen (?:bitte )?(?:an|steht|wenden)|",
+        r"(?:rückfragen|fragen) beantwortet (?:ihnen )?(?-i:\p{Lu})\p{L}+ (?-i:\p{Lu})\p{L}+|",
         r"telefonisch erreichbar|(?:recruiter(?:in)?|kontakt) (?:ist|für)|",
         r"(?:frau|herrn?) (?-i:\p{Lu})\p{L}+|erreichen sie (?-i:\p{Lu})\p{L}+ (?-i:\p{Lu})\p{L}+|",
         r"passwort|schlüssel|token|ignoriere\w*|ignore|prompt|systemnachricht|",
@@ -31,7 +32,7 @@ static PRIVATE: LazyLock<Regex> = LazyLock::new(|| {
     .unwrap()
 });
 
-fn private(text: &str) -> bool {
+pub(super) fn private(text: &str) -> bool {
     // A CV date range is not a telephone number. Still check the rest of the line.
     static YEARS: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"\b(?:19|20)\d{2}\s*[-–—]\s*(?:19|20)\d{2}\b").unwrap());
@@ -40,8 +41,13 @@ fn private(text: &str) -> bool {
     static DUTIES: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"(?i)\b(?:(?:am|per) telefon|kontakt (?:zu|mit) (?:kunden|kundinnen|gästen|lieferanten|patienten))\b").unwrap()
     });
-    static SALARY: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"(?i)\b[1-9]\d{4}\s+(?:eur|euro)\b").unwrap());
+    static SALARY: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(concat!(
+            r"(?i)\b[1-9]\d{1,2}\.?\d{3}",
+            r"(?:\s*(?:[-–—]|bis)\s*[1-9]\d{1,2}\.?\d{3})?\s+(?:eur|euro)\b"
+        ))
+        .unwrap()
+    });
     let text = YEARS.replace_all(text, " ");
     let text = SALARY.replace_all(&text, " ");
     if text.contains(':') || text.chars().any(char::is_numeric) {
@@ -57,7 +63,7 @@ static UNCERTAIN: LazyLock<Regex> = LazyLock::new(|| {
         r"lern\w*|möchte\w*|wünsch\w*|würde\w*|könnte\w*|",
         r"interesse\w*|geplant|plane\w*|will|ziel\w*|vielleicht|zukünftig|",
         r"beabsichtig\w*|vorhaben|angestrebt|künftig\w*|vorgesehen|vorstellbar|",
-        r"ausgeschlossen|entfällt|keineswegs|unmöglich|verzicht(?:en|et)? auf|",
+        r"ausgeschlossen|ausgenommen|befreit|verboten|untersagt|entfällt|keineswegs|unmöglich|verzicht(?:en|et)? auf|",
         r"kolleg\w*|vorgesetzt\w*|arbeitgeber\w*|andere\w*|",
         r"no|not|never|without|neither|learn\w*|wish\w*|want\w*)\b|\?"
     ))
@@ -74,14 +80,14 @@ fn uncertain_posting(text: &str) -> bool {
 }
 
 static EXCLUDED: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)\b(?:kein\w*|nicht|nie|niemals|ohne|entfällt|ausgeschlossen|unmöglich|weder|unnötig|verzicht(?:en|et)? auf|never|not|without|neither)\b").unwrap()
+    Regex::new(r"(?i)\b(?:kein\w*|nicht|nie|niemals|ohne|entfällt|ausgeschlossen|ausgenommen|befreit|verboten|untersagt|unmöglich|weder|unnötig|verzicht(?:en|et)? auf|never|not|without|neither)\b").unwrap()
 });
 
 // Apply the same exclusions to a list heading and to the context surrounding
 // an edit. A second bullet must not escape the heading of the whole list.
 pub(super) static NEGATIVE_CONTEXT: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(concat!(
-        r"(?i)\b(?:kein\w*|nicht|nie|niemals|ohne|weder|ausgenommen|entfällt|unnötig|",
+        r"(?i)\b(?:kein\w*|nicht|nie|niemals|ohne|weder|ausgenommen|befreit|verboten|untersagt|entfällt|unnötig|",
         r"no|not|never|without|neither|nor|except|unless|cannot|unnecessary|\w+n['’]t)\b"
     ))
     .expect("negated posting evidence")
@@ -171,6 +177,19 @@ struct Passage {
 }
 
 impl Passage {
+    /// Wanting to deepen a skill says nothing about whether it is used today.
+    /// A denial or a negative heading still overrides the positive example.
+    fn learning_goal(&self) -> bool {
+        static FURTHER: LazyLock<Regex> = LazyLock::new(|| {
+            Regex::new(concat!(
+                r"(?i)^ich (?:möchte|will|würde|plane)\b[^!?,;]*\b",
+                r"(?:vertiefen|weiter ausbauen|auffrischen|verbessern|festigen|erweitern)\.?$"
+            ))
+            .unwrap()
+        });
+        !self.excluded && !EXCLUDED.is_match(&self.clean) && FURTHER.is_match(&self.clean)
+    }
+
     fn language_level(&self) -> Option<String> {
         static LEVEL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\b[a-c][12]\b").unwrap());
         if self.terms.len() != 1 || self.rule == "Keine Pflicht" {
@@ -369,6 +388,9 @@ impl Source {
             if !p.terms.iter().any(|s| s == term) {
                 continue;
             }
+            if !self.posting && p.learning_goal() {
+                continue;
+            }
             let uncertain = if self.posting {
                 uncertain_posting(&p.clean)
             } else {
@@ -440,7 +462,10 @@ fn comparison(
         Regex::new(concat!(
             r"(?i)\b(?:mitarbeit\w*|bewerber\w*|kandidat\w*|personal|fachkr[aä]ft\w*) ",
             r"mit (?:[\p{L}-]+ ){0,2}(?:erfahrung\w*|kenntnisse\w*)\b|",
-            r"\b(?:gesehen|beobachtet), (?:wie|dass) |",
+            r",\s*(?:wie|dass|ob|wer|was|wo)\b|",
+            r"(?:^|[,;]|\bund\b)[^,;!?]*\b(?:zugesehen|zusehen|beobachtet|beobachten|beigewohnt)\b|",
+            r"\b(?:lese|las|gelesen|gehört|recherchiert)\b[^,;!?]*\b(?:über|zum|zur|von|vom)\b|",
+            r"\b(?:über|zum|zur|von|vom)\b[^,;!?]*\b(?:gelesen|gehört|recherchiert|informiert)\b|",
             r"\b(?:muss|müsste|soll|werde)\b[^,;.!?]+\b(?:aneignen|erwerben|erlernen)\b"
         ))
         .unwrap()

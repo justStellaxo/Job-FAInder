@@ -31,6 +31,15 @@ fn follow_up(lower: &str, job: &super::Source) -> &'static str {
             Regex::new(r"\b(?:teilzeit\w*|wochenstunden|wöchentlich\w*|(?:pro|in der|je) woche)\b")
                 .unwrap()
         });
+        static OTHER_HOURS: LazyLock<Regex> = LazyLock::new(|| {
+            Regex::new(r"\b(?:fortbildung\w*|weiterbildung\w*|überstunden?|pause\w*|schulung\w*|freistellung\w*|unterricht\w*)\b").unwrap()
+        });
+        let working_hours = |text: &str| {
+            HOURS.is_match(text)
+                && (!OTHER_HOURS.is_match(text)
+                    || text.contains("wochenstunden")
+                    || text.contains("arbeitszeit"))
+        };
         let known_elsewhere = || {
             job.passages.iter().any(|other| {
                 if other.excluded {
@@ -39,12 +48,12 @@ fn follow_up(lower: &str, job: &super::Source) -> &'static str {
                 let text = other.clean.to_lowercase();
                 !text.contains("vollzeit")
                     && WEEK.is_match(&text)
-                    && HOURS.is_match(&text)
+                    && working_hours(&text)
                     && !EXCLUDED.is_match(&text)
                     && !super::private(&text)
             })
         };
-        if HOURS.is_match(lower) || known_elsewhere() {
+        if working_hours(lower) || known_elsewhere() {
             return "Auf welche Tage verteilt sich die Arbeitszeit?";
         }
         return "Wie viele Wochenstunden sind für die Teilzeitstelle vorgesehen?";
@@ -79,24 +88,27 @@ fn follow_up(lower: &str, job: &super::Source) -> &'static str {
             )).unwrap()
         });
         if CYCLE.is_match(lower) {
+            if job.passages.iter().any(|passage| {
+                let text = passage.clean.to_lowercase();
+                (text.contains("tausch") || text.contains("vertretung"))
+                    && (passage.excluded || EXCLUDED.is_match(&text))
+            }) {
+                return "Wie früh gibt das Team den Dienstplan für die Rufbereitschaft bekannt?";
+            }
             return "Wie lässt sich ein Tausch der Rufbereitschaft im Team vereinbaren?";
         }
         return "Wie häufig fällt die Rufbereitschaft pro Person an?";
     }
-    if [
-        "mobiles arbeiten",
-        "mobil arbeiten",
-        "homeoffice",
-        "home-office",
-        "remote arbeiten",
-        "remote ausgeübt",
-        "remote-arbeit",
-        "remote work",
-        "arbeiten remote",
-    ]
-    .iter()
-    .any(|term| lower.contains(term))
-    {
+    static MOBILE_WORK: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(concat!(
+            r"\b(?:im|ins) home-?office(?:$|[ ,])|",
+            r"\b(?:mobiles arbeiten|mobil arbeiten|remote arbeiten|remote ausgeübt|",
+            r"remote-arbeit|remote work|arbeiten remote|",
+            r"home-?office (?:ist|sind|möglich|nach|an|für|ab|kann|wird|erlaubt|optional))\b"
+        ))
+        .unwrap()
+    });
+    if MOBILE_WORK.is_match(lower) {
         return "Wie stimmt das Team ab, wann und wo mobil gearbeitet werden kann?";
     }
     "Wie wirkt sich das im Arbeitsalltag Ihres Teams aus?"
@@ -128,7 +140,13 @@ fn skill_exercise(topic: &str, lower: &str) -> String {
     };
     match term.as_str() {
         _ if language(term) => {
-            if lower.contains("lesen") || lower.contains("leseverständnis") {
+            if lower.contains("lesen")
+                || lower.contains("leseverständnis")
+                || (lower.contains("verstehen")
+                    && ["schriftlich", "anweisung", "texte", "dokument"]
+                        .iter()
+                        .any(|s| lower.contains(s)))
+            {
                 return format!(
                     "Wie würden Sie die wichtigsten Angaben in einem Text auf {term} herausarbeiten?"
                 );

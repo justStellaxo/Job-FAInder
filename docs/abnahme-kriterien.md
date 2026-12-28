@@ -355,8 +355,8 @@ Dienst noch persönliche Unterlagen.
 
 Die [Aufgaben](aufgaben.md#lokale-ki-mit-glimmer) gehören dem JobFINDER-Team.
 Der [Prüfbericht](lokale-kipruefung.md) nennt die Teilnachweise und offenen
-Geräteprüfungen. Stand 28.12.2026. Der erste Geräteversuch brach vor
-dem Modellstart ab. Zur fachlichen Freigabe gehört ein erfolgreicher
+Geräteprüfungen. Stand 28.12.2026. Beide Geräteversuche endeten vor
+dem Modellstart. Zur fachlichen Freigabe gehört ein erfolgreicher
 Lauf mit dem vorgesehenen Modell und dessen Zeitgrenzen. Die
 [Formatprüfung](../tools/glimmer/GRAMMAR.md) mit echtem Tokenizer,
 die simulierten Betriebsprüfungen und der ergänzende CPU-Lauf
@@ -377,7 +377,9 @@ sind getrennte Teilnachweise.
   belegen die Aussagen und Zitate der Stellenanalyse. Acht Fälle
   überschritten die Zeitgrenze. [Weitere Gegenproben](lokale-kipruefung.md#anforderungen-und-eigene-erfahrung-am-28122026)
   unterscheiden Bewerbungsabsicht, ausgeübte Tätigkeit, Mindestniveau
-  und höhere Wunschqualifikation.
+  und höhere Wunschqualifikation. Die [Prüfung der Tätigkeiten und Rückfragen](lokale-kipruefung.md#eigene-tätigkeiten-und-rückfragen-am-28122026)
+  umfasst auch gelesenes Wissen, die Tätigkeit anderer und die
+  Zuordnung von Personalverantwortung beim Umstellen einer Zeile.
 - **KI-03 · Client und Oberfläche geprüft, Geräteprüfung offen.** Ohne Zustimmung je Anfrage bleibt der Lebenslauf lokal
   in der App. Keine externen Ausweichanfragen, Proxys oder Weiterleitungen.
   Abbruch, geänderte Daten, fehlender Dienst und Überlänge hinterlassen
