@@ -1654,6 +1654,24 @@ Bekannte Grenzen nach dieser Prüfung:
 - Folgt eine eigene Kenntnis nach einem Komma auf eine Personalsuche,
   kann sie verloren gehen.
 
+### Zweitprüfung der Oberfläche am 28.12.2026
+
+Ein weiterer Prüfer hat Zustände, Zustimmung und Speichern der
+KI-Funktionen untersucht. Die Tests stehen in
+`native/ui/tests/papers/recovery.rs`.
+
+| Befund | Prüfung |
+| --- | --- |
+| Eine Antwort ging verloren, wenn die Datenbank nicht schreibbar war. | `an_answer_that_could_not_be_saved_stays_readable_and_can_be_saved_later`, `an_unsaved_answer_ends_with_the_cv_or_an_explicit_choice` |
+| Eine Eingabe im Entwurf verwarf den angeforderten Vorschlag. | `typing_in_the_draft_cannot_throw_away_a_paid_proposal_on_its_way` |
+| Nach einem Abbruch blieben die Schaltflächen ohne Erklärung gesperrt. | `a_cancelled_request_explains_the_wait_and_frees_the_controls_without_input` |
+| Bei fehlendem Modellnamen fehlten die Schaltflächen ohne Hinweis. | `a_missing_model_name_is_reported_where_the_controls_are_missing` |
+
+Offen bleiben zwei Einschränkungen. Eine abgebrochene OpenAI-Anfrage läuft im
+Hintergrund bis zu 180 Sekunden weiter. Bei einem sehr langen Lebenslauf
+mit 1.500 Zeilen brauchte die Anzeige nach einer Eingabe 584 bis 692 ms.
+Bei 300 Zeilen waren es höchstens 74 ms.
+
 ## Auswertung
 
 Jede Zeile ist ein neuer, unabhängiger Auftrag. Ausschließlich die Texte aus den Eingabespalten gelangen an das Modell. Die IDs und Sollwerte bleiben in der lokalen Auswertung. `∅` bedeutet JSON-null. `\n` und `\r\n` stehen für echte Zeilenumbrüche. Für A und G ist der ganze Anzeigensatz das Referenzzitat. Bei `match` ist der Lebenslaufsatz das zweite Referenzzitat. Bei allen anderen Kategorien muss `cv_quote` als null vorhanden sein. Ein kürzerer wortgetreuer Beleg genügt nur, wenn der vollständige lokale Zusammenhang einschließlich Einschränkungen die Aussage stützt. Körperlich zusammengehörige Zeichen wie C++ dürfen nicht abgeschnitten werden.

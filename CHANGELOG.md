@@ -2,6 +2,14 @@
 
 ## Noch nicht veröffentlicht
 
+- Lässt sich eine KI-Antwort nicht speichern, geht sie nicht mehr
+  verloren. Du kannst sie lesen, kopieren oder später speichern. Die
+  bisherige Fassung bleibt bis dahin erhalten.
+- Während die KI Vorschläge für deinen Lebenslauf erstellt, ist der
+  Entwurf gesperrt. Bisher verwarf eine Eingabe die Antwort.
+- Nach dem Abbrechen einer KI-Anfrage erklärt ein Hinweis, warum die
+  Schaltflächen noch gesperrt sind. Sie werden von selbst wieder frei.
+  Fehlt der Name des OpenAI-Modells, steht das direkt bei der Stelle.
 - Sätze wie „Mir fehlt Erfahrung mit SAP“ oder „SAP: nein“ zählen nicht
   mehr als eigene Kenntnis. Das gilt auch für eine Wunschstelle, eine
   geplante Weiterbildung und die Arbeit anderer Personen.
