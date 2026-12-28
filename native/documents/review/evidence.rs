@@ -34,7 +34,16 @@ fn unfinished(after: &str) -> bool {
 /// quotes. For example, neither half of "Keine Erfahrung mit\nRust" alone
 /// conveys the applicant's statement. Keep independent CV entries separate.
 fn review_lines(text: &str) -> impl Iterator<Item = &str> {
-    let in_denial = cv::qualified_items(text, needs_context);
+    document_lines(text, None)
+}
+
+/// A generated subject is a separate line of correspondence even when
+/// followed directly by a CV quotation. Only exempt the exact subject in
+/// the cover letter, never a similar line in the original CV.
+fn document_lines<'a>(text: &'a str, subject: Option<&'a str>) -> impl Iterator<Item = &'a str> {
+    let in_denial = cv::qualified_items(text, move |line| {
+        Some(line) != subject && needs_context(line)
+    });
     let (mut start, mut end) = (0, 0);
     text.split_inclusive('\n').filter_map(move |part| {
         end += part.len();
@@ -42,7 +51,8 @@ fn review_lines(text: &str) -> impl Iterator<Item = &str> {
         let next = &text[line.trim_end_matches(['\r', '\n']).len() + start..];
         // Check the context on either side of the break, with the omitted
         // skill represented by an empty span at the boundary.
-        if end < text.len()
+        if Some(line.trim()) != subject
+            && end < text.len()
             && (in_denial(end)
                 || cv::denied(line, line.len(), line.len())
                 || cv::denied(next, 0, 0)
@@ -208,8 +218,10 @@ pub fn evidence_for(
         }
         documents.push(("E-Mail-Text", &mail.body));
     }
+    let heading = format!("**{subject}**");
     for (document, text) in documents {
-        for line in review_lines(text) {
+        let header = (document == "Anschreiben").then_some(heading.as_str());
+        for line in document_lines(text, header) {
             // A previously neutral template remains valid when a contact is chosen later.
             if matches!(document, "Anschreiben" | "E-Mail-Text")
                 && matches!(
@@ -640,6 +652,10 @@ fn literal_resume_is_accepted_but_a_goal_or_denial_is_not_a_skill_claim() {
     let today = chrono::Local::now().date_naive();
     for (cv, changed) in [
         ("Ich möchte Rust lernen.", "Ich nutze Rust."),
+        (
+            "Ich habe mich für die Entwicklung mit Rust beworben.",
+            "Ich nutze Rust.",
+        ),
         ("Ich möchte Rust lernen.", "Ich arbeite mit Rust."),
         ("Keine Erfahrung mit z. B. Rust.", "Rust."),
         ("Unser Dienstleister nutzt Rust.", "Ich nutze Rust."),
@@ -682,6 +698,16 @@ fn a_new_claim_checks_both_the_original_qualifier_and_other_valid_sources() {
         ("Ich möchte\nmit Rust arbeiten.", true),
         ("Meine Lernziele:\n• Rust\n• SQL", true),
         ("Künftig will ich mit Rust arbeiten.", true),
+        ("Ich habe mich für die Entwicklung mit Rust beworben.", true),
+        (
+            "Ich bewarb mich um eine Stelle in der Rust-Entwicklung.",
+            true,
+        ),
+        (
+            "Ich habe mich für eine Stelle im Vertrieb beworben. Ich arbeite mit Rust.",
+            false,
+        ),
+        ("Ich habe mit Rust Bewerbungen ausgewertet.", false),
         ("Unsere Lieferanten arbeiten mit Rust.", true),
         ("Ich möchte Go lernen.\nIch arbeite mit Rust.", false),
         (
@@ -750,4 +776,35 @@ fn interview_and_mail_do_not_promote_a_learning_goal_or_supplier_skill() {
             "{cv}"
         );
     }
+}
+
+#[test]
+fn the_generated_subject_does_not_change_the_evidence_on_the_next_line() {
+    let today = chrono::Local::now().date_naive();
+    let mut entry = Entry::default();
+    entry.job.title = "Fachkraft ohne Nachtschicht [m/w/d]".into();
+    let heading = format!("**{}**", crate::documents::subject(&entry));
+    let profile = Profile {
+        cv: "Englisch [C1]".into(),
+        ..Default::default()
+    };
+    entry.letter = format!("{heading}\n{}", profile.cv);
+    let known = evidence(&entry, &profile, today);
+    assert!(known.open.is_empty());
+    assert_eq!(known.statements.len(), 1);
+    assert!(known.statements[0].confirmations.is_empty());
+    entry.letter = format!("{heading}\nIch nutze Rust.");
+    assert!(
+        evidence(&entry, &profile, today)
+            .statements
+            .iter()
+            .any(|s| !s.confirmations.is_empty())
+    );
+    entry.letter = format!("{heading} [eigener Zusatz]\n{}", profile.cv);
+    assert!(
+        evidence(&entry, &profile, today)
+            .open
+            .iter()
+            .any(|x| x == "[eigener Zusatz]")
+    );
 }

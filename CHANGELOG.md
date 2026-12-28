@@ -14,6 +14,11 @@
   passenden Lebenslaufbeleg nur einmal. Die Zustimmung zum Einbeziehen
   des Lebenslaufs erlischt auch nach einer Aktualisierung der Stelle.
   Der Link zur separaten Einrichtung funktioniert im entpackten Handbuch.
+- Eine Bewerbung für eine Tätigkeit zählt beim Abgleich mit dem
+  Lebenslauf nicht als Erfahrung. Die lokale Analyse unterscheidet
+  ein gefordertes Sprachniveau vom höheren Wunschniveau. Eine bereits
+  genannte Wochenstundenzahl vermeidet die doppelte Frage nach dem
+  Umfang der Teilzeitstelle.
 
 ## 0.3.0 · Entwurf vom 27.12.2026
 

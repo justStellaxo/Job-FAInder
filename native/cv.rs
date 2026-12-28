@@ -935,6 +935,21 @@ pub(crate) fn sentence_end(text: &str, at: usize) -> bool {
         )
 }
 
+/// An application for a role describes the role, not work done in it.
+/// Keep ordinary work with incoming applications and advertising distinct.
+pub(crate) fn application_intent(text: &str) -> bool {
+    static APPLICATION: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(concat!(
+            r"(?i)\b(?:bewerben?|bewarb(?:en)?|bewirbt|interessier\w*)\s+",
+            r"(?:(?:ich|wir)\s+)?(?:mich|uns|sich)\b|",
+            r"\b(?:mich|uns|sich)\b[^!?]*\b(?:beworben|bewerben)\b|",
+            r"\bbewerbung\s+(?:als|um|für|auf)\b|\b(?:applied|applying)\s+for\b"
+        ))
+        .expect("application for a position")
+    });
+    APPLICATION.is_match(text)
+}
+
 /// A mention in a goal or another person's account is not proof of
 /// personal experience. The original, unchanged text remains the user's.
 pub(crate) fn non_personal_skill(text: &str) -> bool {
@@ -952,7 +967,7 @@ pub(crate) fn non_personal_skill(text: &str) -> bool {
         ))
         .expect("planned or third-party skills")
     });
-    NON_PERSONAL.is_match(text)
+    NON_PERSONAL.is_match(text) || application_intent(text)
 }
 
 /// Precompute ranges once per text, including a first wrapped item without
@@ -963,7 +978,10 @@ pub(crate) fn denied_items(text: &str) -> impl Fn(usize) -> bool {
 }
 
 /// Retain headings and their list items as a single unit for review.
-pub(crate) fn qualified_items(text: &str, qualifier: fn(&str) -> bool) -> impl Fn(usize) -> bool {
+pub(crate) fn qualified_items(
+    text: &str,
+    qualifier: impl Fn(&str) -> bool,
+) -> impl Fn(usize) -> bool {
     let mut ranges: Vec<Range<usize>> = Vec::new();
     if text.contains('\n') {
         let mut start = None;

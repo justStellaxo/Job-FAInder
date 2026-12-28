@@ -64,6 +64,15 @@ static UNCERTAIN: LazyLock<Regex> = LazyLock::new(|| {
     .unwrap()
 });
 
+/// In a posting, planning can be the job itself and "wünschenswert"
+/// describes a preference. Keep all other qualifiers, especially negations.
+fn uncertain_posting(text: &str) -> bool {
+    static POSITIVE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)\b(?:sie planen|planen sie|wünschenswert\w*)\b").unwrap()
+    });
+    UNCERTAIN.is_match(text) && UNCERTAIN.is_match(&POSITIVE.replace_all(text, " "))
+}
+
 static EXCLUDED: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)\b(?:kein\w*|nicht|nie|niemals|ohne|entfällt|ausgeschlossen|unmöglich|weder|unnötig|verzicht(?:en|et)? auf|never|not|without|neither)\b").unwrap()
 });
@@ -81,7 +90,11 @@ pub(super) static NEGATIVE_CONTEXT: LazyLock<Regex> = LazyLock::new(|| {
 fn excludes_list(line: &str, posting: bool) -> bool {
     let heading = line.trim();
     if heading.ends_with(':') {
-        return UNCERTAIN.is_match(heading) || posting && NEGATIVE_CONTEXT.is_match(heading);
+        return if posting {
+            uncertain_posting(heading) || NEGATIVE_CONTEXT.is_match(heading)
+        } else {
+            UNCERTAIN.is_match(heading) || cv::application_intent(heading)
+        };
     }
     // A standalone "Nicht vorgesehen" may introduce the next list. A
     // general statement like "Wir arbeiten ohne Nachtdienst" does not.
@@ -103,7 +116,15 @@ fn condition(text: &str) -> &'static str {
         RegexSet::new([
             OPTIONAL,
             r"(?i)\b(?:oder|alternativ|wahlweise)\b",
-            r"(?i)\b(?:bis zu|maximal|höchstens)\b",
+            // "bis zu ihrem Zimmer" is a destination, not a numeric limit.
+            concat!(
+                r"(?i)\b(?:maximal|höchstens|bis zu)\s+(?:\d|",
+                r"(?:ein[se]?|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf|",
+                r"(?:drei|vier|fünf|sech|sieb|acht|neun)zehn|",
+                r"(?:(?:ein|zwei|drei|vier|fünf|sechs|sieben|acht|neun)und)?",
+                r"(?:zwanzig|dreißig|dreissig|vierzig|fünfzig|sechzig|siebzig|achtzig|neunzig)|",
+                r"(?:ein|zwei|drei|vier|fünf|sechs|sieben|acht|neun)?(?:hundert|tausend))\b)"
+            ),
             r"(?i)\b(?:mindestens|wenigstens)\b",
             r"(?i)\b(?:wünschenswert|erwünscht|von vorteil|optional|freiwillig|idealerweise)\b",
             r"(?i)\b(?:voraussetz\w*|wir setzen [^.!?]+ voraus|erforderlich|erfordert|nötig|notwendig|wir erwarten|erwarten wir|pflicht|sie benötigen|benötigen sie)\b",
@@ -135,7 +156,7 @@ fn condition(text: &str) -> &'static str {
         return "";
     }
     match rules.iter().next() {
-        Some(4 | 5) if UNCERTAIN.is_match(text) => "",
+        Some(4 | 5) if uncertain_posting(text) => "",
         Some(i) => labels[i],
         None => "",
     }
@@ -146,17 +167,53 @@ struct Passage {
     clean: String,
     excluded: bool,
     terms: Vec<String>,
+    rule: &'static str,
+}
+
+impl Passage {
+    fn language_level(&self) -> Option<String> {
+        static LEVEL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\b[a-c][12]\b").unwrap());
+        if self.terms.len() != 1 || self.rule == "Keine Pflicht" {
+            return None;
+        }
+        let mut matches = LEVEL.find_iter(&self.clean);
+        let level = matches.next()?;
+        matches
+            .next()
+            .is_none()
+            .then(|| level.as_str().to_ascii_uppercase())
+    }
+}
+
+// A higher optional CEFR level is compatible with a lower minimum. Only
+// compare explicit, unambiguous levels in sentences about one language.
+fn compatible_language_levels(term: &str, required: &[&Passage], optional: &[&Passage]) -> bool {
+    if !questions::language(term) {
+        return false;
+    }
+    let levels = |items: &[&Passage]| {
+        items
+            .iter()
+            .map(|p| p.language_level())
+            .collect::<Option<Vec<_>>>()
+    };
+    match (levels(required), levels(optional)) {
+        (Some(minimum), Some(wanted)) => minimum.iter().max() < wanted.iter().min(),
+        _ => false,
+    }
 }
 
 struct Source {
     passages: Vec<Passage>,
     skills: Vec<String>,
+    posting: bool,
 }
 
 impl Source {
     fn new(raw: &str, posting: bool) -> Self {
         let denied = cv::denied_items(raw);
-        let mut blocks: Vec<(String, bool)> = Vec::new();
+        let mut blocks: Vec<(String, bool, &str)> = Vec::new();
+        let mut list_rule = "";
         let mut at = 0;
         let mut list = false;
         let mut separate = true;
@@ -166,6 +223,17 @@ impl Source {
             let item = cv::bullet(line.trim()).is_some();
             if !item && !line.trim().is_empty() {
                 list = excludes_list(line, posting);
+                list_rule = if posting && !list {
+                    match line.trim().to_lowercase().as_str() {
+                        "wünschenswert:" | "optional:" | "von vorteil:" | "erwünscht:" => {
+                            "Wunsch"
+                        }
+                        "pflicht:" | "erforderlich:" | "voraussetzungen:" => "Pflicht",
+                        _ => "",
+                    }
+                } else {
+                    ""
+                };
             }
             let excluded = denied(at) || item && list;
             at += line.len();
@@ -176,7 +244,7 @@ impl Source {
                 && line.trim_end().ends_with(':')
                 && blocks
                     .last()
-                    .is_some_and(|(previous, _)| cv::bullet(previous).is_some())
+                    .is_some_and(|(previous, ..)| cv::bullet(previous).is_some())
                 && raw[at..].lines().next().and_then(cv::bullet).is_some();
             let contact = private(line);
             let isolate = contact || heading || header && i < 3;
@@ -186,17 +254,17 @@ impl Source {
                 && line.trim_start().starts_with("Ich ")
                 && blocks
                     .last()
-                    .is_some_and(|(prev, denied)| !denied && !UNCERTAIN.is_match(prev));
+                    .is_some_and(|(prev, denied, _)| !denied && !UNCERTAIN.is_match(prev));
             if separate || isolate || item || excluded || own {
-                blocks.push((String::new(), excluded));
+                blocks.push((String::new(), excluded, if item { list_rule } else { "" }));
             }
             separate = isolate || line.trim().is_empty();
-            if let Some((block, _)) = blocks.last_mut() {
+            if let Some((block, ..)) = blocks.last_mut() {
                 block.push_str(line);
             }
         }
         let mut passages = Vec::new();
-        for (text, excluded) in blocks {
+        for (text, excluded, list_rule) in blocks {
             let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
             let mut start = 0;
             let ends = text
@@ -209,7 +277,12 @@ impl Source {
                 start = end;
                 if !sentence.is_empty() {
                     let clean = normalize(sentence);
+                    let rule = match condition(&clean) {
+                        "" if !list_rule.is_empty() && !uncertain_posting(&clean) => list_rule,
+                        rule => rule,
+                    };
                     passages.push(Passage {
+                        rule,
                         original: sentence.into(),
                         terms: cv::skills(&UNCERTAIN.replace_all(&clean, " ")),
                         clean,
@@ -221,7 +294,15 @@ impl Source {
         Self {
             passages,
             skills: cv::skills(raw),
+            posting,
         }
+    }
+
+    fn rule(&self, original: &str) -> &'static str {
+        self.passages
+            .iter()
+            .find(|p| p.original == original)
+            .map_or("", |p| p.rule)
     }
 
     fn passage(&self, quote: &str) -> Option<String> {
@@ -282,24 +363,32 @@ impl Source {
     fn conflicts(&self, term: &str) -> bool {
         let mut positive = false;
         let mut negative = false;
-        let mut required = false;
-        let mut optional = false;
+        let mut required = Vec::new();
+        let mut optional = Vec::new();
         for p in &self.passages {
             if !p.terms.iter().any(|s| s == term) {
                 continue;
             }
-            if p.excluded || UNCERTAIN.is_match(&p.clean) {
+            let uncertain = if self.posting {
+                uncertain_posting(&p.clean)
+            } else {
+                UNCERTAIN.is_match(&p.clean)
+            };
+            if p.excluded || uncertain {
                 negative = true;
             } else {
                 positive = true;
             }
-            match condition(&p.clean) {
-                "Pflicht" => required = true,
-                "Wunsch" | "Keine Pflicht" => optional = true,
+            match p.rule {
+                "Pflicht" => required.push(p),
+                "Wunsch" | "Keine Pflicht" => optional.push(p),
                 _ => {}
             }
         }
-        positive && negative || required && optional
+        positive && negative
+            || !required.is_empty()
+                && !optional.is_empty()
+                && !compatible_language_levels(term, &required, &optional)
     }
 }
 
@@ -361,7 +450,7 @@ fn comparison(
         return None;
     };
     if !job.skills.contains(term)
-        || UNCERTAIN.is_match(sentence)
+        || uncertain_posting(sentence)
         || QUALIFIED.is_match(sentence)
         || cv::skills(sentence) != terms
     {
@@ -369,7 +458,7 @@ fn comparison(
     }
     if hint.category == Category::Gap {
         let lower = term.to_lowercase();
-        if condition(sentence) != "Pflicht"
+        if job.rule(sentence) != "Pflicht"
             || resume.skills.contains(term)
             || resume
                 .passages
@@ -414,9 +503,9 @@ fn grounded(task: &Task, hint: &Hint, job: &Source, resume: Option<&Source>) -> 
     let job_quote = job.passage(&hint.job_quote)?;
     let (statement, cv_quote) = match category {
         Category::Match | Category::Gap => comparison(job, resume?, hint, &job_quote)?,
-        Category::Question => (question(category, &job_quote), None),
+        Category::Question => (question(category, &job_quote, job), None),
         Category::Task | Category::Requirement if task.interview => {
-            (question(category, &job_quote), None)
+            (question(category, &job_quote, job), None)
         }
         _ => (String::new(), None),
     };
@@ -518,7 +607,7 @@ pub(super) fn render(task: &Task, hints: Vec<Hint>, job: &str, cv: Option<&str>)
         };
         out.push_str(&format!("\n{title}\n"));
         for item in items {
-            let tag = condition(&item.job_quote);
+            let tag = job.rule(&item.job_quote);
             let label = if tag.is_empty() { "Anzeige" } else { tag };
             out.push_str(&format!("• {label} „{}“\n", item.job_quote));
             if let Some(text) = &item.cv_quote {

@@ -531,3 +531,27 @@ fn a_rejected_secondary_claim_does_not_remove_the_valid_job_quote() {
     assert!(report.contains("Ein Hinweis wurde ausgelassen."));
     assert!(!report.contains("Ich programmiere"));
 }
+
+#[test]
+fn local_cv_proposal_leaves_applications_for_a_role_untouched() {
+    let job = "Sie arbeiten an der Wartung von PostgreSQL.";
+    for (cv, rewrite) in [
+        (
+            "Ich habe mich für die Wartung von PostgreSQL beworben.",
+            "Mich für die Wartung von PostgreSQL beworben.",
+        ),
+        (
+            "Ich habe eine Bewerbung um eine Stelle für die Wartung von PostgreSQL geschrieben.",
+            "Eine Bewerbung um eine Stelle für die Wartung von PostgreSQL geschrieben.",
+        ),
+    ] {
+        let reply = json!({"edits":[{"cv_quote":cv,"job_quote":job,"rewrite":rewrite}]});
+        assert!(
+            tailor::checked(&reply.to_string(), job, cv, &AtomicBool::new(false)).is_err(),
+            "{cv}"
+        );
+    }
+    let cv = "Ich habe mit PostgreSQL Bewerbungen ausgewertet.";
+    let reply = json!({"edits":[{"cv_quote":cv,"job_quote":job,"rewrite":"Mit PostgreSQL Bewerbungen ausgewertet."}]});
+    assert!(tailor::checked(&reply.to_string(), job, cv, &AtomicBool::new(false)).is_ok());
+}

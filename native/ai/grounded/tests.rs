@@ -760,3 +760,175 @@ fn local_reports_keep_private_contacts_and_requests_for_private_information_out_
         assert!(report.contains("ausgelassen"), "{sentence}");
     }
 }
+
+#[test]
+fn local_match_requires_more_than_applying_for_a_role() {
+    let job = "Wir setzen Erfahrung mit PostgreSQL voraus.";
+    let position = "Ich habe mich für die Wartung von PostgreSQL beworben.";
+    let work = "Ich habe PostgreSQL-Datenbanken gewartet.";
+    for task in [&ANALYSIS, &INTERVIEW] {
+        for cv in [
+            position,
+            "Ich bewarb mich um die Wartung von PostgreSQL.",
+            "Ich habe mich z. B. für die Wartung von PostgreSQL beworben.",
+            "Ich interessierte mich für die Wartung von PostgreSQL.",
+            "Ich bewerbe mich für die Entwicklung mit PostgreSQL.",
+            "Ich habe mich um eine Stelle für den Betrieb von\nPostgreSQL beworben.",
+            "Ich habe eine Bewerbung um eine Stelle in der PostgreSQL-Entwicklung eingereicht.",
+        ] {
+            let item = hint(Category::Match, job, Some("PostgreSQL"));
+            assert!(render(task, vec![item], job, Some(cv)).is_err(), "{cv}");
+        }
+        let cv = format!("{position} {work}");
+        let item = hint(Category::Match, job, Some(work));
+        let report = render(task, vec![item], job, Some(&cv)).unwrap();
+        assert!(
+            report.contains(work) && !report.contains(position),
+            "{report}"
+        );
+    }
+}
+
+#[test]
+fn local_language_levels_keep_the_minimum_and_the_higher_preference_separate() {
+    for (required, preferred) in [
+        (
+            "Deutsch B2 ist erforderlich.",
+            "Deutsch C1 ist von Vorteil.",
+        ),
+        (
+            "Englisch auf Niveau B1 ist Pflicht.",
+            "Englisch auf Niveau B2 ist wünschenswert.",
+        ),
+    ] {
+        let job = format!("{required} {preferred}");
+        let items = [required, preferred].map(|s| hint(Category::Requirement, s, None));
+        let report = render(&ANALYSIS, items.into(), &job, None).unwrap();
+        assert!(
+            report.contains(&format!("Pflicht „{required}“")),
+            "{report}"
+        );
+        assert!(
+            report.contains(&format!("Wunsch „{preferred}“")),
+            "{report}"
+        );
+    }
+    for job in [
+        "Deutsch B2 ist erforderlich. Deutsch B2 ist von Vorteil.",
+        "Deutsch B2 ist erforderlich. Deutsch B2 ist nicht erforderlich.",
+        "Deutsch B2 ist erforderlich. Deutsch ist von Vorteil.",
+        "Deutsch B2 ist erforderlich. Deutsch A1 ist von Vorteil.",
+    ] {
+        let item = hint(Category::Requirement, "Deutsch B2 ist erforderlich.", None);
+        assert!(
+            render(&ANALYSIS, vec![item], job, None)
+                .unwrap_err()
+                .to_string()
+                .contains("widersprüchlich")
+        );
+    }
+}
+
+#[test]
+fn local_duty_to_plan_does_not_contradict_technical_experience() {
+    let rule = "Wir erwarten Erfahrung mit Kubernetes.";
+    let duty = "Sie planen die Migration zu Kubernetes.";
+    let job = format!("{rule} {duty}");
+    let cv = "Ich habe Kubernetes eingesetzt.";
+    let report = render(
+        &ANALYSIS,
+        vec![
+            hint(Category::Match, rule, Some(cv)),
+            hint(Category::Task, duty, None),
+        ],
+        &job,
+        Some(cv),
+    )
+    .unwrap();
+    assert!(
+        report.contains(rule) && report.contains(duty) && report.contains(cv),
+        "{report}"
+    );
+    let cv = "Ich plane die Nutzung von Kubernetes.";
+    assert!(
+        render(
+            &ANALYSIS,
+            vec![hint(Category::Match, rule, Some(cv))],
+            &job,
+            Some(cv)
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn local_desired_skills_keep_their_heading_without_becoming_requirements() {
+    for heading in ["Wünschenswert:", "Optional:", "Von Vorteil:"] {
+        let job = format!("{heading}\n• Kenntnisse in Italienisch\n• Englisch");
+        let items = ["Italienisch", "Englisch"].map(|s| hint(Category::Requirement, s, None));
+        let report = render(&ANALYSIS, items.into(), &job, None).unwrap();
+        assert!(
+            report.contains("Wunsch „• Kenntnisse in Italienisch“")
+                && report.contains("Wunsch „• Englisch“"),
+            "{report}"
+        );
+        assert!(!report.contains("Pflicht"));
+    }
+    let job = "Nicht wünschenswert:\n• Italienisch";
+    assert!(
+        render(
+            &ANALYSIS,
+            vec![hint(Category::Requirement, "Italienisch", None)],
+            job,
+            None
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn local_question_considers_weekly_hours_elsewhere_in_the_posting() {
+    let topic = "Für den Empfang suchen wir Verstärkung in Teilzeit.";
+    for (other, known) in [
+        ("Die Teilzeitstelle umfasst 20 Wochenstunden.", true),
+        ("Die wöchentliche Arbeitszeit beträgt 24 Stunden.", true),
+        ("Bei Vollzeit sind es 40 Stunden pro Woche.", false),
+        ("Wir bieten 20 Stunden Weiterbildung im Jahr.", false),
+    ] {
+        for task in [&ANALYSIS, &INTERVIEW] {
+            let job = format!("{topic} {other}");
+            let report = render(
+                task,
+                vec![hint(Category::Question, topic, None)],
+                &job,
+                None,
+            )
+            .unwrap();
+            assert_eq!(report.contains("Auf welche Tage"), known, "{report}");
+            assert_eq!(
+                report.contains("Wie viele Wochenstunden"),
+                !known,
+                "{report}"
+            );
+        }
+    }
+}
+
+#[test]
+fn local_upper_limit_needs_a_quantity_instead_of_a_destination() {
+    for (job, limited) in [
+        ("Sie begleiten die Patienten bis zu ihrem Zimmer.", false),
+        ("Sie begleiten den Prozess bis zur Abnahme.", false),
+        ("Sie begleiten bis zu zwölf Personen.", true),
+        ("Sie übernehmen bis zu 3 Dienste.", true),
+        ("Sie begleiten Kinder bis zu Leipzigs Stadtgrenze.", false),
+        ("Sie fahren bis zu dreißig Kilometer.", true),
+        ("Sie bearbeiten bis zu einundzwanzig Vorgänge.", true),
+        ("Sie fahren bis zu Leipzig.", false),
+        ("Sie können maximal flexibel arbeiten.", false),
+        ("Sie arbeiten höchstens vier Tage pro Woche.", true),
+    ] {
+        let report = render(&ANALYSIS, vec![hint(Category::Task, job, None)], job, None).unwrap();
+        assert_eq!(report.contains("Obergrenze"), limited, "{report}");
+    }
+}

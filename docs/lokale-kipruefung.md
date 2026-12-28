@@ -448,6 +448,51 @@ keinen Zugang zum Internet.
 Die Messung ergänzt die [automatisierten Bedienprüfungen](#bedienung-unter-linux).
 Die Qualität der Modellausgaben wird getrennt bewertet.
 
+### Anforderungen und eigene Erfahrung am 28.12.2026
+
+Die Nachprüfung der zehn CPU-Antworten bestätigte die Einzelwertung.
+Die sechs folgenden Abwandlungen und eine zusätzliche Dokumentenprüfung
+scheiterten zunächst mit vorgegebenen Hinweisen. Die Nachprüfung mit
+`cargo test --locked -- ai:: documents::review::` bestand mit 118 Tests.
+
+- Wer sich um eine Stelle für die Wartung einer Datenbank beworben hat,
+  belegt damit keine Erfahrung in der Wartung. Eine getrennt belegte
+  Tätigkeit bleibt verwendbar. Das gilt auch bei Abkürzungen und
+  Zeilenumbrüchen. Der kopierte Lebenslauftext ist gemäß A-06.2 bereits
+  bestätigt. Erst eine neue Behauptung über die Tätigkeit braucht einen
+  Beleg. Die KI darf die Bewerbungsabsicht nicht umformulieren.
+- Bei Deutsch B2 als Mindestniveau und C1 als Wunsch bleiben beide
+  Originalstellen erhalten. Pflicht und Wunsch für dasselbe Niveau
+  werden weiterhin als Widerspruch gemeldet.
+- Wer laut Anzeige eine Migration planen soll, kann dafür Erfahrung
+  brauchen. Die Aufgabe widerspricht dieser Anforderung nicht. Ein
+  Vorhaben im eigenen Lebenslauf belegt hingegen keine Erfahrung.
+- Bei einer Liste unter „Wünschenswert“ bleibt die Einordnung als Wunsch
+  erhalten. Eine Verneinung in der Überschrift bleibt wirksam.
+- Wenn die Anzeige die Wochenstunden an anderer Stelle nennt, fragt
+  die App nach der Verteilung auf die Arbeitstage. Eine Stundenangabe
+  für Vollzeit oder Fortbildung beantwortet die Teilzeitfrage nicht.
+- „Bis zu ihrem Zimmer“ bezeichnet einen Weg. Eine Obergrenze setzt
+  einen erkennbaren Zahlenwert oder ein Zahlwort voraus.
+
+Die gezielten Gegenproben umfassen unter anderem
+`local_match_requires_more_than_applying_for_a_role`,
+`local_cv_proposal_leaves_applications_for_a_role_untouched`,
+`local_language_levels_keep_the_minimum_and_the_higher_preference_separate`,
+`local_question_considers_weekly_hours_elsewhere_in_the_posting`
+und `a_new_claim_checks_both_the_original_qualifier_and_other_valid_sources`.
+
+Der erste Gesamtlauf zeigte eine unerwünschte Nebenwirkung. Die
+Prüfung verband den vorgegebenen Betreff „Bewerbung als …“ mit
+der nachfolgenden Zeile. Nur der genaue Betreff des Anschreibens
+bildet jetzt eine eigene Zeile. Unveränderte Sprachangaben aus
+dem Lebenslauf bleiben bestätigt, neue Behauptungen und zusätzliche
+Platzhalter bleiben prüfpflichtig. Mit den beiden folgenden Prüfungen
+bestanden alle 120 gezielten Tests.
+
+- `literal_cv_and_title_brackets_allow_review_but_never_replace_consent`
+- `the_generated_subject_does_not_change_the_evidence_on_the_next_line`
+
 ## Auswertung
 
 Jede Zeile ist ein neuer, unabhängiger Auftrag. Ausschließlich die Texte aus den Eingabespalten gelangen an das Modell. Die IDs und Sollwerte bleiben in der lokalen Auswertung. `∅` bedeutet JSON-null. `\n` und `\r\n` stehen für echte Zeilenumbrüche. Für A und G ist der ganze Anzeigensatz das Referenzzitat. Bei `match` ist der Lebenslaufsatz das zweite Referenzzitat. Bei allen anderen Kategorien muss `cv_quote` als null vorhanden sein. Ein kürzerer wortgetreuer Beleg genügt nur, wenn der vollständige lokale Zusammenhang einschließlich Einschränkungen die Aussage stützt. Körperlich zusammengehörige Zeichen wie C++ dürfen nicht abgeschnitten werden.

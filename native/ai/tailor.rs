@@ -238,7 +238,7 @@ fn tentative(text: &str) -> bool {
         ))
         .expect("tentative CV claims")
     });
-    TENTATIVE.is_match(text)
+    TENTATIVE.is_match(text) || cv::application_intent(text)
 }
 
 // Keep boundaries between independently verified list items for the second

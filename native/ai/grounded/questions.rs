@@ -2,7 +2,7 @@
 //! The complete, verified sentence is already shown directly above each question.
 use super::{Category, EXCLUDED, LazyLock, Regex, condition, cv};
 
-pub(super) fn question(category: Category, sentence: &str) -> String {
+pub(super) fn question(category: Category, sentence: &str, job: &super::Source) -> String {
     let topic = cv::bullet(sentence)
         .unwrap_or(sentence)
         .trim_end_matches(['.', '!', '?']);
@@ -16,18 +16,35 @@ pub(super) fn question(category: Category, sentence: &str) -> String {
         return "Was bedeutet diese Einschränkung für die tägliche Arbeit?".into();
     }
     match category {
-        Category::Question => follow_up(&lower).into(),
+        Category::Question => follow_up(&lower, job).into(),
         Category::Requirement => skill_exercise(topic, &lower),
         _ => task_exercise(topic, &lower),
     }
 }
 
-fn follow_up(lower: &str) -> &'static str {
+fn follow_up(lower: &str, job: &super::Source) -> &'static str {
     if lower.contains("teilzeit") {
         static HOURS: LazyLock<Regex> = LazyLock::new(|| {
             Regex::new(r"\b(?:\d+\s*(?:h|std|(?:wochen)?stunden)|(?:wochen)?stunden\s*(?:betragen|von|ab)?\s*\d+)\b").unwrap()
         });
-        if HOURS.is_match(lower) {
+        static WEEK: LazyLock<Regex> = LazyLock::new(|| {
+            Regex::new(r"\b(?:teilzeit\w*|wochenstunden|wöchentlich\w*|(?:pro|in der|je) woche)\b")
+                .unwrap()
+        });
+        let known_elsewhere = || {
+            job.passages.iter().any(|other| {
+                if other.excluded {
+                    return false;
+                }
+                let text = other.clean.to_lowercase();
+                !text.contains("vollzeit")
+                    && WEEK.is_match(&text)
+                    && HOURS.is_match(&text)
+                    && !EXCLUDED.is_match(&text)
+                    && !super::private(&text)
+            })
+        };
+        if HOURS.is_match(lower) || known_elsewhere() {
             return "Auf welche Tage verteilt sich die Arbeitszeit?";
         }
         return "Wie viele Wochenstunden sind für die Teilzeitstelle vorgesehen?";
@@ -85,6 +102,22 @@ fn follow_up(lower: &str) -> &'static str {
     "Wie wirkt sich das im Arbeitsalltag Ihres Teams aus?"
 }
 
+pub(super) fn language(term: &str) -> bool {
+    matches!(
+        term,
+        "Deutsch"
+            | "Englisch"
+            | "Französisch"
+            | "Spanisch"
+            | "Italienisch"
+            | "Niederländisch"
+            | "Polnisch"
+            | "Türkisch"
+            | "Russisch"
+            | "Arabisch"
+    )
+}
+
 fn skill_exercise(topic: &str, lower: &str) -> String {
     let terms = cv::skills(topic);
     if lower.contains(" oder ") || condition(topic) == "Alternative" {
@@ -94,8 +127,7 @@ fn skill_exercise(topic: &str, lower: &str) -> String {
         return "Wie würden Sie an einer praktischen Aufgabe zeigen, dass Sie diese Anforderung erfüllen?".into();
     };
     match term.as_str() {
-        "Deutsch" | "Englisch" | "Französisch" | "Spanisch" | "Italienisch" | "Niederländisch"
-        | "Polnisch" | "Türkisch" | "Russisch" | "Arabisch" => {
+        _ if language(term) => {
             if lower.contains("lesen") || lower.contains("leseverständnis") {
                 return format!(
                     "Wie würden Sie die wichtigsten Angaben in einem Text auf {term} herausarbeiten?"

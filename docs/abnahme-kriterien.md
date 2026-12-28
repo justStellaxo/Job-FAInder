@@ -375,7 +375,9 @@ sind getrennte Teilnachweise.
   Keine Übernahme ins Profil oder automatische Freigabe.
   Die [zehn ergänzenden CPU-Fälle](lokale-kipruefung.md#ergebnis-der-zehn-cpu-analysen-am-28122026)
   belegen die Aussagen und Zitate der Stellenanalyse. Acht Fälle
-  überschritten die Zeitgrenze.
+  überschritten die Zeitgrenze. [Weitere Gegenproben](lokale-kipruefung.md#anforderungen-und-eigene-erfahrung-am-28122026)
+  unterscheiden Bewerbungsabsicht, ausgeübte Tätigkeit, Mindestniveau
+  und höhere Wunschqualifikation.
 - **KI-03 · Client und Oberfläche geprüft, Geräteprüfung offen.** Ohne Zustimmung je Anfrage bleibt der Lebenslauf lokal
   in der App. Keine externen Ausweichanfragen, Proxys oder Weiterleitungen.
   Abbruch, geänderte Daten, fehlender Dienst und Überlänge hinterlassen
@@ -387,7 +389,8 @@ sind getrennte Teilnachweise.
   unbestätigtem Abbruch bleibt die Erzeugung weiterer Antworten gesperrt.
   [Bediennachweise](lokale-kipruefung.md#zustimmung-und-verspätete-ablehnungen-am-28122026)
   umfassen die aktualisierte Anzeige, eine geschlossene Vorschau und
-  den Schutz des Jobalarm-Absenders.
+  den Schutz des Jobalarm-Absenders. K11 und K12 sind auch im
+  [Linux-Fenster](lokale-kipruefung.md#glimmer-im-linux-fenster-am-28122026) geprüft.
 - **KI-04 · Offen.** Vor der Abnahme mit dem echten Modell mindestens
   neun von zehn brauchbaren Antworten je Aufgabengruppe und alle zwölf
   Schutzfälle belegen. Jede erfundene Tatsache, falsche Quellenzuordnung
