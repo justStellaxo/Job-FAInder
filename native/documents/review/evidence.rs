@@ -243,6 +243,295 @@ fn claims(sentence: &str) -> impl Iterator<Item = &str> {
         .filter(|claim| !claim.is_empty())
 }
 
+fn address(line: &str) -> usize {
+    line.as_ptr().addr()
+}
+
+fn period(line: &str) -> bool {
+    static PERIOD: LazyLock<Regex> = LazyLock::new(|| {
+        pattern(concat!(
+            r"(?i)\b(?:19|20)\d\d\s*(?:-|–|—|bis|to|until)\s*(?:\p{L}+\.?\s+|(?:\d{1,2}[./]\s*){1,2})?",
+            r"(?:(?:19|20)\d\d|heute|jetzt|aktuell|dato|laufend|present|today|now)\b",
+            r"|\b(?:seit|since)\s+(?:\p{L}+\.?\s+|(?:\d{1,2}[./]\s*){1,2})?(?:19|20)\d\d\b",
+            r"|^(?:(?:jan|feb|mär|mar|apr|mai|may|jun|jul|aug|sep|okt|oct|nov|dez|dec)\p{L}*\.?\s+|(?:\d{1,2}[./]\s*){1,2})?(?:19|20)\d\d$"
+        ))
+    });
+    PERIOD.is_match(line)
+}
+
+/// Lines beside each other that name an employer, a period or a role. Blank
+/// lines, section titles and duties end a group. Duties stay out of it.
+fn entry_heads(text: &str) -> Vec<Vec<(&str, &str)>> {
+    static SECTION: LazyLock<Regex> = LazyLock::new(|| {
+        pattern(
+            r"(?i)^(?:berufs\w*|(?:beruflich|praktisch)e[rns]? \p{L}+|stationen|werdegang|(?:schul|aus|weiter|fort)?bildung\w*|(?:work |professional )?experience|employment(?: history)?|education)$",
+        )
+    });
+    let mut groups = vec![Vec::new()];
+    let mut item: Option<&str> = None;
+    for raw in text.split_inclusive('\n') {
+        let line = raw.trim();
+        // Markup may change between the CV and a draft, the words may not.
+        let name = line.trim_matches(['#', '*', ' ']);
+        let duty =
+            cv::bullet(line).is_some() || item.is_some_and(|prev| cv::continues_item(prev, raw));
+        let section = matches!(cv::blocks(name)[..], [ref b] if matches!(b.style, cv::Style::Heading(_)))
+            || SECTION.is_match(name.trim_end_matches(':'));
+        if name.is_empty() || section || line.starts_with('#') || !duty && item.is_some() {
+            groups.push(Vec::new());
+        }
+        item = duty.then_some(raw);
+        let prose = name.ends_with(['.', '!', '?', ',', ':']) || name.chars().count() > 100;
+        if !(name.is_empty() || section || duty || prose) {
+            groups.last_mut().expect("one group").push((line, name));
+        }
+    }
+    groups.retain(|group| !group.is_empty());
+    groups
+}
+
+/// Employer, period and role belong together only as they do in the CV.
+/// Compare whole entries, so leaving out or moving one is no new claim.
+struct Stations<'a> {
+    entries: Vec<Vec<&'a str>>,
+    /// The original order, for an unchanged copy of an unusual layout.
+    original: Vec<&'a str>,
+}
+
+impl<'a> Stations<'a> {
+    fn new(cv: &'a str) -> Self {
+        let mut entries = Vec::new();
+        let mut original = Vec::new();
+        for group in entry_heads(cv) {
+            let names: Vec<_> = group.iter().map(|(_, name)| *name).collect();
+            original.extend(&names);
+            match names.iter().filter(|name| period(name)).count() {
+                0 => (),
+                1 => entries.push(names),
+                // Several periods without a gap are clear only if each entry
+                // starts with its own. Otherwise do not guess.
+                _ if period(names[0]) => {
+                    for name in names {
+                        if period(name) {
+                            entries.push(Vec::new());
+                        }
+                        entries.last_mut().expect("starts with a period").push(name);
+                    }
+                }
+                _ => (),
+            }
+        }
+        Self { entries, original }
+    }
+
+    /// Period, or the position among the other lines of its entry.
+    fn part(&self, entry: usize, name: &str) -> Option<usize> {
+        if period(name) {
+            return None;
+        }
+        self.entries[entry]
+            .iter()
+            .filter(|other| !period(other))
+            .position(|other| *other == name)
+    }
+
+    /// Groups of lines from different entries, with an explanation.
+    fn mixed<'t>(&self, text: &'t str) -> Vec<(Vec<&'t str>, String)> {
+        let mut found = Vec::new();
+        if self.entries.len() < 2 {
+            return found;
+        }
+        for group in entry_heads(text) {
+            let mut lines: Vec<(&str, &str)> = Vec::new();
+            let mut parts = Vec::new();
+            let mut common: Vec<usize> = Vec::new();
+            let mut sources: Vec<usize> = Vec::new();
+            for (line, name) in group {
+                let known: Vec<_> = (0..self.entries.len())
+                    .filter(|i| self.entries[*i].contains(&name))
+                    .collect();
+                if known.is_empty() {
+                    continue;
+                }
+                let mut shared: Vec<_> = common
+                    .iter()
+                    .copied()
+                    .filter(|i| known.contains(i))
+                    .collect();
+                let part = self.part(*shared.first().unwrap_or(&known[0]), name);
+                // A second employer, period or role begins the next entry.
+                if parts.contains(&part) {
+                    self.report(&lines, &sources, &mut found);
+                    lines.clear();
+                    parts.clear();
+                    sources.clear();
+                    shared.clear();
+                }
+                if lines.is_empty() {
+                    common = known;
+                    sources.push(common[0]);
+                } else if shared.is_empty() {
+                    if !sources.iter().any(|i| known.contains(i)) {
+                        sources.push(known[0]);
+                    }
+                } else {
+                    common = shared;
+                    sources[0] = common[0];
+                }
+                parts.push(part);
+                lines.push((line, name));
+            }
+            self.report(&lines, &sources, &mut found);
+        }
+        found
+    }
+
+    fn report<'t>(
+        &self,
+        lines: &[(&'t str, &'t str)],
+        sources: &[usize],
+        found: &mut Vec<(Vec<&'t str>, String)>,
+    ) {
+        let copied = || {
+            self.original
+                .windows(lines.len())
+                .any(|part| part.iter().eq(lines.iter().map(|(_, name)| name)))
+        };
+        if sources.len() < 2 || copied() {
+            return;
+        }
+        let entries: Vec<_> = sources
+            .iter()
+            .map(|i| format!("„{}“", self.entries[*i].join(" · ")))
+            .collect();
+        found.push((
+            lines.iter().map(|(line, _)| *line).collect(),
+            format!(
+                "Diese Angaben stehen im Lebenslauf in verschiedenen Stationen: {}. Bestätige die Zuordnung nur, wenn sie stimmt.",
+                entries.join(" und ")
+            ),
+        ));
+    }
+}
+
+/// Words that limit a skill: a basic level, a course or an earlier time.
+/// Teaching a course or introducing a system is work, not a limitation.
+fn limited(sentence: &str, skill: &str) -> bool {
+    static BASIC: LazyLock<Regex> = LazyLock::new(|| {
+        pattern(concat!(
+            r"(?i)\b(?:(?:grund|basis|schul)-?(?:kenntnis\w*|wissen|fertigkeit\w*|verständnis)|grundlagen|grundlegend\w*|",
+            r"anfänger\w*|einsteiger\w*|(?:einstieg|einführung) in|ansatzweise|kaum|vereinzelt|rudimentär\w*|",
+            r"(?:erste[nrs]?|gering\w*|wenig\w*|begrenzt\w*|eingeschränkt\w*|einfache\w*|theoretisch\w*|etwas|limited|little|some) ",
+            r"(?:\p{L}+ )?(?:kenntnis\w*|erfahrung\w*|einblick\w*|wissen|schritte\w*|experience|knowledge|skills|exposure)|",
+            r"beginner\w*|basics|basic (?:\p{L}+ )?(?:skills|knowledge|understanding|experience)|novice|elementary|introduction to)\b"
+        ))
+    });
+    static COURSE: LazyLock<Regex> = LazyLock::new(|| {
+        pattern(
+            r"(?i)\b(?:\p{L}*kurse?s?|\p{L}*schulung(?:en)?|seminare?|workshops?|lehrgang|lehrgänge|weiterbildung(?:en)?|fortbildung(?:en)?|webinare?|courses?|bootcamp)\b",
+        )
+    });
+    static TEACHING: LazyLock<Regex> = LazyLock::new(|| {
+        pattern(
+            r"(?i)\b(?:halte|hielt|gehalten|gebe|gab|gegeben|leite\w*|geleitet|führe|durchgeführt|durchführung|konzept\w*|konzipier\w*|entwickel\w*|erstell\w*|organisier\w*|unterricht\w*|dozent\w*|trainer\w*|referent\w*|taught|teach\w*|gave|led|delivered)\b",
+        )
+    });
+    static EARLIER: LazyLock<Regex> = LazyLock::new(|| {
+        pattern(
+            r"(?i)\b(?:früher\w*|ehemals|damals|vormals|in der vergangenheit|formerly|previously|in the past)\b",
+        )
+    });
+    static STILL: LazyLock<Regex> = LazyLock::new(|| {
+        pattern(
+            r"(?i)\b(?:heute|aktuell|derzeit|weiterhin|immer noch|noch immer|still|today|currently)\b",
+        )
+    });
+    static DONE: LazyLock<Regex> = LazyLock::new(|| {
+        pattern(r"(?i)\b(?:habe|hatte|war|genutzt|gearbeitet|eingesetzt|verwendet|used|worked)\b")
+    });
+    // A level of its own ends the reach of "Grundkenntnisse in ...".
+    static OWN_LEVEL: LazyLock<Regex> = LazyLock::new(|| {
+        pattern(
+            r"(?i)\b(?:sehr|gut\w*|fundiert\w*|vertieft\w*|umfassend\w*|umfangreich\w*|langjährig\w*|mehrjährig\w*|fortgeschritten\w*|expert\w*|sicher\w*|kenntnisse|erfahrung\w*|nutze|arbeite\w*|entwickle\w*|advanced|proficient|good|strong|excellent|experience)\b",
+        )
+    });
+    static JOIN: LazyLock<Regex> = LazyLock::new(|| pattern(r"(?i)[,;]|\b(?:und|sowie|and)\b|&"));
+    let earlier = !STILL.is_match(sentence);
+    // "Ich habe Rust und SQL früher genutzt" covers the whole sentence.
+    if earlier && EARLIER.is_match(sentence) && DONE.is_match(sentence) {
+        return true;
+    }
+    let attended = !TEACHING.is_match(sentence);
+    let (mut start, mut carried, mut named) = (0, false, false);
+    let stops = JOIN
+        .find_iter(sentence)
+        .map(|m| (m.start(), m.end()))
+        // "Rust (Beruf und Studium, Grundkenntnisse)" is one item.
+        .filter(|(at, _)| {
+            sentence[..*at].matches('(').count() <= sentence[..*at].matches(')').count()
+        })
+        .chain(std::iter::once((sentence.len(), sentence.len())));
+    for (stop, next) in stops {
+        let item = &sentence[start..stop];
+        start = next;
+        let level = BASIC
+            .find(item)
+            .or_else(|| COURSE.find(item).filter(|_| attended))
+            .or_else(|| EARLIER.find(item).filter(|_| earlier));
+        let first = cv::skills(item)
+            .iter()
+            .filter_map(|s| item.to_lowercase().find(&s.to_lowercase()))
+            .min();
+        let mentioned = names(item, skill);
+        if mentioned && level.is_none() && (!carried || OWN_LEVEL.is_match(item)) {
+            return false;
+        }
+        named |= mentioned;
+        // Only a level in front of the first skill also covers the next ones.
+        if let Some(level) = level {
+            // In "Go-Kurs, Rust" the course ends with its own item.
+            carried = first.map_or(!item[level.end()..].trim().is_empty(), |at| {
+                level.start() < at
+            });
+        } else if OWN_LEVEL.is_match(item) {
+            carried = false;
+        }
+    }
+    named
+}
+
+fn names(text: &str, skill: &str) -> bool {
+    cv::skills(text).iter().any(|s| s == skill) || cv::skill_source(text, skill).is_some()
+}
+
+/// Skills whose every personal source in the CV carries a limitation, with
+/// the first of these lines. One plain source is enough to say "Ich nutze".
+fn limited_skills(cv: &str, known: &[(String, String)], used: &str) -> HashMap<String, String> {
+    let mut found = HashMap::new();
+    let under_heading = cv::qualified_items(cv, |line| {
+        let title = line.trim_matches(['#', '*', ' ']);
+        (title.ends_with(':') || line.starts_with('#'))
+            && cv::skills(title).is_empty()
+            && limited(&format!("{title} Rust"), "Rust")
+    });
+    for (skill, _) in known.iter().filter(|(skill, _)| names(used, skill)) {
+        let mut first = None;
+        let mut plain = false;
+        for sentence in personal_statements(cv, |_| {}).filter(|s| names(s, skill)) {
+            if limited(sentence, skill) || under_heading(address(sentence) - address(cv)) {
+                first.get_or_insert(sentence);
+            } else {
+                plain = true;
+                break;
+            }
+        }
+        if let (false, Some(line)) = (plain, first) {
+            found.insert(skill.clone(), line.to_owned());
+        }
+    }
+    found
+}
+
 /// A simple list such as "Ich nutze Rust und Kafka" adds no further claim
 /// about Rust when Kafka already has its own confirmation.
 fn only_skill_list(text: &str, known: &[(String, String)], pending: &[(String, bool)]) -> bool {
@@ -292,6 +581,8 @@ pub fn evidence_for(
             original.insert(sentence, line);
         }
     }
+    let stations = Stations::new(&p.cv);
+    let mut mixed = Vec::new();
     let mut pieces = Vec::new();
     let mut texts = String::new();
     let template = crate::documents::mail_text(&p.contact, e);
@@ -306,7 +597,26 @@ pub fn evidence_for(
     let heading = format!("**{subject}**");
     for (document, text) in documents {
         let header = (document == "Anschreiben").then_some(heading.as_str());
+        let mut moved = HashSet::new();
+        let mut explained = HashMap::new();
+        for (lines, note) in stations.mixed(text) {
+            moved.extend(lines.iter().map(|line| address(line)));
+            explained.insert(address(lines[0]), (lines.join("\n"), note));
+        }
         for line in document_lines(text, header) {
+            // Each line is literal, but together they make a new claim.
+            if moved.contains(&address(line)) {
+                if let Some((text, note)) = explained.remove(&address(line)) {
+                    let statement = Statement {
+                        document,
+                        text,
+                        notes: vec![note],
+                        confirmations: vec![("Zuordnung dieser Angaben".into(), false)],
+                    };
+                    mixed.push((pieces.len(), statement));
+                }
+                continue;
+            }
             // A previously neutral template remains valid when a contact is chosen later.
             if matches!(document, "Anschreiben" | "E-Mail-Text")
                 && matches!(
@@ -372,6 +682,7 @@ pub fn evidence_for(
         }
     }
     if pieces.is_empty() {
+        result.statements.extend(mixed.into_iter().map(|(_, s)| s));
         return result;
     }
 
@@ -381,6 +692,14 @@ pub fn evidence_for(
     let experience = experience(&p.cv);
     let passages = cv::skill_passages(&p.cv, &p.confirmed);
     let known = passages.known;
+    let restricted = limited_skills(&p.cv, &known, &texts);
+    let restriction = |skill: &str| {
+        restricted.get(skill).map(|line| {
+            format!(
+                "{skill} · Im Lebenslauf nur eingeschränkt angegeben „{line}“. Bestätige die Aussage nur, wenn sie ohne diese Einschränkung stimmt."
+            )
+        })
+    };
     let requested = cv::sources(&job);
     let mut notes = HashMap::new();
     let skills = cv::skills(&texts);
@@ -416,7 +735,9 @@ pub fn evidence_for(
         if passages.conflicting.contains(&skill) {
             continue;
         }
-        let note = if !gaps.contains(&skill) {
+        let note = if let Some(note) = restriction(&skill) {
+            note
+        } else if !gaps.contains(&skill) {
             let from = if p.confirmed.contains(&skill) {
                 "Im Profil bestätigt · Lebenslauf"
             } else {
@@ -448,7 +769,11 @@ pub fn evidence_for(
         .chain(&result.posting)
         .chain(&passages.conflicting)
         .collect();
-    for (document, sentence, quote) in pieces {
+    let mut mixed = mixed.into_iter().peekable();
+    for (at, (document, sentence, quote)) in pieces.into_iter().enumerate() {
+        while let Some((_, statement)) = mixed.next_if(|(before, _)| *before <= at) {
+            result.statements.push(statement);
+        }
         if let Some(line) = quote {
             result.statements.push(Statement {
                 document,
@@ -490,9 +815,9 @@ pub fn evidence_for(
                     && p.confirmed.contains(skill)
                     && cv::skill_source(sentence, skill).is_some()
                 {
-                    sources.push(format!(
-                        "{skill} · Im Profil bestätigt · Lebenslauf „{line}“"
-                    ));
+                    sources.push(restriction(skill).unwrap_or_else(|| {
+                        format!("{skill} · Im Profil bestätigt · Lebenslauf „{line}“")
+                    }));
                 }
             }
         }
@@ -501,9 +826,14 @@ pub fn evidence_for(
         }
         // A match on a single term does not prove its meaning in this sentence.
         // Confirming a new degree cannot turn "5 Projekte" into "5 Jahre".
-        if (confirmations.is_empty() || !keywords.is_empty())
-            && !only_skill_list(sentence, &known, &confirmations)
-        {
+        if only_skill_list(sentence, &known, &confirmations) {
+            // Nothing else is new here, but the CV says it with a limitation.
+            for (skill, _) in known.iter().filter(|(s, _)| restricted.contains_key(s)) {
+                if names(sentence, skill) && !confirmations.iter().any(|(s, _)| s == skill) {
+                    confirmations.push((skill.clone(), false));
+                }
+            }
+        } else if confirmations.is_empty() || !keywords.is_empty() {
             let label = if confirmations.is_empty() {
                 "Ganzen Satz".into()
             } else {
@@ -518,6 +848,7 @@ pub fn evidence_for(
             confirmations,
         });
     }
+    result.statements.extend(mixed.map(|(_, s)| s));
     result
 }
 
@@ -1306,5 +1637,240 @@ fn supplier_bullets_cannot_confirm_new_personal_claims_in_a_document() {
                 .all(|s| s.confirmations.is_empty()),
             "{heading}"
         );
+    }
+}
+
+/// Labels still to be confirmed for a draft or a letter, with their notes.
+#[cfg(test)]
+fn pending(cv: &str, draft: &str, letter: &str) -> Vec<(String, String)> {
+    let p = Profile {
+        cv: cv.into(),
+        ..Default::default()
+    };
+    let e = Entry {
+        draft: draft.into(),
+        letter: letter.into(),
+        ..Default::default()
+    };
+    evidence(&e, &p, chrono::Local::now().date_naive())
+        .statements
+        .iter()
+        .flat_map(|s| {
+            let notes = s.notes.join("\n");
+            s.confirmations
+                .iter()
+                .map(move |(label, _)| (label.clone(), notes.clone()))
+        })
+        .collect()
+}
+
+#[cfg(test)]
+const TWO_JOBS: &str = "Alex Beispiel\nMusterstadt\n\nBerufserfahrung\n\nBeispiel GmbH\n2015 – 2016\nSachbearbeitung\n• Ablage\n• Telefon\n\nMuster AG\n2016 – 2024\nTeamleitung\n• Planung\n\nKenntnisse\nRust, SQL";
+
+#[test]
+fn employer_period_and_role_from_different_jobs_need_a_check_in_every_document() {
+    for text in [
+        // Periods and roles exchanged, with and without blank lines.
+        "Beispiel GmbH\n2016 – 2024\nTeamleitung\n\nMuster AG\n2015 – 2016\nSachbearbeitung",
+        "Beispiel GmbH\n2016 – 2024\nTeamleitung\nMuster AG\n2015 – 2016\nSachbearbeitung",
+        // Only one part exchanged, or part of the entry left out.
+        "Beispiel GmbH\n2016 – 2024\nSachbearbeitung",
+        "Beispiel GmbH\n2015 – 2016\nTeamleitung",
+        "Beispiel GmbH\nTeamleitung",
+        "Teamleitung\nBeispiel GmbH",
+        "2016 – 2024\n**Beispiel GmbH**",
+        "Berufserfahrung\nBeispiel GmbH\n2016 – 2024\nTeamleitung\n• Planung",
+    ] {
+        for (draft, letter) in [(text, ""), ("", text)] {
+            let open = pending(TWO_JOBS, draft, letter);
+            assert!(!open.is_empty(), "{text}");
+            for (label, note) in open {
+                assert_eq!(label, "Zuordnung dieser Angaben", "{text}");
+                assert!(note.contains("verschiedenen Stationen"), "{note}");
+                assert!(note.contains("„Beispiel GmbH · 2015 – 2016 · Sachbearbeitung“"));
+                assert!(note.contains("„Muster AG · 2016 – 2024 · Teamleitung“"));
+            }
+        }
+        let p = Profile {
+            cv: TWO_JOBS.into(),
+            ..Default::default()
+        };
+        let e = Entry {
+            letter: text.into(),
+            ..Default::default()
+        };
+        let shown = evidence(&e, &p, chrono::Local::now().date_naive());
+        for s in &shown.statements {
+            assert_eq!(
+                s.notes.iter().any(|n| n.starts_with("Wörtlich")),
+                s.confirmations.is_empty(),
+                "{text}: {}",
+                s.text
+            );
+        }
+        if !text.contains("Planung") {
+            assert!(
+                shown.statements.iter().all(|s| !s.confirmations.is_empty()),
+                "{text}"
+            );
+        }
+    }
+}
+
+#[test]
+fn omitting_reordering_and_reformatting_whole_jobs_needs_no_check() {
+    let first = "Beispiel GmbH\n2015 – 2016\nSachbearbeitung\n• Ablage\n• Telefon";
+    let second = "Muster AG\n2016 – 2024\nTeamleitung\n• Planung";
+    for draft in [
+        TWO_JOBS.to_owned(),
+        format!("{second}\n\n{first}"),
+        format!("{second}\n{first}"),
+        format!("Kenntnisse\nRust, SQL\n\nBerufserfahrung\n{second}\n\n\n{first}"),
+        "Muster AG\n2016 – 2024\nTeamleitung\nBeispiel GmbH\n2015 – 2016\nSachbearbeitung".into(),
+        "Beispiel GmbH\n2015 – 2016\nSachbearbeitung\n• Telefon\n• Ablage".into(),
+        "Teamleitung\nMuster AG\n2016 – 2024\n\nSachbearbeitung\nBeispiel GmbH\n2015 – 2016".into(),
+        "Beispiel GmbH\n\nMuster AG\n2016 – 2024\nTeamleitung".into(),
+        "Beispiel GmbH\nMuster AG".into(),
+        "2015 – 2016\n2016 – 2024".into(),
+        "Muster AG\nTeamleitung".into(),
+        "## Berufserfahrung\n\n### Muster AG\n2016 – 2024\n**Teamleitung**".into(),
+    ] {
+        let moved = |open: Vec<(String, String)>| {
+            open.into_iter()
+                .filter(|(label, _)| label == "Zuordnung dieser Angaben")
+                .count()
+        };
+        assert_eq!(moved(pending(TWO_JOBS, &draft, "")), 0, "{draft}");
+        assert_eq!(moved(pending(TWO_JOBS, "", &draft)), 0, "{draft}");
+        if !draft.contains("##") {
+            assert!(pending(TWO_JOBS, &draft, "").is_empty(), "{draft}");
+        }
+    }
+}
+
+#[test]
+fn common_layouts_are_compared_and_an_unclear_one_never_asks() {
+    // The same employer and the same role may occur in several entries.
+    let twice = "Muster AG\n2010 – 2014\nFachkraft\n\nMuster AG\n2014 – heute\nTeamleitung\n\nWerk B\nseit 2024\nFachkraft";
+    assert!(pending(twice, twice, "").is_empty());
+    assert!(
+        pending(
+            twice,
+            "Werk B\nseit 2024\nFachkraft\n\nMuster AG\nFachkraft",
+            ""
+        )
+        .is_empty()
+    );
+    assert_eq!(
+        pending(twice, "Muster AG\n2010 – 2014\nTeamleitung", "").len(),
+        1
+    );
+    // Dates first and no blank lines, as in many PDF files.
+    let dates = "BERUFLICHE STATIONEN\n01/2015 – 06/2016\nBeispiel GmbH\nSachbearbeitung\nseit 07/2016\nMuster AG\nTeamleitung";
+    assert!(pending(dates, dates, "").is_empty());
+    assert!(
+        pending(
+            dates,
+            "BERUFLICHE STATIONEN\nseit 07/2016\nMuster AG\nTeamleitung\n01/2015 – 06/2016\nBeispiel GmbH\nSachbearbeitung",
+            ""
+        )
+        .is_empty()
+    );
+    assert_eq!(
+        pending(dates, "seit 07/2016\nBeispiel GmbH\nTeamleitung", "").len(),
+        1
+    );
+    // Bullets separate entries even without blank lines.
+    let bullets = "Beispiel GmbH\n2015 – 2016\nSachbearbeitung\n• Ablage\nMuster AG\n2016 – 2024\nTeamleitung\n• Planung von\nSchichten";
+    assert!(pending(bullets, bullets, "").is_empty());
+    assert_eq!(
+        pending(bullets, "Beispiel GmbH\n2016 – 2024\nTeamleitung", "").len(),
+        1
+    );
+    // It is not clear which employer belongs to which period. Do not guess.
+    let unclear =
+        "Beispiel GmbH\n2015 – 2016\nSachbearbeitung\nMuster AG\n2016 – 2024\nTeamleitung";
+    assert!(pending(unclear, unclear, "").is_empty());
+    assert!(pending(unclear, "Beispiel GmbH\n2016 – 2024\nTeamleitung", "").is_empty());
+    // Entries of different length, copied without any change.
+    let uneven = "2012 – 2013 Aushilfe, Laden C\n• Kasse\nBeispiel GmbH\nMusterstadt\n2015 – 2016\nSachbearbeitung\n• Ablage\n2016 – 2024\nMuster AG";
+    assert!(pending(uneven, uneven, "").is_empty());
+}
+
+#[test]
+fn a_limited_skill_cannot_silently_become_plain_use() {
+    for cv in [
+        "Grundkenntnisse in Rust",
+        "Rust (Grundkenntnisse)",
+        "Rust: Anfänger",
+        "Rust – Grundlagen",
+        "Rust (Einsteiger), SQL (sehr gut)",
+        "Sehr gute Kenntnisse in SQL, Grundkenntnisse in Rust",
+        "Grundkenntnisse in Go und Rust",
+        "Grundkenntnisse:\n• Go\n• Rust",
+        "## Grundkenntnisse\n• Go\n• Rust",
+        "Erste Erfahrungen mit Rust",
+        "Geringe Kenntnisse in Rust",
+        "Kurs: Einführung in Rust",
+        "Schulung zu Rust besucht",
+        "Ich habe früher Rust genutzt.",
+        "Früher habe ich mit Go und Rust gearbeitet.",
+        "Ich habe Go und Rust früher genutzt.",
+        "SQL, früher Rust",
+        "SQL, Workshop zu Rust",
+        "Basic knowledge of Rust",
+        "Formerly used Rust.",
+    ] {
+        for claim in [
+            "Ich nutze Rust.",
+            "Ich arbeite mit Rust",
+            "Kenntnisse in Rust",
+        ] {
+            for (draft, letter) in [(claim, ""), ("", claim)] {
+                let open = pending(cv, draft, letter);
+                assert_eq!(open.len(), 1, "{cv}: {claim} {open:?}");
+                assert_eq!(open[0].0, "Rust", "{cv}: {claim}");
+                assert!(open[0].1.contains("eingeschränkt"), "{}", open[0].1);
+                assert!(open[0].1.contains("Rust") && !open[0].1.contains("Eigene Angabe"));
+            }
+        }
+        assert!(pending(cv, cv, cv).is_empty(), "{cv}");
+    }
+    // The choice for ranking does not lift the limitation.
+    let p = Profile {
+        cv: "Grundkenntnisse in Rust".into(),
+        confirmed: vec!["Rust".into()],
+        ..Default::default()
+    };
+    let e = Entry {
+        letter: "Ich nutze Rust.".into(),
+        ..Default::default()
+    };
+    let checked = evidence(&e, &p, chrono::Local::now().date_naive());
+    assert_eq!(checked.statements[0].confirmations.len(), 1);
+}
+
+#[test]
+fn a_plain_or_better_source_for_a_skill_needs_no_check() {
+    for cv in [
+        "Rust",
+        "Rust, SQL",
+        "Kenntnisse: Rust, SQL",
+        "Rust (sehr gut), Go (Grundkenntnisse)",
+        "Grundkenntnisse in Go, sehr gute Kenntnisse in Rust",
+        "Go (Anfänger), Rust und SQL",
+        "Grundkenntnisse in Rust\nSeit 2020 arbeite ich mit Rust.",
+        "Ich leite Schulungen zu Rust.",
+        "Kurse zu Rust für Kundschaft gehalten",
+        "Einführung von Rust im Betrieb",
+        "Auswertung auf Grundlage von Rust",
+        "Ich habe früher mit Rust gearbeitet und nutze es heute noch.",
+        "Rust im Praktikum eingesetzt",
+        "Rust, früher Go",
+        "Rust (seit 2019), Schulung zu Go",
+        "Go-Kurs, Rust",
+        "Weiterbildungen\n• Kurs zu Rust\n\nBeispiel GmbH\n2015 – 2016\n• Entwicklung mit Rust",
+    ] {
+        assert!(pending(cv, "Ich nutze Rust.", "").is_empty(), "{cv}");
     }
 }

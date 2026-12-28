@@ -25,7 +25,13 @@ pub(super) struct State {
     running: bool,
     #[cfg(test)]
     pub(super) simulate_missing_browser: bool,
+    /// Stands in for Chrome, after every check of the real handover.
+    #[cfg(test)]
+    pub(super) simulated: Option<Assistant>,
 }
+
+/// Fill in one form, with the final click only if the last argument is set.
+pub(super) type Assistant = fn(&Target, &str, &str, &Contact, &Document, bool) -> Result<Outcome>;
 
 /// The consent is for these exact inputs, including the immutable file ID.
 /// This stays in memory only. Checking just the posting key misses updates from a search.
@@ -54,7 +60,19 @@ impl State {
         if self.simulate_missing_browser {
             return false;
         }
+        #[cfg(test)]
+        if self.simulated.is_some() {
+            return true;
+        }
         browser::installed()
+    }
+
+    fn assistant(&self) -> Assistant {
+        #[cfg(test)]
+        if let Some(simulated) = self.simulated {
+            return simulated;
+        }
+        browser::assist
     }
 
     pub(super) fn for_selection(&self) -> Self {
@@ -601,12 +619,13 @@ impl App {
         self.assist.invalidate();
         self.assist.last = None;
         self.assist.running = true;
+        let assist = self.assist.assistant();
         let (id, key) = (self.id, key.to_owned());
         self.launch_firm(
             "Browser läuft · Bitte das Formular dort prüfen",
             move || {
                 let title = &before.job.title;
-                let outcome = browser::assist(
+                let outcome = assist(
                     &target,
                     title,
                     receipt_company(&before),

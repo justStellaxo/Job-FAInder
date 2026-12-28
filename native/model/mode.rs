@@ -53,7 +53,8 @@ pattern!(
     r"(?: work| arbeit\w*)?(?: is| ist| option)?(?: (?:leider|derzeit|hier|aktuell|generell|grundsätzlich|bei uns|für diese stelle|in dieser position)){0,3}(?: | *[:(] *)(?:ausgeschlossen|entfällt|nein|no|0 ?(?:tage?|days?|prozent|percent)))\b",
     r"|\b",
     flexible!(),
-    r" *[:(]? *0 ?%"
+    r"(?: ?anteil\w*| quote)? *[:(]? *0 ?%",
+    r"|\bremote(?: ?anteil\w*| quote) *[:(] *(?:nein|no|kein\w*|0 ?(?:prozent|percent))\b"
 );
 pattern!(
     HYBRID,
@@ -65,6 +66,7 @@ pattern!(
     r"|[1-9]\d? ?(?:%|prozent|percent) (?:im |in |der arbeitszeit im )?(?:home ?office|remote|mobil\w*)",
     r"|(?:home ?office|remote)(?: ?anteil\w*| quote)?(?: von)?(?: bis zu| up to)? \(?[1-9]\d? ?(?:prozent|percent)",
     r"|alternierende telearbeit",
+    r"|(?:home ?office|remote) *[:(] *(?:ja|yes)[ ,;:(]+(?:bis zu |up to )?(?:[1-4]|ein(?:en|em)?|zwei|drei|vier|one|two|three|four) (?:tage?n?|days?)",
     r"|(?:home ?office|remote):? (?:an |bis zu |up to |for )?(?:[1-4]|ein(?:en|em)?|zwei|drei|vier|one|two|three|four) (?:tage?n?|days?))\b"
 );
 // A percent sign ends no word, so this needs its own pattern.
@@ -78,6 +80,11 @@ pattern!(
     r"|(?:fully|full|completely|voll(?:ständig)?|komplett|rein|ausschließlich|deutschlandweit|europaweit|auch|oder|or|gerne|work|working|arbeite\w*) remote(?:ly)?",
     r"|remote (?:möglich|arbeit\w*|work|working|first|only|role|job|jobs|position|option|options|stelle|oder|or|innerhalb|within|deutschlandweit|europaweit|friendly))\b",
     r"|100 ?% ?remote\b|\bremote (?:is |ist )(?:possible|möglich)\b|(?:location|ort) ?: ?remote\b|\b(?:role|position|job|stelle|tätigkeit) (?:is|will be|ist) remote\b|\barbeite\w* von überall\b)"
+);
+// "Remote-Anteil: 100 %" and "Remote: ja" as fields of a posting.
+pattern!(
+    FIELD,
+    r"\b(?:remote|home ?office)(?: ?anteil\w*| quote)? *[:(]? *(?:100 ?(?:%|prozent\b|percent\b)|[:(] *(?:ja|yes)\b)"
 );
 pattern!(
     WAIVED_PRESENCE,
@@ -103,6 +110,24 @@ pattern!(
     r"|[/:*]in office|in office (?:management|manager\w*|365|anwendungen)",
     r"|(?:online|web|markt|digitale?|social media|marken) präsenz\w*",
     r"|(?:kunden|kundinnen|customers?|clients?) (?:vor ort|on ?site)|vor ort (?:beim|bei|service)|on ?site (?:at|gym|parking|service))\b"
+);
+
+// "Remote: ja/nein" is a form without an answer.
+pattern!(
+    UNANSWERED,
+    r"\b(?:remote|home ?office) *[:(] *(?:ja|yes) ?/ ?(?:nein|no)\b"
+);
+// Setting up home offices or serving people there is a duty, not an offer.
+// ADDRESSED keeps "Wir richten dir einen Homeoffice-Arbeitsplatz ein".
+pattern!(
+    DUTY,
+    r"\b(?:(?:einricht\w*|richte\w*|ausstatt\w*|statte\w*|betreu\w*|wartung|warte\w*|installi\w*|installation|konfigur\w*|administr\w*|support|set up|setup|equip\w*|maintain\w*)(?: \w+){0,4} (?:home ?office|remote) ?(?:arbeits)?(?:pl[aä]tz\w*|workplaces?)(?: \w+){0,3}",
+    r"|(?:home ?office|remote) ?(?:arbeits)?pl[aä]tz\w*(?: \w+){0,3} (?:einricht\w*|einzurichten|ausstatt\w*|auszustatten|betreu\w*|wart\w*|install\w*|konfigur\w*)",
+    r"|(?:kunden|kundinnen|kundschaft|mandanten|mandantinnen|customers|clients)(?:, (?:die|who))?(?: \w+){0,4} (?:(?:im |in |from )?(?:home ?office|home)|remote)(?: \w+)?)\b"
+);
+pattern!(
+    ADDRESSED,
+    r"\b(?:dir|dich|dein\w*|ihnen|ihr\w*|wir|ich|you|your|we|möglich|vorhanden|verfügbar|available)\b"
 );
 
 // Normalize horizontal space and dashes without joining separate statements.
@@ -142,7 +167,16 @@ impl Mode {
             let s = SPACING.replace_all(&lower, " ");
             let s = OFFER_END.replace_all(&s, "$0 ·");
             let s = WAIVED_PRESENCE.replace_all(&s, " · ");
-            UNRELATED.replace_all(&s, " · ").into_owned()
+            let s = UNRELATED.replace_all(&s, " · ");
+            let s = UNANSWERED.replace_all(&s, " · ");
+            DUTY.replace_all(&s, |hit: &regex::Captures| {
+                if ADDRESSED.is_match(&hit[0]) {
+                    hit[0].to_owned()
+                } else {
+                    " · ".into()
+                }
+            })
+            .into_owned()
         };
         let (head, text) = (clean(head), clean(text));
         let limited = LIMITED.is_match(&text);
@@ -171,7 +205,10 @@ impl Mode {
             || HYBRID.is_match(&text)
             || SHARE.is_match(&text)
             || BARE_HYBRID.is_match(&head);
-        let remote = remote_line || REMOTE.is_match(&text) || BARE_REMOTE.is_match(&head);
+        let remote = remote_line
+            || REMOTE.is_match(&text)
+            || FIELD.is_match(&text)
+            || BARE_REMOTE.is_match(&head);
         let office = office_line || OFFICE.is_match(&text) || BARE_OFFICE.is_match(&head);
         match (hybrid, remote, office, negated) {
             (true, ..) => Self::Hybrid,
@@ -456,6 +493,97 @@ mod tests {
         assert_eq!(
             Mode::detect(&format!("Buchhalter (Remote) Berlin {filler}")),
             Remote
+        );
+    }
+
+    /// Outside the first characters, which are read like a title.
+    fn in_the_middle(s: &str) -> String {
+        format!(
+            "{}\n{s}\nWir freuen uns auf dich.",
+            "Mehr über unseren Betrieb. ".repeat(20)
+        )
+    }
+
+    #[test]
+    fn labelled_shares_and_answers_are_read_in_either_order() {
+        check(
+            &[
+                (
+                    Remote,
+                    &[
+                        "Remote: 100 %",
+                        "Remote: 100%",
+                        "Remote (100 %)",
+                        "Remote-Anteil: 100 %",
+                        "Remote-Anteil 100 Prozent",
+                        "Homeoffice-Anteil: 100 %",
+                        "Remote: ja",
+                        "Remote: Ja, nach Absprache",
+                        "Remote (ja)",
+                        "Homeoffice: ja",
+                    ],
+                ),
+                (
+                    Hybrid,
+                    &[
+                        "Remote-Anteil: 40 %",
+                        "Remote: 40 %",
+                        "Remote (40 %)",
+                        "Remote-Anteil: bis zu 60 %",
+                        "Homeoffice-Anteil: 10 %",
+                        "Remote: ja, 2 Tage pro Woche",
+                    ],
+                ),
+                (
+                    Onsite,
+                    &[
+                        "Remote: nein",
+                        "Remote (nein)",
+                        "Remote-Anteil: 0 %",
+                        "Remote-Anteil: nein",
+                        "Homeoffice-Anteil: 0 %",
+                        "Homeoffice: nein",
+                    ],
+                ),
+                (Unknown, &["Remote: ja/nein", "Remote: 1000 Kunden"]),
+            ],
+            in_the_middle,
+        );
+    }
+
+    #[test]
+    fn equipping_or_serving_other_home_offices_is_not_an_offer() {
+        check(
+            &[
+                (
+                    Unknown,
+                    &[
+                        "Du richtest Homeoffice-Arbeitsplätze ein.",
+                        "Einrichtung von Homeoffice-Arbeitsplätzen für unsere Kunden",
+                        "Homeoffice-Arbeitsplätze einrichten und betreuen",
+                        "Betreuung der Home-Office-Arbeitsplätze",
+                        "Unsere Kunden arbeiten im Homeoffice.",
+                        "Kunden, die im Homeoffice arbeiten, hilfst du am Telefon.",
+                        "Our customers work from home.",
+                    ],
+                ),
+                (
+                    Remote,
+                    &[
+                        "Homeoffice-Arbeitsplätze sind vorhanden.",
+                        "Wir richten dir einen Homeoffice-Arbeitsplatz ein.",
+                        "Einrichtung deines Homeoffice-Arbeitsplatzes",
+                        "Für unsere Kunden arbeiten wir im Homeoffice.",
+                        "Kundenbetreuung im Homeoffice",
+                        "Du richtest Homeoffice-Arbeitsplätze ein. Homeoffice möglich.",
+                    ],
+                ),
+                (
+                    Onsite,
+                    &["Du richtest Homeoffice-Arbeitsplätze ein. Kein Homeoffice möglich."],
+                ),
+            ],
+            in_the_middle,
         );
     }
 }
