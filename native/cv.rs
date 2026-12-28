@@ -970,6 +970,71 @@ pub(crate) fn non_personal_skill(text: &str) -> bool {
     NON_PERSONAL.is_match(text) || application_intent(text)
 }
 
+/// Only an independent activity can support a new personal skill claim.
+/// The complete original CV remains available for literal quotation.
+pub(crate) fn personal_skill_context(text: &str) -> &str {
+    if non_personal_skill(text) {
+        return "";
+    }
+    // "Ich" and "Erfahrung" can refer to the recruiter and the candidate
+    // respectively. A future acquisition is also not a current qualification.
+    static NOT_OWN_EXPERIENCE: LazyLock<Regex> = LazyLock::new(|| {
+        const ROLE: &str = concat!(
+            r"\b(?:[\p{L}#+.]+[-‐‑–])?(?:\w*entwickler\w*|programmierer\w*|",
+            r"mitarbeit\w*|bewerber\w*|kandidat\w*|fachkr[aä]ft\w*|personal|auszubildende\w*|dolmetscher\w*|übersetzer\w*)\b"
+        );
+        const HIRING: &str = concat!(
+            r"\b(?:eingestellt|einstellen|interview(?:e|t|te|ten|en)|",
+            r"rekrutier(?:e|t|te|ten|en)|angeworben|anwerben|suchte?|suche|suchten|gesucht)\b"
+        );
+        let other = concat!(
+            r"(?i)\b(?:mitarbeit\w*|bewerber\w*|bewerbung\w*|kandidat\w*|personal|fachkr[aä]ft\w*) ",
+            r"mit (?:[\p{L}-]+ ){0,2}(?:[\p{L}+#.]+[-‐‑–])?(?:erfahrung\w*|kenntnis\w*)\b|",
+            r",\s*(?:wie|dass|ob|wer|was|wo)\b|",
+            r"(?:^|[,;]|\bund\b)[^,;!?]*\b(?:zugesehen|zusehen|beobachtet|beobachten|beigewohnt)\b|",
+            r"\b(?:lese|las|gelesen|gehört|recherchiert)\b[^,;!?]*\b(?:über|zum|zur|von|vom)\b|",
+            r"\b(?:über|zum|zur|von|vom)\b[^,;!?]*\b(?:gelesen|gehört|recherchiert|informiert)\b|",
+            r"\b(?:muss|müsste|soll|werde)\b[^,;.!?]+\b(?:aneignen|erwerben|erlernen)\b"
+        );
+        // Start at the role or the recruiting verb, not at a preceding
+        // independent activity in the same sentence.
+        let records =
+            r"\b(?:interviews?|lebensläufe\w*|bewerbung\w*|unterlagen) (?:mit|von|der|des) ";
+        let skills = r"\b(?:[\p{L}#+.]+[-‐‑–])?(?:erfahrung\w*|kenntnis\w*) (?:der|des|von) ";
+        let hiring_list = r"\b(?:suche|suchte|suchen|gesucht|auswahl|besetzung|vermittlung)\b[^!?;]*\b(?:stellen|positionen|bewerber\w*|kandidaten|fachkräfte)\s*:$";
+        let vacancies = r"\b(?:stellen?(?:anzeigen?|angebote?|beschreibungen?|ausschreibungen?)?|jobanzeigen?|ausschreibungen?)\s+(?:für|mit|von)\s+";
+        let placements = r"\b(?:dolmetscher\w*|übersetzer\w*)\s+(?:für|mit)\s+[^,;!?]*\b(?:vermittelt|gebucht|beauftragt|gesucht|angefragt)\b";
+        Regex::new(&format!(
+            r"{other}|{hiring_list}|{vacancies}|{placements}|{ROLE}[^,;!?]*{HIRING}|(?:{HIRING}|{records}|{skills})[^,;!?]*{ROLE}"
+        ))
+        .unwrap()
+    });
+    let Some(mark) = NOT_OWN_EXPERIENCE.find(text) else {
+        return text;
+    };
+    // Never use a cut-off noun phrase as positive evidence. An earlier
+    // independent clause may still document the applicant's own work.
+    static JOIN: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?i)[,;]|\b(?:und|aber|sowie)\b").unwrap());
+    let prefix = &text[..mark.start()];
+    let boundary = if JOIN
+        .find_at(text, mark.start())
+        .is_some_and(|j| j.start() == mark.start())
+    {
+        mark.start()
+    } else {
+        JOIN.find_iter(prefix).last().map_or(0, |j| j.start())
+    };
+    let candidate = text[..boundary].trim_end_matches([',', ';', ' ']);
+    // In "Rust- und Java-Entwickler", even the first word belongs
+    // to the role. Do not retain a shared stem as an activity.
+    if candidate.ends_with(['-', '‐', '‑', '–']) {
+        ""
+    } else {
+        candidate
+    }
+}
+
 /// Precompute ranges once per text, including a first wrapped item without
 /// its bullet and bullets copied on a line of their own. Keep the original
 /// bytes so exact quotes still include the denial and retain their offsets.

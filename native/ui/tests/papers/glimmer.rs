@@ -982,3 +982,62 @@ fn copying_an_answer_cannot_add_contact_details_from_an_imported_heading() -> Re
     assert!(!copy.contains("example.invalid") && !copy.contains("Musterstraße"));
     Ok(())
 }
+
+#[test]
+fn the_proposal_counts_omitted_edits_without_displaying_rejected_text() -> Result<()> {
+    for invalid in [0, 1, 2] {
+        let dir = tempfile::tempdir()?;
+        let (mut app, ctx, key) = posting(dir.path())?;
+        let original = "• Ich habe mit Rust Tests automatisiert.\n• Ich habe in der Ausbildung Jugendliche begleitet.\n";
+        app.w.profile.cv = original.into();
+        app.persist_profile()?;
+        app.w.entries.get_mut(&key).unwrap().job.description =
+            "Sie automatisieren Tests mit Rust. Sie begleiten Jugendliche in der Ausbildung."
+                .into();
+        app.save(&key)?;
+        let mut edits = vec![json!({
+            "cv_quote":"Ich habe mit Rust Tests automatisiert.",
+            "job_quote":"Sie automatisieren Tests mit Rust.",
+            "rewrite":"Tests mit Rust automatisiert."
+        })];
+        if invalid > 0 {
+            edits.push(json!({
+                "cv_quote":"Ich habe in der Ausbildung Jugendliche begleitet.",
+                "job_quote":"Sie begleiten Jugendliche in der Ausbildung.",
+                "rewrite":"Jugendliche in der Ausbildung begleitet."
+            }));
+        }
+        if invalid == 2 {
+            edits.push(json!({
+                "cv_quote":"Unbelegte Erfahrung mit Python.",
+                "job_quote":"Python ist nicht erforderlich.",
+                "rewrite":"Unbelegte Erfahrung mit Python ergänzt."
+            }));
+        }
+        let (local, server) = fixture(200, json!({"edits": edits}));
+        app.glimmer = Some(local);
+        press_named(&mut app, &ctx, "Lebenslauf mit KI anpassen");
+        press_named(&mut app, &ctx, "Für diese Anfrage beide Texte lokal");
+        press_named(&mut app, &ctx, "Lokal anpassen");
+        finish(&mut app)?;
+        server.join().unwrap();
+        let visible = shown(&mut app, &ctx).join(" ");
+        match invalid {
+            0 => assert!(!visible.contains("ausgelassen")),
+            1 => assert!(visible.contains("Ein Vorschlag wurde ausgelassen.")),
+            _ => assert!(visible.contains("2 Vorschläge wurden ausgelassen.")),
+        }
+        assert!(!visible.contains("Jugendliche in der Ausbildung begleitet."));
+        assert!(!visible.contains("Unbelegte Erfahrung mit Python"));
+        assert!(visible.contains("Tests mit Rust automatisiert."));
+        assert!(find(&screen(&mut app, &ctx), "Änderung 2 auswählen").is_none());
+        assert!(
+            find(&screen(&mut app, &ctx), "Vorschau bearbeiten")
+                .unwrap()
+                .is_disabled()
+        );
+        assert_eq!(app.db.load(app.id)?.profile.cv, original);
+        assert!(app.w.entries[&key].draft.is_empty() && !app.approved);
+    }
+    Ok(())
+}

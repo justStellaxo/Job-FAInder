@@ -38,6 +38,11 @@
   eine Frage zu Zeit und Unterstützung vor. Bereits genannte Details
   bleiben dabei berücksichtigt. Die Einarbeitung anderer Personen und
   ein Starttermin werden von der Dauer der eigenen Einarbeitung getrennt.
+- Aus „Ich lerne Rust“ folgt keine fehlende Erfahrung. Bei einer
+  Wunschqualifikation kann die Gesprächsvorbereitung stattdessen
+  eine Übungsfrage stellen. Lebenslaufvorschläge zeigen die Anzahl
+  ausgelassener Änderungen. Angaben zu fremden Qualifikationen
+  bestätigen keine eigene Kenntnis im Entwurf oder in der E-Mail.
 - Glimmer prüft auch, wessen Kenntnisse eine Aussage beschreibt.
   Eine Einstellung von Fachkräften mit einer bestimmten Qualifikation
   belegt diese Qualifikation für die einstellende Person nicht.

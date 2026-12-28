@@ -97,7 +97,9 @@ impl<'a> Lines<'a> {
 }
 
 fn needs_context(line: &str) -> bool {
-    cv::denial_heading(line) || (!line.ends_with(['.', '!', '?']) && cv::non_personal_skill(line))
+    cv::denial_heading(line)
+        || (!line.ends_with(['.', '!', '?']) && cv::non_personal_skill(line))
+        || (line.ends_with(':') && cv::personal_skill_context(line) != line)
 }
 
 fn denied_group(line: &str) -> bool {
@@ -126,8 +128,10 @@ fn sentences(line: &str) -> impl Iterator<Item = &str> {
 /// separate evidence used to validate a new claim or interview example.
 pub(super) fn experience(text: &str) -> String {
     review_lines(text)
+        .filter(|line| !denied_group(line))
         .flat_map(sentences)
-        .filter(|passage| !cv::non_personal_skill(passage))
+        .map(cv::personal_skill_context)
+        .filter(|passage| !passage.is_empty())
         .collect::<Vec<_>>()
         .join("\n")
 }
@@ -807,4 +811,163 @@ fn the_generated_subject_does_not_change_the_evidence_on_the_next_line() {
             .iter()
             .any(|x| x == "[eigener Zusatz]")
     );
+}
+
+#[test]
+fn reading_or_recruiting_cannot_confirm_a_new_statement_of_own_experience() {
+    let today = chrono::Local::now().date_naive();
+    for (cv, skill, assertion) in [
+        (
+            "Ich habe Entwickler mit Rust-Erfahrung eingestellt.",
+            "Rust",
+            "Ich nutze Rust.",
+        ),
+        (
+            "Ich habe über die Entwicklung mit Rust gelesen.",
+            "Rust",
+            "Ich nutze Rust.",
+        ),
+        (
+            "Ich habe dokumentiert, wie der Ausbilder mit SQL arbeitet.",
+            "SQL",
+            "Ich nutze SQL.",
+        ),
+        (
+            "Ich habe die SQL-Kenntnisse der Bewerber geprüft.",
+            "SQL",
+            "Ich kenne SQL.",
+        ),
+        (
+            "Ich habe Dolmetscher für Polnisch vermittelt.",
+            "Polnisch",
+            "Kenntnisse in Polnisch.",
+        ),
+        (
+            "Ich habe Stellen mit Personalverantwortung analysiert.",
+            "Personalführung",
+            "Kenntnisse in Personalführung.",
+        ),
+        (
+            "Ich habe Stellenanzeigen für Python-Entwickler verfasst.",
+            "Python",
+            "Ich kenne Python.",
+        ),
+    ] {
+        let p = Profile {
+            cv: cv.into(),
+            ..Default::default()
+        };
+        let mut e = Entry {
+            draft: assertion.into(),
+            letter: assertion.into(),
+            mail_draft: Some(crate::model::MailDraft {
+                to: String::new(),
+                subject: "Bewerbung".into(),
+                body: assertion.into(),
+            }),
+            ..Default::default()
+        };
+        e.job.description = format!("{skill} ist erforderlich.");
+        let result = evidence(&e, &p, today);
+        for kind in ["Lebenslauf", "Anschreiben", "E-Mail-Text"] {
+            assert!(
+                result.statements.iter().any(|s| s.document == kind
+                    && s.text == assertion
+                    && s.confirmations.iter().any(|(_, checked)| !*checked)),
+                "{kind}: {cv} -> {assertion}"
+            );
+        }
+        let interview = super::questions(&e.job, &p.cv, &[]).join("\n");
+        assert!(
+            interview.contains("Eigene Erfahrung ist nicht belegt"),
+            "{cv} -> {interview}"
+        );
+        e.draft = cv.into();
+        e.letter = cv.into();
+        e.mail_draft.as_mut().unwrap().body = cv.into();
+        let copy = evidence(&e, &p, today);
+        assert!(
+            copy.statements.iter().all(|s| s.confirmations.is_empty()),
+            "{cv}"
+        );
+    }
+}
+
+#[test]
+fn independent_work_before_a_recruiting_clause_still_counts_for_the_right_skill() {
+    let today = chrono::Local::now().date_naive();
+    let cv = "Ich habe mit Rust gearbeitet und Entwickler mit SQL-Erfahrung eingestellt.";
+    let p = Profile {
+        cv: cv.into(),
+        ..Default::default()
+    };
+    let e = Entry {
+        draft: "Ich nutze SQL.\nIch nutze Rust.".into(),
+        ..Default::default()
+    };
+    let result = evidence(&e, &p, today);
+    let skill = |text| result.statements.iter().find(|s| s.text == text).unwrap();
+    assert!(!skill("Ich nutze SQL.").confirmations.is_empty());
+    assert!(skill("Ich nutze Rust.").confirmations.is_empty());
+    assert!(
+        skill("Ich nutze Rust.")
+            .notes
+            .iter()
+            .any(|s| s.contains("Ich habe mit Rust gearbeitet"))
+    );
+    for own in [
+        "Ich habe mit Rust Bewerbungen ausgewertet.",
+        "Ich bin Entwickler mit Rust-Erfahrung.",
+        "Ich arbeite mit Rust. Ich habe über die Entwicklung mit Rust gelesen.",
+        "Ich habe mit Rust Interviews ausgewertet.",
+    ] {
+        let p = Profile {
+            cv: own.into(),
+            ..Default::default()
+        };
+        let result = evidence(&e, &p, today);
+        assert!(
+            result
+                .statements
+                .iter()
+                .any(|s| s.text == "Ich nutze Rust." && s.confirmations.is_empty()),
+            "{own}"
+        );
+    }
+}
+
+#[test]
+fn shared_word_stems_and_lists_in_recruiting_are_not_the_authors_skills() {
+    let today = chrono::Local::now().date_naive();
+    for cv in [
+        "Ich habe Rust- und Java-Entwickler eingestellt.",
+        "Ich habe die Rust- und SQL-Kenntnisse der Kandidaten bewertet.",
+        "Ich suche Bewerber mit folgenden Kenntnissen:\n• SQL\n• Rust",
+        "Ich habe in den Unterlagen der Bewerber gelesen:\n• SQL\n• Rust",
+        "Ich suche für folgende Stellen:\n• Erfahrung mit Rust\n• SQL",
+    ] {
+        let p = Profile {
+            cv: cv.into(),
+            ..Default::default()
+        };
+        let mut e = Entry {
+            draft: "Ich nutze Rust.".into(),
+            ..Default::default()
+        };
+        let result = evidence(&e, &p, today);
+        assert!(
+            result
+                .statements
+                .iter()
+                .any(|s| !s.confirmations.is_empty()),
+            "{cv}"
+        );
+        e.draft = cv.into();
+        assert!(
+            evidence(&e, &p, today)
+                .statements
+                .iter()
+                .all(|s| s.confirmations.is_empty())
+        );
+    }
 }

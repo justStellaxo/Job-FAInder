@@ -1345,3 +1345,109 @@ fn the_start_date_does_not_determine_how_long_training_lasts() {
         assert!(q.contains("begleitet") && !q.contains("Zeit"), "{q}");
     }
 }
+
+#[test]
+fn a_recruiters_postings_and_translation_assignments_are_not_personal_qualifications() {
+    for (job, cv) in [
+        (
+            "Personalführung ist erforderlich.",
+            "Ich habe Stellen mit Personalverantwortung ausgewertet.",
+        ),
+        (
+            "Erfahrung mit Python ist erforderlich.",
+            "Ich habe Stellenanzeigen für Python-Entwickler ausgewertet.",
+        ),
+        (
+            "Erfahrung mit Rust ist erforderlich.",
+            "Ich habe die Rust-Kenntnisse der Auszubildenden ausgewertet.",
+        ),
+        (
+            "Polnisch ist erforderlich.",
+            "Ich habe Bewerbungen von Dolmetschern für Polnisch ausgewertet.",
+        ),
+    ] {
+        for task in [&ANALYSIS, &INTERVIEW] {
+            let item = hint(Category::Match, job, Some(cv));
+            assert!(render(task, vec![item], job, Some(cv)).is_err(), "{cv}");
+        }
+    }
+}
+
+#[test]
+fn qualifications_in_a_candidates_list_do_not_describe_the_recruiter() {
+    for heading in [
+        "Ich suche Bewerber mit folgenden Kenntnissen:",
+        "Ich habe in den Unterlagen der Bewerber gelesen:",
+        "Ich suche für folgende Stellen:",
+    ] {
+        let quoted = "Erfahrung mit Rust";
+        let cv = format!("{heading}\n• Erfahrung mit SQL\n• {quoted}");
+        for task in [&ANALYSIS, &INTERVIEW] {
+            let item = hint(Category::Match, JOB, Some(quoted));
+            assert!(render(task, vec![item], JOB, Some(&cv)).is_err(), "{cv}");
+            let cv = format!("{cv}\n\nMeine Tätigkeiten:\n• Ich arbeite mit Rust.");
+            let item = hint(Category::Match, JOB, Some("Ich arbeite mit Rust."));
+            let report = render(task, vec![item], JOB, Some(&cv)).unwrap();
+            assert!(report.contains("Ich arbeite mit Rust.") && !report.contains(heading));
+        }
+    }
+}
+
+#[test]
+fn an_optional_skill_cannot_turn_a_learning_goal_into_a_claim_of_no_experience() {
+    let wish = "Erfahrung mit Rust ist erwünscht.";
+    let gap = || hint(Category::Gap, wish, None);
+    for cv in ["Ich lerne Rust.", "Ich nutze Rust.", "Ich arbeite mit SQL."] {
+        let report = render(&INTERVIEW, vec![gap()], wish, Some(cv)).unwrap();
+        assert!(
+            report.contains("Wunsch") && report.contains(wish),
+            "{report}"
+        );
+        assert!(report.contains("würden Sie") && report.contains("Rust") && report.contains('?'));
+        for wrong in [
+            INVENTED,
+            "keine Erfahrung",
+            "kein eindeutiger Beleg",
+            "Pflicht",
+            cv,
+        ] {
+            assert!(!report.contains(wrong), "{report}");
+        }
+        assert!(render(&ANALYSIS, vec![gap()], wish, Some(cv)).is_err());
+    }
+    assert!(render(&INTERVIEW, vec![gap()], wish, None).is_err());
+    let question = hint(Category::Requirement, wish, None);
+    let shown = render(
+        &INTERVIEW,
+        vec![gap(), question],
+        wish,
+        Some("Ich lerne Rust."),
+    )
+    .unwrap();
+    assert_eq!(shown.matches(wish).count(), 1);
+    assert_eq!(shown.matches('?').count(), 1);
+}
+
+#[test]
+fn a_preference_question_needs_the_verified_subject_and_must_keep_exceptions() {
+    let job = "Kenntnisse in Rust sind von Vorteil.";
+    let cv = Some("Ich lerne Rust.");
+    let gap = || hint(Category::Gap, job, None);
+    let report = render(&INTERVIEW, vec![gap()], job, cv).unwrap();
+    assert!(report.contains("Wunsch") && report.contains('?'));
+    for bad in [
+        hint(Category::Gap, "von Vorteil", None),
+        hint(
+            Category::Gap,
+            "Kenntnisse in Python sind von Vorteil.",
+            None,
+        ),
+        hint(Category::Gap, job, Some("Ich lerne Rust.")),
+    ] {
+        assert!(render(&INTERVIEW, vec![bad], job, cv).is_err());
+    }
+    let restricted = format!("Nur für Vollzeitkräfte:\n• {job}");
+    assert!(render(&INTERVIEW, vec![gap()], &restricted, cv).is_err());
+    let required = hint(Category::Gap, JOB, None);
+    assert!(render(&INTERVIEW, vec![required], JOB, cv).is_err());
+}

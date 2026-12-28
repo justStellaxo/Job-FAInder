@@ -380,6 +380,11 @@ sind getrennte Teilnachweise.
   und höhere Wunschqualifikation. Die [Prüfung der Tätigkeiten und Rückfragen](lokale-kipruefung.md#eigene-tätigkeiten-und-rückfragen-am-28122026)
   umfasst auch gelesenes Wissen, die Tätigkeit anderer und die
   Zuordnung von Personalverantwortung beim Umstellen einer Zeile.
+  Bei den [zehn Gesprächsfällen auf der CPU](lokale-kipruefung.md#zehn-gesprächsberichte-aus-der-cpu-diagnose-am-28122026)
+  ergaben sich nach den Korrekturen zehn passende Fragen, vier innerhalb
+  der Frist. Die [Übergabe in die Bewerbungsunterlagen](lokale-kipruefung.md#fremde-kenntnisse-und-änderungen-im-lebenslauf-am-28122026)
+  verlangt eine Einzelbestätigung für fremde Qualifikationen und weist
+  auf ausgelassene Änderungsvorschläge hin.
 - **KI-03 · Client und Oberfläche geprüft, Geräteprüfung offen.** Ohne Zustimmung je Anfrage bleibt der Lebenslauf lokal
   in der App. Keine externen Ausweichanfragen, Proxys oder Weiterleitungen.
   Abbruch, geänderte Daten, fehlender Dienst und Überlänge hinterlassen
@@ -391,6 +396,8 @@ sind getrennte Teilnachweise.
   vor der Übertragung. Die Zustimmung erlischt bei Ablauf, eine bereits
   erstellte Vorschau bleibt bearbeitbar. Nach
   unbestätigtem Abbruch bleibt die Erzeugung weiterer Antworten gesperrt.
+  Bei [gespeicherten Antworten](lokale-kipruefung.md#gespeicherte-antworten-und-zustimmung-am-28122026)
+  sind Herkunft, geänderte Quellen und Löschung geprüft.
   [Bediennachweise](lokale-kipruefung.md#zustimmung-und-verspätete-ablehnungen-am-28122026)
   umfassen die aktualisierte Anzeige, eine geschlossene Vorschau und
   den Schutz des Jobalarm-Absenders. K11 und K12 sind auch im

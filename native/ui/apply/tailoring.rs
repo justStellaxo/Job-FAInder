@@ -220,6 +220,11 @@ impl Panel {
                     return Ok(ui.button("Vorschau verwerfen").clicked());
                 }
                 ui.label("Wähle die passenden Formulierungen aus. Prüfe jede Aussage, auch wenn sie plausibel klingt.");
+                match proposal.omitted {
+                    0 => {}
+                    1 => design::hint(ui, "Ein Vorschlag wurde ausgelassen."),
+                    n => design::hint(ui, format!("{n} Vorschläge wurden ausgelassen.")),
+                }
                 for (i, (change, selected)) in
                     proposal.changes.iter().zip(include.iter_mut()).enumerate()
                 {

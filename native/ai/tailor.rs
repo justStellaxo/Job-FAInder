@@ -45,6 +45,8 @@ struct Edit {
 pub struct Proposal {
     pub draft: String,
     pub changes: Vec<Change>,
+    /// A count is safe to show. The discarded proposal text is never retained.
+    pub omitted: usize,
 }
 
 impl Proposal {
@@ -178,7 +180,8 @@ fn checked_plan(
     crate::sources::check(cancel)?;
     let mut plan: Plan = serde_json::from_str(text)
         .map_err(|_| anyhow!("Die KI-Antwort hat nicht das erwartete Format."))?;
-    if local && plan.edits.len() <= MAX_EDITS {
+    let proposed = plan.edits.len();
+    if local && proposed <= MAX_EDITS {
         let evidence = grounded::edit_evidence(job);
         let mut ambiguous_line = false;
         plan.edits.retain_mut(|edit| {
@@ -211,6 +214,8 @@ fn checked_plan(
         apply(plan, job, cv)?
     };
     if local {
+        // Include suggestions removed by the first, local evidence filter.
+        proposal.omitted = proposed - proposal.changes.len();
         // The verifier already expanded the quote to its complete source
         // sentence. Do not copy adjacent header or contact lines into the UI.
         for change in &mut proposal.changes {
@@ -470,7 +475,40 @@ fn same_statement(source: &str, replacement: &str, posting: &str) -> bool {
         }
         ["in", article @ ("der" | "dem"), place, object, verb] if noun(place) => {
             let location = format!("in {article} {place}");
-            if !posting.contains(&format!("{object} {location}")) {
+            // "In der Ausbildung Jugendliche begleitet" says nothing about
+            // the training status of the young people. Only relocate a
+            // concrete workplace for physical work on equipment.
+            let workplace = matches!(
+                (*article, *place),
+                (
+                    "der",
+                    "Werkstatt" | "Werkhalle" | "Fabrik" | "Produktionshalle" | "Halle"
+                ) | ("dem", "Lager" | "Labor" | "Maschinenraum" | "Werk")
+            );
+            let equipment = matches!(
+                *object,
+                "Maschinen"
+                    | "Geräte"
+                    | "Anlagen"
+                    | "Bauteile"
+                    | "Motoren"
+                    | "Fahrzeuge"
+                    | "Werkzeuge"
+            );
+            if !workplace
+                || !equipment
+                || !matches!(
+                    *verb,
+                    "gewartet"
+                        | "montiert"
+                        | "repariert"
+                        | "geprüft"
+                        | "getestet"
+                        | "gereinigt"
+                        | "instandgesetzt"
+                )
+                || !posting.contains(&format!("{object} {location}"))
+            {
                 return false;
             }
             (location, *object, *verb)
@@ -684,7 +722,11 @@ fn apply_normalized(plan: Plan, job: &str, cv: &str) -> Result<Proposal> {
     }
     draft.push_str(&cv[cursor..]);
     check_text(&draft, "Der vorgeschlagene Lebenslauf")?;
-    Ok(Proposal { draft, changes })
+    Ok(Proposal {
+        omitted: plan.edits.len() - changes.len(),
+        draft,
+        changes,
+    })
 }
 
 #[cfg(test)]
@@ -718,10 +760,15 @@ mod tests {
              "rewrite":"Tests mit Rust automatisiert."}
         ]});
         let (url, server) = mock(200, "", completed(&plan.to_string()));
-        let Proposal { draft, changes } =
-            tailor_at(&url, KEY, MODEL, &job, CV, &AtomicBool::new(false)).unwrap();
+        let Proposal {
+            draft,
+            changes,
+            omitted,
+        } = tailor_at(&url, KEY, MODEL, &job, CV, &AtomicBool::new(false)).unwrap();
         let sent = server.join().unwrap();
+        assert_eq!(omitted, 0);
         let proposal = Proposal {
+            omitted,
             draft: draft.clone(),
             changes: changes.clone(),
         };
@@ -1172,6 +1219,53 @@ mod tests {
                 local_edit(job, original, original, valid).unwrap().draft,
                 valid
             );
+        }
+    }
+
+    #[test]
+    fn reordering_a_time_or_career_stage_must_not_describe_the_people_instead() {
+        for (job, original, wrong, valid) in [
+            (
+                "Sie begleiten Jugendliche in der Ausbildung.",
+                "Ich habe in der Ausbildung Jugendliche begleitet.",
+                "Jugendliche in der Ausbildung begleitet.",
+                "In der Ausbildung Jugendliche begleitet.",
+            ),
+            (
+                "Sie beraten Familien in der Elternzeit.",
+                "Ich habe in der Elternzeit Familien beraten.",
+                "Familien in der Elternzeit beraten.",
+                "In der Elternzeit Familien beraten.",
+            ),
+            (
+                "Sie betreuen Kinder in der Schule.",
+                "Ich habe in der Schule Kinder betreut.",
+                "Kinder in der Schule betreut.",
+                "In der Schule Kinder betreut.",
+            ),
+        ] {
+            assert!(
+                local_edit(job, original, original, wrong).is_err(),
+                "{wrong}"
+            );
+            assert_eq!(
+                local_edit(job, original, original, valid).unwrap().draft,
+                valid
+            );
+        }
+        for (job, from, rewrite) in [
+            (
+                "Sie warten Maschinen in der Werkstatt.",
+                "Ich habe in der Werkstatt Maschinen gewartet.",
+                "Maschinen in der Werkstatt gewartet.",
+            ),
+            (
+                "Sie reparieren Geräte in der Werkhalle.",
+                "Ich habe in der Werkhalle Geräte repariert.",
+                "Geräte in der Werkhalle repariert.",
+            ),
+        ] {
+            assert_eq!(local_edit(job, from, from, rewrite).unwrap().draft, rewrite);
         }
     }
 

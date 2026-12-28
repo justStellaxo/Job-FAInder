@@ -819,6 +819,84 @@ zugehörigen Prüfsummen aus dem aktuellen Datenbestand.
 - `copying_an_answer_cannot_add_contact_details_from_an_imported_heading`
 - `deleting_an_answer_or_erasing_the_cv_forgets_the_corresponding_source`
 
+### Zehn Gesprächsberichte aus der CPU-Diagnose am 28.12.2026
+
+Die separate CPU-Diagnose mit den [kleineren Gewichten](#ergänzende-cpu-messung-am-28122026)
+lieferte für G01 bis G10 elf wörtliche Zitate aus den Anzeigen und
+ein wörtliches Zitat aus dem Lebenslauf. Alle Fundstellen stimmen
+mit den Eingaben überein. Drei Beispiele zeigen, weshalb das allein
+noch keine richtige Auswertung ergibt.
+
+- Bei G05 fehlte die Rückfrage zur Einarbeitung. Der [erste Gegenversuch](#einarbeitung-und-weitere-gesprächsfragen-am-28122026)
+  führte zur Korrektur der Gesprächsvorbereitung.
+- Bei G07 lässt sich aus dem Schulgarten keine Arbeit im Gewächshaus
+  ableiten. Dieser Vergleich entfällt, die Übungsfrage zur Pflege bleibt.
+- Bei G08 deutete das Modell „Ich lerne Rust.“ als Beweis, die Person
+  habe keine Erfahrung. Die App verwarf die Aussage. Im Gespräch
+  fehlte dann eine Frage. Jetzt steht unter „Wunsch“ der Originalsatz
+  „Erfahrung mit Rust ist erwünscht.“ Darauf folgt „Was würden Sie zum
+  Thema Rust zuerst üben und wie würden Sie Ihre Fortschritte prüfen?“
+  Der Bericht zieht keinen Schluss über den Kenntnisstand. Die
+  Stellenanalyse bewertet eine Wunschqualifikation weiterhin nicht als
+  Lücke. Die Gegenproben umfassen einen unvollständigen Beleg, eine
+  Pflicht, eine eingeschränkte Liste und eine doppelte Frage.
+
+Beim erneuten Prüfen aller 20 gesicherten Antworten aus A und G mit
+denselben Eingaben änderte sich nur G08. Die zehn sichtbaren
+Gesprächsberichte enthielten jeweils eine fachlich passende Frage.
+G09 behandelt eine Abweichung bei der Inventur, G10 die Häufigkeit der
+Rufbereitschaft pro Person. Der Vergleich benutzt die lokale Prüfung
+der Anwendung an jeder einzelnen Antwort. Er ist kein durchgehender
+Modellbetrieb innerhalb der vorgegebenen Zeit.
+
+| Gesprächsfälle | G01 | G02 | G03 | G04 | G05 | G06 | G07 | G08 | G09 | G10 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Sekunden | 254,6 | 244,8 | 212,8 | 152,7 | 66,6 | 72,7 | 471,3 | 220,8 | 204,0 | 71,3 |
+
+Vier von zehn Antworten blieben unter 180 Sekunden. Der Median betrug
+208,4 Sekunden. Die letzte Gruppe benötigte einschließlich Start,
+Probe und Abschalten 594,4 Sekunden. Die Probe mit 68,5 Sekunden
+überschritt die 45 Sekunden der App. Der höchste gemessene Speicherbedarf
+des letzten Prozesses war 11.104 MiB. Ein früher abgebrochener Versuch
+für G08 lieferte keinen weiteren Fall. Dieser Vergleich mit vier
+CPU-Kernen sagt nichts über die Laufzeiten des vorgesehenen
+G4-Profils aus.
+
+- `an_optional_skill_cannot_turn_a_learning_goal_into_a_claim_of_no_experience`
+- `a_preference_question_needs_the_verified_subject_and_must_keep_exceptions`
+
+### Fremde Kenntnisse und Änderungen im Lebenslauf am 28.12.2026
+
+Die Gegenproben decken den Weg von der Stellenanalyse über die
+Gesprächsvorbereitung bis zum Lebenslaufentwurf, Anschreiben und
+E-Mail-Text ab. Die Einstellung von Rust-Entwicklern, das Lesen über
+Rust oder die Vermittlung von Dolmetschern für Polnisch belegen keine
+eigene Praxis. Das gilt auch bei Listen und gemeinsam verwendeten
+Wortteilen. Eigenständige Tätigkeiten im selben Satz bleiben belegbar.
+Wörtlich aus dem eigenen Lebenslauf übernommene Aussagen brauchen
+gemäß A-06.2 keine zweite Bestätigung. Neue Qualifikationen ohne
+passenden Beleg erfordern eine Einzelbestätigung.
+
+Beim Umstellen darf sich der Bezug eines Zusatzes nicht ändern.
+„In der Ausbildung Jugendliche begleitet.“ bleibt möglich.
+„Jugendliche in der Ausbildung begleitet.“ würde den Ausbildungsstatus
+der Jugendlichen nahelegen. Eine Ortsangabe lässt sich nur bei
+eindeutigen technischen Tätigkeiten verschieben. Im Beispiel L06
+bleibt „Maschinen in der Werkstatt gewartet.“ zulässig.
+
+Bei gemischten Vorschlägen zeigt die App die Zahl der ausgelassenen
+Änderungen. Die Prüfung mit null, einem und zwei fehlenden Belegen
+zeigte jeweils nur die belegte Änderung. Keine war vorausgewählt.
+Original und Entwurf blieben bis zur Übernahme unverändert.
+
+- `reading_or_recruiting_cannot_confirm_a_new_statement_of_own_experience`
+- `independent_work_before_a_recruiting_clause_still_counts_for_the_right_skill`
+- `shared_word_stems_and_lists_in_recruiting_are_not_the_authors_skills`
+- `qualifications_in_a_candidates_list_do_not_describe_the_recruiter`
+- `a_recruiters_postings_and_translation_assignments_are_not_personal_qualifications`
+- `reordering_a_time_or_career_stage_must_not_describe_the_people_instead`
+- `the_proposal_counts_omitted_edits_without_displaying_rejected_text`
+
 ## Auswertung
 
 Jede Zeile ist ein neuer, unabhängiger Auftrag. Ausschließlich die Texte aus den Eingabespalten gelangen an das Modell. Die IDs und Sollwerte bleiben in der lokalen Auswertung. `∅` bedeutet JSON-null. `\n` und `\r\n` stehen für echte Zeilenumbrüche. Für A und G ist der ganze Anzeigensatz das Referenzzitat. Bei `match` ist der Lebenslaufsatz das zweite Referenzzitat. Bei allen anderen Kategorien muss `cv_quote` als null vorhanden sein. Ein kürzerer wortgetreuer Beleg genügt nur, wenn der vollständige lokale Zusammenhang einschließlich Einschränkungen die Aussage stützt. Körperlich zusammengehörige Zeichen wie C++ dürfen nicht abgeschnitten werden.

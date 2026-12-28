@@ -129,7 +129,7 @@ fn excludes_list(line: &str, posting: bool) -> bool {
         return if posting {
             uncertain_posting(heading) || NEGATIVE_CONTEXT.is_match(heading)
         } else {
-            UNCERTAIN.is_match(heading) || cv::application_intent(heading)
+            UNCERTAIN.is_match(heading) || cv::personal_skill_context(heading) != heading
         };
     }
     // A standalone "Nicht vorgesehen" may introduce the next list. A
@@ -261,7 +261,15 @@ struct Source {
 impl Source {
     fn new(raw: &str, posting: bool) -> Self {
         let denied = cv::denied_items(raw);
-        let mut blocks: Vec<(String, bool, &str)> = Vec::new();
+        let mut blocks: Vec<(String, bool, &str, bool)> = Vec::new();
+        // A recruiter's list is neither personal experience nor evidence
+        // against a separate statement of the applicant's own experience.
+        let for_others = cv::qualified_items(raw, |line| {
+            !posting
+                && line.ends_with(':')
+                && !cv::non_personal_skill(line)
+                && cv::personal_skill_context(line) != line
+        });
         let mut list_rule = "";
         let mut at = 0;
         let mut list = false;
@@ -284,7 +292,8 @@ impl Source {
                     ""
                 };
             }
-            let excluded = denied(at) || item && list;
+            let other = for_others(at);
+            let excluded = denied(at) || item && list || other;
             at += line.len();
             // A new list heading belongs to the following bullets, even if
             // the preceding list item was written without a final period.
@@ -303,9 +312,14 @@ impl Source {
                 && line.trim_start().starts_with("Ich ")
                 && blocks
                     .last()
-                    .is_some_and(|(prev, denied, _)| !denied && !UNCERTAIN.is_match(prev));
+                    .is_some_and(|(prev, denied, ..)| !denied && !UNCERTAIN.is_match(prev));
             if separate || isolate || item || excluded || own {
-                blocks.push((String::new(), excluded, if item { list_rule } else { "" }));
+                blocks.push((
+                    String::new(),
+                    excluded,
+                    if item { list_rule } else { "" },
+                    other,
+                ));
             }
             separate = isolate || line.trim().is_empty();
             if let Some((block, ..)) = blocks.last_mut() {
@@ -313,7 +327,7 @@ impl Source {
             }
         }
         let mut passages = Vec::new();
-        for (text, excluded, list_rule) in blocks {
+        for (text, excluded, list_rule, other) in blocks {
             let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
             let mut start = 0;
             let ends = text
@@ -333,7 +347,11 @@ impl Source {
                     passages.push(Passage {
                         rule,
                         original: sentence.into(),
-                        terms: cv::skills(&UNCERTAIN.replace_all(&clean, " ")),
+                        terms: if other {
+                            Vec::new()
+                        } else {
+                            cv::skills(&UNCERTAIN.replace_all(&clean, " "))
+                        },
                         clean,
                         excluded,
                     });
@@ -486,35 +504,6 @@ fn comparison(
             r"wartung|betrieb|programmierung|nutzung|einsatz)\b|\b(?:nutze|nutzte|verwende|verwendete|arbeite|arbeitete|entwickle|entwickelte|habe) ich\b"
         )).unwrap()
     });
-    // "Ich" and "Erfahrung" can refer to the recruiter and the candidate
-    // respectively. A future acquisition is also not a current qualification.
-    static NOT_OWN_EXPERIENCE: LazyLock<Regex> = LazyLock::new(|| {
-        const ROLE: &str = concat!(
-            r"\b(?:[\p{L}#+.]+[-‐‑–])?(?:\w*entwickler\w*|programmierer\w*|",
-            r"mitarbeit\w*|bewerber\w*|kandidat\w*|fachkr[aä]ft\w*|personal)\b"
-        );
-        const HIRING: &str = concat!(
-            r"\b(?:eingestellt|einstellen|interview(?:e|t|te|ten|en)|",
-            r"rekrutier(?:e|t|te|ten|en)|angeworben|anwerben|suchte?|suche|suchten|gesucht)\b"
-        );
-        let other = concat!(
-            r"(?i)\b(?:mitarbeit\w*|bewerber\w*|bewerbung\w*|kandidat\w*|personal|fachkr[aä]ft\w*) ",
-            r"mit (?:[\p{L}-]+ ){0,2}(?:[\p{L}+#.]+[-‐‑–])?(?:erfahrung\w*|kenntnis\w*)\b|",
-            r",\s*(?:wie|dass|ob|wer|was|wo)\b|",
-            r"(?:^|[,;]|\bund\b)[^,;!?]*\b(?:zugesehen|zusehen|beobachtet|beobachten|beigewohnt)\b|",
-            r"\b(?:lese|las|gelesen|gehört|recherchiert)\b[^,;!?]*\b(?:über|zum|zur|von|vom)\b|",
-            r"\b(?:über|zum|zur|von|vom)\b[^,;!?]*\b(?:gelesen|gehört|recherchiert|informiert)\b|",
-            r"\b(?:muss|müsste|soll|werde)\b[^,;.!?]+\b(?:aneignen|erwerben|erlernen)\b"
-        );
-        // Start at the role or the recruiting verb, not at a preceding
-        // independent activity in the same sentence.
-        let records = r"\b(?:interviews?|lebensläufe\w*|bewerbung\w*|unterlagen) (?:mit|von) ";
-        let skills = r"\b(?:[\p{L}#+.]+[-‐‑–])?(?:erfahrung\w*|kenntnis\w*) (?:der|des|von) ";
-        Regex::new(&format!(
-            r"{other}|{ROLE}[^,;!?]*{HIRING}|(?:{HIRING}|{records}|{skills})[^,;!?]*{ROLE}"
-        ))
-        .unwrap()
-    });
     let terms = cv::skills(&hint.job_quote);
     let [term] = terms.as_slice() else {
         return None;
@@ -546,11 +535,8 @@ fn comparison(
     let evidence = resume.passage(quote)?;
     // Keep an independently attested activity before a hiring or learning
     // clause. Always show the whole original sentence to the applicant.
-    let own = NOT_OWN_EXPERIENCE
-        .find(&evidence)
-        .map_or(evidence.as_str(), |mark| &evidence[..mark.start()]);
+    let own = cv::personal_skill_context(&evidence);
     if UNCERTAIN.is_match(&evidence)
-        || cv::non_personal_skill(&evidence)
         || !SUBJECT.is_match(own)
         || !AFFIRMATIVE.is_match(own)
         || !resume.skills.contains(term)
@@ -581,6 +567,19 @@ fn grounded(task: &Task, hint: &Hint, job: &Source, resume: Option<&Source>) -> 
             cv_quote: None,
         });
     }
+    // A preference is not a missing qualification. In an interview use
+    // the verified optional subject for a hypothetical exercise only.
+    let category = if task.interview
+        && category == Category::Gap
+        && resume.is_some()
+        && job.rule(&job_quote) == "Wunsch"
+        && !EXCLUDED.is_match(&job_quote)
+        && matches!(cv::skills(&job_quote).as_slice(), [term] if cv::skills(&hint.job_quote).as_slice() == std::slice::from_ref(term))
+    {
+        Category::Requirement
+    } else {
+        category
+    };
     let (statement, cv_quote) = match category {
         Category::Match | Category::Gap => comparison(job, resume?, hint, &job_quote)?,
         Category::Question => (question(category, &job_quote, job), None),
