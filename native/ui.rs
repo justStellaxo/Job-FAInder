@@ -813,7 +813,7 @@ impl App {
 
     fn ai_ready(&self) -> bool {
         match &self.glimmer {
-            Some(local) => local.session.is_some(),
+            Some(local) => local.request_window().is_some_and(|left| !left.is_zero()),
             None => !self.token.trim().is_empty() && !self.model.trim().is_empty(),
         }
     }
@@ -1498,6 +1498,17 @@ impl App {
         }
         if let Err(e) = self.receive() {
             self.error = e.to_string();
+        }
+        if let Some(left) = self.glimmer.as_ref().and_then(ai::Glimmer::request_window) {
+            if left.is_zero() {
+                self.include_cv = false;
+                if self.glimmer_probe {
+                    self.clear_probe();
+                    self.probe_result = ai::glimmer::AccessRejected::Ending.to_string();
+                }
+            } else {
+                ctx.request_repaint_after(left);
+            }
         }
         if self.transfer_panel(ctx) {
             return;

@@ -585,6 +585,45 @@ bleibt die persönliche Prüfung des Vorschlags erforderlich.
 - `a_shared_skill_does_not_make_an_attribute_a_tool`
 - `complete_activities_can_drop_the_prefix_and_final_stop_without_changing_details`
 
+### Sitzungsende und Antwortprüfung am 28.12.2026
+
+Der Dienst meldet beim Annehmen einer Anfrage die verbleibenden ganzen
+Sekunden. JobFINDER rechnet ab dem Absenden. Die Probe erfordert
+mindestens 228 Sekunden Restzeit. Darin enthalten sind 45 Sekunden für
+die Probe, 180 für den Text und drei für den Abschluss. Eine erfolgreich
+bearbeitete Anfrage verlängert diese Frist nicht.
+
+In einer zweiten abgeschotteten Linux-Sitzung mit dem optimierten
+Programm bestanden die drei [Bedienfolgen](#glimmer-im-linux-fenster-am-28122026)
+erneut. Bei K11 verschwanden nach dem Ausfall auch die Zustimmung und
+die Schaltfläche für die Analyse. Eine vierte Prüfung ließ die Zeit für
+neue Aufträge während der geöffneten Vorschau verstreichen. Die Anzeige
+verlangte danach eine neue Probe. Der Dienst erhielt genau vier Anfragen
+für Probe, Analyse, Gespräch und Änderungsvorschlag. Die geprüfte
+Änderung ließ sich weiterhin als Stellenentwurf speichern. Der
+Profiltext blieb unverändert. Alle Antworten waren vorgegeben.
+
+Die gesonderten Dienstprüfungen unterbrechen einen zu langsamen Empfang
+schon innerhalb der Frist für die Probe. Beendet sich der Dienst während
+der Probe, gibt es keine neue Sitzungsbestätigung. Eine fremde
+Auftragskennung oder abweichende Eingabetoken sperren die simulierte
+Modellinstanz. Eine gewöhnliche Formatverletzung verwirft die einzelne
+Antwort. Die Startprüfung umfasst die Lizenz- und Nutzungsdateien beider
+Modellstände. Geprüft wurden die 16 kleinen Dateien, eine tatsächliche
+Messung mit den Gewichten des Zielmodells steht aus.
+
+Ausgewählte Gegenproben aus den 89 Python-Prüfungen und den Rust-Tests
+
+- `no_private_request_is_started_when_the_local_text_window_closes`
+- `the_probe_accounts_for_time_spent_waiting_and_does_not_extend_a_session`
+- `expired_local_probe_clears_consent_before_the_next_ui_action`
+- `a_stopped_model_removes_only_the_related_probe_and_consent`
+- `test_sessionless_jobfinder_probe_deadline_covers_receiving_the_body`
+- `test_stop_during_the_probe_never_opens_a_new_session`
+- `test_probe_finishing_on_a_failed_engine_does_not_announce_readiness`
+- `test_no_result_from_a_different_ticket_prompt_or_position_is_accepted`
+- `test_top_level_failures_cannot_be_hidden_by_a_second_progress_object`
+
 ## Auswertung
 
 Jede Zeile ist ein neuer, unabhängiger Auftrag. Ausschließlich die Texte aus den Eingabespalten gelangen an das Modell. Die IDs und Sollwerte bleiben in der lokalen Auswertung. `∅` bedeutet JSON-null. `\n` und `\r\n` stehen für echte Zeilenumbrüche. Für A und G ist der ganze Anzeigensatz das Referenzzitat. Bei `match` ist der Lebenslaufsatz das zweite Referenzzitat. Bei allen anderen Kategorien muss `cv_quote` als null vorhanden sein. Ein kürzerer wortgetreuer Beleg genügt nur, wenn der vollständige lokale Zusammenhang einschließlich Einschränkungen die Aussage stützt. Körperlich zusammengehörige Zeichen wie C++ dürfen nicht abgeschnitten werden.

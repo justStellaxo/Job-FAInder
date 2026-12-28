@@ -109,11 +109,14 @@ in einem eigenen Prozess. Nur die Vorlage und die benötigten Antwortfelder
 gelangen in sein privates temporäres Austauschverzeichnis. Dieses wird
 anschließend entfernt. Das Terminal zeigt nur feste Meldungen.
 
-Am 28.12.2026 bestanden 14 isolierte Python-Tests mit nachgebildetem
+Am 28.12.2026 bestanden 15 isolierte Python-Tests mit nachgebildetem
 Cargo-Aufruf sowie die Ruff-Prüfung und Formatierung mit 100 Zeichen
 Zeilenlänge. Die Tests umfassen unter anderem falsche Kennungen,
 abgebrochene Antworten, Archivmanipulation, doppelte JSON-Schlüssel,
 nicht endliche Zahlen und das Verwerfen unvollständiger Prüfberichte.
+Liegen Fortschrittsmeldungen sowohl für den gesamten Auftrag als auch
+für das Modell vor, müssen beide zum Abschluss passen. Widersprüche bei
+Probe, Zeitmessung, Fortschritt oder Abbruch sperren die Auswertung.
 
 ```sh
 cd tools/glimmer

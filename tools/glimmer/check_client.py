@@ -48,7 +48,11 @@ async def main():
             }
         )
 
-    app = service.application({"jobfainder": "fictional-local-jobfinder-fixture"}, fictional)
+    app = service.application(
+        {"jobfainder": "fictional-local-jobfinder-fixture"},
+        fictional,
+        deadline=asyncio.get_running_loop().time() + 900,
+    )
     async with TestServer(app, host="127.0.0.1") as server:
         process = await asyncio.create_subprocess_exec(
             "cargo",

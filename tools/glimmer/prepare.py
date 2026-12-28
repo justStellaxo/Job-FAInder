@@ -9,7 +9,12 @@ MODEL = "meta-models/Muse-Glimmer-1.5-30B-NVFP4"
 REVISION = "10be8b0abc62ea899ac715f7d9ad29517b203604"
 DRAFT_REVISION = "29586efd3008f8df8f0c6fd573ec283e3cd85e43"
 
+TERMS = {
+    "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "USAGE_POLICY.md": "d04f6dc1bba1bdef906c089b0e1b773dbdcc2189165f8ee776ba8f54081056af",
+}
 TARGET = {
+    **TERMS,
     "chat_template.jinja": "ea996e9c9830d740c1527fbd51a3dd88ef2633bbfce9a6e969b2d617af5f5be3",
     "config.json": "9d3946613433099a0ef754071e75d04ffec69cc844d839bd2c91602bc9fa869e",
     "generation_config.json": "2d4f50d0d337945659503d0f6398e624cb38b7d43f9efb61272dac9851c6cff9",
@@ -26,6 +31,7 @@ TARGET = {
     "tokenizer.json": "c9dbee66967b58f31a7c27f723c3760da3526ccd0427578e8905b0abb0031c4d",
 }
 ASSISTANT = {
+    **TERMS,
     "config.json": "f9fc7c8777e92da5c9802b34b0940f57500080cb78f413ac59a867b2c6e45b53",
     "hf_quant_config.json": "fcb7a7553b54ad019a26b22b97ec0adac44c7144d0504f1f1ff124e17acfb397",
     "model.safetensors.index.json": "0d7703c703be551e4c570f26189fc97e44ab3d14f13a5d4ec10f80feb0c37bc2",
@@ -55,7 +61,7 @@ def prepare(*, download=False):
                 revision=revision,
                 token=False,
                 local_files_only=not download,
-                allow_patterns=[*expected, "LICENSE", "USAGE_POLICY.md"],
+                allow_patterns=list(expected),
                 max_workers=3,
             )
         )

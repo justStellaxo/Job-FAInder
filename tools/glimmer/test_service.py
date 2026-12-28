@@ -73,7 +73,8 @@ class ServiceTest(unittest.IsolatedAsyncioTestCase):
                 raise self.answer
             return self.answer
 
-        app = service.application(self.tokens, generate)
+        self.stop = asyncio.Event()
+        app = service.application(self.tokens, generate, stop=self.stop)
         self.client = TestClient(TestServer(app, host="127.0.0.1"))
         self.addAsyncCleanup(self.client.close)
         await self.client.server.start_server(access_log=None)
@@ -594,3 +595,88 @@ class ServiceTest(unittest.IsolatedAsyncioTestCase):
                 headers = self.headers(project) | {service.SESSION: probe.headers[service.SESSION]}
                 text = await client.post(CHAT, headers=headers, json=request(name="detail"))
                 self.assertEqual(text.status, 200)
+
+    async def test_sessionless_jobfinder_probe_deadline_covers_receiving_the_body(self):
+        interrupted = asyncio.Event()
+
+        async def slow_body():
+            try:
+                await asyncio.sleep(0.15)
+            except asyncio.CancelledError:
+                interrupted.set()
+                raise
+            return json.dumps(jobfinder_probe()).encode()
+
+        headers = self.headers()
+        headers.pop(service.SESSION)
+        with (
+            patch.object(service, "PROBE_SECONDS", 0.03),
+            patch.object(service.web.Request, "read", side_effect=slow_body),
+        ):
+            await self.error(await self.post(jobfinder_probe(), headers=headers), 504, "timeout")
+        self.assertTrue(interrupted.is_set())
+        self.assertEqual(self.calls, [])
+
+    async def test_jobfinder_deadline_is_known_before_reading_any_private_body(self):
+        async def never(_):
+            self.fail("no generation expected")
+
+        now = asyncio.get_running_loop().time
+        with patch.object(service, "uuid4", return_value=self.session):
+            app = service.application(
+                {"jobfainder": self.tokens["jobfainder"]}, never, deadline=now() + 100
+            )
+        async with TestClient(TestServer(app, host="127.0.0.1")) as client:
+            with patch.object(service.web.Request, "read", side_effect=AssertionError) as read:
+                for body in (jobfinder_probe(), request(name="analysis")):
+                    headers = self.headers()
+                    if body["max_tokens"] == 64:
+                        headers.pop(service.SESSION)
+                    result = await client.post(CHAT, headers=headers, json=body)
+                    await self.error(result, 429, "session_ending")
+                read.assert_not_called()
+
+    async def test_timed_service_gives_a_conservative_request_window(self):
+        async def answer(_):
+            return OK
+
+        app = service.application(
+            self.tokens, answer, deadline=asyncio.get_running_loop().time() + 300
+        )
+        async with TestClient(TestServer(app, host="127.0.0.1")) as client:
+            headers = self.headers()
+            headers.pop(service.SESSION)
+            probe = await client.post(CHAT, headers=headers, json=jobfinder_probe())
+            self.assertEqual(probe.status, 200)
+            seconds = int(probe.headers["X-Glimmer-Remaining"])
+            self.assertTrue(228 <= seconds <= 300)
+            headers = self.headers() | {service.SESSION: probe.headers[service.SESSION]}
+            text = await client.post(CHAT, headers=headers, json=request(name="analysis"))
+            self.assertEqual(text.status, 200)
+            self.assertLessEqual(int(text.headers["X-Glimmer-Remaining"]), seconds)
+
+    async def test_stop_during_the_probe_never_opens_a_new_session(self):
+        async def answer(_):
+            self.stop.set()
+            return OK
+
+        app = service.application(
+            self.tokens, answer, deadline=asyncio.get_running_loop().time() + 300, stop=self.stop
+        )
+        async with TestClient(TestServer(app, host="127.0.0.1")) as client:
+            headers = self.headers()
+            headers.pop(service.SESSION)
+            probe = await client.post(CHAT, headers=headers, json=jobfinder_probe())
+            await self.error(probe, 503, "model_unavailable")
+            self.assertNotIn(service.SESSION, probe.headers)
+            self.assertNotIn("X-Glimmer-Remaining", probe.headers)
+
+    async def test_stop_prevents_partner_requests_after_waiting_for_a_busy_engine(self):
+        active = await self.start_blocked()
+        waiting = await self.queued("kitbash", "waiting")
+        self.stop.set()
+        self.release.set()
+        self.assertEqual((await active).status, 200)
+        await self.error(await waiting, 503, "model_unavailable")
+        await self.error(await self.post(project="wowvoice"), 503, "model_unavailable")
+        self.assertEqual(self.calls, ["block"])

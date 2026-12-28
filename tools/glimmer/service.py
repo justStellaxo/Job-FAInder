@@ -267,7 +267,7 @@ def _reply(content, schema):
 
 
 def application(
-    tokens: dict[str, str], generate, *, context=CONTEXT, deadline=None
+    tokens: dict[str, str], generate, *, context=CONTEXT, deadline=None, stop=None
 ) -> web.Application:
     if context not in (CONTEXT, inference.LONG) or (context == inference.LONG and len(tokens) != 1):
         raise ValueError("Invalid context")
@@ -306,9 +306,17 @@ def application(
         # A session has a hard end. Leave time to send the answer and release
         # the slot even when admission, generation and validation use the full budget.
         latest = float("inf") if deadline is None else deadline - CLEANUP_SECONDS
-        if start + PROBE_SECONDS > latest:
+        # JobFINDER can only submit the public probe or a full text.
+        # Neither can fit a short diagnostic window. Reject at the headers.
+        new_session = project == "jobfainder" and SESSION not in request.headers
+        minimum = PROBE_SECONDS
+        if project == "jobfainder":
+            minimum = TEXT_SECONDS + PROBE_SECONDS if new_session else TEXT_SECONDS
+        if start + minimum > latest:
             raise Failure(429, "session_ending")
-        async with asyncio.timeout_at(min(start + TEXT_SECONDS, latest)) as timer:
+        # Only the public probe is legal before this client has a session.
+        limit = PROBE_SECONDS if new_session else TEXT_SECONDS
+        async with asyncio.timeout_at(min(start + limit, latest)) as timer:
             raw = await request.read()
             try:
                 text = raw.decode("utf-8")
@@ -316,7 +324,8 @@ def application(
                 raise Failure(400, "invalid_request") from None
             body = _parse(text, Failure(400, "invalid_request"))
             spec = _validate(body, context)
-            if _probe(project, body, spec):
+            probe = _probe(project, body, spec)
+            if probe:
                 # Leave time for the first evaluation after the public probe.
                 if (
                     deadline is not None
@@ -325,7 +334,7 @@ def application(
                 ):
                     raise Failure(429, "session_ending")
                 timer.reschedule(start + PROBE_SECONDS)
-            elif project == "jobfainder" and SESSION not in request.headers:
+            elif new_session:
                 raise Failure(409, "session_changed")
             elif deadline is not None and start + MIN_TEXT_SECONDS > deadline:
                 raise Failure(429, "session_ending")
@@ -338,24 +347,36 @@ def application(
                 waiting.remove(project)
             active = (project, rid)
             try:
+                if stop is not None and stop.is_set():
+                    raise Failure(503, "model_unavailable")
                 if clock() >= timer.when():
                     raise Failure(504, "timeout")
                 content = await generate(body)
             finally:
                 active = None
                 slot.release()
+            # Let an already admitted text finish. Never confirm readiness
+            # after shutdown has been requested during a connection test.
+            if probe and stop is not None and stop.is_set():
+                raise Failure(503, "model_unavailable")
             result = _reply(content, spec["schema"])
             if timer.expired() or clock() >= timer.when():
                 raise Failure(504, "timeout")
             result.headers["X-Glimmer-Profile"] = PROFILE
             result.headers["X-Glimmer-Context"] = str(context)
             result.headers[SESSION] = sessions[project]
+            if deadline is not None:
+                # The client measures from before sending. Return whole seconds
+                # at admission so time in the queue is counted exactly once.
+                result.headers["X-Glimmer-Remaining"] = str(int(deadline - start))
             return result
 
     async def dispatch(request, rid):
         project = _authorize(request, tokens)
         if not UUID4.fullmatch(rid):
             raise Failure(400, "invalid_request")
+        if stop is not None and stop.is_set():
+            raise Failure(503, "model_unavailable")
         if request.method == "POST" and request.path == "/v1/chat/completions":
             return await chat(request, project, rid)
         if request.method == "GET" and not request.can_read_body:

@@ -419,3 +419,69 @@ fn local_analysis_never_sends_the_mail_sender_as_the_employer() -> Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn a_stopped_model_removes_only_the_related_probe_and_consent() -> Result<()> {
+    for changed in [false, true] {
+        let dir = tempfile::tempdir()?;
+        let (mut app, ctx, key) = posting(dir.path())?;
+        let (local, server) = fixture(
+            503,
+            json!({"error":{"code":"model_unavailable","message":CV}}),
+        );
+        app.glimmer = Some(local);
+        app.glimmer_probe = true;
+        app.probe_result = "Glimmer erreichbar.".into();
+        press_named(&mut app, &ctx, ANALYSE);
+        server.join().unwrap();
+        if changed {
+            app.glimmer.as_mut().unwrap().token.push('b');
+        }
+        app.include_cv = true;
+        let result = finish(&mut app);
+        if changed {
+            result?;
+        } else {
+            let error = result.unwrap_err().to_string();
+            assert!(error.contains("verfügbar") && !error.contains("MARKER"));
+        }
+        assert_eq!(app.ai_ready(), changed);
+        assert_eq!(app.glimmer_probe, changed);
+        assert_eq!(app.include_cv, changed);
+        assert_eq!(
+            app.db.load(app.id)?.entries[&key].analysis,
+            "Bisherige Analyse"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn expired_local_probe_clears_consent_before_the_next_ui_action() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx, key) = posting(dir.path())?;
+    let (mut local, probe) = fixture(200, json!({"ok":true}));
+    local.session = None;
+    app.glimmer = Some(local);
+    app.open_page(Page::Settings);
+    press_named(&mut app, &ctx, "Glimmer testen");
+    finish(&mut app)?;
+    probe.join().unwrap();
+    assert!(app.ai_ready() && app.glimmer_probe);
+    app.open_page(Page::Results);
+    app.select(Some(key.clone()));
+    press_named(&mut app, &ctx, INCLUDE);
+    assert!(app.include_cv);
+    crate::ai::glimmer::tests::expire(app.glimmer.as_mut().unwrap());
+    assert!(!app.ai_ready());
+    let out = screen(&mut app, &ctx);
+    assert!(find(&out, ANALYSE).is_none());
+    assert!(find(&out, INCLUDE).is_none());
+    assert!(!app.include_cv && !app.glimmer_probe);
+    assert!(app.probe_result.contains("endet bald"));
+    assert_eq!(
+        app.db.load(app.id)?.entries[&key].analysis,
+        "Bisherige Analyse"
+    );
+    Ok(())
+}

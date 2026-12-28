@@ -18,7 +18,10 @@ Modell und vorgeschlagene Änderungen können fehlerhaft sein.
   und [DFlash-2-Assistent](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant/tree/29586efd3008f8df8f0c6fd573ec283e3cd85e43)
   belegen zusammen rund 19,3 GB auf dem Datenträger. Die Laufzeit, ihr
   Zwischenspeicher und Arbeitsdateien benötigen weiteren Platz.
-  [Nutzungsbedingungen](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-NVFP4/blob/main/USAGE_POLICY.md)
+  [Lizenz](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-NVFP4/blob/10be8b0abc62ea899ac715f7d9ad29517b203604/LICENSE)
+  und [Nutzungshinweise](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-NVFP4/blob/10be8b0abc62ea899ac715f7d9ad29517b203604/USAGE_POLICY.md)
+  sowie die [Lizenz](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant/blob/29586efd3008f8df8f0c6fd573ec283e3cd85e43/LICENSE)
+  und [Hinweise zum Assistenten](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant/blob/29586efd3008f8df8f0c6fd573ec283e3cd85e43/USAGE_POLICY.md)
   beachten. Glimmer ist für Erwachsene vorgesehen. Nur eigene oder zur
   Verarbeitung freigegebene Texte eingeben. Die Funktion dient der
   eigenen Bewerbung. Sie trifft keine Personalentscheidungen.
@@ -44,8 +47,12 @@ python tools/glimmer/prepare.py --download
 `prepare.py` ruft genau die festgelegten öffentlichen Stände ohne
 Anmeldung ab. Ohne `--download` prüft es nur vorhandene Dateien.
 Auch bei jedem Start prüft der Dienst die sechs Gewichtsdateien,
-den Tokenizer, die Chatvorlage und die Modellkonfigurationen. Bei
-fehlenden vorinstallierten Rechenkernen bricht der Start ab.
+den Tokenizer, die Chatvorlage, die Modellkonfigurationen und die
+Lizenz- und Nutzungstexte beider Stände. Bei fehlenden Dateien,
+abweichenden Prüfsummen oder fehlenden vorinstallierten Rechenkernen
+bricht der Start ab. Für strukturierte Antworten verlangt der Dienst
+XGrammar 0.2.9 und prüft nach dem Laden die dafür gewählte Einstellung
+sowie den für die Modellinstanz gewählten Speicheranteil.
 
 ## Für eine Sitzung starten
 
@@ -89,6 +96,13 @@ verwenden. Bei jedem neuen Start erneut eingeben.
   nennt die Gesamtzahl der Token. `X-Glimmer-Session` enthält eine
   zufällige UUID je Projekt und Dienststart. JobFINDER holt sie mit
   der Probe und sendet sie bei jedem weiteren Textauftrag mit.
+  `X-Glimmer-Remaining` gibt die vollen Sekunden bis zum Sitzungsende
+  beim Eingang des Auftrags an. Der Client zählt ab dem Beginn der
+  Übermittlung der Probe. Er hält die letzten 183 Sekunden für die
+  Auswertung und das Beenden frei. Vorher beauftragte Texte und eine
+  bereits offene Vorschau behalten ihre Zuordnung.
+  Die Angaben zu Profil, Sitzung und Zeit sind für JobFINDER erforderlich.
+  Deshalb App und Dienst aus demselben Stand verwenden.
   Ohne Sitzung akzeptiert der Dienst von JobFINDER zur Texterzeugung
   nur die festgelegte [Probe](service.py) mit genau zwei öffentlichen
   Nachrichten, dem Antwortfeld `ok` und einer Grenze von 64 Token.

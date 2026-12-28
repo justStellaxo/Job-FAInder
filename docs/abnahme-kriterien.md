@@ -387,7 +387,9 @@ sind getrennte Teilnachweise.
   in Fehlerprotokollen. Das Standardprofil umfasst 32.768 Token einschließlich
   Antwort. 524.288 sind nur nach eigener Auswahl, für ein einzelnes
   Projekt und nach Speicherprüfung vor und nach dem Laden zulässig.
-  Keine Auswertung ohne ausreichend verbleibende Sitzungszeit. Nach
+  Die App prüft die [verbleibende Sitzungszeit](lokale-kipruefung.md#sitzungsende-und-antwortprüfung-am-28122026)
+  vor der Übertragung. Die Zustimmung erlischt bei Ablauf, eine bereits
+  erstellte Vorschau bleibt bearbeitbar. Nach
   unbestätigtem Abbruch bleibt die Erzeugung weiterer Antworten gesperrt.
   [Bediennachweise](lokale-kipruefung.md#zustimmung-und-verspätete-ablehnungen-am-28122026)
   umfassen die aktualisierte Anzeige, eine geschlossene Vorschau und

@@ -66,7 +66,7 @@ def memory_guard(free, total, fraction, context):
     return budget
 
 
-def verify_engine(cfg, context, free_after, total, target, draft):
+def verify_engine(cfg, context, free_after, total, target, draft, fraction):
     cache = cfg.cache_config
     spec = cfg.speculative_config
     model = cfg.model_config
@@ -79,6 +79,7 @@ def verify_engine(cfg, context, free_after, total, target, draft):
         or model.quantization != "modelopt_mixed"
         or not model.is_nvfp4_quantized()
         or cfg.scheduler_config.max_num_seqs != 1
+        or cache.gpu_memory_utilization != fraction
         or cache.cache_dtype != "nvfp4"
         or cache.sliding_window_cache_dtype != "fp8"
         or cache.enable_prefix_caching
@@ -94,6 +95,7 @@ def verify_engine(cfg, context, free_after, total, target, draft):
         or spec.draft_model_config.revision != DRAFT_REVISION
         or spec.draft_model_config.quantization != "modelopt_fp4"
         or not spec.draft_model_config.is_nvfp4_quantized()
+        or cfg.structured_outputs_config.backend != "xgrammar"
         or cfg.structured_outputs_config.reasoning_parser
     ):
         raise InferenceError("unsupported_profile")
@@ -133,6 +135,7 @@ async def worker(profile, *, local_long=False):
         if (
             version("vllm") != VLLM
             or version("transformers") != "5.27.0"
+            or version("xgrammar") != "0.2.9"
             or version("flashinfer-python") != "0.7.7"
             or version("flashinfer-cubin").split("+")[0] != "0.7.7"
             or version("flashinfer-jit-cache").split("+")[0] != "0.7.7"
@@ -188,7 +191,13 @@ async def worker(profile, *, local_long=False):
     engine = AsyncLLM.from_engine_args(args)
     try:
         verify_engine(
-            engine.vllm_config, context, torch.cuda.mem_get_info()[0], total, target, draft
+            engine.vllm_config,
+            context,
+            torch.cuda.mem_get_info()[0],
+            total,
+            target,
+            draft,
+            fraction,
         )
         yield engine
     finally:
@@ -235,7 +244,11 @@ def sampling(body):
 
 def available(engine):
     """Health check for the service monitor, including failed cancellation."""
-    return not engine.errored and not getattr(engine, "_glimmer_release_failed", False)
+    return not (
+        engine.errored
+        or getattr(engine, "_glimmer_release_failed", False)
+        or getattr(engine, "_glimmer_mismatch", False)
+    )
 
 
 def _discard_result(task):
@@ -301,13 +314,22 @@ async def _release(engine, ticket):
 
 async def _complete(engine, ids, params):
     ticket = uuid4().hex
+    budget = params.max_tokens
     final = None
     try:
         async with aclosing(
-            engine.generate({"prompt_token_ids": ids}, params, ticket, reasoning_ended=True)
+            engine.generate({"prompt_token_ids": ids.copy()}, params, ticket, reasoning_ended=True)
         ) as stream:
             async for out in stream:
-                if final is not None or not out.finished:
+                # Compare the external request ID and the original token sequence
+                # in memory. A foreign reply invalidates this shared engine.
+                if (
+                    getattr(out, "request_id", None) != ticket
+                    or getattr(out, "prompt_token_ids", None) != ids
+                ):
+                    engine._glimmer_mismatch = True
+                    raise InferenceError("invalid_response")
+                if final is not None or out.finished is not True:
                     raise InferenceError("invalid_response")
                 final = out
     finally:
@@ -317,6 +339,8 @@ async def _complete(engine, ids, params):
     if final is None or len(final.outputs) != 1:
         raise InferenceError("invalid_response")
     answer = final.outputs[0]
+    if type(getattr(answer, "index", None)) is not int or answer.index != 0:
+        raise InferenceError("invalid_response")
     if answer.finish_reason != "stop":
         raise InferenceError(
             {
@@ -324,4 +348,6 @@ async def _complete(engine, ids, params):
                 "content_filter": "content_filtered",
             }.get(answer.finish_reason, "invalid_response")
         )
-    return answer.text, len(ids), len(answer.token_ids)
+    if not answer.token_ids or len(answer.token_ids) > budget:
+        raise InferenceError("invalid_response")
+    return answer.text, len(final.prompt_token_ids), len(answer.token_ids)

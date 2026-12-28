@@ -230,6 +230,23 @@ class ReviewTest(unittest.TestCase):
             self.result.write_bytes(json.dumps(self.response | change).encode())
             self.rejected()
 
+    def test_top_level_failures_cannot_be_hidden_by_a_second_progress_object(self):
+        for telemetry in [
+            {"probe": False, "model": {}},
+            {"completed": 0, "model": {"completed": 40}},
+            {"probe_seconds": -1, "model": {"probe_seconds": 1.5}},
+            {"probe_seconds": 3, "model": {"probe_seconds": 1.5}},
+            {"model": {"guard": True}},
+            {"model": {"process_stopped": False}},
+            {"model": {"phase": "case", "index": 39, "completed": 40}},
+            {"model": {"phase": "complete", "index": 38, "completed": 40}},
+        ]:
+            with self.subTest(telemetry=telemetry):
+                self.result.write_bytes(
+                    json.dumps(self.response | {"telemetry": telemetry}).encode()
+                )
+                self.rejected()
+
     def test_reject_wrong_task_or_non_chat_before_rust(self):
         for change in (
             {"task": "other"},

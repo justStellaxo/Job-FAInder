@@ -3,6 +3,7 @@
 use super::*;
 use crate::sources::check;
 use anyhow::ensure;
+use std::time::Instant;
 
 #[cfg(test)]
 mod corpus;
@@ -19,6 +20,9 @@ const FILTERED: &str = "Ein Inhaltsfilter hat die lokale Antwort gestoppt. Du ka
 // instance. These headers identify a configuration on a trusted local machine.
 // They do not authenticate an arbitrary process that can listen on loopback.
 const SESSION: &str = "X-Glimmer-Session";
+const CLEANUP_SECONDS: u64 = 3;
+const TEXT_WINDOW: u64 = ANALYZE_TIMEOUT.as_secs() + CLEANUP_SECONDS;
+const PROBE_WINDOW: u64 = PROBE_TIMEOUT.as_secs() + TEXT_WINDOW;
 const EXPECTED_PROFILE: &str = concat!(
     "meta-models/Muse-Glimmer-1.5-30B-NVFP4@10be8b0abc62ea899ac715f7d9ad29517b203604",
     ";assistant=29586efd3008f8df8f0c6fd573ec283e3cd85e43",
@@ -29,6 +33,9 @@ const EXPECTED_PROFILE: &str = concat!(
 pub(crate) struct Session {
     id: String,
     context: u32,
+    /// Last possible start of a new text request. Retain the binding for
+    /// already admitted work, including a preview the applicant is editing.
+    accept_until: Instant,
 }
 
 fn single_header<'a>(
@@ -40,7 +47,7 @@ fn single_header<'a>(
     values.next().is_none().then_some(value)
 }
 
-fn session(headers: &reqwest::header::HeaderMap) -> Result<Session> {
+fn session(headers: &reqwest::header::HeaderMap, sent: Instant, probe: bool) -> Result<Session> {
     static UUID: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
         regex::Regex::new(r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
             .unwrap()
@@ -56,9 +63,23 @@ fn session(headers: &reqwest::header::HeaderMap) -> Result<Session> {
     if single_header(headers, "X-Glimmer-Profile") != Some(EXPECTED_PROFILE) {
         return Err(AccessRejected::Profile.into());
     }
+    // The server reports whole seconds at admission. Count them from
+    // before transmission to avoid extending the window by network latency.
+    let remaining = single_header(headers, "X-Glimmer-Remaining")
+        .filter(|s| s.len() <= 4 && s.bytes().all(|c| c.is_ascii_digit()))
+        .and_then(|s| s.parse::<u64>().ok())
+        .filter(|seconds| *seconds <= 3600)
+        .ok_or(AccessRejected::Profile)?;
+    let accept_until = sent + Duration::from_secs(remaining.saturating_sub(TEXT_WINDOW));
+    if remaining < TEXT_WINDOW
+        || probe && (remaining < PROBE_WINDOW || accept_until <= Instant::now())
+    {
+        return Err(AccessRejected::Ending.into());
+    }
     Ok(Session {
         id: id.into(),
         context,
+        accept_until,
     })
 }
 
@@ -70,6 +91,8 @@ pub(crate) enum AccessRejected {
     Request,
     Profile,
     Restarted,
+    Offline,
+    Unavailable,
     Ending,
 }
 
@@ -79,7 +102,9 @@ impl std::fmt::Display for AccessRejected {
             Self::Credential => "Glimmer hat den lokalen Zugang für JobFINDER abgelehnt. Bitte den Zugang in den Einstellungen prüfen und „Glimmer testen“ wählen.",
             Self::Request => "Die lokale Antwort gehört nicht eindeutig zu dieser Anfrage. Bitte Glimmer erneut testen.",
             Self::Profile => "Das lokale Glimmer-Profil ist unbekannt. Bitte Modell, Laufzeit und Kontext prüfen und Glimmer erneut testen.",
-            Self::Ending => "Die Glimmer-Sitzung endet bald. Bitte eine neue Sitzung starten und in den Einstellungen erneut „Glimmer testen“ wählen.",
+            Self::Offline => "Glimmer ist nicht erreichbar. Bitte den lokalen Dienst auf diesem Rechner starten und in den Einstellungen erneut testen.",
+            Self::Unavailable => "Das lokale Glimmer-Modell ist nicht verfügbar. Bitte den Dienst prüfen und in den Einstellungen erneut testen.",
+            Self::Ending => "Die Glimmer-Sitzung endet bald oder ist schon beendet. Bitte eine neue Sitzung starten und in den Einstellungen erneut „Glimmer testen“ wählen.",
             Self::Restarted => "Die lokale Glimmer-Sitzung hat sich geändert. Bitte in den Einstellungen erneut „Glimmer testen“ wählen.",
         })
     }
@@ -121,12 +146,22 @@ impl Glimmer {
         ))
     }
 
+    pub(crate) fn request_window(&self) -> Option<Duration> {
+        self.session.as_ref().map(|session| {
+            session
+                .accept_until
+                .saturating_duration_since(Instant::now())
+        })
+    }
+
     fn ready(&self) -> Result<()> {
-        ensure!(
-            self.session.is_some(),
-            "Bitte zuerst in den Einstellungen die lokale Verbindung zu Glimmer testen."
-        );
-        Ok(())
+        match self.request_window() {
+            None => {
+                bail!("Bitte zuerst in den Einstellungen die lokale Verbindung zu Glimmer testen.")
+            }
+            Some(left) if left.is_zero() => Err(AccessRejected::Ending.into()),
+            Some(_) => Ok(()),
+        }
     }
 
     pub(super) fn analyze(
@@ -221,7 +256,16 @@ impl Glimmer {
         if let Some(active) = &self.session {
             request = request.header(SESSION, &active.id);
         }
-        let mut response = request.json(body).send().await.map_err(network_error)?;
+        let request = request.json(body);
+        let sent = Instant::now();
+        if self
+            .session
+            .as_ref()
+            .is_some_and(|active| active.accept_until <= sent)
+        {
+            return Err(AccessRejected::Ending.into());
+        }
+        let mut response = request.send().await.map_err(network_error)?;
         if single_header(response.headers(), REQUEST_ID) != Some(&id) {
             return Err(AccessRejected::Request.into());
         }
@@ -250,13 +294,16 @@ impl Glimmer {
             if status == StatusCode::TOO_MANY_REQUESTS && code == Some("session_ending") {
                 return Err(AccessRejected::Ending.into());
             }
+            if status == StatusCode::SERVICE_UNAVAILABLE && code == Some("model_unavailable") {
+                return Err(AccessRejected::Unavailable.into());
+            }
             bail!(local_error(status, code));
         }
-        let received = session(response.headers())?;
+        let received = session(response.headers(), sent, self.session.is_none())?;
         if self
             .session
             .as_ref()
-            .is_some_and(|active| active != &received)
+            .is_some_and(|active| active.id != received.id || active.context != received.context)
         {
             return Err(AccessRejected::Restarted.into());
         }
@@ -324,9 +371,7 @@ fn network_error(error: reqwest::Error) -> anyhow::Error {
     if error.is_timeout() {
         anyhow!("Die Zeit für die lokale Anfrage ist abgelaufen. Bitte Glimmer prüfen.")
     } else if error.is_connect() {
-        anyhow!(
-            "Glimmer ist nicht erreichbar. Bitte den lokalen Dienst auf diesem Rechner starten."
-        )
+        AccessRejected::Offline.into()
     } else {
         anyhow!("Die Verbindung zu Glimmer wurde unterbrochen.")
     }

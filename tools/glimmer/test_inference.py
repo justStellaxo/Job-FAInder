@@ -52,8 +52,9 @@ def configuration(context=model.STANDARD):
             sliding_window_cache_dtype="fp8",
             enable_prefix_caching=False,
             kv_cache_size_tokens=context,
+            gpu_memory_utilization=None,
         ),
-        structured_outputs_config=Record(reasoning_parser=None),
+        structured_outputs_config=Record(reasoning_parser=None, backend="xgrammar"),
     )
 
 
@@ -78,6 +79,7 @@ class Engine:
         self.done.set()
         self.tickets = []
         self.status = "stop"
+        self.change = lambda reply: None
 
     def get_tokenizer(self):
         return self.tokenizer
@@ -92,16 +94,29 @@ class Engine:
             or params.temperature != 0
         ):
             raise ValueError
-        yield Record(
+        reply = Record(
+            request_id=ticket,
+            prompt_token_ids=prompt["prompt_token_ids"].copy(),
             finished=True,
-            outputs=[Record(finish_reason=self.status, text='{"ok":true}', token_ids=[1, 2, 3])],
+            outputs=[
+                Record(index=0, finish_reason=self.status, text='{"ok":true}', token_ids=[1, 2, 3])
+            ],
         )
+        self.change(reply)
+        yield reply
 
 
 @contextmanager
 def fake_runtime():
     engine = Engine()
-    build = Mock(return_value=engine)
+
+    def create(args):
+        cache = engine.vllm_config.cache_config
+        if cache.gpu_memory_utilization is None:
+            cache.gpu_memory_utilization = args.gpu_memory_utilization
+        return engine
+
+    build = Mock(side_effect=create)
     device = Record(
         is_available=lambda: True,
         get_device_capability=lambda: (12, 0),
@@ -110,6 +125,7 @@ def fake_runtime():
     versions = {
         "vllm": model.VLLM,
         "transformers": "5.27.0",
+        "xgrammar": "0.2.9",
         "flashinfer-python": "0.7.7",
         "flashinfer-cubin": "0.7.7",
         "flashinfer-jit-cache": "0.7.7+cu130",
@@ -292,6 +308,91 @@ class TestModel(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(failure.exception.status, 413)
             self.assertEqual(len(engine.tickets), 5)
 
+    async def test_no_result_from_a_different_ticket_prompt_or_position_is_accepted(self):
+        foreign = (
+            lambda reply: setattr(reply, "request_id", "foreign"),
+            lambda reply: reply.prompt_token_ids.__setitem__(1, 42),
+            lambda reply: setattr(reply, "prompt_token_ids", None),
+        )
+        for change in foreign + (
+            lambda reply: setattr(reply.outputs[0], "index", 1),
+            lambda reply: setattr(reply.outputs[0], "index", False),
+            lambda reply: setattr(reply.outputs[0], "token_ids", []),
+            lambda reply: setattr(reply.outputs[0], "token_ids", [3] * 65),
+        ):
+            with self.subTest(change=change), fake_runtime() as (engine, _, _):
+                engine.change = change
+                with self.assertRaises(service.Failure) as failure:
+                    await serve.handle(engine, request())
+                if change in foreign:
+                    self.assertFalse(model.available(engine))
+                    self.assertEqual(failure.exception.status, 503)
+                    self.assertEqual(failure.exception.code, "model_unavailable")
+                else:
+                    self.assertTrue(model.available(engine))
+                    self.assertEqual(failure.exception.status, 502)
+                    self.assertEqual(failure.exception.code, "invalid_response")
+
+    async def test_probe_finishing_on_a_failed_engine_does_not_announce_readiness(self):
+        with fake_runtime() as (engine, _, _):
+            engine.change = lambda reply: setattr(engine, "errored", True)
+            with self.assertRaises(service.Failure) as failure:
+                await serve.handle(engine, request())
+            self.assertEqual(failure.exception.status, 503)
+            self.assertEqual(failure.exception.code, "model_unavailable")
+
+    async def test_a_foreign_return_stops_further_inference_and_only_aborts_our_ticket(self):
+        with fake_runtime() as (engine, _, _):
+            engine.change = lambda reply: setattr(reply, "request_id", "foreign")
+            with self.assertRaisesRegex(model.InferenceError, "invalid_response"):
+                await model.generate(engine, request())
+            self.assertFalse(model.available(engine))
+            with self.assertRaisesRegex(model.InferenceError, "model_unavailable"):
+                await model.generate(engine, request())
+            self.assertEqual(len(engine.tickets), 1)
+            engine.abort.assert_awaited_once_with(engine.tickets[0])
+            self.assertNotEqual(engine.tickets[0], "foreign")
+
+    async def test_unhealthy_engine_cannot_announce_readiness(self):
+        with fake_runtime() as (engine, _, _), serve.loopback(0) as listener:
+            engine.errored = True
+            notice = []
+            with self.assertRaisesRegex(model.InferenceError, "unavailable"):
+                await serve.serve_bound(
+                    listener,
+                    {"jobfainder": "synthetic-demo-access-jobfainder"},
+                    4,
+                    False,
+                    notice.append,
+                )
+            engine.shutdown.assert_called_once()
+            self.assertFalse(any("bereit" in line for line in notice))
+
+    async def test_stop_during_loading_never_announces_a_new_session(self):
+        loop = asyncio.get_running_loop()
+        with fake_runtime() as (engine, _, _), serve.loopback(0) as listener:
+            notice = []
+            with (
+                patch.object(
+                    loop,
+                    "add_signal_handler",
+                    side_effect=lambda _, callback: loop.call_soon(callback),
+                ),
+                patch.object(loop, "remove_signal_handler"),
+            ):
+                await asyncio.wait_for(
+                    serve.serve_bound(
+                        listener,
+                        {"jobfainder": "synthetic-demo-access-jobfainder"},
+                        4,
+                        False,
+                        notice.append,
+                    ),
+                    2,
+                )
+            engine.shutdown.assert_called_once()
+            self.assertFalse(any("bereit" in line for line in notice))
+
     async def test_offline_start_rejects_missing_kernels_before_engine_creation(self):
         from importlib.metadata import PackageNotFoundError
 
@@ -361,6 +462,31 @@ class TestModel(unittest.IsolatedAsyncioTestCase):
                     async with model.worker(model.standard_profile()):
                         self.fail("wrong effective runtime accepted")
             self.assertEqual(engine.shutdown.call_count, 7)
+
+    async def test_enforce_pinned_grammar_and_effective_cache_budget(self):
+        for component, field, wrong in (
+            ("cache_config", "gpu_memory_utilization", 0.9),
+            ("structured_outputs_config", "backend", "auto"),
+        ):
+            with self.subTest(field=field), fake_runtime() as (engine, _, _):
+                setattr(getattr(engine.vllm_config, component), field, wrong)
+                with self.assertRaisesRegex(model.InferenceError, "unsupported_profile"):
+                    async with model.worker(model.standard_profile()):
+                        self.fail("unexpected effective device profile")
+                engine.shutdown.assert_called_once()
+        with fake_runtime() as (_, build, _):
+            current = model.version
+            with (
+                patch.object(
+                    model,
+                    "version",
+                    side_effect=lambda name: "0.2.8" if name == "xgrammar" else current(name),
+                ),
+                self.assertRaisesRegex(model.InferenceError, "unsupported_runtime"),
+            ):
+                async with model.worker(model.standard_profile()):
+                    self.fail("different grammar runtime")
+            build.assert_not_called()
 
     async def test_cancel_releases_only_this_generation(self):
         with fake_runtime() as (engine, _, _):
@@ -557,6 +683,18 @@ class TestModel(unittest.IsolatedAsyncioTestCase):
             (root / "sample").write_bytes(b"different")
             with self.assertRaises(ValueError):
                 prepare.verify(root, expected)
+
+    def test_pinned_licence_and_usage_policy_are_verified_for_both_snapshots(self):
+        for expected in [prepare.TARGET, prepare.ASSISTANT]:
+            with self.subTest(entries=len(expected)):
+                self.assertEqual(
+                    expected.get("LICENSE"),
+                    "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+                )
+                self.assertEqual(
+                    expected.get("USAGE_POLICY.md"),
+                    "d04f6dc1bba1bdef906c089b0e1b773dbdcc2189165f8ee776ba8f54081056af",
+                )
 
     def test_explicit_download_is_separate_from_local_snapshot_checks(self):
         import tempfile

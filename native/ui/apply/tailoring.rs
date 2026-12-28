@@ -163,6 +163,9 @@ impl Panel {
                     }
                 }
                 let ready = app.ai_ready();
+                if !ready {
+                    *allow = false;
+                }
                 ui.add_enabled(
                     ready,
                     egui::Checkbox::new(

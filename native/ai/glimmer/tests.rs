@@ -15,6 +15,7 @@ fn client(listener: &TcpListener) -> Glimmer {
         session: Some(Session {
             id: INSTANCE.into(),
             context: 32768,
+            accept_until: Instant::now() + Duration::from_secs(417),
         }),
         token: TOKEN.into(),
         test_port: Some(listener.local_addr().unwrap().port()),
@@ -57,6 +58,10 @@ fn serve(status: u16, extra: String, body: String, echo: bool) -> (Glimmer, Join
         data
     });
     (local, server)
+}
+
+pub(crate) fn expire(local: &mut Glimmer) {
+    local.session.as_mut().unwrap().accept_until = Instant::now();
 }
 
 pub(crate) fn fixture(status: u16, inner: Value) -> (Glimmer, JoinHandle<Captured>) {
@@ -481,7 +486,7 @@ const INSTANCE: &str = "45e7db7a-a220-429d-90b0-a6de47122c96";
 
 fn profile_headers(limit: u32) -> String {
     format!(
-        "X-Glimmer-Profile: {PROFILE}\r\nX-Glimmer-Context: {limit}\r\nX-Glimmer-Session: {INSTANCE}\r\n"
+        "X-Glimmer-Profile: {PROFILE}\r\nX-Glimmer-Context: {limit}\r\nX-Glimmer-Session: {INSTANCE}\r\nX-Glimmer-Remaining: 600\r\n"
     )
 }
 
@@ -597,4 +602,88 @@ fn glimmer_explains_length_problems_without_asking_to_shorten_the_originals() {
     let refused = local_error(StatusCode::PAYLOAD_TOO_LARGE, None);
     assert!(refused.contains("ohne Lebenslauf") && refused.contains("von Hand"));
     assert!(TOO_LONG.contains("von Hand") && !TOO_LONG.contains("kürzen"));
+}
+
+#[test]
+fn glimmer_refuses_unreliable_or_expiring_probe_lifetimes() {
+    let ok = response(json!({"ok":true})).to_string();
+    for ttl in [
+        "",
+        "X-Glimmer-Remaining: 300\r\nX-Glimmer-Remaining: 300\r\n",
+        "X-Glimmer-Remaining: -3\r\n",
+        "X-Glimmer-Remaining: +380\r\n",
+        "X-Glimmer-Remaining: 3601\r\n",
+        "X-Glimmer-Remaining: 220\r\n",
+        "X-Glimmer-Remaining: 0\r\n",
+        "X-Glimmer-Remaining: 230.5\r\n",
+    ] {
+        let extra = profile_headers(32768).replace("X-Glimmer-Remaining: 600\r\n", "") + ttl;
+        let (mut local, server) = serve(200, extra, ok.clone(), true);
+        let result = local.probe(&AtomicBool::new(false));
+        server.join().unwrap();
+        assert!(result.is_err() && local.session.is_none(), "{ttl}");
+    }
+}
+
+#[test]
+fn connection_refusal_and_confirmed_model_loss_require_a_fresh_local_probe() {
+    let (local, server) = fixture(
+        503,
+        json!({"error":{"code":"model_unavailable","message":CV}}),
+    );
+    let first = local
+        .analyze(&ANALYSIS, JOB, Some(CV), &AtomicBool::new(false))
+        .unwrap_err();
+    server.join().unwrap();
+    let mut offline = local;
+    offline.test_port = Some(0);
+    let next = offline
+        .tailor(JOB, CV, &AtomicBool::new(false))
+        .err()
+        .unwrap();
+    for err in [first, next] {
+        assert!(
+            err.is::<AccessRejected>() && !err.to_string().contains(CV),
+            "{err}"
+        );
+    }
+}
+
+#[test]
+fn no_private_request_is_started_when_the_local_text_window_closes() -> Result<()> {
+    let listener = TcpListener::bind("127.0.0.1:0")?;
+    listener.set_nonblocking(true)?;
+    let mut local = client(&listener);
+    expire(&mut local);
+    let cancel = AtomicBool::new(false);
+    for error in [
+        local
+            .analyze(&ANALYSIS, JOB, Some(CV), &cancel)
+            .unwrap_err(),
+        local
+            .analyze(&INTERVIEW, JOB, Some(CV), &cancel)
+            .unwrap_err(),
+        local.tailor(JOB, CV, &cancel).err().unwrap(),
+    ] {
+        assert!(error.is::<AccessRejected>() && error.to_string().contains("endet bald"));
+    }
+    assert_eq!(
+        listener.accept().unwrap_err().kind(),
+        std::io::ErrorKind::WouldBlock
+    );
+    Ok(())
+}
+
+#[test]
+fn the_probe_accounts_for_time_spent_waiting_and_does_not_extend_a_session() -> Result<()> {
+    let headers = profile_headers(32768).replace("Remaining: 600", "Remaining: 240");
+    let (mut local, service) = serve(200, headers, response(json!({"ok":true})).to_string(), true);
+    let before = Instant::now();
+    local.probe(&AtomicBool::new(false))?;
+    let tested = local.session.as_ref().unwrap();
+    let after = Instant::now();
+    let window = Duration::from_secs(57);
+    assert!((before + window..=after + window).contains(&tested.accept_until));
+    service.join().unwrap();
+    Ok(())
 }

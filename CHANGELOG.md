@@ -23,9 +23,10 @@
   und die Beobachtung fremder Tätigkeiten reichen in den geprüften
   Fällen als Erfahrungsbeleg nicht aus. Eine Umstellung im Lebenslauf
   darf keine Personalverantwortung nahelegen.
-- Der lokale Textdienst meldet die verbleibende Sitzungszeit auf Anfrage.
-  Die gemeinsame Verbindungsprobe prüft auch, ob für eine erste
-  Textauswertung noch genügend Zeit bleibt.
+- Wenn die verbleibende Zeit für eine lokale Auswertung zu knapp ist,
+  sperrt JobFINDER weitere Anfragen. Bereits geprüfte Vorschläge lassen
+  sich weiter bearbeiten und als Entwurf speichern. Nach einem Ausfall
+  des Modells ist eine neue Verbindungsprüfung nötig.
 
 ## 0.3.0 · Entwurf vom 27.12.2026
 

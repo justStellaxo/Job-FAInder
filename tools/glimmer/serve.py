@@ -69,8 +69,14 @@ def private_output():
 async def handle(engine, body):
     try:
         text, _, _ = await inference.generate(engine, body)
+        if not inference.available(engine):
+            raise service.Failure(503, "model_unavailable")
         return text
     except inference.InferenceError as error:
+        # A foreign result or unconfirmed cancellation invalidates the
+        # whole engine. Tell clients to discard their verified sessions.
+        if not inference.available(engine):
+            raise service.Failure(503, "model_unavailable") from None
         status = {
             "invalid_response": 502,
             "output_length_exceeded": 502,
@@ -110,10 +116,21 @@ async def serve_bound(listener, tokens, minutes, long_context, notify):
         async with inference.worker(
             inference.standard_profile(), local_long=long_context
         ) as engine:
+            # Startup is synchronous. Dispatch pending stop callbacks before
+            # opening the socket and check again after asynchronous setup.
+            await asyncio.sleep(0)
+            if stop.is_set():
+                return
+            if not inference.available(engine):
+                raise inference.InferenceError("unavailable")
             context = engine.vllm_config.model_config.max_model_len
             until = loop.time() + minutes * 60
             app = service.application(
-                tokens, lambda body: handle(engine, body), context=context, deadline=until
+                tokens,
+                lambda body: handle(engine, body),
+                context=context,
+                deadline=until,
+                stop=stop,
             )
             runner = web.AppRunner(
                 app,
@@ -124,8 +141,14 @@ async def serve_bound(listener, tokens, minutes, long_context, notify):
             )
             await runner.setup()
             try:
+                if stop.is_set():
+                    return
                 site = web.SockSite(runner, listener)
                 await site.start()
+                if stop.is_set():
+                    return
+                if not inference.available(engine):
+                    raise inference.InferenceError("unavailable")
                 notify(
                     f"Glimmer ist für {minutes} Minuten bereit. Kontext inklusive Antwort {context} Token. Beenden mit Strg+C."
                 )
@@ -137,6 +160,7 @@ async def serve_bound(listener, tokens, minutes, long_context, notify):
                     except TimeoutError:
                         continue
             finally:
+                stop.set()
                 await runner.cleanup()
     finally:
         loop.remove_signal_handler(signal.SIGTERM)
@@ -179,6 +203,7 @@ def main():
                 {
                     "unsupported_device": "Eine geeignete lokale NVIDIA-Grafikkarte fehlt.",
                     "address_unavailable": "Der lokale Anschluss ist belegt oder nicht erreichbar.",
+                    "unavailable": "Das lokale Glimmer-Modell ist ausgefallen. Bitte den Dienst neu starten.",
                     "missing_model": "Bitte die vorhandenen Glimmer-Dateien mit prepare.py prüfen.",
                     "unsupported_runtime": "Bitte die Versionen der Laufzeit prüfen.",
                     "unsupported_profile": "Modell oder Speicherprofil stimmt nicht.",

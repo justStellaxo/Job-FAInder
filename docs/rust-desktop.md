@@ -243,7 +243,10 @@ Zugang für JobFINDER. Das Modell ist kein Bestandteil der Downloads.
    Gib den lokalen Zugang für JobFINDER ein. Wähle **Glimmer testen**.
    Die Probe enthält weder Stellen noch Lebensläufe. Die Rückmeldung
    nennt das geprüfte Modell und die verfügbare Kontextlänge. Nach einem
-   Neustart des Dienstes teste die Verbindung erneut. Bei einem Wechsel
+   Neustart des Dienstes teste die Verbindung erneut. Für einen neuen
+   Textauftrag müssen noch mindestens 183 Sekunden übrig sein.
+   Danach erlischt die Zustimmung zum Einbeziehen des Lebenslaufs.
+   Eine schon geöffnete Vorschau kannst du weiter prüfen. Bei einem Wechsel
    des Anbieters oder beim Beenden wird der Zugang aus der App entfernt.
 2. Öffne eine Stelle und wähle **Stelle lokal analysieren** oder
    **Gespräch lokal vorbereiten**. Glimmer erhält Titel, Firma, Ort
