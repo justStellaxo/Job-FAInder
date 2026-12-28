@@ -171,6 +171,30 @@ fn a_run_stays_until_it_is_saved() -> Result<()> {
 }
 
 #[test]
+fn a_delayed_answer_is_applied_without_busy_polling() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, _) = app(dir.path())?;
+    app.launch("Eingang testen", || {
+        std::thread::sleep(Duration::from_millis(25));
+        Event::Done(Box::new(|app| {
+            app.status = "Übernommen".into();
+            Ok(())
+        }))
+    });
+    let started = Instant::now();
+    let polls = receive_until_idle(&mut app)?;
+    let elapsed = started.elapsed();
+    assert_eq!(app.status, "Übernommen");
+    assert!(app.pending.is_none());
+    // Each further poll while waiting for the worker must yield at least 1 ms.
+    assert!(
+        u128::from(polls) <= elapsed.as_millis() + 1,
+        "{polls} in {elapsed:?}"
+    );
+    Ok(())
+}
+
+#[test]
 fn the_app_stays_usable_during_a_search() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let (mut app, ctx) = app(dir.path())?;

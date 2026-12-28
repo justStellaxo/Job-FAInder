@@ -42,7 +42,7 @@ automatisierte Prüfungen und tatsächliche Modellantworten.
 | KI-01 | Die [Einrichtung](../tools/glimmer/README.md), die Sitzungsbindung und alle 40 Anfragen über den [lokalen Testdienst](../tools/glimmer/REVIEW.md#über-die-lokale-verbindung-nachprüfen). Die Berichte stimmen mit der direkten Prüfung überein. [Drei getrennte Zugänge](lokale-kipruefung.md#drei-getrennte-zugänge-am-28122026) wurden mit einer simulierten Modellinstanz geprüft. | Gemeinsamer Betrieb mit den vorgesehenen Gewichten und den Partneranwendungen. |
 | KI-02 | Alle 30 Musterfälle und zwölf Schutzfälle. In [zehn CPU-Analysen](lokale-kipruefung.md#ergebnis-der-zehn-cpu-analysen-am-28122026) mit anderen Gewichten stimmen alle 14 Zitate. Zwei Analysen blieben innerhalb der Textfrist. Die [zusätzlichen Gegenproben](lokale-kipruefung.md#anforderungen-und-eigene-erfahrung-am-28122026) bestehen. | Ergebnisse für Gespräch und Lebenslauf mit dem Zielmodell auswerten. |
 | KI-03 | In der [Linux-Oberfläche](lokale-kipruefung.md#glimmer-im-linux-fenster-am-28122026) sind Auswahl, einmalige Zustimmung, gesonderter Entwurf, Abbruch, Dienstausfall und Neustart geprüft. Für 524.288 Token sind nur die Schutzprüfungen mit simulierten Kapazitäten belegt. | Tatsächlichen Speicherbedarf, Laufzeiten und Abbruch auf dem Zielgerät prüfen. |
-| KI-04 | [Sieben Antwortformate](../tools/glimmer/GRAMMAR.md) mit echtem Tokenizer, 76 Python-Prüfungen und 40 Anfragen mit vorgegebenen Antworten. Der erste Geräteversuch endete vor dem Modellstart. | Alle Gruppen mit dem vorgesehenen Modell fachlich bewerten. Die Schutzfälle K11 und K12 bleiben reine Bedienprüfungen. |
+| KI-04 | [Sieben Antwortformate](../tools/glimmer/GRAMMAR.md) mit echtem Tokenizer, 76 Python-Prüfungen und 40 Anfragen mit vorgegebenen Antworten. Die beiden [Geräteversuche](lokale-kipruefung.md#zweiter-geräteversuch-am-28122026) endeten vor dem Modellstart. | Alle Gruppen mit dem vorgesehenen Modell fachlich bewerten. Die Schutzfälle K11 und K12 bleiben reine Bedienprüfungen. |
 
 **Paketprüfung.** Auf [Linux und Windows](https://github.com/justStellaxo/Job-FAInder/actions/runs/52205920868)
 bestehen die Prüfungen für `e6d69b3`, einschließlich des entpackten
@@ -50,6 +50,16 @@ Programms. Der zuvor fehlerhafte Verweis im mitgelieferten Handbuch
 führt zur Glimmer-Einrichtung der jeweiligen Programmversion.
 Lokal bestanden 1.027 reguläre Rust-Tests, 119 gezielte Tests im
 Release-Build und 15 Paketprüfungen.
+
+Bei [`40c0eea`](https://github.com/justStellaxo/Job-FAInder/actions/runs/52209153387)
+bestand das Linux-Paket. Unter Windows liefen vier Bedienprüfungen ins
+Zeitlimit. Im lokalen Gegenversuch fragte die gemeinsame Testhilfe bei
+einer verzögerten Antwort 27.595-mal in rund 25 ms nach. Sie wartet jetzt
+zwischen den Abfragen und verarbeitet vorhandene Suchergebnisse sofort.
+Das Zeitlimit bleibt bei fünf Sekunden. Der [Gegenversuch](../native/ui/tests/background.rs)
+und alle übrigen 52 Prüfungen der beiden betroffenen Gruppen bestanden
+unter Linux auch mit vier Testthreads auf einem logischen Prozessor.
+Die Ursache der Verzögerung unter Windows ist damit noch nicht belegt.
 
 ## Was noch offen ist
 
@@ -79,8 +89,9 @@ noch E-Mails verschickt.
   und [Beispiele für Arbeitgeberseiten](boards.md) sind getrennt dokumentiert.
 - Die [Dokumentenprüfung](dokumentenpruefung.md) enthält mehrsprachige
   PDF-Texte, eine Mappe mit externen Anlagen, Monatsnachweise und Kalenderdateien.
-- Die [Messung mit 5.000 Stellen](lastpruefung.md) nennt die Zeit für
-  jede Filteränderung. Frühere [Lastmessungen](rust-abnahme.md#lastmessungen)
+- Die [Messung mit 5.000 Stellen](lastpruefung.md) ergab am 28.12.2026
+  höchstens 54,547 ms für die erste Ansicht und 19,781 ms für Änderungen.
+  Frühere [Lastmessungen](rust-abnahme.md#lastmessungen)
   umfassen auch Sicherung und Wiederherstellung von 50.000 fiktiven Stellen.
 - Zu Linux gibt es Prüfungen der [Dateidialoge unter X11, Sway und Weston](rust-abnahme.md#dateidialoge-unter-linux),
   zum [Versionswechsel](rust-abnahme.md#versionswechsel-unter-linux)

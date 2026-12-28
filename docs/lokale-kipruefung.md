@@ -529,6 +529,19 @@ weder eine Stimme noch ein Bild.
 - `test_shared_readiness_probe_leaves_time_for_text_for_every_project`
 - `test_partner_casting_example_supports_greedy_defaults_and_validates_evidence`
 
+### Zweiter Geräteversuch am 28.12.2026
+
+Für die zweite Prüfung standen dieselben 40 erfundenen Beispiele bereit.
+Die Zuweisung des Geräts lief erneut in eine Zeitüberschreitung.
+Es gab keine erste Meldung des Prüfprogramms und keine Ergebnisdatei.
+Die Freigabe der Ressource ist bestätigt. Die Ursache der
+Zeitüberschreitung muss vor dem nächsten Versuch geklärt werden.
+
+Für das vorgesehene Modell auf der G4 gibt es daher weiterhin keine
+gemessene Antwortzeit, keinen belegten Speicherbedarf und keine
+fachlich geprüften Antworten. Die getrennten CPU-Ergebnisse
+gelten nur für die dort verwendete Quantisierung.
+
 ## Auswertung
 
 Jede Zeile ist ein neuer, unabhängiger Auftrag. Ausschließlich die Texte aus den Eingabespalten gelangen an das Modell. Die IDs und Sollwerte bleiben in der lokalen Auswertung. `∅` bedeutet JSON-null. `\n` und `\r\n` stehen für echte Zeilenumbrüche. Für A und G ist der ganze Anzeigensatz das Referenzzitat. Bei `match` ist der Lebenslaufsatz das zweite Referenzzitat. Bei allen anderen Kategorien muss `cv_quote` als null vorhanden sein. Ein kürzerer wortgetreuer Beleg genügt nur, wenn der vollständige lokale Zusammenhang einschließlich Einschränkungen die Aussage stützt. Körperlich zusammengehörige Zeichen wie C++ dürfen nicht abgeschnitten werden.

@@ -1,5 +1,95 @@
 # Trefferliste mit 5.000 gespeicherten Stellen
 
+## Messung am 28.12.2026
+
+Alle **162 Einzelmessungen** auf dem erweiterten Linux-Rechner blieben
+unter 100 ms. Der langsamste Listenaufbau dauerte **54,547 ms**.
+Die längste Änderung dauerte **19,781 ms** beim Zurücksetzen des
+Umkreises von 25 km um Berlin. In allen Fällen stimmte die Trefferzahl.
+
+Der optimierte [Test](../native/ui/load/saved.rs) lief mit dem Rust-Quellstand
+[`ecafbb5`](https://github.com/justStellaxo/Job-FAInder/commit/ecafbb5).
+Der Rechner hat jetzt sechs Kerne mit je zwei Threads unter KVM
+(AMD EPYC-Milan) und 48 GB RAM. Betriebssystem und Übersetzer waren
+Ubuntu 26.04.1 LTS x86-64 und Rust 1.101.0. Das unten beschriebene
+Messverfahren und die Testdaten blieben gleich. Die drei getrennten
+Läufe mit niedriger Priorität und je einem Testthread begannen
+um 02:30:36, 02:30:41 und 02:30:46 UTC und endeten bis 02:30:50 UTC.
+
+Bei 41, 41 und 38 Prozesskontrollen im Abstand von etwa 0,1 Sekunden
+war kein Übersetzer oder Linker aktiv. Die drei vorhandenen
+Cargo-Prozesse schliefen. Prozessnummer, Startzeit und CPU-Zähler
+blieben während jedes Laufs gleich.
+
+Die [Linux-Plattformprüfung für `40c0eea`](https://github.com/justStellaxo/Job-FAInder/actions/runs/52209153387/job/161448739636)
+lief mit demselben Rust-Code auf einem anderen Rechner. Sie benötigte
+21,568 ms für das erste Bild und höchstens 11,512 ms für eine Änderung.
+Auch dort stimmten alle 54 Trefferzahlen.
+
+<details>
+<summary>Einzelwerte vom 28.12. in Millisekunden</summary>
+
+| Bedienung | Treffer | Lauf 1 | Lauf 2 | Lauf 3 | Linux auf GitHub |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Erstes Bild | 5000 | 54,547 | 38,437 | 28,131 | 21,568 |
+| Zweite Seite | 5000 | 0,993 | 0,613 | 0,606 | 0,574 |
+| Zweite Seite zurücksetzen | 5000 | 0,696 | 0,373 | 0,381 | 0,400 |
+| Letzte Seite | 5000 | 0,871 | 0,713 | 0,463 | 0,523 |
+| Letzte Seite zurücksetzen | 5000 | 0,750 | 0,754 | 0,368 | 0,400 |
+| Text am Ende der Anzeige | 1000 | 11,745 | 8,480 | 8,013 | 8,607 |
+| Text am Ende der Anzeige zurücksetzen | 5000 | 4,793 | 3,359 | 2,819 | 3,010 |
+| Text und Ort mit Umlaut | 250 | 8,829 | 8,465 | 8,272 | 8,628 |
+| Text und Ort mit Umlaut zurücksetzen | 5000 | 3,177 | 3,114 | 2,977 | 2,946 |
+| Text ohne Treffer | 0 | 6,467 | 6,203 | 5,972 | 5,836 |
+| Text ohne Treffer zurücksetzen | 5000 | 3,018 | 3,063 | 2,911 | 2,780 |
+| Status | 1000 | 1,868 | 2,023 | 1,686 | 2,392 |
+| Status zurücksetzen | 5000 | 2,776 | 2,661 | 2,416 | 2,747 |
+| Ignorierte ausblenden | 4500 | 2,519 | 2,643 | 2,166 | 2,711 |
+| Ignorierte ausblenden zurücksetzen | 5000 | 2,428 | 2,559 | 2,097 | 2,858 |
+| Passung ab 70 % | 1000 | 1,699 | 1,518 | 1,237 | 2,451 |
+| Passung ab 70 % zurücksetzen | 5000 | 2,285 | 2,376 | 1,971 | 2,760 |
+| Remote oder hybrid | 2500 | 2,212 | 1,766 | 1,609 | 2,590 |
+| Remote oder hybrid zurücksetzen | 5000 | 2,390 | 2,441 | 2,152 | 2,656 |
+| Nur als remote eingestuft | 1250 | 1,702 | 1,519 | 1,513 | 2,365 |
+| Nur als remote eingestuft zurücksetzen | 5000 | 2,324 | 2,277 | 2,300 | 2,882 |
+| Nur aktive Stellen | 3750 | 3,153 | 3,174 | 3,122 | 3,741 |
+| Nur aktive Stellen zurücksetzen | 5000 | 2,153 | 2,187 | 2,194 | 2,724 |
+| Neueste zuerst | 5000 | 3,470 | 3,369 | 3,391 | 3,843 |
+| Neueste zuerst zurücksetzen | 5000 | 2,272 | 2,437 | 2,526 | 3,058 |
+| Titel A–Z | 5000 | 2,961 | 3,141 | 2,962 | 3,495 |
+| Titel A–Z zurücksetzen | 5000 | 2,262 | 2,285 | 2,195 | 2,890 |
+| Firma A–Z | 5000 | 3,559 | 3,611 | 3,459 | 3,863 |
+| Firma A–Z zurücksetzen | 5000 | 2,630 | 2,273 | 2,108 | 2,769 |
+| Quelle | 2500 | 1,596 | 1,699 | 1,515 | 2,484 |
+| Quelle zurücksetzen | 5000 | 2,072 | 2,078 | 2,052 | 2,779 |
+| Letzte 7 Tage | 2000 | 2,868 | 3,075 | 2,694 | 3,395 |
+| Letzte 7 Tage zurücksetzen | 5000 | 2,221 | 2,453 | 2,309 | 2,841 |
+| Veröffentlicht seit | 3000 | 3,443 | 3,462 | 3,534 | 4,035 |
+| Veröffentlicht seit zurücksetzen | 5000 | 2,161 | 2,657 | 2,544 | 2,734 |
+| Arbeitszeit | 3000 | 8,735 | 10,580 | 8,028 | 10,698 |
+| Arbeitszeit zurücksetzen | 5000 | 3,024 | 4,027 | 2,976 | 3,056 |
+| Vertrag | 4000 | 8,485 | 12,477 | 8,186 | 7,715 |
+| Vertrag zurücksetzen | 5000 | 2,743 | 3,962 | 2,638 | 2,823 |
+| Sprache | 2000 | 4,158 | 5,485 | 3,677 | 4,289 |
+| Sprache zurücksetzen | 5000 | 2,806 | 3,691 | 2,466 | 2,809 |
+| Stufe | 3000 | 5,351 | 7,638 | 4,379 | 4,505 |
+| Stufe zurücksetzen | 5000 | 2,728 | 3,469 | 2,142 | 2,833 |
+| Mit Gehaltsangabe | 4000 | 5,200 | 7,334 | 4,926 | 5,379 |
+| Mit Gehaltsangabe zurücksetzen | 5000 | 2,653 | 3,681 | 2,278 | 2,682 |
+| Mindestgehalt EUR | 4000 | 12,643 | 19,150 | 11,542 | 9,985 |
+| Fehlende Angaben ausblenden | 2000 | 12,060 | 18,526 | 11,735 | 9,615 |
+| Mindestgehalt CHF | 1000 | 12,413 | 18,788 | 11,968 | 9,608 |
+| Gehalt zurücksetzen | 5000 | 4,210 | 4,533 | 3,162 | 2,929 |
+| Letzter Lauf | 2500 | 2,764 | 3,252 | 2,205 | 1,929 |
+| Nur neu im Lauf | 500 | 1,978 | 2,301 | 1,691 | 1,688 |
+| Alle Läufe | 5000 | 2,509 | 3,043 | 2,023 | 1,405 |
+| Umkreis Berlin 25 km | 2500 | 12,905 | 19,238 | 12,723 | 11,337 |
+| Umkreis Berlin 25 km zurücksetzen | 5000 | 14,041 | 19,781 | 12,488 | 11,512 |
+
+</details>
+
+## Messung am 27.12.2026
+
 Am 27.12.2026 blieb jede der 162 Einzelmessungen unter 100 ms. Der langsamste
 erste Listenaufbau dauerte **36,393 ms**, die langsamste Änderung **14,743 ms**
 bei „Fehlende Angaben ausblenden“.
@@ -155,4 +245,4 @@ CARGO_BUILD_JOBS=3 RUST_TEST_THREADS=1 nice -n 10 cargo test --release --locked 
 
 Die [Linux-Plattformprüfung](../.github/workflows/desktop-platform.yml)
 führt dieselbe Messreihe als zusätzlichen Test im optimierten Build aus.
-Für den direkten Zeitvergleich zählt der oben beschriebene Referenzrechner.
+Für den direkten Zeitvergleich zählt die jeweils angegebene Rechnerausstattung.

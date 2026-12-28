@@ -65,14 +65,33 @@ fn click(app: &mut App, ctx: &egui::Context, label: &str) {
     frame(app, ctx, vec![button(false)]);
 }
 
+#[track_caller]
 pub(super) fn finish(app: &mut App) -> Result<()> {
+    receive_until_idle(app).map(drop)
+}
+
+#[track_caller]
+fn receive_until_idle(app: &mut App) -> Result<u64> {
+    let mut polls = 0;
     let deadline = Instant::now() + Duration::from_secs(5);
     while app.pending.is_some() || app.live.is_some() {
+        polls += 1;
         app.receive()?;
-        ensure!(Instant::now() < deadline, "Suchlauf blockiert");
-        std::thread::yield_now();
+        ensure!(
+            Instant::now() < deadline,
+            "Zeitlimit in {} nach {polls} Abfragen (Suche aktiv {}, andere Aufgabe aktiv {})",
+            std::panic::Location::caller(),
+            app.live.is_some(),
+            app.pending.is_some(),
+        );
+        // Like render(), process a buffered batch immediately. While waiting
+        // for a worker, leave the CPU available even on a busy test runner.
+        let buffered = app.live.as_ref().is_some_and(|s| s.batch.is_some());
+        if !buffered && (app.pending.is_some() || app.live.is_some()) {
+            std::thread::sleep(Duration::from_millis(1));
+        }
     }
-    Ok(())
+    Ok(polls)
 }
 
 #[test]
