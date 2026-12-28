@@ -95,6 +95,27 @@ def extra_examples():
         "evidence": ["Zwei Farben"],
     }
     yield "speech_revision_proposal", speech, answer, 512
+    # Fictional casting metadata only. The partner retains final review.
+    casting = {
+        "age_band": "adult",
+        "pitch": "low",
+        "texture": "clear",
+        "pace": "measured",
+        "energy": "medium",
+        "accent_family": "neutral",
+        "role": "narrator",
+    }
+    text = STRING | {"minLength": 1}
+    yield (
+        "casting_brief",
+        closed(
+            **dict.fromkeys(casting, text),
+            confidence={"type": "number", "minimum": 0.0, "maximum": 1.0},
+            evidence={"type": "array", "minItems": 1, "items": text},
+        ),
+        casting | {"confidence": 0.85, "evidence": ["Erwachsene Erzählerstimme, ruhiges Tempo."]},
+        512,
+    )
 
 
 def cases(raw, result_path=None):
@@ -229,7 +250,7 @@ def check(request_path, source, result_path=None):
                 xgr, grammars[key], tokenizer, reordered(content, schema), body["max_tokens"], stops
             ):
                 reordered_only += 1
-    require(len(grammars) == 6)
+    require(len(grammars) == 7)
     return counts[: len(review.IDS)], matched, reordered_only
 
 
@@ -254,7 +275,7 @@ def main(argv=None):
     print(
         f"{len(counts)} Vorlagen mit {min(counts)} bis {max(counts)} Eingabetoken, insgesamt {sum(counts)}."
     )
-    print("Probe und zwei Partnerbeispiele geprüft. Alle sechs Antwortformate bestanden.")
+    print("Probe und drei Partnerbeispiele geprüft. Alle sieben Antwortformate bestanden.")
     if args.result:
         print(f"Zusatzprüfung der Antworten · {matched} von {len(counts)} unverändert akzeptiert.")
         if matched != len(counts):

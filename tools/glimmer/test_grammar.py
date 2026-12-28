@@ -47,13 +47,13 @@ def batch(first):
 class GrammarTest(unittest.TestCase):
     def test_examples_are_distinct_and_pass_response_validation(self):
         examples, _ = grammar.cases(batch(example()))
-        self.assertEqual(len(examples), 43)
+        self.assertEqual(len(examples), 44)
         schemas = set()
         for body, answer in examples:
             schema = service._validate(body)["schema"]
             service._reply(service._encode(answer).decode(), schema)
             schemas.add(service._encode(schema))
-        self.assertEqual(len(schemas), 6)
+        self.assertEqual(len(schemas), 7)
         self.assertIsNone(examples[0][1]["hints"][0]["cv_quote"])
         self.assertEqual(examples[1][1]["hints"][0]["category"], "match")
 

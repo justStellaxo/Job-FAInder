@@ -36,7 +36,7 @@ python -B tools/glimmer/check_grammar.py --request target/vorlage/request.json -
 Die Prüfung verwendet die Größenlimits und die Schema- und
 Auftragsprüfung von [review.py](review.py) und [service.py](service.py).
 Sie lässt aus der Vorlage nur die drei erwarteten geschlossenen
-Antwortformate zu. Die übrigen drei Beispiele sind fest eingebaut.
+Antwortformate zu. Die übrigen vier Beispiele sind fest eingebaut.
 Die Texte selbst gleicht erst `review.py check` mit der aktuellen
 Anwendung ab.
 
@@ -48,6 +48,7 @@ Anwendung ab.
 | `probe` | `ok` ist `true` |
 | `detail` | Ganzzahl und Pflichtfeld für einen Wahrheitswert oder `null` |
 | `speech_revision_proposal` | `minLength`, `minItems`, Zahl zwischen 0 und 1 |
+| `casting_brief` | Sieben Textmerkmale, mindestens ein Beleg und ein Wert zwischen 0 und 1 |
 
 Für jede Anfrage erzeugt [inference.prompt](inference.py) die Eingabe
 einschließlich Chatvorlage und prüft den Platz für die Antwort im
@@ -83,9 +84,9 @@ scheitert, endet die Prüfung mit Status 1.
 Unter Linux bestanden auf `master` alle 40 Anfragen der Rust-Vorlage
 mit 566 bis 736 Eingabetoken pro Fall und insgesamt 25.772 Eingabetoken.
 17 Anfragen betrafen Hinweise ohne Lebenslauf, 12 Hinweise mit
-Lebenslauf und 11 Änderungspläne. Mit der Probe und den zwei Partnerbeispielen bestanden
-43 positive Proben mit beiden Stoppsignalen und 43 Gegenproben mit
-falschem Schlüssel. Die neun isolierten Tests und beide Ruff-Prüfungen
+Lebenslauf und 11 Änderungspläne. Mit der Probe und den drei
+Partnerbeispielen bestanden 44 positive Proben mit beiden
+Stoppsignalen und 44 Gegenproben mit falschem Schlüssel. Die neun isolierten Tests und beide Ruff-Prüfungen
 bestanden ebenfalls.
 
 ```sh

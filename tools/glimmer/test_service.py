@@ -206,6 +206,30 @@ class ServiceTest(unittest.IsolatedAsyncioTestCase):
                 await self.error(reply, 429, "session_ending")
         self.assertEqual(calls, [64])
 
+    async def test_shared_readiness_probe_leaves_time_for_text_for_every_project(self):
+        calls = []
+
+        async def generate(body):
+            calls.append(body["max_tokens"])
+            return OK
+
+        for remaining in (90, 200):
+            deadline = asyncio.get_running_loop().time() + remaining
+            app = service.application(self.tokens, generate, deadline=deadline)
+            async with TestClient(TestServer(app, host="127.0.0.1")) as client:
+                for project in service.PROJECTS:
+                    headers = self.headers(project)
+                    headers.pop(service.SESSION, None)
+                    reply = await client.post(CHAT, headers=headers, json=jobfinder_probe())
+                    await self.error(reply, 429, "session_ending")
+                headers = self.headers("kitbash")
+                reply = await client.post(CHAT, headers=headers, json=request(name="detail"))
+                if remaining > service.MIN_TEXT_SECONDS:
+                    self.assertEqual(reply.status, 200)
+                else:
+                    await self.error(reply, 429, "session_ending")
+        self.assertEqual(calls, [4096])
+
     async def test_only_the_fixed_probe_can_reach_jobfinder_without_a_session(self):
         for changed in ("text", "system", "budget", "schema"):
             body = jobfinder_probe()
@@ -238,6 +262,10 @@ class ServiceTest(unittest.IsolatedAsyncioTestCase):
     def test_short_or_ambiguous_launch_fails_before_asking_for_a_secret(self):
         for args in (
             ["--minutes", "3"],
+            ["--minutes", "61"],
+            ["--project", "kitbash", "--minutes", "1"],
+            ["--project", "wowvoice", "--minutes", "3"],
+            ["--project", "kitbash", "--project", "wowvoice", "--minutes", "2"],
             ["--project", "jobfainder", "--project", "wowvoice", "--long-context"],
         ):
             with (
@@ -491,3 +519,78 @@ class ServiceTest(unittest.IsolatedAsyncioTestCase):
         await asyncio.wait_for(self.cleaned.wait(), 2)
         self.assertEqual((await next_task).status, 200)
         self.assertEqual(self.calls, ["block", "next"])
+
+    async def test_partner_probes_bind_each_project_to_its_own_session(self):
+        for project in ("kitbash", "wowvoice"):
+            probe = await self.post(jobfinder_probe(), project)
+            self.assertEqual(probe.status, 200)
+            session = probe.headers[service.SESSION]
+            self.assertNotEqual(session, self.session)
+            stale = self.headers(project) | {service.SESSION: self.session}
+            body = request("Freigegebener Text", name="detail")
+            await self.error(await self.post(body, headers=stale), 409, "session_changed")
+            valid = self.headers(project) | {service.SESSION: session}
+            reply = await self.post(body, headers=valid)
+            self.assertEqual(reply.status, 200)
+            self.assertEqual(reply.headers[service.SESSION], session)
+            self.assertEqual(reply.headers["X-Request-ID"], valid["X-Request-ID"])
+        self.assertEqual(
+            self.calls, ["Verbindungstest: Setze ok auf true.", "Freigegebener Text"] * 2
+        )
+
+    async def test_partner_casting_example_supports_greedy_defaults_and_validates_evidence(self):
+        from check_grammar import extra_examples
+
+        name, schema, answer, budget = next(
+            row for row in extra_examples() if row[0] == "casting_brief"
+        )
+        body = request("Eine erwachsene Stimme, ruhiges Tempo.", name, schema)
+        body.update(temperature=0.0, top_p=1.0, max_tokens=budget)
+        self.answer = json.dumps(answer)
+        result = await self.post(body, "wowvoice")
+        self.assertEqual(result.status, 200)
+        for option in ({"seed": 1}, {"top_p": True}, {"top_p": 0.9}, {"temperature": 0.2}):
+            await self.error(
+                await self.post(body | option, "wowvoice"), 422, "unsupported_capability"
+            )
+        self.assertEqual(len(self.calls), 1)
+        for change in ({"confidence": 1.01}, {"evidence": []}, {"extra": True}, {"pitch": ""}):
+            self.answer = json.dumps(answer | change)
+            await self.error(await self.post(body, "wowvoice"), 502, "invalid_response")
+
+    async def test_capabilities_announce_admission_limits_without_user_data(self):
+        async def never(_):
+            self.fail("Capabilities must not start generation")
+
+        app = service.application(
+            self.tokens, never, deadline=asyncio.get_running_loop().time() + 200
+        )
+        async with TestClient(TestServer(app, host="127.0.0.1")) as client:
+            for project in service.PROJECTS:
+                headers = self.headers(project)
+                result = await client.get("/v1/capabilities", headers=headers)
+                info = await result.json()
+                self.assertEqual(result.headers["X-Request-ID"], headers["X-Request-ID"])
+                self.assertEqual(info["session_required"], project == "jobfainder")
+                self.assertEqual(info["minimum_remaining_seconds"], {"probe": 228, "text": 183})
+                self.assertEqual(info["sampling"], {"temperature": 0, "top_p": 1.0})
+                self.assertTrue(0 < info["remaining_seconds"] <= 200)
+                for secret in [self.session, *self.tokens.values()]:
+                    self.assertNotIn(secret, json.dumps(info))
+
+    async def test_every_project_allows_a_probe_and_text_with_four_minutes_left(self):
+        async def answer(_):
+            return OK
+
+        app = service.application(
+            self.tokens, answer, deadline=asyncio.get_running_loop().time() + 240
+        )
+        async with TestClient(TestServer(app, host="127.0.0.1")) as client:
+            for project in service.PROJECTS:
+                headers = self.headers(project)
+                headers.pop(service.SESSION, None)
+                probe = await client.post(CHAT, headers=headers, json=jobfinder_probe())
+                self.assertEqual(probe.status, 200)
+                headers = self.headers(project) | {service.SESSION: probe.headers[service.SESSION]}
+                text = await client.post(CHAT, headers=headers, json=request(name="detail"))
+                self.assertEqual(text.status, 200)

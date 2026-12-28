@@ -493,6 +493,42 @@ bestanden alle 120 gezielten Tests.
 - `literal_cv_and_title_brackets_allow_review_but_never_replace_consent`
 - `the_generated_subject_does_not_change_the_evidence_on_the_next_line`
 
+### Drei getrennte Zugänge am 28.12.2026
+
+Der gemeinsame [Textdienst](../tools/glimmer/README.md) lief unter Linux
+mit drei lokalen Zugängen und einer simulierten Modellinstanz. Über
+die echte Verbindung kamen je eine Probe pro Zugang und drei weitere
+Aufträge an. Jede Sitzung hatte eine eigene Kennung. Der Abbruch des
+ersten Auftrags unterbrach genau diese Verarbeitung. Während der
+Bereinigung blieb der Folgevorgang gesperrt. Danach erhielten beide
+anderen Projekte eine Antwort. Die Instanz wurde einmal geladen und
+einmal beendet. Die Statusmeldungen enthielten keine Testeingaben,
+Zugänge oder Sitzungskennungen. Die Prüfung umfasst die Schnittstelle.
+Der gleichzeitige Einsatz der fertigen Partneranwendungen ist offen.
+
+Die Gegenprobe zeigte, dass sich für andere Projekte zu kurze Sitzungen
+starten ließen. Vor der Abfrage des lokalen Zugangs verlangt das
+Startprogramm jetzt vier bis 60 Minuten. Die gemeinsame Verbindungsprobe
+braucht mindestens 228 Sekunden Restzeit. Bei 200 Sekunden ist
+eine weitere Textanfrage mit bestehender Sitzung noch möglich.
+Eine abweichende Kurzdiagnose anderer Projekte prüft wie bisher
+die Erreichbarkeit. Die verbleibende Zeit und die Grenzen können
+die Programme ohne Übermittlung von Text abfragen.
+
+Unter Linux bestanden 76 Python-Prüfungen sowie die
+[Formatprüfung für sieben Antwortformen](../tools/glimmer/GRAMMAR.md).
+Die drei Partnerbeispiele prüfen eine strukturierte Detailfrage, einen
+Textvorschlag und eine Stimmbeschreibung. Die letzte Antwort braucht
+mindestens einen Beleg und eine Einschätzung im Bereich von null bis eins.
+Die Prüfung verwendet ausschließlich erfundene Texte. Sie erzeugt
+weder eine Stimme noch ein Bild.
+
+- `test_shared_runtime_releases_one_cancelled_request_before_serving_a_partner`
+- `test_partner_probes_bind_each_project_to_its_own_session`
+- `test_capabilities_announce_admission_limits_without_user_data`
+- `test_shared_readiness_probe_leaves_time_for_text_for_every_project`
+- `test_partner_casting_example_supports_greedy_defaults_and_validates_evidence`
+
 ## Auswertung
 
 Jede Zeile ist ein neuer, unabhängiger Auftrag. Ausschließlich die Texte aus den Eingabespalten gelangen an das Modell. Die IDs und Sollwerte bleiben in der lokalen Auswertung. `∅` bedeutet JSON-null. `\n` und `\r\n` stehen für echte Zeilenumbrüche. Für A und G ist der ganze Anzeigensatz das Referenzzitat. Bei `match` ist der Lebenslaufsatz das zweite Referenzzitat. Bei allen anderen Kategorien muss `cv_quote` als null vorhanden sein. Ein kürzerer wortgetreuer Beleg genügt nur, wenn der vollständige lokale Zusammenhang einschließlich Einschränkungen die Aussage stützt. Körperlich zusammengehörige Zeichen wie C++ dürfen nicht abgeschnitten werden.

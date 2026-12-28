@@ -64,16 +64,19 @@ verwenden. Bei jedem neuen Start erneut eingeben.
 
 - Der Dienst hört ausschließlich an `127.0.0.1:8000`. Nach 15 Minuten
   Bereitschaft oder mit Strg+C endet er. Der einstellbare Zeitraum
-  beträgt für JobFINDER 4 bis 60 Minuten. Die Probe erfordert noch
+  beträgt für alle Projekte 4 bis 60 Minuten. Die gemeinsame Probe erfordert noch
   228 Sekunden für den Verbindungstest, eine Auswertung und das
   Beenden. Für weitere Texte müssen noch 183 Sekunden bleiben.
   Andernfalls meldet der Dienst `session_ending` mit HTTP 429. Die App
   verlangt nach dem nächsten Start wieder eine Verbindungsprobe.
+  Für die manuelle Einrichtung sind 15 Minuten sinnvoll. Bei vier
+  Minuten bleiben zu Beginn nur zwölf Sekunden zum Start der Probe.
 - Weitere erlaubte Projekte lassen sich durch wiederholtes `--project`
   ergänzen. Jedes Projekt braucht einen eigenen Zugang. Es läuft immer
   höchstens eine Anfrage. Pro Projekt darf eine weitere auf ihren Platz
   warten. Die Wartezeit zählt zur Frist von 45 Sekunden für die Probe
-  und 180 Sekunden für eine Auswertung.
+  und 180 Sekunden für eine Auswertung. Eine erfolgreiche Probe
+  reserviert keinen Platz für den nächsten Auftrag.
 - Der Dienst unterstützt Text über `POST /v1/chat/completions`, die
   Modellkennung `glimmer-local`, ein geschlossenes JSON-Schema und jeweils
   eine vollständige Antwort. `GET /v1/models` und `GET /v1/capabilities`
@@ -93,6 +96,21 @@ verwenden. Bei jedem neuen Start erneut eingeben.
   Der Client prüft die Auftragskennung auch bei Fehlern. Diese Angaben
   helfen, einen Dienstwechsel zu erkennen. Verwende den Dienst nur auf
   einem vertrauenswürdigen Rechner.
+- Bei mehreren Projekten den Dienst einmal mit getrennten Zugängen
+  starten. Jedes Projekt kann dieselbe öffentliche Probe senden, die
+  Kennung der eigenen Sitzung übernehmen und mit seinen Anfragen
+  zurücksenden. Ein veralteter oder einem anderen Projekt zugeordneter
+  Wert wird zurückgewiesen. Nur für JobFINDER ist diese Kennung
+  verpflichtend. Eine abweichende kurze Diagnose anderer Projekte
+  mit `probe` und 64 Token prüft nur die Erreichbarkeit.
+- `GET /v1/capabilities` gibt unter anderem die restlichen vollen
+  Sekunden (`remaining_seconds`), die erforderliche Restzeit
+  (`minimum_remaining_seconds`), die Pflicht zur Sitzungskennung
+  (`session_required`) und die verfügbaren Einstellungen (`sampling`)
+  zurück. `temperature` darf nur 0 sein, `top_p` nur 1. Beide können
+  entfallen. `seed` und andere Werte lehnt die Schnittstelle mit HTTP
+  422 ab. Der Betreiber sollte die unterstützten Funktionen vor dem
+  ersten Text prüfen.
 - Im Schema müssen alle Objektfelder benannt und erforderlich sein,
   zusätzliche Felder sind ausgeschlossen. Unterstützt sind Listen,
   Zeichenketten, ganze Zahlen, Wahrheitswerte und explizites `null`.

@@ -591,3 +591,100 @@ class TestModel(unittest.IsolatedAsyncioTestCase):
                         set(args["allow_patterns"]), {*expected, "LICENSE", "USAGE_POLICY.md"}
                     )
                     self.assertEqual(verify.call_args_list[i].args, (path, expected))
+
+    async def test_shared_runtime_releases_one_cancelled_request_before_serving_a_partner(self):
+        from secrets import token_hex
+        from uuid import uuid4
+
+        from aiohttp import ClientSession, ClientTimeout
+        from test_service import CHAT, jobfinder_probe
+
+        tokens = {project: token_hex(24) for project in service.PROJECTS}
+        ready = asyncio.Event()
+        notice = []
+
+        def notify(message):
+            notice.append(message)
+            if "bereit" in message:
+                ready.set()
+
+        with fake_runtime() as (engine, build, _), serve.loopback(0) as listener:
+            url = f"http://127.0.0.1:{listener.getsockname()[1]}{CHAT}"
+            server = asyncio.create_task(serve.serve_bound(listener, tokens, 5, False, notify))
+            try:
+                await asyncio.wait_for(ready.wait(), 3)
+                async with ClientSession(timeout=ClientTimeout(total=4)) as client:
+                    sessions = {}
+
+                    async def send(project, body):
+                        headers = {
+                            "Authorization": "Bearer " + tokens[project],
+                            "X-Request-ID": str(uuid4()),
+                            "X-Project": project,
+                        }
+                        if project in sessions:
+                            headers[service.SESSION] = sessions[project]
+                        async with client.post(url, headers=headers, json=body) as reply:
+                            self.assertEqual(reply.status, 200)
+                            self.assertEqual(reply.headers["X-Request-ID"], headers["X-Request-ID"])
+                            session = reply.headers[service.SESSION]
+                            self.assertEqual(sessions.setdefault(project, session), session)
+                            return await reply.json()
+
+                    for project in sorted(tokens):
+                        await send(project, jobfinder_probe())
+                    self.assertEqual(len(set(sessions.values())), 3)
+                    engine.started.clear()
+                    engine.done.clear()
+                    active = asyncio.create_task(
+                        send("jobfainder", request("Text eins", "analysis"))
+                    )
+                    await asyncio.wait_for(engine.started.wait(), 2)
+                    ticket = engine.tickets[-1]
+                    clearing, cleared = asyncio.Event(), asyncio.Event()
+
+                    async def hold_cleanup(**_):
+                        clearing.set()
+                        await cleared.wait()
+
+                    engine.pause_generation.side_effect = hold_cleanup
+                    waiting = asyncio.create_task(send("kitbash", request("Text zwei", "detail")))
+                    try:
+                        active.cancel()
+                        with self.assertRaises(asyncio.CancelledError):
+                            await active
+                        await asyncio.wait_for(clearing.wait(), 2)
+                        self.assertFalse(waiting.done())
+                        self.assertEqual(len(engine.tickets), 4)
+                        engine.resume_generation.assert_not_awaited()
+                        engine.abort.assert_awaited_once_with(ticket)
+                        engine.pause_generation.assert_awaited_once_with(
+                            mode="wait", clear_cache=True
+                        )
+                        engine.done.set()
+                        cleared.set()
+                        await waiting
+                        engine.resume_generation.assert_awaited_once()
+                        await send("wowvoice", request("Text drei", "casting"))
+                    finally:
+                        cleared.set()
+                        engine.done.set()
+                        if not waiting.done():
+                            waiting.cancel()
+                        await asyncio.gather(waiting, return_exceptions=True)
+            finally:
+                server.cancel()
+                with self.assertRaises(asyncio.CancelledError):
+                    await asyncio.wait_for(server, 3)
+            build.assert_called_once()
+            self.assertEqual(len(set(engine.tickets)), 6)
+            engine.shutdown.assert_called_once()
+            self.assertEqual(listener.fileno(), -1)
+            for hidden in [
+                *sessions.values(),
+                *tokens.values(),
+                "Text eins",
+                "Text zwei",
+                "Text drei",
+            ]:
+                self.assertFalse(any(hidden in line for line in notice))

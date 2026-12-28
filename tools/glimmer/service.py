@@ -24,6 +24,8 @@ LIMIT = 2 * 1024 * 1024
 PROBE_SECONDS = 45
 TEXT_SECONDS = 180
 CLEANUP_SECONDS = 3
+MIN_TEXT_SECONDS = TEXT_SECONDS + CLEANUP_SECONDS
+MIN_PROBE_SECONDS = PROBE_SECONDS + MIN_TEXT_SECONDS
 PROJECTS = {"jobfainder", "kitbash", "wowvoice"}
 UUID4 = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")
 NAME = re.compile(r"[a-zA-Z0-9_-]{1,64}")
@@ -144,13 +146,16 @@ def _validate(body, context=CONTEXT):
     fields = {"model", "stream", "n", "messages", "max_tokens", "response_format"}
     if (
         not isinstance(body, dict)
-        or body.keys() - {"temperature"} != fields
+        or body.keys() - {"temperature", "top_p"} != fields
         or body["model"] != MODEL
         or body["stream"] is not False
         or type(body["n"]) is not int
         or body["n"] != 1
         or type(body.get("temperature", 0)) not in (int, float)
         or body.get("temperature", 0) != 0
+        # The pinned runtime fixes top_p to 1.0 at zero temperature.
+        or type(body.get("top_p", 1.0)) not in (int, float)
+        or body.get("top_p", 1.0) != 1.0
     ):
         raise Failure(422, "unsupported_capability")
     budget = body["max_tokens"]
@@ -192,10 +197,12 @@ def _validate(body, context=CONTEXT):
 def _probe(project, body, spec):
     if spec["name"] != "probe" or body["max_tokens"] != 64:
         return False
-    if project != "jobfainder":
-        return True
-    # Only the constant, public probe may be processed before JobFINDER
-    # has accepted this instance. Never infer that from the schema name.
+    return project != "jobfainder" or _readiness(body, spec)
+
+
+def _readiness(body, spec):
+    # The standard readiness probe may precede the JobFINDER session.
+    # Partners can also send their own short diagnostics with no such promise.
     return body["messages"] == [
         {"role": "system", "content": "Antworte nur im vorgegebenen Format."},
         {"role": "user", "content": "Verbindungstest: Setze ok auf true."},
@@ -310,12 +317,17 @@ def application(
             body = _parse(text, Failure(400, "invalid_request"))
             spec = _validate(body, context)
             if _probe(project, body, spec):
-                if project == "jobfainder" and start + PROBE_SECONDS + TEXT_SECONDS > latest:
+                # Leave time for the first evaluation after the public probe.
+                if (
+                    deadline is not None
+                    and start + MIN_PROBE_SECONDS > deadline
+                    and _readiness(body, spec)
+                ):
                     raise Failure(429, "session_ending")
                 timer.reschedule(start + PROBE_SECONDS)
             elif project == "jobfainder" and SESSION not in request.headers:
                 raise Failure(409, "session_changed")
-            elif start + TEXT_SECONDS > latest:
+            elif deadline is not None and start + MIN_TEXT_SECONDS > deadline:
                 raise Failure(429, "session_ending")
             if project in waiting or active == (project, rid):
                 raise Failure(429, "busy")
@@ -362,12 +374,22 @@ def application(
                     }
                 )
             if request.path == "/v1/capabilities":
+                remaining = None
+                if deadline is not None:
+                    remaining = max(0, int(deadline - asyncio.get_running_loop().time()))
                 return web.json_response(
                     {
                         "model": MODEL,
                         "model_id": CHECKPOINT,
                         "profile": PROFILE,
                         "max_model_len": context,
+                        "remaining_seconds": remaining,
+                        "minimum_remaining_seconds": {
+                            "probe": MIN_PROBE_SECONDS,
+                            "text": MIN_TEXT_SECONDS,
+                        },
+                        "session_required": project == "jobfainder",
+                        "sampling": {"temperature": 0, "top_p": 1.0},
                         "input_modalities": ["text"],
                         "json_schema": True,
                         "streaming": False,

@@ -19,6 +19,9 @@
   ein gefordertes Sprachniveau vom höheren Wunschniveau. Eine bereits
   genannte Wochenstundenzahl vermeidet die doppelte Frage nach dem
   Umfang der Teilzeitstelle.
+- Der lokale Textdienst meldet die verbleibende Sitzungszeit auf Anfrage.
+  Die gemeinsame Verbindungsprobe prüft auch, ob für eine erste
+  Textauswertung noch genügend Zeit bleibt.
 
 ## 0.3.0 · Entwurf vom 27.12.2026
 

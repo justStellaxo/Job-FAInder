@@ -150,7 +150,13 @@ def main():
         choices=sorted(service.PROJECTS),
         help="Erlaubtes Projekt. Für mehrere Anwendungen wiederholen.",
     )
-    parser.add_argument("--minutes", default=15, type=int, choices=range(1, 61), metavar="1..60")
+    parser.add_argument(
+        "--minutes",
+        default=15,
+        type=int,
+        metavar="4..60",
+        help="Bereitschaft für Probe und Text in Minuten (4 bis 60).",
+    )
     parser.add_argument(
         "--long-context",
         action="store_true",
@@ -160,9 +166,8 @@ def main():
     projects = dict.fromkeys(options.project or ["jobfainder"])
     if options.long_context and len(projects) != 1:
         parser.error("Für den Langkontext genau ein Projekt auswählen.")
-    reserve = service.PROBE_SECONDS + service.TEXT_SECONDS + service.CLEANUP_SECONDS
-    if "jobfainder" in projects and options.minutes * 60 < reserve:
-        parser.error("Für Verbindungsprobe und erste Auswertung mindestens vier Minuten wählen.")
+    if options.minutes * 60 < service.MIN_PROBE_SECONDS or options.minutes > 60:
+        parser.error("Für die Verbindungsprobe und erste Auswertung 4 bis 60 Minuten wählen.")
     tokens = credentials(projects)
     with private_output() as notify:
         try:
