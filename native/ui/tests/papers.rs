@@ -389,6 +389,59 @@ fn new_figure_and_degree_are_blocked_even_if_the_general_box_was_checked() -> Re
 }
 
 #[test]
+fn the_manual_comparison_distinguishes_goals_from_personal_skills_and_keeps_the_original()
+-> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    app.w.profile.cv = "Ich möchte Rust lernen.".into();
+    app.w.profile.confirmed = vec!["Rust".into()];
+    click(&mut app, &ctx, "Rust Developer");
+    let key = app.selected.clone().unwrap();
+    let texts = shown(&mut app, &ctx);
+    assert!(
+        texts
+            .iter()
+            .any(|s| s.contains("Erwähnt, aber nicht als eigene Kenntnis belegt"))
+    );
+    assert!(!texts.iter().any(|s| s.contains("Belegte Passagen")));
+    assert!(
+        !texts
+            .iter()
+            .any(|s| s.contains("Eigene Angaben im Lebenslauf"))
+    );
+    press_named(&mut app, &ctx, "Vollständigen CV als Entwurf übernehmen");
+    assert_eq!(app.db.load(app.id)?.entries[&key].draft, app.w.profile.cv);
+    assert!(find(&screen(&mut app, &ctx), "Aussage 1 bestätigen").is_none());
+    assert_eq!(app.w.profile.confirmed, ["Rust"]);
+    Ok(())
+}
+
+#[test]
+fn a_personal_source_can_be_selected_without_copying_someone_elses_skills() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    app.w.profile.cv =
+        "Aufgaben meiner Kollegen:\n• Programme in Rust\n\nIch nutze Rust für Berichte.".into();
+    click(&mut app, &ctx, "Rust Developer");
+    let key = app.selected.clone().unwrap();
+    let texts = shown(&mut app, &ctx);
+    assert!(
+        texts
+            .iter()
+            .any(|s| s.contains("Eigene Angaben im Lebenslauf"))
+    );
+    open(&mut app, &ctx, "Belegte Passagen");
+    let texts = shown(&mut app, &ctx);
+    assert!(!texts.iter().any(|s| s.contains("Programme in Rust")));
+    press_named(&mut app, &ctx, "Passage übernehmen");
+    assert_eq!(
+        app.db.load(app.id)?.entries[&key].draft,
+        "Ich nutze Rust für Berichte."
+    );
+    Ok(())
+}
+
+#[test]
 fn cv_passages_and_whole_copies_require_only_the_general_document_review() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let (mut app, ctx) = demo_app(dir.path())?;

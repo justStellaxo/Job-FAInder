@@ -366,7 +366,7 @@ pub(super) struct App {
     parked: std::collections::BTreeMap<i64, Inputs>,
     /// Recognised skills with the passage that names them.
     cv_skills: Option<Vec<(String, String)>>,
-    comparison: Option<Comparison>,
+    comparison: Option<cv::Comparison>,
     platform: String,
     local_url: String,
     selected: Option<String>,
@@ -464,12 +464,6 @@ struct Inputs {
     platform: String,
     finder: search_page::State,
     table: Option<data::Table>,
-}
-
-struct Comparison {
-    matched: Vec<String>,
-    missing: Vec<String>,
-    evidence: Vec<String>,
 }
 
 impl App {

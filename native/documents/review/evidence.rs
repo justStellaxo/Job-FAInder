@@ -30,6 +30,23 @@ fn unfinished(after: &str) -> bool {
     UNFINISHED.is_match(after)
 }
 
+/// A PDF line break can split the two sides of a single qualification,
+/// e.g. "Ich habe über\nRust gelesen." Check only adjacent physical lines.
+/// An unrelated independent line must remain available as its own source.
+fn wrapped_qualification(pair: &str, boundary: usize) -> bool {
+    let (first, second) = pair.split_at(boundary);
+    let first = first.trim();
+    let second = second.trim();
+    !first.is_empty()
+        && !second.is_empty()
+        && !first.ends_with(['.', '!', '?', ':'])
+        && !second.starts_with("Ich ")
+        && cv::bullet(second).is_none()
+        && cv::personal_skill_context(pair) != pair
+        && cv::personal_skill_context(first) == first
+        && cv::personal_skill_context(second) == second
+}
+
 /// Keep a denial and its object together when indexing and comparing literal
 /// quotes. For example, neither half of "Keine Erfahrung mit\nRust" alone
 /// conveys the applicant's statement. Keep independent CV entries separate.
@@ -48,6 +65,10 @@ fn document_lines<'a>(text: &'a str, subject: Option<&'a str>) -> impl Iterator<
     text.split_inclusive('\n').filter_map(move |part| {
         end += part.len();
         let line = &text[start..end];
+        let following = text[end..]
+            .split_once('\n')
+            .map_or(&text[end..], |(part, _)| part);
+        let pair = &text[end - part.len()..end + following.len()];
         let next = &text[line.trim_end_matches(['\r', '\n']).len() + start..];
         // Check the context on either side of the break, with the omitted
         // skill represented by an empty span at the boundary.
@@ -56,7 +77,8 @@ fn document_lines<'a>(text: &'a str, subject: Option<&'a str>) -> impl Iterator<
             && (in_denial(end)
                 || cv::denied(line, line.len(), line.len())
                 || cv::denied(next, 0, 0)
-                || unfinished(next))
+                || unfinished(next)
+                || wrapped_qualification(pair, part.len()))
         {
             return None;
         }
@@ -122,16 +144,42 @@ fn sentences(line: &str) -> impl Iterator<Item = &str> {
         .filter(|s| !s.is_empty())
 }
 
-/// Literal copies are checked against the full CV. Restrict only the
-/// separate evidence used to validate a new claim or interview example.
-pub(super) fn experience(text: &str) -> String {
+fn personal_statements(text: &str) -> impl Iterator<Item = &str> {
     review_lines(text)
         .filter(|line| !denied_group(line))
         .flat_map(sentences)
         .map(cv::personal_skill_context)
         .filter(|passage| !passage.is_empty())
-        .collect::<Vec<_>>()
-        .join("\n")
+}
+
+/// Keep original positions for the manual comparison. A word can occur
+/// both under a supplier heading and in an independent personal entry.
+pub(crate) fn personal_positions(text: &str) -> impl Fn(&std::ops::Range<usize>) -> bool {
+    let mut spans: Vec<std::ops::Range<usize>> = Vec::new();
+    for part in personal_statements(text) {
+        // Each non-empty part is a borrowed slice of this exact CV.
+        let start = part.as_ptr().addr() - text.as_ptr().addr();
+        let end = start + part.len();
+        if let Some(last) = spans.last_mut()
+            && text[last.end..start].trim().is_empty()
+        {
+            // A wrapped multiword skill can occupy both lines.
+            last.end = end;
+        } else {
+            spans.push(start..end);
+        }
+    }
+    move |hit| {
+        spans
+            .get(spans.partition_point(|part| part.end <= hit.start))
+            .is_some_and(|part| part.start <= hit.start && hit.end <= part.end)
+    }
+}
+
+/// Literal copies are checked against the full CV. Restrict only the
+/// separate evidence used to validate a new claim or interview example.
+pub(super) fn experience(text: &str) -> String {
+    personal_statements(text).collect::<Vec<_>>().join("\n")
 }
 
 /// A separate predicate can add a fact even if no keyword is recognised
@@ -825,6 +873,12 @@ fn reading_or_recruiting_cannot_confirm_a_new_statement_of_own_experience() {
         ),
         (
             "Ich habe über die Entwicklung mit Rust gelesen.",
+            "Rust",
+            "Ich nutze Rust.",
+        ),
+        ("Ich habe über\nRust gelesen.", "Rust", "Ich nutze Rust."),
+        (
+            "Ich habe Entwickler mit\r\nRust-Erfahrung eingestellt.",
             "Rust",
             "Ich nutze Rust.",
         ),

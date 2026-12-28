@@ -990,6 +990,8 @@ fn reporting_or_reading_about_a_skill_is_not_a_personal_example() {
     for task in [&ANALYSIS, &INTERVIEW] {
         for cv in [
             "Ich habe über die Entwicklung mit Rust gelesen.",
+            "Ich habe über\nRust gelesen.",
+            "Ich habe Entwickler mit\r\nRust-Erfahrung eingestellt.",
             "Ich habe die Entwicklung mit Rust beobachtet.",
             "Ich habe Entwickler bei der Arbeit mit Rust beobachtet.",
             "Ich durfte der Entwicklung mit Rust zusehen.",

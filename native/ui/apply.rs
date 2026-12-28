@@ -729,46 +729,48 @@ impl App {
         let mut edit = false;
         let e = self.w.entries.get_mut(key).unwrap();
         let cv = &self.w.profile.cv;
-        let comparison = self.comparison.get_or_insert_with(|| {
-            let text = e.job.text();
-            let missing = cv::gaps(cv, &text);
-            let matched = cv::skills(&text)
-                .into_iter()
-                .filter(|s| !missing.contains(s))
-                .collect();
-            Comparison {
-                matched,
-                missing,
-                evidence: cv::evidence(cv, &text),
+        let comparison = self
+            .comparison
+            .get_or_insert_with(|| cv::comparison(cv, &e.job.text()));
+        for (label, skills) in [
+            ("Eigene Angaben im Lebenslauf", &comparison.matched),
+            (
+                "Erwähnt, aber nicht als eigene Kenntnis belegt",
+                &comparison.mentioned,
+            ),
+            (
+                "Widersprüchliche Angaben im Lebenslauf",
+                &comparison.conflicting,
+            ),
+            ("Im Lebenslauf nicht erkannt", &comparison.missing),
+        ] {
+            if !skills.is_empty() {
+                ui.label(design::bold(ui, label, 17.));
+                ui.label(skills.join(", "));
             }
-        });
-        if !comparison.matched.is_empty() {
-            ui.label(design::bold(ui, "Im Lebenslauf gefunden", 17.));
-            ui.label(comparison.matched.join(", "));
-        }
-        if !comparison.missing.is_empty() {
-            ui.label(design::bold(ui, "Im Lebenslauf nicht erkannt", 17.));
-            ui.label(comparison.missing.join(", "));
         }
         design::hint(
             ui,
             "Übernommener Lebenslauftext ist bereits bestätigt. Die Auswahl für die Stellensuche bleibt unabhängig davon.",
         );
-        ui.collapsing("Belegte Passagen für den Entwurf auswählen", |ui| {
-            for passage in &comparison.evidence {
-                if !cv.contains(passage) {
-                    continue;
-                }
-                ui.label(passage);
-                if !e.draft.contains(passage) && ui.small_button("Passage übernehmen").clicked() {
-                    if !e.draft.is_empty() {
-                        e.draft.push_str("\n\n");
+        if !comparison.evidence.is_empty() {
+            ui.collapsing("Belegte Passagen für den Entwurf auswählen", |ui| {
+                for passage in &comparison.evidence {
+                    if !cv.contains(passage) {
+                        continue;
                     }
-                    e.draft.push_str(passage);
-                    edit = true;
+                    ui.label(passage);
+                    if !e.draft.contains(passage) && ui.small_button("Passage übernehmen").clicked()
+                    {
+                        if !e.draft.is_empty() {
+                            e.draft.push_str("\n\n");
+                        }
+                        e.draft.push_str(passage);
+                        edit = true;
+                    }
                 }
-            }
-        });
+            });
+        }
         self.draft_editor(ui, key, edit, request)
     }
 

@@ -1403,6 +1403,37 @@ Die Tests `test_worker_requires_the_only_engine_process_to_finish_cleanly`,
 `test_completed_answers_survive_a_subsequent_review_error` bestanden
 im vollständigen Lauf mit 139 Python-Prüfungen.
 
+### Manueller Lebenslaufvergleich am 28.12.2026
+
+Beim Prüfen von K03 im Linux-Fenster war die lokale Analyse korrekt.
+Daneben erschien „Ich möchte Python lernen.“ als belegte Passage
+für den Entwurf. Die manuelle Suche nach Begriffen hatte die Bedeutung
+des Satzes übergangen.
+
+Der Vergleich trennt jetzt eigene Angaben, bloße Erwähnungen,
+Widersprüche und fehlende Begriffe. Die Reihenfolge folgt der Anzeige.
+Ein Eintrag nach „Lernziele“ oder „Aufgaben meiner Kollegen“ ist keine
+eigene Kenntnis. Ein späterer eigener Satz zur gleichen Kenntnis bleibt
+auswählbar. Bei widersprüchlichen Angaben entfällt die gesamte betroffene
+Passage, auch wenn sie eine weitere passende Kenntnis enthält.
+
+| Beispiel | Erwartung im Vergleich |
+| --- | --- |
+| K02, „Keine Erfahrung mit“ vor einer Liste | Auch beim zweiten Stichpunkt keine eigene Kenntnis vorschlagen. |
+| K03, „Ich möchte Python lernen.“ | Python als Erwähnung zeigen. Keine Passage zur Übernahme vorschlagen. |
+| K04, JavaScript im Lebenslauf und Java in der Anzeige | Java als nicht erkannt anzeigen. |
+| K07, „Ich nutze SQL.“ | Den Originalsatz anbieten. Keine Dauer ergänzen. |
+| „Ich habe über“ und in der Folgezeile „Rust gelesen.“ | Die Angabe „Ich nutze Rust.“ in einem neuen Entwurf, Anschreiben oder E-Mail-Text einzeln prüfen. |
+
+Der vollständige Lebenslauf kann weiterhin unverändert als Entwurf
+übernommen werden. Die Auswahl für die Suche bleibt davon unabhängig.
+Die Prüfungen `the_manual_comparison_distinguishes_goals_from_personal_skills_and_keeps_the_original`,
+`a_personal_source_can_be_selected_without_copying_someone_elses_skills`,
+`the_comparison_never_copies_a_disputed_skill_as_part_of_another_match`,
+`a_wrapped_goal_cannot_turn_into_a_positive_on_the_next_line` und
+`reading_or_recruiting_cannot_confirm_a_new_statement_of_own_experience`
+decken die Originalübernahme, einzelne Passagen und neue Aussagen ab.
+
 ## Auswertung
 
 Jede Zeile ist ein neuer, unabhängiger Auftrag. Ausschließlich die Texte aus den Eingabespalten gelangen an das Modell. Die IDs und Sollwerte bleiben in der lokalen Auswertung. `∅` bedeutet JSON-null. `\n` und `\r\n` stehen für echte Zeilenumbrüche. Für A und G ist der ganze Anzeigensatz das Referenzzitat. Bei `match` ist der Lebenslaufsatz das zweite Referenzzitat. Bei allen anderen Kategorien muss `cv_quote` als null vorhanden sein. Ein kürzerer wortgetreuer Beleg genügt nur, wenn der vollständige lokale Zusammenhang einschließlich Einschränkungen die Aussage stützt. Körperlich zusammengehörige Zeichen wie C++ dürfen nicht abgeschnitten werden.

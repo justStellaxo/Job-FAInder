@@ -2,6 +2,10 @@
 
 ## Noch nicht veröffentlicht
 
+- Der Lebenslaufvergleich unterscheidet eigene Kenntnisse, bloße
+  Erwähnungen und Widersprüche. Ein Lernziel oder die Aufgabe einer
+  anderen Person wird auch ohne KI nicht als eigene Erfahrung angeboten.
+  Der vollständige Originaltext bleibt übernehmbar.
 - In den Einstellungen lässt sich Glimmer auf dem eigenen Rechner für
   Stellenanalyse, Gesprächsfragen und Lebenslaufvorschläge auswählen.
   [Einrichtung und Grenzen](docs/rust-desktop.md#glimmer-auf-diesem-rechner)

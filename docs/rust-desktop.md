@@ -329,9 +329,13 @@ Die App wechselt nie automatisch zu OpenAI.
    Das Original bleibt erhalten. Die Übernahme erteilt keine Freigabe.
    Prüfe zusätzliche Angaben vor der Ausgabe einzeln.
 
-Ohne KI kannst du einzelne belegte Passagen oder den ganzen Text
-übernehmen und selbst bearbeiten. Die Einzelanalyse und die
-Gesprächsvorbereitung bleiben getrennte optionale Anfragen.
+Auch ohne KI zeigt der Vergleich, welche Kenntnisse aus der Anzeige
+du selbst nennst. Ein Lernwunsch zählt als Erwähnung. Bei widersprüchlichen
+Angaben schlägt die App die betroffene Passage nicht für den Entwurf vor.
+**Im Lebenslauf nicht erkannt** sagt nur etwas über den Text aus.
+Du kannst einzelne belegte Passagen oder den ganzen Lebenslauf übernehmen
+und selbst bearbeiten. Die Einzelanalyse und die Gesprächsvorbereitung
+bleiben getrennte optionale Anfragen.
 
 ### E-Mail oder Formular
 

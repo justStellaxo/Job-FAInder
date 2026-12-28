@@ -10,6 +10,7 @@ pub use bundle::{bundle, pages};
 pub use letter::{conflicting_addressee, letter, mail_text, recipient, subject};
 pub use message::{Message, address};
 pub use pdf::{list, pdf, pdf_blocks, unsupported};
+pub(crate) use review::personal_positions;
 pub use review::{Evidence, evidence, evidence_for, placeholders, questions, requirements};
 
 use anyhow::{Context, Result, bail, ensure};

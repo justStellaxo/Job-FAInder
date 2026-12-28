@@ -1192,9 +1192,12 @@ pub fn gaps(cv: &str, job: &str) -> Vec<String> {
 
 /// Keep the positions of positive matches from the complete text. Analysing
 /// each passage again in isolation can lose a negation on the preceding line.
-fn sourced_mentions(cv: &str) -> impl Iterator<Item = (&'static str, &str)> {
+fn sourced_mentions(
+    cv: &str,
+    hits: impl Iterator<Item = (&'static str, Range<usize>)>,
+) -> impl Iterator<Item = (&'static str, &str)> {
     let mut parts = passages(cv).into_iter().peekable();
-    mentions(cv).into_iter().filter_map(move |(skill, hit)| {
+    hits.filter_map(move |(skill, hit)| {
         while parts.peek().is_some_and(|p| p.end <= hit.start) {
             parts.next();
         }
@@ -1209,7 +1212,7 @@ fn sourced_mentions(cv: &str) -> impl Iterator<Item = (&'static str, &str)> {
 /// Every recognised skill with its first positive passage.
 pub fn sources(cv: &str) -> Vec<(String, String)> {
     let mut seen = HashSet::new();
-    sourced_mentions(cv)
+    sourced_mentions(cv, mentions(cv).into_iter())
         .filter(|(skill, _)| seen.insert(*skill))
         .map(|(skill, line)| (skill.to_owned(), line.to_owned()))
         .collect()
@@ -1305,17 +1308,97 @@ pub fn skill_source(cv: &str, skill: &str) -> Option<String> {
     None
 }
 
-/// Unchanged CV passages that mention a skill from the job, in CV order.
-pub fn evidence(cv: &str, job: &str) -> Vec<String> {
-    let wanted: HashSet<_> = mentions(job).into_iter().map(|(s, _)| s).collect();
-    let mut seen = HashSet::new();
-    sourced_mentions(cv)
-        .filter(|(skill, p)| wanted.contains(skill) && seen.insert(*p))
-        .map(|(_, p)| p.to_owned())
-        .collect()
+#[derive(Default)]
+pub(crate) struct Comparison {
+    pub matched: Vec<String>,
+    pub mentioned: Vec<String>,
+    pub conflicting: Vec<String>,
+    pub missing: Vec<String>,
+    pub evidence: Vec<String>,
+}
+
+/// Track eligible positions separately from the names in the document.
+/// A later personal example never qualifies an earlier supplier list.
+struct PersonalSkills<'a> {
+    named: HashSet<&'static str>,
+    denied: HashSet<&'static str>,
+    entries: Vec<(&'static str, &'a str)>,
+}
+
+impl<'a> PersonalSkills<'a> {
+    fn new(cv: &'a str) -> Self {
+        let mut denied = HashSet::new();
+        let hits = collect_mentions(cv, |name| {
+            denied.insert(name);
+        });
+        let named = hits.iter().map(|(name, _)| *name).collect();
+        let personal = documents::personal_positions(cv);
+        let entries =
+            sourced_mentions(cv, hits.into_iter().filter(|(_, hit)| personal(hit))).collect();
+        Self {
+            named,
+            denied,
+            entries,
+        }
+    }
+
+    /// Keep the entire source passage, including all qualifications.
+    /// The shorter personal clause is only used to locate the hit.
+    fn passages(&self, wanted: &[String]) -> impl Iterator<Item = &'a str> {
+        let wanted: HashSet<_> = wanted.iter().map(String::as_str).collect();
+        let mut seen = HashSet::new();
+        self.entries.iter().filter_map(move |&(name, passage)| {
+            (wanted.contains(name) && seen.insert(passage)).then_some(passage)
+        })
+    }
+
+    fn disputed_passages(&self) -> HashSet<&'a str> {
+        self.entries
+            .iter()
+            .filter_map(|&(name, line)| self.denied.contains(name).then_some(line))
+            .collect()
+    }
+}
+
+pub(crate) fn comparison(cv: &str, job: &str) -> Comparison {
+    let mut result = Comparison::default();
+    let wanted = skills(job);
+    if wanted.is_empty() {
+        return result;
+    }
+    let cv = PersonalSkills::new(cv);
+    let own: HashSet<_> = cv.entries.iter().map(|(name, _)| *name).collect();
+    for name in wanted {
+        let term = name.as_str();
+        if own.contains(term) && cv.denied.contains(term) {
+            result.conflicting.push(name);
+        } else if own.contains(term) {
+            result.matched.push(name);
+        } else if cv.named.contains(term) || cv.denied.contains(term) {
+            result.mentioned.push(name);
+        } else {
+            result.missing.push(name);
+        }
+    }
+    // A disputed claim can occur in the same sentence as a valid match,
+    // even if the disputed skill isn't mentioned by the employer.
+    let disputed = cv.disputed_passages();
+    result.evidence = cv
+        .passages(&result.matched)
+        .filter(|line| !disputed.contains(line))
+        .map(str::to_owned)
+        .collect();
+    result
 }
 
 fn mentions(text: &str) -> Vec<(&'static str, Range<usize>)> {
+    collect_mentions(text, |_| {})
+}
+
+fn collect_mentions(
+    text: &str,
+    mut on_denial: impl FnMut(&'static str),
+) -> Vec<(&'static str, Range<usize>)> {
     let links: Vec<_> = LINKS.find_iter(text).map(|m| m.range()).collect();
     let mut found = Vec::new();
     let in_denial = denied_items(text);
@@ -1354,6 +1437,7 @@ fn mentions(text: &str) -> Vec<(&'static str, Range<usize>)> {
             || denied(text, hit.start(), hit.end())
             || negated_end.is_some_and(|end: usize| LIST_GAP.is_match(&text[end..hit.start()]));
         if negated {
+            on_denial(alias.skill);
             negated_end = Some(hit.end());
         } else {
             found.push((alias.skill, hit.range()));
@@ -1810,6 +1894,15 @@ mod tests {
         sync::atomic::{AtomicU32, Ordering},
     };
 
+    // Inspect individual positive occurrences, even if a separate denial
+    // will keep the skill out of the user's suggested draft passages.
+    fn evidence(cv: &str, job: &str) -> Vec<String> {
+        PersonalSkills::new(cv)
+            .passages(&skills(job))
+            .map(str::to_owned)
+            .collect()
+    }
+
     struct Dir(PathBuf);
 
     impl Dir {
@@ -2231,6 +2324,113 @@ mod tests {
             skill_source(cv, "Rust").as_deref(),
             Some("Seit Mai nutze ich Rust")
         );
+    }
+
+    #[test]
+    fn only_a_personal_mention_can_suggest_an_original_passage() {
+        for text in [
+            "Ich möchte Python lernen.",
+            "Ich lese über Python.",
+            "Ich habe mich als Python-Entwickler beworben.",
+            "Lernziele\n• Python",
+            "Leistungen des externen Dienstleisters:\n• Python",
+            "## Aufgaben meiner Kollegen\n\n- Python",
+        ] {
+            assert!(
+                comparison(text, "Kenntnisse in Python.")
+                    .evidence
+                    .is_empty(),
+                "{text}"
+            );
+        }
+        let text = "Lernziele\n• Python\n\nIch nutze Python im Vertrieb.";
+        assert_eq!(
+            comparison(text, "Python").evidence,
+            ["Ich nutze Python im Vertrieb."]
+        );
+    }
+
+    #[test]
+    fn a_recruiting_clause_keeps_its_context_but_never_proves_the_recruited_skill() {
+        let text = "Ich habe mit Rust gearbeitet und Entwickler mit SQL-Erfahrung eingestellt.";
+        assert!(comparison(text, "SQL").evidence.is_empty());
+        assert_eq!(comparison(text, "Rust").evidence, [text]);
+        let text = "Ich nutze Rust. Ich möchte Python lernen.";
+        assert_eq!(comparison(text, "Rust").evidence, [text]);
+        assert!(comparison(text, "Python").evidence.is_empty());
+    }
+
+    #[test]
+    fn the_same_word_in_a_supplier_list_does_not_inherit_the_later_personal_match() {
+        let text = "Leistungen des externen Dienstleisters:\n• Betrieb von Kubernetes\n\nIch nutze Kubernetes täglich.";
+        assert_eq!(
+            comparison(text, "K8s").evidence,
+            ["Ich nutze Kubernetes täglich."]
+        );
+        let text = "Ich schreibe Java-\r\nScript.";
+        assert_eq!(comparison(text, "JavaScript").evidence, [text]);
+        assert!(comparison(text, "Java").evidence.is_empty());
+    }
+
+    #[test]
+    fn conflicting_practice_claims_need_review_before_suggesting_a_single_passage() {
+        let text = "Keine Erfahrung mit Rust.\nIch programmiere mit Rust.";
+        let checked = comparison(text, "Rust");
+        assert!(checked.evidence.is_empty());
+        assert_eq!(checked.conflicting, ["Rust"]);
+        let text = "Keine Erfahrung mit\n• SQL\n• K8s\n\nIch nutze Kubernetes täglich.";
+        let checked = comparison(text, "Kubernetes");
+        assert!(checked.evidence.is_empty());
+        assert_eq!(checked.conflicting, ["Kubernetes"]);
+    }
+
+    #[test]
+    fn the_comparison_never_copies_a_disputed_skill_as_part_of_another_match() {
+        let cv = "Ich habe mit SQL und Rust gearbeitet.\nKeine Erfahrung mit Rust.\nIch nutze SQL im Lager.";
+        let checked = comparison(cv, "SQL und Rust");
+        assert_eq!(checked.conflicting, ["Rust"]);
+        assert_eq!(checked.matched, ["SQL"]);
+        assert_eq!(checked.evidence, ["Ich nutze SQL im Lager."]);
+        assert_eq!(comparison(cv, "SQL").evidence, ["Ich nutze SQL im Lager."]);
+    }
+
+    #[test]
+    fn the_manual_comparison_separates_mentions_denials_and_missing_terms_in_posting_order() {
+        let cv = "Ich möchte Rust lernen.\nKeine Erfahrung mit\n• K8s\n• Python\n\nIch nutze SQL.\nIch arbeite mit JavaScript.";
+        let checked = comparison(cv, "Java, Python, Kubernetes, Rust, SQL und SQL.");
+        assert_eq!(checked.matched, ["SQL"]);
+        assert_eq!(checked.missing, ["Java"]);
+        assert_eq!(checked.mentioned, ["Python", "Kubernetes", "Rust"]);
+        assert!(checked.conflicting.is_empty());
+        assert_eq!(checked.evidence, ["Ich nutze SQL."]);
+    }
+
+    #[test]
+    fn a_wrapped_goal_cannot_turn_into_a_positive_on_the_next_line() {
+        for text in [
+            "Ich möchte Kenntnisse in\nPython erwerben.",
+            "Ich möchte eines Tages\nmit Python arbeiten.",
+            "Ich möchte später mit\n  Python arbeiten.",
+            "Ich habe über\nPython gelesen.",
+            "Ich habe Entwickler mit\r\nPython-Erfahrung eingestellt.",
+        ] {
+            let comparison = comparison(text, "Kenntnisse in Python.");
+            assert_eq!(comparison.mentioned, ["Python"], "{text}");
+            assert!(comparison.evidence.is_empty(), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_wrapped_duration_and_a_new_sentence_are_not_reading_about_a_skill() {
+        for text in [
+            "Ich habe über\nfünf Jahre Python verwendet.",
+            "Ich habe über Rust gelesen.\nIch schreibe Python.",
+            "Qualifikationen\nIch schreibe Python.",
+        ] {
+            let comparison = comparison(text, "Kenntnisse in Python.");
+            assert_eq!(comparison.matched, ["Python"], "{text}");
+            assert_eq!(comparison.evidence.len(), 1, "{text}");
+        }
     }
 
     #[test]
