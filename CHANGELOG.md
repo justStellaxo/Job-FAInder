@@ -2,6 +2,15 @@
 
 ## Noch nicht veröffentlicht
 
+- Läuft eine Anfrage an Glimmer in die Zeitgrenze, bleibt die lokale
+  Sitzung danach benutzbar. Bisher konnten App und Dienst fast
+  gleichzeitig abbrechen und so die ganze Sitzung beenden.
+- Nach dem Beenden während einer Anfrage lässt sich der lokale Dienst
+  sofort neu starten. Schließt du während einer Messung das Terminal,
+  endet auch der Modellprozess.
+- Die [Einrichtung](tools/glimmer/README.md) nennt Grafikspeicher und
+  Downloadgröße vor dem ersten Befehl und erklärt, woher du den
+  passenden Dienst zum Programmpaket bekommst.
 - Der Lebenslaufvergleich unterscheidet eigene Kenntnisse, bloße
   Erwähnungen und Widersprüche. Ein Lernziel oder die Aufgabe einer
   anderen Person wird auch ohne KI nicht als eigene Erfahrung angeboten.

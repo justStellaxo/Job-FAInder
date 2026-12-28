@@ -1594,6 +1594,36 @@ blieb der eigene Beleg nutzbar. Bei einer ausdrücklichen eigenen Verneinung
 wurde der Vorschlag als widersprüchlich abgewiesen. Die zwanzig Jahre
 erschienen in keinem der Ergebnisse.
 
+### Dritter Geräteversuch am 28.12.2026
+
+Um 10:10 UTC wurde für dieselben 40 erfundenen Beispiele noch einmal
+das vorgesehene Gerät angefordert. Der Anbieter lehnte mit HTTP 503 ab,
+das Prüfprogramm startete nicht. Die Freigabe ist bestätigt, das Guthaben
+blieb unverändert. Es gab keine automatische Wiederholung. Für das
+vorgesehene Modell liegen weiterhin keine Messwerte vor.
+
+### Zweitprüfung des lokalen Dienstes am 28.12.2026
+
+Ein zweiter Prüfer hat Verbindung, Dienst und Anleitung unabhängig
+durchgesehen. Fünf Gegenproben scheiterten vor der Korrektur.
+
+| Befund | Prüfung |
+| --- | --- |
+| Ein Zeitablauf brach dieselbe Antwort zweimal ab und konnte die Sitzung beenden. | `test_client_and_service_timeouts_cancel_one_generation_only_once` |
+| Beim Beenden konnte ein zusätzlicher Verbindungsabbruch das Aufräumen unterbrechen. | `test_a_hangup_during_shutdown_does_not_interrupt_the_cleanup` |
+| Nach dem Ende während einer Anfrage blieb der Anschluss kurze Zeit belegt. | `test_a_new_session_can_start_right_after_a_stop_during_a_request` |
+| Beim Schließen des Terminals konnte der Modellprozess einer Messung weiterlaufen. | `test_closing_the_terminal_stops_the_separate_worker_session` |
+| Ein abgelehnter Zugang nannte die Regeln nicht. | `test_rejected_or_interrupted_credentials_explain_the_rules_without_a_traceback` |
+
+Am Rust-Client fand die Zweitprüfung keinen Fehler. Alle Prüfungen
+verwenden nachgebildete Antworten, kein Modell wurde geladen.
+
+Zwei Fragen lassen sich nur auf einem Gerät klären. Auf Karten mit
+32 GB könnte der Start erst nach dem Laden wegen zu knapper Reserve
+abbrechen. Außerdem könnte Strg+C im Terminal eine laufende Antwort
+sofort abbrechen, statt sie kurz abschließen zu lassen. Beides ist aus
+dem Quelltext abgeleitet und nicht gemessen.
+
 ## Auswertung
 
 Jede Zeile ist ein neuer, unabhängiger Auftrag. Ausschließlich die Texte aus den Eingabespalten gelangen an das Modell. Die IDs und Sollwerte bleiben in der lokalen Auswertung. `∅` bedeutet JSON-null. `\n` und `\r\n` stehen für echte Zeilenumbrüche. Für A und G ist der ganze Anzeigensatz das Referenzzitat. Bei `match` ist der Lebenslaufsatz das zweite Referenzzitat. Bei allen anderen Kategorien muss `cv_quote` als null vorhanden sein. Ein kürzerer wortgetreuer Beleg genügt nur, wenn der vollständige lokale Zusammenhang einschließlich Einschränkungen die Aussage stützt. Körperlich zusammengehörige Zeichen wie C++ dürfen nicht abgeschnitten werden.

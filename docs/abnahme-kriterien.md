@@ -355,7 +355,7 @@ Dienst noch persönliche Unterlagen.
 
 Die [Aufgaben](aufgaben.md#lokale-ki-mit-glimmer) gehören dem JobFINDER-Team.
 Der [Prüfbericht](lokale-kipruefung.md) nennt die Teilnachweise und offenen
-Geräteprüfungen. Stand 28.12.2026. Beide Geräteversuche endeten vor
+Geräteprüfungen. Stand 28.12.2026. Alle drei Geräteversuche endeten vor
 dem Modellstart. Zur fachlichen Freigabe gehört ein erfolgreicher
 Lauf mit dem vorgesehenen Modell und dessen Zeitgrenzen. Die
 [Formatprüfung](../tools/glimmer/GRAMMAR.md) mit echtem Tokenizer,

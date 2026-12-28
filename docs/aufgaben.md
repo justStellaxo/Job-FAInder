@@ -37,8 +37,8 @@ automatisierte Prüfungen und tatsächliche Modellantworten.
 
 ### Stand der vier Aufgaben am 28.12.2026
 
-**Offen bleibt die Abnahme auf dem Zielgerät.** Bei beiden
-[Geräteversuchen](lokale-kipruefung.md#zweiter-geräteversuch-am-28122026)
+**Offen bleibt die Abnahme auf dem Zielgerät.** Bei allen drei
+[Geräteversuchen](lokale-kipruefung.md#dritter-geräteversuch-am-28122026)
 endete die Zuweisung vor dem Start des Modells. Die ergänzende
 CPU-Diagnose verwendet andere Gewichte. Alle Beispiele sind erfunden.
 
@@ -53,7 +53,7 @@ abgewiesenen Analyseversuchen blieb der vorige Bericht erhalten.
 | KI-01 | [Einrichtung](../tools/glimmer/README.md), Sitzungsbindung und [drei getrennte Zugänge](lokale-kipruefung.md#drei-getrennte-zugänge-am-28122026) mit einer simulierten Modellinstanz | Gemeinsamer Textbetrieb mit den vorgesehenen Gewichten und den Partneranwendungen |
 | KI-02 | 30 positive Musterfälle und zwölf Schutzfälle. Der [manuelle Vergleich](lokale-kipruefung.md#manueller-lebenslaufvergleich-am-28122026) unterscheidet eigene Angaben, bloße Erwähnungen und Widersprüche. [Sammelauswahl und Einzelbestätigung](lokale-kipruefung.md#widersprüche-bei-auswahl-und-freigabe-am-28122026) sind geprüft. Die CPU-Antworten sind unten getrennt ausgewertet. | Analyse, Gespräch und Lebenslauf auf dem Zielgerät fachlich bewerten |
 | KI-03 | Zustimmung, Entwurf, Abbruch, Ausfall und Neustart im [Linux-Fenster](lokale-kipruefung.md#glimmer-im-linux-fenster-am-28122026). Für 524.288 Token sind nur die Schutzprüfungen mit simulierter Kapazität belegt. | Tatsächlichen Speicherbedarf, Laufzeiten und Abbruch auf dem Zielgerät messen |
-| KI-04 | [Sieben Antwortformate](../tools/glimmer/GRAMMAR.md) mit echtem Tokenizer, 139 Python-Prüfungen und 40 Anfragen über den [lokalen Testdienst](../tools/glimmer/REVIEW.md#über-die-lokale-verbindung-nachprüfen) mit vorgegebenen Antworten | Gerätebetrieb und fachliche Qualität für alle Gruppen belegen. K11 und K12 bleiben reine Bedienprüfungen. |
+| KI-04 | [Sieben Antwortformate](../tools/glimmer/GRAMMAR.md) mit echtem Tokenizer, 145 Python-Prüfungen und 40 Anfragen über den [lokalen Testdienst](../tools/glimmer/REVIEW.md#über-die-lokale-verbindung-nachprüfen) mit vorgegebenen Antworten | Gerätebetrieb und fachliche Qualität für alle Gruppen belegen. K11 und K12 bleiben reine Bedienprüfungen. |
 
 **[Ergebnisse der CPU-Diagnose](lokale-kipruefung.md#vierzig-cpu-antworten-am-28122026)**
 
