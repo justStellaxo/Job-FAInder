@@ -624,6 +624,31 @@ Ausgewählte Gegenproben aus den 89 Python-Prüfungen und den Rust-Tests
 - `test_no_result_from_a_different_ticket_prompt_or_position_is_accepted`
 - `test_top_level_failures_cannot_be_hidden_by_a_second_progress_object`
 
+### Eingeschränkte Pflichten und Personalwahl am 28.12.2026
+
+Die drei ersten Gegenproben scheiterten zunächst in der deutschen
+Auswertung. Der anschließende Test mit eigenen Tätigkeiten und
+allgemeinen Überschriften deckte außerdem zu weit gefasste Filter auf.
+Alle vier Prüfungen bestehen jetzt.
+
+- `hiring_people_with_compound_skill_names_is_not_personal_practice`
+  prüft unter anderem die Einstellung von Entwicklern mit Rust-Erfahrung
+  und das Auswerten von Bewerbungen. Eigene Arbeit mit Rust bleibt
+  verwertbar, wenn ein anderer Satzteil die SQL-Erfahrung eingestellter
+  Personen beschreibt.
+- `flexible_contact_phrases_and_numbers_ending_in_apparent_years_stay_private`
+  hält in Analyse und Gespräch Namen nach „Rückfragen gerne an“ sowie
+  Telefonnummern mit einem Ziffernblock wie „2020-2025“ aus den Zitaten
+  heraus. Echte Jahresbereiche bei einer Tätigkeit bleiben erhalten.
+- `a_restricted_list_does_not_create_a_general_obligation` verwirft
+  einzelne Punkte unter „Nur für Vollzeitkräfte“, wenn die Einschränkung
+  im ausgewählten Zitat fehlen würde. Das gilt auch für den Beleg einer
+  Lebenslaufänderung. Eine unabhängige Aufgabe im nächsten Abschnitt
+  bleibt sichtbar.
+- `general_headings_preserve_requirements_for_the_whole_role` bestätigt,
+  dass allgemeine Überschriften wie „Für diese Position bringen Sie mit“
+  die darunterstehenden Aufgaben zulassen.
+
 ## Auswertung
 
 Jede Zeile ist ein neuer, unabhängiger Auftrag. Ausschließlich die Texte aus den Eingabespalten gelangen an das Modell. Die IDs und Sollwerte bleiben in der lokalen Auswertung. `∅` bedeutet JSON-null. `\n` und `\r\n` stehen für echte Zeilenumbrüche. Für A und G ist der ganze Anzeigensatz das Referenzzitat. Bei `match` ist der Lebenslaufsatz das zweite Referenzzitat. Bei allen anderen Kategorien muss `cv_quote` als null vorhanden sein. Ein kürzerer wortgetreuer Beleg genügt nur, wenn der vollständige lokale Zusammenhang einschließlich Einschränkungen die Aussage stützt. Körperlich zusammengehörige Zeichen wie C++ dürfen nicht abgeschnitten werden.

@@ -23,6 +23,11 @@
   und die Beobachtung fremder Tätigkeiten reichen in den geprüften
   Fällen als Erfahrungsbeleg nicht aus. Eine Umstellung im Lebenslauf
   darf keine Personalverantwortung nahelegen.
+- Glimmer prüft auch, wessen Kenntnisse eine Aussage beschreibt.
+  Eine Einstellung von Fachkräften mit einer bestimmten Qualifikation
+  belegt diese Qualifikation für die einstellende Person nicht.
+  Pflichten für eine einzelne Gruppe werden in den geprüften Listen
+  nicht auf alle Bewerber übertragen.
 - Wenn die verbleibende Zeit für eine lokale Auswertung zu knapp ist,
   sperrt JobFINDER weitere Anfragen. Bereits geprüfte Vorschläge lassen
   sich weiter bearbeiten und als Entwurf speichern. Nach einem Ausfall

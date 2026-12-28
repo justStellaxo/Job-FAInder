@@ -20,7 +20,9 @@ static PRIVATE: LazyLock<Regex> = LazyLock::new(|| {
         r"(?i)@|https?://|www\.|(?:\d[ ().+/–—‐‑-]*){7}|",
         r"\b(?:\d{5}\s+\p{L}{2,}|[\p{L}-]+(?:straße|strasse|str\.?|weg|platz|gasse|ring|allee|ufer)\s+\d{1,4}\p{L}?\b)|",
         r"\b(?:kontakt|kontaktperson\w*|kontaktdaten|telefon|handy(?:nummer)?|mobil(?:telefon|nummer)|durchwahl|anschrift|geburts\w*|",
-        r"ansprech(?:partner\w*|person\w*)|wenden sie sich an|rückfragen (?:bitte )?(?:an|steht|wenden)|",
+        r"ansprech(?:partner\w*|person\w*)|wenden sie sich an|erreichbar unter|",
+        r"rückfragen (?:(?:bitte|gerne?|direkt) ){0,3}(?:an|steht|wenden)|",
+        r"fragen (?:(?:bitte|gerne?|direkt) ){1,3}an|",
         r"(?:rückfragen|fragen) beantwortet (?:ihnen )?(?-i:\p{Lu})\p{L}+ (?-i:\p{Lu})\p{L}+|",
         r"telefonisch erreichbar|(?:recruiter(?:in)?|kontakt) (?:ist|für)|",
         r"(?:frau|herrn?) (?-i:\p{Lu})\p{L}+|erreichen sie (?-i:\p{Lu})\p{L}+ (?-i:\p{Lu})\p{L}+|",
@@ -48,6 +50,19 @@ pub(super) fn private(text: &str) -> bool {
         ))
         .unwrap()
     });
+    // A longer phone number may contain something that looks like a year
+    // range. Do not mask that range when adjacent digits belong to it.
+    let separator = |c: char| " ().+/–—‐‑-".contains(c);
+    if YEARS.find_iter(text).any(|years| {
+        text[..years.start()]
+            .trim_end_matches(separator)
+            .ends_with(char::is_numeric)
+            || text[years.end()..]
+                .trim_start_matches(separator)
+                .starts_with(char::is_numeric)
+    }) {
+        return true;
+    }
     let text = YEARS.replace_all(text, " ");
     let text = SALARY.replace_all(&text, " ");
     if text.contains(':') || text.chars().any(char::is_numeric) {
@@ -94,7 +109,22 @@ pub(super) static NEGATIVE_CONTEXT: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 fn excludes_list(line: &str, posting: bool) -> bool {
+    static RESTRICTED: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(concat!(
+            r"(?i)^(?:(?:gilt |gültig )?(?:nur|ausschließlich|lediglich) (?:für|bei|im|in)\b|",
+            r"(?:falls|sofern|wenn)\b[^.!?]*:$|",
+            r"(?:bei|für)\b[^.!?]*\b(?:teilzeit\w*|vollzeit\w*|\w*schicht\w*|",
+            r"nachtarbeit\w*|wochenend\w*|führungskr[aä]ft\w*|aushilf\w*|",
+            r"beschäftigte\w*|bewerber\w*|mitarbeit\w*|auszubildende\w*)\b[^.!?]*:$)"
+        ))
+        .unwrap()
+    });
     let heading = line.trim();
+    // A quote from a scoped list loses the group or condition it applies
+    // to. Omit those items instead of reporting them as general duties.
+    if posting && !heading.ends_with(['.', '!', '?']) && RESTRICTED.is_match(heading) {
+        return true;
+    }
     if heading.ends_with(':') {
         return if posting {
             uncertain_posting(heading) || NEGATIVE_CONTEXT.is_match(heading)
@@ -445,7 +475,7 @@ fn comparison(
         Regex::new(concat!(
             r"(?i)\b(?:erfahrung\w*|kenntnisse\w*|entwicklung|betrieb|wartung|nutzung|",
             r"entwick\w*|programmier\w*|nutz\w*|arbeit\w*|eingesetzt|verwend\w*|",
-            r"ich habe mit [^,;.!?]+ gearbeitet|gewartet|betrieben|erstellt|automatisiert|getestet)\b"
+            r"ich habe mit [^,;.!?]+ gearbeitet|gewartet|betrieben|erstellt|automatisiert|getestet|ausgewertet)\b"
         ))
         .unwrap()
     });
@@ -459,14 +489,29 @@ fn comparison(
     // "Ich" and "Erfahrung" can refer to the recruiter and the candidate
     // respectively. A future acquisition is also not a current qualification.
     static NOT_OWN_EXPERIENCE: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(concat!(
-            r"(?i)\b(?:mitarbeit\w*|bewerber\w*|kandidat\w*|personal|fachkr[aä]ft\w*) ",
-            r"mit (?:[\p{L}-]+ ){0,2}(?:erfahrung\w*|kenntnisse\w*)\b|",
+        const ROLE: &str = concat!(
+            r"\b(?:[\p{L}#+.]+[-‐‑–])?(?:\w*entwickler\w*|programmierer\w*|",
+            r"mitarbeit\w*|bewerber\w*|kandidat\w*|fachkr[aä]ft\w*|personal)\b"
+        );
+        const HIRING: &str = concat!(
+            r"\b(?:eingestellt|einstellen|interview(?:e|t|te|ten|en)|",
+            r"rekrutier(?:e|t|te|ten|en)|angeworben|anwerben|suchte?|suche|suchten|gesucht)\b"
+        );
+        let other = concat!(
+            r"(?i)\b(?:mitarbeit\w*|bewerber\w*|bewerbung\w*|kandidat\w*|personal|fachkr[aä]ft\w*) ",
+            r"mit (?:[\p{L}-]+ ){0,2}(?:[\p{L}+#.]+[-‐‑–])?(?:erfahrung\w*|kenntnis\w*)\b|",
             r",\s*(?:wie|dass|ob|wer|was|wo)\b|",
             r"(?:^|[,;]|\bund\b)[^,;!?]*\b(?:zugesehen|zusehen|beobachtet|beobachten|beigewohnt)\b|",
             r"\b(?:lese|las|gelesen|gehört|recherchiert)\b[^,;!?]*\b(?:über|zum|zur|von|vom)\b|",
             r"\b(?:über|zum|zur|von|vom)\b[^,;!?]*\b(?:gelesen|gehört|recherchiert|informiert)\b|",
             r"\b(?:muss|müsste|soll|werde)\b[^,;.!?]+\b(?:aneignen|erwerben|erlernen)\b"
+        );
+        // Start at the role or the recruiting verb, not at a preceding
+        // independent activity in the same sentence.
+        let records = r"\b(?:interviews?|lebensläufe\w*|bewerbung\w*|unterlagen) (?:mit|von) ";
+        let skills = r"\b(?:[\p{L}#+.]+[-‐‑–])?(?:erfahrung\w*|kenntnis\w*) (?:der|des|von) ";
+        Regex::new(&format!(
+            r"{other}|{ROLE}[^,;!?]*{HIRING}|(?:{HIRING}|{records}|{skills})[^,;!?]*{ROLE}"
         ))
         .unwrap()
     });

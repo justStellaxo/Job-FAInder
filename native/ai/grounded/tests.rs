@@ -1086,3 +1086,115 @@ fn reading_instructions_is_a_different_exercise_from_writing() {
         "{q}"
     );
 }
+
+#[test]
+fn hiring_people_with_compound_skill_names_is_not_personal_practice() {
+    for task in [&ANALYSIS, &INTERVIEW] {
+        for cv in [
+            "Ich habe Entwickler mit Rust-Erfahrung eingestellt.",
+            "Ich habe Bewerber mit Rust-Kenntnissen interviewt.",
+            "Ich interviewte Entwicklerinnen mit Kenntnissen in Rust.",
+            "Ich habe Rust-Entwickler eingestellt.",
+            "Ich habe Interviews mit Rust-Entwicklern ausgewertet.",
+            "Ich habe Bewerbungen mit Rust-Erfahrung ausgewertet.",
+            "Ich habe die Rust-Kenntnisse der Kandidaten ausgewertet.",
+            "Ich suche Softwareentwickler mit sehr guten Rust-Kenntnissen.",
+        ] {
+            let item = hint(Category::Match, JOB, Some("Rust"));
+            assert!(render(task, vec![item], JOB, Some(cv)).is_err(), "{cv}");
+        }
+        for cv in [
+            "Ich bin Entwickler mit Rust-Erfahrung.",
+            "Ich habe mit Rust die Einstellungen getestet.",
+            "Ich habe mit Rust Interviews ausgewertet.",
+        ] {
+            let item = hint(Category::Match, JOB, Some("Rust"));
+            assert!(render(task, vec![item], JOB, Some(cv)).is_ok(), "{cv}");
+        }
+        let cv = "Ich habe mit Rust gearbeitet und Entwickler mit SQL-Erfahrung eingestellt.";
+        let item = hint(Category::Match, JOB, Some("Rust"));
+        assert!(render(task, vec![item], JOB, Some(cv)).is_ok());
+        let item = hint(Category::Match, "SQL", Some("SQL"));
+        assert!(render(task, vec![item], "SQL ist erforderlich.", Some(cv)).is_err());
+    }
+}
+
+#[test]
+fn flexible_contact_phrases_and_numbers_ending_in_apparent_years_stay_private() {
+    for task in [&ANALYSIS, &INTERVIEW] {
+        for contact in [
+            "Rückfragen gerne an Alex Beispiel.",
+            "bei Rückfragen bitte direkt an Alex Beispiel wenden.",
+            "Fragen gern an Alex Beispiel.",
+            "erreichbar unter 0000 / 2020-2025.",
+            "unter 0000 / 2020-2025.",
+            "unter (0000) 2020–2025.",
+            "unter 2020-2025 0000.",
+        ] {
+            let cv = format!("Ich nutze Rust, {contact}");
+            let item = hint(Category::Match, "Rust", Some("Rust"));
+            assert!(render(task, vec![item], JOB, Some(&cv)).is_err(), "{cv}");
+            let job = format!("Sie nutzen Rust, {contact}");
+            let item = hint(Category::Task, "Rust", None);
+            assert!(render(task, vec![item], &job, None).is_err(), "{job}");
+        }
+        let cv = "2021–2025 Ich nutze Rust.";
+        let item = hint(Category::Match, JOB, Some("Rust"));
+        assert!(
+            render(task, vec![item], JOB, Some(cv))
+                .unwrap()
+                .contains(cv)
+        );
+    }
+}
+
+#[test]
+fn a_restricted_list_does_not_create_a_general_obligation() {
+    for heading in [
+        "Nur für Vollzeitkräfte:",
+        "Für Vollzeitkräfte:",
+        "Ausschließlich für Beschäftigte in Vollzeit:",
+        "Gilt nur für die Nachtschicht:",
+        "Bei einer Vollzeitstelle:",
+        "Falls Sie in Vollzeit arbeiten:",
+        "Nur für Führungskräfte",
+    ] {
+        let job = format!(
+            "Pflegefachkraft\nBeispielwerk\nBremen\n{heading}\n• Wochenenddienst\n• Rufbereitschaft ist Pflicht.\nWeitere Aufgaben:\n• Sie prüfen Waren."
+        );
+        for task in [&ANALYSIS, &INTERVIEW] {
+            let items = vec![
+                hint(Category::Requirement, "Wochenenddienst", None),
+                hint(Category::Question, "Rufbereitschaft", None),
+                hint(Category::Task, "Waren", None),
+            ];
+            let report = render(task, items, &job, None).unwrap();
+            assert!(report.contains("Sie prüfen Waren."), "{heading}\n{report}");
+            assert!(
+                !report.contains("Rufbereitschaft") && !report.contains("Wochenenddienst"),
+                "{heading}\n{report}"
+            );
+        }
+        let evidence = super::edit_evidence(&job);
+        assert!(evidence("Rufbereitschaft").is_none());
+        assert!(evidence("Waren").is_some());
+    }
+}
+
+#[test]
+fn general_headings_preserve_requirements_for_the_whole_role() {
+    for heading in [
+        "Für die Stelle erforderlich:",
+        "Für diese Position bringen Sie mit:",
+        "Für Ihre Aufgaben brauchen Sie:",
+        "Bei uns erwartet Sie:",
+    ] {
+        let job = format!("{heading}\n• Sie betreuen die Ausleihe.");
+        let item = hint(Category::Task, "Ausleihe", None);
+        let report = render(&ANALYSIS, vec![item], &job, None);
+        assert!(
+            report.is_ok_and(|s| s.contains("Sie betreuen die Ausleihe.")),
+            "{heading}"
+        );
+    }
+}
