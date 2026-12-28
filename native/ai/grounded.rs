@@ -150,6 +150,12 @@ fn excludes_list(line: &str, posting: bool) -> bool {
 // Give precedence to exceptions. Never translate an isolated "erforderlich"
 // in "nicht erforderlich" into a positive requirement.
 fn condition(text: &str) -> &'static str {
+    listed_condition(text, "")
+}
+
+const CONFLICTING_HEADING: &str = "Widersprüchliche Überschrift";
+
+fn listed_condition(text: &str, heading: &'static str) -> &'static str {
     const OPTIONAL: &str = r"(?i)\b(?:nicht (?:zwingend )?(?:erforderlich|notwendig|nötig|vorausgesetzt)|kein\w* (?:pflicht|muss|voraussetzung)|kein\w* [^,;.!?]*? erforderlich)\b";
     static OPTIONAL_PHRASES: LazyLock<Regex> = LazyLock::new(|| Regex::new(OPTIONAL).unwrap());
     static RULES: LazyLock<RegexSet> = LazyLock::new(|| {
@@ -186,6 +192,13 @@ fn condition(text: &str) -> &'static str {
         && RULES
             .matches(&OPTIONAL_PHRASES.replace_all(text, " "))
             .matched(5);
+    // The limit describes a quantity, not whether the job requires it.
+    // Never promote a preference to a duty because of a number.
+    if heading == "Wunsch" && rules.matched(5) && (!rules.matched(0) || mixed)
+        || heading == "Pflicht" && (rules.matched(0) || rules.matched(4))
+    {
+        return CONFLICTING_HEADING;
+    }
     if mixed
         || (rules.matched(4) && rules.matched(5))
         || (rules.matched(2) && rules.matched(3))
@@ -197,7 +210,11 @@ fn condition(text: &str) -> &'static str {
     }
     match rules.iter().next() {
         Some(4 | 5) if uncertain_posting(text) => "",
+        Some(2 | 3) if (heading == "Wunsch" || rules.matched(4)) && !uncertain_posting(text) => {
+            "Wunsch"
+        }
         Some(i) => labels[i],
+        None if !heading.is_empty() && !uncertain_posting(text) => heading,
         None => "",
     }
 }
@@ -389,10 +406,7 @@ impl Source {
                         sentence
                     };
                     let clean = normalize(sentence);
-                    let rule = match condition(&clean) {
-                        "" if !list_rule.is_empty() && !uncertain_posting(&clean) => list_rule,
-                        rule => rule,
-                    };
+                    let rule = listed_condition(&clean, list_rule);
                     passages.push(Passage {
                         rule,
                         original: sentence.into(),
@@ -412,6 +426,17 @@ impl Source {
             skills: cv::skills(raw),
             posting,
         }
+    }
+
+    // Denials and list headings rule out personal evidence, but the
+    // subject may still be named. Compare whole skills including aliases
+    // (K8s for Kubernetes), never a substring such as Java in JavaScript.
+    fn names(&self, term: &str) -> bool {
+        self.skills.iter().any(|name| name == term)
+            || self
+                .passages
+                .iter()
+                .any(|p| p.terms.iter().any(|name| name == term))
     }
 
     fn rule(&self, original: &str) -> &'static str {
@@ -449,6 +474,9 @@ impl Source {
     // Compare the same explicitly named duty, not similar words or duties
     // with different restrictions such as dates or places.
     fn opposing_rule(&self, text: &str) -> bool {
+        if self.rule(text) == CONFLICTING_HEADING {
+            return true;
+        }
         static RULE: LazyLock<Regex> = LazyLock::new(|| {
             Regex::new(concat!(
                 r"(?i)^([^,;.!?]+?) (?:ist|sind) (?:pflicht|kein muss|keine pflicht|",
@@ -499,6 +527,7 @@ impl Source {
                 positive = true;
             }
             match p.rule {
+                CONFLICTING_HEADING => return true,
                 "Pflicht" => required.push(p),
                 "Wunsch" | "Keine Pflicht" => optional.push(p),
                 _ => {}
@@ -536,7 +565,10 @@ fn comparison(
     sentence: &str,
 ) -> Option<(String, Option<String>)> {
     static QUALIFIED: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"(?i)\d|\b(?:jahr\w*|monat\w*|mindestens|oder|alternativ|wahlweise|zertifikat\w*|mehrjährig\w*|experte\w*|ausgezeichnet\w*|fundiert\w*|fortgeschritten\w*)\b").unwrap()
+        Regex::new(concat!(
+            r"(?i)\d|\b(?:jahr\w*|monat\w*|wochen?|tag(?:e[ns]?)?|\w*(?:jährig|monatig|wöchig|tägig)\w*|",
+            r"mindestens|oder|alternativ|wahlweise|zertifikat\w*|experte\w*|ausgezeichnet\w*|fundiert\w*|fortgeschritten\w*)\b"
+        )).unwrap()
     });
     static AFFIRMATIVE: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(concat!(
@@ -565,14 +597,7 @@ fn comparison(
         return None;
     }
     if hint.category == Category::Gap {
-        let lower = term.to_lowercase();
-        if job.rule(sentence) != "Pflicht"
-            || resume.skills.contains(term)
-            || resume
-                .passages
-                .iter()
-                .any(|p| p.clean.to_lowercase().contains(&lower))
-        {
+        if job.rule(sentence) != "Pflicht" || resume.names(term) {
             return None;
         }
         return Some((
@@ -597,12 +622,15 @@ fn comparison(
     Some((format!("Beide Textstellen nennen {term}."), Some(evidence)))
 }
 
+fn valid_hint(hint: &Hint) -> bool {
+    !hint.statement.trim().is_empty()
+        && hint.statement.chars().count() <= MAX_STATEMENT_CHARS
+        && hint.cv_quote.is_some() == (hint.category == Category::Match)
+}
+
 fn grounded(task: &Task, hint: &Hint, job: &Source, resume: Option<&Source>) -> Option<Hint> {
     let category = hint.category;
-    if hint.statement.trim().is_empty()
-        || hint.statement.chars().count() > MAX_STATEMENT_CHARS
-        || hint.cv_quote.is_some() != (category == Category::Match)
-    {
+    if !valid_hint(hint) {
         return None;
     }
     let job_quote = job.passage(&hint.job_quote)?;
@@ -645,14 +673,60 @@ fn grounded(task: &Task, hint: &Hint, job: &Source, resume: Option<&Source>) -> 
     })
 }
 
-// Describe a rejected gap only if the cited skill really occurs in both sources.
-// This does not imply experience, duration or any particular level of proficiency.
-fn gap_has_reference(job: &Source, resume: &Source, hint: &Hint) -> bool {
+// A suggestion about missing evidence can be wrong even with a valid
+// posting quote. Never repeat the suggestion, infer experience, or add
+// a CV quote the user did not select for comparison.
+fn referenced_gap(job: &Source, resume: &Source, hint: &Hint) -> Option<(String, String)> {
+    if hint.category != Category::Gap || !valid_hint(hint) {
+        return None;
+    }
     let terms = cv::skills(&hint.job_quote);
-    matches!(terms.as_slice(), [term] if resume.skills.contains(term))
-        && job
-            .passage(&hint.job_quote)
-            .is_some_and(|passage| cv::skills(&passage) == terms)
+    let [term] = terms.as_slice() else {
+        return None;
+    };
+    let sentence = job.passage(&hint.job_quote)?;
+    (resume.names(term) && cv::skills(&sentence) == terms).then(|| (sentence, term.clone()))
+}
+
+// Add a local explanation only to an independently accepted requirement.
+// A second CV passage may already answer the question. In that case do
+// not pick either passage or guess the total duration.
+fn clarification(job: &Source, resume: &Source, sentence: &str, term: &str) -> Option<String> {
+    static LEARNING: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)\b(?:lerne\w*|erlernen|lernziel\w*|aneignen|vertiefen)\b").unwrap()
+    });
+    static PERIOD: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)\b(?:\d{4}|seit|jahre?n?|monate?n?|wochen?|tage?n?|\w*(?:jährig|monatig|wöchig|tägig)\w*)\b").unwrap()
+    });
+    static PRACTICE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)\b(?:\w*erfahrung\w*|praxis|tätigkeit\w*|berufspraxis)\b").unwrap()
+    });
+    if !matches!(job.rule(sentence), "" | "Pflicht" | "Untergrenze")
+        || uncertain_posting(sentence)
+        || EXCLUDED.is_match(sentence)
+    {
+        return None;
+    }
+    let mut references = resume
+        .passages
+        .iter()
+        .filter(|p| p.terms.iter().any(|name| name == term));
+    let reference = references.next()?;
+    if references.next().is_some() || private(&reference.clean) {
+        return None;
+    }
+    if reference.excluded || EXCLUDED.is_match(&reference.clean) {
+        return Some(format!(
+            "Eine verneinte Angabe zu {term} ist kein Nachweis eigener Erfahrung."
+        ));
+    }
+    if LEARNING.is_match(&reference.clean) && UNCERTAIN.is_match(&reference.clean) {
+        return Some(format!(
+            "Ein Lernziel allein belegt keine Praxis mit {term}. Falls du {term} schon eingesetzt hast, kannst du eine konkrete Aufgabe nennen."
+        ));
+    }
+    (PERIOD.is_match(sentence) && PRACTICE.is_match(sentence) && !PERIOD.is_match(&reference.clean))
+        .then(|| format!("Die Nennung von {term} allein belegt keinen Zeitraum. Prüfe, welche Dauer aus deinen Unterlagen hervorgeht."))
 }
 
 pub(super) fn render(task: &Task, hints: Vec<Hint>, job: &str, cv: Option<&str>) -> Result<String> {
@@ -661,15 +735,17 @@ pub(super) fn render(task: &Task, hints: Vec<Hint>, job: &str, cv: Option<&str>)
     let total = hints.len();
     let mut accepted = Vec::<Hint>::new();
     let mut conflict = false;
-    let mut existing_reference = false;
+    let mut disputed_gaps = std::collections::BTreeMap::new();
     for hint in hints.into_iter().take(MAX_HINTS) {
         let Some(item) = grounded(task, &hint, &job, resume.as_ref()) else {
-            if hint.category == Category::Gap
-                && resume
-                    .as_ref()
-                    .is_some_and(|cv| gap_has_reference(&job, cv, &hint))
+            if let Some(cv) = resume.as_ref()
+                && let Some((sentence, term)) = referenced_gap(&job, cv, &hint)
             {
-                existing_reference = true;
+                if cv.conflicts(&term) || job.conflicts(&term) || job.opposing_rule(&sentence) {
+                    conflict = true;
+                } else {
+                    disputed_gaps.insert(sentence, term);
+                }
             }
             continue;
         };
@@ -688,12 +764,35 @@ pub(super) fn render(task: &Task, hints: Vec<Hint>, job: &str, cv: Option<&str>)
             accepted.push(item);
         }
     }
+    let mut existing_reference = false;
+    for (sentence, term) in disputed_gaps {
+        if accepted
+            .iter()
+            .any(|item| item.category == Category::Match && item.job_quote == sentence)
+        {
+            continue;
+        }
+        if let Some(item) = accepted
+            .iter_mut()
+            .find(|item| item.category == Category::Requirement && item.job_quote == sentence)
+            && let Some(note) = resume
+                .as_ref()
+                .and_then(|cv| clarification(&job, cv, &sentence, &term))
+        {
+            if !item.statement.is_empty() {
+                item.statement.push(' ');
+            }
+            item.statement.push_str(&note);
+        } else {
+            existing_reference = true;
+        }
+    }
     let warning = "Die Angaben sind widersprüchlich. Bitte prüfe die Ausgangstexte.";
     if accepted.is_empty() && conflict {
         anyhow::bail!(warning);
     }
     let gap_notice =
-        "Die vorgeschlagene Lücke wurde verworfen. Das Thema kommt im Lebenslauf bereits vor.";
+        "Das Thema wird im Lebenslauf bereits erwähnt. Ob eine Lücke besteht, bleibt offen.";
     if accepted.is_empty() && existing_reference {
         anyhow::bail!(gap_notice);
     }

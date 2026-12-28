@@ -65,8 +65,11 @@ alle 64 Zitate. Die Diagnose hat keine interaktive Sitzung bestanden.
 Die letzte Spalte zählt nur die Dauer der jeweiligen Textantwort.
 Bei keiner der 40 Antworten war die [zugehörige Verbindungsprobe](lokale-kipruefung.md#zuordnung-der-messzeiten-am-28122026)
 unter 45 Sekunden. Die App hätte schon bei der Probe abgebrochen.
-Für K03 und K07 wird die nächste Prüfung der Hinweise zu fehlenden
-Belegen die praktische Tätigkeit und den Zeitraum getrennt betrachten.
+Bei der [erneuten Auswertung](lokale-kipruefung.md#belege-für-praxis-und-dauer-am-28122026)
+wurden K02, K03, K04 und K07 präzisiert. Die übrigen 36 Ergebnisse
+blieben unverändert. K11 und K12 sind auch im
+[optimierten Linux-Fenster](lokale-kipruefung.md#abbruch-und-übernahme-im-linux-fenster-am-28122026)
+geprüft.
 
 <details>
 <summary>Einzelprüfungen zu Belegen, Bedienung und Datenschutz</summary>

@@ -388,6 +388,9 @@ sind getrennte Teilnachweise.
   [Listen und Alternativen](lokale-kipruefung.md#listen-und-alternativen-am-28122026)
   müssen die Überschrift und der folgende Absatz berücksichtigt werden.
   Fremde Tätigkeiten dürfen keine eigenen Qualifikationen belegen.
+  Bei [Praxis und Dauer](lokale-kipruefung.md#belege-für-praxis-und-dauer-am-28122026)
+  bleiben verneinte Kenntnisse, Lernziele, ähnliche Begriffe und
+  Zeiträume getrennt. Dieselben 40 Antworten wurden erneut ausgewertet.
   Bei den [zehn Lebenslaufantworten](lokale-kipruefung.md#zehn-lebenslaufantworten-auf-der-cpu-am-28122026)
   müssen Original, Modellvorschlag und eine etwaige lokale Kürzung
   unterscheidbar bleiben. Die Auswahl jeder Änderung muss die

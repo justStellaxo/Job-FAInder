@@ -23,6 +23,11 @@
   passenden Lebenslaufbeleg nur einmal. Die Zustimmung zum Einbeziehen
   des Lebenslaufs erlischt auch nach einer Aktualisierung der Stelle.
   Der Link zur separaten Einrichtung funktioniert im entpackten Handbuch.
+- Glimmer unterscheidet den Wunsch nach praktischer Erfahrung von
+  einem vorhandenen Beleg und weist bei einer geforderten Dauer auf
+  den Zeitraum hin. „Java-Script“ zählt auch nach einem Zeilenumbruch
+  als JavaScript. Widersprüche zwischen einer Listenüberschrift und
+  einer geforderten Qualifikation verhindern die Übernahme als Beleg.
 - Glimmer berücksichtigt auch Alternativen im nächsten Absatz. Aufgaben
   von Dienstleistern und Lernziele in einer Liste gelten nicht als
   eigene Berufserfahrung. Unveränderter Lebenslauftext bleibt bestätigt.

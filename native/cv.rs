@@ -535,7 +535,7 @@ const SKILLS: &[(&str, &str)] = &[
     ("Rust", "=Rust|rustlang"),
     ("Python", "python"),
     ("Java", "java"),
-    ("JavaScript", "javascript|ecmascript|!JS"),
+    ("JavaScript", "javascript|java script|ecmascript|!JS"),
     ("TypeScript", "typescript|!TS"),
     ("C", "!C"),
     ("C++", "c++|cpp"),
@@ -876,7 +876,7 @@ static LEXICON: LazyLock<Lexicon> = LazyLock::new(|| {
     keys.sort_by(|a, b| b.len().cmp(&a.len()).then(a.cmp(b)));
     let any = keys
         .iter()
-        .map(|k| regex::escape(k).replace(' ', r"(?:\s+|-)"))
+        .map(|k| regex::escape(k).replace(' ', r"(?:\s+|[-‐‑]\s*)"))
         .collect::<Vec<_>>()
         .join("|");
     let pattern = Regex::new(&format!(
@@ -956,6 +956,7 @@ pub(crate) fn non_personal_skill(text: &str) -> bool {
     static NON_PERSONAL: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(concat!(
             r"(?i)\b(?:möchte\w*|würde\w*|wünsch\w*|will|wollen|beabsichtig\w*|",
+            r"hätte(?:n)?\s+(?:sehr\s+)?(?:gerne?|lieber)|erhoff\w*|",
             r"lerne\w*|lernziel\w*|berufsziel\w*|ziele?|interesse\w*|vorhaben|",
             r"künftig\w*|zukünftig\w*|vorgesehen|angestrebt|plane\w*|",
             r"intend\w*|want\w*|wish\w*|learn\w*|goal\w*|would|aspire\w*)\b|",
@@ -1255,8 +1256,21 @@ pub fn skill_source(cv: &str, skill: &str) -> Option<String> {
     let word = |c: char| c.is_alphanumeric() || matches!(c, '_' | '#' | '+');
     let mut links = LINKS.find_iter(cv).peekable();
     let in_denial = denied_items(cv);
+    // A literal "Java" can be the first part of the longer name
+    // "Java Script", including at a PDF line break. Use the same spans
+    // as the dictionary, and still allow a separate Java mention.
+    let java = skill.eq_ignore_ascii_case("Java").then(|| {
+        mentions(cv)
+            .into_iter()
+            .filter_map(|(name, range)| (name == "Java").then_some(range.start))
+            .collect::<HashSet<_>>()
+    });
     for hit in pattern.find_iter(cv) {
-        if in_denial(hit.start()) {
+        if java
+            .as_ref()
+            .is_some_and(|positions| !positions.contains(&hit.start()))
+            || in_denial(hit.start())
+        {
             continue;
         }
         let before = &cv[..hit.start()];
@@ -1326,11 +1340,11 @@ fn mentions(text: &str) -> Vec<(&'static str, Range<usize>)> {
             .collect::<Vec<_>>()
             .join(" ");
         let lexicon = &*LEXICON;
-        let Some(alias) = lexicon
-            .aliases
-            .get(&key)
-            .or_else(|| lexicon.aliases.get(&key.replace('-', " ")))
-        else {
+        let Some(alias) = lexicon.aliases.get(&key).or_else(|| {
+            let plain = key.replace(['-', '‐', '‑'], " ");
+            let spelling = plain.split_whitespace().collect::<Vec<_>>().join(" ");
+            lexicon.aliases.get(&spelling)
+        }) else {
             continue;
         };
         if !accepted(text, hit.start(), hit.end(), alias) {
@@ -2042,6 +2056,32 @@ mod tests {
                 let spelling = spelling.trim_start_matches(['=', '!']);
                 assert_eq!(skills(spelling), [*skill], "{spelling}");
             }
+        }
+    }
+
+    #[test]
+    fn javascript_spelling_and_line_breaks_do_not_create_manual_java_evidence() {
+        for lang in [
+            "Java-Script",
+            "Java Script",
+            "JavaScript",
+            "Java‑Script",
+            "Java-\nScript",
+        ] {
+            let text = format!("Ich nutze {lang}.");
+            assert_eq!(skills(&text), ["JavaScript"], "{text}");
+            assert!(skill_source(&text, "Java").is_none(), "{text}");
+            assert!(evidence(&text, "Erfahrung mit Java.").is_empty(), "{text}");
+            let both = format!("{text} Ich nutze auch Java.");
+            assert_eq!(skills(&both), ["JavaScript", "Java"]);
+            assert_eq!(
+                skill_source(&both, "Java").as_deref(),
+                Some("Ich nutze auch Java")
+            );
+        }
+        for plain in ["Ich nutze Java.", "Java-Entwicklung", "Java und C++"] {
+            assert!(skills(plain).iter().any(|term| term == "Java"));
+            assert!(skill_source(plain, "Java").is_some());
         }
     }
 

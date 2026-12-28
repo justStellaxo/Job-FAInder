@@ -1258,8 +1258,9 @@ Keine dieser zehn tatsächlichen Antworten ersetzt die
 [gezielten fehlerhaften Eingaben](#k--kritische-fälle). Beispielsweise
 prüft erst `local_rewrite_explains_duplicated_whole_lines_without_disclosing_them`
 mit einer angebotenen Änderung, ob die doppelte Zeile geschützt bleibt.
-Bei den Hinweisen auf einen fehlenden Beleg ist eine genauere Unterscheidung
-zwischen Erwähnung, praktischer Tätigkeit und belegter Dauer nötig.
+Die zunächst zu pauschalen Hinweise wurden bei der
+[Nachprüfung von Praxis und Dauer](#belege-für-praxis-und-dauer-am-28122026)
+korrigiert.
 
 ### Zuordnung der Messzeiten am 28.12.2026
 
@@ -1280,6 +1281,77 @@ innerhalb des jeweiligen Kontextlimits.
 - `test_a_failed_overall_run_cannot_claim_completion`
 - `test_untimed_replies_still_require_space_for_the_input_and_output`
 - `test_declared_context_and_measured_input_tokens_match_the_canonical_template`
+
+### Belege für Praxis und Dauer am 28.12.2026
+
+Nach der ersten fachlichen Prüfung wurden dieselben
+[40 echten CPU-Antworten](#vierzig-cpu-antworten-am-28122026)
+erneut mit der App ausgewertet. Das Modell wurde dafür nicht erneut
+gestartet. Der direkte Weg und der lokale Testdienst lieferten dieselben
+Berichte. 36 blieben unverändert. Die vier Änderungen wurden einzeln
+nachgeprüft und in einer zweiten fachlichen Sichtung bestätigt.
+
+| Fall | Geprüftes Ergebnis |
+| --- | --- |
+| Fall K02 | Der Hinweis zur Rust-Anforderung erklärt, dass eine verneinte Angabe keine eigene Erfahrung belegt. |
+| Fall K03 | Der Lernwunsch allein belegt keine Python-Praxis. Die App regt ein eigenes Beispiel nur an, falls die Person Python schon eingesetzt hat. |
+| Fall K04 | JavaScript zählt nicht als Java. Der Bericht weist auf den fehlenden eindeutigen Java-Beleg im vorgelegten Text hin. |
+| Fall K07 | Die fünf Jahre bleiben eine Anforderung der Anzeige. Die App empfiehlt, den belegten Zeitraum zu prüfen. Aus der SQL-Nennung folgt keine Dauer. |
+
+Die App gibt für K02, K03 und K07 weiterhin die Originalanforderung
+wieder. Eine eigene Erläuterung darf nur bei einem unabhängig geprüften
+Hinweis zur selben Anforderung erscheinen. Sie ist kein Zitat aus dem
+Lebenslauf. Ein verworfener Einzelhinweis allein liefert keinen Bericht.
+Ein eigener Beleg neben einer behaupteten Lücke bleibt erhalten. Bei
+widersprüchlichen Quellen erscheint eine Warnung. In K06 enthält die
+Anzeige eine Aufgabe. Die App leitet daraus keine Pflicht und aus
+Python keine Rust-Erfahrung ab.
+
+Acht Gegenproben zeigten zuerst Fehler bei Schreibweisen, Wünschen,
+Zeitangaben und Listen. Drei weitere belegten fehlende Erläuterungen,
+eine übersehene widersprüchliche Angabe und einen falschen Hinweis
+neben einem gültigen Beleg. Nach der Korrektur bestanden alle elf
+sowie die gesondert vorgegebenen Fehlantworten zu K01 bis K10.
+Ein echter Java-Beleg nach einer JavaScript-Nennung bleibt gültig.
+Bei „Ich hätte gern“ unterscheidet die Dokumentenprüfung zwischen
+dem unveränderten Lebenslauf und einer neu behaupteten Erfahrung.
+
+- `spelling_variants_of_javascript_cannot_supply_a_java_example`
+- `javascript_spelling_and_line_breaks_do_not_create_manual_java_evidence`
+- `hoped_for_practice_is_neither_a_personal_example_nor_a_skill_list`
+- `literal_resume_is_accepted_but_a_goal_or_denial_is_not_a_skill_claim`
+- `a_duration_in_words_cannot_be_fulfilled_by_a_tool_name`
+- `named_but_denied_aliases_do_not_disappear_from_the_cv`
+- `a_list_heading_and_a_conflicting_requirement_need_clarification`
+- `an_optional_list_keeps_the_preference_when_a_minimum_is_given`
+- `a_requirement_and_a_gap_explain_what_is_still_open_without_repeating_the_claim`
+- `clarification_requires_the_same_verified_subject_and_keeps_real_evidence`
+- `a_false_gap_alongside_a_valid_match_never_cancels_the_match`
+- `fictional_challenges_reject_invented_or_contradictory_evidence_at_the_original_source`
+
+### Abbruch und Übernahme im Linux-Fenster am 28.12.2026
+
+Vier Durchläufe mit dem optimierten Programm aus `93c7772`, einer
+eigenen Linux-Bildschirmsitzung und getrenntem Netzwerk. Die
+Bedienprüfung nutzte den lokalen Textdienst mit vorbereiteten
+Antworten, darunter die ursprüngliche CPU-Formulierung aus L01.
+Das System für den barrierefreien Zugriff meldete beim Aufbau
+vorübergehend einen fehlenden Zwischenspeicher. Die anschließenden
+Prüfungen von Rollen, Namen, Beschreibungen und Zuständen bestanden.
+
+- K11 übermittelte ohne Zustimmung keinen Lebenslauf. Auf einen
+  Dienstausfall oder einen Verbindungsabbruch vor den Antwortdaten
+  folgte nur die angeforderte neue Probe. Der alte Bericht blieb erhalten.
+- K12 verwarf die verspätete Antwort nach Abbruch. Die Zustimmung
+  erlosch. Es gab keinen zweiten Textauftrag.
+- Die beiden gespeicherten Berichte hatten vier unterscheidbare
+  Schaltflächen für Kopieren und Löschen. Bei einem Lebenslaufwechsel
+  änderte sich der Hinweis nur für den betroffenen Bericht.
+- Bei L01 ließ sich die gekürzte Fassung mit Original und Anzeige
+  vergleichen. Zwei unzulässige Vorschläge wurden ausgelassen.
+  Nach Übernahme, vorzeitigem Sitzungsende und Neustart blieb der
+  Entwurf erhalten. Beim erneuten Verbindungstest waren beide
+  Zustimmungsfelder leer. Die Profilfassung blieb unverändert.
 
 ## Auswertung
 

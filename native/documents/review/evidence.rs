@@ -654,6 +654,9 @@ fn literal_resume_is_accepted_but_a_goal_or_denial_is_not_a_skill_claim() {
     let today = chrono::Local::now().date_naive();
     for (cv, changed) in [
         ("Ich möchte Rust lernen.", "Ich nutze Rust."),
+        ("Ich hätte gern Erfahrung mit Rust.", "Ich nutze Rust."),
+        ("Ich erhoffe mir:\n• Erfahrung mit Rust.", "Ich nutze Rust."),
+        ("Ich nutze Java-Script.", "Ich nutze Java."),
         (
             "Ich habe mich für die Entwicklung mit Rust beworben.",
             "Ich nutze Rust.",

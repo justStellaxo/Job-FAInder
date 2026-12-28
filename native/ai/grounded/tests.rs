@@ -1679,3 +1679,306 @@ fn a_training_recipient_is_not_a_denial_of_a_separate_personal_example() {
         }
     }
 }
+
+#[test]
+fn spelling_variants_of_javascript_cannot_supply_a_java_example() {
+    let job = "Erfahrung mit Java ist erforderlich.";
+    for task in [&ANALYSIS, &INTERVIEW] {
+        for lang in [
+            "Java-Script",
+            "Java Script",
+            "Java‑Script",
+            "Java-\nScript",
+            "JavaScript",
+        ] {
+            let cv = format!("Ich arbeite mit {lang}.");
+            let item = hint(Category::Match, "Java", Some("Java"));
+            assert!(render(task, vec![item], job, Some(&cv)).is_err(), "{cv}");
+        }
+        let cv = "Ich arbeite mit Java.";
+        let item = hint(Category::Match, "Java", Some("Java"));
+        assert!(
+            render(task, vec![item], job, Some(cv))
+                .unwrap()
+                .contains(cv)
+        );
+    }
+}
+
+#[test]
+fn hoped_for_practice_is_neither_a_personal_example_nor_a_skill_list() {
+    let job = "Für die Aufgabe ist Erfahrung mit Python erforderlich.";
+    for task in [&ANALYSIS, &INTERVIEW] {
+        for cv in [
+            "Ich hätte gern Erfahrung mit Python.",
+            "Ich hätte sehr gerne Erfahrung mit Python.",
+            "Ich erhoffe mir Erfahrung mit Python.",
+            "Ich hätte gern:\n• Erfahrung mit Python.",
+            "Ich erhoffe mir:\n• Erfahrung mit SQL\n• Erfahrung mit Python.",
+        ] {
+            let item = hint(Category::Match, "Python", Some("Python"));
+            assert!(render(task, vec![item], job, Some(cv)).is_err(), "{cv}");
+        }
+        let cv = "Ich arbeite gern mit Python.";
+        let item = hint(Category::Match, "Python", Some("Python"));
+        assert!(
+            render(task, vec![item], job, Some(cv))
+                .unwrap()
+                .contains(cv)
+        );
+    }
+}
+
+#[test]
+fn a_duration_in_words_cannot_be_fulfilled_by_a_tool_name() {
+    let cv = Some("Ich nutze SQL.");
+    for task in [&ANALYSIS, &INTERVIEW] {
+        for job in [
+            "Fünfjährige Erfahrung mit SQL ist erforderlich.",
+            "Mehrmonatige Praxis mit SQL ist erforderlich.",
+            "Sechs Wochen Erfahrung mit SQL sind nötig.",
+            "Eine zwölfwöchige Tätigkeit mit SQL wird erwartet.",
+            "Zehn Tage Praxiserfahrung mit SQL sind erforderlich.",
+        ] {
+            let item = hint(Category::Match, "SQL", Some("SQL"));
+            assert!(render(task, vec![item], job, cv).is_err(), "{job}");
+        }
+        let job = "SQL ist erforderlich. Die Probezeit beträgt fünf Jahre.";
+        let item = hint(Category::Match, "SQL", Some("SQL"));
+        let shown = render(task, vec![item], job, cv).unwrap();
+        assert!(shown.contains("Ich nutze SQL.") && !shown.contains("Probezeit"));
+    }
+}
+
+#[test]
+fn named_but_denied_aliases_do_not_disappear_from_the_cv() {
+    for task in [&ANALYSIS, &INTERVIEW] {
+        for (term, cv) in [
+            ("Kubernetes", "Keine Erfahrung mit\n• SQL\n• K8s"),
+            ("Kubernetes", "Mit K8s habe ich keine Erfahrung."),
+            ("PostgreSQL", "Keine Erfahrung mit Postgres."),
+        ] {
+            let job = format!("Erfahrung mit {term} ist erforderlich.");
+            let item = hint(Category::Gap, term, None);
+            let error = render(task, vec![item], &job, Some(cv))
+                .unwrap_err()
+                .to_string();
+            assert!(
+                !error.contains("nicht gefunden") && !error.contains(term),
+                "{error}"
+            );
+        }
+        let job = "Erfahrung mit Java ist erforderlich.";
+        let item = hint(Category::Gap, "Java", None);
+        let shown = render(task, vec![item], job, Some("Ich nutze JavaScript.")).unwrap();
+        assert!(
+            shown.contains("Für Java") && shown.contains("kein eindeutiger Beleg"),
+            "{shown}"
+        );
+    }
+}
+
+#[test]
+fn a_list_heading_and_a_conflicting_requirement_need_clarification() {
+    for task in [&ANALYSIS, &INTERVIEW] {
+        for (heading, sentence) in [
+            ("Optional:", "Rust ist erforderlich."),
+            ("Pflicht:", "Rust ist von Vorteil."),
+            ("Voraussetzungen:", "Rust ist nicht erforderlich."),
+            ("Optional:", "Mindestens zwei Jahre Rust sind Pflicht."),
+        ] {
+            let job = format!("{heading}\n• {sentence}");
+            for category in [Category::Gap, Category::Match, Category::Requirement] {
+                let item = hint(
+                    category,
+                    "Rust",
+                    (category == Category::Match).then_some("Rust"),
+                );
+                let cv = if category == Category::Gap {
+                    "Ich nutze SQL."
+                } else {
+                    "Ich nutze Rust."
+                };
+                let result = render(task, vec![item], &job, Some(cv));
+                assert!(result.is_err(), "{job} · {result:?}");
+            }
+            assert!(super::edit_evidence(&job)("Rust").is_none());
+        }
+    }
+}
+
+#[test]
+fn an_optional_list_keeps_the_preference_when_a_minimum_is_given() {
+    for task in [&ANALYSIS, &INTERVIEW] {
+        for job in [
+            "Optional:\n• Mindestens fünf Jahre Erfahrung mit SQL.",
+            "Wünschenswert:\n• Mindestens fünf Jahre Erfahrung mit SQL.",
+            "Wünschenswert sind mindestens fünf Jahre Erfahrung mit SQL.",
+        ] {
+            let item = hint(Category::Requirement, "SQL", None);
+            let shown = render(task, vec![item], job, None).unwrap();
+            assert!(
+                shown.contains("Wunsch")
+                    && shown.contains("fünf Jahre")
+                    && !shown.contains("Pflicht"),
+                "{shown}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_requirement_and_a_gap_explain_what_is_still_open_without_repeating_the_claim() {
+    for task in [&ANALYSIS, &INTERVIEW] {
+        for (job, cv, clue) in [
+            (
+                "Rust ist erforderlich.",
+                "Keine Erfahrung mit\n• SQL\n• Rust",
+                "verneinte Angabe",
+            ),
+            (
+                "Wir suchen Praxiserfahrung in Python.",
+                "Ich möchte Python lernen.",
+                "Lernziel",
+            ),
+            (
+                "Mindestens fünf Jahre Erfahrung mit SQL sind nötig.",
+                "Ich nutze SQL.",
+                "Zeitraum",
+            ),
+            (
+                "Fünfjährige Erfahrung mit Docker ist erforderlich.",
+                "Ich nutze Docker.",
+                "Zeitraum",
+            ),
+            (
+                "Kubernetes ist erforderlich.",
+                "Keine Erfahrung mit\n• K8s",
+                "verneinte Angabe",
+            ),
+        ] {
+            for reverse in [false, true] {
+                let mut hints = vec![
+                    hint(Category::Requirement, job, None),
+                    hint(Category::Gap, job, None),
+                ];
+                if reverse {
+                    hints.reverse();
+                }
+                let report = render(task, hints, job, Some(cv)).unwrap();
+                assert!(report.contains(clue), "{report}");
+                assert_eq!(report.matches(job).count(), 1);
+                for bad in [
+                    INVENTED,
+                    "Thema kommt",
+                    "bereits",
+                    "Im Lebenslauf nicht gefunden",
+                    "Belege aus deinem",
+                    cv,
+                ] {
+                    assert!(!report.contains(bad), "{bad} in {report}");
+                }
+                let gap = hint(Category::Gap, job, None);
+                let error = render(task, vec![gap], job, Some(cv))
+                    .unwrap_err()
+                    .to_string();
+                assert!(!error.contains(cv) && !error.contains(job) && !error.contains(INVENTED));
+            }
+        }
+    }
+}
+
+#[test]
+fn clarification_requires_the_same_verified_subject_and_keeps_real_evidence() {
+    let learns = "Ich möchte Python lernen.";
+    let experience = "Wir suchen Praxiserfahrung in Python.";
+    let project = "Ich nutze Python in der Entwicklung.";
+    let years = "Mindestens fünf Jahre Erfahrung mit SQL sind nötig.";
+    for (job, cv, cited, suspected) in [
+        (
+            experience,
+            format!("{learns} {project}"),
+            experience,
+            experience,
+        ),
+        (experience, project.into(), experience, experience),
+        (years, "Ich nutze SQL seit 2014.".into(), years, years),
+        (
+            years,
+            "Ich nutze SQL seit fünf Jahren.".into(),
+            years,
+            years,
+        ),
+        (years, "Ich nutze SQL.".into(), years, "fünf Jahre"),
+        (
+            experience,
+            learns.into(),
+            experience,
+            "Python ist vorgeschrieben.",
+        ),
+        (
+            "Wir suchen Praxiserfahrung in Python. Sie prüfen Pakete.",
+            learns.into(),
+            "Pakete",
+            experience,
+        ),
+        ("Python ist von Vorteil.", learns.into(), "Python", "Python"),
+    ] {
+        let hints = vec![
+            hint(Category::Requirement, cited, None),
+            hint(Category::Gap, suspected, None),
+        ];
+        let shown = render(&ANALYSIS, hints, job, Some(&cv)).unwrap();
+        for wrong in [
+            "Lernziel",
+            "verneinte Angabe",
+            "Zeitraum",
+            "Im Lebenslauf nicht gefunden",
+            INVENTED,
+        ] {
+            assert!(!shown.contains(wrong), "{wrong} in {shown}");
+        }
+    }
+    let cv = "Ich nutze SQL. Keine Erfahrung mit SQL.";
+    let hints = vec![
+        hint(Category::Requirement, years, None),
+        hint(Category::Gap, years, None),
+    ];
+    let report = render(&ANALYSIS, hints, years, Some(cv)).unwrap();
+    assert!(
+        report.contains("widersprüchlich") && !report.contains(cv),
+        "{report}"
+    );
+    let gap = hint(Category::Gap, years, Some("SQL"));
+    let report = render(
+        &ANALYSIS,
+        vec![hint(Category::Requirement, years, None), gap],
+        years,
+        Some("Ich nutze SQL."),
+    )
+    .unwrap();
+    assert!(!report.contains("Zeitraum"), "{report}");
+}
+
+#[test]
+fn a_false_gap_alongside_a_valid_match_never_cancels_the_match() {
+    let job = "Erfahrung mit SQL ist erforderlich.";
+    let cv = "Ich habe mit SQL Abfragen erstellt.";
+    let report = render(
+        &ANALYSIS,
+        vec![
+            hint(Category::Requirement, job, None),
+            hint(Category::Match, job, Some(cv)),
+            hint(Category::Gap, job, None),
+        ],
+        job,
+        Some(cv),
+    )
+    .unwrap();
+    assert_eq!(report.matches(job).count(), 1);
+    assert!(report.contains(cv) && report.contains("Beide Textstellen nennen SQL"));
+    assert!(
+        !report.contains("Lücke") && !report.contains("Im Lebenslauf nicht gefunden"),
+        "{report}"
+    );
+}
