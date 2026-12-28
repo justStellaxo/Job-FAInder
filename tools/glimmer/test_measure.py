@@ -284,6 +284,35 @@ class Measurement(unittest.TestCase):
         device.released.assert_called_once_with(process.pid)
         device.sample.assert_not_called()
 
+    def test_closing_the_terminal_stops_the_separate_worker_session(self):
+        # The model runs in its own session, so the terminal's hangup reaches
+        # only the supervisor. It must not leave the worker on the card.
+        process = Mock(pid=4400, returncode=None)
+        process.poll.return_value = None
+
+        def hangup(_folder, _end):
+            signal.raise_signal(signal.SIGHUP)
+            return process
+
+        def default(*_):
+            raise AssertionError("the supervisor would have ended without cleanup")
+
+        for handler, stopped in ((default, True), (signal.SIG_IGN, False)):
+            previous = signal.signal(signal.SIGHUP, handler)
+            try:
+                with (
+                    self.subTest(stopped=stopped),
+                    patch.object(measure, "launch", side_effect=hangup),
+                    patch.object(measure, "stop") as stop,
+                    # Under nohup the measurement continues until its first sample.
+                    self.assertRaises(KeyboardInterrupt if stopped else LookupError),
+                ):
+                    measure.supervise(self.root, Mock(sample=Mock(side_effect=LookupError)))
+                stop.assert_called_once_with(process)
+                self.assertIs(signal.getsignal(signal.SIGHUP), handler)
+            finally:
+                signal.signal(signal.SIGHUP, previous)
+
     def test_worker_stderr_and_late_shutdown_cannot_approve_bad_replies(self):
         self.exchange(self.root)
         self.engine.shutdown.side_effect = RuntimeError("DEBUG")

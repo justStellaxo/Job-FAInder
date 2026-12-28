@@ -266,6 +266,29 @@ def _reply(content, schema):
     return web.Response(body=data, content_type="application/json")
 
 
+async def _exclusive(operation):
+    """Cancel a generation once, then keep its slot until its cleanup has finished.
+
+    The client's hangup, the deadline and a shutdown can arrive milliseconds
+    apart. A second cancellation would interrupt the engine's bounded cleanup
+    and leave the whole session unusable.
+    """
+    task = asyncio.ensure_future(operation)
+    try:
+        return await asyncio.shield(task)
+    except asyncio.CancelledError:
+        if not task.cancelling():
+            task.cancel()
+        while not task.done():
+            try:
+                await asyncio.wait({task})
+            except asyncio.CancelledError:
+                continue
+        if not task.cancelled():
+            task.exception()  # Never forward a late result or private error to the loop.
+        raise
+
+
 def application(
     tokens: dict[str, str], generate, *, context=CONTEXT, deadline=None, stop=None
 ) -> web.Application:
@@ -356,7 +379,7 @@ def application(
                     raise Failure(503, "model_unavailable")
                 if clock() >= timer.when():
                     raise Failure(504, "timeout")
-                content = await generate(body)
+                content = await _exclusive(generate(body))
             finally:
                 active = None
                 slot.release()

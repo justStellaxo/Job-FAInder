@@ -791,6 +791,33 @@ class TestModel(unittest.IsolatedAsyncioTestCase):
         ):
             serve.credentials(["jobfainder"])
 
+    def test_rejected_or_interrupted_credentials_explain_the_rules_without_a_traceback(self):
+        import getpass
+
+        good = "synthetic-demo-access-one"
+        for replies in (["kurz"], ["sk-" + "x" * 30], ["ä" * 30], ["a b" * 10], [good, good]):
+            with (
+                self.subTest(replies=replies),
+                patch.object(sys.stdin, "isatty", return_value=True),
+                patch.object(getpass, "getpass", side_effect=replies),
+                self.assertRaises(SystemExit) as failure,
+            ):
+                serve.credentials(["jobfainder", "kitbash"])
+            message = str(failure.exception)
+            for rule in ("eigenen", "24 bis 512", "ASCII", "Leerzeichen", "sk-"):
+                self.assertIn(rule, message)
+            for reply in replies:
+                self.assertNotIn(reply, message)
+        with (
+            patch.object(sys, "argv", ["serve.py"]),
+            patch.object(sys.stdin, "isatty", return_value=True),
+            patch.object(getpass, "getpass", side_effect=KeyboardInterrupt),
+            patch.object(serve, "private_output", side_effect=AssertionError),
+            self.assertRaises(SystemExit) as failure,
+        ):
+            serve.main()
+        self.assertIn("Kein Modell geladen", str(failure.exception))
+
     async def test_model_files_require_a_matching_checksum(self):
         import hashlib
         import tempfile
@@ -1009,3 +1036,141 @@ class TestModel(unittest.IsolatedAsyncioTestCase):
                 "Text drei",
             ]:
                 self.assertFalse(any(hidden in line for line in notice))
+
+    async def test_client_and_service_timeouts_cancel_one_generation_only_once(self):
+        from secrets import token_hex
+        from uuid import uuid4
+
+        from aiohttp import ClientSession, ClientTimeout
+        from aiohttp.test_utils import TestServer
+        from test_service import CHAT
+
+        # The app and the service both stop after 180 seconds. The hangup and
+        # the service's own timer therefore arrive while one cleanup is running.
+        token = token_hex(24)
+        for hangup, limit in ((0.15, 0.2), (0.25, 0.2)):
+            with (
+                self.subTest(hangup=hangup, limit=limit),
+                fake_runtime() as (engine, _, _),
+                patch.object(service, "TEXT_SECONDS", limit),
+            ):
+                cleaned = asyncio.Event()
+
+                async def cleanup(*, mode, clear_cache, cleaned=cleaned):
+                    await asyncio.sleep(0.2)
+                    cleaned.set()
+
+                engine.done.clear()
+                engine.pause_generation.side_effect = cleanup
+                app = service.application({"kitbash": token}, serve.Generation(engine))
+
+                async def send(client, server, seconds):
+                    headers = {
+                        "X-Request-ID": str(uuid4()),
+                        "X-Project": "kitbash",
+                        "Authorization": "Bearer " + token,
+                    }
+                    async with client.post(
+                        server.make_url(CHAT),
+                        headers=headers,
+                        json=request("Text", "detail"),
+                        timeout=ClientTimeout(total=seconds),
+                    ) as reply:
+                        return reply.status
+
+                async with (
+                    TestServer(app, host="127.0.0.1") as server,
+                    ClientSession() as client,
+                ):
+                    with self.assertRaises(TimeoutError):
+                        await send(client, server, hangup)
+                    await asyncio.wait_for(cleaned.wait(), 2)
+                    await asyncio.sleep(0.05)
+                    engine.resume_generation.assert_awaited_once_with()
+                    self.assertTrue(model.available(engine))
+                    engine.done.set()
+                    self.assertEqual(await send(client, server, 2), 200)
+                engine.abort.assert_awaited_once_with(engine.tickets[0])
+
+    async def test_a_new_session_can_start_right_after_a_stop_during_a_request(self):
+        from secrets import token_hex
+        from uuid import uuid4
+
+        from aiohttp import ClientError, ClientSession
+        from test_service import CHAT
+
+        token = token_hex(24)
+        ready = asyncio.Event()
+
+        def notify(message):
+            if "bereit" in message:
+                ready.set()
+
+        with fake_runtime() as (engine, _, _), serve.loopback(0) as listener:
+            port = listener.getsockname()[1]
+            engine.done.clear()
+            server = asyncio.create_task(
+                serve.serve_bound(listener, {"kitbash": token}, 5, False, notify)
+            )
+            await asyncio.wait_for(ready.wait(), 2)
+            headers = {
+                "X-Request-ID": str(uuid4()),
+                "X-Project": "kitbash",
+                "Authorization": "Bearer " + token,
+            }
+            async with ClientSession() as client:
+                active = asyncio.create_task(
+                    client.post(
+                        f"http://127.0.0.1:{port}{CHAT}",
+                        headers=headers,
+                        json=request("Text", "detail"),
+                    )
+                )
+                await asyncio.wait_for(engine.started.wait(), 2)
+                # The service closes this connection first and owns its remains.
+                server.cancel()
+                with self.assertRaises(asyncio.CancelledError):
+                    await asyncio.wait_for(server, 8)
+                with self.assertRaises(ClientError):
+                    await active
+        with serve.loopback(port) as second:
+            self.assertEqual(second.getsockname()[1], port)
+            # Loading a model takes minutes. The address stays reserved meanwhile.
+            for listening in (False, True):
+                if listening:
+                    second.setsockopt(serve.socket.SOL_SOCKET, serve.socket.SO_REUSEADDR, 1)
+                    second.listen()
+                with (
+                    self.subTest(listening=listening),
+                    self.assertRaisesRegex(model.InferenceError, "address_unavailable"),
+                    serve.loopback(port),
+                ):
+                    self.fail("two services share one endpoint")
+
+    async def test_a_hangup_during_shutdown_does_not_interrupt_the_cleanup(self):
+        with fake_runtime() as (engine, _, _):
+            engine.done.clear()
+            clearing, release = asyncio.Event(), asyncio.Event()
+
+            async def cleanup(**_):
+                clearing.set()
+                await release.wait()
+
+            engine.pause_generation.side_effect = cleanup
+            generation = serve.Generation(engine)
+            handler = asyncio.create_task(service._exclusive(generation(request())))
+            await asyncio.wait_for(engine.started.wait(), 2)
+            shutdown = asyncio.create_task(generation.drain(None))
+            await asyncio.wait_for(clearing.wait(), 3)
+            # The app closes its connection while the service is already stopping.
+            handler.cancel()
+            await asyncio.sleep(0.02)
+            handler.cancel()
+            await asyncio.sleep(0.02)
+            self.assertFalse(handler.done())
+            release.set()
+            with self.assertRaises(asyncio.CancelledError):
+                await asyncio.wait_for(handler, 2)
+            await asyncio.wait_for(shutdown, 2)
+            engine.resume_generation.assert_awaited_once_with()
+            self.assertTrue(model.available(engine))

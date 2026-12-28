@@ -294,7 +294,11 @@ def interrupts():
 
     previous = {}
     try:
-        for sig in (signal.SIGINT, signal.SIGTERM):
+        # The worker has its own session and never sees the terminal's hangup.
+        # Keep an ignored hangup ignored, for example under nohup.
+        for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+            if sig == signal.SIGHUP and signal.getsignal(sig) == signal.SIG_IGN:
+                continue
             previous[sig] = signal.signal(sig, request)
         yield check
     finally:

@@ -2,6 +2,7 @@
 
 import argparse
 import asyncio
+import errno
 import getpass
 import os
 import signal
@@ -26,6 +27,8 @@ def credentials(projects):
                 token = getpass.getpass(
                     f"Lokaler Zugang für {project} (24 bis 512 Zeichen, verdeckt) "
                 )
+            except KeyboardInterrupt:
+                raise SystemExit("\nEingabe abgebrochen. Kein Modell geladen.") from None
             except (OSError, EOFError, getpass.GetPassWarning):
                 raise SystemExit(
                     "Keine verdeckte Eingabe möglich. Bitte ein Terminal nutzen."
@@ -39,7 +42,8 @@ def credentials(projects):
             or token in tokens.values()
         ):
             raise SystemExit(
-                "Für jedes Projekt einen eigenen lokalen Zugang ohne Leerzeichen verwenden."
+                "Für jedes Projekt einen eigenen lokalen Zugang verwenden. Erlaubt sind 24 bis 512 "
+                "druckbare ASCII-Zeichen ohne Leerzeichen und Umlaute, nicht mit sk- am Anfang."
             )
         tokens[project] = token
     return tokens
@@ -124,7 +128,17 @@ def loopback(port=8000):
     # Reserve the one local endpoint before allocating model memory.
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
         try:
-            listener.bind(("127.0.0.1", port))
+            try:
+                listener.bind(("127.0.0.1", port))
+            except OSError as error:
+                if error.errno != errno.EADDRINUSE:
+                    raise
+                # A connection that the previous session closed first occupies
+                # the address for another minute. An active listener or another
+                # reservation still conflicts, also while this model is loading.
+                listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                listener.bind(("127.0.0.1", port))
+                listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 0)
         except OSError:
             raise inference.InferenceError("address_unavailable") from None
         yield listener
@@ -177,6 +191,9 @@ async def serve_bound(listener, tokens, minutes, long_context, notify):
             try:
                 if stop.is_set():
                     return
+                # Accepted connections inherit this. Their remains must not
+                # block the next start. Listening keeps the address exclusive.
+                listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
                 site = web.SockSite(runner, listener)
                 await site.start()
                 if stop.is_set():
@@ -262,7 +279,7 @@ def main():
                     "address_unavailable": "Der lokale Anschluss ist belegt oder nicht erreichbar.",
                     "unavailable": "Das lokale Glimmer-Modell ist ausgefallen. Bitte den Dienst neu starten.",
                     "missing_model": "Bitte die vorhandenen Glimmer-Dateien mit prepare.py prüfen.",
-                    "unsupported_runtime": "Bitte die Versionen der Laufzeit prüfen.",
+                    "unsupported_runtime": "Bitte die Versionen der Laufzeit und die Rechenkerne aus „vllm download-kernels“ prüfen.",
                     "unsupported_profile": "Modell oder Speicherprofil stimmt nicht.",
                     "shutdown_failed": "Das reguläre Beenden des Modellprozesses ist nicht bestätigt. Bitte Prozesse und Grafikspeicher prüfen.",
                     "insufficient_vram": "Zu wenig freier Grafikspeicher für dieses Profil.",
