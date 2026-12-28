@@ -251,14 +251,22 @@ noch E-Mails verschickt.
 
 ## Veröffentlichung
 
+**0.4.0 ist in Vorbereitung.** Die [Änderungen](../CHANGELOG.md), die
+[Versionshinweise](versionshinweise-0.4.0.md) und der
+[Umstieg](rust-desktop.md#wechsel-auf-040) sind beschrieben. Offen sind
+der Bau der Pakete für Linux und Windows sowie deren
+[Größen und Prüfsummen](rust-abnahme.md#040-in-vorbereitung). Erst danach
+entscheidet der Nutzer über die Veröffentlichung. 0.4.0 enthält alles
+aus dem Entwurf 0.3.0. Dieser bleibt unverändert liegen.
+
 Der [Entwurf 0.3.0 für Linux und Windows](rust-abnahme.md#030-als-entwurf)
 enthält die [Änderungen an Suche, Profil und Lebenslauf](../CHANGELOG.md).
 Die Pakete und ihre Prüfsummen liegen auf GitHub. Eine öffentliche
 Freigabe steht aus. Bei beiden Versuchen für macOS war kein Rechner frei.
 
-Die neueren Glimmer-Änderungen sind auf `master` gesichert.
-Sie sind weder im Entwurf 0.3.0 noch in der öffentlichen Vorabversion
-0.2.0 enthalten.
+Die lokale KI Glimmer und die Korrekturen vom 28.12.2026 gehören
+zu 0.4.0. Sie sind weder im Entwurf 0.3.0 noch in der öffentlichen
+Vorabversion 0.2.0 enthalten.
 
 Vor dem Start der neuen Version die bisherige App schließen und den
 [gesamten Datenordner sichern](rust-desktop.md#daten-und-wechsel). Nach dem

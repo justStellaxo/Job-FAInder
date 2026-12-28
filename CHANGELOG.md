@@ -1,137 +1,128 @@
 # Änderungen
 
-## Noch nicht veröffentlicht
+## 0.4.0 · Entwurf vom 28.12.2026
 
-- Stehen Arbeitgeber, Zeitraum und Rolle in deinem Entwurf anders
-  zusammen als im Lebenslauf, fragt die App vor der Ausgabe nach. Ganze
-  Stationen darfst du ohne Rückfrage umsortieren oder weglassen.
-- Nennt dein Lebenslauf nur Grundkenntnisse, einen Kurs oder eine
-  frühere Nutzung, verlangt eine Aussage wie „Ich nutze Rust“ eine
-  Bestätigung.
-- „Remote: 100 %“, „Remote-Anteil: 40 %“ und „Remote: ja“ werden bei
-  der Arbeitsweise erkannt. Das Einrichten von Homeoffice-Arbeitsplätzen
-  gilt nicht mehr als Remote-Angebot.
-- Lässt sich eine KI-Antwort nicht speichern, geht sie nicht mehr
-  verloren. Du kannst sie lesen, kopieren oder später speichern. Die
-  bisherige Fassung bleibt bis dahin erhalten.
-- Während die KI Vorschläge für deinen Lebenslauf erstellt, ist der
-  Entwurf gesperrt. Bisher verwarf eine Eingabe die Antwort.
-- Nach dem Abbrechen einer KI-Anfrage erklärt ein Hinweis, warum die
-  Schaltflächen noch gesperrt sind. Sie werden von selbst wieder frei.
-  Fehlt der Name des OpenAI-Modells, steht das direkt bei der Stelle.
-- Sätze wie „Mir fehlt Erfahrung mit SAP“ oder „SAP: nein“ zählen nicht
-  mehr als eigene Kenntnis. Das gilt auch für eine Wunschstelle, eine
-  geplante Weiterbildung und die Arbeit anderer Personen.
+Diese Version ist in Vorbereitung und noch nicht öffentlich. Sie enthält
+auch alle [Änderungen aus dem Entwurf 0.3.0](#030--entwurf-vom-27122026),
+der nie veröffentlicht wurde.
+
+**Vor dem Umstieg** die App schließen und den [gesamten Datenordner sichern](docs/rust-desktop.md#daten-und-wechsel).
+Kommst du von 0.2.0 oder 0.1.x, sichert JobFINDER beim ersten Start den
+bisherigen Stand und ändert das Datenformat. Ältere Programme können den
+Arbeitsbereich danach nicht mehr öffnen. Beim Wechsel vom Entwurf 0.3.0
+bleibt das Datenformat gleich. Dann entsteht **keine** automatische Sicherung.
+
+### Lokale KI auf dem eigenen Rechner
+
+- In den Einstellungen kannst du Glimmer auswählen. Das ist eine KI, die auf
+  deinem eigenen Rechner läuft. Sie hilft bei der Stellenanalyse,
+  bei Gesprächsfragen und bei Vorschlägen für den Lebenslauf.
+  Du brauchst dafür Linux, eine [starke Grafikkarte](tools/glimmer/README.md)
+  und eine getrennte Einrichtung. Auf dem vorgesehenen Gerät ist
+  das Modell [noch nicht geprüft](docs/lokale-kipruefung.md).
+- Das Linux-Paket enthält jetzt die Programmdateien des lokalen Dienstes und
+  die [Einrichtung](tools/glimmer/README.md#einmalige-einrichtung).
+  Modell und Laufzeit sind nicht dabei. Nichts davon startet von selbst.
+- Die Einrichtung nennt Grafikspeicher und Downloadgröße vor dem ersten
+  Befehl. Mit `--check-device` prüfst du deine Grafikkarte, bevor du das große
+  Modell herunterlädst. Ungeeignete Karten erkennt die Prüfung vorher.
+- **Glimmer testen** gibt es auch direkt bei der Stelle und beim Anpassen
+  des Lebenslaufs. Die Probe sendet keine Bewerbungsdaten. Einen
+  geänderten Zugang kannst du vorher eintragen.
+- Reicht die Zeit der lokalen Sitzung nicht mehr, sperrt die App neue Anfragen.
+  Geprüfte Vorschläge kannst du weiter bearbeiten und als Entwurf speichern.
+  Nach einem Ausfall oder Verbindungsabbruch ist eine neue Probe nötig.
+- Dauert eine Anfrage zu lange, bleibt die lokale Sitzung danach benutzbar.
+  Nach dem Beenden lässt sich der Dienst sofort neu starten. Er meldet,
+  wenn das Modell nicht regulär beendet wurde.
+- Für Interessierte gibt es einen [Prüflauf mit 40 erfundenen Beispielen](tools/glimmer/REVIEW.md#einmal-auf-dem-eigenen-gerät-messen)
+  für das eigene Gerät. Ein [Nachweis je Auswertung](tools/glimmer/REVIEW.md#bericht-lesen)
+  erleichtert den Vergleich und trennt fehlende Messwerte von rechtzeitigen
+  Antworten. Schließt du dabei das Terminal, endet auch das Modell.
+
+### KI-Antworten lesen und aufbewahren
+
+- Lässt sich eine Antwort nicht speichern, geht sie nicht mehr verloren.
+  Du kannst sie lesen, kopieren oder später speichern. Die bisherige
+  Fassung bleibt bis dahin erhalten.
+- Gespeicherte Antworten nennen den Anbieter. Sie zeigen, ob sich die
+  Anzeige oder der einbezogene Lebenslauf seitdem geändert hat. Beim
+  Kopieren bleiben diese Hinweise erhalten.
+- Ein neuer Bericht öffnet sich einmal. Beim Scrollen bleibt deine
+  Leseposition erhalten. Auf den Schaltflächen zum Kopieren und Löschen
+  steht, um welchen Bericht es geht. Schlägt das Löschen fehl, bleibt
+  der Bericht sichtbar.
+- Der lokale Bericht zeigt Textstellen im Zusammenhang und jedes Zitat nur
+  einmal. Wechselst du Profil, Text oder Anbieter, überschreibt eine
+  verspätete Antwort keine andere Fassung.
+- Nach dem Abbrechen erklärt ein Hinweis, warum die Schaltflächen noch
+  gesperrt sind. Sie werden von selbst wieder frei. Fehlt der Name des
+  OpenAI-Modells, steht das direkt bei der Stelle.
+
+### Schutz deiner Daten bei KI-Anfragen
+
+- Das Häkchen für den Lebenslauf gilt nur für eine Anfrage. Es entfällt auch,
+  wenn die Stelle aktualisiert wird oder du den OpenAI-Schlüssel oder das
+  Modell wechselst.
+- Bei einem Jobalarm wartet die KI auf den ergänzten Anzeigentext. Absender
+  und Datum der Benachrichtigung bleiben in der App.
+- Glimmer hält erkannte Kontaktdaten aus den Zitaten heraus, auch häufige
+  ausgeschriebene Mailadressen. Gehalt und Eintrittsdatum gelten nicht mehr
+  als private Kontaktdaten.
+
+### Lebenslauf und Belege
+
+- Stehen Arbeitgeber, Zeitraum und Rolle in deinem Entwurf anders zusammen
+  als im Lebenslauf, fragt die App vor der Ausgabe nach. Ganze Stationen
+  darfst du ohne Rückfrage umsortieren oder weglassen.
+- Nennt dein Lebenslauf nur Grundkenntnisse, einen Kurs oder eine frühere
+  Nutzung, verlangt eine Aussage wie „Ich nutze Rust“ eine Bestätigung.
+- Der Vergleich mit der Anzeige trennt eigene Kenntnisse, bloße Erwähnungen
+  und Widersprüche, auch ohne KI. „Mir fehlt Erfahrung mit SAP“ oder
+  „SAP: nein“ zählen nicht mehr als Kenntnis. Das gilt auch für Lernziele,
+  eine Wunschstelle, eine Bewerbung für eine Tätigkeit und die Arbeit anderer
+  Personen. Den vollständigen Originaltext kannst du weiter übernehmen.
+- Fehlt nicht dir, sondern einem Lieferanten eine Kenntnis, bleibt dein
+  eigenes Beispiel als Beleg verwendbar.
+- Beim Bestätigen aller Kenntnisse für die Suche bleiben Lernziele, fremde
+  Aufgaben und widersprüchliche Angaben außen vor. Für eine umformulierte
+  strittige Kenntnis fragt die App vor der Ausgabe nach. Fremde
+  Qualifikationen bestätigen auch in der E-Mail keine eigene Kenntnis.
+- Ein KI-Vorschlag darf deine Rolle, Verantwortung oder Kenntnisstufe nicht
+  verändern. Aus „Unterstützung der Teamleitung“ wird keine Teamleitung.
+- Jedes Auswahlkästchen nennt die Textstelle der Anzeige, deinen bisherigen
+  Text und den Vorschlag. Kürzungen sind gekennzeichnet. Die App nennt auch,
+  wie viele Änderungen sie ausgelassen hat. Unveränderter Text aus
+  deinem Lebenslauf bleibt bestätigt.
+- Während die KI Vorschläge erstellt, ist der Entwurf gesperrt. Bisher
+  verwarf eine Eingabe die Antwort.
+
+### Anzeigen genauer auswerten
+
+- „Remote: 100 %“, „Remote-Anteil: 40 %“ und „Remote: ja“ werden bei der
+  Arbeitsweise erkannt. Das Einrichten von Homeoffice-Arbeitsplätzen gilt
+  nicht mehr als Remote-Angebot.
+- Glimmer liest auch Listen unter „Das wünschen wir uns:“ oder „Ihre
+  zukünftigen Aufgaben:“ und Alternativen im nächsten Absatz. Pflichten für
+  eine einzelne Gruppe überträgt es in den geprüften Listen nicht auf alle.
+  Widerspricht eine Überschrift der Anforderung darunter, zählt die Stelle
+  nicht als Beleg.
 - Gewöhnliche Stichpunkte wie „Wareneingang in SAP gebucht“ gelten bei
-  Glimmer als Beleg. „Machine Learning“, „Planen von Touren“ oder
-  „ohne Beanstandung“ werden nicht mehr als Lernziel oder Widerspruch
-  missverstanden.
-- Aus Anzeigen übernimmt Glimmer auch Listen unter „Das wünschen wir
-  uns:“ oder „Ihre zukünftigen Aufgaben:“. Gehalt und Eintrittsdatum
-  gelten nicht mehr als private Kontaktdaten.
-- Ein KI-Vorschlag für den Lebenslauf darf deine Rolle, Verantwortung
-  oder Kenntnisstufe nicht verändern. Aus „Unterstützung der
-  Teamleitung“ wird keine Teamleitung.
-- Läuft eine Anfrage an Glimmer in die Zeitgrenze, bleibt die lokale
-  Sitzung danach benutzbar. Bisher konnten App und Dienst fast
-  gleichzeitig abbrechen und so die ganze Sitzung beenden.
-- Nach dem Beenden während einer Anfrage lässt sich der lokale Dienst
-  sofort neu starten. Schließt du während einer Messung das Terminal,
-  endet auch der Modellprozess.
-- Die [Einrichtung](tools/glimmer/README.md) nennt Grafikspeicher und
-  Downloadgröße vor dem ersten Befehl und erklärt, woher du den
-  passenden Dienst zum Programmpaket bekommst.
-- Der Lebenslaufvergleich unterscheidet eigene Kenntnisse, bloße
-  Erwähnungen und Widersprüche. Ein Lernziel oder die Aufgabe einer
-  anderen Person wird auch ohne KI nicht als eigene Erfahrung angeboten.
-  Der vollständige Originaltext bleibt übernehmbar.
-- Beim Bestätigen aller Kenntnisse für die Suche bleiben Lernziele,
-  fremde Aufgaben und widersprüchliche Angaben außen vor. Für eine
-  umformulierte strittige Kenntnis fragt die App vor der Ausgabe
-  nach. Auch Glimmer prüft weitere Kenntnisse im selben Zitat.
-- Steht im Lebenslauf, dass einem Lieferanten eine Kenntnis fehlt,
-  bleibt dein eigenes Beispiel dafür als Beleg verwendbar.
-- In den Einstellungen lässt sich Glimmer auf dem eigenen Rechner für
-  Stellenanalyse, Gesprächsfragen und Lebenslaufvorschläge auswählen.
-  [Einrichtung und Grenzen](docs/rust-desktop.md#glimmer-auf-diesem-rechner)
-  sowie [Prüfstand](docs/lokale-kipruefung.md) sind getrennt dokumentiert.
-- Die [Gerätevorprüfung](tools/glimmer/README.md#einmalige-einrichtung)
-  erkennt weitere ungeeignete Grafikkarten vor dem Herunterladen
-  der Glimmer-Gewichte.
-- Ein [optionaler Prüflauf](tools/glimmer/REVIEW.md#einmal-auf-dem-eigenen-gerät-messen)
-  wertet 40 erfundene Beispiele auf dem eigenen Gerät aus. Der lokale
-  Dienst meldet, wenn der Modellprozess nicht regulär beendet wurde.
-- Wenn die lokale Sitzung endet, kannst du **Glimmer testen** direkt bei
-  der Stelle oder beim Anpassen des Lebenslaufs wählen. Du kannst einen
-  geänderten Zugang vor der Probe eintragen. Die Probe sendet keine
-  Bewerbungsdaten. Beim Lesen eines Berichts bleibt nach dem Scrollen
-  deine Position erhalten. Für die nächste Anfrage mit Lebenslauf setzt
-  du das Häkchen erneut.
-- Bei einem Jobalarm wartet die KI auf die ergänzte Anzeige. Absender
-  und Datum der Benachrichtigung bleiben in der App. Glimmer erkennt
-  auch häufige ausgeschriebene Mailadressen in den ausgewählten Zitaten.
-- Der lokale Bericht zeigt die ausgewählten Textstellen im Zusammenhang.
-  Ein späteres Ergebnis überschreibt nach einem Wechsel von Profil, Text oder
-  Anbieter keine andere Fassung. Bei einem Speicherfehler bleibt die bisherige
-  Antwort erhalten.
-- Glimmer zeigt ein Zitat mit der zugehörigen Rückfrage oder dem
-  passenden Lebenslaufbeleg nur einmal. Die Zustimmung zum Einbeziehen
-  des Lebenslaufs erlischt auch nach einer Aktualisierung der Stelle.
-  Der Link zur separaten Einrichtung funktioniert im entpackten Handbuch.
-- Glimmer unterscheidet den Wunsch nach praktischer Erfahrung von
-  einem vorhandenen Beleg und weist bei einer geforderten Dauer auf
-  den Zeitraum hin. „Java-Script“ zählt auch nach einem Zeilenumbruch
-  als JavaScript. Widersprüche zwischen einer Listenüberschrift und
-  einer geforderten Qualifikation verhindern die Übernahme als Beleg.
-- Glimmer berücksichtigt auch Alternativen im nächsten Absatz. Aufgaben
-  von Dienstleistern und Lernziele in einer Liste gelten nicht als
-  eigene Berufserfahrung. Unveränderter Lebenslauftext bleibt bestätigt.
-- Beim Anpassen des Lebenslaufs nennt jedes Auswahlkästchen die
-  zugehörige Anzeige, den bisherigen Text und den Vorschlag. Eine lokale
-  Kürzung der Originalzeile ist in der Vorschau gekennzeichnet.
-- Ein neu gespeicherter Bericht öffnet sich einmal. Beim Kopieren und
-  Löschen ist die Art des Berichts direkt auf der Schaltfläche erkennbar.
-  Schlägt das Löschen fehl, bleiben Text und Herkunft in der Ansicht.
-- Gespeicherte KI-Antworten nennen den verwendeten Anbieter und zeigen,
-  ob die Anzeige oder der einbezogene Lebenslauf inzwischen geändert
-  wurde. Beim Kopieren bleiben diese Hinweise erhalten. Beim Wechsel
-  des OpenAI-Schlüssels oder des Modells erlischt die Zustimmung zur
-  Übermittlung des Lebenslaufs.
-- Eine Bewerbung für eine Tätigkeit zählt beim Abgleich mit dem
-  Lebenslauf nicht als Erfahrung. Die lokale Analyse unterscheidet
-  ein gefordertes Sprachniveau vom höheren Wunschniveau. Eine bereits
-  genannte Wochenstundenzahl vermeidet die doppelte Frage nach dem
-  Umfang der Teilzeitstelle.
-- Glimmer hält weitere Kontaktdaten aus den Zitaten heraus. Lektüre
-  und die Beobachtung fremder Tätigkeiten reichen in den geprüften
-  Fällen als Erfahrungsbeleg nicht aus. Eine Umstellung im Lebenslauf
-  darf keine Personalverantwortung nahelegen.
-- Bei einer angekündigten Einarbeitung schlägt die Gesprächsvorbereitung
-  eine Frage zu Zeit und Unterstützung vor. Bereits genannte Details
-  bleiben dabei berücksichtigt. Die Einarbeitung anderer Personen und
-  ein Starttermin werden von der Dauer der eigenen Einarbeitung getrennt.
+  Glimmer als Beleg. „Machine Learning“, „Planen von Touren“ oder „ohne
+  Beanstandung“ werden nicht mehr missverstanden. „Java-Script“ zählt auch
+  nach einem Zeilenumbruch als JavaScript.
+- Glimmer prüft, von wem eine Aussage handelt, auch bei weiteren Kenntnissen
+  im selben Zitat. Wer Fachkräfte einstellt, liest oder anderen zusieht,
+  hat damit in den geprüften Fällen noch keine eigene Erfahrung belegt.
+- Bei einer geforderten Dauer weist Glimmer auf den Zeitraum im Lebenslauf
+  hin. Es unterscheidet gewünschte Praxis von vorhandener Praxis und
+  ein gefordertes Sprachniveau vom höheren Wunschniveau.
+- Die Gesprächsvorbereitung fragt bei angekündigter Einarbeitung nach Zeit und
+  Unterstützung, sofern die Anzeige das nicht schon beantwortet. Die Einarbeitung
+  anderer und ein Starttermin zählen dabei nicht. Ist die Wochenstundenzahl
+  genannt, entfällt die Frage nach dem Umfang der Teilzeit.
 - Aus „Ich lerne Rust“ folgt keine fehlende Erfahrung. Bei einer
-  Wunschqualifikation kann die Gesprächsvorbereitung stattdessen
-  eine Übungsfrage stellen. Lebenslaufvorschläge zeigen die Anzahl
-  ausgelassener Änderungen. Angaben zu fremden Qualifikationen
-  bestätigen keine eigene Kenntnis im Entwurf oder in der E-Mail.
-- Für die Prüfung erfundener Glimmer-Antworten gibt es einen
-  [lokalen Nachweis je Auswertung](tools/glimmer/REVIEW.md#bericht-lesen).
-  Er erleichtert den Vergleich nach Änderungen und unterscheidet
-  fehlende Messwerte von rechtzeitigen Antworten.
-- Glimmer prüft auch, wessen Kenntnisse eine Aussage beschreibt.
-  Eine Einstellung von Fachkräften mit einer bestimmten Qualifikation
-  belegt diese Qualifikation für die einstellende Person nicht.
-  Pflichten für eine einzelne Gruppe werden in den geprüften Listen
-  nicht auf alle Bewerber übertragen.
-- Mit `--check-device` lässt sich der verfügbare Grafikspeicher vor dem
-  Modelldownload prüfen. Endet der Dienst während der letzten Antwort
-  oder bricht die Verbindung ab, prüfe sie vor dem nächsten Versand
-  mit **Glimmer testen** erneut.
-- Wenn die verbleibende Zeit für eine lokale Auswertung zu knapp ist,
-  sperrt JobFINDER weitere Anfragen. Bereits geprüfte Vorschläge lassen
-  sich weiter bearbeiten und als Entwurf speichern. Nach einem Ausfall
-  des Modells ist eine neue Verbindungsprüfung nötig.
+  Wunschqualifikation schlägt die App stattdessen eine Übungsfrage vor.
 
 ## 0.3.0 · Entwurf vom 27.12.2026
 

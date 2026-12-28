@@ -22,28 +22,31 @@ findest du die drei Pakete und die zugehörigen SHA-256-Prüfsummen.
 Die Pakete haben keine Herausgebersignatur. macOS kann den Start wegen
 fehlender Notarisierung blockieren.
 
-## Änderungen im Entwicklungsstand 0.3.0
+## In Vorbereitung: 0.4.0
 
-Die Downloads oben enthalten 0.2.0. In 0.3.0 beginnt die Suche mit Rolle
-und Ort. Enter oder Komma legt einzelne Begriffe an, das × entfernt sie.
-Die Zielregion gilt auch für Remote-Stellen. SearXNG filtert erkannte
-Trefferlisten und Indeed-Links aus.
+Die Downloads oben enthalten 0.2.0. Version 0.4.0 ist noch nicht öffentlich.
+Sie enthält auch alles aus dem nie veröffentlichten Entwurf 0.3.0.
 
-Du kannst dein [eigenes Profil einfügen](docs/rust-desktop.md#eigenes-profil-einfügen)
-und den Text vor der Übernahme bearbeiten. Bei einer Stelle lassen sich
-[Änderungen am Lebenslauf](docs/rust-desktop.md#lebenslauf-mit-ki-anpassen)
-einzeln prüfen und als separater Entwurf übernehmen. Im gespeicherten
-Entwurf von 0.3.0 benötigt die KI-Funktion einen eigenen OpenAI-Schlüssel
-und ist kostenpflichtig.
+- **Suche.** Sie beginnt mit Rolle und Ort. Enter oder Komma legt einzelne
+  Begriffe an, das × entfernt sie. Die Zielregion gilt auch für Remote-Stellen.
+  Die Websuche filtert erkannte Trefferlisten und Indeed-Links aus.
+- **Profil und Lebenslauf.** Du kannst dein [eigenes Profil einfügen](docs/rust-desktop.md#eigenes-profil-einfügen).
+  Der Vergleich mit der Anzeige unterscheidet genauer, was du kannst, was
+  du nur erwähnst und was sich widerspricht.
+- **KI auf Wunsch.** Sie hilft bei der Stellenanalyse, bei Gesprächsfragen und
+  bei [Änderungen am Lebenslauf](docs/rust-desktop.md#lebenslauf-mit-ki-anpassen).
+  Jede Änderung prüfst du einzeln. Du wählst zwischen OpenAI mit eigenem,
+  kostenpflichtigem Schlüssel und [Glimmer auf deinem Rechner](docs/rust-desktop.md#glimmer-auf-diesem-rechner).
 
-Im neueren Quelltext lässt sich auch [Glimmer auf diesem Rechner](docs/rust-desktop.md#glimmer-auf-diesem-rechner)
-für Analyse, Gesprächsfragen und Lebenslaufvorschläge wählen. Dafür ist ein
-separater lokaler Dienst erforderlich. Den Stand der Modellprüfung nennt der
-[Prüfbericht](docs/lokale-kipruefung.md).
+Glimmer braucht Linux, eine starke NVIDIA-Grafikkarte und eine
+[getrennte Einrichtung](tools/glimmer/README.md). Auf dem vorgesehenen Gerät
+ist das Modell [noch nicht geprüft](docs/lokale-kipruefung.md). Alles andere
+funktioniert auch ohne KI.
 
-**Vor dem ersten Start von 0.3.0** die bisherige App schließen und den
+**Vor dem ersten Start von 0.4.0** die bisherige App schließen und den
 [Datenordner sichern](docs/rust-desktop.md#daten-und-wechsel). 0.2.0 kann den
-aktualisierten Arbeitsbereich nicht mehr öffnen.
+aktualisierten Arbeitsbereich nicht mehr öffnen. Die [Änderungsliste](CHANGELOG.md)
+nennt alle Neuerungen.
 
 ## Neu in 0.2.0
 
@@ -116,7 +119,9 @@ python packaging/bundle.py
 ```
 
 Archiv und Prüfsumme liegen danach unter `dist/`. Python ist nur zum Bauen
-nötig, nicht zum Starten.
+nötig, nicht zum Starten. Das Linux-Paket enthält zusätzlich vier lesbare
+Python-Dateien des optionalen [Glimmer-Dienstes](tools/glimmer/README.md).
+Modell und Laufzeit gehören nicht dazu.
 
 Windows und Linux sind feste Testplattformen. GitHub Actions prüft sowohl
 die Rust-App als auch den Betrieb aus dem entpackten Archiv. Den
@@ -135,6 +140,7 @@ Laufen auf einem Windows-Rechner noch andere Programme mit Vorrang, baut
 | --- | --- |
 | `native/` | Die App: Oberfläche, Suche, Bewertung, Speicher, Lebenslauf, KI, Browser |
 | `packaging/` | Paketbau und SearXNG-Dienst |
+| `tools/glimmer/` | Optionaler lokaler KI-Dienst für Linux und seine Prüfungen |
 | `docs/` | Bedienung, Abnahme, Prüfberichte |
 
 - [Bedienung, Daten und Sicherung](docs/rust-desktop.md)

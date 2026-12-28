@@ -499,6 +499,12 @@ xvfb-run -a /usr/bin/python3 packaging/linux/upgrade.py \
   dist/v0.1.2/JobFINDER/jobfinder dist/v0.2.0/JobFINDER/jobfinder
 ```
 
+Am 28.12.2026 bestand der Test mit einem lokal gebauten Paket 0.4.0 für
+den Wechsel von 0.1.2, 0.2.0 und vom Entwurf 0.3.0. 0.2.0 verwendet den
+Datenbankstand 3, dafür `--previous-schema 3` ergänzen. Der Entwurf 0.3.0
+hat bereits denselben Stand 4 wie 0.4.0. Mit `--previous-schema 4` prüft
+der Test, dass die Daten erhalten bleiben und keine Sicherung entsteht.
+
 ### Weitere Prüfungen
 
 Die Datei mit der Arbeitsbereichssperre wird nach dem Schließen der
@@ -578,6 +584,37 @@ Bewerberdaten ab. `--smoke-test` arbeitet mit einer temporären Datenbank und
 beendet sich nach drei Bildern.
 
 ## Paketprüfung und Freigabe
+
+### 0.4.0 in Vorbereitung
+
+Stand 28.12.2026. Der Quellstand trägt die Version 0.4.0. Der Entwurf auf
+GitHub ist noch nicht gebaut. **Größen und Prüfsummen der Pakete folgen
+nach dem Bau.** Der Entwurf 0.3.0 bleibt unverändert liegen.
+
+| Archiv im Entwurf | Größe in Byte | SHA-256 |
+| --- | ---: | --- |
+| `JobFINDER-0.4.0-Linux-x86_64.tar.gz` | folgt | folgt |
+| `JobFINDER-0.4.0-Windows-AMD64.zip` | folgt | folgt |
+
+Vor dem Bau auf GitHub wurde ein Linux-Paket lokal unter Ubuntu 26.04
+gebaut und entpackt geprüft. Es dient nur dem Test.
+
+| Lokale Prüfung | Ergebnis |
+| --- | --- |
+| Formatprüfung, Clippy und reguläre Tests | Bestanden, 1.188 Tests unter Linux |
+| Paketprüfungen | 17 bestanden |
+| Entpacktes Linux-Paket | Profil, geplante Suche, Neustart und Einfügen aus der Zwischenablage |
+| [Wechsel von 0.1.2 und 0.2.0](#versionswechsel-unter-linux) | Testdaten erhalten, Sicherung mit altem Stand angelegt, alte App abgewiesen |
+| Wechsel vom Entwurf 0.3.0 | Testdaten erhalten, Datenformat unverändert, keine automatische Sicherung |
+
+Neu im Linux-Paket sind vier lesbare Python-Dateien des optionalen
+[Glimmer-Dienstes](../tools/glimmer/README.md) samt Einrichtung, zusammen
+rund 65 KB. Damit passen App und Dienst auch dann zusammen, wenn es zur
+Version noch keine Marke auf GitHub gibt. Die [Paketprüfung](../packaging/test_signing.py)
+vergleicht die Dateien mit dem Quelltext und stellt sicher, dass kein
+benötigter Teil fehlt. Beim Entpacken und beim Start der App läuft
+davon nichts. Modell und Laufzeit sind nicht enthalten. Die Pakete für
+Windows und macOS enthalten den Dienst nicht, weil er dort nicht läuft.
 
 ### 0.3.0 als Entwurf
 

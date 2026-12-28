@@ -1,4 +1,4 @@
-# JobFINDER Desktop · 0.3.0
+# JobFINDER Desktop · 0.4.0
 
 ## Start
 
@@ -10,8 +10,9 @@ D-Bus-Bibliothek (`libdbus-1.so.3`) oder Zenity. Die Vorabversion
 hat keine Herausgebersignatur. macOS kann die App beim ersten Start
 blockieren, weil sie nicht notarisiert ist. Die Lizenzen liegen in `licenses`.
 
-**Beim Wechsel von 0.1.x oder 0.2.0** sichere zuerst deine Daten. [Nach der Umstellung](#daten-und-wechsel)
-kann die frühere Version den neuen Arbeitsbereich nicht mehr öffnen.
+**Beim Wechsel von einer älteren Version** sichere zuerst deine Daten. Nach dem
+[ersten Start von 0.4.0](#wechsel-auf-040) kann 0.2.0 oder 0.1.x den
+Arbeitsbereich nicht mehr öffnen.
 
 **Zum Ausprobieren** legst du ein Profil an und wählst **Offline-Demo starten**.
 Die drei fiktiven Stellen haben keinen Bewerbungslink und zählen im Nachweis
@@ -242,15 +243,19 @@ die letzte Entscheidung zurück. Wischen verschickt keine Bewerbung.
 
 ### Glimmer auf diesem Rechner
 
-Im Entwicklungsstand nach dem Entwurf von 0.3.0 kannst du eine lokale
-KI wählen. Die App startet bei der Anmeldung kein Modell. Für Glimmer
-brauchst du einen [separat eingerichteten Dienst](../tools/glimmer/README.md)
-auf deinem Rechner mit dem Modell `glimmer-local` und einem eigenen lokalen
-Zugang für JobFINDER. Das Modell ist kein Bestandteil der Downloads.
-Prüfe zuerst, ob unter **Einstellungen** die Auswahl **Glimmer auf
-diesem Rechner** vorhanden ist. Falls sie fehlt, verwende die App aus
-[demselben Quellstand wie der Dienst](../README.md#entwickeln).
-Prüfe vor dem Herunterladen der Gewichte die Grafikkarte mit
+Ab 0.4.0 kannst du eine lokale KI wählen. Sie ist freiwillig und für
+Menschen mit einem Linux-Rechner und einer starken NVIDIA-Grafikkarte
+gedacht. Karten mit 24 GB Speicher oder weniger reichen nicht. Unter Windows
+und macOS siehst du die Auswahl ebenfalls, der Dienst läuft dort aber nicht.
+Auf dem vorgesehenen Gerät ist das Modell [noch nicht geprüft](lokale-kipruefung.md).
+
+Die App startet kein Modell. Für Glimmer brauchst du einen
+[separat eingerichteten Dienst](../tools/glimmer/README.md) auf deinem Rechner
+mit dem Modell `glimmer-local` und einem eigenen lokalen Zugang für JobFINDER.
+Das Linux-Paket enthält die Programmdateien des Dienstes im Ordner
+`tools/glimmer`. Sie passen zur App im selben Paket. Das Modell und
+seine Laufzeit sind in keinem Download enthalten.
+Prüfe vor dem Herunterladen des Modells die Grafikkarte mit
 `--check-device` aus der [Einrichtung](../tools/glimmer/README.md#einmalige-einrichtung).
 Lass das Terminal des gestarteten Dienstes während der Sitzung offen.
 
@@ -501,14 +506,33 @@ privaten Ort und hole fachkundige Hilfe zur Wiederherstellung. Lass die
 Originaldateien unverändert. Auch eine beschädigte Datenbank kann noch
 Einträge und Versandsperren enthalten, die in älteren Sicherungen fehlen.
 
-**Wechsel von 0.1.x oder 0.2.0 auf 0.3.0.** Beim ersten Start
-sichert die App den alten Arbeitsbereich, bevor sie das Datenformat auf Stand 4
-anhebt. Ist die Sicherung nicht möglich, bleibt der alte Stand erhalten.
-Versionen bis einschließlich 0.2.0 öffnen den aktualisierten Arbeitsbereich
-danach nicht mehr. Das schützt unter anderem die neuen Suchregeln in deinem
-Profil und in gespeicherten Suchen. Beim Wechsel bleiben bisherige Suchen erhalten.
-Eine Rückkehr zum alten Programm erfordert eine getrennte Kopie der vorherigen
-Sicherung und enthält keine späteren Änderungen.
+### Wechsel auf 0.4.0
+
+**Lege vor dem ersten Start selbst eine Sicherung an.**
+
+1. Schließe die bisherige App.
+2. Kopiere den gesamten Datenordner, der [oben](#daten-und-wechsel) genannt
+   ist, samt Unterordnern an einen sicheren, privaten Ort. Alternativ wählst
+   du vor dem Schließen **Einstellungen** → **Sicherung aller Profile erstellen**.
+3. Entpacke 0.4.0 in einen neuen Ordner und starte es. Deine Daten liegen
+   getrennt vom Programm. Die App findet sie von selbst.
+
+| Bisherige Version | Was beim ersten Start geschieht |
+| --- | --- |
+| 0.1.x oder 0.2.0 | Die App legt im Unterordner `backups` eine Sicherung an. Ihr Name endet auf `vor-schema-4.sqlite3`. Danach stellt sie das Datenformat um. Gelingt die Sicherung nicht, bleibt der alte Stand unverändert. |
+| Entwurf 0.3.0 | Das Datenformat ist dasselbe. Es entsteht **keine** automatische Sicherung. |
+
+In beiden Fällen bleiben Profile, Stellen, Entwürfe, Anlagen und gespeicherte
+Suchen erhalten. Die App berechnet die Passung der gespeicherten Stellen neu.
+Einzelne Werte können sich dadurch ändern.
+
+**Zurück zur alten Version.** 0.2.0 und 0.1.x öffnen den umgestellten
+Arbeitsbereich nicht mehr. Dafür brauchst du deine eigene Kopie des
+Datenordners. Spätere Änderungen fehlen darin. Der Entwurf 0.3.0 öffnet die Daten
+noch. Er verliert aber beim Speichern die Angabe, von welcher KI eine
+gespeicherte Antwort stammt und ob sie noch zum aktuellen Text passt.
+
+### Dateien und Rechte
 
 Unter Linux und macOS legt die App neue Datenordner, Sicherungen, temporäre
 Browserprofile und ausgegebene Unterlagen nur für das eigene Benutzerkonto an.
