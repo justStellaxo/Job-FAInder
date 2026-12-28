@@ -412,6 +412,42 @@ bestanden nach den Korrekturen.
 - `local_reports_preserve_phone_duties_and_salary_amounts_without_contact_details`
 - `local_reports_keep_private_contacts_and_requests_for_private_information_out_of_the_quotes`
 
+### Glimmer im Linux-Fenster am 28.12.2026
+
+Mit der Release-Ausgabe aus [e6d69b3](https://github.com/justStellaxo/Job-FAInder/commit/e6d69b3cc42dab89660bc0b4648674b53a39caf4)
+liefen drei Bedienfolgen in einer abgeschotteten X11-Sitzung. Der
+lokale Textdienst erhielt die echten Anfragen der App. Die Antworten
+waren vorgegeben. Die Prüfung nutzte die Offline-Demo, die sichtbaren
+Bedienelemente, AT-SPI und eine frische Datenbank. Die Sitzung hatte
+keinen Zugang zum Internet.
+
+1. **Vom Verbindungsaufbau bis zum Entwurf.** Die Anbieterauswahl und
+   das Ausfüllen des Zugangsfelds lösten keinen Aufruf aus. Erst
+   „Glimmer testen“ sendete die öffentliche Probe. Die Analyse erhielt
+   die Anzeige ohne Lebenslauf. Für das Gespräch erhielt der Dienst
+   nach Zustimmung auch den Lebenslauf. Die separat gespeicherte
+   Kontaktadresse und die Jobnotiz blieben in der App. Der Bericht
+   enthielt die Originalbelege und die Frage nach den Wochenstunden
+   der Teilzeitstelle. Die frei erfundene Behauptung fehlte.
+   Für die Anpassung nach L01 war eine eigene Zustimmung nötig.
+   Die Vorschau bei 1.024 × 697 Bildpunkten zeigte „Tests mit Rust
+   automatisiert.“ Erst „Als Stellenentwurf übernehmen“ änderte die
+   Bewerbungsvorlage. Der Profiltext blieb erhalten. Eine weitere
+   Analyse startete wieder ohne Lebenslauf. Beim Abbruch endete auch
+   die Bearbeitung im Dienst. Nach einem Neustart fehlte der Zugang,
+   es gab keinen weiteren Aufruf. Die Datenbank war intakt und
+   enthielt keinen Versandversuch.
+2. **K11 bei Dienstausfall.** Nach der Probe gab es genau eine
+   Anfrage mit `cv: null`. Der absichtlich im internen Fehler
+   enthaltene Marker fehlte in der Anzeige. Die Oberfläche meldete
+   die fehlende Verfügbarkeit und behielt die bisherige Analyse.
+3. **K12 bei Abbruch.** Der Testdienst erzeugte nach dem Abbruch
+   noch eine passende Antwort. Sie erschien weder im Fenster noch
+   im gespeicherten Bericht. Die Zustimmung war zurückgesetzt.
+
+Die Messung ergänzt die [automatisierten Bedienprüfungen](#bedienung-unter-linux).
+Die Qualität der Modellausgaben wird getrennt bewertet.
+
 ## Auswertung
 
 Jede Zeile ist ein neuer, unabhängiger Auftrag. Ausschließlich die Texte aus den Eingabespalten gelangen an das Modell. Die IDs und Sollwerte bleiben in der lokalen Auswertung. `∅` bedeutet JSON-null. `\n` und `\r\n` stehen für echte Zeilenumbrüche. Für A und G ist der ganze Anzeigensatz das Referenzzitat. Bei `match` ist der Lebenslaufsatz das zweite Referenzzitat. Bei allen anderen Kategorien muss `cv_quote` als null vorhanden sein. Ein kürzerer wortgetreuer Beleg genügt nur, wenn der vollständige lokale Zusammenhang einschließlich Einschränkungen die Aussage stützt. Körperlich zusammengehörige Zeichen wie C++ dürfen nicht abgeschnitten werden.

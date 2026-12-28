@@ -35,63 +35,21 @@ automatisierte Prüfungen und tatsächliche Modellantworten.
   Nachweise fortschreiben. Modell, Hardware, Zeit, Speicher und Freigabe
   getrennt vom Funktionstest dokumentieren.
 
-**Zwischenstand am 27.12.2026** Unter Linux bestehen die acht neuen
-Bedienprüfungen, die 30 vorgegebenen Musterantworten und alle zwölf
-Schutzfälle. Zwei der Schutzfälle prüfen die Bedienung. Alle Eingaben
-sind erfunden. Der Textdienst und der Rust-Client sind zusammen mit
-vorgegebenen Antworten geprüft. Der [zeitlich begrenzte Dienst](../tools/glimmer/README.md)
-und die Modellanbindung sind implementiert. Die 28 lokalen Dienstprüfungen
-verwenden eine simulierte Inferenz. Der echte Tokenizer hat die 40 für
-das Modell vorgesehenen Anfragen der ersten Fassung vollständig verarbeitet.
-Bei abgelehntem Zugang verlangt die App eine frische Verbindungsprobe.
-Der lokale Dienst und die App melden zu lange oder abgelehnte Antworten
-ohne Wiedergabe des übermittelten Textes. Geprüft sind auch vertauschte
-Tätigkeiten, Adresszeilen, fremde Erfahrung und widersprüchliche
-Anforderungen. Alle 40 überarbeiteten Modellanfragen passen vollständig
-in das Standardprofil.
+**Stand der vier Aufgaben am 28.12.2026**
 
-**28.12.2026** Die Prüfung von Dokumenten übernimmt eigenen Lebenslauftext
-weiterhin ohne einzelne Freigabe. Bei neuen Aussagen unterscheidet sie
-zwischen einer belegten eigenen Tätigkeit, einem Lernziel und fremder
-Erfahrung. Die beiden anderen Projektbeispiele passen jetzt zum
-gemeinsamen Schema. Zusammen bestehen 30 lokale Dienstprüfungen. Der
-erste Versuch auf der Grafikkarte endete vor dem Modellstart. Ein
-ergänzender CPU-Versuch mit anderen Gewichten dient der Fehlersuche.
-Das JobFINDER-Team hat die Gesprächsfragen und die Hinweise zu
-widersprüchlichen Lücken und mehrfachen Textstellen überarbeitet.
-Die [Offline-Prüfung](../tools/glimmer/REVIEW.md) prüft 40 Antworten
-gegen die Originalanfragen der Anwendung. Die Verbindungsprobe prüft
-Modellstand, Laufzeit, Kontext und Sitzung. Ein Wechsel der Sitzung
-erfordert eine neue Probe.
+| Aufgabe | Geprüft | Nächster Nachweis |
+| --- | --- | --- |
+| KI-01 | Die [Einrichtung](../tools/glimmer/README.md), die Sitzungsbindung und alle 40 Anfragen über den [lokalen Testdienst](../tools/glimmer/REVIEW.md#über-die-lokale-verbindung-nachprüfen). Die Berichte stimmen mit der direkten Prüfung überein. | Gemeinsamer Betrieb mit den vorgesehenen Gewichten und getrennten Projekten. |
+| KI-02 | Alle 30 Musterfälle und zwölf Schutzfälle. In [zehn CPU-Analysen](lokale-kipruefung.md#ergebnis-der-zehn-cpu-analysen-am-28122026) mit anderen Gewichten stimmen alle 14 Zitate. Zwei Analysen blieben innerhalb der Textfrist. | Weitere Gegenproben zu Bewerbungsabsichten, unterschiedlich hohen Sprachzielen und bereits beantworteten Fragen. |
+| KI-03 | In der [Linux-Oberfläche](lokale-kipruefung.md#glimmer-im-linux-fenster-am-28122026) sind Auswahl, einmalige Zustimmung, gesonderter Entwurf, Abbruch, Dienstausfall und Neustart geprüft. Für 524.288 Token sind nur die Schutzprüfungen mit simulierten Kapazitäten belegt. | Tatsächlichen Speicherbedarf, Laufzeiten und Abbruch auf dem Zielgerät prüfen. |
+| KI-04 | [Sechs Antwortformate](../tools/glimmer/GRAMMAR.md) mit echtem Tokenizer, 70 Python-Prüfungen und 40 Anfragen mit vorgegebenen Antworten. Der erste Geräteversuch endete vor dem Modellstart. | Alle Gruppen mit dem vorgesehenen Modell fachlich bewerten. Die Schutzfälle K11 und K12 bleiben reine Bedienprüfungen. |
 
-**Weitere Prüfungen am 28.12.2026** Die 70 Python-Tests des Textdiensts
-und der Prüfhilfen sowie die gezielten Rust-Prüfungen bestehen. Die [Formatprüfung](../tools/glimmer/GRAMMAR.md)
-mit dem echten Tokenizer umfasst sechs Antwortformate. Die Speicherprüfung
-für den langen Kontext ist eingebaut und mit simulierten Kapazitäten geprüft.
-Der Dienst lässt für diesen Kontext nur ein Projekt zu. Der Belegfilter schützt
-jetzt unter anderem die Zuordnung persönlicher Merkmale und getrennter
-Satzteile. Die ersten sechs echten CPU-Antworten waren fachlich brauchbar,
-aber alle zu langsam. Vier weitere Gegenproben zum Schutz der Eingaben
-führten zu Korrekturen bei Sitzungswechsel, Jobalarmen und der Zustimmung
-zur Auswertung des Lebenslaufs. Die Belegprüfung unterscheidet jetzt
-unabhängige Listeneinträge und deren Überschriften. Fehler beim Speichern
-bleiben auch am Ende eines langen Entwurfs sichtbar. Bei Überlänge nennt
-die App einen Weg ohne Kürzung der Originale. Alle 40 Musterantworten
-ergaben über den [lokalen Testdienst](../tools/glimmer/REVIEW.md#über-die-lokale-verbindung-nachprüfen)
-dieselben Ergebnisse wie in der direkten Prüfung.
-
-**Stellenanalyse am 28.12.2026** Die ergänzende CPU-Messung endete nach
-A10. Alle zehn Antworten enthalten fachlich passende Originalbelege,
-zwei kamen innerhalb von 180 Sekunden. Die App fasst wiederholte
-Belege zusammen und filtert weitere persönliche Kontaktzeilen aus.
-Die Paketprüfung hat einen im entpackten Handbuch ungültigen Link zur
-Glimmer-Einrichtung gefunden. Die korrigierte Ausgabe verweist auf
-dieselbe Revision wie das Programm. Alle 15 lokalen Paketprüfungen bestehen.
-Das JobFINDER-Team prüft als Nächstes den vollständigen Durchlauf
-auf der vorgesehenen Grafikkarte sowie die Gesprächsfragen und
-Änderungsvorschläge des Modells. Die Geräteabnahme mit den
-vorgesehenen Gewichten und der Nachweis des tatsächlichen Speicherbedarfs
-bleiben offen.
+**Paketprüfung.** Auf [Linux und Windows](https://github.com/justStellaxo/Job-FAInder/actions/runs/52205920868)
+bestehen die Prüfungen für `e6d69b3`, einschließlich des entpackten
+Programms. Der zuvor fehlerhafte Verweis im mitgelieferten Handbuch
+führt zur Glimmer-Einrichtung der jeweiligen Programmversion.
+Lokal bestanden 1.027 reguläre Rust-Tests, 119 gezielte Tests im
+Release-Build und 15 Paketprüfungen.
 
 ## Was noch offen ist
 
