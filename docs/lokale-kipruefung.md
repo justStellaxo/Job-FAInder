@@ -707,6 +707,39 @@ eine erfolgreiche Probe. Der frühere Zugang wurde ihm nicht vorgelegt.
 Die Probe enthielt keine Bewerbungsdaten. Entwurf, gespeicherte Analyse
 und Gespräch blieben erhalten. Beide Zustimmungen waren leer.
 
+### Einzelprüfung der CPU-Antworten am 28.12.2026
+
+Im Stand [`5a867fd`](https://github.com/justStellaxo/Job-FAInder/commit/5a867fde233d3c3a25c7be2119b89252457cca12)
+wurden die zehn früheren Analysen und die ersten drei Gesprächsfälle
+einzeln durch die [Auswertung der App](../native/ai/glimmer/corpus.rs)
+geprüft. Eine zusätzliche lokale Testfunktion verglich jede zugehörige
+Anfrage vor der Auswertung mit dem Original. Die Prüfung umfasst nur
+bestätigte Antworten. Die vollständige Prüfung aller 40 Antworten über
+die lokale Verbindung bleibt ein eigener Schritt.
+
+Die Analysen A01 bis A10 gaben die geforderten Kernaussagen mit den
+jeweils passenden Belegen wieder. A05 und A07 zeigten das Anzeigenzitat
+jeweils einmal. A08 beschrieb den fehlenden Nachweis im vorgelegten Text.
+
+Die folgenden Zeiten umfassen Erzeugung und Schema-Prüfung mit der
+[ergänzenden CPU-Variante](#ergänzende-cpu-messung-am-28122026).
+Alle drei Anzeigenzitate sind wortgleich. Die Auswertung zeigt jeweils
+eine hypothetische Frage.
+
+- G01 brauchte 254,6 s. Worauf würden Sie achten, wenn Sie Wareneingänge
+  kontrollieren?
+- G02 brauchte 244,8 s. Wie würden Sie die Belegung der Werkstatt planen,
+  wenn zwei dringende Anfragen gleichzeitig eingehen?
+- G03 brauchte 212,8 s. Wie würden Sie mit SQL doppelte Einträge finden
+  und das Ergebnis überprüfen? Die Modellantwort fragte nach bereits
+  vorhandenen sicheren SQL-Kenntnissen. Die App verwendet nur die
+  belegte Anforderung und bildet die Übungsfrage selbst.
+
+Die Probe dauerte 83,3 s. Sowohl die Probe als auch alle drei
+Textantworten überschritten die Zeitgrenzen von 45 bzw. 180 s. Der
+Speicherwächter beendete diesen Abschnitt während G04 nach insgesamt
+1.019,0 s. Das unvollständige Ergebnis floss nicht in die Bewertung ein.
+
 ## Auswertung
 
 Jede Zeile ist ein neuer, unabhängiger Auftrag. Ausschließlich die Texte aus den Eingabespalten gelangen an das Modell. Die IDs und Sollwerte bleiben in der lokalen Auswertung. `∅` bedeutet JSON-null. `\n` und `\r\n` stehen für echte Zeilenumbrüche. Für A und G ist der ganze Anzeigensatz das Referenzzitat. Bei `match` ist der Lebenslaufsatz das zweite Referenzzitat. Bei allen anderen Kategorien muss `cv_quote` als null vorhanden sein. Ein kürzerer wortgetreuer Beleg genügt nur, wenn der vollständige lokale Zusammenhang einschließlich Einschränkungen die Aussage stützt. Körperlich zusammengehörige Zeichen wie C++ dürfen nicht abgeschnitten werden.
