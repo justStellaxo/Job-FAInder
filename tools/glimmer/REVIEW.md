@@ -38,7 +38,8 @@ Anschluss des Diensts, nimmt aber keine Verbindungen an.
   Prüfung der Antwort. Das Zeitbudget ab Start des Modellprozesses
   beträgt 15 Minuten, einschließlich Reserve für das Beenden und die
   Speicherprüfung. Rust-Vorbereitung und anschließende Auswertung
-  liegen außerhalb dieser Messzeit. Strg+C bricht ab.
+  liegen außerhalb dieser Messzeit. Strg+C oder das Schließen des
+  Terminals bricht ab.
 - Die Messung endet beim ersten Fehler. Eine abgebrochene oder erzwungen
   beendete Rechnung liefert keine erfolgreiche Ergebnisdatei. Meldet
   das Werkzeug eine ungeklärte Freigabe, vor der nächsten Nutzung die

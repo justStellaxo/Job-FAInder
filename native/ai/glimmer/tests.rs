@@ -858,3 +858,53 @@ fn closing_survives_an_oversized_body_or_a_known_model_error() {
         assert_eq!(local.request_window(), Some(Duration::ZERO));
     }
 }
+
+#[test]
+fn replies_without_a_length_are_complete_and_bounded_or_rejected() {
+    let ok = response(json!({"ok":true})).to_string();
+    let chunk = |text: &str| format!("{:x}\r\n{text}\r\n", text.len());
+    let (start, rest) = ok.split_at(20);
+    let whole = chunk(start) + &chunk(rest);
+    let large = chunk(&"x".repeat(64 * 1024)).repeat(33);
+    let chunked = "Transfer-Encoding: chunked\r\n";
+    for (framing, body, expected) in [
+        (chunked, whole.clone() + "0\r\n\r\n", None),
+        // The connection ends without the final chunk or inside one.
+        (chunked, whole, Some("unterbrochen")),
+        (chunked, chunk(start) + "ff\r\n{", Some("unterbrochen")),
+        // No announced size: stop at the limit, not at the end of the body.
+        (chunked, large, Some("zu groß")),
+        ("", ok.clone(), None),
+        ("", start.to_owned(), Some("eindeutige Textantwort")),
+        (
+            "",
+            "x".repeat(MAX_RESPONSE_BYTES as usize + 1),
+            Some("zu groß"),
+        ),
+        (
+            "",
+            ok.replacen("\"model\"", "\"model\":\"other\",\"model\"", 1),
+            Some("eindeutige Textantwort"),
+        ),
+    ] {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut local = client(&listener);
+        let server = thread::spawn(move || {
+            let (mut socket, _) = listener.accept().unwrap();
+            let id = header(&read_request(&socket).head, REQUEST_ID).to_owned();
+            let _ = write!(
+                socket,
+                "HTTP/1.1 200 OK\r\nConnection: close\r\nX-Request-ID: {id}\r\n{}{framing}\r\n{body}",
+                profile_headers(32768)
+            );
+        });
+        let result = local.probe(&AtomicBool::new(false));
+        server.join().unwrap();
+        assert_eq!(local.session.is_some(), expected.is_none());
+        match (result, expected) {
+            (Ok(_), None) => {}
+            (Err(error), Some(text)) => assert!(error.to_string().contains(text), "{error}"),
+            (result, _) => panic!("{result:?} {expected:?}"),
+        }
+    }
+}

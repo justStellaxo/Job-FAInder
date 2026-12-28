@@ -818,6 +818,32 @@ class TestModel(unittest.IsolatedAsyncioTestCase):
             serve.main()
         self.assertIn("Kein Modell geladen", str(failure.exception))
 
+    def test_setup_guide_installs_the_runtime_and_models_the_service_requires(self):
+        from pathlib import Path
+
+        guide = Path(serve.__file__).with_name("README.md").read_text("utf-8")
+        release, build = model.VLLM.split("+g")
+        self.assertIn(f"/vllm-{release}%2Bg{build}-cp311-abi3-manylinux_2_28_x86_64.whl#", guide)
+        with fake_runtime():
+            for package in ("transformers", "flashinfer-python"):
+                self.assertIn(model.version(package), guide)
+            self.assertIn("Torch " + model.version("torch").split("+")[0], guide)
+        for pin in ("XGrammar 0.2.9", "CUDA 13.2", "--torch-backend=cu132"):
+            self.assertIn(pin, guide)
+        for revision in (model.REVISION, model.DRAFT_REVISION):
+            self.assertIn("/tree/" + revision, guide)
+        self.assertIn(f"{model.WEIGHT_BYTES / 1e9:.1f}".replace(".", ",") + " GB", guide)
+        for context, text in ((model.STANDARD, "24,58"), (model.LONG, "26,48")):
+            size = float(text.replace(",", ".")) * model.GIB
+            for total, enough in ((size * 0.999, False), (size * 1.001, True)):
+                total = int(total)
+                fraction = (total - model.memory_reserve(total)) / total
+                if enough:
+                    model.memory_guard(total, total, fraction, context)
+                else:
+                    with self.assertRaisesRegex(model.InferenceError, "insufficient_vram"):
+                        model.memory_guard(total, total, fraction, context)
+
     async def test_model_files_require_a_matching_checksum(self):
         import hashlib
         import tempfile

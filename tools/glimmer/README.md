@@ -7,6 +7,18 @@ NVIDIA-Grafikkarte vorgesehen. Die Modellgewichte sind separat erhältlich.
 vor der Verwendung beachten. Zuerst mit erfundenen Daten arbeiten.
 Modell und vorgeschlagene Änderungen können fehlerhaft sein.
 
+**Vor dem Herunterladen prüfen:**
+
+- Eine NVIDIA-Karte mit 24 GB oder weniger reicht nicht. Nötig sind
+  mindestens rund 25 GiB und eine unterstützte Kartenfamilie. Die
+  Vorprüfung `--check-device` unten zeigt das vor dem großen Download.
+- Die Gewichte umfassen rund 19,3 GB. Dazu kommen mehrere GB für die
+  Laufzeit. Allein vLLM, Torch und das Paket `flashinfer-cubin` sind
+  komprimiert rund 2,6 GB groß.
+- Der Dienst läuft nur unter Linux. Die Programmpakete von JobFINDER
+  enthalten ihn nicht. Du brauchst zusätzlich den
+  [passenden Quellstand](#einmalige-einrichtung).
+
 ## Voraussetzungen
 
 - Linux x86-64, Python 3.12 und `uv`. Der ausgewählte vLLM-Build verwendet
@@ -35,7 +47,20 @@ Modell und vorgeschlagene Änderungen können fehlerhaft sein.
 
 ## Einmalige Einrichtung
 
-Öffne zuerst die App aus demselben Quellstand. Mit Rust und Cargo
+App und Dienst müssen aus demselben Stand kommen. Nutzt du ein
+Programmpaket mit der Auswahl **Glimmer auf diesem Rechner**, führt der
+Link im mitgelieferten Handbuch zu dieser Seite in der passenden Fassung.
+Die 40-stellige Kennung hinter `/blob/` in der Adresse ist der Quellstand.
+Setze sie für `KENNUNG` ein und öffne das Terminal danach immer in
+diesem Projektordner. Rust brauchst du dafür nicht.
+
+```sh
+git clone https://github.com/justStellaxo/Job-FAInder.git
+cd Job-FAInder
+git checkout KENNUNG
+```
+
+Ohne ein solches Paket öffne zuerst die App aus dem Quellstand. Mit Rust und Cargo
 kannst du sie wie unter [Entwickeln](../../README.md#entwickeln) im
 Projektordner mit `cargo run --locked --bin jobfinder` starten. Prüfe,
 ob du unter **Einstellungen** die Auswahl **Glimmer auf diesem Rechner**
