@@ -189,7 +189,7 @@ def rust(folder):
 def timing(seconds, limit):
     if seconds is None:
         return "Zeit unbekannt"
-    return f"{seconds:g} s" + (" · Frist überschritten" if seconds > limit else "")
+    return f"{seconds:g} s" + (" · Frist überschritten" if seconds >= limit else "")
 
 
 def worksheet(rows, answers, probe):

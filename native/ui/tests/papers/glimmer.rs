@@ -318,3 +318,25 @@ fn rejected_local_tailoring_resets_access_and_keeps_a_separate_web_probe() -> Re
     assert!(app.w.entries[&key].draft.is_empty());
     Ok(())
 }
+
+#[test]
+fn ending_local_session_revokes_the_probe_and_preserves_the_saved_analysis() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx, key) = posting(dir.path())?;
+    let (local, server) = fixture(
+        429,
+        json!({"error":{"code":"session_ending","message":"MARKER-ZEDER"}}),
+    );
+    app.glimmer = Some(local);
+    app.glimmer_probe = true;
+    app.probe_result = "Glimmer erreichbar.".into();
+    press_named(&mut app, &ctx, INCLUDE);
+    press_named(&mut app, &ctx, ANALYSE);
+    let error = finish(&mut app).unwrap_err().to_string();
+    server.join().unwrap();
+    assert!(error.contains("endet bald") && !error.contains("MARKER-ZEDER"));
+    assert!(!app.include_cv && !app.glimmer_probe && !app.ai_ready());
+    assert_eq!(app.w.entries[&key].analysis, "Bisherige Analyse");
+    assert!(find(&screen(&mut app, &ctx), ANALYSE).is_none());
+    Ok(())
+}

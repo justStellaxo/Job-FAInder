@@ -38,7 +38,7 @@ static UNCERTAIN: LazyLock<Regex> = LazyLock::new(|| {
         r"lern\w*|möchte\w*|wünsch\w*|würde\w*|könnte\w*|",
         r"interesse\w*|geplant|plane\w*|will|ziel\w*|vielleicht|zukünftig|",
         r"beabsichtig\w*|vorhaben|angestrebt|künftig\w*|vorgesehen|vorstellbar|",
-        r"ausgeschlossen|entfällt|keineswegs|unmöglich|",
+        r"ausgeschlossen|entfällt|keineswegs|unmöglich|verzicht(?:en|et)? auf|",
         r"kolleg\w*|vorgesetzt\w*|arbeitgeber\w*|andere\w*|",
         r"no|not|never|without|neither|learn\w*|wish\w*|want\w*)\b|\?"
     ))
@@ -46,15 +46,17 @@ static UNCERTAIN: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 static EXCLUDED: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)\b(?:kein\w*|nicht|nie|niemals|ohne|entfällt|ausgeschlossen|unmöglich|weder|unnötig|never|not|without|neither)\b").unwrap()
+    Regex::new(r"(?i)\b(?:kein\w*|nicht|nie|niemals|ohne|entfällt|ausgeschlossen|unmöglich|weder|unnötig|verzicht(?:en|et)? auf|never|not|without|neither)\b").unwrap()
 });
 
 // Give precedence to exceptions. Never translate an isolated "erforderlich"
 // in "nicht erforderlich" into a positive requirement.
 fn condition(text: &str) -> &'static str {
+    const OPTIONAL: &str = r"(?i)\b(?:nicht (?:zwingend )?(?:erforderlich|notwendig|nötig|vorausgesetzt)|kein\w* (?:pflicht|muss|voraussetzung)|kein\w* [^,;.!?]*? erforderlich)\b";
+    static OPTIONAL_PHRASES: LazyLock<Regex> = LazyLock::new(|| Regex::new(OPTIONAL).unwrap());
     static RULES: LazyLock<RegexSet> = LazyLock::new(|| {
         RegexSet::new([
-            r"(?i)\b(?:nicht (?:zwingend )?(?:erforderlich|notwendig|nötig|vorausgesetzt)|kein\w* (?:pflicht|muss|voraussetzung)|kein\w* [^.!?]* erforderlich)\b",
+            OPTIONAL,
             r"(?i)\b(?:oder|alternativ|wahlweise)\b",
             r"(?i)\b(?:bis zu|maximal|höchstens)\b",
             r"(?i)\b(?:mindestens|wenigstens)\b",
@@ -71,7 +73,15 @@ fn condition(text: &str) -> &'static str {
         "Pflicht",
     ];
     let rules = RULES.matches(text);
-    if (rules.matched(4) && rules.matched(5))
+    // A second duty can remain mandatory after "nicht erforderlich" or
+    // "kein Muss" is removed, even if neither noun is a known skill.
+    let mixed = rules.matched(0)
+        && rules.matched(5)
+        && RULES
+            .matches(&OPTIONAL_PHRASES.replace_all(text, " "))
+            .matched(5);
+    if mixed
+        || (rules.matched(4) && rules.matched(5))
         || (rules.matched(2) && rules.matched(3))
         || ((rules.matched(0) || rules.matched(4) || rules.matched(5))
             && text.contains([',', ';'])
@@ -185,6 +195,34 @@ impl Source {
         Some(p.original.clone())
     }
 
+    // Compare the same explicitly named duty, not similar words or duties
+    // with different restrictions such as dates or places.
+    fn opposing_rule(&self, text: &str) -> bool {
+        static RULE: LazyLock<Regex> = LazyLock::new(|| {
+            Regex::new(concat!(
+                r"(?i)^([^,;.!?]+?) (?:ist|sind) (?:pflicht|kein muss|keine pflicht|",
+                r"(?:nicht (?:zwingend )?)?(?:erforderlich|nötig|notwendig|vorausgesetzt))\.?$"
+            ))
+            .unwrap()
+        });
+        let Some(rule) = RULE.captures(text) else {
+            return false;
+        };
+        let opposite = match condition(text) {
+            "Pflicht" => "Keine Pflicht",
+            "Keine Pflicht" => "Pflicht",
+            _ => return false,
+        };
+        self.passages.iter().any(|p| {
+            !p.excluded
+                && p.clean != text
+                && RULE
+                    .captures(&p.clean)
+                    .is_some_and(|other| other[1] == rule[1])
+                && condition(&p.clean) == opposite
+        })
+    }
+
     // Scan other passages too, including a denied list that cv::skills(raw)
     // deliberately leaves out of its positive evidence.
     fn conflicts(&self, term: &str) -> bool {
@@ -218,6 +256,7 @@ pub(super) fn edit_evidence(job: &str) -> impl Fn(&str) -> Option<String> {
     move |quote| {
         let sentence = source.passage(quote)?;
         if EXCLUDED.is_match(&sentence)
+            || source.opposing_rule(&sentence)
             || cv::skills(&sentence)
                 .iter()
                 .any(|term| source.conflicts(term))
@@ -241,7 +280,7 @@ fn comparison(
         Regex::new(concat!(
             r"(?i)\b(?:erfahrung\w*|kenntnisse\w*|entwicklung|betrieb|wartung|nutzung|",
             r"entwick\w*|programmier\w*|nutz\w*|arbeit\w*|eingesetzt|verwend\w*|",
-            r"gewartet|betrieben|erstellt|automatisiert|getestet)\b"
+            r"ich habe mit [^,;.!?]+ gearbeitet|gewartet|betrieben|erstellt|automatisiert|getestet)\b"
         ))
         .unwrap()
     });
@@ -251,6 +290,17 @@ fn comparison(
             r"(?:ich|meine erfahrung|erfahrung\w*|kenntnisse\w*|entwicklung|tätigkeit\w*|",
             r"wartung|betrieb|programmierung|nutzung|einsatz)\b|\b(?:nutze|nutzte|verwende|verwendete|arbeite|arbeitete|entwickle|entwickelte|habe) ich\b"
         )).unwrap()
+    });
+    // "Ich" and "Erfahrung" can refer to the recruiter and the candidate
+    // respectively. A future acquisition is also not a current qualification.
+    static NOT_OWN_EXPERIENCE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(concat!(
+            r"(?i)\b(?:mitarbeit\w*|bewerber\w*|kandidat\w*|personal|fachkr[aä]ft\w*) ",
+            r"mit (?:[\p{L}-]+ ){0,2}(?:erfahrung\w*|kenntnisse\w*)\b|",
+            r"\b(?:gesehen|beobachtet), (?:wie|dass) |",
+            r"\b(?:muss|müsste|soll|werde)\b[^,;.!?]+\b(?:aneignen|erwerben|erlernen)\b"
+        ))
+        .unwrap()
     });
     let terms = cv::skills(&hint.job_quote);
     let [term] = terms.as_slice() else {
@@ -281,13 +331,18 @@ fn comparison(
     }
     let quote = hint.cv_quote.as_deref()?;
     let evidence = resume.passage(quote)?;
+    // Keep an independently attested activity before a hiring or learning
+    // clause. Always show the whole original sentence to the applicant.
+    let own = NOT_OWN_EXPERIENCE
+        .find(&evidence)
+        .map_or(evidence.as_str(), |mark| &evidence[..mark.start()]);
     if UNCERTAIN.is_match(&evidence)
         || cv::non_personal_skill(&evidence)
-        || !SUBJECT.is_match(&evidence)
-        || !AFFIRMATIVE.is_match(&evidence)
+        || !SUBJECT.is_match(own)
+        || !AFFIRMATIVE.is_match(own)
         || !resume.skills.contains(term)
         || !cv::skills(quote).contains(term)
-        || !cv::skills(&evidence).contains(term)
+        || !cv::skills(own).contains(term)
     {
         return None;
     }
@@ -348,9 +403,12 @@ pub(super) fn render(task: &Task, hints: Vec<Hint>, job: &str, cv: Option<&str>)
             continue;
         };
         let personal = matches!(item.category, Category::Match | Category::Gap);
-        if cv::skills(&item.job_quote).iter().any(|term| {
-            job.conflicts(term) || personal && resume.as_ref().is_some_and(|s| s.conflicts(term))
-        }) {
+        if job.opposing_rule(&item.job_quote)
+            || cv::skills(&item.job_quote).iter().any(|term| {
+                job.conflicts(term)
+                    || personal && resume.as_ref().is_some_and(|s| s.conflicts(term))
+            })
+        {
             conflict = true;
         } else if !accepted
             .iter()

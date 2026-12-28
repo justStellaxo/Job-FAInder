@@ -357,7 +357,10 @@ Die [Aufgaben](aufgaben.md#lokale-ki-mit-glimmer) gehören dem JobFINDER-Team.
 Der [Prüfbericht](lokale-kipruefung.md) nennt die Teilnachweise und offenen
 Geräteprüfungen. Stand 28.12.2026. Der erste Geräteversuch brach vor
 dem Modellstart ab. Zur fachlichen Freigabe gehört ein erfolgreicher
-Lauf mit dem vorgesehenen Modell und dessen Zeitgrenzen.
+Lauf mit dem vorgesehenen Modell und dessen Zeitgrenzen. Die
+[Formatprüfung](../tools/glimmer/GRAMMAR.md) mit echtem Tokenizer,
+die simulierten Betriebsprüfungen und der ergänzende CPU-Lauf
+sind getrennte Teilnachweise.
 
 - **KI-01 · Client geprüft, gemeinsamer Modellbetrieb offen.** Bewusste Auswahl und Probe ohne Profildaten. Genau
   ein Auftrag pro Aktion an den lokalen Textdienst. Geprüftes Modellprofil
@@ -375,7 +378,10 @@ Lauf mit dem vorgesehenen Modell und dessen Zeitgrenzen.
   Abbruch, geänderte Daten, fehlender Dienst und Überlänge hinterlassen
   frühere Ergebnisse unverändert. Keine stillen Kürzungen oder Inhalte
   in Fehlerprotokollen. Das Standardprofil umfasst 32.768 Token einschließlich
-  Antwort. 524.288 sind nur nach eigener Auswahl und Speicherprüfung zulässig.
+  Antwort. 524.288 sind nur nach eigener Auswahl, für ein einzelnes
+  Projekt und nach Speicherprüfung vor und nach dem Laden zulässig.
+  Keine Auswertung ohne ausreichend verbleibende Sitzungszeit. Nach
+  unbestätigtem Abbruch bleibt die Erzeugung weiterer Antworten gesperrt.
 - **KI-04 · Offen.** Vor der Abnahme mit dem echten Modell mindestens
   neun von zehn brauchbaren Antworten je Aufgabengruppe und alle zwölf
   Schutzfälle belegen. Jede erfundene Tatsache, falsche Quellenzuordnung

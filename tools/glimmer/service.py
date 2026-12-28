@@ -23,6 +23,7 @@ SESSION = "X-Glimmer-Session"
 LIMIT = 2 * 1024 * 1024
 PROBE_SECONDS = 45
 TEXT_SECONDS = 180
+CLEANUP_SECONDS = 3
 PROJECTS = {"jobfainder", "kitbash", "wowvoice"}
 UUID4 = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")
 NAME = re.compile(r"[a-zA-Z0-9_-]{1,64}")
@@ -34,7 +35,7 @@ ERRORS = {
     409: {"session_changed"},
     413: {"context_length_exceeded"},
     422: {"unsupported_schema", "unsupported_capability"},
-    429: {"busy"},
+    429: {"busy", "session_ending"},
     499: {"cancelled"},
     502: {"invalid_response", "output_length_exceeded", "content_filtered"},
     503: {"insufficient_vram", "model_unavailable"},
@@ -188,6 +189,24 @@ def _validate(body, context=CONTEXT):
     return spec
 
 
+def _probe(project, body, spec):
+    if spec["name"] != "probe" or body["max_tokens"] != 64:
+        return False
+    if project != "jobfainder":
+        return True
+    # Only the constant, public probe may be processed before JobFINDER
+    # has accepted this instance. Never infer that from the schema name.
+    return body["messages"] == [
+        {"role": "system", "content": "Antworte nur im vorgegebenen Format."},
+        {"role": "user", "content": "Verbindungstest: Setze ok auf true."},
+    ] and spec["schema"] == {
+        "type": "object",
+        "properties": {"ok": {"type": "boolean"}},
+        "required": ["ok"],
+        "additionalProperties": False,
+    }
+
+
 def _single(headers, key):
     values = headers.getall(key, [])
     return values[0] if len(values) == 1 else ""
@@ -240,8 +259,10 @@ def _reply(content, schema):
     return web.Response(body=data, content_type="application/json")
 
 
-def application(tokens: dict[str, str], generate, *, context=CONTEXT) -> web.Application:
-    if context not in (CONTEXT, 524288):
+def application(
+    tokens: dict[str, str], generate, *, context=CONTEXT, deadline=None
+) -> web.Application:
+    if context not in (CONTEXT, inference.LONG) or (context == inference.LONG and len(tokens) != 1):
         raise ValueError("Invalid context")
     tokens = dict(tokens)
     if (
@@ -275,7 +296,12 @@ def application(tokens: dict[str, str], generate, *, context=CONTEXT) -> web.App
             raise Failure(400, "invalid_request")
         clock = asyncio.get_running_loop().time
         start = clock()
-        async with asyncio.timeout_at(start + TEXT_SECONDS) as timer:
+        # A session has a hard end. Leave time to send the answer and release
+        # the slot even when admission, generation and validation use the full budget.
+        latest = float("inf") if deadline is None else deadline - CLEANUP_SECONDS
+        if start + PROBE_SECONDS > latest:
+            raise Failure(429, "session_ending")
+        async with asyncio.timeout_at(min(start + TEXT_SECONDS, latest)) as timer:
             raw = await request.read()
             try:
                 text = raw.decode("utf-8")
@@ -283,10 +309,14 @@ def application(tokens: dict[str, str], generate, *, context=CONTEXT) -> web.App
                 raise Failure(400, "invalid_request") from None
             body = _parse(text, Failure(400, "invalid_request"))
             spec = _validate(body, context)
-            if spec["name"] == "probe":
+            if _probe(project, body, spec):
+                if project == "jobfainder" and start + PROBE_SECONDS + TEXT_SECONDS > latest:
+                    raise Failure(429, "session_ending")
                 timer.reschedule(start + PROBE_SECONDS)
             elif project == "jobfainder" and SESSION not in request.headers:
                 raise Failure(409, "session_changed")
+            elif start + TEXT_SECONDS > latest:
+                raise Failure(429, "session_ending")
             if project in waiting or active == (project, rid):
                 raise Failure(429, "busy")
             waiting.add(project)

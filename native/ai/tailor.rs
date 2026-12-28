@@ -342,7 +342,7 @@ fn content(line: &str) -> &str {
 
 /// Compare a complete CV line with a narrowly defined grammatical variation.
 /// A bag of words cannot tell who led a team or which tool performed a task.
-fn same_statement(source: &str, replacement: &str) -> bool {
+fn same_statement(source: &str, replacement: &str, posting: &str) -> bool {
     let source = source.trim().trim_end_matches('.');
     let replacement = replacement.trim().trim_end_matches('.');
     let Some(work) = source.strip_prefix("Ich habe ") else {
@@ -372,10 +372,42 @@ fn same_statement(source: &str, replacement: &str) -> bool {
     };
     let (modifier, object, verb) = match words.as_slice() {
         ["mit", tool, object, verb] | [object, "mit", tool, verb] if noun(tool) => {
+            // Moving a qualifier can change whose attribute it is. Require a
+            // recognised instrument shared by the two passages and a verb
+            // that describes its use. Keeping the original word order above
+            // is still possible for every other occupation.
+            if !matches!(
+                *verb,
+                "analysiert"
+                    | "automatisiert"
+                    | "bearbeitet"
+                    | "berechnet"
+                    | "dokumentiert"
+                    | "entwickelt"
+                    | "erstellt"
+                    | "erfasst"
+                    | "gestaltet"
+                    | "implementiert"
+                    | "konstruiert"
+                    | "modelliert"
+                    | "programmiert"
+                    | "simuliert"
+                    | "getestet"
+                    | "visualisiert"
+            ) || !cv::skills(tool)
+                .iter()
+                .any(|name| cv::skills(posting).contains(name))
+            {
+                return false;
+            }
             (format!("mit {tool}"), *object, *verb)
         }
         ["in", article @ ("der" | "dem"), place, object, verb] if noun(place) => {
-            (format!("in {article} {place}"), *object, *verb)
+            let location = format!("in {article} {place}");
+            if !posting.contains(&format!("{object} {location}")) {
+                return false;
+            }
+            (location, *object, *verb)
         }
         _ => return false,
     };
@@ -397,7 +429,7 @@ impl Edit {
         if self.job_quote.chars().count() > MAX_QUOTE_CHARS
             || self.cv_quote.chars().count() > MAX_QUOTE_CHARS
             || self.rewrite.chars().count() > MAX_STATEMENT_CHARS
-            || !same_statement(&self.cv_quote, &self.rewrite)
+            || !same_statement(&self.cv_quote, &self.rewrite, &self.job_quote)
         {
             return false;
         }
@@ -477,6 +509,17 @@ impl Edit {
         let line_start = cv[..start].rfind('\n').map_or(0, |i| i + 1);
         let original = cv[line_start..].lines().next()?;
         let line_end = line_start + original.len();
+        // A line break can split a single verb phrase, e.g. "geliefert"
+        // followed by "bekommen". Adding a period would change the actor.
+        if !from.ends_with(['.', '!', '?'])
+            && let Some(next) = cv[line_start..].lines().nth(1).map(str::trim)
+            && !next.is_empty()
+            && cv::bullet(next).is_none()
+            && !next.starts_with("Ich ")
+            && !next.starts_with('#')
+        {
+            return None;
+        }
         if let Some(previous) = cv[..line_start].lines().next_back()
             && !previous.trim_end().ends_with(['.', '!', '?'])
             && tentative(previous)
@@ -1011,6 +1054,67 @@ mod tests {
         let job = "Keine Erfahrung mit Rust erforderlich. Tests mit SQL sind Pflicht.";
         assert!(proposal(job, "Keine Erfahrung mit Rust erforderlich.").is_ok());
         assert!(proposal(job, "Tests mit SQL sind Pflicht").is_ok());
+    }
+
+    fn local_edit(job: &str, cv: &str, from: &str, to: &str) -> Result<Proposal> {
+        let reply = json!({"edits":[{"job_quote":job,"cv_quote":from,"rewrite":to}]});
+        checked(&reply.to_string(), job, cv, &AtomicBool::new(false))
+    }
+
+    #[test]
+    fn local_rewrites_do_not_move_a_personal_condition_or_an_attribute_to_the_author() {
+        for (job, original, wrong, valid) in [
+            (
+                "Sie betreuen Patienten mit Demenz.",
+                "Ich habe Patienten mit Demenz betreut.",
+                "Mit Demenz Patienten betreut.",
+                "Patienten mit Demenz betreut.",
+            ),
+            (
+                "Sie fördern Kinder mit Förderbedarf.",
+                "Ich habe Kinder mit Förderbedarf unterstützt.",
+                "Mit Förderbedarf Kinder unterstützt.",
+                "Kinder mit Förderbedarf unterstützt.",
+            ),
+            (
+                "Sie bearbeiten Anträge mit Unterschrift.",
+                "Ich habe Anträge mit Unterschrift bearbeitet.",
+                "Mit Unterschrift Anträge bearbeitet.",
+                "Anträge mit Unterschrift bearbeitet.",
+            ),
+        ] {
+            assert!(
+                local_edit(job, original, original, wrong).is_err(),
+                "{wrong}"
+            );
+            assert_eq!(
+                local_edit(job, original, original, valid).unwrap().draft,
+                valid
+            );
+        }
+    }
+
+    #[test]
+    fn local_edits_keep_wrapped_statements_together_and_independent_bullets_editable() {
+        let job = "Sie liefern Pakete.";
+        let from = "Ich habe Pakete geliefert";
+        let to = "Pakete geliefert.";
+        for continuation in ["\nbekommen.", "\r\n  bekommen.", "\ngesehen und geprüft."] {
+            let cv = format!("• {from}{continuation}");
+            assert!(local_edit(job, &cv, from, to).is_err(), "{cv}");
+        }
+        for independent in [
+            "\n• Retouren verwaltet",
+            "\n\nKurse",
+            "\r\n- Lager verwaltet",
+            "\nIch habe Retouren bearbeitet.",
+        ] {
+            let cv = format!("• {from}{independent}");
+            assert_eq!(
+                local_edit(job, &cv, from, to).unwrap().draft,
+                cv.replace(from, to)
+            );
+        }
     }
 
     #[test]

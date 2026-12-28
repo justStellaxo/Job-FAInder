@@ -64,7 +64,11 @@ verwenden. Bei jedem neuen Start erneut eingeben.
 
 - Der Dienst hört ausschließlich an `127.0.0.1:8000`. Nach 15 Minuten
   Bereitschaft oder mit Strg+C endet er. Der einstellbare Zeitraum
-  beträgt 1 bis 60 Minuten. Eine laufende Anfrage kann am Ende abbrechen.
+  beträgt für JobFINDER 4 bis 60 Minuten. Die Probe erfordert noch
+  228 Sekunden für den Verbindungstest, eine Auswertung und das
+  Beenden. Für weitere Texte müssen noch 183 Sekunden bleiben.
+  Andernfalls meldet der Dienst `session_ending` mit HTTP 429. Die App
+  verlangt nach dem nächsten Start wieder eine Verbindungsprobe.
 - Weitere erlaubte Projekte lassen sich durch wiederholtes `--project`
   ergänzen. Jedes Projekt braucht einen eigenen Zugang. Es läuft immer
   höchstens eine Anfrage. Pro Projekt darf eine weitere auf ihren Platz
@@ -81,8 +85,11 @@ verwenden. Bei jedem neuen Start erneut eingeben.
   Assistent, vLLM-Version, Cache und Textformat. `X-Glimmer-Context`
   nennt die Gesamtzahl der Token. `X-Glimmer-Session` enthält eine
   zufällige UUID je Projekt und Dienststart. JobFINDER holt sie mit
-  der Probe und sendet sie bei jedem weiteren Textauftrag mit. Eine
-  veraltete Sitzung liefert HTTP 409 und erfordert eine neue Probe.
+  der Probe und sendet sie bei jedem weiteren Textauftrag mit.
+  Ohne Sitzung akzeptiert der Dienst von JobFINDER zur Texterzeugung
+  nur die festgelegte [Probe](service.py) mit genau zwei öffentlichen
+  Nachrichten, dem Antwortfeld `ok` und einer Grenze von 64 Token.
+  Eine veraltete Sitzung liefert HTTP 409 und erfordert eine neue Probe.
   Der Client prüft die Auftragskennung auch bei Fehlern. Diese Angaben
   helfen, einen Dienstwechsel zu erkennen. Verwende den Dienst nur auf
   einem vertrauenswürdigen Rechner.
@@ -96,14 +103,18 @@ verwenden. Bei jedem neuen Start erneut eingeben.
 - Das Standardprofil umfasst 32.768 Token einschließlich Vorlage und
   Antwort. Die App reserviert 4.096 für Text und 64 für die Probe.
   Für einen gesonderten Versuch auf geeigneter Hardware steht die
-  Startoption `--long-context` mit 524.288 Token bereit. Der Start prüft
-  die freie Kapazität für Gewichte, Assistent und Cache mit Reserve für
-  die Berechnung. Nach dem Laden prüft er die von vLLM gemessene Kapazität
+  Startoption `--long-context` mit 524.288 Token für ein einzelnes Projekt
+  bereit. Der Start prüft die freie Kapazität für Gewichte, Assistent und
+  Cache. Als freie Reserve sind mindestens 10 Prozent des Grafikspeichers
+  und mindestens 2 GiB vorgesehen. Nach dem Laden prüft der Dienst die von
+  vLLM gemessene Kapazität
   und den verbleibenden Speicher. Der Speicherbedarf kann während der
   Verarbeitung weiter steigen. Die lange Variante ist experimentell.
   Die Grenze von 60.000 Zeichen pro Eingabetext in JobFINDER bleibt bestehen.
 - Bei Überlast, Speicherfehler, fehlendem Schema oder Abbruch wird keine
-  Ersatzanfrage versendet. Im Zweifel die bisherigen Unterlagen in der App
+  Ersatzanfrage versendet. Nach Abbruch wird die laufende Erzeugung
+  beendet und der Cache geleert. Fehlt die Bestätigung, sperrt sich der
+  Dienst für weitere Anfragen. Im Zweifel die bisherigen Unterlagen in der App
   von Hand bearbeiten. Erst nach Ende aller Aufträge einen anderen Dienst
   auf derselben GPU starten.
 
@@ -122,3 +133,5 @@ Der zweite Lauf verbindet den Rust-Client mit dem echten Dienst auf einem
 freien lokalen Anschluss. Ein Testprogramm beantwortet die Modellaufrufe.
 Die [Offline-Prüfung der 40 erfundenen Modellfälle](REVIEW.md)
 erzeugt die Anfragen und wertet die separat erhaltenen Antworten aus.
+Die [Prüfung der Antwortformate](GRAMMAR.md) untersucht zusätzlich
+die Chatvorlage, die Tokenzahl und die JSON-Grammatik.

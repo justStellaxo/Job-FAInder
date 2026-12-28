@@ -40,7 +40,7 @@ Die Dateien lokal halten und nach Abschluss der Prüfung entfernen.
 
 - `review.txt` zeigt Probezeit, Zeit je Fall, Ausgabe oder Ablehnung
   der lokalen Belegprüfung und Platz für die eigene Begründung.
-  Zeiten über 45 Sekunden für die Probe und 180 Sekunden pro Text
+  Zeiten ab 45 Sekunden für die Probe und ab 180 Sekunden pro Text
   sind markiert. Fehlende Messwerte bleiben offen.
 - `reports.json` enthält dieselben 40 strukturierten Prüfergebnisse aus
   der Anwendung. Für Vergleiche nach einer Änderung der Belegprüfung

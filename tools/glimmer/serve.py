@@ -100,7 +100,7 @@ async def serve(tokens, minutes, long_context, notify):
 
 
 async def serve_bound(listener, tokens, minutes, long_context, notify):
-    if service.CHECKPOINT != inference.MODEL:
+    if service.CHECKPOINT != inference.MODEL or (long_context and len(tokens) != 1):
         raise inference.InferenceError("unsupported_profile")
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
@@ -111,7 +111,10 @@ async def serve_bound(listener, tokens, minutes, long_context, notify):
             inference.standard_profile(), local_long=long_context
         ) as engine:
             context = engine.vllm_config.model_config.max_model_len
-            app = service.application(tokens, lambda body: handle(engine, body), context=context)
+            until = loop.time() + minutes * 60
+            app = service.application(
+                tokens, lambda body: handle(engine, body), context=context, deadline=until
+            )
             runner = web.AppRunner(
                 app,
                 access_log=None,
@@ -126,9 +129,8 @@ async def serve_bound(listener, tokens, minutes, long_context, notify):
                 notify(
                     f"Glimmer ist für {minutes} Minuten bereit. Kontext inklusive Antwort {context} Token. Beenden mit Strg+C."
                 )
-                until = loop.time() + minutes * 60
                 while not stop.is_set() and (remaining := until - loop.time()) > 0:
-                    if engine.errored:
+                    if not inference.available(engine):
                         raise inference.InferenceError("unavailable")
                     try:
                         await asyncio.wait_for(stop.wait(), timeout=min(remaining, 1))
@@ -155,7 +157,13 @@ def main():
         help="524288 statt 32768 Token. Erfordert eine eigene Speicherprüfung.",
     )
     options = parser.parse_args()
-    tokens = credentials(dict.fromkeys(options.project or ["jobfainder"]))
+    projects = dict.fromkeys(options.project or ["jobfainder"])
+    if options.long_context and len(projects) != 1:
+        parser.error("Für den Langkontext genau ein Projekt auswählen.")
+    reserve = service.PROBE_SECONDS + service.TEXT_SECONDS + service.CLEANUP_SECONDS
+    if "jobfainder" in projects and options.minutes * 60 < reserve:
+        parser.error("Für Verbindungsprobe und erste Auswertung mindestens vier Minuten wählen.")
+    tokens = credentials(projects)
     with private_output() as notify:
         try:
             asyncio.run(serve(tokens, options.minutes, options.long_context, notify))

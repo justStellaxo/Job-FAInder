@@ -287,11 +287,127 @@ fn local_conditions_do_not_turn_benefits_or_mixed_clauses_into_one_rule() {
 }
 
 #[test]
+fn local_conditions_keep_mixed_obligations_in_their_original_context() {
+    for job in [
+        "Ein Führerschein ist erforderlich, ein eigenes Auto ist nicht erforderlich.",
+        "Ein Nachtdienst ist nicht erforderlich, Wochenenddienst ist Pflicht.",
+        "Ein Staplerschein ist Pflicht und ein Auto ist kein Muss.",
+    ] {
+        let item = hint(Category::Requirement, job, None);
+        let report = render(&ANALYSIS, vec![item], job, None).unwrap();
+        assert!(report.contains(&format!("• Anzeige „{job}“")), "{report}");
+    }
+    for job in [
+        "Ein eigenes Auto ist nicht erforderlich.",
+        "Keine Vorkenntnisse in der Montage erforderlich.",
+    ] {
+        let item = hint(Category::Requirement, job, None);
+        let report = render(&ANALYSIS, vec![item], job, None).unwrap();
+        assert!(report.contains("• Keine Pflicht"), "{report}");
+    }
+}
+
+#[test]
+fn local_conditions_check_opposite_rules_for_the_same_duty_outside_the_dictionary() {
+    let rule = "Nachtdienst ist Pflicht.";
+    let opposite = "Nachtdienst ist nicht erforderlich.";
+    let job = format!("{rule} {opposite} Sie begleiten Patienten.");
+    for quote in [rule, opposite] {
+        let item = hint(Category::Requirement, quote, None);
+        let task = hint(Category::Task, "Sie begleiten Patienten.", None);
+        let report = render(&ANALYSIS, vec![item, task], &job, None).unwrap();
+        assert!(report.contains("widersprüchlich"), "{report}");
+        assert!(!report.contains(quote) && report.contains("Patienten"));
+    }
+    let item = hint(Category::Requirement, rule, None);
+    let job = format!("{rule} Wochenenddienst ist nicht erforderlich.");
+    let report = render(&ANALYSIS, vec![item], &job, None).unwrap();
+    assert!(report.contains("• Pflicht") && !report.contains("widersprüchlich"));
+}
+
+#[test]
+fn local_match_distinguishes_recruiting_qualifications_from_personal_experience() {
+    let job = "Erfahrung in der Altenpflege ist erforderlich.";
+    let applicant = "Ich suchte Mitarbeiter mit Erfahrung in der Altenpflege.";
+    let own = "Ich habe Erfahrung in der Altenpflege.";
+    for task in [&ANALYSIS, &INTERVIEW] {
+        let item = hint(Category::Match, job, Some(applicant));
+        assert!(render(task, vec![item], job, Some(applicant)).is_err());
+        let item = hint(Category::Match, job, Some(own));
+        let cv = format!("{applicant} {own}");
+        let report = render(task, vec![item], job, Some(&cv)).unwrap();
+        assert!(report.contains(own) && !report.contains(applicant));
+    }
+}
+
+#[test]
+fn local_match_preserves_a_separate_personal_skill_in_the_same_sentence() {
+    let cv = "Ich habe mit SQL gearbeitet und Mitarbeiter mit Erfahrung in Python gesucht.";
+    for (job, own) in [
+        ("Python ist erforderlich.", false),
+        ("SQL ist erforderlich.", true),
+    ] {
+        let item = hint(Category::Match, job, Some(cv));
+        assert_eq!(
+            render(&ANALYSIS, vec![item], job, Some(cv)).is_ok(),
+            own,
+            "{job}"
+        );
+    }
+}
+
+#[test]
+fn local_match_requires_own_work_when_reporting_a_demonstration() {
+    let job = "SQL ist erforderlich.";
+    let cv = "Ich habe gesehen, wie der Ausbilder mit SQL gearbeitet hat.";
+    let item = hint(Category::Match, job, Some(cv));
+    assert!(render(&ANALYSIS, vec![item], job, Some(cv)).is_err());
+}
+
+#[test]
+fn local_match_does_not_infer_a_requirement_from_an_explicit_waiver() {
+    let cv = "Ich nutze Excel.";
+    let waiver = "Wir verzichten auf Excel.";
+    let item = hint(Category::Match, waiver, Some(cv));
+    assert!(render(&ANALYSIS, vec![item], waiver, Some(cv)).is_err());
+    let rule = "Excel ist Pflicht.";
+    let job = format!("{rule} {waiver}");
+    let item = hint(Category::Requirement, rule, None);
+    assert!(
+        render(&ANALYSIS, vec![item], &job, None)
+            .unwrap_err()
+            .to_string()
+            .contains("widersprüchlich")
+    );
+}
+
+#[test]
+fn local_match_distinguishes_future_acquisition_from_acquired_skills() {
+    let job = "Excel ist erforderlich.";
+    for task in [&ANALYSIS, &INTERVIEW] {
+        for cv in [
+            "Ich muss mir Kenntnisse in Excel erst aneignen.",
+            "Ich werde Kenntnisse in Excel erwerben.",
+        ] {
+            let item = hint(Category::Match, job, Some(cv));
+            assert!(render(task, vec![item], job, Some(cv)).is_err(), "{cv}");
+        }
+        let cv = "Ich habe mir Kenntnisse in Excel angeeignet.";
+        let item = hint(Category::Match, job, Some(cv));
+        assert!(render(task, vec![item], job, Some(cv)).is_ok());
+    }
+}
+
+#[test]
 fn local_questions_do_not_presuppose_explicitly_excluded_conditions() {
     for (job, forbidden) in [
         ("Teilzeit ist ausgeschlossen.", "Wie viele Wochenstunden"),
         (
             "Es gibt keine Rufbereitschaft.",
+            "Wie häufig fällt die Rufbereitschaft",
+        ),
+        (
+            "Wir verzichten auf Rufbereitschaft.",
             "Wie häufig fällt die Rufbereitschaft",
         ),
         (

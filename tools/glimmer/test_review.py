@@ -51,6 +51,11 @@ def archive(data, name="result.json", count=1, mode=stat.S_IFREG, method=zipfile
 
 
 class ReviewTest(unittest.TestCase):
+    def test_deadlines_match_the_live_endpoint_including_the_exact_limit(self):
+        for seconds in (45, 180):
+            self.assertIn("Frist überschritten", review.timing(seconds, seconds))
+            self.assertNotIn("Frist überschritten", review.timing(seconds - 0.001, seconds))
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

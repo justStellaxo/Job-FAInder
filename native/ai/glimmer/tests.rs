@@ -272,6 +272,7 @@ fn glimmer_errors_never_echo_bodies_or_follow_redirects() {
         (400, "context_length_exceeded", "kürzen"),
         (422, "", "Antwortformat"),
         (429, "", "ausgelastet"),
+        (429, "session_ending", "endet bald"),
         (502, "output_length_exceeded", "Längenlimit"),
         (502, "content_filtered", "Inhaltsfilter"),
         (502, "invalid_response", "Format"),

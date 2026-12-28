@@ -3,6 +3,7 @@
 import asyncio
 import os
 import sys
+import threading
 import unittest
 from contextlib import contextmanager
 from types import SimpleNamespace as Record
@@ -28,12 +29,22 @@ def configuration(context=model.STANDARD):
             revision=model.REVISION,
             tokenizer_revision=model.REVISION,
             max_model_len=context,
+            quantization="modelopt_mixed",
+            is_nvfp4_quantized=lambda: True,
         ),
         speculative_config=Record(
             method="dflash",
             model=SNAPSHOTS[1],
             num_speculative_tokens=15,
-            draft_model_config=Record(model=SNAPSHOTS[1], revision=model.DRAFT_REVISION),
+            speculator_config=Record(
+                speculator_class="vllm.v1.worker.gpu.spec_decode.dflash2.speculator.DFlash2Speculator"
+            ),
+            draft_model_config=Record(
+                model=SNAPSHOTS[1],
+                revision=model.DRAFT_REVISION,
+                quantization="modelopt_fp4",
+                is_nvfp4_quantized=lambda: True,
+            ),
         ),
         scheduler_config=Record(max_num_seqs=1),
         cache_config=Record(
@@ -58,6 +69,8 @@ class Engine:
         self.vllm_config = configuration()
         self.errored = False
         self.abort = AsyncMock()
+        self.pause_generation = AsyncMock()
+        self.resume_generation = AsyncMock()
         self.shutdown = Mock()
         self.tokenizer = tokenizer()
         self.started = asyncio.Event()
@@ -190,6 +203,58 @@ class TestModel(unittest.IsolatedAsyncioTestCase):
                     self.fail()
             self.assertEqual(engine.shutdown.call_count, 2)
 
+    async def test_free_memory_must_cover_the_reserve_before_and_after_loading(self):
+        with fake_runtime() as (engine, build, device):
+            os.environ["GPU_GLIMMER_CONFIG"] = "set"
+            device.mem_get_info.return_value = (36 * model.GIB, 96 * model.GIB)
+            with self.assertRaisesRegex(model.InferenceError, "insufficient_vram"):
+                async with model.worker(model.standard_profile()):
+                    self.fail("no space for the common reserve")
+            build.assert_not_called()
+            device.mem_get_info.side_effect = [
+                (84 * model.GIB, 96 * model.GIB),
+                (5 * model.GIB, 96 * model.GIB),
+            ]
+            with self.assertRaisesRegex(model.InferenceError, "insufficient_vram"):
+                async with model.worker(model.standard_profile()):
+                    self.fail("reserve consumed by model or another process")
+            engine.shutdown.assert_called_once()
+
+    async def test_local_memory_budget_accounts_for_existing_desktop_usage(self):
+        with fake_runtime() as (_, build, device):
+            device.mem_get_info.return_value = (30 * model.GIB, 32 * model.GIB)
+            async with model.worker(model.standard_profile()):
+                fraction = build.call_args.args[0].gpu_memory_utilization
+                self.assertLessEqual(fraction * 32, 30 - 3.2)
+                self.assertGreater(fraction * 32, 25)
+
+    def test_memory_admission_counts_all_five_draft_windows(self):
+        total = 32 * model.GIB
+        for context in (model.STANDARD, model.LONG):
+            target = 13 * 288 * context + 39 * 512 * 2048
+            draft = 5 * 2 * 8 * 128 * 2048
+            minimum = model.WEIGHT_BYTES + target + draft + 4 * model.GIB
+            with self.assertRaisesRegex(model.InferenceError, "insufficient_vram"):
+                model.memory_guard(total, total, (minimum - 1) / total, context)
+            self.assertEqual(model.memory_guard(total, total, minimum / total, context), minimum)
+
+    async def test_long_context_is_for_one_explicitly_selected_project(self):
+        with fake_runtime() as (engine, build, _):
+            engine.vllm_config = configuration(model.LONG)
+            tokens = {
+                "jobfainder": "synthetic-demo-access-jobfainder",
+                "kitbash": "synthetic-demo-access-kitbash",
+            }
+            with (
+                patch.object(serve, "loopback", return_value=serve.loopback(0)),
+                self.assertRaisesRegex(model.InferenceError, "unsupported_profile"),
+            ):
+                await serve.serve(tokens, 0.001, True, Mock())
+            build.assert_not_called()
+            with self.assertRaises(ValueError):
+                service.application(tokens, None, context=model.LONG)
+            service.application({"kitbash": tokens["kitbash"]}, None, context=model.LONG)
+
     async def test_mismatch_and_low_memory_release_initialized_engine(self):
         with fake_runtime() as (engine, _, device):
             engine.vllm_config.cache_config.cache_dtype = "auto"
@@ -270,6 +335,33 @@ class TestModel(unittest.IsolatedAsyncioTestCase):
                         self.fail()
             self.assertEqual(engine.shutdown.call_count, 4)
 
+    async def test_rejects_regular_dflash_and_changed_effective_quantization(self):
+        with fake_runtime() as (engine, _, _):
+            target = engine.vllm_config.model_config
+            spec = engine.vllm_config.speculative_config
+            draft = spec.draft_model_config
+            for component, attr, value in (
+                (
+                    spec.speculator_config,
+                    "speculator_class",
+                    "vllm.v1.worker.gpu.spec_decode.dflash.speculator.DFlashSpeculator",
+                ),
+                (spec.speculator_config, "speculator_class", None),
+                (spec, "speculator_config", None),
+                (target, "quantization", "modelopt_fp4"),
+                (draft, "quantization", "modelopt_mixed"),
+                (target, "is_nvfp4_quantized", lambda: False),
+                (draft, "is_nvfp4_quantized", lambda: False),
+            ):
+                with (
+                    self.subTest(attr=attr, value=value),
+                    patch.object(component, attr, value),
+                    self.assertRaisesRegex(model.InferenceError, "unsupported_profile"),
+                ):
+                    async with model.worker(model.standard_profile()):
+                        self.fail("wrong effective runtime accepted")
+            self.assertEqual(engine.shutdown.call_count, 7)
+
     async def test_cancel_releases_only_this_generation(self):
         with fake_runtime() as (engine, _, _):
             engine.done.clear()
@@ -279,9 +371,114 @@ class TestModel(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(asyncio.CancelledError):
                 await pending
             engine.abort.assert_awaited_once_with(engine.tickets[0])
+            engine.pause_generation.assert_awaited_once_with(mode="wait", clear_cache=True)
+            engine.resume_generation.assert_awaited_once_with()
+            self.assertTrue(model.available(engine))
             engine.done.set()
             self.assertEqual(await serve.handle(engine, request()), '{"ok":true}')
             engine.abort.assert_awaited_once()
+
+    async def test_next_generation_waits_for_confirmed_cleanup(self):
+        with fake_runtime() as (engine, _, _):
+            engine.done.clear()
+            draining = asyncio.Event()
+
+            async def pause(*, mode, clear_cache):
+                engine.abort.assert_awaited_once_with(engine.tickets[0])
+                draining.set()
+                await engine.done.wait()
+
+            engine.pause_generation.side_effect = pause
+            task = asyncio.create_task(model.generate(engine, request()))
+            await asyncio.wait_for(engine.started.wait(), 2)
+            task.cancel()
+            await asyncio.wait_for(draining.wait(), 1)
+            engine.resume_generation.assert_not_awaited()
+            self.assertFalse(task.done())
+            with self.assertRaisesRegex(model.InferenceError, "model_unavailable"):
+                await model.generate(engine, request())
+            engine.done.set()
+            with self.assertRaises(asyncio.CancelledError):
+                await task
+            engine.resume_generation.assert_awaited_once()
+            self.assertEqual(len(engine.tickets), 1)
+
+    async def test_unconfirmed_cleanup_blocks_future_requests_even_if_engine_looks_alive(self):
+        for step in ("abort", "pause_generation", "resume_generation", "timeout"):
+            with self.subTest(step=step), fake_runtime() as (engine, _, _):
+                engine.done.clear()
+                if step == "timeout":
+
+                    async def blocked(**kwargs):
+                        await engine.done.wait()
+
+                    engine.pause_generation.side_effect = blocked
+                else:
+                    getattr(engine, step).side_effect = RuntimeError("private")
+                task = asyncio.create_task(model.generate(engine, request()))
+                await asyncio.wait_for(engine.started.wait(), 2)
+                with patch.object(model, "RELEASE_SECONDS", 0.05):
+                    task.cancel()
+                    with self.assertRaises(asyncio.CancelledError):
+                        await asyncio.wait_for(task, 1)
+                self.assertFalse(model.available(engine))
+                engine.done.set()
+                with self.assertRaisesRegex(model.InferenceError, "model_unavailable"):
+                    await model.generate(engine, request())
+                self.assertEqual(len(engine.tickets), 1)
+
+    async def test_second_cancellation_cannot_reopen_an_unconfirmed_engine(self):
+        with fake_runtime() as (engine, _, _):
+            engine.done.clear()
+            draining = asyncio.Event()
+
+            async def pause(**kwargs):
+                draining.set()
+                await engine.done.wait()
+
+            engine.pause_generation.side_effect = pause
+            task = asyncio.create_task(model.generate(engine, request()))
+            await asyncio.wait_for(engine.started.wait(), 1)
+            task.cancel()
+            await asyncio.wait_for(draining.wait(), 1)
+            task.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await asyncio.wait_for(task, 1)
+            self.assertFalse(model.available(engine))
+            engine.resume_generation.assert_not_awaited()
+
+    async def test_cancel_during_tokenization_does_not_release_a_running_tokenizer(self):
+        with fake_runtime() as (engine, _, _):
+            loop = asyncio.get_running_loop()
+            release = threading.Event()
+
+            def encode(*args, **kwargs):
+                loop.call_soon_threadsafe(engine.started.set)
+                release.wait(timeout=2)
+                return [200000]
+
+            engine.tokenizer.encode.side_effect = encode
+            task = asyncio.create_task(model.generate(engine, request()))
+            try:
+                await asyncio.wait_for(engine.started.wait(), 1)
+                task.cancel()
+                await asyncio.sleep(0.01)
+                self.assertFalse(task.done())
+            finally:
+                release.set()
+            with self.assertRaises(asyncio.CancelledError):
+                await task
+            self.assertTrue(model.available(engine))
+            self.assertEqual(engine.tickets, [])
+            engine.abort.assert_not_awaited()
+
+    async def test_failed_engine_rejects_before_tokenization(self):
+        with fake_runtime() as (engine, _, _):
+            engine.errored = True
+            with self.assertRaisesRegex(model.InferenceError, "model_unavailable"):
+                await model.generate(engine, request())
+            self.assertFalse(model.available(engine))
+            engine.tokenizer.encode.assert_not_called()
 
     async def test_no_http_service_in_a_batch(self):
         with fake_runtime() as (_, build, _):

@@ -62,9 +62,19 @@ widersprüchlichen Lücken und mehrfachen Textstellen überarbeitet.
 Die [Offline-Prüfung](../tools/glimmer/REVIEW.md) prüft 40 Antworten
 gegen die Originalanfragen der Anwendung. Die Verbindungsprobe prüft
 Modellstand, Laufzeit, Kontext und Sitzung. Ein Wechsel der Sitzung
-erfordert eine neue Probe. Als Nächstes folgen die Speicherprüfung für
-den langen Kontext und die fachliche Bewertung echter Antworten.
-Der Nachweis mit dem vorgesehenen Modell bleibt offen.
+erfordert eine neue Probe.
+
+**Weitere Prüfungen am 28.12.2026** Die 68 Python-Tests und die 96
+gezielten Rust-Prüfungen bestehen. Die [Formatprüfung](../tools/glimmer/GRAMMAR.md)
+mit dem echten Tokenizer umfasst sechs Antwortformate. Die Speicherprüfung
+für den langen Kontext ist eingebaut und mit simulierten Kapazitäten geprüft.
+Der Dienst lässt für diesen Kontext nur ein Projekt zu. Der Belegfilter schützt
+jetzt unter anderem die Zuordnung persönlicher Merkmale und getrennter
+Satzteile. Die ersten fünf echten CPU-Antworten waren fachlich brauchbar,
+aber alle zu langsam. Das JobFINDER-Team prüft als Nächstes die weiteren
+Antworten und den Weg bis zur Vorschau. Die Geräteabnahme mit den
+vorgesehenen Gewichten und der Nachweis des tatsächlichen Speicherbedarfs
+bleiben offen.
 
 ## Was noch offen ist
 

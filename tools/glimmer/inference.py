@@ -13,6 +13,8 @@ MODEL = prepare.MODEL
 REVISION = prepare.REVISION
 DRAFT_REVISION = prepare.DRAFT_REVISION
 VLLM = "0.36.0rc1.dev912+g96f243f7f"
+DFLASH2 = "vllm.v1.worker.gpu.spec_decode.dflash2.speculator.DFlash2Speculator"
+RELEASE_SECONDS = 2
 STANDARD = 32768
 LONG = 524288
 GIB = 1024**3
@@ -39,11 +41,18 @@ def standard_profile():
     }
 
 
+def memory_reserve(total):
+    """Leave at least ten percent of device memory, and never less than 2 GiB."""
+    return max(2 * GIB, (total + 9) // 10)
+
+
 def memory_guard(free, total, fraction, context):
     """Conservative admission check. The engine must additionally profile real capacity."""
-    # 13 global layers with scaled NVFP4, 39 sliding windows in FP8.
+    # 13 global layers with scaled NVFP4. FP8 windows cover 39 target layers
+    # with two KV heads and five assistant layers with eight KV heads each.
     # This lower bound does not include padding, allocator blocks or DFlash workspaces.
-    kv = 13 * 2 * 2 * 128 * 9 * context // 16 + 39 * 2 * 2 * 128 * min(context, 2048)
+    kv = 13 * 2 * 2 * 128 * 9 * context // 16
+    kv += (39 * 2 + 5 * 8) * 2 * 128 * min(context, 2048)
     budget = int(total * fraction)
     # Leave space for prefill, speculative decoding, vision buffers and kernels in
     # the allocation, and an independent reserve for concurrent system activity.
@@ -51,13 +60,13 @@ def memory_guard(free, total, fraction, context):
         context not in (STANDARD, LONG)
         or budget > 32 * GIB
         or budget < WEIGHT_BYTES + kv + 4 * GIB
-        or free < budget + 2 * GIB
+        or free < budget + memory_reserve(total)
     ):
         raise InferenceError("insufficient_vram")
     return budget
 
 
-def verify_engine(cfg, context, free_after, target, draft):
+def verify_engine(cfg, context, free_after, total, target, draft):
     cache = cfg.cache_config
     spec = cfg.speculative_config
     model = cfg.model_config
@@ -67,16 +76,24 @@ def verify_engine(cfg, context, free_after, target, draft):
         or model.revision != REVISION
         or model.tokenizer_revision != REVISION
         or model.max_model_len != context
+        or model.quantization != "modelopt_mixed"
+        or not model.is_nvfp4_quantized()
         or cfg.scheduler_config.max_num_seqs != 1
         or cache.cache_dtype != "nvfp4"
         or cache.sliding_window_cache_dtype != "fp8"
         or cache.enable_prefix_caching
         or not spec
         or spec.method != "dflash"
+        # Both generations share the same method. Check the class vLLM resolves
+        # from the draft checkpoint after configuring the model.
+        or getattr(spec.speculator_config, "speculator_class", None) != DFLASH2
         or spec.model != draft
+        or not spec.draft_model_config
         or spec.draft_model_config.model != draft
         or spec.num_speculative_tokens != 15
         or spec.draft_model_config.revision != DRAFT_REVISION
+        or spec.draft_model_config.quantization != "modelopt_fp4"
+        or not spec.draft_model_config.is_nvfp4_quantized()
         or cfg.structured_outputs_config.reasoning_parser
     ):
         raise InferenceError("unsupported_profile")
@@ -85,7 +102,7 @@ def verify_engine(cfg, context, free_after, target, draft):
     if (
         not cache.kv_cache_size_tokens
         or cache.kv_cache_size_tokens < context
-        or free_after < 2 * GIB
+        or free_after < memory_reserve(total)
     ):
         raise InferenceError("insufficient_vram")
 
@@ -132,11 +149,13 @@ async def worker(profile, *, local_long=False):
     if not torch.cuda.is_available() or torch.cuda.get_device_capability()[0] < 10:
         raise InferenceError("unsupported_device")
     free, total = torch.cuda.mem_get_info()
+    if total <= 0 or not 0 < free <= total:
+        raise InferenceError("insufficient_vram")
     context = LONG if local_long else STANDARD
     fraction = profile["gpu_memory_utilization"]
     if "GPU_GLIMMER_CONFIG" not in os.environ:
         # A local desktop may have less total VRAM. Keep the 32 GiB ceiling.
-        fraction = min(0.9, 30 * GIB / total)
+        fraction = min(30 * GIB, free - memory_reserve(total)) / total
     memory_guard(free, total, fraction, context)
 
     # vLLM resolves identifiers to local paths in offline mode. Provide
@@ -168,7 +187,9 @@ async def worker(profile, *, local_long=False):
     )
     engine = AsyncLLM.from_engine_args(args)
     try:
-        verify_engine(engine.vllm_config, context, torch.cuda.mem_get_info()[0], target, draft)
+        verify_engine(
+            engine.vllm_config, context, torch.cuda.mem_get_info()[0], total, target, draft
+        )
         yield engine
     finally:
         engine.shutdown(timeout=10.0)
@@ -212,12 +233,73 @@ def sampling(body):
     )
 
 
+def available(engine):
+    """Health check for the service monitor, including failed cancellation."""
+    return not engine.errored and not getattr(engine, "_glimmer_release_failed", False)
+
+
+def _discard_result(task):
+    # Late library errors may contain private data. Never forward them to the loop.
+    if not task.cancelled():
+        task.exception()
+
+
+async def _stage(engine, operation, *, interrupt):
+    task = asyncio.create_task(operation)
+    try:
+        return await asyncio.shield(task)
+    except asyncio.CancelledError:
+        # Cancelling to_thread would leave its tokenizer running in the background.
+        # The inference task, in contrast, must receive the cancellation promptly.
+        if interrupt:
+            task.cancel()
+        task.add_done_callback(_discard_result)
+        try:
+            await asyncio.wait({task}, timeout=RELEASE_SECONDS)
+        finally:
+            if not task.done():
+                engine._glimmer_release_failed = True
+                task.cancel()
+        raise
+
+
 async def generate(engine, body):
-    """One generation. Neither request IDs nor conversations are shared across projects."""
-    ids = await asyncio.to_thread(
-        prompt, engine.get_tokenizer(), body, engine.vllm_config.model_config.max_model_len
-    )
-    params = sampling(body)
+    """Hold the single engine slot through tokenization, generation and cleanup."""
+    if not available(engine) or getattr(engine, "_glimmer_busy", False):
+        raise InferenceError("model_unavailable")
+    engine._glimmer_busy = True
+    try:
+        context = engine.vllm_config.model_config.max_model_len
+        ids = await _stage(
+            engine,
+            asyncio.to_thread(prompt, engine.get_tokenizer(), body, context),
+            interrupt=False,
+        )
+        if not available(engine):
+            raise InferenceError("model_unavailable")
+        return await _stage(engine, _complete(engine, ids, sampling(body)), interrupt=True)
+    finally:
+        engine._glimmer_busy = False
+
+
+async def _release(engine, ticket):
+    # abort only sends the ticket. While the slot is still exclusive, wait for
+    # EngineCore to synchronize the device and reset caches before resuming.
+    confirmed = False
+    try:
+        async with asyncio.timeout(RELEASE_SECONDS):
+            await engine.abort(ticket)
+            await engine.pause_generation(mode="wait", clear_cache=True)
+            await engine.resume_generation()
+        confirmed = True
+    except Exception:  # noqa: BLE001 - never disclose backend exceptions to callers
+        raise InferenceError("model_unavailable") from None
+    finally:
+        if not confirmed:
+            engine._glimmer_release_failed = True
+
+
+async def _complete(engine, ids, params):
     ticket = uuid4().hex
     final = None
     try:
@@ -231,7 +313,7 @@ async def generate(engine, body):
     finally:
         # Also cover cancellation while the asynchronous request is being registered.
         if final is None and not engine.errored:
-            await engine.abort(ticket)
+            await _release(engine, ticket)
     if final is None or len(final.outputs) != 1:
         raise InferenceError("invalid_response")
     answer = final.outputs[0]

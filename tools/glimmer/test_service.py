@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import patch
 from uuid import uuid4
 
+import serve
 import service
 from aiohttp.test_utils import TestClient, TestServer
 
@@ -46,6 +47,12 @@ def request(text="Prüfung", name="probe", schema=None):
     }
 
 
+def jobfinder_probe():
+    body = request("Verbindungstest: Setze ok auf true.")
+    body["messages"][0]["content"] = "Antworte nur im vorgegebenen Format."
+    return body
+
+
 class ServiceTest(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.tokens = {p: secrets.token_hex(24) for p in service.PROJECTS}
@@ -71,7 +78,7 @@ class ServiceTest(unittest.IsolatedAsyncioTestCase):
         self.addAsyncCleanup(self.client.close)
         await self.client.server.start_server(access_log=None)
         self.session = None
-        async with await self.post() as result:
+        async with await self.post(jobfinder_probe()) as result:
             self.session = result.headers["X-Glimmer-Session"]
         self.calls.clear()
 
@@ -126,7 +133,7 @@ class ServiceTest(unittest.IsolatedAsyncioTestCase):
     async def test_project_profile_and_session_are_returned_by_the_same_probe(self):
         heads = self.headers()
         heads.pop("X-Glimmer-Session", None)
-        first = await self.post(headers=heads)
+        first = await self.post(jobfinder_probe(), headers=heads)
         profile = first.headers.getall("X-Glimmer-Profile", [])
         self.assertEqual(len(profile), 1)
         self.assertIn("meta-models/Muse-Glimmer-1.5-30B-NVFP4@", profile[0])
@@ -141,7 +148,7 @@ class ServiceTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(info["model_id"], service.CHECKPOINT)
         self.assertEqual(info["max_model_len"], 32768)
         self.assertNotIn(session, json.dumps(info))
-        self.assertEqual(self.calls, ["Prüfung", "Prüfung"])
+        self.assertEqual(self.calls, ["Verbindungstest: Setze ok auf true.", "Prüfung"])
 
     async def test_jobfainder_rejects_missing_stale_or_other_project_sessions_before_inference(
         self,
@@ -177,6 +184,71 @@ class ServiceTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.status, 200)
         self.assertEqual(result.headers["X-Request-ID"], headers["X-Request-ID"])
         self.assertEqual(self.calls, ["block", "nächste"])
+
+    async def test_session_deadline_leaves_time_for_an_accepted_request_to_finish(self):
+        calls = []
+
+        async def generate(body):
+            calls.append(body["max_tokens"])
+            return OK
+
+        for remaining, status in [(10, 429), (90, 200)]:
+            deadline = asyncio.get_running_loop().time() + remaining
+            app = service.application(self.tokens, generate, deadline=deadline)
+            async with TestClient(TestServer(app, host="127.0.0.1")) as client:
+                headers = self.headers("kitbash")
+                reply = await client.post(CHAT, headers=headers, json=request())
+                self.assertEqual(reply.status, status)
+                if status == 429:
+                    await self.error(reply, 429, "session_ending")
+                headers = self.headers("kitbash")
+                reply = await client.post(CHAT, headers=headers, json=request(name="detail"))
+                await self.error(reply, 429, "session_ending")
+        self.assertEqual(calls, [64])
+
+    async def test_only_the_fixed_probe_can_reach_jobfinder_without_a_session(self):
+        for changed in ("text", "system", "budget", "schema"):
+            body = jobfinder_probe()
+            if changed == "text":
+                body["messages"][1]["content"] = "Fiktiver Bewerber"
+            elif changed == "system":
+                body["messages"][0]["content"] = "Andere Anweisung"
+            elif changed == "budget":
+                body["max_tokens"] = 4096
+            else:
+                body["response_format"]["json_schema"]["schema"] = closed(other={"type": "boolean"})
+            headers = self.headers()
+            del headers["X-Glimmer-Session"]
+            await self.error(await self.post(body, headers=headers), 409, "session_changed")
+        self.assertEqual(self.calls, [])
+        self.assertEqual((await self.post(jobfinder_probe())).status, 200)
+
+    async def test_jobfinder_does_not_verify_a_service_too_close_to_its_end_for_text(self):
+        async def never(_):
+            self.fail("too late for a complete session")
+
+        deadline = asyncio.get_running_loop().time() + 210
+        app = service.application(self.tokens, never, deadline=deadline)
+        async with TestClient(TestServer(app, host="127.0.0.1")) as client:
+            headers = self.headers()
+            del headers["X-Glimmer-Session"]
+            reply = await client.post(CHAT, headers=headers, json=jobfinder_probe())
+            await self.error(reply, 429, "session_ending")
+
+    def test_short_or_ambiguous_launch_fails_before_asking_for_a_secret(self):
+        for args in (
+            ["--minutes", "3"],
+            ["--project", "jobfainder", "--project", "wowvoice", "--long-context"],
+        ):
+            with (
+                patch("sys.argv", ["serve.py", *args]),
+                patch("sys.stderr", new_callable=io.StringIO),
+                patch.object(serve, "credentials", side_effect=AssertionError) as ask,
+                self.assertRaises(SystemExit) as failure,
+            ):
+                serve.main()
+            self.assertEqual(failure.exception.code, 2)
+            ask.assert_not_called()
 
     async def test_no_shared_tokens_or_cloud_keys(self):
         for invalid in ("", "sk-fake", "sk-" + "x" * 30, "short", "a\nb", "ä", " "):
@@ -400,7 +472,7 @@ class ServiceTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.calls, ["block", "next"])
 
     async def test_timeout_cleans_up_active_job_and_releases_slot(self):
-        with patch.object(service, "PROBE_SECONDS", 0.03):
+        with patch.object(service, "TEXT_SECONDS", 0.03):
             await self.error(await self.post(request("block")), 504, "timeout")
         self.assertTrue(self.cleaned.is_set())
         self.assertEqual((await self.post(project="kitbash")).status, 200)

@@ -70,6 +70,7 @@ pub(crate) enum AccessRejected {
     Request,
     Profile,
     Restarted,
+    Ending,
 }
 
 impl std::fmt::Display for AccessRejected {
@@ -78,6 +79,7 @@ impl std::fmt::Display for AccessRejected {
             Self::Credential => "Glimmer hat den lokalen Zugang für JobFINDER abgelehnt. Bitte den Zugang in den Einstellungen prüfen und „Glimmer testen“ wählen.",
             Self::Request => "Die lokale Antwort gehört nicht eindeutig zu dieser Anfrage. Bitte Glimmer erneut testen.",
             Self::Profile => "Das lokale Glimmer-Profil ist unbekannt. Bitte Modell, Laufzeit und Kontext prüfen und Glimmer erneut testen.",
+            Self::Ending => "Die Glimmer-Sitzung endet bald. Bitte eine neue Sitzung starten und in den Einstellungen erneut „Glimmer testen“ wählen.",
             Self::Restarted => "Die lokale Glimmer-Sitzung hat sich geändert. Bitte in den Einstellungen erneut „Glimmer testen“ wählen.",
         })
     }
@@ -236,7 +238,12 @@ impl Glimmer {
             bytes.extend_from_slice(&chunk);
         }
         if status != StatusCode::OK {
-            bail!(local_error(status, &bytes));
+            let reply: Value = serde_json::from_slice(&bytes).unwrap_or_default();
+            let code = reply["error"]["code"].as_str();
+            if status == StatusCode::TOO_MANY_REQUESTS && code == Some("session_ending") {
+                return Err(AccessRejected::Ending.into());
+            }
+            bail!(local_error(status, code));
         }
         let received = session(response.headers())?;
         if self
@@ -318,9 +325,8 @@ fn network_error(error: reqwest::Error) -> anyhow::Error {
     }
 }
 
-fn local_error(status: StatusCode, bytes: &[u8]) -> &'static str {
-    let reply: Value = serde_json::from_slice(bytes).unwrap_or_default();
-    match (status.as_u16(), reply["error"]["code"].as_str()) {
+fn local_error(status: StatusCode, code: Option<&str>) -> &'static str {
+    match (status.as_u16(), code) {
         (413, _) | (_, Some("context_length_exceeded")) => {
             "Die Texte sind für den verfügbaren Kontext zu lang. Bitte selbst kürzen und erneut prüfen."
         }

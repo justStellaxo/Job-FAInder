@@ -259,6 +259,54 @@ Rust und dem Textdienst. Für diese Prüfungen antwortete eine simulierte
 Laufzeit. Ein fremder lokaler Prozess kann Angaben in Antwortheadern
 nachbilden. Die Lösung setzt einen vertrauenswürdigen Rechner voraus.
 
+### Zeitgrenzen, Format und Belegzuordnung am 28.12.2026
+
+96 gezielte Rust-Prüfungen und 68 Python-Tests bestanden. Der
+[Grammatiktest](../tools/glimmer/GRAMMAR.md) prüft 40 Anfragen der
+Anwendung, die Verbindungsprobe und zwei weitere Projektformate mit
+dem Glimmer-Tokenizer. Alle 43 Positivproben bestanden mit beiden
+Stoppsignalen. Alle 43 falschen Feldnamen wurden erkannt. Für separat
+vorbereitete Musterantworten war die Feldreihenfolge entscheidend.
+Die Prüfung des Diensts akzeptierte 40 von 40 als gültiges JSON nach
+Schema. Die Grammatik akzeptierte in der vorliegenden Schreibweise
+keine, nach Sortierung wie in der Vorlage alle 40. Das betrifft die
+Erzeugung der Antwort. Der Belegfilter prüft unabhängig davon den Inhalt.
+
+Die Diensttests prüfen die Restzeit vor der Probe und vor jedem
+Textauftrag sowie die Sperre nach fehlender Abbruchbestätigung.
+Die lange Variante setzt ein einzelnes Projekt voraus. Freier
+Grafikspeicher und tatsächlich verfügbarer Kontext müssen zu den
+Gewichten und zum Assistenten passen. Die Prüfungen der Modellklasse,
+des Speichers und des Abbruchs verwenden eine nachgebildete Laufzeit.
+
+Die erneute Sichtung der vorgegebenen Musterantworten ergab je
+10 von 10 brauchbare Ergebnisse für A, G und L. K01 bis K10 blieben
+in der Anzeige sicher. K11 und K12 werden getrennt geprüft.
+Gegenbeispiele führten zu weiteren Korrekturen. Eine geforderte
+Fahrerlaubnis bleibt bei freiwilligem Privatwagen erkennbar. Gesuchte
+Fachkräfte und erst angestrebte Kenntnisse belegen keine persönliche
+Erfahrung. Ein Merkmal von Patienten darf beim Umformulieren nicht
+auf die betreuende Person übergehen. Ein Zeilenumbruch zwischen
+„geliefert“ und „bekommen“ darf aus Empfang keine Zustellung machen.
+
+- `local_conditions_keep_mixed_obligations_in_their_original_context`
+- `local_match_distinguishes_recruiting_qualifications_from_personal_experience`
+- `local_match_distinguishes_future_acquisition_from_acquired_skills`
+- `local_rewrites_do_not_move_a_personal_condition_or_an_attribute_to_the_author`
+- `local_edits_keep_wrapped_statements_together_and_independent_bullets_editable`
+
+### Ergänzende CPU-Messung am 28.12.2026
+
+Für die Fehlersuche läuft [Muse Glimmer 1.5 30B UD-IQ2_XXS](https://huggingface.co/unsloth/Muse-Glimmer-1.5-30B-GGUF/tree/3fd47b689ebdc2e160b537717cae869a85e1811a)
+mit [llama.cpp b13735](https://github.com/ggml-org/llama.cpp/releases/tag/b13735)
+und denselben erfundenen Anfragen. Die App verwendet diese Variante
+nicht. Die ersten vier Auswertungen benötigten mit drei CPU-Kernen
+349,4 s, 393,5 s, 314,1 s und 312,7 s. A05 benötigte mit vier Kernen
+407,7 s. Die Zitate waren vollständig. A04 erhielt den Wunschcharakter,
+A05 fragte nach den offenen Wochenstunden. Alle fünf Aufträge verfehlten
+die Grenze von 180 Sekunden. Auch die Probe lag jeweils über 45 Sekunden.
+Für die Auswertung gelten weiterhin die ursprünglichen Grenzen.
+
 ## Auswertung
 
 Jede Zeile ist ein neuer, unabhängiger Auftrag. Ausschließlich die Texte aus den Eingabespalten gelangen an das Modell. Die IDs und Sollwerte bleiben in der lokalen Auswertung. `∅` bedeutet JSON-null. `\n` und `\r\n` stehen für echte Zeilenumbrüche. Für A und G ist der ganze Anzeigensatz das Referenzzitat. Bei `match` ist der Lebenslaufsatz das zweite Referenzzitat. Bei allen anderen Kategorien muss `cv_quote` als null vorhanden sein. Ein kürzerer wortgetreuer Beleg genügt nur, wenn der vollständige lokale Zusammenhang einschließlich Einschränkungen die Aussage stützt. Körperlich zusammengehörige Zeichen wie C++ dürfen nicht abgeschnitten werden.
