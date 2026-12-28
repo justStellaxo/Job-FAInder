@@ -2,6 +2,32 @@
 
 ## Nachprüfung am 28.12.2026
 
+### Nach dem Lebenslaufvergleich
+
+Beim Stand [`c1e1dbe`](https://github.com/justStellaxo/Job-FAInder/commit/c1e1dbe)
+lagen alle 162 Messwerte unter dem Ziel von 100 ms. Zu jedem Schritt
+stimmte die angezeigte Trefferzahl. Die langsamste erste Ansicht
+brauchte **29,815 ms**, die langsamste Änderung **13,440 ms**.
+
+| Beginn in UTC | Erstes Bild | Langsamste Änderung | Bedienung | Kontrollen |
+| --- | ---: | ---: | --- | ---: |
+| 07:42:39 | 29,815 ms | 13,440 ms | Umkreis Berlin 25 km zurücksetzen | 40 |
+| 07:42:44 | 28,478 ms | 12,648 ms | Umkreis Berlin 25 km zurücksetzen | 40 |
+| 07:42:49 | 29,119 ms | 12,493 ms | Umkreis Berlin 25 km einschalten | 41 |
+
+Drei getrennte Läufe auf demselben Linux-Rechner und mit derselben
+Methode wie unten, jeweils ein Testthread im optimierten Build mit
+niedriger Priorität. Ende um 07:42:54 UTC. Die 121 Prozesskontrollen im
+Abstand von etwa 0,1 Sekunden zeigten bis zum Ende keinen parallelen Build.
+Beide vorhandenen Cargo-Prozesse schliefen mit unveränderten CPU-Zählern.
+
+In der [Linux-Prüfung auf GitHub](https://github.com/justStellaxo/Job-FAInder/actions/runs/52249633891/job/161577765595)
+stimmten ebenfalls alle 54 Trefferzahlen. Das erste Bild benötigte
+24,111 ms, die langsamste Änderung 10,317 ms beim Einschalten des
+Umkreises Berlin mit 25 km.
+
+### Vorherige Nachprüfung
+
 Mit dem Stand [`ad9eaea`](https://github.com/justStellaxo/Job-FAInder/commit/ad9eaea)
 betrug die längste Zeit für das erste Bild **31,603 ms** und für
 eine Änderung **13,008 ms**. Alle 162 Trefferzahlen stimmten.

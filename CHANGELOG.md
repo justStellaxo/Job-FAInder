@@ -10,6 +10,8 @@
   fremde Aufgaben und widersprüchliche Angaben außen vor. Für eine
   umformulierte strittige Kenntnis fragt die App vor der Ausgabe
   nach. Auch Glimmer prüft weitere Kenntnisse im selben Zitat.
+- Steht im Lebenslauf, dass einem Lieferanten eine Kenntnis fehlt,
+  bleibt dein eigenes Beispiel dafür als Beleg verwendbar.
 - In den Einstellungen lässt sich Glimmer auf dem eigenen Rechner für
   Stellenanalyse, Gesprächsfragen und Lebenslaufvorschläge auswählen.
   [Einrichtung und Grenzen](docs/rust-desktop.md#glimmer-auf-diesem-rechner)

@@ -4,6 +4,7 @@ use super::{Entry, OPEN, Profile, Regex, cv, missing_skills, pattern, terms, wor
 use chrono::NaiveDate;
 use std::{
     collections::{HashMap, HashSet},
+    ops::Range,
     sync::LazyLock,
 };
 
@@ -144,48 +145,76 @@ fn sentences(line: &str) -> impl Iterator<Item = &str> {
         .filter(|s| !s.is_empty())
 }
 
-fn personal_statements(text: &str) -> impl Iterator<Item = &str> {
+fn personal_statements<'a>(
+    text: &'a str,
+    mut record_other: impl FnMut(&'a str),
+) -> impl Iterator<Item = &'a str> {
     review_lines(text)
-        .filter(|line| !denied_group(line))
         .flat_map(sentences)
-        .map(cv::personal_skill_context)
-        .filter(|passage| !passage.is_empty())
+        .filter_map(move |sentence| {
+            if cv::third_party_only(sentence) {
+                record_other(sentence);
+                return None;
+            }
+            if denied_group(sentence) {
+                return None;
+            }
+            let part = cv::personal_skill_context(sentence);
+            (!part.is_empty()).then_some(part)
+        })
 }
 
-pub(crate) struct PersonalPositions(Vec<std::ops::Range<usize>>);
+pub(crate) struct PersonalPositions {
+    own: Vec<Range<usize>>,
+    others: Vec<Range<usize>>,
+}
 
 impl PersonalPositions {
-    pub(crate) fn contains(&self, hit: &std::ops::Range<usize>) -> bool {
-        self.0
-            .get(self.0.partition_point(|part| part.end <= hit.start))
+    fn covers(ranges: &[Range<usize>], hit: &Range<usize>) -> bool {
+        ranges
+            .get(ranges.partition_point(|part| part.end <= hit.start))
             .is_some_and(|part| part.start <= hit.start && hit.end <= part.end)
+    }
+
+    pub(crate) fn contains(&self, hit: &Range<usize>) -> bool {
+        Self::covers(&self.own, hit)
+    }
+
+    pub(crate) fn belongs_to_others(&self, hit: &Range<usize>) -> bool {
+        Self::covers(&self.others, hit)
     }
 }
 
 /// Keep original positions for the manual comparison. A word can occur
 /// both under a supplier heading and in an independent personal entry.
 pub(crate) fn personal_positions(text: &str) -> PersonalPositions {
-    let mut spans: Vec<std::ops::Range<usize>> = Vec::new();
-    for part in personal_statements(text) {
-        // Each non-empty part is a borrowed slice of this exact CV.
+    // All non-empty passages are borrowed slices of this exact CV.
+    let range = |part: &str| {
         let start = part.as_ptr().addr() - text.as_ptr().addr();
-        let end = start + part.len();
-        if let Some(last) = spans.last_mut()
-            && text[last.end..start].trim().is_empty()
+        start..start + part.len()
+    };
+    let mut own: Vec<Range<usize>> = Vec::new();
+    let mut others = Vec::new();
+    for part in personal_statements(text, |entry| others.push(range(entry))) {
+        let span = range(part);
+        if let Some(last) = own.last_mut()
+            && text[last.end..span.start].trim().is_empty()
         {
             // A wrapped multiword skill can occupy both lines.
-            last.end = end;
+            last.end = span.end;
         } else {
-            spans.push(start..end);
+            own.push(span);
         }
     }
-    PersonalPositions(spans)
+    PersonalPositions { own, others }
 }
 
 /// Literal copies are checked against the full CV. Restrict only the
 /// separate evidence used to validate a new claim or interview example.
 pub(super) fn experience(text: &str) -> String {
-    personal_statements(text).collect::<Vec<_>>().join("\n")
+    personal_statements(text, |_| {})
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// A separate predicate can add a fact even if no keyword is recognised
@@ -408,7 +437,7 @@ pub fn evidence_for(
         notes.insert(
             name.clone(),
             format!(
-                "{name} · Widersprüchliche Angaben im Lebenslauf. Bitte prüfe die neue Aussage."
+                "{name} · Widersprüchliche Angaben im Lebenslauf. Bestätige die Aussage nur, wenn sie aktuell stimmt. Sonst ändere den Text."
             ),
         );
     }
@@ -595,6 +624,42 @@ fn a_new_use_claim_checks_both_sides_of_a_contradiction_in_every_document() {
                 "{cv}"
             );
         }
+    }
+}
+
+#[test]
+fn someone_elses_lack_of_practice_does_not_invalidate_my_custom_skill() {
+    let confirmed = vec!["Korbflechten".into()];
+    for other in [
+        "Meine Kollegen haben keine Erfahrung mit Korbflechten.",
+        "Leistungen des Dienstleisters:\n• Keine Erfahrung mit Korbflechten",
+    ] {
+        let cv = format!("{other}\n\nSeit Mai übe ich Korbflechten aus.");
+        let p = Profile {
+            cv: cv.clone(),
+            confirmed: confirmed.clone(),
+            ..Default::default()
+        };
+        let mut e = Entry {
+            letter: "Ich kenne Korbflechten.".into(),
+            ..Default::default()
+        };
+        e.job.description = "Korbflechten ist erforderlich.".into();
+        let checked = evidence(&e, &p, chrono::Local::now().date_naive());
+        let statement = &checked.statements[0];
+        assert!(statement.confirmations.is_empty(), "{cv}");
+        assert!(
+            statement
+                .notes
+                .iter()
+                .any(|note| note.contains("Seit Mai übe ich Korbflechten aus")),
+            "{cv}"
+        );
+        let interview = super::questions(&e.job, &cv, &confirmed).join("\n");
+        assert!(
+            !interview.contains("widersprüchlich") && interview.contains("Seit Mai übe ich"),
+            "{interview}"
+        );
     }
 }
 

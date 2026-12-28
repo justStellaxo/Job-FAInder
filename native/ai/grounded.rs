@@ -513,7 +513,11 @@ impl Source {
             if !p.terms.iter().any(|s| s == term) {
                 continue;
             }
-            if !self.posting && (p.learning_goal() || p.mentions_others_without_denial()) {
+            if !self.posting
+                && (p.learning_goal()
+                    || cv::third_party_only(&p.clean)
+                    || p.mentions_others_without_denial())
+            {
                 continue;
             }
             let uncertain = if self.posting {

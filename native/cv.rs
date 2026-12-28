@@ -971,10 +971,7 @@ pub(crate) fn non_personal_skill(text: &str) -> bool {
     NON_PERSONAL.is_match(text) || application_intent(text)
 }
 
-/// A list of plans, recruiting criteria or work done by someone else
-/// cannot establish the author's own experience. Keep the heading in
-/// literal quotations, even when it has no trailing colon.
-pub(crate) fn non_personal_heading(line: &str) -> bool {
+fn foreign_heading(text: &str) -> bool {
     static FOREIGN: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(concat!(
             r"(?i)^(?:leistungen|aufgaben|tätigkeiten|arbeiten|zuständigkeiten|verantwortung|kenntnisse|kompetenzen)",
@@ -983,10 +980,38 @@ pub(crate) fn non_personal_heading(line: &str) -> bool {
             r"vorgesetzt\w*|mitarbeit\w*|kund\w*|fremdfirm\w*|subunternehmer\w*)\s*[:：]?$"
         )).unwrap()
     });
+    FOREIGN.is_match(text)
+}
+
+/// An explicit third-party subject is neither a positive example nor a
+/// denial by the applicant. Keep ambiguous or mixed subjects for review.
+pub(crate) fn third_party_only(text: &str) -> bool {
+    static SUBJECT: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(concat!(
+            r"(?i)^(?:unser\w*|mein\w*|der|die|ein\w*)\s+(?:extern\w*\s+)?",
+            r"(?:dienstleister\w*|auftragnehmer\w*|lieferant\w*|kolleg\w*|",
+            r"arbeitgeber\w*|vorgesetzt\w*|kund\w*|partner\w*|subunternehmer\w*)\s+",
+            r"(?:arbeit\w*|nutz\w*|verwend\w*|beherrsch\w*|hat|haben|hatte[n]?)\b"
+        ))
+        .unwrap()
+    });
+    static OWN: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)\b(?:ich|wir|mir|mich|uns|selbst|eigene\w*|mein\w*\s+(?:erfahrung\w*|kenntnis\w*))\b").unwrap()
+    });
+    let text = bullet(text.trim()).unwrap_or(text).trim();
+    let first = text.lines().next().unwrap_or_default().trim();
+    let title = heading(first).map_or(first, |(_, title)| title);
+    (foreign_heading(title) || SUBJECT.is_match(text)) && !OWN.is_match(text)
+}
+
+/// A list of plans, recruiting criteria or work done by someone else
+/// cannot establish the author's own experience. Keep the heading in
+/// literal quotations, even when it has no trailing colon.
+pub(crate) fn non_personal_heading(line: &str) -> bool {
     let text = heading(line).map_or_else(|| line.trim(), |(_, title)| title);
     !text.ends_with(['.', '!', '?'])
         && (non_personal_skill(text)
-            || FOREIGN.is_match(text)
+            || foreign_heading(text)
             || text.ends_with(':') && personal_skill_context(text) != text)
 }
 
@@ -1353,7 +1378,9 @@ fn literal_source(cv: &str, skill: &str, profile: Option<&SkillPassages>) -> Opt
             continue;
         }
         if in_denial(hit.start()) || denied(cv, hit.start(), hit.end()) {
-            negative = true;
+            if !profile.is_some_and(|p| p.personal.belongs_to_others(&hit.range())) {
+                negative = true;
+            }
             continue;
         }
         if profile.is_some_and(|p| !p.personal.contains(&hit.range())) {
@@ -1413,16 +1440,16 @@ struct PersonalSkills<'a> {
 impl<'a> PersonalSkills<'a> {
     fn new(cv: &'a str) -> Self {
         let mut denied = HashSet::new();
-        let hits = collect_mentions(cv, |name| {
-            denied.insert(name);
-        });
-        let mut seen = HashSet::new();
-        let named = hits
-            .iter()
-            .map(|(name, _)| *name)
-            .filter(|name| seen.insert(*name))
-            .collect();
         let personal = documents::personal_positions(cv);
+        let mut named = Vec::new();
+        let mut seen = HashSet::new();
+        let hits = collect_mentions(cv, |name, hit, negative| {
+            if negative && !personal.belongs_to_others(&hit) {
+                denied.insert(name);
+            } else if seen.insert(name) {
+                named.push(name);
+            }
+        });
         let entries = sourced_mentions(
             cv,
             hits.into_iter().filter(|(_, hit)| personal.contains(hit)),
@@ -1486,12 +1513,12 @@ pub(crate) fn comparison(cv: &str, job: &str) -> Comparison {
 }
 
 fn mentions(text: &str) -> Vec<(&'static str, Range<usize>)> {
-    collect_mentions(text, |_| {})
+    collect_mentions(text, |_, _, _| {})
 }
 
 fn collect_mentions(
     text: &str,
-    mut on_denial: impl FnMut(&'static str),
+    mut on_mention: impl FnMut(&'static str, Range<usize>, bool),
 ) -> Vec<(&'static str, Range<usize>)> {
     let links: Vec<_> = LINKS.find_iter(text).map(|m| m.range()).collect();
     let mut found = Vec::new();
@@ -1530,8 +1557,8 @@ fn collect_mentions(
         let negated = in_denial(hit.start())
             || denied(text, hit.start(), hit.end())
             || negated_end.is_some_and(|end: usize| LIST_GAP.is_match(&text[end..hit.start()]));
+        on_mention(alias.skill, hit.range(), negated);
         if negated {
-            on_denial(alias.skill);
             negated_end = Some(hit.end());
         } else {
             found.push((alias.skill, hit.range()));
@@ -2464,6 +2491,59 @@ mod tests {
         let text = "Ich schreibe Java-\r\nScript.";
         assert_eq!(comparison(text, "JavaScript").evidence, [text]);
         assert!(comparison(text, "Java").evidence.is_empty());
+    }
+
+    #[test]
+    fn another_partys_denial_does_not_cancel_my_own_source() {
+        let own = "Ich arbeite mit Rust.";
+        for other in [
+            "Unsere Lieferanten haben keine Erfahrung mit Rust.",
+            "Mein Kollege hat keine Kenntnisse in Rust.",
+            "Aufgaben meiner Kollegen:\n• Keine Erfahrung mit Rust",
+            "Unser Dienstleister hat keine Erfahrung mit\n• Rust\n• SQL",
+        ] {
+            for cv in [format!("{other}\n\n{own}"), format!("{own}\n\n{other}")] {
+                let comparison = comparison(&cv, "Rust");
+                assert!(comparison.conflicting.is_empty(), "{cv}");
+                assert_eq!(comparison.matched, ["Rust"], "{cv}");
+                assert_eq!(comparison.evidence, [own], "{cv}");
+                let facts = skill_passages(&cv, &[]);
+                assert_eq!(facts.known, [("Rust".into(), own.into())], "{cv}");
+            }
+        }
+    }
+
+    #[test]
+    fn denial_by_another_person_is_a_mention_and_never_personal_experience() {
+        for cv in [
+            "Unsere Lieferanten haben keine Erfahrung mit Rust.",
+            "Mein Kollege hat keine Kenntnisse in Rust.",
+            "Aufgaben meiner Kollegen:\n• Keine Erfahrung mit Rust",
+        ] {
+            let c = comparison(cv, "Rust");
+            assert_eq!(c.mentioned, ["Rust"], "{cv}");
+            assert!(
+                c.missing.is_empty() && c.matched.is_empty() && c.evidence.is_empty(),
+                "{cv}"
+            );
+            assert!(skill_passages(cv, &[]).known.is_empty(), "{cv}");
+        }
+    }
+
+    #[test]
+    fn a_personal_denial_is_not_overruled_by_a_goal_or_earlier_positive_entry() {
+        for denial in [
+            "Keine Erfahrung mit Rust.",
+            "Ohne Erfahrung mit Rust möchte ich Rust vertiefen.",
+            "Keine Erfahrung mit\n• SQL\n• Rust",
+            "Rust nutze ich nicht.",
+            "Mein Kollege arbeitet mit Python, aber ich habe keine Erfahrung mit Rust.",
+        ] {
+            let cv = format!("Ich arbeite mit Rust.\n\n{denial}");
+            let comparison = comparison(&cv, "Rust");
+            assert_eq!(comparison.conflicting, ["Rust"], "{denial}");
+            assert!(comparison.evidence.is_empty(), "{denial}");
+        }
     }
 
     #[test]

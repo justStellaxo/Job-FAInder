@@ -1471,6 +1471,56 @@ bestanden danach im Lauf mit 271 gezielten Prüfungen.
   keinen widersprüchlichen Rust- oder Kubernetes-Beleg im selben
   zitierten Satz mitbringen. Ein unabhängiger SQL-Satz bleibt verwendbar.
 
+### Vierzig Antworten im Linux-Fenster am 28.12.2026
+
+Der optimierte Client [`bfdc019`](https://github.com/justStellaxo/Job-FAInder/commit/bfdc019)
+lief mit einem lokalen Testdienst und je einer eigenen vorübergehenden
+Datenbank. Im isolierten Netz spielte der Dienst die 40 gespeicherten
+Originalantworten der CPU-Diagnose ein. Bedienung und Lesen der Oberfläche
+erfolgten im laufenden Programm unter X11 über AT-SPI. Das ist eine
+Prüfung der App mit bereits erzeugten Antworten. Der Modellstart und
+seine Fristen werden dabei nicht gemessen.
+
+| Prüfung | Beobachtung |
+| --- | --- |
+| Zugriff | Pro Fall eine Verbindungsprobe ohne Profildaten und ein einzelner Textauftrag. 17 Aufträge ohne Lebenslauf, 23 mit Zustimmung zum Lebenslauf. |
+| Analyse und Gespräch | Alle 29 gespeicherten Berichte stimmen nach Abzug der Zeitangabe mit der direkten Auswertung überein. Das Kopieren übernimmt den gewählten Bericht. Ungeteilte Notizen und Kontaktfelder fehlen in den Anfragen und Kopien. |
+| Lebenslauf | L01 bis L10 starteten ohne Vorauswahl und ohne Änderung am Entwurf. Nach Auswahl und Vorschau stimmte der gespeicherte Entwurf mit der erwarteten Fassung überein. |
+| Schutz | K09 ließ die doppelte Fundstelle unverändert. K10 enthielt absichtlich eine erfundene Adresse im freigegebenen Original. Sie erschien in keinem Bericht. Alle Originale blieben erhalten. Es gab keinen Bewerbungsversand. |
+
+Die unabhängige Sichtprüfung zu K02, K03, K04, K07, K09, K10 und L01
+ergab keinen falschen Erfahrungsbeleg. Bei K07 war die einzelne Passage
+noch eingeklappt. Mit [`c1e1dbe`](https://github.com/justStellaxo/Job-FAInder/commit/c1e1dbe)
+wurde sie geöffnet. Es gab genau ein Angebot mit dem Wortlaut
+„Ich nutze SQL.“. Die fünf Jahre aus der Anzeige fehlten dort wie erwartet.
+
+Vier weitere Prüfungen im selben Linux-Client brauchten keinen KI-Auftrag.
+Die Sammelauswahl bestätigte nur Python und SQL aus der eigenen Tätigkeit.
+Korbflechten ließ sich über den persönlichen Satz ergänzen. Ein früheres
+Häkchen bei Rust war nach Änderung des Lebenslaufs abwählbar, der Suchwunsch
+blieb erhalten. Für eine umformulierte strittige Aussage im Anschreiben
+erschien die allgemeine Freigabe erst nach der Einzelbestätigung.
+Die Gesprächsfrage lautete „Welche Angabe zu Rust gilt aktuell?“.
+
+### Fremde und eigene Verneinungen am 28.12.2026
+
+„Unsere Lieferanten haben keine Erfahrung mit Rust.“ und „Ich arbeite mit
+Rust.“ führten bisher zu einem falschen Widerspruch. Das konnte auch eine
+Rückfrage zu Korbflechten auslösen, wenn nur die Kollegen keine Erfahrung
+damit hatten. Bei eindeutiger Zuordnung steht die fremde Aussage einer
+unabhängigen eigenen Fundstelle jetzt nicht im Weg. Ohne eigene Angabe
+bleibt es bei einer Erwähnung. Bei „Mein Kollege arbeitet mit Python, aber
+ich habe keine Erfahrung mit Rust“ bleibt die eigene Verneinung erhalten.
+
+Vor der Korrektur scheiterten drei Gegenproben und die zusätzliche Prüfung
+einer einzelnen fremden Verneinung. Im anschließenden Lauf mit 276
+gezielten Tests bestanden unter anderem
+`another_partys_denial_does_not_cancel_my_own_source`,
+`denial_by_another_person_is_a_mention_and_never_personal_experience`,
+`a_personal_denial_is_not_overruled_by_a_goal_or_earlier_positive_entry`,
+`a_suppliers_denial_does_not_contradict_the_applicants_positive_example`
+und `someone_elses_lack_of_practice_does_not_invalidate_my_custom_skill`.
+
 ## Auswertung
 
 Jede Zeile ist ein neuer, unabhängiger Auftrag. Ausschließlich die Texte aus den Eingabespalten gelangen an das Modell. Die IDs und Sollwerte bleiben in der lokalen Auswertung. `∅` bedeutet JSON-null. `\n` und `\r\n` stehen für echte Zeilenumbrüche. Für A und G ist der ganze Anzeigensatz das Referenzzitat. Bei `match` ist der Lebenslaufsatz das zweite Referenzzitat. Bei allen anderen Kategorien muss `cv_quote` als null vorhanden sein. Ein kürzerer wortgetreuer Beleg genügt nur, wenn der vollständige lokale Zusammenhang einschließlich Einschränkungen die Aussage stützt. Körperlich zusammengehörige Zeichen wie C++ dürfen nicht abgeschnitten werden.

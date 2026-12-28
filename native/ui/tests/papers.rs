@@ -372,6 +372,9 @@ fn a_rephrased_disputed_claim_blocks_export_until_reviewed_separately() -> Resul
     app.w.entries.get_mut(&key).unwrap().letter = "Ich nutze Rust.".into();
     let path = dir.path().join("Brief.docx");
     let texts = shown(&mut app, &ctx);
+    assert!(texts.iter().any(|s| {
+        s.contains("Bestätige die Aussage nur, wenn sie aktuell stimmt. Sonst ändere den Text.")
+    }));
     assert!(
         texts
             .iter()

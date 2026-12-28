@@ -69,7 +69,9 @@ Bei der [erneuten Auswertung](lokale-kipruefung.md#belege-für-praxis-und-dauer-
 wurden K02, K03, K04 und K07 präzisiert. Die übrigen 36 Ergebnisse
 blieben unverändert. K11 und K12 sind auch im
 [optimierten Linux-Fenster](lokale-kipruefung.md#abbruch-und-übernahme-im-linux-fenster-am-28122026)
-geprüft.
+geprüft. Für die [40 gespeicherten Originalantworten](lokale-kipruefung.md#vierzig-antworten-im-linux-fenster-am-28122026)
+sind Anzeige, Auswahl und Speicherung im Linux-Client geprüft.
+Der Vergleich berücksichtigt auch [Verneinungen anderer Personen](lokale-kipruefung.md#fremde-und-eigene-verneinungen-am-28122026).
 
 <details>
 <summary>Einzelprüfungen zu Belegen, Bedienung und Datenschutz</summary>
@@ -169,10 +171,15 @@ Nach der Korrektur bestanden beide Paketprüfungen für
 [`93c7772`](https://github.com/justStellaxo/Job-FAInder/actions/runs/52239191170),
 [`1d380d9`](https://github.com/justStellaxo/Job-FAInder/actions/runs/52240510979)
 und [`ad9eaea`](https://github.com/justStellaxo/Job-FAInder/actions/runs/52242099372).
-Für den letzten Stand bestanden lokal je 1.132 reguläre Tests im
+Für `ad9eaea` bestanden lokal je 1.132 reguläre Tests im
 normalen und optimierten Linux-Build. Auch
 [die Gerätevorprüfung in `f39f49d`](https://github.com/justStellaxo/Job-FAInder/actions/runs/52243677200)
 bestand die Paketprüfungen beider Betriebssysteme.
+Auch der [lokale Messweg](https://github.com/justStellaxo/Job-FAInder/actions/runs/52245694364)
+und die [Prüfung der Profilauswahl](https://github.com/justStellaxo/Job-FAInder/actions/runs/52249633891)
+bestanden auf Linux und Windows. Der Zwischenlauf zu `bfdc019` wurde
+beim nächsten Push abgelöst. In `c1e1dbe` bestanden lokal jeweils alle
+1.149 regulären Tests im normalen und optimierten Linux-Build.
 
 </details>
 
@@ -205,8 +212,8 @@ noch E-Mails verschickt.
 - Die [Dokumentenprüfung](dokumentenpruefung.md) enthält mehrsprachige
   PDF-Texte, eine Mappe mit externen Anlagen, Monatsnachweise und Kalenderdateien.
 - Bei der [Nachprüfung mit 5.000 Stellen](lastpruefung.md) am 28.12.2026
-  dauerte die erste Ansicht höchstens 31,603 ms und eine Änderung
-  höchstens 13,008 ms. Alle 162 Trefferzahlen stimmten.
+  dauerte die erste Ansicht höchstens 29,815 ms und eine Änderung
+  höchstens 13,440 ms. Alle 162 Trefferzahlen stimmten.
   Frühere [Lastmessungen](rust-abnahme.md#lastmessungen)
   umfassen auch Sicherung und Wiederherstellung von 50.000 fiktiven Stellen.
 - Zu Linux gibt es Prüfungen der [Dateidialoge unter X11, Sway und Weston](rust-abnahme.md#dateidialoge-unter-linux),

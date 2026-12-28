@@ -14,6 +14,34 @@ fn hint(category: Category, job: &str, cv: Option<&str>) -> Hint {
 }
 
 #[test]
+fn a_suppliers_denial_does_not_contradict_the_applicants_positive_example() {
+    let own = "Ich arbeite mit Rust.";
+    for other in [
+        "Unsere Lieferanten haben keine Erfahrung mit Rust.",
+        "Mein Kollege hat keine Kenntnisse in Rust.",
+        "Aufgaben meiner Kollegen:\n• Keine Erfahrung mit Rust",
+        "Unser Dienstleister hat keine Erfahrung mit\n• Rust\n• SQL",
+    ] {
+        for task in [&ANALYSIS, &INTERVIEW] {
+            for cv in [format!("{other}\n\n{own}"), format!("{own}\n\n{other}")] {
+                let item = hint(Category::Match, JOB, Some(own));
+                let report = render(task, vec![item], JOB, Some(&cv))
+                    .unwrap_or_else(|e| panic!("{cv}: {e}"));
+                assert!(
+                    report.contains(own) && !report.contains("widersprüchlich"),
+                    "{cv}"
+                );
+            }
+            let item = hint(Category::Match, JOB, Some("Rust"));
+            assert!(
+                render(task, vec![item], JOB, Some(other)).is_err(),
+                "{other}"
+            );
+        }
+    }
+}
+
+#[test]
 fn accepted_quotes_do_not_smuggle_in_another_disputed_skill() {
     let job = "SQL ist erforderlich.";
     for task in [&ANALYSIS, &INTERVIEW] {
@@ -1062,6 +1090,7 @@ fn a_learning_goal_neither_proves_nor_disproves_current_practice() {
             "Keine Erfahrung mit Rust.",
             "Ohne Erfahrung mit Rust möchte ich Rust vertiefen.",
             "Ich möchte Rust vertiefen, mir fehlt jede Erfahrung mit Rust.",
+            "Mein Kollege arbeitet mit Python, aber ich habe keine Erfahrung mit Rust.",
         ] {
             let item = hint(Category::Match, JOB, Some(own));
             assert!(render(task, vec![item], JOB, Some(&format!("{own} {denial}"))).is_err());
