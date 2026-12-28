@@ -914,10 +914,56 @@ pub(crate) fn denial_heading(line: &str) -> bool {
     HEADER.is_match(line.trim_end_matches(['*', ' ']))
 }
 
+// Treat punctuation as a sentence boundary only at the end of a word.
+// A period in ".NET", "Node.js", "z. B." or "e.g." must not cut off a denial.
+pub(crate) fn sentence_end(text: &str, at: usize) -> bool {
+    if !text[at + 1..].starts_with(char::is_whitespace) {
+        return false;
+    }
+    if text.as_bytes()[at] != b'.' {
+        return true;
+    }
+    let word = text[..at]
+        .rsplit(char::is_whitespace)
+        .next()
+        .unwrap_or_default();
+    word.chars().count() > 1
+        && !word.contains('.')
+        && !matches!(
+            word.to_lowercase().as_str(),
+            "ggf" | "bzw" | "ca" | "inkl" | "exkl" | "insb" | "evtl" | "etc" | "usw" | "vs"
+        )
+}
+
+/// A mention in a goal or another person's account is not proof of
+/// personal experience. The original, unchanged text remains the user's.
+pub(crate) fn non_personal_skill(text: &str) -> bool {
+    static NON_PERSONAL: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(concat!(
+            r"(?i)\b(?:möchte\w*|würde\w*|wünsch\w*|will|wollen|beabsichtig\w*|",
+            r"lerne\w*|lernziel\w*|berufsziel\w*|ziele?|interesse\w*|vorhaben|",
+            r"künftig\w*|zukünftig\w*|vorgesehen|angestrebt|plane\w*|",
+            r"intend\w*|want\w*|wish\w*|learn\w*|goal\w*|would|aspire\w*)\b|",
+            r"\b(?:unser\w*|mein\w*|der|die|das|ein\w*)\s+(?:dienstleister\w*|",
+            r"lieferant\w*|kolleg\w*|arbeitgeber\w*|vorgesetzt\w*|abteilung\w*|team|",
+            r"unternehmen|kund\w*|partner\w*|firma)\s+(?:arbeit\w*|nutz\w*|verwend\w*|",
+            r"sucht|suchten|setzt|setzen|entwick\w*|programmiert|beherrsch\w*|hat|haben)\b|",
+            r"\b(?:kein\w*|nicht|ohne|weder)\b[^.!?]*\b(?:z\.\s*B\.|bspw\.|u\.\s*a\.)"
+        ))
+        .expect("planned or third-party skills")
+    });
+    NON_PERSONAL.is_match(text)
+}
+
 /// Precompute ranges once per text, including a first wrapped item without
 /// its bullet and bullets copied on a line of their own. Keep the original
 /// bytes so exact quotes still include the denial and retain their offsets.
 pub(crate) fn denied_items(text: &str) -> impl Fn(usize) -> bool {
+    qualified_items(text, denial_heading)
+}
+
+/// Retain headings and their list items as a single unit for review.
+pub(crate) fn qualified_items(text: &str, qualifier: fn(&str) -> bool) -> impl Fn(usize) -> bool {
     let mut ranges: Vec<Range<usize>> = Vec::new();
     if text.contains('\n') {
         let mut start = None;
@@ -939,7 +985,7 @@ pub(crate) fn denied_items(text: &str) -> impl Fn(usize) -> bool {
                 ranges.push(first..at);
                 start = None;
             }
-            if denial_heading(line) {
+            if qualifier(line) {
                 start = Some(end);
                 wrapped = true;
             }

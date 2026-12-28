@@ -34,7 +34,7 @@ fn unfinished(after: &str) -> bool {
 /// quotes. For example, neither half of "Keine Erfahrung mit\nRust" alone
 /// conveys the applicant's statement. Keep independent CV entries separate.
 fn review_lines(text: &str) -> impl Iterator<Item = &str> {
-    let in_denial = cv::denied_items(text);
+    let in_denial = cv::qualified_items(text, needs_context);
     let (mut start, mut end) = (0, 0);
     text.split_inclusive('\n').filter_map(move |part| {
         end += part.len();
@@ -86,9 +86,13 @@ impl<'a> Lines<'a> {
     }
 }
 
+fn needs_context(line: &str) -> bool {
+    cv::denial_heading(line) || (!line.ends_with(['.', '!', '?']) && cv::non_personal_skill(line))
+}
+
 fn denied_group(line: &str) -> bool {
     line.split_once('\n')
-        .is_some_and(|(first, _)| cv::denial_heading(first))
+        .is_some_and(|(first, _)| needs_context(first.trim()))
 }
 
 fn sentences(line: &str) -> impl Iterator<Item = &str> {
@@ -97,7 +101,7 @@ fn sentences(line: &str) -> impl Iterator<Item = &str> {
     // A final period on one bullet cannot make the next one a positive quote.
     let grouped = denied_group(line);
     STOP.find_iter(line)
-        .filter(move |_| !grouped)
+        .filter(move |m| !grouped && cv::sentence_end(line, m.start()))
         .map(|m| m.end())
         .chain(std::iter::once(line.len()))
         .map(move |end| {
@@ -106,6 +110,16 @@ fn sentences(line: &str) -> impl Iterator<Item = &str> {
             sentence
         })
         .filter(|s| !s.is_empty())
+}
+
+/// Literal copies are checked against the full CV. Restrict only the
+/// separate evidence used to validate a new claim or interview example.
+pub(super) fn experience(text: &str) -> String {
+    review_lines(text)
+        .flat_map(sentences)
+        .filter(|passage| !cv::non_personal_skill(passage))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// A separate predicate can add a fact even if no keyword is recognised
@@ -267,7 +281,8 @@ pub fn evidence_for(
     let job = e.job.text();
     let posting = Lines::new(&job);
     let cv = Lines::new(&p.cv);
-    let known = cv::skill_passages(&p.cv, &p.confirmed);
+    let experience = experience(&p.cv);
+    let known = cv::skill_passages(&experience, &p.confirmed);
     let requested = cv::sources(&job);
     let mut notes = HashMap::new();
     let skills = cv::skills(&texts);
@@ -286,7 +301,7 @@ pub fn evidence_for(
         };
         notes.insert(term, note);
     }
-    let gaps = missing_skills(&texts, &p.cv);
+    let gaps = missing_skills(&texts, &experience);
     for skill in skills {
         let quote = |sources: &[(String, String)]| {
             sources
@@ -617,5 +632,122 @@ fn a_negated_bullet_is_only_confirmed_with_its_original_denial() {
                 "{cv}: {claim}"
             );
         }
+    }
+}
+
+#[test]
+fn literal_resume_is_accepted_but_a_goal_or_denial_is_not_a_skill_claim() {
+    let today = chrono::Local::now().date_naive();
+    for (cv, changed) in [
+        ("Ich möchte Rust lernen.", "Ich nutze Rust."),
+        ("Ich möchte Rust lernen.", "Ich arbeite mit Rust."),
+        ("Keine Erfahrung mit z. B. Rust.", "Rust."),
+        ("Unser Dienstleister nutzt Rust.", "Ich nutze Rust."),
+    ] {
+        let profile = Profile {
+            cv: cv.into(),
+            ..Default::default()
+        };
+        let mut entry = Entry {
+            draft: cv.into(),
+            letter: cv.into(),
+            ..Default::default()
+        };
+        let unchanged = evidence(&entry, &profile, today);
+        assert!(
+            unchanged
+                .statements
+                .iter()
+                .all(|s| s.confirmations.is_empty()),
+            "{cv}"
+        );
+        entry.draft = changed.into();
+        entry.letter = changed.into();
+        let review = evidence(&entry, &profile, today);
+        for document in ["Lebenslauf", "Anschreiben"] {
+            assert!(
+                review.statements.iter().any(|s| {
+                    s.document == document && s.confirmations.iter().any(|(_, checked)| !*checked)
+                }),
+                "{document}: {cv} -> {changed}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_new_claim_checks_both_the_original_qualifier_and_other_valid_sources() {
+    let today = chrono::Local::now().date_naive();
+    for (cv, needs_check) in [
+        ("Ich möchte\nmit Rust arbeiten.", true),
+        ("Meine Lernziele:\n• Rust\n• SQL", true),
+        ("Künftig will ich mit Rust arbeiten.", true),
+        ("Unsere Lieferanten arbeiten mit Rust.", true),
+        ("Ich möchte Go lernen.\nIch arbeite mit Rust.", false),
+        (
+            "Ich möchte mit Rust arbeiten.\nIch nutze Rust im Praktikum.",
+            false,
+        ),
+        ("Rust und SQL", false),
+        ("Erfahrung mit Rust.", false),
+    ] {
+        let p = Profile {
+            cv: cv.into(),
+            ..Default::default()
+        };
+        let e = Entry {
+            draft: "Ich nutze Rust.".into(),
+            ..Default::default()
+        };
+        let result = evidence(&e, &p, today);
+        assert_eq!(
+            result
+                .statements
+                .iter()
+                .any(|s| !s.confirmations.is_empty()),
+            needs_check,
+            "{cv}"
+        );
+    }
+}
+
+#[test]
+fn interview_and_mail_do_not_promote_a_learning_goal_or_supplier_skill() {
+    let today = chrono::Local::now().date_naive();
+    for cv in [
+        "Meine Lernziele:\n• Rust\n• SQL",
+        "Ich möchte Rust lernen.",
+        "Unsere Lieferanten arbeiten mit Rust.",
+        "Keine Erfahrung mit z. B. Rust.",
+    ] {
+        let p = Profile {
+            cv: cv.into(),
+            ..Default::default()
+        };
+        let e = Entry {
+            job: crate::model::Job {
+                description: "Erfahrung mit Rust ist erforderlich.".into(),
+                ..Default::default()
+            },
+            mail_draft: Some(crate::model::MailDraft {
+                to: String::new(),
+                subject: "Bewerbung".into(),
+                body: "Ich nutze Rust.".into(),
+            }),
+            ..Default::default()
+        };
+        let questions = super::questions(&e.job, &p.cv, &[]).join("\n");
+        assert!(
+            questions.contains("Eigene Erfahrung ist nicht belegt"),
+            "{questions}"
+        );
+        let result = evidence(&e, &p, today);
+        assert!(
+            result
+                .statements
+                .iter()
+                .any(|s| s.document == "E-Mail-Text" && !s.confirmations.is_empty()),
+            "{cv}"
+        );
     }
 }

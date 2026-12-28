@@ -1,6 +1,6 @@
 # Aufgaben und noch offene Prüfungen
 
-Stand 27.12.2026. Die [Einzelprüfung der bisherigen 172 Kriterien](abnahme-kriterien.md)
+Stand 28.12.2026. Die [Einzelprüfung der bisherigen 172 Kriterien](abnahme-kriterien.md)
 nennt zu jedem Punkt die Anforderung, den Stand und den Beleg. Zum Nachlesen
 gibt es die [Bedienungsanleitung](rust-desktop.md), die
 [Prüfprotokolle](rust-abnahme.md) und den [Vergleich der 19 früheren Funktionsbereiche](funktionsvergleich.md).
@@ -10,7 +10,7 @@ die zusätzlich geprüften Abläufe und die Ziele für die Oberfläche.
 
 ## Lokale KI mit Glimmer
 
-**27.12.2026 · master · in Arbeit.** Das JobFINDER-Team und seine
+**28.12.2026 · master · in Arbeit.** Das JobFINDER-Team und seine
 Subagenten verantworten die Umsetzung und die Qualität der Ergebnisse
 bis zur [Abnahme](abnahme-kriterien.md#lokale-ki-mit-glimmer).
 Die [Prüfung mit erfundenen Daten](lokale-kipruefung.md) trennt
@@ -48,8 +48,13 @@ Der lokale Dienst und die App melden zu lange oder abgelehnte Antworten
 ohne Wiedergabe des übermittelten Textes. Geprüft sind auch vertauschte
 Tätigkeiten, Adresszeilen, fremde Erfahrung und widersprüchliche
 Anforderungen. Alle 40 überarbeiteten Modellanfragen passen vollständig
-in das Standardprofil. Als Nächstes folgen die Kontrolle neuer Aussagen
-im Dokumententwurf, der Lauf auf dem Gerät und die fachliche Bewertung.
+in das Standardprofil.
+
+**28.12.2026** Die Prüfung von Dokumenten übernimmt eigenen Lebenslauftext
+weiterhin ohne einzelne Freigabe. Bei neuen Aussagen unterscheidet sie
+zwischen einer belegten eigenen Tätigkeit, einem Lernziel und fremder
+Erfahrung. Als Nächstes folgen der Lauf auf dem Gerät und die fachliche
+Bewertung durch das JobFINDER-Team.
 
 ## Was noch offen ist
 

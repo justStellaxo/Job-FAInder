@@ -2,10 +2,9 @@
 //! and local questions. A verbatim quote does not validate the model's claim.
 
 use super::{
-    Category, Hint, MAX_HINTS, MAX_QUOTE_CHARS, MAX_STATEMENT_CHARS, Task, normalize,
-    tailor::sentence_end, verify_quote,
+    Category, Hint, MAX_HINTS, MAX_QUOTE_CHARS, MAX_STATEMENT_CHARS, Task, normalize, verify_quote,
 };
-use crate::cv;
+use crate::cv::{self, sentence_end};
 use anyhow::{Result, ensure};
 use regex::{Regex, RegexSet};
 use std::sync::LazyLock;
@@ -282,6 +281,7 @@ fn comparison(
     let quote = hint.cv_quote.as_deref()?;
     let evidence = resume.passage(quote)?;
     if UNCERTAIN.is_match(&evidence)
+        || cv::non_personal_skill(&evidence)
         || !SUBJECT.is_match(&evidence)
         || !AFFIRMATIVE.is_match(&evidence)
         || !resume.skills.contains(term)

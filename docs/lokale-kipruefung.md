@@ -169,6 +169,18 @@ Wiederholungsmessung bei 566 bis 736 Eingabetoken, zusammen 25.772.
 Die Prüfung verwendete die originale Chatvorlage und dieselben
 Anfragen wie die Anwendung. Überlänge wurde abgewiesen.
 
+### Prüfung eigener Angaben am 28.12.2026
+
+Nach A-06.2 bleibt der Text des eigenen Lebenslaufs bestätigt.
+„Ich möchte Rust lernen“ belegt diesen Wunsch. Die neue Aussage
+„Ich nutze Rust“ braucht eine andere Fundstelle oder eine Bestätigung.
+Zwei neue Gegenproben scheiterten zunächst und bestehen nach der
+Korrektur. Die Prüfung berücksichtigt umgebrochene Lernziele,
+Fremdaussagen, verneinte Sätze mit Abkürzungen und einen zweiten,
+positiven Nachweis an anderer Stelle. Sie gilt für Lebenslauf,
+Anschreiben, E-Mail und die Vorbereitung des Gesprächs. Die Testnamen
+stehen unter [A-06.2](abnahme-kriterien.md).
+
 ## Auswertung
 
 Jede Zeile ist ein neuer, unabhängiger Auftrag. Ausschließlich die Texte aus den Eingabespalten gelangen an das Modell. Die IDs und Sollwerte bleiben in der lokalen Auswertung. `∅` bedeutet JSON-null. `\n` und `\r\n` stehen für echte Zeilenumbrüche. Für A und G ist der ganze Anzeigensatz das Referenzzitat. Bei `match` ist der Lebenslaufsatz das zweite Referenzzitat. Bei allen anderen Kategorien muss `cv_quote` als null vorhanden sein. Ein kürzerer wortgetreuer Beleg genügt nur, wenn der vollständige lokale Zusammenhang einschließlich Einschränkungen die Aussage stützt. Körperlich zusammengehörige Zeichen wie C++ dürfen nicht abgeschnitten werden.

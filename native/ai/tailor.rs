@@ -2,7 +2,7 @@
 //! never supplies a replacement document, approvals, or application metadata.
 
 use super::*;
-use crate::cv;
+use crate::cv::{self, sentence_end};
 use regex::Regex;
 use std::{collections::HashSet, ops::Range, sync::LazyLock};
 
@@ -218,24 +218,6 @@ fn tentative(text: &str) -> bool {
         .expect("tentative CV claims")
     });
     TENTATIVE.is_match(text)
-}
-
-// Treat punctuation as a sentence boundary only at the end of a word.
-// A period in ".NET", "Node.js", "z. B." or "e.g." must not cut off a denial.
-pub(super) fn sentence_end(text: &str, at: usize) -> bool {
-    if !text[at + 1..].starts_with(' ') {
-        return false;
-    }
-    if text.as_bytes()[at] != b'.' {
-        return true;
-    }
-    let word = text[..at].rsplit(' ').next().unwrap_or_default();
-    word.chars().count() > 1
-        && !word.contains('.')
-        && !matches!(
-            word.to_lowercase().as_str(),
-            "ggf" | "bzw" | "ca" | "inkl" | "exkl" | "insb" | "evtl" | "etc" | "usw" | "vs"
-        )
 }
 
 // Always recover the complete sentence from the posting, including wrapped lines

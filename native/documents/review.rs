@@ -243,7 +243,7 @@ fn asked(job: &str) -> Vec<&str> {
 /// Questions for preparing an interview, built from the texts without any service.
 pub fn questions(job: &Job, cv: &str, confirmed: &[String]) -> Vec<String> {
     let text = job.text();
-    let known = cv::skill_passages(cv, confirmed);
+    let known = cv::skill_passages(&evidence::experience(cv), confirmed);
     let mut skills = cv::skills(&text);
     for name in confirmed {
         if !skills.contains(name) && cv::skill_source(&text, name).is_some() {
