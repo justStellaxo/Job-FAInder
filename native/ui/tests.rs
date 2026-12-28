@@ -72,11 +72,20 @@ pub(super) fn finish(app: &mut App) -> Result<()> {
 
 #[track_caller]
 fn receive_until_idle(app: &mut App) -> Result<u64> {
+    receive_before(app, Instant::now() + Duration::from_secs(5))
+}
+
+#[track_caller]
+fn receive_before(app: &mut App, deadline: Instant) -> Result<u64> {
     let mut polls = 0;
-    let deadline = Instant::now() + Duration::from_secs(5);
     while app.pending.is_some() || app.live.is_some() {
         polls += 1;
         app.receive()?;
+        // The last event may already have completed the task while this
+        // thread was descheduled. Only time out work that is still pending.
+        if app.pending.is_none() && app.live.is_none() {
+            break;
+        }
         ensure!(
             Instant::now() < deadline,
             "Zeitlimit in {} nach {polls} Abfragen (Suche aktiv {}, andere Aufgabe aktiv {})",
@@ -87,7 +96,7 @@ fn receive_until_idle(app: &mut App) -> Result<u64> {
         // Like render(), process a buffered batch immediately. While waiting
         // for a worker, leave the CPU available even on a busy test runner.
         let buffered = app.live.as_ref().is_some_and(|s| s.batch.is_some());
-        if !buffered && (app.pending.is_some() || app.live.is_some()) {
+        if !buffered {
             std::thread::sleep(Duration::from_millis(1));
         }
     }

@@ -171,6 +171,26 @@ fn a_run_stays_until_it_is_saved() -> Result<()> {
 }
 
 #[test]
+fn a_completed_answer_is_not_still_waiting_at_the_poll_deadline() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, _) = app(dir.path())?;
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.pending = Some(rx);
+    let deadline = Instant::now();
+    let err = receive_before(&mut app, deadline).unwrap_err();
+    assert!(err.to_string().contains("Zeitlimit") && app.pending.is_some());
+    tx.send(Event::Done(Box::new(|app| {
+        app.status = "Übernommen".into();
+        Ok(())
+    })))
+    .unwrap();
+    assert_eq!(receive_before(&mut app, deadline)?, 1);
+    assert_eq!(app.status, "Übernommen");
+    assert!(app.pending.is_none());
+    Ok(())
+}
+
+#[test]
 fn a_delayed_answer_is_applied_without_busy_polling() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let (mut app, _) = app(dir.path())?;

@@ -1089,6 +1089,68 @@ Bei noch identischen Fallnummern in beiden Tabellen bestanden danach
 alle 16 betroffenen Prüfungen. Eine eigene Gegenprobe sichert dies ab.
 Ein vollständiger Durchlauf mit den vorgesehenen Gewichten bleibt offen.
 
+### Zwei gespeicherte Berichte am 28.12.2026
+
+Nach der Auswertung konnte die neue Antwort in einem eingeklappten
+Abschnitt verborgen bleiben. Beide Berichte hatten zudem gleich
+benannte Schaltflächen. Bei einem Schreibfehler verschwand der Bericht
+aus der Ansicht, obwohl er noch in der Datenbank stand.
+
+Die Gegenproben mit simulierten Antworten und einer vorübergehenden
+Datenbank bestätigen die Änderungen.
+
+- Bei derselben Stelle meldet die App die erfolgreiche Speicherung
+  im Statusbereich. Die Meldung kann vom Bildschirmleser nach dem
+  aktuellen Text vorgelesen werden (`Live::Polite`). Nur der aktualisierte Abschnitt öffnet sich
+  einmal. Ein erneutes Schließen bleibt erhalten.
+- Vier Schaltflächen nennen Bericht und Aktion. Beim Kopieren und
+  Löschen der Gesprächsvorbereitung bleibt die Stellenanalyse mit
+  ihrem Herkunftsnachweis erhalten, auch nach erneutem Öffnen.
+- Wird auf eine andere Stelle gewechselt, nennt der Status keine
+  erkannten Kontaktdaten oder Antworttexte. Der Bericht der
+  geöffneten Stelle bleibt eingeklappt.
+- Ein erzwungener Datenbankfehler lässt Text und Herkunft in der App
+  und auf dem Datenträger unverändert. Ein Klick auf Löschen, bei dem
+  sich der Bericht vor dem Loslassen der Maustaste ändert, entfernt
+  die neue Fassung nicht.
+
+Alle 84 betroffenen Bedienungs- und Hintergrundprüfungen bestanden.
+Die Prüfung der Live-Meldung erfasst die Übergabe an AccessKit. Eine
+Hörprobe mit einem Windows-Bildschirmleser bleibt offen.
+
+### Linux-Fenster mit einer ursprünglichen Lebenslaufantwort am 28.12.2026
+
+Im Linux-Fenster wurde die unveränderte Antwort aus L01 zusammen mit
+zwei absichtlich unzulässigen Änderungen über den lokalen Testdienst
+eingespielt. Weitere Antworten waren vorgegeben. Die Anwendung lief
+mit einer eigenen Testdatenbank, ohne Netzwerkzugang nach außen.
+
+Über die Linux-Schnittstelle AT-SPI waren die Anzeige, das Original
+und die gekürzte Fassung am leeren Auswahlkästchen abrufbar. Die
+Kürzung war als solche gekennzeichnet. Die verworfenen Texte fehlten
+auch in der Beschreibung. Erst nach Auswahl und ausdrücklicher
+Übernahme enthielt der Stellenentwurf „Mit Rust Tests automatisiert.“.
+Der Lebenslauf im Profil behielt die vollständige Originalzeile.
+
+Der Test erkannte beide Speichermeldungen und vier eindeutige
+Schaltflächen. Nach einem Neustart mit geändertem Lebenslauf zeigte
+nur die zugehörige Gesprächsvorbereitung den Änderungshinweis.
+Vor und nach dem Löschen der Stellenanalyse ergab das Kopieren der
+Gesprächsvorbereitung exakt denselben Text. Eine abgebrochene
+Neuanfrage ließ den bisherigen Bericht und Entwurf unverändert.
+
+### Referenzen unter Windows am 28.12.2026
+
+Die [Windows-Prüfung](https://github.com/justStellaxo/Job-FAInder/actions/runs/52235974525)
+zeigte fünf fehlende Fundstellen für die Überschrift des
+Referenzabschnitts und zwei zu spät gemeldete Abschlüsse. Ein lokaler
+Gegenversuch mit CRLF wiederholte den Fehler in Rust und Python.
+Die Zeitprüfung war ebenfalls reproduzierbar. Nach der Korrektur
+bestanden alle 51 betroffenen Rust-Tests und die Prüfung auf
+übereinstimmende Referenzprüfsummen bei LF und CRLF. Der Test für
+eine noch ausstehende Antwort verlangt weiterhin einen Zeitfehler
+nach Ablauf der Frist.
+
 ## Auswertung
 
 Jede Zeile ist ein neuer, unabhängiger Auftrag. Ausschließlich die Texte aus den Eingabespalten gelangen an das Modell. Die IDs und Sollwerte bleiben in der lokalen Auswertung. `∅` bedeutet JSON-null. `\n` und `\r\n` stehen für echte Zeilenumbrüche. Für A und G ist der ganze Anzeigensatz das Referenzzitat. Bei `match` ist der Lebenslaufsatz das zweite Referenzzitat. Bei allen anderen Kategorien muss `cv_quote` als null vorhanden sein. Ein kürzerer wortgetreuer Beleg genügt nur, wenn der vollständige lokale Zusammenhang einschließlich Einschränkungen die Aussage stützt. Körperlich zusammengehörige Zeichen wie C++ dürfen nicht abgeschnitten werden.

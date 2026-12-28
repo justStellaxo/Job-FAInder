@@ -124,7 +124,9 @@ Die Prüfung belegt für sich weder Modellherkunft noch Gerätebetrieb.
 Der Rust-Test
 [`fictional_chat_examples_use_the_production_schema_and_can_be_rechecked_offline`](../../native/ai/glimmer/corpus.rs)
 erzeugt die Vorlage und vergleicht in der Auswertung alle Eingaben
-mit den aktuellen Referenzen. Da die Reihenfolge der Eigenschaften die
+mit den aktuellen Referenzen. Für die Prüfsumme des Referenzabschnitts
+gelten LF und CRLF als gleich. Die nachgestellten Zeilenenden innerhalb
+der Lebenslaufbeispiele bleiben erhalten. Da die Reihenfolge der Eigenschaften die
 Antwortgrammatik beeinflussen kann, müssen die kompakten Eingaben
 einschließlich der Schlüsselreihenfolge übereinstimmen. Das gilt auch
 bei der direkten Prüfung. Der Test läuft über `cargo test --offline --locked`
@@ -135,7 +137,7 @@ und bei einer fehlerhaften Einzelantwort die lokale Fallnummer. Ein
 vertauschter Inhalt bei passend gebliebenen Indizes und passendem
 Schema kann erst beim fachlichen Quellenvergleich auffallen.
 
-Am 28.12.2026 bestanden 28 isolierte Python-Tests mit nachgebildetem
+Am 28.12.2026 bestanden 29 isolierte Python-Tests mit nachgebildetem
 Cargo-Aufruf sowie die Ruff-Prüfung und Formatierung mit 100 Zeichen
 Zeilenlänge. Die Tests umfassen unter anderem falsche Kennungen,
 abgebrochene Antworten, Archivmanipulation, doppelte JSON-Schlüssel,

@@ -254,18 +254,20 @@ Prüfe vor dem Herunterladen der Gewichte die Grafikkarte mit
 3. Vergleiche die ausgewählten Zitate mit deinen Unterlagen. Eine
    fehlende Fundstelle sagt nichts darüber aus, was du kannst. Die
    Auswertung kann wichtige Textstellen übersehen. Sie ändert weder
-   dein Profil noch die berechnete Passung. Du kannst einen bei der
-   Stelle gespeicherten Bericht samt Zitaten über **Antwort löschen**
-   entfernen. Frühere Sicherungen können ihn weiter enthalten.
+   dein Profil noch die berechnete Passung. Nach erfolgreichem Speichern
+   öffnet sich der aktualisierte Bericht einmal. Den anderen Bericht
+   kannst du eingeklappt lassen. Mit **Stellenanalyse löschen** oder
+   **Gesprächsvorbereitung löschen** entfernst du den jeweiligen Bericht
+   samt Zitaten. Frühere Sicherungen können ihn weiter enthalten.
 
 **Gespeicherte Antworten** nennen den Anbieter und zeigen, ob der
 Lebenslauf Teil der Anfrage war. JobFINDER speichert dafür lokal
 Prüfsummen der einbezogenen Texte. Ändert sich einer dieser Texte,
 siehst du den Hinweis bei der früheren Antwort und in der Kopie.
 Ältere Antworten ohne diese Angaben bleiben als solche erkennbar.
-**Antwort kopieren** ergänzt die Art der Auswertung und die aktuell
-angezeigte Stelle, soweit die Überschrift keine erkannten Kontaktdaten
-enthält. Prüfe die Zitate vor dem Weitergeben. Beim Löschen der Antwort
+**Stellenanalyse kopieren** und **Gesprächsvorbereitung kopieren** ergänzen
+die Art der Auswertung und die aktuell angezeigte Stelle, soweit die
+Überschrift keine erkannten Kontaktdaten enthält. Prüfe die Zitate vor dem Weitergeben. Beim Löschen der Antwort
 werden auch ihre Prüfsummen entfernt.
 
 **Wenn die Sitzung endet** und weniger als 183 Sekunden übrig sind,

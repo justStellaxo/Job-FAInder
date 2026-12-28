@@ -792,7 +792,11 @@ fn a_pending_cv_request_never_preselects_the_next_analysis_after_discard() -> Re
 }
 
 fn copy_answer(app: &mut App, ctx: &egui::Context) -> String {
-    let output = shell::press_output(app, ctx, TALL, "Antwort kopieren");
+    copy_report(app, ctx, "Stellenanalyse kopieren")
+}
+
+fn copy_report(app: &mut App, ctx: &egui::Context, button: &str) -> String {
+    let output = shell::press_output(app, ctx, TALL, button);
     let mut copies =
         output
             .platform_output
@@ -883,13 +887,15 @@ fn past_interview_carries_the_cv_change_notice_even_on_the_clipboard() -> Result
     server.join().unwrap();
     app.w.profile.cv = "Neue Erfahrung.".into();
     app.persist_profile()?;
-    let copy = copy_answer(&mut app, &ctx);
+    let copy = copy_report(&mut app, &ctx, "Gesprächsvorbereitung kopieren");
     assert!(copy.contains("Gesprächsvorbereitung"));
     assert!(copy.contains("Glimmer · Mit Lebenslauf"));
     assert!(copy.contains("Der Lebenslauf hat sich seitdem geändert."));
     assert!(!copy.contains("Neue Erfahrung.") && !copy.contains("MARKER-ZEDER"));
     app.w.profile.cv = CV.into();
-    assert!(!copy_answer(&mut app, &ctx).contains("seitdem geändert"));
+    assert!(
+        !copy_report(&mut app, &ctx, "Gesprächsvorbereitung kopieren").contains("seitdem geändert")
+    );
     Ok(())
 }
 
@@ -957,7 +963,7 @@ fn deleting_an_answer_or_erasing_the_cv_forgets_the_corresponding_source() -> Re
         if erase_cv {
             app.db.clear_cv(app.id, &mut app.w, Erase::default())?;
         } else {
-            press_named(&mut app, &ctx, "Antwort löschen");
+            press_named(&mut app, &ctx, "Stellenanalyse löschen");
         }
         let row = entry(&app)?;
         assert!(row.get("analysis_source").is_none());
@@ -1192,5 +1198,182 @@ fn each_edit_checkbox_describes_its_own_evidence_and_local_shortening() -> Resul
         "• Mit Rust Tests automatisiert.\n• Ich habe die Ausleihe betreut.\n"
     );
     assert!(!app.approved);
+    Ok(())
+}
+
+#[test]
+fn copying_and_deleting_the_interview_leaves_the_saved_analysis_intact() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx, key) = posting(dir.path())?;
+    app.keep_answer(app.id, &key, false, true, "Nur-Analyse".into())?;
+    app.keep_answer(app.id, &key, true, false, "Nur-Gespräch".into())?;
+    let first = app.db.load(app.id)?.entries[&key].clone();
+    let out = screen(&mut app, &ctx);
+    for label in [
+        "Stellenanalyse kopieren",
+        "Stellenanalyse löschen",
+        "Gesprächsvorbereitung kopieren",
+        "Gesprächsvorbereitung löschen",
+    ] {
+        assert!(find(&out, label).is_some(), "{label}");
+    }
+    let copy = copy_report(&mut app, &ctx, "Gesprächsvorbereitung kopieren");
+    assert!(copy.contains("Nur-Gespräch") && !copy.contains("Nur-Analyse"));
+    assert!(copy.contains("Ohne Lebenslauf") && !copy.contains("Mit Lebenslauf"));
+    press_named(&mut app, &ctx, "Gesprächsvorbereitung löschen");
+    assert_eq!(app.status, "Gesprächsvorbereitung gelöscht.");
+    app.select(None);
+    app.select(Some(key.clone()));
+    let current = app.db.load(app.id)?.entries[&key].clone();
+    assert_eq!(first.analysis, current.analysis);
+    assert_eq!(
+        serde_json::to_value(first.analysis_source)?,
+        serde_json::to_value(current.analysis_source)?
+    );
+    assert!(current.interview.is_empty() && current.interview_source.is_none());
+    let copy = copy_report(&mut app, &ctx, "Stellenanalyse kopieren");
+    assert!(copy.contains("Nur-Analyse") && !copy.contains("Nur-Gespräch"));
+    assert!(find(&screen(&mut app, &ctx), "Gesprächsvorbereitung löschen").is_none());
+    Ok(())
+}
+
+#[test]
+fn a_new_report_reopens_only_its_own_section_once_and_announces_success() -> Result<()> {
+    for interview in [false, true] {
+        let dir = tempfile::tempdir()?;
+        let (mut app, ctx, key) = posting(dir.path())?;
+        let (local, server) = fixture(200, answer());
+        app.glimmer = Some(local);
+        app.w.entries.get_mut(&key).unwrap().interview = "Bisheriges Gespräch".into();
+        app.save(&key)?;
+        let analysis = "Gespeicherte KI-Einschätzung";
+        let preparation = "Gespeicherte KI-Gesprächsvorbereitung";
+        for title in [analysis, preparation] {
+            open(&mut app, &ctx, title);
+        }
+        let visible = shown(&mut app, &ctx).join(" ");
+        assert!(
+            !visible.contains("Bisherige Analyse") && !visible.contains("Bisheriges Gespräch"),
+            "reports should start collapsed"
+        );
+        let (button, title, name, other) = if interview {
+            (
+                INTERVIEW,
+                preparation,
+                "Gesprächsvorbereitung",
+                "Bisherige Analyse",
+            )
+        } else {
+            (ANALYSE, analysis, "Stellenanalyse", "Bisheriges Gespräch")
+        };
+        press_named(&mut app, &ctx, button);
+        finish(&mut app)?;
+        server.join().unwrap();
+        assert_eq!(app.status, format!("{name} gespeichert."));
+        let out = output(&mut app, &ctx, TALL, vec![]);
+        let tree = out.platform_output.accesskit_update.as_ref().unwrap();
+        assert!(tree.nodes.iter().any(|(_, node)| {
+            node.value() == Some(app.status.as_str())
+                && node.live() == Some(accesskit::Live::Polite)
+        }));
+        let visible = shown(&mut app, &ctx).join(" ");
+        assert!(
+            visible.contains("Lokale Auswertung") && !visible.contains(other),
+            "{name}"
+        );
+        open(&mut app, &ctx, title);
+        let visible = shown(&mut app, &ctx).join(" ");
+        assert!(!visible.contains("Lokale Auswertung") && !visible.contains(other));
+    }
+    Ok(())
+}
+
+#[test]
+fn failing_to_delete_a_report_keeps_its_text_and_origin_in_memory_and_on_disk() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx, key) = posting(dir.path())?;
+    app.keep_answer(app.id, &key, false, true, "Einzelbeleg".into())?;
+    let db = rusqlite::Connection::open(dir.path().join("workspace.sqlite3"))?;
+    db.execute_batch("CREATE TRIGGER blocked BEFORE INSERT ON entries BEGIN SELECT RAISE(ABORT,'MARKER-FEHLER'); END;")?;
+    press_named(&mut app, &ctx, "Stellenanalyse löschen");
+    let stored = app.db.load(app.id)?;
+    for item in [&app.w.entries[&key], &stored.entries[&key]] {
+        assert!(item.analysis.contains("Einzelbeleg"));
+        assert!(item.analysis_source.is_some());
+    }
+    assert!(app.error.contains("löschen") || app.error.contains("gelöscht"));
+    assert!(!app.error.contains("MARKER-FEHLER") && !app.status.contains("gelöscht"));
+    Ok(())
+}
+
+#[test]
+fn a_new_answer_arriving_between_press_and_release_cannot_be_deleted_by_the_old_click() -> Result<()>
+{
+    for replace in [false, true] {
+        let dir = tempfile::tempdir()?;
+        let (mut app, ctx, key) = posting(dir.path())?;
+        app.keep_answer(app.id, &key, false, false, "Erster Bericht".into())?;
+        output(&mut app, &ctx, TALL, vec![]);
+        let out = output(&mut app, &ctx, TALL, vec![]);
+        let b = find(&out, "Stellenanalyse löschen")
+            .unwrap()
+            .bounds()
+            .unwrap();
+        let pos = egui::pos2(((b.x0 + b.x1) * 0.5) as f32, ((b.y0 + b.y1) * 0.5) as f32);
+        let button = |pressed| Input::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        output(
+            &mut app,
+            &ctx,
+            TALL,
+            vec![Input::PointerMoved(pos), button(true)],
+        );
+        if replace {
+            app.keep_answer(app.id, &key, false, true, "Neuer Bericht".into())?;
+        }
+        output(&mut app, &ctx, TALL, vec![button(false)]);
+        let saved = app.db.load(app.id)?;
+        for e in [&app.w.entries[&key], &saved.entries[&key]] {
+            if replace {
+                assert!(e.analysis.contains("Neuer Bericht"));
+            } else {
+                assert!(e.analysis.is_empty());
+            }
+            assert_eq!(e.analysis_source.is_some(), replace);
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn a_saved_report_for_a_different_job_has_a_private_status_and_no_effect_on_the_open_report()
+-> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx, key) = posting(dir.path())?;
+    let second = app
+        .w
+        .entries
+        .keys()
+        .find(|other| **other != key)
+        .unwrap()
+        .clone();
+    app.w.entries.get_mut(&second).unwrap().job.title = "Firma demo@example.invalid".into();
+    open(&mut app, &ctx, "Gespeicherte KI-Einschätzung");
+    app.keep_answer(app.id, &second, false, false, "Privater Testtext".into())?;
+    assert!(app.status.contains("Stellenanalyse"));
+    assert!(
+        !app.status.contains("demo@example.invalid") && !app.status.contains("Privater Testtext")
+    );
+    let visible = shown(&mut app, &ctx).join(" ");
+    assert!(!visible.contains("Bisherige Analyse") && !visible.contains("Privater Testtext"));
+    assert!(
+        app.db.load(app.id)?.entries[&second]
+            .analysis
+            .contains("Privater Testtext")
+    );
     Ok(())
 }

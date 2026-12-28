@@ -406,7 +406,10 @@ sind getrennte Teilnachweise.
   Bei [vorzeitigem Dienstende](lokale-kipruefung.md#vorzeitiges-dienstende-am-28122026)
   sperrt die App neue Aufträge und bewahrt die letzte geprüfte Antwort.
   Bei [gespeicherten Antworten](lokale-kipruefung.md#gespeicherte-antworten-und-zustimmung-am-28122026)
-  sind Herkunft, geänderte Quellen und Löschung geprüft.
+  sind Herkunft, geänderte Quellen und Löschung geprüft. Bei
+  [zwei Berichten](lokale-kipruefung.md#zwei-gespeicherte-berichte-am-28122026)
+  bleiben die Aktionen getrennt. Auch ein fehlgeschlagenes Löschen
+  und eine neue Antwort während eines Klicks sind geprüft.
   [Bediennachweise](lokale-kipruefung.md#zustimmung-und-verspätete-ablehnungen-am-28122026)
   umfassen die aktualisierte Anzeige, eine geschlossene Vorschau und
   den Schutz des Jobalarm-Absenders. K11 und K12 sind auch im

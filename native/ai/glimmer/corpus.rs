@@ -70,9 +70,16 @@ impl Case {
 // Earlier sections may also tabulate individual results. Only use
 // the same fixed reference section covered by the reviewer's digest.
 fn reference_section(document: &str) -> &str {
-    let marker = "\n## Auswertung\n";
-    assert_eq!(document.matches(marker).count(), 1);
-    document.split_once(marker).unwrap().1
+    let mut start = None;
+    let mut offset = 0;
+    for line in document.split_inclusive('\n') {
+        offset += line.len();
+        if matches!(line, "## Auswertung\n" | "## Auswertung\r\n") {
+            assert!(start.is_none(), "multiple reference sections");
+            start = Some(offset);
+        }
+    }
+    &document[start.expect("missing reference section")..]
 }
 
 #[test]
@@ -80,6 +87,8 @@ fn earlier_measurements_with_the_same_id_do_not_become_input() {
     let fixed = "| L01 | Anzeige | Lebenslauf | Vorschlag |\n";
     let document = format!("| L01 | 271,7 | Anmerkung |\n\n## Auswertung\n{fixed}");
     assert_eq!(reference_section(&document), fixed);
+    let windows = document.replace('\n', "\r\n");
+    assert_eq!(reference_section(&windows), fixed.replace('\n', "\r\n"));
 }
 
 fn positives() -> Vec<Case> {

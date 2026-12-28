@@ -153,7 +153,9 @@ def reviewer():
         "tools/glimmer/service.py",
     ):
         sources[name] = digest(read(ROOT / name))
-    document = read(ROOT / "docs/lokale-kipruefung.md")
+    # Git may use CRLF on Windows. The Rust reader uses str::lines(),
+    # so the same fixed cases must retain the same reference hash.
+    document = read(ROOT / "docs/lokale-kipruefung.md").replace(b"\r\n", b"\n")
     marker = b"\n## Auswertung\n"
     require(document.count(marker) == 1)
     return {

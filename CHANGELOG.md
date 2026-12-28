@@ -26,6 +26,9 @@
 - Beim Anpassen des Lebenslaufs nennt jedes Auswahlkästchen die
   zugehörige Anzeige, den bisherigen Text und den Vorschlag. Eine lokale
   Kürzung der Originalzeile ist in der Vorschau gekennzeichnet.
+- Ein neu gespeicherter Bericht öffnet sich einmal. Beim Kopieren und
+  Löschen ist die Art des Berichts direkt auf der Schaltfläche erkennbar.
+  Schlägt das Löschen fehl, bleiben Text und Herkunft in der Ansicht.
 - Gespeicherte KI-Antworten nennen den verwendeten Anbieter und zeigen,
   ob die Anzeige oder der einbezogene Lebenslauf inzwischen geändert
   wurde. Beim Kopieren bleiben diese Hinweise erhalten. Beim Wechsel

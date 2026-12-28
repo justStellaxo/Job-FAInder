@@ -35,14 +35,57 @@ automatisierte Prüfungen und tatsächliche Modellantworten.
   Nachweise fortschreiben. Modell, Hardware, Zeit, Speicher und Freigabe
   getrennt vom Funktionstest dokumentieren.
 
-**Stand der vier Aufgaben am 28.12.2026**
+### Stand der vier Aufgaben am 28.12.2026
+
+**Offen bleibt die Abnahme auf dem Zielgerät.** Bei beiden
+[Geräteversuchen](lokale-kipruefung.md#zweiter-geräteversuch-am-28122026)
+endete die Zuweisung vor dem Start des Modells. Die ergänzende
+CPU-Diagnose verwendet andere Gewichte. Alle Beispiele sind erfunden.
 
 | Aufgabe | Geprüft | Nächster Nachweis |
 | --- | --- | --- |
-| KI-01 | Die [Einrichtung](../tools/glimmer/README.md), die Sitzungsbindung und alle 40 Anfragen über den [lokalen Testdienst](../tools/glimmer/REVIEW.md#über-die-lokale-verbindung-nachprüfen). Die Berichte stimmen mit der direkten Prüfung überein. Nach [vorzeitigem Dienstende](lokale-kipruefung.md#vorzeitiges-dienstende-am-28122026) bleibt die letzte geprüfte Antwort erhalten und weitere Anfragen erfordern eine neue Probe. [Drei getrennte Zugänge](lokale-kipruefung.md#drei-getrennte-zugänge-am-28122026) wurden mit einer simulierten Modellinstanz geprüft. | Gemeinsamer Betrieb mit den vorgesehenen Gewichten und den Partneranwendungen. |
-| KI-02 | Alle 30 Musterfälle und zwölf Schutzfälle. In [zehn CPU-Analysen](lokale-kipruefung.md#ergebnis-der-zehn-cpu-analysen-am-28122026) mit anderen Gewichten stimmen alle 14 Zitate. Zwei Analysen blieben innerhalb der Textfrist. Bei [zehn Gesprächsberichten](lokale-kipruefung.md#zehn-gesprächsberichte-aus-der-cpu-diagnose-am-28122026) waren nach den Korrekturen von G05 und G08 alle Fragen brauchbar, vier innerhalb der Textfrist. Bei [zehn Lebenslaufantworten](lokale-kipruefung.md#zehn-lebenslaufantworten-auf-der-cpu-am-28122026) stimmten 20 Zitate. Neun Antworten erreichten die Textfrist. Die [Prüfung längerer Texte](lokale-kipruefung.md#listen-und-alternativen-am-28122026) umfasst umgebrochene Listen, Tätigkeiten Dritter und Alternativen nach Absatzwechseln. Die [neuen Gegenproben zu fremden Kenntnissen](lokale-kipruefung.md#fremde-kenntnisse-und-änderungen-im-lebenslauf-am-28122026) betreffen auch neue Behauptungen im Entwurf. Geprüft sind auch [Anforderungen](lokale-kipruefung.md#anforderungen-und-eigene-erfahrung-am-28122026), [eigene Tätigkeiten und Rückfragen](lokale-kipruefung.md#eigene-tätigkeiten-und-rückfragen-am-28122026) sowie [Einschränkungen bei Pflichten und Personalwahl](lokale-kipruefung.md#eingeschränkte-pflichten-und-personalwahl-am-28122026). | Ergebnisse für Gespräch und Lebenslauf mit dem Zielmodell auswerten. |
-| KI-03 | In der [Linux-Oberfläche](lokale-kipruefung.md#glimmer-im-linux-fenster-am-28122026) sind Auswahl, einmalige Zustimmung, gesonderter Entwurf, Abbruch, Dienstausfall und Neustart geprüft. Der [Ablauf der Sitzung](lokale-kipruefung.md#sitzungsende-und-antwortprüfung-am-28122026) sperrt neue Anfragen und erhält die Vorschau. Beim [Abbruch während des Empfangs](lokale-kipruefung.md#abbruch-nach-dem-endsignal-am-28122026) bleibt das empfangene Sitzungsende wirksam. Die [Probe direkt bei der Stelle](lokale-kipruefung.md#verbindung-direkt-an-der-stelle-am-28122026) erhält den Entwurf und setzt keine Häkchen. Der [Zugangswechsel](lokale-kipruefung.md#neuer-zugang-und-laufende-probe-am-28122026) ist vor der ersten Probe möglich. Beim [Wechsel von Zugang und Text](lokale-kipruefung.md#gespeicherte-antworten-und-zustimmung-am-28122026) gelten die Häkchen und der Herkunftshinweis jeweils für die betreffende Anfrage. Der [Linux-Test mit gespeicherten Antworten](lokale-kipruefung.md#linux-test-mit-gespeicherten-antworten-am-28122026) bestätigt Herkunft, Zwischenablage und das Erlöschen beider Zustimmungen. Für 524.288 Token sind nur die Schutzprüfungen mit simulierten Kapazitäten belegt. | Tatsächlichen Speicherbedarf, Laufzeiten und Abbruch auf dem Zielgerät prüfen. |
-| KI-04 | [Sieben Antwortformate](../tools/glimmer/GRAMMAR.md) mit echtem Tokenizer, 108 Python-Prüfungen und 40 Anfragen mit vorgegebenen Antworten. Der [Vergleich der Prüfergebnisse](lokale-kipruefung.md#vergleich-der-prüfergebnisse-am-28122026) trennt Prüfweg, Antwortzeiten und Gerätebeleg. Die beiden [Geräteversuche](lokale-kipruefung.md#zweiter-geräteversuch-am-28122026) endeten vor dem Modellstart. | Alle Gruppen mit dem vorgesehenen Modell fachlich bewerten. Die Schutzfälle K11 und K12 bleiben reine Bedienprüfungen. |
+| KI-01 | [Einrichtung](../tools/glimmer/README.md), Sitzungsbindung und [drei getrennte Zugänge](lokale-kipruefung.md#drei-getrennte-zugänge-am-28122026) mit einer simulierten Modellinstanz | Gemeinsamer Textbetrieb mit den vorgesehenen Gewichten und den Partneranwendungen |
+| KI-02 | 30 positive Musterfälle und zwölf Schutzfälle. Die CPU-Antworten sind unten getrennt ausgewertet. | Analyse, Gespräch und Lebenslauf auf dem Zielgerät fachlich bewerten |
+| KI-03 | Zustimmung, Entwurf, Abbruch, Ausfall und Neustart im [Linux-Fenster](lokale-kipruefung.md#glimmer-im-linux-fenster-am-28122026). Für 524.288 Token sind nur die Schutzprüfungen mit simulierter Kapazität belegt. | Tatsächlichen Speicherbedarf, Laufzeiten und Abbruch auf dem Zielgerät messen |
+| KI-04 | [Sieben Antwortformate](../tools/glimmer/GRAMMAR.md) mit echtem Tokenizer, 109 Python-Prüfungen und 40 Anfragen über den [lokalen Testdienst](../tools/glimmer/REVIEW.md#über-die-lokale-verbindung-nachprüfen) mit vorgegebenen Antworten | Gerätebetrieb und fachliche Qualität für alle Gruppen belegen. K11 und K12 bleiben reine Bedienprüfungen. |
+
+**Ergebnisse der CPU-Diagnose**
+
+| Gruppe | Fachlicher Stand | Textfrist unter 180 Sekunden |
+| --- | --- | --- |
+| [Stellenanalyse](lokale-kipruefung.md#ergebnis-der-zehn-cpu-analysen-am-28122026) | 14 von 14 Zitaten stimmen. | 2 von 10 |
+| [Gesprächsvorbereitung](lokale-kipruefung.md#zehn-gesprächsberichte-aus-der-cpu-diagnose-am-28122026) | Nach Korrekturen für G05 und G08 sind zehn Fragen brauchbar. | 4 von 10 |
+| [Lebenslauf](lokale-kipruefung.md#zehn-lebenslaufantworten-auf-der-cpu-am-28122026) | 20 von 20 Zitaten stimmen. Bei L01 ist die Modellformulierung mehrdeutig. | 9 von 10 |
+
+<details>
+<summary>Einzelprüfungen zu Belegen, Bedienung und Datenschutz</summary>
+
+- Die direkte Prüfung und der lokale Testdienst liefern dieselben
+  40 Berichte. Der [Vergleich](lokale-kipruefung.md#vergleich-der-prüfergebnisse-am-28122026)
+  unterscheidet Prüfweg, Antwortzeiten und Gerätebeleg.
+- Für die fachliche Prüfung gibt es Gegenbeispiele zu
+  [Anforderungen](lokale-kipruefung.md#anforderungen-und-eigene-erfahrung-am-28122026),
+  [Tätigkeiten und Rückfragen](lokale-kipruefung.md#eigene-tätigkeiten-und-rückfragen-am-28122026),
+  [eingeschränkten Pflichten und Personalwahl](lokale-kipruefung.md#eingeschränkte-pflichten-und-personalwahl-am-28122026),
+  [fremden Kenntnissen](lokale-kipruefung.md#fremde-kenntnisse-und-änderungen-im-lebenslauf-am-28122026)
+  und [längeren Texten](lokale-kipruefung.md#listen-und-alternativen-am-28122026).
+- Die [Probe bei der Stelle](lokale-kipruefung.md#verbindung-direkt-an-der-stelle-am-28122026)
+  erhält den Entwurf und setzt keine Häkchen.
+  Ein [Zugangswechsel](lokale-kipruefung.md#neuer-zugang-und-laufende-probe-am-28122026)
+  ist vor der ersten Probe möglich. Bei [geänderten Texten](lokale-kipruefung.md#gespeicherte-antworten-und-zustimmung-am-28122026)
+  bleibt die Herkunft sichtbar. Das gilt auch für die
+  [Zwischenablage nach einem Neustart](lokale-kipruefung.md#linux-test-mit-gespeicherten-antworten-am-28122026)
+  und [zwei gespeicherte Berichte](lokale-kipruefung.md#zwei-gespeicherte-berichte-am-28122026).
+- Bei [Ablauf der Sitzung](lokale-kipruefung.md#sitzungsende-und-antwortprüfung-am-28122026)
+  und [vorzeitigem Dienstende](lokale-kipruefung.md#vorzeitiges-dienstende-am-28122026)
+  bleibt die letzte geprüfte Antwort erhalten. Auch beim
+  [Abbruch während des Empfangs](lokale-kipruefung.md#abbruch-nach-dem-endsignal-am-28122026)
+  bleibt das empfangene Endsignal wirksam.
+
+</details>
+
+<details>
+<summary>Paketprüfungen unter Linux und Windows</summary>
 
 **Paketprüfung.** Auf [Linux und Windows](https://github.com/justStellaxo/Job-FAInder/actions/runs/52205920868)
 bestehen die Prüfungen für `e6d69b3`, einschließlich des entpackten
@@ -83,9 +126,19 @@ Für das [vorzeitige Sitzungsende](https://github.com/justStellaxo/Job-FAInder/a
 in `86ab4b5` bestanden die Paketprüfungen unter Linux und Windows.
 Lokal bestanden 1.096 reguläre Rust-Tests und 181 gezielte Release-Tests.
 Die [Listenprüfung](https://github.com/justStellaxo/Job-FAInder/actions/runs/52233686466)
-in `93dc03a` bestand unter Linux und Windows. Für `44b53f1` liefen
+in `93dc03a` bestand unter Linux und Windows. Für [`44b53f1`](https://github.com/justStellaxo/Job-FAInder/actions/runs/52234867395) bestanden beide Paketprüfungen. Es liefen
 lokal alle 1.105 regulären Tests sowohl im normalen als auch im
 optimierten Linux-Build erfolgreich durch.
+
+Bei [`8804e16`](https://github.com/justStellaxo/Job-FAInder/actions/runs/52235974525)
+bestand das Linux-Paket. Fünf Prüfungen unter Windows erkannten den
+Referenzabschnitt nicht. Zwei weitere meldeten ein Zeitlimit, obwohl
+keine Aufgabe mehr offen war. Beide Fehler ließen sich lokal nachstellen.
+Die Einlesehilfe berücksichtigt jetzt LF und CRLF. Die Wartehilfe
+prüft ihr Limit von fünf Sekunden nur bei ausstehenden Aufgaben.
+Die 51 betroffenen Prüfungen bestanden danach unter Linux.
+
+</details>
 
 ## Was noch offen ist
 

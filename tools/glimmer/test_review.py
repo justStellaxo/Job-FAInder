@@ -297,6 +297,19 @@ class ReviewTest(unittest.TestCase):
         )
         self.rejected()
 
+    def test_the_reference_digest_is_portable_between_lf_and_crlf_checkouts(self):
+        before = review.reviewer()
+        read = review.read
+
+        def windows(path):
+            data = read(path)
+            if path == review.ROOT / "docs/lokale-kipruefung.md":
+                return data.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+            return data
+
+        with patch.object(review, "read", side_effect=windows):
+            self.assertEqual(before["reference_sha256"], review.reviewer()["reference_sha256"])
+
     def test_matching_rules_are_part_of_the_reviewer_fingerprint(self):
         original = review.reviewer()
         read = review.read

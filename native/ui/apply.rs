@@ -27,15 +27,18 @@ fn answer_origin(source: Option<&AnswerSource>, job: &str, cv: &str) -> String {
     format!("{provider} · {used}{change}")
 }
 
-/// Use only the posting visible in the application, never internal source
-/// identifiers, private notes, live profile data or the mail alert sender.
-fn copy_heading(job: &Job, interview: bool) -> String {
-    let kind = if interview {
+fn report_name(interview: bool) -> &'static str {
+    if interview {
         "Gesprächsvorbereitung"
     } else {
         "Stellenanalyse"
-    };
-    let mut parts = vec![kind.to_owned()];
+    }
+}
+
+/// Use only the posting visible in the application, never internal source
+/// identifiers, private notes, live profile data or the mail alert sender.
+fn copy_heading(job: &Job, interview: bool) -> String {
+    let mut parts = vec![report_name(interview).to_owned()];
     for field in [&job.title, &job.company, &job.location] {
         let label = field.split_whitespace().collect::<Vec<_>>().join(" ");
         if !label.is_empty() && label.chars().count() <= 150 && !ai::private_excerpt(&label) {
@@ -72,6 +75,8 @@ pub(super) struct State {
     pub(super) draft_scroll: Option<egui::Rect>,
     /// Only transfer keyboard focus if the user has not moved away while waiting.
     pub(super) glimmer_focus: Option<egui::Id>,
+    /// Open a newly saved report once, without moving keyboard focus.
+    reveal_report: Option<&'static str>,
     /// Profile and entry the rest belongs to.
     owner: (i64, String),
     /// Use the original PDF although there is a draft.
@@ -130,6 +135,7 @@ impl State {
 
     pub(super) fn leave_entry(&mut self) {
         self.glimmer_focus = None;
+        self.reveal_report = None;
         self.tailoring = None;
         self.reset_mail();
     }
@@ -504,30 +510,34 @@ impl App {
                 ui.label(&self.answer);
             });
         }
-        let e = self.w.entries.get_mut(key).unwrap();
-        let mut deleted = false;
+        let e = &self.w.entries[key];
+        let reveal = self.apply.reveal_report.take();
+        let mut delete_report = None;
         let posting = e.job.with_employer(e.board.as_ref());
         let current =
             (e.analysis_source.is_some() || e.interview_source.is_some()).then(|| posting.text());
         for (title, text, source, interview) in [
             (
                 "Gespeicherte KI-Einschätzung",
-                &mut e.analysis,
-                &mut e.analysis_source,
+                &e.analysis,
+                &e.analysis_source,
                 false,
             ),
             (
                 "Gespeicherte KI-Gesprächsvorbereitung",
-                &mut e.interview,
-                &mut e.interview_source,
+                &e.interview,
+                &e.interview_source,
                 true,
             ),
         ] {
             if text.is_empty() {
                 continue;
             }
+            let name = report_name(interview);
             egui::CollapsingHeader::new(title)
+                .id_salt(("report", self.id, key, interview))
                 .default_open(true)
+                .open((reveal == Some(name)).then_some(true))
                 .show(ui, |ui| {
                     let origin = answer_origin(
                         source.as_deref(),
@@ -541,21 +551,36 @@ impl App {
                         ui.strong("Aktueller Abgleich vor Ort · getrennt von der KI-Antwort");
                         review.preparation(ui, &e.research);
                     }
-                    ui.horizontal_wrapped(|ui| {
-                        if ui.button("Antwort kopieren").clicked() {
-                            let heading = copy_heading(&posting, interview);
-                            ui.ctx().copy_text(format!("{heading}\n{origin}\n{text}"));
-                        }
-                        if ui.button("Antwort löschen").clicked() {
-                            text.clear();
-                            *source = None;
-                            deleted = true;
-                        }
+                    // A click intended for an old answer cannot delete a
+                    // new answer that arrived while the button was down.
+                    ui.push_id((key, interview, text), |ui| {
+                        ui.horizontal_wrapped(|ui| {
+                            if ui.button(format!("{name} kopieren")).clicked() {
+                                let heading = copy_heading(&posting, interview);
+                                ui.ctx().copy_text(format!("{heading}\n{origin}\n{text}"));
+                            }
+                            if ui.button(format!("{name} löschen")).clicked() {
+                                delete_report = Some(interview);
+                            }
+                        });
                     });
                 });
         }
-        if deleted {
-            self.save(key)?;
+        if let Some(interview) = delete_report {
+            let mut updated = e.clone();
+            if interview {
+                updated.interview.clear();
+                updated.interview_source = None;
+            } else {
+                updated.analysis.clear();
+                updated.analysis_source = None;
+            }
+            self.db.save_entry(self.id, key, &updated).map_err(|_| anyhow!(
+                "Der Bericht konnte nicht gelöscht werden. Die bisherige Fassung bleibt erhalten."
+            ))?;
+            self.w.entries.insert(key.to_owned(), updated);
+            self.unsaved.remove(key);
+            self.saved(&format!("{} gelöscht.", report_name(interview)));
         }
         if let Some(interview) = task {
             let entry = &self.w.entries[key];
@@ -572,7 +597,12 @@ impl App {
             } else {
                 entry.analysis.clone()
             };
-            self.launch_ai("Analysiere …", move |cancel| {
+            let progress = if interview {
+                "Bereite das Gespräch vor …"
+            } else {
+                "Analysiere die Stelle …"
+            };
+            self.launch_ai(progress, move |cancel| {
                 let task = if interview {
                     &ai::INTERVIEW
                 } else {
@@ -630,8 +660,15 @@ impl App {
         }
         self.db.save_entry(self.id,key,&e).map_err(|_|anyhow!(
             "Die neue Antwort konnte nicht gespeichert werden. Die bisherige Fassung bleibt erhalten."))?;
-        if self.selected.as_deref() != Some(key) {
-            self.status = format!("Ergebnis liegt bei der Stelle bereit: {}", e.job.title);
+        let name = report_name(interview);
+        if self.selected.as_deref() == Some(key) {
+            self.apply.reveal_report = Some(name);
+            self.status = format!("{name} gespeichert.");
+        } else {
+            self.status = format!(
+                "Ergebnis liegt bei der Stelle bereit · {}",
+                copy_heading(&e.job, interview)
+            );
         }
         self.w.entries.insert(key.to_owned(), e);
         self.unsaved.remove(key);

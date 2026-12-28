@@ -307,7 +307,7 @@ fn answers_and_exports_stay_with_their_job() -> Result<()> {
         )
         .is_some()
     );
-    press_named(&mut app, &ctx, "Antwort löschen");
+    press_named(&mut app, &ctx, "Gesprächsvorbereitung löschen");
     assert!(app.db.load(app.id)?.entries[&key].interview.is_empty());
     Ok(())
 }
