@@ -178,20 +178,82 @@ def origin(stats):
     return "unverified"
 
 
+def context_limit(stats):
+    model = stats.get("model", {})
+    require(isinstance(model, dict))
+    context = stats.get("context", model.get("context", service.CONTEXT))
+    require(type(context) is int and 0 < context <= service.CONTEXT)
+    if "context" in model:
+        require(type(model["context"]) is int and model["context"] == context)
+    return context
+
+
+def check_exit(progress, *, complete):
+    # A cancelled diagnostic segment can still have individual completed
+    # replies. Cancellation of the whole submitted result is different.
+    require(progress.get("process_stopped", True) is True)
+    for name in ("cancelled", "guard", "forced_termination"):
+        flag = progress.get(name, False)
+        require(type(flag) is bool and not (complete and flag))
+    code = progress.get("returncode", 0)
+    require(type(code) is int and (not complete or code == 0))
+
+
+def segment_cases(row):
+    cases = row["validated_cases"]
+    require(isinstance(cases, list) and all(case in IDS for case in cases))
+    if any(field in row for field in ("continued_from", "completed", "expected_last")):
+        before = row.get("continued_from", 0)
+        end = row.get("completed", 0)
+        target = row.get("expected_last", len(IDS))
+        require(all(type(i) is int for i in (before, end, target)))
+        require(0 <= before < target <= len(IDS))
+        require(end == 0 or before < end <= target)
+        require(cases == IDS[before:end])
+        if row.get("complete_range") and "expected_last" in row:
+            require(end == target)
+    return cases
+
+
 def segments(stats, probe):
     rows = stats.get("segments", [])
     require(isinstance(rows, list) and all(isinstance(row, dict) for row in rows))
     probes = []
+    per_case = {}
+    mapped = any("validated_cases" in row for row in rows)
+    empty = 0
+    context = context_limit(stats)
     for row in rows:
+        complete = row.get("complete_range", False)
+        require(type(complete) is bool)
+        check_exit(row, complete=complete)
+        if "context" in row:
+            require(type(row["context"]) is int and row["context"] == context)
+        if "device" in row:
+            require(row["device"] == stats.get("device"))
         if "probe_seconds" in row:
             duration(row["probe_seconds"])
             probes.append(row["probe_seconds"])
+        if mapped:
+            require("validated_cases" in row)
+            cases = segment_cases(row)
+            empty += not cases
+            for case in cases:
+                require(case not in per_case)
+                per_case[case] = row.get("probe_seconds")
+    if mapped:
+        require(per_case.keys() == set(IDS))
+    else:
+        # Never assign the maximum or an unrelated quick probe to every case.
+        per_case = dict.fromkeys(IDS, None if rows else probe)
     if "probe_aggregation" in stats:
         require(stats["probe_aggregation"] == "maximum of individual measured probes")
         require(probes and probe == max(probes))
-        return len(rows), "maximum"
-    require(not rows or probe is None)
-    return len(rows), "single" if probe is not None else "unknown"
+        aggregate = "maximum"
+    else:
+        require(not rows or probe is None)
+        aggregate = "single" if probe is not None else "unknown"
+    return len(rows), aggregate, per_case, empty if mapped else None
 
 
 def deadline(seconds, limit):
@@ -203,7 +265,7 @@ def deadline(seconds, limit):
 
 
 def proof(request, answers, stats, rows, probe, files, source, loopback):
-    count, aggregate = segments(stats, probe)
+    count, aggregate, case_probes, empty = segments(stats, probe)
     cases = []
     for body, item, row in zip(request["input"], answers, rows, strict=True):
         checked = row["checked"]
@@ -213,6 +275,7 @@ def proof(request, answers, stats, rows, probe, files, source, loopback):
             "reply_sha256": digest(item["content"].encode()),
             "decision": "reported" if "report" in checked else "rejected",
             "deadline": deadline(item.get("seconds"), service.TEXT_SECONDS),
+            "probe_deadline": deadline(case_probes[row["id"]], service.PROBE_SECONDS),
         }
         for key in ("omitted_edits", "shortened_edits"):
             if key in checked:
@@ -232,6 +295,7 @@ def proof(request, answers, stats, rows, probe, files, source, loopback):
             "probe_deadline": deadline(probe, service.PROBE_SECONDS),
             "probe_aggregation": aggregate,
             "segments": count,
+            "empty_segments": empty,
             "files": files,
             "cases": cases,
             **source,
@@ -251,19 +315,14 @@ def validate_result(raw, request, request_bytes):
     if "sha256" in stats:
         require(stats["sha256"] == hashlib.sha256(request_bytes).hexdigest())
     model = stats.get("model", {})
-    require(isinstance(model, dict))
-    context = stats.get("context", model.get("context", service.CONTEXT))
-    require(type(context) is int and 0 < context <= service.CONTEXT)
-    if "context" in model:
-        require(type(model["context"]) is int and model["context"] == context)
+    context = context_limit(stats)
     # Results for offline diagnosis can omit timings. Validate every claim
     # that is present, even when both the supervisor and worker recorded it.
     probe_seconds = None
     probe_counts = {}
     for progress in (stats, model):
-        require(
-            progress.get("process_stopped", True) is True and progress.get("guard", False) is False
-        )
+        require(progress.get("complete_range", True) is True)
+        check_exit(progress, complete=True)
         require(
             progress.get("probe", True) is True and progress.get("phase", "complete") == "complete"
         )
@@ -297,6 +356,7 @@ def validate_result(raw, request, request_bytes):
 
 def validate_item(item, index, body, context, fields, timed):
     require(isinstance(item, dict))
+    require(body["max_tokens"] < context)
     require(item.keys() in (fields, timed, timed | {"expected_deadline_seconds"}))
     require(type(item["index"]) is int and item["index"] == index)
     require(item["finish_reason"] == "stop" and isinstance(item["content"], str))
@@ -407,10 +467,12 @@ def worksheet(rows, answers, probe, stats=None):
         "diagnostic": "Gesonderte Diagnose",
         "unverified": "Herkunft nicht bestätigt",
     }
-    count, aggregate = segments(stats, probe)
+    count, aggregate, case_probes, empty = segments(stats, probe)
     lines.append("Angabe in der Ergebnisdatei · " + source[origin(stats)])
     if aggregate == "maximum":
         lines.append(f"{count} Abschnitte · längste Probe aller erfassten Abschnitte")
+    if empty is not None:
+        lines.append(f"Abschnitte · {empty} ohne abgeschlossene Fälle")
     totals = []
     times = []
     emitted = 0
@@ -431,14 +493,22 @@ def worksheet(rows, answers, probe, stats=None):
             lines.extend(["", GROUPS[case[0]].upper()])
             emitted = 0
             times.clear()
+            within_both = 0
         times.append(deadline(answer.get("seconds"), service.TEXT_SECONDS))
+        measured = case_probes[case]
+        within_both += (
+            times[-1] == "within" and deadline(measured, service.PROBE_SECONDS) == "within"
+        )
         emitted += key == "report"
         if case.endswith("10"):
             totals.append(f"{GROUPS[case[0]]} · {emitted} ausgegeben, {10 - emitted} verworfen")
             totals.append(
                 f"{times.count('within')} innerhalb der Frist, {times.count('exceeded')} zu spät, {times.count('unknown')} ohne verwertbare Zeitangabe"
             )
+            totals.append(f"Beide Fristen eingehalten · {within_both} von 10 nachgewiesen")
         lines.extend(["", case + " · " + timing(answer.get("seconds"), service.TEXT_SECONDS)])
+        if count:
+            lines.append("Zugehörige Probe · " + timing(measured, service.PROBE_SECONDS))
         lines.append("Lokale Prüfung · " + ("ausgegeben" if key == "report" else "verworfen"))
         if "omitted_edits" in checked or "shortened_edits" in checked:
             proposed = parse(answer["content"].encode())

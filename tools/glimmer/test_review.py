@@ -492,6 +492,122 @@ class ReviewTest(unittest.TestCase):
         self.assertIn("1 innerhalb der Frist, 2 zu spät, 7 ohne verwertbare Zeitangabe", sheet)
         self.assertIn("Fachliche Freigabe offen", sheet)
 
+    def test_a_segment_is_bound_to_its_own_cases_and_not_to_the_fastest_probe(self):
+        parts = [
+            {"probe_seconds": 18, "validated_cases": [], "cancelled": True},
+            {
+                "probe_seconds": 55,
+                "validated_cases": review.IDS[:2],
+                "continued_from": 0,
+                "completed": 2,
+                "expected_last": 10,
+                "cancelled": True,
+                "forced_termination": True,
+                "process_stopped": True,
+                "returncode": -9,
+            },
+            {
+                "probe_seconds": 44.99,
+                "validated_cases": review.IDS[2:],
+                "completed": 40,
+                "continued_from": 2,
+                "complete_range": True,
+                "expected_last": 40,
+            },
+        ]
+        self.response["telemetry"] = {
+            "device": "cpu",
+            "diagnostic_only": True,
+            "segments": parts,
+            "probe_seconds": 55,
+            "probe_aggregation": "maximum of individual measured probes",
+        }
+        for item, seconds in zip(self.entries, [100, 180, 179.99, 180]):
+            item.update(seconds=seconds, input_tokens=2, output_tokens=1)
+        self.result.write_bytes(json.dumps(self.response).encode())
+        review.check(self.request, self.result, self.output)
+        receipt = json.loads((self.output / "evidence.json").read_bytes())
+        self.assertEqual(receipt["empty_segments"], 1)
+        self.assertEqual(
+            [x["probe_deadline"] for x in receipt["cases"][:4]],
+            ["exceeded", "exceeded", "within", "within"],
+        )
+        self.assertEqual(receipt["cases"][0]["deadline"], "within")
+        self.assertFalse(receipt["device_verified"])
+        sheet = (self.output / "review.txt").read_text()
+        self.assertIn("1 ohne abgeschlossene Fälle", sheet)
+        self.assertIn("Beide Fristen eingehalten · 1 von 10", sheet)
+        self.assertIn("Zugehörige Probe · 55 s · Frist überschritten", sheet)
+
+    def test_unmapped_segments_do_not_assign_the_best_or_worst_time_to_a_case(self):
+        self.response["telemetry"] = {
+            "device": "cpu",
+            "segments": [{"probe_seconds": 12}, {"probe_seconds": 49}],
+            "probe_seconds": 49,
+            "probe_aggregation": "maximum of individual measured probes",
+        }
+        self.result.write_bytes(json.dumps(self.response).encode())
+        review.check(self.request, self.result, self.output)
+        receipt = json.loads((self.output / "evidence.json").read_bytes())
+        self.assertEqual(receipt["probe_deadline"], "exceeded")
+        self.assertTrue(all(x["probe_deadline"] == "unknown" for x in receipt["cases"]))
+        self.assertIsNone(receipt["empty_segments"])
+
+    def test_partial_overlapping_or_conflicting_segments_are_rejected_before_review(self):
+        first = {"validated_cases": review.IDS[:2]}
+        rest = {"validated_cases": review.IDS[2:]}
+        for parts in (
+            [first],
+            [first, rest, first],
+            [first, rest, {}],
+            [first, rest, {"validated_cases": ["K11"]}],
+            [first | {"validated_cases": ["A01", "A01"]}, rest],
+            [first | {"validated_cases": "A01"}, rest],
+            [first | {"context": 8192}, rest],
+            [first | {"context": 6144.0}, rest],
+            [first | {"device": "simulation"}, rest],
+            [first | {"process_stopped": False}, rest],
+            [first | {"complete_range": True, "cancelled": True}, rest],
+            [first | {"complete_range": True, "guard": True}, rest],
+            [first | {"complete_range": True, "returncode": -9}, rest],
+            [first | {"completed": 3, "continued_from": 0}, rest],
+            [first | {"completed": 2, "continued_from": 1}, rest],
+            [first | {"completed": 2, "continued_from": 0, "expected_last": 1}, rest],
+            [
+                first
+                | {"completed": 2, "continued_from": 0, "expected_last": 3, "complete_range": True},
+                rest,
+            ],
+        ):
+            with self.subTest(parts=parts):
+                telemetry = {"device": "cpu", "context": 6144, "segments": parts}
+                self.result.write_bytes(
+                    json.dumps(self.response | {"telemetry": telemetry}).encode()
+                )
+                self.rejected()
+
+    def test_a_failed_overall_run_cannot_claim_completion(self):
+        for failure in (
+            {"cancelled": True},
+            {"forced_termination": True},
+            {"returncode": -9},
+            {"cancelled": 0},
+            {"returncode": False},
+            {"complete_range": False},
+        ):
+            for stats in (failure, {"model": failure}):
+                with self.subTest(stats=stats):
+                    self.result.write_bytes(
+                        json.dumps(self.response | {"telemetry": stats}).encode()
+                    )
+                    self.rejected()
+
+    def test_untimed_replies_still_require_space_for_the_input_and_output(self):
+        self.result.write_bytes(
+            json.dumps(self.response | {"telemetry": {"context": 4096}}).encode()
+        )
+        self.rejected()
+
     def test_no_device_claim_even_if_the_file_names_a_card(self):
         for i, (device, label) in enumerate(
             [

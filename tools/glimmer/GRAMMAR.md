@@ -52,7 +52,11 @@ Anwendung ab.
 
 Für jede Anfrage erzeugt [inference.prompt](inference.py) die Eingabe
 einschließlich Chatvorlage und prüft den Platz für die Antwort im
-Standardkontext von 32.768 Token. Für die JSON-Grammatik gilt die
+Standardkontext von 32.768 Token. Gibt die Ergebnisdatei einen kleineren
+Kontext an, gilt er für die 40 JobFINDER-Aufträge und die Verbindungsprobe.
+Die Prüfung vergleicht dabei die angegebenen Eingabetoken mit der Zahl aus
+der tatsächlichen Chatvorlage. Die drei Partnerbeispiele sind unabhängig
+davon. Für die JSON-Grammatik gilt die
 Vokabulargröße aus `text_config`. Wie im JSON-Zweig des
 [festgelegten vLLM-Stands](README.md) bleiben die Plätze der Spezialtoken
 leer. XGrammar prüft und kompiliert jedes Schema einmal mit

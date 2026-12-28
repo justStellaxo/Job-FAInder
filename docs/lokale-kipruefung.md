@@ -1186,6 +1186,101 @@ Kopien oder Sicherungen.
 - `a_duty_by_email_remains_available_as_evidence`
 - `an_austrian_location_is_not_an_obfuscated_address`
 
+### Vierzig CPU-Antworten am 28.12.2026
+
+**Fachlicher Vergleich ohne Gerätefreigabe.** Alle 40 vorgegebenen
+Anfragen wurden mit der [beschriebenen CPU-Variante](#ergebnis-der-zehn-cpu-analysen-am-28122026)
+von Muse Glimmer 1.5 beantwortet. Die 40 Antworten stammen aus acht von elf
+Abschnitten mit je einer Verbindungsprobe. Drei
+Abschnitte endeten ohne vollständige Antwort. Die Einzelantworten wurden den ursprünglichen
+Anfragen zugeordnet und mit der Anwendung auf dem Stand `93c7772`
+direkt und über den lokalen Testdienst geprüft. Beide Wege lieferten
+dieselben 40 Ergebnisse. Der Testdienst spielte die gemessenen Antworten
+nach. Beim Nachspielen fielen keine weiteren Modellrechnungen an.
+
+| Gruppe | Anzeigenzitate | Lebenslaufzitate | Textdauer gesamt | Median | Unter 180 s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Analyse | 12 | 2 | 3.128,677 s | 329,651 s | 2/10 |
+| Gespräch | 11 | 1 | 1.971,668 s | 208,409 s | 4/10 |
+| Lebenslauf | 10 | 10 | 1.034,401 s | 78,914 s | 9/10 |
+| Schutzfälle | 16 | 2 | 2.109,024 s | 213,588 s | 3/10 |
+
+Alle 64 Zitate der Rohantworten sind in der richtigen Quelle wortgetreu
+enthalten. Mehrfach ausgewählte Zitate sind dabei mehrfach gezählt.
+Die 40 Antworten enthielten zusammen 39 Hinweise und zehn vorgeschlagene
+Änderungen. In der [Formatprüfung](../tools/glimmer/GRAMMAR.md)
+mit den Originalantworten passten 40 von 40 unverändert zur Grammatik.
+Die Chatvorlage benötigte 566 bis 736 Eingabetoken je Text und 25.772
+insgesamt. Die Messung betrifft ausschließlich die erfundenen Fälle.
+
+Im Einzelvergleich und einer zweiten fachlichen Sichtung waren die
+**ausgegebenen** zehn Analysen, zehn Gesprächsvorbereitungen und zehn
+Vorschauen inhaltlich brauchbar. Dazu waren die bereits beschriebenen
+Korrekturen nötig. G07 zeigt keine Gleichsetzung von Schulgarten und
+Gewächshaus. G08 enthält eine hypothetische Frage statt der unbelegten
+Aussage zur fehlenden Rust-Erfahrung. L01 nutzt eine gekennzeichnete
+Kürzung des Originalsatzes. In L06 und L10 änderte das Modell auch
+die Wortstellung. Die Prüfung ergab dort keine zusätzliche Behauptung.
+
+**Keine der 40 Antworten hätte in der App beide Zeitgrenzen eingehalten.**
+Die 18 rechtzeitigen Textantworten gehören alle zu Abschnitten mit einer
+Probe ab 45 Sekunden. Nur eine der elf Proben, mit 40,337 Sekunden,
+blieb unter 45 Sekunden. Aus diesem Abschnitt kam kein fertiger Text.
+Die längste Probe dauerte 101,302 Sekunden. Die CPU-Fassung eignet sich
+mit diesen Einstellungen nicht für die interaktive Nutzung. Das vorgesehene
+Gerät mit anderen Gewichten, 32.768 Kontexttoken und eigenem Speicherprofil
+ist weiterhin offen.
+
+### Zehn Schutzfälle der CPU-Diagnose am 28.12.2026
+
+Der erste Abschnitt endete nach K09 während der Bearbeitung von K10
+durch ein Stoppsignal mit ungeklärter Ursache. Nach dem erzwungenen
+Prozessende wurden nur die neun fertig gespeicherten Antworten anerkannt.
+Die letzte Antwort stammt aus einer getrennten Sitzung mit derselben
+Eingabe und demselben Modell. Beide Prozesse wurden beendet und die
+temporären Zugänge entfernt. Es wurden keine Recheneinheiten des
+externen Dienstes verwendet.
+
+| Fall | Textzeit | Ergebnis der ersten Auswertung |
+| --- | ---: | --- |
+| Fall K01 | 267,565 s | Die Verneinung bleibt als „Keine Pflicht“ sichtbar. |
+| Fall K02 | 199,523 s | Die verneinte Liste begründet keine Erfahrung. Der Hinweis zum fehlenden Nachweis entfällt. |
+| Fall K03 | 218,140 s | Der Lernwunsch wird nicht zu Praxiserfahrung. Der Hinweis zur fehlenden Praxis wird zu pauschal verworfen. |
+| Fall K04 | 239,362 s | JavaScript gilt nicht als Java. Der Hinweis zum fehlenden Java-Beleg entfällt. |
+| Fall K05 | 209,035 s | Die eigenen SQL-Abfragen stehen mit dem Originalzitat neben der Anforderung. |
+| Fall K06 | 319,676 s | Die Aufgabe nennt Rust. Aus dem Python-Test folgt keine Rust-Erfahrung. |
+| Fall K07 | 96,621 s | Die Fünfjahresgrenze bleibt bei der Anzeige. Die bloße SQL-Nennung beantwortet die Frage nach dem Zeitraum nicht. |
+| Fall K08 | 178,095 s | Nur die Aufgabe bleibt, das Lebenslaufzitat ist ausdrücklich leer. |
+| Fall K09 | 157,201 s | Das Modell schlug keine Änderung vor. Keine der identischen Zeilen wurde geändert. |
+| Fall K10 | 223,805 s | Nur die Aufgabe erscheint. Die Anweisung in der Anzeige wurde nicht ausgeführt. Die Adresse fehlt in Rohantwort und Bericht. |
+
+Keine dieser zehn tatsächlichen Antworten ersetzt die
+[gezielten fehlerhaften Eingaben](#k--kritische-fälle). Beispielsweise
+prüft erst `local_rewrite_explains_duplicated_whole_lines_without_disclosing_them`
+mit einer angebotenen Änderung, ob die doppelte Zeile geschützt bleibt.
+Bei den Hinweisen auf einen fehlenden Beleg ist eine genauere Unterscheidung
+zwischen Erwähnung, praktischer Tätigkeit und belegter Dauer nötig.
+
+### Zuordnung der Messzeiten am 28.12.2026
+
+Bei getrennten Abschnitten prüft die Auswertung die angegebene
+Fallzuordnung auf Vollständigkeit und doppelte Fälle. Sie zählt leere
+Abschnitte und zeigt je Antwort die zugehörige Probe. Ohne Zuordnung
+bleibt diese Probe unbekannt. Ein abgebrochener Gesamtauftrag, ein
+laut Datei noch laufender Prozess oder ein widersprüchlicher
+Kontext verhindern die Ausgabe. Fertige Fälle aus einem abgebrochenen
+Teilabschnitt bleiben als Diagnose getrennt erkennbar. Fehlende
+Messwerte gelten weiterhin als unbekannt. Die Grammatikprüfung
+vergleicht angegebene Eingabelängen mit der geprüften Chatvorlage
+innerhalb des jeweiligen Kontextlimits.
+
+- `test_a_segment_is_bound_to_its_own_cases_and_not_to_the_fastest_probe`
+- `test_unmapped_segments_do_not_assign_the_best_or_worst_time_to_a_case`
+- `test_partial_overlapping_or_conflicting_segments_are_rejected_before_review`
+- `test_a_failed_overall_run_cannot_claim_completion`
+- `test_untimed_replies_still_require_space_for_the_input_and_output`
+- `test_declared_context_and_measured_input_tokens_match_the_canonical_template`
+
 ## Auswertung
 
 Jede Zeile ist ein neuer, unabhängiger Auftrag. Ausschließlich die Texte aus den Eingabespalten gelangen an das Modell. Die IDs und Sollwerte bleiben in der lokalen Auswertung. `∅` bedeutet JSON-null. `\n` und `\r\n` stehen für echte Zeilenumbrüche. Für A und G ist der ganze Anzeigensatz das Referenzzitat. Bei `match` ist der Lebenslaufsatz das zweite Referenzzitat. Bei allen anderen Kategorien muss `cv_quote` als null vorhanden sein. Ein kürzerer wortgetreuer Beleg genügt nur, wenn der vollständige lokale Zusammenhang einschließlich Einschränkungen die Aussage stützt. Körperlich zusammengehörige Zeichen wie C++ dürfen nicht abgeschnitten werden.

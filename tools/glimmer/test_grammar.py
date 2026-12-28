@@ -91,6 +91,57 @@ class GrammarTest(unittest.TestCase):
             grammar.check(Path("request.json"), Path("tokenizer"), Path("result.json"))
         load.assert_not_called()
 
+    def test_declared_context_and_measured_input_tokens_match_the_canonical_template(self):
+        raw = batch(example())
+        examples, _ = grammar.cases(raw)
+        request_data = grammar.review.request_data(raw)
+        response = {key: request_data[key] for key in ("project", "version", "request_id")}
+        tokenizer = Mock()
+        tokenizer.apply_chat_template.return_value = "Vorlage<|start|>assistant"
+        tokenizer.encode.return_value = [200000] + [4] * 565
+        answers = [
+            {
+                "index": i,
+                "finish_reason": "stop",
+                "content": service._encode(reply).decode(),
+                "seconds": 1.0,
+                "input_tokens": 566,
+                "output_tokens": 5,
+            }
+            for i, (_, reply) in enumerate(examples[:40])
+        ]
+        for context, declared, probe_tokens, valid in (
+            (4662, 566, 566, True),
+            (6144, 565, 566, False),
+            (4097, 1, 566, False),
+            (6144, 566, 565, False),
+            (4097, None, 566, False),
+        ):
+            results = [dict(item, input_tokens=declared) for item in answers]
+            if declared is None:
+                for item in results:
+                    for key in ("input_tokens", "output_tokens", "seconds"):
+                        item.pop(key)
+            meta = {"model": {"context": context, "probe_input_tokens": probe_tokens}}
+            packet = response | {"telemetry": meta, "status": "ok", "result": results}
+            with (
+                self.subTest(context=context, declared=declared, probe_tokens=probe_tokens),
+                patch.object(grammar.review, "read", side_effect=[raw, service._encode(packet)]),
+                patch.object(
+                    grammar, "load_tokenizer", return_value=(tokenizer, 100, [200001, 200008])
+                ),
+                patch.object(grammar, "version", side_effect=["0.2.9", "5.27.0"]),
+                patch.object(grammar, "json_vocabulary"),
+                patch.object(grammar, "replay"),
+                patch.object(grammar, "accepts", return_value=True),
+                patch.dict("sys.modules", {"xgrammar": Mock()}),
+            ):
+                if valid:
+                    self.assertEqual(grammar.check(None, None, True), ([566] * 40, 40, 0))
+                else:
+                    with self.assertRaises((ValueError, grammar.inference.InferenceError)):
+                        grammar.check(None, None, True)
+
     def test_diagnostic_preserves_values_and_does_not_count_as_success(self):
         body = example(edit=True, cv="Post")
         schema = service._validate(body)["schema"]

@@ -75,7 +75,20 @@ vorbereitete Antwort.
   sind markiert. Fehlende Werte und Nullmessungen zählen als unbekannt.
   Bei einer Diagnose in mehreren Abschnitten muss die längste angegebene
   Probe mit dem angegebenen Maximum übereinstimmen. Die Auswertung nennt
-  die Anzahl der Abschnitte. Sie prüft keine Laufzeiten nach.
+  die Anzahl der Abschnitte. Sie unterscheidet pro Gruppe Textzeit
+  und Einhaltung beider Fristen. Die Zeiten stammen aus der Datei.
+  Sie werden beim Nachspielen nicht erneut gemessen.
+- Gibt es `segments` mit `validated_cases`, muss jeder Abschnitt
+  seine fertigen Fälle benennen. Leere Listen kennzeichnen Abschnitte
+  ohne Ergebnis. Alle 40 Fälle müssen genau einmal zugeordnet sein.
+  Eine abgebrochene Teilrechnung kann bereits fertige Einzelantworten
+  enthalten. Deren Zuordnung muss mit den angegebenen Positionen
+  übereinstimmen. Bei `continued_from` und `completed` zählt die
+  Position in der gesamten Vorlage. Null abgeschlossene Fälle können
+  als `completed: 0` angegeben werden. Ein abgebrochener Gesamtauftrag
+  oder ein laut Datei noch laufender Prozess wird abgewiesen.
+  Ohne Fallzuordnung bleibt die zugehörige Probe bei mehreren
+  Abschnitten unbekannt.
 - `reports.json` enthält dieselben 40 strukturierten Prüfergebnisse aus
   der Anwendung. Für Vergleiche nach einer Änderung der Belegprüfung
   dieselbe Vorlage und dieselbe Ergebnisdatei nochmals in einen neuen
@@ -86,7 +99,9 @@ vorbereitete Antwort.
   Vorlage, das Archiv, falls vorhanden, die entpackte Ergebnisdatei,
   beide Ausgaben, die festgelegten Fälle und die beteiligten Quelldateien.
   Je Fall enthält der Nachweis die Prüfsummen von Eingabe und Antwort,
-  die Entscheidung der App und die Einhaltung der Zeitgrenze.
+  die Entscheidung der App sowie `deadline` für die Antwort und
+  `probe_deadline` für die zugehörige Probe. `empty_segments` zählt
+  die Abschnitte ohne fertigen Fall und bleibt ohne Zuordnung leer.
   `omitted_edits` zählt ausgelassene Vorschläge, `shortened_edits`
   die lokal aus dem Original gekürzten unter den verbliebenen
   Vorschlägen. Beide Angaben entfallen bei null. Der Nachweis enthält

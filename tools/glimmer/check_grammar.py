@@ -118,7 +118,7 @@ def extra_examples():
     )
 
 
-def cases(raw, result_path=None):
+def cases(raw):
     request = review.request_data(raw)
     examples = []
     schemas = {}
@@ -151,10 +151,7 @@ def cases(raw, result_path=None):
         }
         service._validate(body)
         examples.append((body, answer))
-    answers = []
-    if result_path:
-        answers, _ = review.validate_result(review.read(result_path), request, raw)
-    return examples, answers
+    return examples, request
 
 
 def load_tokenizer(source):
@@ -221,7 +218,19 @@ def reordered(content, schema):
 
 
 def check(request_path, source, result_path=None):
-    examples, answers = cases(review.read(request_path), result_path)
+    raw = review.read(request_path)
+    examples, request = cases(raw)
+    answers = []
+    context = service.CONTEXT
+    probe_tokens = None
+    if result_path:
+        result = review.read(result_path)
+        answers, _ = review.validate_result(result, request, raw)
+        stats = review.parse(result).get("telemetry", {})
+        context = review.context_limit(stats)
+        probe_tokens = stats.get(
+            "probe_input_tokens", stats.get("model", {}).get("probe_input_tokens")
+        )
     inference.offline()
     os.environ["CUDA_VISIBLE_DEVICES"] = ""
     require(version("xgrammar") == "0.2.9" and version("transformers") == "5.27.0")
@@ -234,7 +243,15 @@ def check(request_path, source, result_path=None):
     counts = []
     matched = reordered_only = 0
     for index, (body, answer) in enumerate(examples):
-        counts.append(len(inference.prompt(tokenizer, body, service.CONTEXT)))
+        # The three partner examples are independent of this JobFINDER run.
+        is_probe = index == len(review.IDS)
+        limit = context if index < len(review.IDS) or is_probe else service.CONTEXT
+        count = len(inference.prompt(tokenizer, body, limit))
+        if index < len(answers) and "input_tokens" in answers[index]:
+            require(answers[index]["input_tokens"] == count)
+        if is_probe and probe_tokens is not None:
+            require(probe_tokens == count)
+        counts.append(count)
         schema = body["response_format"]["json_schema"]["schema"]
         service._reply(service._encode(answer).decode(), schema)
         key = service._encode(schema).decode()

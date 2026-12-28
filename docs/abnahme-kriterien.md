@@ -422,6 +422,10 @@ sind getrennte Teilnachweise.
   Modell, Ressourceneinsatz, Fehler und Wiederholungsnachweis festhalten.
   Der [Nachweis je Auswertung](lokale-kipruefung.md#vergleich-der-prüfergebnisse-am-28122026)
   umfasst Vorlagenstand, Antworten, Zeitpunkt, Prüfweg und Fristeinhaltung.
+  Die [40 CPU-Antworten](lokale-kipruefung.md#vierzig-cpu-antworten-am-28122026)
+  sind fachlich geprüft. Keine hielt beide Fristen ein. Die zugehörigen
+  [Schutzfälle](lokale-kipruefung.md#zehn-schutzfälle-der-cpu-diagnose-am-28122026)
+  bleiben getrennt von den vorgegebenen Fehlantworten.
   Die [Linux-Prüfung](lokale-kipruefung.md#linux-test-mit-gespeicherten-antworten-am-28122026)
   deckt außerdem zwei ausgelassene Vorschläge, Löschen, Kopieren und
   die getrennten Zustimmungen nach einem Schlüsselwechsel ab.

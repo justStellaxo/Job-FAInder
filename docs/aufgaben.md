@@ -47,20 +47,26 @@ CPU-Diagnose verwendet andere Gewichte. Alle Beispiele sind erfunden.
 | KI-01 | [Einrichtung](../tools/glimmer/README.md), Sitzungsbindung und [drei getrennte Zugänge](lokale-kipruefung.md#drei-getrennte-zugänge-am-28122026) mit einer simulierten Modellinstanz | Gemeinsamer Textbetrieb mit den vorgesehenen Gewichten und den Partneranwendungen |
 | KI-02 | 30 positive Musterfälle und zwölf Schutzfälle. Die CPU-Antworten sind unten getrennt ausgewertet. | Analyse, Gespräch und Lebenslauf auf dem Zielgerät fachlich bewerten |
 | KI-03 | Zustimmung, Entwurf, Abbruch, Ausfall und Neustart im [Linux-Fenster](lokale-kipruefung.md#glimmer-im-linux-fenster-am-28122026). Für 524.288 Token sind nur die Schutzprüfungen mit simulierter Kapazität belegt. | Tatsächlichen Speicherbedarf, Laufzeiten und Abbruch auf dem Zielgerät messen |
-| KI-04 | [Sieben Antwortformate](../tools/glimmer/GRAMMAR.md) mit echtem Tokenizer, 109 Python-Prüfungen und 40 Anfragen über den [lokalen Testdienst](../tools/glimmer/REVIEW.md#über-die-lokale-verbindung-nachprüfen) mit vorgegebenen Antworten | Gerätebetrieb und fachliche Qualität für alle Gruppen belegen. K11 und K12 bleiben reine Bedienprüfungen. |
+| KI-04 | [Sieben Antwortformate](../tools/glimmer/GRAMMAR.md) mit echtem Tokenizer, 115 Python-Prüfungen und 40 Anfragen über den [lokalen Testdienst](../tools/glimmer/REVIEW.md#über-die-lokale-verbindung-nachprüfen) mit vorgegebenen Antworten | Gerätebetrieb und fachliche Qualität für alle Gruppen belegen. K11 und K12 bleiben reine Bedienprüfungen. |
 
-**Ergebnisse der CPU-Diagnose**
+**[Ergebnisse der CPU-Diagnose](lokale-kipruefung.md#vierzig-cpu-antworten-am-28122026)**
+
+Die fachliche Zweitprüfung ergab je zehn inhaltlich brauchbare Analysen,
+Gesprächsvorbereitungen und Vorschauen. In den Rohantworten stimmten
+alle 64 Zitate. Die Diagnose hat keine interaktive Sitzung bestanden.
 
 | Gruppe | Fachlicher Stand | Textfrist unter 180 Sekunden |
 | --- | --- | --- |
 | [Stellenanalyse](lokale-kipruefung.md#ergebnis-der-zehn-cpu-analysen-am-28122026) | 14 von 14 Zitaten stimmen. | 2 von 10 |
 | [Gesprächsvorbereitung](lokale-kipruefung.md#zehn-gesprächsberichte-aus-der-cpu-diagnose-am-28122026) | Nach Korrekturen für G05 und G08 sind zehn Fragen brauchbar. | 4 von 10 |
-| [Lebenslauf](lokale-kipruefung.md#zehn-lebenslaufantworten-auf-der-cpu-am-28122026) | 20 von 20 Zitaten stimmen. Bei L01 ist die Modellformulierung mehrdeutig. | 9 von 10 |
+| [Lebenslauf](lokale-kipruefung.md#zehn-lebenslaufantworten-auf-der-cpu-am-28122026) | 20 von 20 Zitaten stimmen. L01 ist als Kürzung des Originals gekennzeichnet. | 9 von 10 |
+| [Schutzfälle K01 bis K10](lokale-kipruefung.md#zehn-schutzfälle-der-cpu-diagnose-am-28122026) | 18 von 18 Zitaten stimmen. Kein falscher Erfahrungsbeleg angezeigt. | 3 von 10 |
 
 Die letzte Spalte zählt nur die Dauer der jeweiligen Textantwort.
-Bei der Lebenslaufgruppe dauerte bereits die Verbindungsprobe 53,1
-Sekunden. Die App hätte nach 45 Sekunden abgebrochen und keinen der
-zehn Texte gesendet.
+Bei keiner der 40 Antworten war die [zugehörige Verbindungsprobe](lokale-kipruefung.md#zuordnung-der-messzeiten-am-28122026)
+unter 45 Sekunden. Die App hätte schon bei der Probe abgebrochen.
+Für K03 und K07 wird die nächste Prüfung der Hinweise zu fehlenden
+Belegen die praktische Tätigkeit und den Zeitraum getrennt betrachten.
 
 <details>
 <summary>Einzelprüfungen zu Belegen, Bedienung und Datenschutz</summary>
