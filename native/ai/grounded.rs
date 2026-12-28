@@ -34,7 +34,7 @@ static PRIVATE: LazyLock<Regex> = LazyLock::new(|| {
     .unwrap()
 });
 
-pub(super) fn private(text: &str) -> bool {
+pub(crate) fn private(text: &str) -> bool {
     // A CV date range is not a telephone number. Still check the rest of the line.
     static YEARS: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"\b(?:19|20)\d{2}\s*[-–—]\s*(?:19|20)\d{2}\b").unwrap());

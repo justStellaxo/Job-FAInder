@@ -620,7 +620,9 @@ impl Store {
             e.mail_draft = None;
             // The answers may quote the CV.
             e.analysis.clear();
+            e.analysis_source = None;
             e.interview.clear();
+            e.interview_source = None;
             if what.versions {
                 e.versions.clear();
             }

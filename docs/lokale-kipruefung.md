@@ -777,6 +777,48 @@ ausgeschlossene Einarbeitung rechtfertigen keine solche Rückfrage.
 - `conflicting_information_cannot_supply_an_onboarding_question`
 - `the_start_date_does_not_determine_how_long_training_lasts`
 
+### Gespeicherte Antworten und Zustimmung am 28.12.2026
+
+Acht neue Gegenproben unter Linux scheiterten zunächst und bestanden
+nach den Korrekturen. Alle 42 Bedienprüfungen für Glimmer und die
+Anpassung des Lebenslaufs bestanden. Die lokalen Antworten stammen
+aus einem Testdienst. Für die Schlüsselprüfung wurde keine externe
+Anfrage gestellt. Die Kopierprüfungen lesen den Kopierbefehl der App.
+Sie verändern die Zwischenablage des Rechners nicht.
+
+Eine Änderung im Schlüsselfeld einer offenen Anpassung ließ das
+Häkchen der Einzelanalyse gesetzt. Jetzt erlöschen beide Zustimmungen
+auch beim Leeren und erneuten Befüllen des Felds. Derselbe Schutz gilt
+beim Wechsel des Modells und beim Entfernen des Schlüssels.
+
+- `changing_the_session_key_in_a_proposal_revokes_both_cv_permissions`
+- `changing_openai_settings_expires_consent_without_starting_a_request`
+
+Die gespeicherte Antwort nennt den ursprünglichen Anbieter. Lokale
+Prüfsummen der tatsächlich verwendeten Texte unterscheiden eine
+geänderte Anzeige von einem geänderten Lebenslauf. Wenn der Lebenslauf
+bei der Anfrage fehlte, führt seine Änderung zu keiner Warnung.
+Wird der benutzte Text wiederhergestellt, entfällt die Warnung.
+Alte Antworten ohne diese Information bleiben lesbar. Die App
+kennzeichnet ihre Herkunft als unbekannt.
+
+- `stored_local_answer_tracks_only_the_inputs_actually_used_after_reopening`
+- `a_saved_cloud_answer_does_not_inherit_the_next_provider_or_access_data`
+- `past_interview_carries_the_cv_change_notice_even_on_the_clipboard`
+- `old_answers_without_source_information_are_identified_per_posting`
+
+Beim Kopieren wird die aktuelle Stelle mit der Art der Auswertung
+ergänzt. Im Gegenversuch enthielt die importierte Überschrift eine
+erfundene E-Mail-Adresse, das Ortsfeld eine Straßenanschrift.
+Beide Felder fehlen in der Kopie. Ebenso fehlen der Absender des
+Jobalarms, interne Notizen und die neue Lebenslauffassung. Zitate der
+gespeicherten Antwort bleiben erhalten. Beim Löschen der Antwort oder
+Entfernen des Lebenslaufs samt Antworten verschwinden auch die
+zugehörigen Prüfsummen aus dem aktuellen Datenbestand.
+
+- `copying_an_answer_cannot_add_contact_details_from_an_imported_heading`
+- `deleting_an_answer_or_erasing_the_cv_forgets_the_corresponding_source`
+
 ## Auswertung
 
 Jede Zeile ist ein neuer, unabhängiger Auftrag. Ausschließlich die Texte aus den Eingabespalten gelangen an das Modell. Die IDs und Sollwerte bleiben in der lokalen Auswertung. `∅` bedeutet JSON-null. `\n` und `\r\n` stehen für echte Zeilenumbrüche. Für A und G ist der ganze Anzeigensatz das Referenzzitat. Bei `match` ist der Lebenslaufsatz das zweite Referenzzitat. Bei allen anderen Kategorien muss `cv_quote` als null vorhanden sein. Ein kürzerer wortgetreuer Beleg genügt nur, wenn der vollständige lokale Zusammenhang einschließlich Einschränkungen die Aussage stützt. Körperlich zusammengehörige Zeichen wie C++ dürfen nicht abgeschnitten werden.

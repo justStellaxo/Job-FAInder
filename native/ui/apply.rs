@@ -8,6 +8,43 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 mod packet;
 mod tailoring;
 
+fn answer_origin(source: Option<&AnswerSource>, job: &str, cv: &str) -> String {
+    let Some(source) = source else {
+        return "Anbieter und Textstand unbekannt".into();
+    };
+    let provider = if source.glimmer { "Glimmer" } else { "OpenAI" };
+    let used = if source.used_cv() {
+        "Mit Lebenslauf"
+    } else {
+        "Ohne Lebenslauf"
+    };
+    let change = match source.changes(job, cv) {
+        (true, true) => " · Stellenanzeige und Lebenslauf haben sich seitdem geändert.",
+        (true, false) => " · Die Stellenanzeige hat sich seitdem geändert.",
+        (false, true) => " · Der Lebenslauf hat sich seitdem geändert.",
+        (false, false) => "",
+    };
+    format!("{provider} · {used}{change}")
+}
+
+/// Use only the posting visible in the application, never internal source
+/// identifiers, private notes, live profile data or the mail alert sender.
+fn copy_heading(job: &Job, interview: bool) -> String {
+    let kind = if interview {
+        "Gesprächsvorbereitung"
+    } else {
+        "Stellenanalyse"
+    };
+    let mut parts = vec![kind.to_owned()];
+    for field in [&job.title, &job.company, &job.location] {
+        let label = field.split_whitespace().collect::<Vec<_>>().join(" ");
+        if !label.is_empty() && label.chars().count() <= 150 && !ai::private_excerpt(&label) {
+            parts.push(label);
+        }
+    }
+    parts.join(" · ")
+}
+
 /// Only text belonging to this posting can be resumed. A profile PDF or
 /// a selected enclosure by itself has no editor in the application.
 pub(super) fn draft_section(e: &Entry) -> Option<Section> {
@@ -469,11 +506,20 @@ impl App {
         }
         let e = self.w.entries.get_mut(key).unwrap();
         let mut deleted = false;
-        for (title, text, interview) in [
-            ("Gespeicherte KI-Einschätzung", &mut e.analysis, false),
+        let posting = e.job.with_employer(e.board.as_ref());
+        let current =
+            (e.analysis_source.is_some() || e.interview_source.is_some()).then(|| posting.text());
+        for (title, text, source, interview) in [
+            (
+                "Gespeicherte KI-Einschätzung",
+                &mut e.analysis,
+                &mut e.analysis_source,
+                false,
+            ),
             (
                 "Gespeicherte KI-Gesprächsvorbereitung",
                 &mut e.interview,
+                &mut e.interview_source,
                 true,
             ),
         ] {
@@ -483,6 +529,12 @@ impl App {
             egui::CollapsingHeader::new(title)
                 .default_open(true)
                 .show(ui, |ui| {
+                    let origin = answer_origin(
+                        source.as_deref(),
+                        current.as_deref().unwrap_or_default(),
+                        &self.w.profile.cv,
+                    );
+                    ui.strong(&origin);
                     ui.small("Ungeprüfte KI-Antwort. Die Passung zum Profil wird unabhängig davon nach festen Regeln berechnet.");
                     ui.label(text.as_str());
                     if interview && let Some((_, review)) = &self.apply.review {
@@ -491,10 +543,12 @@ impl App {
                     }
                     ui.horizontal_wrapped(|ui| {
                         if ui.button("Antwort kopieren").clicked() {
-                            ui.ctx().copy_text(text.clone());
+                            let heading = copy_heading(&posting, interview);
+                            ui.ctx().copy_text(format!("{heading}\n{origin}\n{text}"));
                         }
                         if ui.button("Antwort löschen").clicked() {
                             text.clear();
+                            *source = None;
                             deleted = true;
                         }
                     });
@@ -543,7 +597,7 @@ impl App {
                                 .into();
                         return Ok(());
                     }
-                    app.keep_answer(id, &key, interview, result?)
+                    app.keep_answer(id, &key, interview, cv.is_some(), result?)
                 }))
             });
         }
@@ -555,16 +609,24 @@ impl App {
         id: i64,
         key: &str,
         interview: bool,
+        used_cv: bool,
         text: String,
     ) -> Result<()> {
         let Some(mut e) = self.w.entries.get(key).filter(|_| self.id == id).cloned() else {
             return Ok(());
         };
+        let source = Some(Box::new(AnswerSource::new(
+            self.glimmer.is_some(),
+            &e.job.with_employer(e.board.as_ref()).text(),
+            used_cv.then_some(self.w.profile.cv.as_str()),
+        )));
         let text = format!("Stand {}\n{text}", now());
         if interview {
             e.interview = text;
+            e.interview_source = source;
         } else {
             e.analysis = text;
+            e.analysis_source = source;
         }
         self.db.save_entry(self.id,key,&e).map_err(|_|anyhow!(
             "Die neue Antwort konnte nicht gespeichert werden. Die bisherige Fassung bleibt erhalten."))?;

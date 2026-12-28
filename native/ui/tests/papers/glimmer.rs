@@ -33,7 +33,7 @@ fn old_profile_or_removed_posting_never_exposes_an_answer_in_another_view() -> R
     let dir = tempfile::tempdir()?;
     let (mut app, _, key) = posting(dir.path())?;
     for (id, key) in [(app.id + 1, key.as_str()), (app.id, "deleted")] {
-        let _ = app.keep_answer(id, key, false, "Privattext".into());
+        let _ = app.keep_answer(id, key, false, false, "Privattext".into());
         assert!(app.answer.is_empty());
         assert!(!app.status.contains("Privattext"));
     }
@@ -239,7 +239,7 @@ fn failed_ai_report_save_retains_the_original_in_memory_and_on_disk() -> Result<
     let db = rusqlite::Connection::open(dir.path().join("workspace.sqlite3"))?;
     db.execute_batch("CREATE TRIGGER blocked BEFORE INSERT ON entries BEGIN SELECT RAISE(ABORT,'MARKER-ZEDER'); END;")?;
     let error = app
-        .keep_answer(app.id, &key, false, "Neue Analyse".into())
+        .keep_answer(app.id, &key, false, false, "Neue Analyse".into())
         .unwrap_err()
         .to_string();
     assert!(!error.contains("MARKER-ZEDER") && error.contains("bisherige"));
@@ -788,5 +788,197 @@ fn a_pending_cv_request_never_preselects_the_next_analysis_after_discard() -> Re
             .unwrap()
             .is_disabled()
     );
+    Ok(())
+}
+
+fn copy_answer(app: &mut App, ctx: &egui::Context) -> String {
+    let output = shell::press_output(app, ctx, TALL, "Antwort kopieren");
+    let mut copies =
+        output
+            .platform_output
+            .commands
+            .into_iter()
+            .filter_map(|command| match command {
+                egui::OutputCommand::CopyText(text) => Some(text),
+                _ => None,
+            });
+    let text = copies.next().unwrap();
+    assert!(copies.next().is_none());
+    text
+}
+
+#[test]
+fn stored_local_answer_tracks_only_the_inputs_actually_used_after_reopening() -> Result<()> {
+    for with_cv in [false, true] {
+        let dir = tempfile::tempdir()?;
+        let (mut app, ctx, key) = posting(dir.path())?;
+        let (local, server) = fixture(200, answer());
+        app.glimmer = Some(local);
+        if with_cv {
+            press_named(&mut app, &ctx, INCLUDE);
+        }
+        press_named(&mut app, &ctx, ANALYSE);
+        finish(&mut app)?;
+        server.join().unwrap();
+        let original = app.db.load(app.id)?.entries[&key].analysis.clone();
+        assert!(original.contains(JOB));
+        drop(app);
+        let mut app = App::new(Store::open(dir.path())?, false)?;
+        app.select(Some(key.clone()));
+        assert!(app.glimmer.is_none());
+        let source = if with_cv {
+            "Glimmer · Mit Lebenslauf"
+        } else {
+            "Glimmer · Ohne Lebenslauf"
+        };
+        let report = shown(&mut app, &ctx).join("\n");
+        assert!(report.contains(source));
+        assert!(!report.contains("seitdem geändert"));
+        app.w.profile.cv = "Ich nutze SQL. NEUE-FASSUNG".into();
+        app.persist_profile()?;
+        let report = shown(&mut app, &ctx).join("\n");
+        assert_eq!(report.contains("seitdem geändert"), with_cv);
+        app.w.entries.get_mut(&key).unwrap().job.description = "Neue Aufgabe.".into();
+        app.save(&key)?;
+        let changed = if with_cv {
+            "Stellenanzeige und Lebenslauf haben sich seitdem geändert."
+        } else {
+            "Die Stellenanzeige hat sich seitdem geändert."
+        };
+        assert!(shown(&mut app, &ctx).join("\n").contains(changed));
+        let copy = copy_answer(&mut app, &ctx);
+        for expected in [
+            source,
+            changed,
+            "Stellenanalyse",
+            "Rust Developer",
+            &original,
+        ] {
+            assert!(copy.contains(expected), "{expected}");
+        }
+        for hidden in [
+            "OpenAI",
+            "MARKER-ZEDER",
+            "NEUE-FASSUNG",
+            "Neue Aufgabe.",
+            "Vertrauliche Notiz",
+        ] {
+            assert!(!copy.contains(hidden));
+        }
+        assert_eq!(app.db.load(app.id)?.entries[&key].analysis, original);
+    }
+    Ok(())
+}
+
+#[test]
+fn past_interview_carries_the_cv_change_notice_even_on_the_clipboard() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx, key) = posting(dir.path())?;
+    app.w.entries.get_mut(&key).unwrap().analysis.clear();
+    let (local, server) = fixture(200, answer());
+    app.glimmer = Some(local);
+    press_named(&mut app, &ctx, INCLUDE);
+    press_named(&mut app, &ctx, INTERVIEW);
+    finish(&mut app)?;
+    server.join().unwrap();
+    app.w.profile.cv = "Neue Erfahrung.".into();
+    app.persist_profile()?;
+    let copy = copy_answer(&mut app, &ctx);
+    assert!(copy.contains("Gesprächsvorbereitung"));
+    assert!(copy.contains("Glimmer · Mit Lebenslauf"));
+    assert!(copy.contains("Der Lebenslauf hat sich seitdem geändert."));
+    assert!(!copy.contains("Neue Erfahrung.") && !copy.contains("MARKER-ZEDER"));
+    app.w.profile.cv = CV.into();
+    assert!(!copy_answer(&mut app, &ctx).contains("seitdem geändert"));
+    Ok(())
+}
+
+#[test]
+fn old_answers_without_source_information_are_identified_per_posting() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx, _) = posting(dir.path())?;
+    app.token = "Nicht für die Zwischenablage".into();
+    let keys = app.w.entries.keys().take(2).cloned().collect::<Vec<_>>();
+    assert_eq!(keys.len(), 2);
+    let mut copies = Vec::new();
+    for (i, key) in keys.into_iter().enumerate() {
+        let e = app.w.entries.get_mut(&key).unwrap();
+        let title = format!("Werkstatt {i}");
+        e.job.title.clone_from(&title);
+        e.analysis = "Stand 08.12.2026 10:45\nÄltere Antwort".into();
+        app.select(Some(key));
+        let copy = copy_answer(&mut app, &ctx);
+        assert!(copy.contains(&title));
+        assert!(copy.contains("Anbieter und Textstand unbekannt"));
+        assert!(!copy.contains("OpenAI") && !copy.contains("Glimmer"));
+        assert!(!copy.contains(&app.token));
+        copies.push(copy);
+    }
+    assert_ne!(copies[0], copies[1]);
+    Ok(())
+}
+
+#[test]
+fn a_saved_cloud_answer_does_not_inherit_the_next_provider_or_access_data() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx, key) = posting(dir.path())?;
+    app.token = "Erfundener Sitzungsschlüssel".into();
+    app.keep_answer(app.id, &key, false, false, "Hinweis für den Test.".into())?;
+    app.glimmer = Some(ai::Glimmer::default());
+    let copy = copy_answer(&mut app, &ctx);
+    assert!(copy.contains("OpenAI · Ohne Lebenslauf"));
+    assert!(!copy.contains("Glimmer") && !copy.contains(&app.token));
+    let stored = serde_json::to_string(&app.db.load(app.id)?.entries[&key])?;
+    assert!(!stored.contains("MARKER-ZEDER") && !stored.contains(&app.token));
+    Ok(())
+}
+
+#[test]
+fn deleting_an_answer_or_erasing_the_cv_forgets_the_corresponding_source() -> Result<()> {
+    for erase_cv in [false, true] {
+        let dir = tempfile::tempdir()?;
+        let (mut app, ctx, key) = posting(dir.path())?;
+        let (local, server) = fixture(200, answer());
+        app.glimmer = Some(local);
+        press_named(&mut app, &ctx, INCLUDE);
+        press_named(&mut app, &ctx, ANALYSE);
+        finish(&mut app)?;
+        server.join().unwrap();
+        let entry = |app: &App| -> Result<Value> {
+            Ok(serde_json::to_value(&app.db.load(app.id)?.entries[&key])?)
+        };
+        let row = entry(&app)?;
+        assert!(row["analysis_source"].is_object());
+        assert!(!row.to_string().contains("MARKER-ZEDER"));
+        assert!(
+            !row.to_string()
+                .contains(&app.glimmer.as_ref().unwrap().token)
+        );
+        if erase_cv {
+            app.db.clear_cv(app.id, &mut app.w, Erase::default())?;
+        } else {
+            press_named(&mut app, &ctx, "Antwort löschen");
+        }
+        let row = entry(&app)?;
+        assert!(row.get("analysis_source").is_none());
+        assert_eq!(row["analysis"], "");
+        assert_eq!(app.db.load(app.id)?.profile.cv.is_empty(), erase_cv);
+    }
+    Ok(())
+}
+
+#[test]
+fn copying_an_answer_cannot_add_contact_details_from_an_imported_heading() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx, key) = posting(dir.path())?;
+    let entry = app.w.entries.get_mut(&key).unwrap();
+    entry.job.company = "Siehe Anzeige (Mail von mail.example.invalid)".into();
+    entry.job.source = "Jobalarm".into();
+    entry.board = None;
+    entry.job.title = "Rust Developer · Kontakt demo@example.invalid".into();
+    entry.job.location = "Musterstraße 71".into();
+    let copy = copy_answer(&mut app, &ctx);
+    assert!(copy.contains("Stellenanalyse") && copy.contains("Bisherige Analyse"));
+    assert!(!copy.contains("example.invalid") && !copy.contains("Musterstraße"));
     Ok(())
 }

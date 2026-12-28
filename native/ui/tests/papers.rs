@@ -676,7 +676,7 @@ fn ai_consent_is_optional_and_interview_uses_live_local_sources() -> Result<()> 
     assert!(!texts.contains("Unsichere Quelle"));
     assert!(app.pending.is_none());
     open(&mut app, &ctx, "Gespräch vorbereiten");
-    app.keep_answer(app.id, &key, true, "Offline-Frage".into())?;
+    app.keep_answer(app.id, &key, true, false, "Offline-Frage".into())?;
     app.w.profile.confirmed.push("Rust".into());
     let e = app.w.entries.get_mut(&key).unwrap();
     e.research[0].title = "Neuer Bericht".into();
@@ -707,6 +707,7 @@ fn ai_assessment_and_rule_based_score_remain_separate() -> Result<()> {
     app.keep_answer(
         app.id,
         &key,
+        false,
         false,
         "Abweichende Einschätzung der Testantwort".into(),
     )?;
@@ -1309,7 +1310,13 @@ fn revisiting_results_never_creates_work_or_moves_another_jobs_suggestion() -> R
     for title in ["Rust Developer", "Data Analyst"] {
         click(&mut app, &ctx, title);
         let key = app.selected.clone().unwrap();
-        app.keep_answer(app.id, &key, false, format!("Testantwort für {title}"))?;
+        app.keep_answer(
+            app.id,
+            &key,
+            false,
+            false,
+            format!("Testantwort für {title}"),
+        )?;
         originals.push((app.w.entries[&key].analysis.clone(), key, title));
         press_named(&mut app, &ctx, "← Zur Liste");
     }

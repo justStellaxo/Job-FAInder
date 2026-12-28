@@ -20,6 +20,11 @@
   passenden Lebenslaufbeleg nur einmal. Die Zustimmung zum Einbeziehen
   des Lebenslaufs erlischt auch nach einer Aktualisierung der Stelle.
   Der Link zur separaten Einrichtung funktioniert im entpackten Handbuch.
+- Gespeicherte KI-Antworten nennen den verwendeten Anbieter und zeigen,
+  ob die Anzeige oder der einbezogene Lebenslauf inzwischen geändert
+  wurde. Beim Kopieren bleiben diese Hinweise erhalten. Beim Wechsel
+  des OpenAI-Schlüssels oder des Modells erlischt die Zustimmung zur
+  Übermittlung des Lebenslaufs.
 - Eine Bewerbung für eine Tätigkeit zählt beim Abgleich mit dem
   Lebenslauf nicht als Erfahrung. Die lokale Analyse unterscheidet
   ein gefordertes Sprachniveau vom höheren Wunschniveau. Eine bereits

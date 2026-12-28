@@ -248,6 +248,7 @@ impl App {
         let token_id = egui::Id::new("openai-key");
         self.openai_key(ui);
         if model_changed {
+            self.include_cv = false;
             self.clear_probe();
         }
         ui.horizontal_wrapped(|ui| {
@@ -259,6 +260,7 @@ impl App {
                 });
             }
             if ui.button("Schlüssel entfernen").clicked() {
+                self.include_cv = false;
                 self.token.clear();
                 ui.data_mut(|d| d.remove::<egui::text_edit::TextEditState>(token_id));
                 self.clear_probe();
@@ -285,6 +287,7 @@ impl App {
             })
             .inner;
         if token_changed {
+            self.include_cv = false;
             self.clear_probe();
         }
         token_changed

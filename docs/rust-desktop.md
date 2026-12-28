@@ -256,6 +256,16 @@ Zugang für JobFINDER. Das Modell ist kein Bestandteil der Downloads.
    Stelle gespeicherten Bericht samt Zitaten über **Antwort löschen**
    entfernen. Frühere Sicherungen können ihn weiter enthalten.
 
+**Gespeicherte Antworten** nennen den Anbieter und zeigen, ob der
+Lebenslauf Teil der Anfrage war. JobFINDER speichert dafür lokal
+Prüfsummen der einbezogenen Texte. Ändert sich einer dieser Texte,
+siehst du den Hinweis bei der früheren Antwort und in der Kopie.
+Ältere Antworten ohne diese Angaben bleiben als solche erkennbar.
+**Antwort kopieren** ergänzt die Art der Auswertung und die aktuell
+angezeigte Stelle, soweit die Überschrift keine erkannten Kontaktdaten
+enthält. Prüfe die Zitate vor dem Weitergeben. Beim Löschen der Antwort
+werden auch ihre Prüfsummen entfernt.
+
 **Wenn die Sitzung endet** und weniger als 183 Sekunden übrig sind,
 sperrt die App neue Textanfragen. Eine offene Vorschau kannst du weiter
 prüfen und als Entwurf speichern. Starte den Dienst bei Bedarf neu.

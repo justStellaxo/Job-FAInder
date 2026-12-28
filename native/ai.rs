@@ -8,6 +8,7 @@ pub(crate) mod glimmer;
 mod grounded;
 mod tailor;
 pub use glimmer::Glimmer;
+pub(crate) use grounded::private as private_excerpt;
 pub use tailor::Proposal;
 
 use anyhow::{Result, anyhow, bail};

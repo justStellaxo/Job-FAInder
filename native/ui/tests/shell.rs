@@ -86,6 +86,16 @@ fn press_named(app: &mut App, ctx: &egui::Context, text: &str) {
 }
 
 pub(super) fn press_at(app: &mut App, ctx: &egui::Context, size: Vec2, text: &str) {
+    press_output(app, ctx, size, text);
+}
+
+/// Inspect the command produced by the click without touching the system clipboard.
+pub(super) fn press_output(
+    app: &mut App,
+    ctx: &egui::Context,
+    size: Vec2,
+    text: &str,
+) -> FullOutput {
     output(app, ctx, size, vec![]);
     let node =
         find(&output(app, ctx, size, vec![]), text).unwrap_or_else(|| panic!("{text} missing"));
@@ -98,7 +108,7 @@ pub(super) fn press_at(app: &mut App, ctx: &egui::Context, size: Vec2, text: &st
         modifiers: Default::default(),
     };
     output(app, ctx, size, vec![Input::PointerMoved(pos), button(true)]);
-    output(app, ctx, size, vec![button(false)]);
+    output(app, ctx, size, vec![button(false)])
 }
 
 pub(super) fn demo_app(dir: &std::path::Path) -> Result<(App, egui::Context)> {

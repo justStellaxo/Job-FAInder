@@ -25,6 +25,43 @@ fn posting(dir: &std::path::Path) -> Result<(App, egui::Context, String)> {
 }
 
 #[test]
+fn changing_the_session_key_in_a_proposal_revokes_both_cv_permissions() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx, key) = posting(dir.path())?;
+    press_named(&mut app, &ctx, START);
+    press_named(&mut app, &ctx, "API-Schlüssel");
+    output(&mut app, &ctx, TALL, vec![Input::Text("A".into())]);
+    assert_eq!(app.token, "A");
+    press_named(&mut app, &ctx, ALLOW);
+    press_named(&mut app, &ctx, "Auch den vollständigen CV-Text");
+    assert!(app.include_cv);
+    assert!(!find(&screen(&mut app, &ctx), SEND).unwrap().is_disabled());
+
+    press_named(&mut app, &ctx, "API-Schlüssel");
+    let keypress = |key| Input::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::default(),
+    };
+    output(
+        &mut app,
+        &ctx,
+        TALL,
+        vec![keypress(Key::End), keypress(Key::Backspace)],
+    );
+    assert!(app.token.is_empty());
+    assert!(!app.include_cv);
+    output(&mut app, &ctx, TALL, vec![Input::Text("B".into())]);
+    assert_eq!(app.token, "B");
+    assert!(!app.include_cv);
+    assert!(find(&screen(&mut app, &ctx), SEND).unwrap().is_disabled());
+    assert!(app.pending.is_none() && app.w.entries[&key].draft.is_empty());
+    Ok(())
+}
+
+#[test]
 fn tailoring_requires_its_own_click_and_a_description_even_with_prior_cv_consent() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let (mut app, ctx, key) = posting(dir.path())?;
@@ -436,5 +473,22 @@ fn a_save_error_stays_in_view_at_the_bottom_of_a_long_cv_preview() -> Result<()>
         "The save error must stay visible after scrolling"
     );
     assert!(app.w.entries[&key].draft.is_empty() && app.apply.has_preview());
+    Ok(())
+}
+
+#[test]
+fn changing_openai_settings_expires_consent_without_starting_a_request() -> Result<()> {
+    for label in ["API-Schlüssel", "Modell", "Schlüssel entfernen"] {
+        let dir = tempfile::tempdir()?;
+        let (mut app, ctx) = demo_app(dir.path())?;
+        app.open_page(Page::Settings);
+        app.token = "A".into();
+        app.include_cv = true;
+        press_named(&mut app, &ctx, label);
+        if label != "Schlüssel entfernen" {
+            output(&mut app, &ctx, TALL, vec![Input::Text("B".into())]);
+        }
+        assert!(!app.include_cv && app.pending.is_none(), "{label}");
+    }
     Ok(())
 }

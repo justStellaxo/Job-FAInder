@@ -290,6 +290,42 @@ pub struct Criteria {
     pub level: String,
 }
 
+/// Bind a saved answer to its inputs without copying a CV or a session key.
+/// The two providers both trim the outer whitespace before sending a text.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AnswerSource {
+    pub glimmer: bool,
+    job: [u8; 32],
+    cv: Option<[u8; 32]>,
+}
+
+impl AnswerSource {
+    fn fingerprint(text: &str) -> [u8; 32] {
+        use sha2::{Digest, Sha256};
+        Sha256::digest(text.trim().as_bytes()).into()
+    }
+
+    pub fn new(glimmer: bool, job: &str, cv: Option<&str>) -> Self {
+        Self {
+            glimmer,
+            job: Self::fingerprint(job),
+            cv: cv.map(Self::fingerprint),
+        }
+    }
+
+    pub fn used_cv(&self) -> bool {
+        self.cv.is_some()
+    }
+
+    pub fn changes(&self, job: &str, cv: &str) -> (bool, bool) {
+        (
+            self.job != Self::fingerprint(job),
+            self.cv
+                .is_some_and(|previous| previous != Self::fingerprint(cv)),
+        )
+    }
+}
+
 #[derive(Default, Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Entry {
@@ -360,8 +396,12 @@ pub struct Entry {
     pub initiative: bool,
     /// Last answer of the optional analysis.
     pub analysis: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub analysis_source: Option<Box<AnswerSource>>,
     /// Last answer of the optional interview preparation.
     pub interview: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub interview_source: Option<Box<AnswerSource>>,
     /// Requested documents and details the user ticked as available.
     pub ready: Vec<String>,
     /// Day on which title or text changed after the first run.

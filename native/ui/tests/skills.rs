@@ -194,7 +194,7 @@ fn a_long_cv_passage_can_be_deselected_without_adopting_an_ai_claim() -> Result<
     app.w.profile.confirmed = vec!["Rust".into(), "SQL".into()];
     app.cv_skills = None;
     let key = app.w.entries.keys().next().unwrap().clone();
-    app.keep_answer(app.id, &key, false, "Die KI vermutet Cobol.".into())?;
+    app.keep_answer(app.id, &key, false, false, "Die KI vermutet Cobol.".into())?;
     app.open_page(Page::Resume);
     press_at(&mut app, &ctx, TALL, "Kenntnisse prüfen");
     let out = output(&mut app, &ctx, TALL, vec![]);
