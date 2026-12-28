@@ -186,8 +186,9 @@ noch E-Mails verschickt.
   und [Beispiele für Arbeitgeberseiten](boards.md) sind getrennt dokumentiert.
 - Die [Dokumentenprüfung](dokumentenpruefung.md) enthält mehrsprachige
   PDF-Texte, eine Mappe mit externen Anlagen, Monatsnachweise und Kalenderdateien.
-- Die [Messung mit 5.000 Stellen](lastpruefung.md) ergab am 28.12.2026
-  höchstens 54,547 ms für die erste Ansicht und 19,781 ms für Änderungen.
+- Bei der [Nachprüfung mit 5.000 Stellen](lastpruefung.md) am 28.12.2026
+  dauerte die erste Ansicht höchstens 31,603 ms und eine Änderung
+  höchstens 13,008 ms. Alle 162 Trefferzahlen stimmten.
   Frühere [Lastmessungen](rust-abnahme.md#lastmessungen)
   umfassen auch Sicherung und Wiederherstellung von 50.000 fiktiven Stellen.
 - Zu Linux gibt es Prüfungen der [Dateidialoge unter X11, Sway und Weston](rust-abnahme.md#dateidialoge-unter-linux),

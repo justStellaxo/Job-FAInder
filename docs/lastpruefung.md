@@ -1,5 +1,28 @@
 # Trefferliste mit 5.000 gespeicherten Stellen
 
+## Nachprüfung am 28.12.2026
+
+Mit dem Stand [`ad9eaea`](https://github.com/justStellaxo/Job-FAInder/commit/ad9eaea)
+betrug die längste Zeit für das erste Bild **31,603 ms** und für
+eine Änderung **13,008 ms**. Alle 162 Trefferzahlen stimmten.
+Jeder einzelne Wert blieb unter dem Ziel von 100 ms.
+
+| Beginn in UTC | Erstes Bild | Langsamste Änderung | Bedienung | Kontrollen |
+| --- | ---: | ---: | --- | ---: |
+| 06:48:37 | 31,603 ms | 13,008 ms | Umkreis Berlin 25 km zurücksetzen | 43 |
+| 06:48:43 | 28,262 ms | 11,844 ms | Umkreis Berlin 25 km einschalten | 41 |
+| 06:48:47 | 29,052 ms | 12,076 ms | Umkreis Berlin 25 km zurücksetzen | 41 |
+
+Auf demselben Linux-Rechner wie bei der folgenden Messung liefen drei
+getrennte Durchgänge des optimierten Tests mit je einem Testthread und
+niedriger Priorität. Ende war um 06:48:52 UTC. Die 125 Prozesskontrollen
+im Abstand von etwa 0,1 Sekunden zeigten keinen parallelen Build.
+Beide vorhandenen Cargo-Prozesse schliefen mit unveränderten CPU-Zählern.
+
+Die [Linux-Plattformprüfung desselben Stands](https://github.com/justStellaxo/Job-FAInder/actions/runs/52242099372/job/161553678747)
+ergab dieselben 54 Trefferzahlen. Das erste Bild benötigte 23,720 ms.
+Mit 10,837 ms dauerte das Filtern nach Mindestgehalt in Euro am längsten.
+
 ## Messung am 28.12.2026
 
 Alle **162 Einzelmessungen** auf dem erweiterten Linux-Rechner blieben
