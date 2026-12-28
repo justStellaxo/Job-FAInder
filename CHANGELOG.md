@@ -2,6 +2,15 @@
 
 ## Noch nicht veröffentlicht
 
+- Stehen Arbeitgeber, Zeitraum und Rolle in deinem Entwurf anders
+  zusammen als im Lebenslauf, fragt die App vor der Ausgabe nach. Ganze
+  Stationen darfst du ohne Rückfrage umsortieren oder weglassen.
+- Nennt dein Lebenslauf nur Grundkenntnisse, einen Kurs oder eine
+  frühere Nutzung, verlangt eine Aussage wie „Ich nutze Rust“ eine
+  Bestätigung.
+- „Remote: 100 %“, „Remote-Anteil: 40 %“ und „Remote: ja“ werden bei
+  der Arbeitsweise erkannt. Das Einrichten von Homeoffice-Arbeitsplätzen
+  gilt nicht mehr als Remote-Angebot.
 - Lässt sich eine KI-Antwort nicht speichern, geht sie nicht mehr
   verloren. Du kannst sie lesen, kopieren oder später speichern. Die
   bisherige Fassung bleibt bis dahin erhalten.

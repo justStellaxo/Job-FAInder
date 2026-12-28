@@ -52,6 +52,32 @@ E-Mail-Entwürfe.
 
 ## Prüfungen
 
+### Unabhängige Stichprobe am 28.12.2026
+
+Ein zweiter Prüfer hat mehr als 50 der 172 Kriterien mit dem Quelltext
+verglichen. Bei 27 Gegenproben wurde das geprüfte Verhalten absichtlich
+gestört. In 20 Fällen scheiterte wie erwartet der genannte Test. Zwei weitere
+bemerkten nur andere Tests, deren Namen jetzt in der Liste stehen.
+
+| Befund | Ergebnis |
+| --- | --- |
+| Vertauschte Zeiträume und Rollen galten als wörtliche Übernahme (A-06.3). | Korrigiert, mit Einzelbestätigung |
+| „Grundkenntnisse in Rust“ konnte zu „Ich nutze Rust“ werden (A-06.3). | Korrigiert, mit Einzelbestätigung |
+| „Remote: 100 %“ blieb unbekannt, das Einrichten von Homeoffice-Arbeitsplätzen galt als Remote (A-01.2). | Korrigiert |
+| Kein Test bemerkte, wenn „Nur ausfüllen“ gesendet oder die Datei nicht archiviert hätte (U-08, B-05.2). | Verhalten war richtig, Test ergänzt |
+| Der Test zum Wischen prüfte nur eine Richtung (A-08.3, N-4). | Verhalten war richtig, Test ergänzt |
+
+Bei zwei weiteren Störungen scheiterte der genannte Test nicht. Sie betreffen die erneute Kontrolle einer
+geänderten Anzeige (B-04.4) und die letzte Feldprüfung vor dem Klick
+(A-08.4). Beide sind vermutlich doppelt abgesichert. Nachgewiesen
+ist das nicht.
+
+Grenzen der neuen Regeln: Ist ein Lebenslauf ohne erkennbare Absätze
+gegliedert, fragt die App bei vertauschten Stationen nicht nach. Auch ein
+einzelner Aufgabenpunkt, der zu einer anderen Station verschoben wird,
+bleibt ohne Rückfrage. Einschränkungen erkennt sie an einer festen Wortliste.
+Sternbewertungen gehören nicht dazu.
+
 ### Bedienung und Pakete von 0.3.0 am 27.12.2026
 
 Der [geprüfte Quellstand `1f89100`](https://github.com/justStellaxo/Job-FAInder/tree/1f891004a1d99ec426fa881226c708b06b8b6606)
