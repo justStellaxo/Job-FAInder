@@ -1218,22 +1218,83 @@ pub fn sources(cv: &str) -> Vec<(String, String)> {
         .collect()
 }
 
-/// Rebuild evidence from the current CV also for skills outside the dictionary.
-pub fn skill_passages(cv: &str, confirmed: &[String]) -> Vec<(String, String)> {
-    let mut found = sources(cv);
-    for name in confirmed {
-        if !found.iter().any(|(known, _)| known == name)
-            && let Some(passage) = skill_source(cv, name)
-        {
-            found.push((name.clone(), passage));
+/// Keep explicit denials for the entire CV. A skill can have a genuine
+/// personal example as well as a conflicting statement on a different line.
+pub(crate) struct SkillPassages {
+    pub known: Vec<(String, String)>,
+    pub conflicting: Vec<String>,
+    pub mentioned: Vec<String>,
+    denied: HashSet<&'static str>,
+    personal: documents::PersonalPositions,
+}
+
+enum LiteralSource {
+    Personal(String),
+    Conflicting,
+    Mentioned,
+}
+
+impl SkillPassages {
+    /// An additional word entered by hand may be outside the dictionary.
+    /// Apply the same position checks and account for a denied alias.
+    pub(crate) fn additional(&self, cv: &str, skill: &str) -> Option<String> {
+        match literal_source(cv, skill, Some(self))? {
+            LiteralSource::Personal(passage) => Some(passage),
+            _ => None,
         }
     }
-    found
+}
+
+pub(crate) fn skill_passages(cv: &str, confirmed: &[String]) -> SkillPassages {
+    let source = PersonalSkills::new(cv);
+    let mut seen = HashSet::new();
+    let mut known = Vec::new();
+    let mut conflicting = Vec::new();
+    for (name, line) in source.entries {
+        if seen.insert(name) {
+            if source.denied.contains(name) {
+                conflicting.push(name.to_owned());
+            } else {
+                known.push((name.to_owned(), line.to_owned()));
+            }
+        }
+    }
+    let mut result = SkillPassages {
+        known,
+        conflicting,
+        mentioned: source
+            .named
+            .into_iter()
+            .filter(|name| !seen.contains(name))
+            .map(str::to_owned)
+            .collect(),
+        denied: source.denied,
+        personal: source.personal,
+    };
+    for name in confirmed {
+        if seen.contains(name.as_str()) || result.mentioned.contains(name) {
+            continue;
+        }
+        match literal_source(cv, name, Some(&result)) {
+            Some(LiteralSource::Personal(line)) => result.known.push((name.clone(), line)),
+            Some(LiteralSource::Conflicting) => result.conflicting.push(name.clone()),
+            Some(LiteralSource::Mentioned) => result.mentioned.push(name.clone()),
+            None => (),
+        }
+    }
+    result
 }
 
 /// One literal skill supplied by the applicant, with enough context to check it.
 /// Search the whole text so a line break cannot hide a preceding negation.
 pub fn skill_source(cv: &str, skill: &str) -> Option<String> {
+    match literal_source(cv, skill, None)? {
+        LiteralSource::Personal(passage) => Some(passage),
+        _ => None,
+    }
+}
+
+fn literal_source(cv: &str, skill: &str, profile: Option<&SkillPassages>) -> Option<LiteralSource> {
     let skill = skill.trim();
     if skill.contains([',', ';', '\n', '\r'])
         || !skill.chars().any(char::is_alphabetic)
@@ -1268,23 +1329,38 @@ pub fn skill_source(cv: &str, skill: &str) -> Option<String> {
             .filter_map(|(name, range)| (name == "Java").then_some(range.start))
             .collect::<HashSet<_>>()
     });
+    let mut first = None;
+    let mut mentioned = false;
+    let mut negative = profile.is_some_and(|p| {
+        !p.denied.is_empty() && skills(skill).iter().any(|s| p.denied.contains(s.as_str()))
+    });
     for hit in pattern.find_iter(cv) {
         if java
             .as_ref()
             .is_some_and(|positions| !positions.contains(&hit.start()))
-            || in_denial(hit.start())
         {
             continue;
         }
         let before = &cv[..hit.start()];
         let after = &cv[hit.end()..];
-        if before.ends_with(word) || after.starts_with(word) || denied(cv, hit.start(), hit.end()) {
+        if before.ends_with(word) || after.starts_with(word) {
             continue;
         }
         while links.peek().is_some_and(|link| link.end() <= hit.start()) {
             links.next();
         }
         if links.peek().is_some_and(|link| link.start() < hit.end()) {
+            continue;
+        }
+        if in_denial(hit.start()) || denied(cv, hit.start(), hit.end()) {
+            negative = true;
+            continue;
+        }
+        if profile.is_some_and(|p| !p.personal.contains(&hit.range())) {
+            mentioned = true;
+            continue;
+        }
+        if first.is_some() {
             continue;
         }
         // Keep the hit in view on long lines. Do not mix in other sentences.
@@ -1303,9 +1379,17 @@ pub fn skill_source(cv: &str, skill: &str) -> Option<String> {
                 .take_while(|(_, c)| !stop.contains(c))
                 .last()
                 .map_or(0, |(i, c)| i + c.len_utf8());
-        return Some(cv[start..end].trim().to_owned());
+        first = Some(LiteralSource::Personal(cv[start..end].trim().to_owned()));
+        // A general text search only needs the first positive occurrence.
+        // For a new claim, scan the remainder for an explicit denial too.
+        if profile.is_none() {
+            return first;
+        }
     }
-    None
+    if first.is_some() && negative {
+        return Some(LiteralSource::Conflicting);
+    }
+    first.or_else(|| mentioned.then_some(LiteralSource::Mentioned))
 }
 
 #[derive(Default)]
@@ -1320,7 +1404,8 @@ pub(crate) struct Comparison {
 /// Track eligible positions separately from the names in the document.
 /// A later personal example never qualifies an earlier supplier list.
 struct PersonalSkills<'a> {
-    named: HashSet<&'static str>,
+    named: Vec<&'static str>,
+    personal: documents::PersonalPositions,
     denied: HashSet<&'static str>,
     entries: Vec<(&'static str, &'a str)>,
 }
@@ -1331,12 +1416,21 @@ impl<'a> PersonalSkills<'a> {
         let hits = collect_mentions(cv, |name| {
             denied.insert(name);
         });
-        let named = hits.iter().map(|(name, _)| *name).collect();
+        let mut seen = HashSet::new();
+        let named = hits
+            .iter()
+            .map(|(name, _)| *name)
+            .filter(|name| seen.insert(*name))
+            .collect();
         let personal = documents::personal_positions(cv);
-        let entries =
-            sourced_mentions(cv, hits.into_iter().filter(|(_, hit)| personal(hit))).collect();
+        let entries = sourced_mentions(
+            cv,
+            hits.into_iter().filter(|(_, hit)| personal.contains(hit)),
+        )
+        .collect();
         Self {
             named,
+            personal,
             denied,
             entries,
         }
@@ -1374,7 +1468,7 @@ pub(crate) fn comparison(cv: &str, job: &str) -> Comparison {
             result.conflicting.push(name);
         } else if own.contains(term) {
             result.matched.push(name);
-        } else if cv.named.contains(term) || cv.denied.contains(term) {
+        } else if cv.named.contains(&term) || cv.denied.contains(term) {
             result.mentioned.push(name);
         } else {
             result.missing.push(name);

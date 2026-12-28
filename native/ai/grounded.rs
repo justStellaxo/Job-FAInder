@@ -750,7 +750,15 @@ pub(super) fn render(task: &Task, hints: Vec<Hint>, job: &str, cv: Option<&str>)
             continue;
         };
         let personal = matches!(item.category, Category::Match | Category::Gap);
-        if job.opposing_rule(&item.job_quote)
+        // A match displays the whole original sentence. Its other claims
+        // must not contradict a different part of the CV either.
+        let disputed_source = item
+            .cv_quote
+            .as_deref()
+            .zip(resume.as_ref())
+            .is_some_and(|(quote, cv)| cv::skills(quote).iter().any(|name| cv.conflicts(name)));
+        if disputed_source
+            || job.opposing_rule(&item.job_quote)
             || cv::skills(&item.job_quote).iter().any(|term| {
                 job.conflicts(term)
                     || personal && resume.as_ref().is_some_and(|s| s.conflicts(term))

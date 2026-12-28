@@ -460,7 +460,7 @@ impl App {
     fn skills_section(&mut self, ui: &mut Ui) -> Result<()> {
         let p = &mut self.w.profile;
         let state = &mut self.apply.resume;
-        let found = self.cv_skills.get_or_insert_with(|| {
+        let sources = self.cv_skills.get_or_insert_with(|| {
             // Profile change, replacement or restore. Never keep another CV's preview.
             state.skill.clear();
             state.passage = None;
@@ -475,6 +475,7 @@ impl App {
             ui,
             "Gewünschte Kenntnisse aus der Suche und bestätigte Kenntnisse aus dem Lebenslauf zählen für die Passung.",
         );
+        let found = &sources.known;
         for (passage, skills) in source_groups(found) {
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 3.;
@@ -505,25 +506,61 @@ impl App {
                 }
             }
         }
-        let gone: Vec<_> = p
-            .confirmed
-            .iter()
-            .filter(|s| !found.iter().any(|(f, _)| f == *s))
-            .collect();
-        if !gone.is_empty() {
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 3.;
-                let note = "im aktuellen Lebenslauf nicht gefunden";
-                skill_boxes(ui, &gone, &mut confirmed, note);
-                ui.label(
-                    RichText::new(note)
-                        .small()
-                        .color(ui.visuals().warn_fg_color),
-                );
-            });
+        for (skills, note) in [
+            (
+                &sources.conflicting,
+                "Widersprüchliche Angaben im Lebenslauf",
+            ),
+            (
+                &sources.mentioned,
+                "Erwähnt, aber nicht als eigene Kenntnis belegt",
+            ),
+        ] {
+            let other: Vec<_> = skills
+                .iter()
+                .filter(|s| !p.confirmed.contains(s))
+                .cloned()
+                .collect();
+            if !other.is_empty() {
+                design::explanation(ui, format!("{note} · {}", other.join(", ")));
+            }
+        }
+        // A replaced CV must never silently discard the user's selection.
+        // Leave prior confirmations available to review and remove.
+        let mut disputed = Vec::new();
+        let mut indirect = Vec::new();
+        let mut gone = Vec::new();
+        for skill in &p.confirmed {
+            if sources.conflicting.contains(skill) {
+                disputed.push(skill);
+            } else if sources.mentioned.contains(skill) {
+                indirect.push(skill);
+            } else if !found.iter().any(|(name, _)| name == skill) {
+                gone.push(skill);
+            }
+        }
+        for (previous, note) in [
+            (disputed, "Widersprüchliche Angaben im aktuellen Lebenslauf"),
+            (
+                indirect,
+                "Im aktuellen Lebenslauf nicht als eigene Kenntnis belegt",
+            ),
+            (gone, "im aktuellen Lebenslauf nicht gefunden"),
+        ] {
+            if !previous.is_empty() {
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 3.;
+                    skill_boxes(ui, &previous, &mut confirmed, note);
+                    ui.label(
+                        RichText::new(note)
+                            .small()
+                            .color(ui.visuals().warn_fg_color),
+                    );
+                });
+            }
         }
         if field(ui, "Kenntnis ergänzen", &mut state.skill) {
-            state.passage = cv::skill_source(&p.cv, &state.skill);
+            state.passage = sources.additional(&p.cv, &state.skill);
         }
         let name = state.skill.split_whitespace().collect::<Vec<_>>().join(" ");
         if name.is_empty() {
@@ -550,13 +587,13 @@ impl App {
             } else {
                 design::hint(
                     ui,
-                    "Keine passende Fundstelle. Bitte eine einzelne Kenntnis so eingeben, wie sie im Lebenslauf steht. Verneinte Angaben zählen nicht.",
+                    "Keine eindeutige eigene Angabe. Gib die Kenntnis so ein, wie sie im Lebenslauf steht. Lernziele, Verneinungen und Widersprüche zählen nicht.",
                 );
             }
         }
         if confirmed != p.confirmed {
             p.confirmed = confirmed;
-            *found = cv::skill_passages(&p.cv, &p.confirmed);
+            *sources = cv::skill_passages(&p.cv, &p.confirmed);
             self.assist.invalidate();
             self.approved = false;
             self.persist_profile()?;

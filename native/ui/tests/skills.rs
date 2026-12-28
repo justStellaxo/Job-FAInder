@@ -130,6 +130,122 @@ fn manual_skill_is_confirmed_individually_reranked_and_sourced_after_restart() -
 }
 
 #[test]
+fn bulk_confirmation_skips_goals_third_parties_and_conflicts_but_keeps_real_examples() -> Result<()>
+{
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = shell::demo_app(dir.path())?;
+    app.w.profile.cv = concat!(
+        "Ich möchte Rust lernen.\n",
+        "Leistungen des externen Dienstleisters:\n• Python\n• Docker\n\n",
+        "Keine Erfahrung mit\n• K8s\n\n",
+        "Ich nutze Kubernetes täglich.\n",
+        "Ich arbeite mit Python und SQL."
+    )
+    .into();
+    app.w.profile.confirmed.clear();
+    app.cv_skills = None;
+    app.open_page(Page::Resume);
+    press_at(&mut app, &ctx, TALL, "Kenntnisse prüfen");
+    let out = output(&mut app, &ctx, TALL, vec![]);
+    let python = find(&out, "Python").unwrap();
+    assert_eq!(python.role(), accesskit::Role::CheckBox);
+    assert_eq!(
+        python.description(),
+        Some("Ich arbeite mit Python und SQL.")
+    );
+    for other in ["Rust", "Kubernetes", "Docker"] {
+        assert!(
+            find(&out, other).is_none_or(|n| n.role() != accesskit::Role::CheckBox),
+            "{other}"
+        );
+    }
+    press_at(
+        &mut app,
+        &ctx,
+        TALL,
+        "Alle erkannten Kenntnisse bestätigen (2 offen)",
+    );
+    assert_eq!(app.db.load(app.id)?.profile.confirmed, ["Python", "SQL"]);
+    for other in ["Rust", "Kubernetes", "K8s", "Docker"] {
+        enter_skill(&mut app, &ctx, other);
+        assert!(
+            find(&output(&mut app, &ctx, TALL, vec![]), CONFIRM).is_none(),
+            "{other}"
+        );
+    }
+    assert_eq!(app.w.profile.confirmed, ["Python", "SQL"]);
+    Ok(())
+}
+
+#[test]
+fn a_new_personal_passage_is_used_for_custom_profile_skills() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = shell::demo_app(dir.path())?;
+    app.w.profile.cv = concat!(
+        "Lernziele\n• Korbflechten\n• Drechseln\n\n",
+        "Ich arbeite mit Korbflechten in der Werkstatt.\n",
+        "Aufgaben meiner Kollegen:\n• Wachsmodellbau\n\n",
+        "Keine Erfahrung mit Webrahmen.\nIch bediene Webrahmen."
+    )
+    .into();
+    app.w.profile.confirmed.clear();
+    app.cv_skills = None;
+    app.open_page(Page::Resume);
+    press_at(&mut app, &ctx, TALL, "Kenntnisse prüfen");
+    for term in ["Drechseln", "Wachsmodellbau", "Webrahmen"] {
+        enter_skill(&mut app, &ctx, term);
+        assert!(
+            find(&output(&mut app, &ctx, TALL, vec![]), CONFIRM).is_none(),
+            "{term}"
+        );
+    }
+    enter_skill(&mut app, &ctx, "Korbflechten");
+    let shown = frame_of(TALL.y, &mut app, &ctx, vec![]);
+    assert!(shown.iter().any(|(s, _)| {
+        s.starts_with("Fundstelle im Lebenslauf: Ich arbeite mit Korbflechten in der Werkstatt")
+    }));
+    press_at(&mut app, &ctx, TALL, CONFIRM);
+    assert_eq!(app.db.load(app.id)?.profile.confirmed, ["Korbflechten"]);
+    let out = output(&mut app, &ctx, TALL, vec![]);
+    assert!(
+        find(&out, "Korbflechten")
+            .unwrap()
+            .description()
+            .unwrap()
+            .contains("Werkstatt")
+    );
+    Ok(())
+}
+
+#[test]
+fn an_old_confirmation_stays_removable_when_the_new_cv_only_mentions_a_goal() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = shell::demo_app(dir.path())?;
+    app.w.profile.cv = "Ich möchte Rust lernen.".into();
+    app.w.profile.confirmed = vec!["Rust".into()];
+    app.w.profile.skills = "Rust".into();
+    app.cv_skills = None;
+    app.open_page(Page::Resume);
+    press_at(&mut app, &ctx, TALL, "Kenntnisse prüfen");
+    let out = output(&mut app, &ctx, TALL, vec![]);
+    let rust = find(&out, "Rust").unwrap();
+    assert_eq!(rust.role(), accesskit::Role::CheckBox);
+    assert_eq!(rust.toggled(), Some(accesskit::Toggled::True));
+    assert!(
+        rust.description()
+            .unwrap()
+            .contains("nicht als eigene Kenntnis belegt")
+    );
+    press_at(&mut app, &ctx, TALL, "Rust");
+    let p = app.db.load(app.id)?.profile;
+    assert!(p.confirmed.is_empty());
+    assert_eq!(p.skills, "Rust");
+    let out = output(&mut app, &ctx, TALL, vec![]);
+    assert!(find(&out, "Alle erkannten Kenntnisse bestätigen (1 offen)").is_none());
+    Ok(())
+}
+
+#[test]
 fn attachments_deduplicate_by_content_in_one_dialog_and_after_restart() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let mut app = App::new(Store::open(dir.path())?, false)?;

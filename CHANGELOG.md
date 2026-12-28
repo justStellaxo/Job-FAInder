@@ -6,6 +6,10 @@
   Erwähnungen und Widersprüche. Ein Lernziel oder die Aufgabe einer
   anderen Person wird auch ohne KI nicht als eigene Erfahrung angeboten.
   Der vollständige Originaltext bleibt übernehmbar.
+- Beim Bestätigen aller Kenntnisse für die Suche bleiben Lernziele,
+  fremde Aufgaben und widersprüchliche Angaben außen vor. Für eine
+  umformulierte strittige Kenntnis fragt die App vor der Ausgabe
+  nach. Auch Glimmer prüft weitere Kenntnisse im selben Zitat.
 - In den Einstellungen lässt sich Glimmer auf dem eigenen Rechner für
   Stellenanalyse, Gesprächsfragen und Lebenslaufvorschläge auswählen.
   [Einrichtung und Grenzen](docs/rust-desktop.md#glimmer-auf-diesem-rechner)

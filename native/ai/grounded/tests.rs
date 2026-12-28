@@ -14,6 +14,34 @@ fn hint(category: Category, job: &str, cv: Option<&str>) -> Hint {
 }
 
 #[test]
+fn accepted_quotes_do_not_smuggle_in_another_disputed_skill() {
+    let job = "SQL ist erforderlich.";
+    for task in [&ANALYSIS, &INTERVIEW] {
+        for (cv, quote) in [
+            (
+                "Ich nutze SQL und Rust.\nKeine Erfahrung mit Rust.",
+                "Ich nutze SQL und Rust.",
+            ),
+            (
+                "Ich nutze SQL und Kubernetes.\nKeine Erfahrung mit\n• Rust\n• K8s",
+                "Ich nutze SQL und Kubernetes.",
+            ),
+        ] {
+            let item = hint(Category::Match, job, Some(quote));
+            let err = render(task, vec![item], job, Some(cv)).unwrap_err();
+            assert!(err.to_string().contains("widersprüchlich"), "{err}");
+        }
+        let cv = "Ich nutze SQL.\nIch nutze Rust.\nKeine Erfahrung mit Rust.";
+        let item = hint(Category::Match, job, Some("Ich nutze SQL."));
+        let report = render(task, vec![item], job, Some(cv)).unwrap();
+        assert!(
+            report.contains("Ich nutze SQL.") && !report.contains("Rust"),
+            "{report}"
+        );
+    }
+}
+
+#[test]
 fn local_report_restores_qualifications_and_discards_generated_claims() {
     let source = "Sie betreuen Geräte. Rust ist\nnicht erforderlich. Schulungen sind möglich.";
     let report = render(

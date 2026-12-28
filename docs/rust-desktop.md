@@ -214,7 +214,11 @@ die letzte Entscheidung zurück. Wischen verschickt keine Bewerbung.
 3. **Dein Lebenslauftext ist bereits bestätigt.** Die Auswahl erkannter
    Kenntnisse ist freiwillig. Sie ergänzt die gewünschten Kenntnisse für
    die Passung. Stehen unter „Keine Erfahrung mit“ mehrere Listenpunkte,
-   bleibt diese Einschränkung beim Abgleich erhalten. Prüfe den Zusammenhang
+   bleibt diese Einschränkung beim Abgleich erhalten. Lernziele, fremde
+   Aufgaben und widersprüchliche Kenntnisse sind von der Sammelauswahl
+   ausgenommen. Das gilt auch beim Ergänzen einer Kenntnis von Hand.
+   Bestätigungen aus einem früheren Lebenslauf kannst du hier abwählen.
+   Suchwünsche kannst du weiterhin frei eintragen. Prüfe den Zusammenhang
    nach einem Import. Verwende für die Stelle passende Passagen, die Vorlage
    für das Anschreiben, die Checkliste und die Gesprächsfragen.
 4. Unter **Zur Prüfung und Ausgabe** siehst du die ausgewählten Unterlagen.

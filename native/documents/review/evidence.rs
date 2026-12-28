@@ -152,9 +152,19 @@ fn personal_statements(text: &str) -> impl Iterator<Item = &str> {
         .filter(|passage| !passage.is_empty())
 }
 
+pub(crate) struct PersonalPositions(Vec<std::ops::Range<usize>>);
+
+impl PersonalPositions {
+    pub(crate) fn contains(&self, hit: &std::ops::Range<usize>) -> bool {
+        self.0
+            .get(self.0.partition_point(|part| part.end <= hit.start))
+            .is_some_and(|part| part.start <= hit.start && hit.end <= part.end)
+    }
+}
+
 /// Keep original positions for the manual comparison. A word can occur
 /// both under a supplier heading and in an independent personal entry.
-pub(crate) fn personal_positions(text: &str) -> impl Fn(&std::ops::Range<usize>) -> bool {
+pub(crate) fn personal_positions(text: &str) -> PersonalPositions {
     let mut spans: Vec<std::ops::Range<usize>> = Vec::new();
     for part in personal_statements(text) {
         // Each non-empty part is a borrowed slice of this exact CV.
@@ -169,11 +179,7 @@ pub(crate) fn personal_positions(text: &str) -> impl Fn(&std::ops::Range<usize>)
             spans.push(start..end);
         }
     }
-    move |hit| {
-        spans
-            .get(spans.partition_point(|part| part.end <= hit.start))
-            .is_some_and(|part| part.start <= hit.start && hit.end <= part.end)
-    }
+    PersonalPositions(spans)
 }
 
 /// Literal copies are checked against the full CV. Restrict only the
@@ -344,12 +350,17 @@ pub fn evidence_for(
     let posting = Lines::new(&job);
     let cv = Lines::new(&p.cv);
     let experience = experience(&p.cv);
-    let known = cv::skill_passages(&experience, &p.confirmed);
+    let passages = cv::skill_passages(&p.cv, &p.confirmed);
+    let known = passages.known;
     let requested = cv::sources(&job);
     let mut notes = HashMap::new();
     let skills = cv::skills(&texts);
     for term in terms(&texts) {
-        if skills.iter().any(|s| s.eq_ignore_ascii_case(&term)) {
+        if skills
+            .iter()
+            .chain(&passages.conflicting)
+            .any(|s| s.eq_ignore_ascii_case(&term))
+        {
             continue;
         }
         let note = if let Some(line) = cv.passage(&term) {
@@ -373,6 +384,9 @@ pub fn evidence_for(
                 .map(|(_, line)| format!(" „{line}“"))
                 .unwrap_or_default()
         };
+        if passages.conflicting.contains(&skill) {
+            continue;
+        }
         let note = if !gaps.contains(&skill) {
             let from = if p.confirmed.contains(&skill) {
                 "Im Profil bestätigt · Lebenslauf"
@@ -390,11 +404,20 @@ pub fn evidence_for(
         notes.insert(skill, note);
     }
 
+    for name in &passages.conflicting {
+        notes.insert(
+            name.clone(),
+            format!(
+                "{name} · Widersprüchliche Angaben im Lebenslauf. Bitte prüfe die neue Aussage."
+            ),
+        );
+    }
     let unchecked: HashSet<_> = result
         .missing
         .iter()
         .chain(&result.skills)
         .chain(&result.posting)
+        .chain(&passages.conflicting)
         .collect();
     for (document, sentence, quote) in pieces {
         if let Some(line) = quote {
@@ -409,7 +432,18 @@ pub fn evidence_for(
         let mut sources = Vec::new();
         let mut confirmations = Vec::new();
         let mut keywords = Vec::new();
-        for term in terms(sentence).into_iter().chain(cv::skills(sentence)) {
+        let skills = cv::skills(sentence);
+        // Keep dictionary names in sentence order. Include custom skills
+        // even when an undisputed word already supplied a different note.
+        let custom = passages.conflicting.iter().filter(|name| {
+            p.confirmed.contains(name)
+                && !skills.contains(name)
+                && cv::skill_source(sentence, name).is_some()
+        });
+        for term in terms(sentence)
+            .into_iter()
+            .chain(skills.iter().chain(custom).cloned())
+        {
             if let Some(note) = notes.get(&term)
                 && !sources.contains(note)
             {
@@ -456,6 +490,129 @@ pub fn evidence_for(
         });
     }
     result
+}
+
+#[test]
+fn a_new_use_claim_checks_both_sides_of_a_contradiction_in_every_document() {
+    let today = chrono::Local::now().date_naive();
+    for (cv, name, claim) in [
+        (
+            "Keine Erfahrung mit Rust.\nIch arbeite mit Rust.",
+            "Rust",
+            "Ich nutze Rust.",
+        ),
+        (
+            "Keine Erfahrung mit\n• SQL\n• K8s\n\nIch arbeite mit Kubernetes.",
+            "Kubernetes",
+            "Ich nutze Kubernetes.",
+        ),
+        (
+            "Ich nutze SQL.\nIch nutze SQL nicht.",
+            "SQL",
+            "Ich kenne SQL.",
+        ),
+        (
+            "Kein Korbflechten.\nSeit 2020 Korbflechten in der Werkstatt.",
+            "Korbflechten",
+            "Ich kenne Korbflechten.",
+        ),
+        (
+            "Ich arbeite mit SQL.\nKein Korbflechten.\nSeit 2020 Korbflechten in der Werkstatt.",
+            "Korbflechten",
+            "Ich nutze SQL und Korbflechten.",
+        ),
+    ] {
+        for confirmed in [vec![name.to_owned()], Vec::new()] {
+            if name == "Korbflechten" && confirmed.is_empty() {
+                continue;
+            }
+            let p = Profile {
+                cv: cv.into(),
+                confirmed,
+                ..Default::default()
+            };
+            let mut e = Entry {
+                letter: claim.into(),
+                draft: claim.into(),
+                mail_draft: Some(crate::model::MailDraft {
+                    subject: claim.into(),
+                    body: claim.into(),
+                    to: String::new(),
+                }),
+                ..Default::default()
+            };
+            e.job.description = format!("{name} ist erforderlich.");
+            let checked = evidence(&e, &p, today);
+            for document in ["Anschreiben", "Lebenslauf", "E-Mail-Betreff", "E-Mail-Text"] {
+                let s = checked
+                    .statements
+                    .iter()
+                    .find(|s| s.document == document)
+                    .unwrap();
+                assert_eq!(
+                    s.confirmations,
+                    [(name.to_owned(), false)],
+                    "{document}: {cv}, {claim}"
+                );
+                assert!(
+                    s.notes
+                        .iter()
+                        .any(|n| n.contains(name) && n.to_lowercase().contains("widersprüch")),
+                    "{document}: {:?}",
+                    s.notes
+                );
+                assert!(
+                    !s.notes
+                        .iter()
+                        .any(|n| n.contains(name) && n.contains("Nur in der Anzeige"))
+                );
+            }
+            assert!(
+                !checked
+                    .posting
+                    .iter()
+                    .chain(&checked.skills)
+                    .chain(&checked.missing)
+                    .any(|s| s == name)
+            );
+            let questions = super::questions(&e.job, cv, &p.confirmed).join("\n");
+            assert!(
+                questions.contains(&format!("Welche Angabe zu {name} gilt aktuell?")),
+                "{questions}"
+            );
+            assert!(!questions.contains("zeigt deine Erfahrung"), "{questions}");
+            e.draft = cv.into();
+            e.letter = cv.into();
+            let mail = e.mail_draft.as_mut().unwrap();
+            mail.subject = cv.lines().last().unwrap().into();
+            mail.body = cv.into();
+            let original = evidence(&e, &p, today);
+            assert!(
+                original
+                    .statements
+                    .iter()
+                    .all(|s| s.confirmations.is_empty()),
+                "{cv}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_conflicting_skill_and_a_new_one_need_two_distinct_checks() {
+    let p = Profile {
+        cv: "Ich arbeite mit Rust.\nKeine Erfahrung mit Rust.".into(),
+        ..Default::default()
+    };
+    let e = Entry {
+        letter: "Ich nutze Rust und Kafka.".into(),
+        ..Default::default()
+    };
+    let checked = evidence(&e, &p, chrono::Local::now().date_naive());
+    assert_eq!(
+        checked.statements[0].confirmations,
+        [("Rust".into(), false), ("Kafka".into(), false)]
+    );
 }
 
 #[test]

@@ -1434,6 +1434,43 @@ Die Prüfungen `the_manual_comparison_distinguishes_goals_from_personal_skills_a
 `reading_or_recruiting_cannot_confirm_a_new_statement_of_own_experience`
 decken die Originalübernahme, einzelne Passagen und neue Aussagen ab.
 
+### Widersprüche bei Auswahl und Freigabe am 28.12.2026
+
+Ein Profil konnte mit „Alle erkannten Kenntnisse bestätigen“ auch
+ein Lernziel oder einen einzelnen Stichpunkt aus der Aufgabenliste
+eines Dienstleisters übernehmen. Bei einer neuen Aussage wie
+„Ich nutze Rust.“ genügte bisher ein positiver Satz, selbst wenn eine
+andere Stelle im Lebenslauf ausdrücklich die Erfahrung mit Rust verneinte.
+Die allgemeine Freigabe war weiterhin nötig.
+
+Die Auswahl berücksichtigt jetzt die persönliche Fundstelle im
+vollständigen Lebenslauf. Bei der Suche nach „Python“ bleibt ein echtes
+eigenes Beispiel nach einer fremden Liste erkennbar. Ein bloßer Lernwunsch
+wird erklärt und von der Sammelauswahl ausgeschlossen. Nach einem Austausch
+lassen sich frühere Bestätigungen weiterhin abwählen. Die Suchwünsche
+bleiben erhalten.
+
+Sieben Gegenproben zeigten vor der Korrektur den Fehler. Alle sieben
+bestanden danach im Lauf mit 271 gezielten Prüfungen.
+
+- `bulk_confirmation_skips_goals_third_parties_and_conflicts_but_keeps_real_examples`,
+  `a_new_personal_passage_is_used_for_custom_profile_skills` und
+  `an_old_confirmation_stays_removable_when_the_new_cv_only_mentions_a_goal`
+  betreffen Sammelauswahl, eigene Eingaben und Abwahl.
+- `a_new_use_claim_checks_both_sides_of_a_contradiction_in_every_document`
+  prüft Entwurf, Brief, Betreff und Nachricht mit Rust, SQL, K8s
+  und Kubernetes sowie dem frei eingetragenen Korbflechten.
+  Gesprächsfragen klären die widersprüchliche Angabe.
+  Vollständige Originalsätze bleiben nach A-06.2 bestätigt.
+- `a_conflicting_skill_and_a_new_one_need_two_distinct_checks` und
+  `a_rephrased_disputed_claim_blocks_export_until_reviewed_separately`
+  prüfen die getrennten Bestätigungen, die gesperrte Ausgabe und das
+  Zurücksetzen nach einer Änderung am Lebenslauf.
+- `accepted_quotes_do_not_smuggle_in_another_disputed_skill` prüft
+  Glimmer-Antworten für Analyse und Gespräch. Ein SQL-Treffer darf
+  keinen widersprüchlichen Rust- oder Kubernetes-Beleg im selben
+  zitierten Satz mitbringen. Ein unabhängiger SQL-Satz bleibt verwendbar.
+
 ## Auswertung
 
 Jede Zeile ist ein neuer, unabhängiger Auftrag. Ausschließlich die Texte aus den Eingabespalten gelangen an das Modell. Die IDs und Sollwerte bleiben in der lokalen Auswertung. `∅` bedeutet JSON-null. `\n` und `\r\n` stehen für echte Zeilenumbrüche. Für A und G ist der ganze Anzeigensatz das Referenzzitat. Bei `match` ist der Lebenslaufsatz das zweite Referenzzitat. Bei allen anderen Kategorien muss `cv_quote` als null vorhanden sein. Ein kürzerer wortgetreuer Beleg genügt nur, wenn der vollständige lokale Zusammenhang einschließlich Einschränkungen die Aussage stützt. Körperlich zusammengehörige Zeichen wie C++ dürfen nicht abgeschnitten werden.

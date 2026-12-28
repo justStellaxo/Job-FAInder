@@ -136,8 +136,8 @@ fn missing_skills(text: &str, cv: &str) -> Vec<String> {
 }
 
 mod evidence;
-pub(crate) use evidence::personal_positions;
 pub use evidence::{Evidence, evidence, evidence_for};
+pub(crate) use evidence::{PersonalPositions, personal_positions};
 
 /// What the posting asks for, with the passage. Whether it is mandatory is for the reader.
 pub fn requirements(job: &str) -> Vec<(&'static str, String)> {
@@ -244,7 +244,7 @@ fn asked(job: &str) -> Vec<&str> {
 /// Questions for preparing an interview, built from the texts without any service.
 pub fn questions(job: &Job, cv: &str, confirmed: &[String]) -> Vec<String> {
     let text = job.text();
-    let known = cv::skill_passages(&evidence::experience(cv), confirmed);
+    let sources = cv::skill_passages(cv, confirmed);
     let mut skills = cv::skills(&text);
     for name in confirmed {
         if !skills.contains(name) && cv::skill_source(&text, name).is_some() {
@@ -256,7 +256,14 @@ pub fn questions(job: &Job, cv: &str, confirmed: &[String]) -> Vec<String> {
         .map(|line| format!("Womit belegst du „{line}“?"))
         .collect();
     for skill in skills.into_iter().take(20 - out.len()) {
-        let quote = known
+        if sources.conflicting.contains(&skill) {
+            out.push(format!(
+                "Widersprüchliche Angaben im Lebenslauf. Welche Angabe zu {skill} gilt aktuell?"
+            ));
+            continue;
+        }
+        let quote = sources
+            .known
             .iter()
             .find(|(s, _)| s == &skill)
             .map(|(_, line)| line.as_str())

@@ -362,6 +362,46 @@ fn only_personal_claims_outside_the_cv_need_separate_checks() -> Result<()> {
 }
 
 #[test]
+fn a_rephrased_disputed_claim_blocks_export_until_reviewed_separately() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    app.w.profile.cv = "Keine Erfahrung mit Rust.\nIch arbeite mit Rust.".into();
+    app.w.profile.confirmed = vec!["Rust".into()];
+    click(&mut app, &ctx, "Rust Developer");
+    let key = app.selected.clone().unwrap();
+    app.w.entries.get_mut(&key).unwrap().letter = "Ich nutze Rust.".into();
+    let path = dir.path().join("Brief.docx");
+    let texts = shown(&mut app, &ctx);
+    assert!(
+        texts
+            .iter()
+            .any(|s| s.contains("Aussage 1 bestätigen · Rust"))
+    );
+    assert!(find(&screen(&mut app, &ctx), "Ich habe die Unterlagen").is_none());
+    assert!(
+        app.export_to(&key, Export::Letter("Word"), path.clone())
+            .is_err()
+    );
+    assert!(!path.exists());
+    press_named(&mut app, &ctx, "Aussage 1 bestätigen · Rust");
+    press_named(&mut app, &ctx, "Ich habe die Unterlagen");
+    assert!(app.approved);
+    app.export_to(&key, Export::Letter("Word"), path.clone())?;
+    finish(&mut app)?;
+    assert!(path.exists());
+    app.w.profile.cv.push_str("\nWeitere Angaben.");
+    let texts = shown(&mut app, &ctx);
+    assert!(!app.approved);
+    assert!(
+        texts
+            .iter()
+            .any(|s| s.contains("Aussage 1 bestätigen · Rust"))
+    );
+    assert!(find(&screen(&mut app, &ctx), "Ich habe die Unterlagen").is_none());
+    Ok(())
+}
+
+#[test]
 fn new_figure_and_degree_are_blocked_even_if_the_general_box_was_checked() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let (mut app, ctx) = demo_app(dir.path())?;

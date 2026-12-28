@@ -365,7 +365,7 @@ pub(super) struct App {
     /// Unsubmitted inputs belong to one profile and only to this session.
     parked: std::collections::BTreeMap<i64, Inputs>,
     /// Recognised skills with the passage that names them.
-    cv_skills: Option<Vec<(String, String)>>,
+    cv_skills: Option<cv::SkillPassages>,
     comparison: Option<cv::Comparison>,
     platform: String,
     local_url: String,
