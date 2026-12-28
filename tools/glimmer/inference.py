@@ -205,7 +205,17 @@ async def worker(profile, *, local_long=False):
         disable_log_stats=True,
     )
     engine = AsyncLLM.from_engine_args(args)
+    core = None
     try:
+        # The pinned AsyncLLM starts exactly one local EngineCore. Its
+        # manager can force-kill it without raising in shutdown().
+        try:
+            (process,) = tuple(engine.engine_core.resources.engine_manager.processes)
+            if type(process.pid) is not int or process.pid <= 0 or process.exitcode is not None:
+                raise InferenceError("model_unavailable")
+            core = process
+        except (AttributeError, TypeError, ValueError):
+            raise InferenceError("unsupported_runtime") from None
         verify_engine(
             engine.vllm_config,
             context,
@@ -217,7 +227,15 @@ async def worker(profile, *, local_long=False):
         )
         yield engine
     finally:
-        engine.shutdown(timeout=10.0)
+        try:
+            engine.shutdown(timeout=10.0)
+        except Exception:  # noqa: BLE001 - do not forward private backend messages
+            raise InferenceError("shutdown_failed") from None
+        if core is not None:
+            code = core.exitcode
+            if type(code) is not int or code != 0:
+                raise InferenceError("shutdown_failed")
+            engine._glimmer_exitcode = code
 
 
 def prompt(tokenizer, body, context):

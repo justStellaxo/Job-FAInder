@@ -593,6 +593,8 @@ class ReviewTest(unittest.TestCase):
             {"returncode": -9},
             {"cancelled": 0},
             {"returncode": False},
+            {"engine_returncode": -9},
+            {"engine_returncode": False},
             {"complete_range": False},
         ):
             for stats in (failure, {"model": failure}):

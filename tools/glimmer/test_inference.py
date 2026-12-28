@@ -72,7 +72,9 @@ class Engine:
         self.abort = AsyncMock()
         self.pause_generation = AsyncMock()
         self.resume_generation = AsyncMock()
-        self.shutdown = Mock()
+        self.process = Record(pid=4444, exitcode=None)
+        self.engine_core = Record(resources=Record(engine_manager=Record(processes=[self.process])))
+        self.shutdown = Mock(side_effect=lambda **_: setattr(self.process, "exitcode", 0))
         self.tokenizer = tokenizer()
         self.started = asyncio.Event()
         self.done = asyncio.Event()
@@ -111,6 +113,7 @@ def fake_runtime():
     engine = Engine()
 
     def create(args):
+        engine.process.exitcode = None
         cache = engine.vllm_config.cache_config
         if cache.gpu_memory_utilization is None:
             cache.gpu_memory_utilization = args.gpu_memory_utilization
@@ -491,6 +494,26 @@ class TestModel(unittest.IsolatedAsyncioTestCase):
             engine.shutdown.assert_called_once()
             self.assertFalse(any("bereit" in line for line in notice))
 
+    async def test_worker_requires_the_only_engine_process_to_finish_cleanly(self):
+        for status in (-9, 1, None, False):
+            with self.subTest(status=status), fake_runtime() as (engine, _, _):
+                engine.shutdown.side_effect = lambda *, timeout, code=status: setattr(
+                    engine.process, "exitcode", code
+                )
+                with self.assertRaisesRegex(model.InferenceError, "shutdown_failed"):
+                    async with model.worker(model.standard_profile()):
+                        pass
+                engine.shutdown.assert_called_once_with(timeout=10.0)
+
+    async def test_worker_refuses_to_guess_which_process_to_watch(self):
+        for count in (0, 2):
+            with self.subTest(count=count), fake_runtime() as (engine, _, _):
+                engine.engine_core.resources.engine_manager.processes = [engine.process] * count
+                with self.assertRaisesRegex(model.InferenceError, "unsupported_runtime"):
+                    async with model.worker(model.standard_profile()):
+                        self.fail("service reported readiness with an ambiguous worker")
+                engine.shutdown.assert_called_once()
+
     async def test_offline_start_rejects_missing_kernels_before_engine_creation(self):
         from importlib.metadata import PackageNotFoundError
 
@@ -852,7 +875,12 @@ class TestModel(unittest.IsolatedAsyncioTestCase):
             engine.done.clear()
             engine.pause_generation.side_effect = hold_cleanup
             engine.resume_generation.side_effect = lambda: sequence.append("resume")
-            engine.shutdown.side_effect = lambda **_: sequence.append("shutdown")
+
+            def shutdown(**_):
+                engine.process.exitcode = 0
+                sequence.append("shutdown")
+
+            engine.shutdown.side_effect = shutdown
             url = f"http://127.0.0.1:{listener.getsockname()[1]}{CHAT}"
             headers = {
                 "X-Request-ID": str(uuid4()),

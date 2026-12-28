@@ -467,6 +467,9 @@ fn fictional_chat_examples_use_the_production_schema_and_can_be_rechecked_offlin
     };
     if !request.exists() {
         ensure!(!result.exists());
+        // The optional local measurement must send the real public probe,
+        // with the same field order the tokenizer sees in the desktop app.
+        save(&root.join("probe.json"), chat(&probe_body(MODEL), 64))?;
         return save(
             &request,
             json!({"version":1,"project":"jobfainder","request_id":request_id()?,

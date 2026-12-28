@@ -9,6 +9,9 @@
 - Die [Gerätevorprüfung](tools/glimmer/README.md#einmalige-einrichtung)
   erkennt weitere ungeeignete Grafikkarten vor dem Herunterladen
   der Glimmer-Gewichte.
+- Ein [optionaler Prüflauf](tools/glimmer/REVIEW.md#einmal-auf-dem-eigenen-gerät-messen)
+  wertet 40 erfundene Beispiele auf dem eigenen Gerät aus. Der lokale
+  Dienst meldet, wenn der Modellprozess nicht regulär beendet wurde.
 - Wenn die lokale Sitzung endet, kannst du **Glimmer testen** direkt bei
   der Stelle oder beim Anpassen des Lebenslaufs wählen. Du kannst einen
   geänderten Zugang vor der Probe eintragen. Die Probe sendet keine

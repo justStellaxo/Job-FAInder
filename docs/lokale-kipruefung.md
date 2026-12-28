@@ -1368,6 +1368,41 @@ Geräteangaben. Alle 38 Tests in `test_inference` bestanden anschließend.
 Tatsächliche Verfügbarkeit der Rechenkerne, freier Speicher und
 erfolgreicher Modellstart sind weiterhin am Gerät zu prüfen.
 
+### Messung mit dem lokalen Modellprozess am 28.12.2026
+
+Der [Messbefehl](../tools/glimmer/REVIEW.md#einmal-auf-dem-eigenen-gerät-messen)
+verwendet die echte Verbindungsprobe und die 40 Anfragen der App.
+Beide stimmten einschließlich der Schlüsselreihenfolge mit den
+vorgeprüften Eingaben überein. Das JobFINDER-Team hat den Ablauf auf
+Linux mit echten getrennten Prozessen und nachgebildeten Antworten
+und Speicherwerten geprüft.
+
+| Ablauf | Rückgabewert | Ergebnis |
+| --- | ---: | --- |
+| 40 vorgegebene Antworten | 0 | Alle 40 Berichte stimmen bytegenau mit der bisherigen Verbindungsprüfung überein. |
+| Gemeldetes Zwangsende des Modellprozesses | 1 | Kein erfolgreicher Ergebnisstapel, auch bei vollständigen Antworten. |
+| Abbruchsignal während der ersten Textantwort | 130 | Kein erneuter Versuch und keine Erfolgsmeldung. |
+
+In allen drei Fällen waren am Ende die gestartete Prozessgruppe und das
+temporäre Arbeitsverzeichnis entfernt. Die Prüfung verwendete keine
+Grafikkarte. Reale Grafikspeicherwerte, Laufzeiten, die Qualität des
+vorgesehenen Modells und der gemeinsame Betrieb bleiben offen.
+
+Die ersten Gegenproben zeigten, dass das Modell nach einem intern
+erzwungenen Stopp als regulär beendet gelten konnte. Der normale Dienst
+und das Messwerkzeug prüfen jetzt den Rückgabewert des einzelnen
+Modellprozesses. Abbruch während des Starts, nachlaufende Hilfsprozesse,
+die Zeit für die Freigabe und unbekannte Speicherwerte sind getrennt
+geprüft. Eine abgekürzte Startoption reicht nicht aus.
+Bei einem späteren Auswertungsfehler bleiben fertig gemessene Antworten
+für die Wiederholung der Auswertung erhalten.
+
+Die Tests `test_worker_requires_the_only_engine_process_to_finish_cleanly`,
+`test_interrupt_during_launch_is_deferred_until_worker_can_be_stopped`,
+`test_slow_driver_cleanup_counts_against_the_run_limit` und
+`test_completed_answers_survive_a_subsequent_review_error` bestanden
+im vollständigen Lauf mit 139 Python-Prüfungen.
+
 ## Auswertung
 
 Jede Zeile ist ein neuer, unabhängiger Auftrag. Ausschließlich die Texte aus den Eingabespalten gelangen an das Modell. Die IDs und Sollwerte bleiben in der lokalen Auswertung. `∅` bedeutet JSON-null. `\n` und `\r\n` stehen für echte Zeilenumbrüche. Für A und G ist der ganze Anzeigensatz das Referenzzitat. Bei `match` ist der Lebenslaufsatz das zweite Referenzzitat. Bei allen anderen Kategorien muss `cv_quote` als null vorhanden sein. Ein kürzerer wortgetreuer Beleg genügt nur, wenn der vollständige lokale Zusammenhang einschließlich Einschränkungen die Aussage stützt. Körperlich zusammengehörige Zeichen wie C++ dürfen nicht abgeschnitten werden.

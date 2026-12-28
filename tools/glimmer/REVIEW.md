@@ -8,6 +8,72 @@ vorübergehenden lokalen Testdienst nachspielen. Die
 bleiben der Maßstab für die fachliche Prüfung. Nur die vorgegebenen
 erfundenen Beispiele verwenden.
 
+## Einmal auf dem eigenen Gerät messen
+
+Dieser optionale Schritt benötigt die vollständige [Einrichtung](README.md#einmalige-einrichtung),
+die vorhandenen Glimmer-Gewichte und die lokal verfügbaren Rust-Abhängigkeiten.
+Er ist für einen eigenen Linux-Rechner mit geeigneter NVIDIA-Grafikkarte
+gedacht. Den regulären Textdienst vorher beenden. Im Projektordner
+die eingerichtete Python-Umgebung aktivieren und ein neues Ziel wählen.
+
+```sh
+. .venv/bin/activate
+mkdir -p target
+python -B tools/glimmer/measure.py --run-local target/messung
+```
+
+Der Befehl erzeugt die Vorlage und die öffentliche Verbindungsprobe
+direkt aus der App. Er vergleicht beide mit den vorab festgelegten
+Prüfsummen. Andere Texte, Stellen oder Profile können nicht angegeben
+werden. Ohne die vollständige Option `--run-local` startet kein Modell.
+Dieser Schritt lädt keine Gewichte herunter. Er reserviert den lokalen
+Anschluss des Diensts, nimmt aber keine Verbindungen an.
+
+- Bei mehreren Karten für `CUDA_VISIBLE_DEVICES` vorab genau eine
+  vollständige GPU-Kennung wählen. Dadurch lassen sich Verbrauch und
+  Rückgabe derselben Karte zuordnen. Die Kennung steht in keinem Bericht.
+- Ein separater Prozess lädt das Standardprofil mit 32.768 Token. Er
+  bearbeitet die Probe und genau 40 Beispiele nacheinander. Für Probe
+  und Text gelten jeweils weniger als 45 bzw. 180 Sekunden einschließlich
+  Prüfung der Antwort. Das Zeitbudget ab Start des Modellprozesses
+  beträgt 15 Minuten, einschließlich Reserve für das Beenden und die
+  Speicherprüfung. Rust-Vorbereitung und anschließende Auswertung
+  liegen außerhalb dieser Messzeit. Strg+C bricht ab.
+- Die Messung endet beim ersten Fehler. Eine abgebrochene oder erzwungen
+  beendete Rechnung liefert keine erfolgreiche Ergebnisdatei. Meldet
+  das Werkzeug eine ungeklärte Freigabe, vor der nächsten Nutzung die
+  Prozesse und den freien Grafikspeicher prüfen. Es gibt keine automatische
+  Wiederholung oder Ausweichanfrage.
+- Im Zielordner liegen nach Erfolg `probe.json`, `request.json` und
+  `result.json`. Unter `auswertung` stehen die unten beschriebenen
+  Berichte. Das Fachurteil in einer **Kopie** von `review.txt` ergänzen,
+  damit die Prüfsumme des Originals erhalten bleibt.
+
+Unter `telemetry` stehen die Gerätebezeichnung, Treiberversion,
+Modellprofil, Programmstände, gemessene Kapazität, Zeiten und
+Rückgabewerte. Die Speicherwerte sind in Bytes angegeben.
+`sampled_process_peak_bytes` ist der höchste gemeinsam beobachtete
+Verbrauch der eigenen Rechenprozesse. Der Zielabstand der Stichproben
+beträgt 0,25 Sekunden. Kürzere Spitzen können fehlen. `minimum_free_bytes`
+betrifft die ganze Karte und damit auch andere Anwendungen.
+Für die Freigabe müssen die eigene Prozessgruppe beendet und die
+zugehörige Belegung verschwunden sein. Gegenüber dem Start dürfen
+höchstens 256 MiB weniger frei sein. Die Prüfung wartet bis zu fünf
+Sekunden auf die Aktualisierung der Treiberwerte.
+
+Scheitert nur die anschließende Auswertung, die gespeicherten
+Antworten erneut prüfen. Dabei ist kein Modell nötig.
+
+```sh
+python -B tools/glimmer/review.py check target/messung/request.json target/messung/result.json target/nachpruefung
+```
+
+Diese Messung prüft die direkte Texterzeugung. Für die zusätzliche
+[Prüfung der lokalen Verbindung](#über-die-lokale-verbindung-nachprüfen)
+kannst du `--loopback` ergänzen. Das prüft die Übermittlung der gespeicherten
+Antworten. Bedienung, gemeinsamer Betrieb der Anwendungen und fachliche
+Freigabe bleiben eigene Prüfungen.
+
 ## Vorlage und Auswertung
 
 Auf Linux mit Python 3.12, aiohttp und jsonschema aus der

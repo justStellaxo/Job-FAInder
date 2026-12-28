@@ -264,6 +264,7 @@ def main():
                     "missing_model": "Bitte die vorhandenen Glimmer-Dateien mit prepare.py prüfen.",
                     "unsupported_runtime": "Bitte die Versionen der Laufzeit prüfen.",
                     "unsupported_profile": "Modell oder Speicherprofil stimmt nicht.",
+                    "shutdown_failed": "Das reguläre Beenden des Modellprozesses ist nicht bestätigt. Bitte Prozesse und Grafikspeicher prüfen.",
                     "insufficient_vram": "Zu wenig freier Grafikspeicher für dieses Profil.",
                     "local_only": "Der Dienst darf nur auf dem lokalen Zielrechner gestartet werden.",
                 }.get(str(error), "Glimmer konnte nicht geladen werden.")

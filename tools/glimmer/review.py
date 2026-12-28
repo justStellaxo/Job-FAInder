@@ -195,8 +195,9 @@ def check_exit(progress, *, complete):
     for name in ("cancelled", "guard", "forced_termination"):
         flag = progress.get(name, False)
         require(type(flag) is bool and not (complete and flag))
-    code = progress.get("returncode", 0)
-    require(type(code) is int and (not complete or code == 0))
+    for key in ("returncode", "engine_returncode"):
+        code = progress.get(key, 0)
+        require(type(code) is int and (not complete or code == 0))
 
 
 def segment_cases(row):
@@ -584,6 +585,17 @@ def check(request_path, result_path, output, *, loopback=False):
     publish(output, output_files)
 
 
+def new_output(path):
+    # Fail before an unnecessary Cargo or model invocation. Publish exclusively too.
+    with parent(path) as folder:
+        require(os.access(".", os.W_OK | os.X_OK, dir_fd=folder))
+        try:
+            os.stat(path.name, dir_fd=folder, follow_symlinks=False)
+        except FileNotFoundError:
+            return
+        raise FileExistsError
+
+
 class Parser(argparse.ArgumentParser):
     def error(self, message):
         self.exit(2, "Ungültiger Aufruf. Siehe --help.\n")
@@ -605,14 +617,7 @@ def main(argv=None):
     verify.add_argument("output", type=Path)
     args = parser.parse_args(argv)
     try:
-        # Fail before an unnecessary Cargo invocation. publish still creates exclusively.
-        with parent(args.output) as folder:
-            try:
-                os.stat(args.output.name, dir_fd=folder, follow_symlinks=False)
-            except FileNotFoundError:
-                pass
-            else:
-                sys.exit("Der Zielordner ist bereits vorhanden. Bitte ein neues Ziel wählen.")
+        new_output(args.output)
         if args.command == "template":
             template(args.output)
             print("Vorlage erstellt.")
@@ -621,6 +626,8 @@ def main(argv=None):
             if args.loopback:
                 print("Verbindungsprobe und 40 Anfragen über den lokalen Testdienst geprüft.")
             print("40 Fälle lokal geprüft. Fachliche Bewertung offen.")
+    except FileExistsError:
+        sys.exit("Der Zielordner ist bereits vorhanden. Bitte ein neues Ziel wählen.")
     except InvalidCase as failure:
         sys.exit(f"Fall {failure.case} konnte nicht geprüft werden. Keine Ausgabe gespeichert.")
     except subprocess.CalledProcessError:

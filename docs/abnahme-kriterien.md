@@ -425,6 +425,9 @@ sind getrennte Teilnachweise.
   Modell, Ressourceneinsatz, Fehler und Wiederholungsnachweis festhalten.
   Der [Nachweis je Auswertung](lokale-kipruefung.md#vergleich-der-prüfergebnisse-am-28122026)
   umfasst Vorlagenstand, Antworten, Zeitpunkt, Prüfweg und Fristeinhaltung.
+  Der [lokale Messablauf](lokale-kipruefung.md#messung-mit-dem-lokalen-modellprozess-am-28122026)
+  muss den regulären Abschluss von Modellprozess und Messprogramm sowie
+  die Rückgabe des Speichers belegen. Ein Zwangsende sperrt die Freigabe.
   Die [40 CPU-Antworten](lokale-kipruefung.md#vierzig-cpu-antworten-am-28122026)
   sind fachlich geprüft. Keine hielt beide Fristen ein. Die zugehörigen
   [Schutzfälle](lokale-kipruefung.md#zehn-schutzfälle-der-cpu-diagnose-am-28122026)

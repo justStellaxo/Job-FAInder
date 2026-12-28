@@ -47,7 +47,7 @@ CPU-Diagnose verwendet andere Gewichte. Alle Beispiele sind erfunden.
 | KI-01 | [Einrichtung](../tools/glimmer/README.md), Sitzungsbindung und [drei getrennte Zugänge](lokale-kipruefung.md#drei-getrennte-zugänge-am-28122026) mit einer simulierten Modellinstanz | Gemeinsamer Textbetrieb mit den vorgesehenen Gewichten und den Partneranwendungen |
 | KI-02 | 30 positive Musterfälle und zwölf Schutzfälle. Die CPU-Antworten sind unten getrennt ausgewertet. | Analyse, Gespräch und Lebenslauf auf dem Zielgerät fachlich bewerten |
 | KI-03 | Zustimmung, Entwurf, Abbruch, Ausfall und Neustart im [Linux-Fenster](lokale-kipruefung.md#glimmer-im-linux-fenster-am-28122026). Für 524.288 Token sind nur die Schutzprüfungen mit simulierter Kapazität belegt. | Tatsächlichen Speicherbedarf, Laufzeiten und Abbruch auf dem Zielgerät messen |
-| KI-04 | [Sieben Antwortformate](../tools/glimmer/GRAMMAR.md) mit echtem Tokenizer, 116 Python-Prüfungen und 40 Anfragen über den [lokalen Testdienst](../tools/glimmer/REVIEW.md#über-die-lokale-verbindung-nachprüfen) mit vorgegebenen Antworten | Gerätebetrieb und fachliche Qualität für alle Gruppen belegen. K11 und K12 bleiben reine Bedienprüfungen. |
+| KI-04 | [Sieben Antwortformate](../tools/glimmer/GRAMMAR.md) mit echtem Tokenizer, 139 Python-Prüfungen und 40 Anfragen über den [lokalen Testdienst](../tools/glimmer/REVIEW.md#über-die-lokale-verbindung-nachprüfen) mit vorgegebenen Antworten | Gerätebetrieb und fachliche Qualität für alle Gruppen belegen. K11 und K12 bleiben reine Bedienprüfungen. |
 
 **[Ergebnisse der CPU-Diagnose](lokale-kipruefung.md#vierzig-cpu-antworten-am-28122026)**
 
@@ -74,6 +74,11 @@ geprüft.
 <details>
 <summary>Einzelprüfungen zu Belegen, Bedienung und Datenschutz</summary>
 
+- Der [lokale Messbefehl](../tools/glimmer/REVIEW.md#einmal-auf-dem-eigenen-gerät-messen)
+  erzeugt den festen Prüfauftrag auf einem eigenen geeigneten Gerät.
+  [Drei Linux-Prüfungen](lokale-kipruefung.md#messung-mit-dem-lokalen-modellprozess-am-28122026)
+  mit nachgebildeten Antworten belegen Abschluss, Fehler und Abbruch.
+  Als Nächstes dieselben Fälle auf der vorgesehenen Hardware prüfen.
 - Die [Gerätevorprüfung](lokale-kipruefung.md#gerätevorprüfung-am-28122026)
   weist ungeeignete Kartenfamilien bereits vor dem Herunterladen der
   Modellgewichte ab.
@@ -165,7 +170,9 @@ Nach der Korrektur bestanden beide Paketprüfungen für
 [`1d380d9`](https://github.com/justStellaxo/Job-FAInder/actions/runs/52240510979)
 und [`ad9eaea`](https://github.com/justStellaxo/Job-FAInder/actions/runs/52242099372).
 Für den letzten Stand bestanden lokal je 1.132 reguläre Tests im
-normalen und optimierten Linux-Build.
+normalen und optimierten Linux-Build. Auch
+[die Gerätevorprüfung in `f39f49d`](https://github.com/justStellaxo/Job-FAInder/actions/runs/52243677200)
+bestand die Paketprüfungen beider Betriebssysteme.
 
 </details>
 

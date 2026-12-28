@@ -84,6 +84,10 @@ bricht der Start ab. Für strukturierte Antworten verlangt der Dienst
 XGrammar 0.2.9 und prüft nach dem Laden die dafür gewählte Einstellung
 sowie den für die Modellinstanz gewählten Speicheranteil.
 
+Für eine optionale [Messung mit 40 erfundenen Beispielen](REVIEW.md#einmal-auf-dem-eigenen-gerät-messen)
+den Dienst ausgeschaltet lassen. Der Messbefehl prüft die festgelegten
+Texte in einem eigenen, zeitlich begrenzten Prozess.
+
 ## Für eine Sitzung starten
 
 ```sh
@@ -189,7 +193,9 @@ verwenden. Bei jedem neuen Start erneut eingeben.
   Dienst für weitere Anfragen. Beim Beenden wartet er bis zu eine
   Sekunde auf die letzte Antwort. Anschließend fordert er den Abbruch
   an und wartet begrenzte Zeit auf die Bereinigung, bevor er die
-  Modellinstanz beendet. Im Zweifel die bisherigen Unterlagen in der App
+  Modellinstanz beendet. Wenn der Modellprozess nicht regulär endet,
+  meldet der Dienst die fehlende Bestätigung. Vor einem neuen Start
+  Prozesse und Grafikspeicher prüfen. Im Zweifel die bisherigen Unterlagen in der App
   von Hand bearbeiten. Erst nach Ende aller Aufträge einen anderen Dienst
   auf derselben GPU starten.
 
