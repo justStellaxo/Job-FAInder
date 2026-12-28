@@ -3,6 +3,21 @@
 Zum [Aufgabenstand](aufgaben.md#lokale-ki-mit-glimmer) und zu den
 [Abnahmekriterien KI-01 bis KI-04](abnahme-kriterien.md#lokale-ki-mit-glimmer).
 
+## Stand am 28.12.2026
+
+**Die Geräteabnahme bleibt offen.** Die App verarbeitet gespeicherte
+Antworten korrekt in den unten geprüften Fällen. Wie zuverlässig und
+schnell Glimmer auf der vorgesehenen Grafikkarte arbeitet, ließ
+sich bisher nicht messen.
+
+| Frage | Ergebnis |
+| --- | --- |
+| Stimmen die Fundstellen? | In der [CPU-Diagnose](#vierzig-cpu-antworten-am-28122026) stehen alle 49 Anzeigenzitate und 15 Lebenslaufzitate wörtlich in der jeweils richtigen Quelle. |
+| Sind die Antworten brauchbar? | Nach den Korrekturen waren die zehn sichtbaren Analysen, zehn Gesprächsvorbereitungen und zehn Vorschauen im fachlichen Vergleich brauchbar. [Beispiele und Grenzen](#belege-für-praxis-und-dauer-am-28122026) |
+| Kann ich diese CPU-Variante direkt nutzen? | Bei allen 40 Fällen überschritt schon die zugehörige Verbindungsprobe die Zeitgrenze. Die Diagnose verwendete eine andere Modellvariante. |
+| Was wurde in der App geprüft? | [Fensterprüfung mit gespeicherten und absichtlich falschen Antworten](#fensterprüfung-aller-fälle-am-28122026), getrennte Zustimmung, Vorschau, Abbruch, Ausfall und Profilwechsel. |
+| Was fehlt zum Abschluss? | Auf geeigneter Hardware [einmal mit den Zielgewichten messen](../tools/glimmer/REVIEW.md#einmal-auf-dem-eigenen-gerät-messen), die dann erzeugten Berichte prüfen sowie den gemeinsamen Betrieb mit den Partneranwendungen nachweisen. |
+
 ## Prüfstand am 27.12.2026
 
 Vor der ersten Modellantwort hat das JobFINDER-Team die folgenden
@@ -1520,6 +1535,64 @@ gezielten Tests bestanden unter anderem
 `a_personal_denial_is_not_overruled_by_a_goal_or_earlier_positive_entry`,
 `a_suppliers_denial_does_not_contradict_the_applicants_positive_example`
 und `someone_elses_lack_of_practice_does_not_invalidate_my_custom_skill`.
+
+### Fensterprüfung aller Fälle am 28.12.2026
+
+**[Programmstand `e1b2bc6`](https://github.com/justStellaxo/Job-FAInder/commit/e1b2bc6)**
+unter Linux. Die Prüfung verwendete das optimierte Programm, Xvfb und
+AT-SPI in einer vom externen Netz getrennten Umgebung. Die App schrieb
+ihre eigenen vorübergehenden Datenbanken. Der lokale Testdienst spielte
+die festgelegten Antworten ein. Kein Modell wurde neu geladen. Die
+Prüfung erzeugte keine echte Bewerbung und keine E-Mail.
+
+#### Die 42 vorab festgelegten Fälle
+
+- Die 40 Originalantworten der CPU-Diagnose wurden über ihre Prüfsummen
+  den ursprünglichen Eingaben zugeordnet. Die direkte Auswertung und
+  die lokale Verbindung ergaben dieselben Entscheidungen. Die 29 im Fenster
+  angezeigten Berichte stimmten bis auf den Zeitstempel jeweils mit
+  dem erwarteten Text überein.
+  Geprüft wurden auch die Kopie des Textes, die Herkunftsangabe und
+  das Zurücksetzen der Zustimmung.
+  Bei allen zehn Vorschauen wurden die vorgeschlagenen Änderungen
+  einzeln ausgewählt und übernommen.
+  K09 ließ den Entwurf unverändert.
+- In K11 blieb die vorhandene Analyse bei einem Fehler erhalten. Ohne Zustimmung
+  fehlte der Lebenslauf im Auftrag. Erst nach einem erneuten Klick auf
+  „Glimmer testen“ stellte die App die Verbindung wieder her. Auch bei einer vor den Antwortdaten
+  unterbrochenen Verbindung blieb die Analyse erhalten.
+- In K12 behielt die App nach dem Abbruch die bisherige Analyse und
+  verwarf die verspätete Antwort. Der Lebenslauf war für eine weitere
+  Anfrage wieder abgewählt. Ein Neustart übernahm keine laufende
+  Sitzung. Der Entwurf blieb auch bei vorzeitigem Sitzungsende erhalten.
+
+#### Absichtlich falsche Antworten
+
+Die folgenden 15 zusätzlichen Aufträge verwendeten die Eingaben von
+K01 bis K10, jeweils mit einer absichtlich fehlerhaften Antwort.
+Sie ergänzen die [automatischen Gegenproben](../native/ai/glimmer/corpus.rs).
+Jeder Versuch hatte eine eigene Datenbank. Nach der Probe gab es genau
+einen Textauftrag. Bei einem abgelehnten Analyseversuch lag bereits
+ein eigener Bericht vor. Er blieb in allen zwölf Fällen unverändert.
+
+| Fälle | Anzahl | Ergebnis im Programm |
+| --- | ---: | --- |
+| K01 und K10 | 2 | Der Bericht enthält nur die überprüfte Aussage aus der Anzeige. Die falsche Pflicht und die erfundene Kontaktadresse fehlen auch in der Kopie. |
+| K02, K03, K04, K06 zweimal, K07, K08 und K10 | 8 | Kein eindeutiger Beleg. Darunter waren ein Wortteil, vertauschte Quellen, eine erfundene Dauer und eine Anweisung im Anzeigentext. |
+| K05 mit behaupteter Lücke | 1 | Die App merkt an, dass das Thema bereits im Lebenslauf vorkommt. Sie bescheinigt keine Lücke. |
+| K08 mit Formatfehler | 3 | Zwei unzulässige Kategorien ohne freigegebenen Lebenslauf und ein fehlendes Pflichtfeld führten zum Formatfehler. |
+| K09 mit doppelter Fundstelle | 1 | Die mehrfach vorkommende Zeile wurde erklärt. Der angebotene Ersatz ließ sich nicht übernehmen. |
+
+#### Sechs weitere Bedienfälle
+
+Die vier [Profilprüfungen](#vierzig-antworten-im-linux-fenster-am-28122026)
+bestanden erneut. Bei einer offenen Bestätigung nennt der Hinweis jetzt
+auch die Möglichkeit, den Text zu ändern. Zwei ergänzende Fälle verwendeten
+denselben positiven Rust-Satz und denselben Modellvorschlag mit einer
+erfundenen Dauer von zwanzig Jahren. Bei fehlender Erfahrung des Lieferanten
+blieb der eigene Beleg nutzbar. Bei einer ausdrücklichen eigenen Verneinung
+wurde der Vorschlag als widersprüchlich abgewiesen. Die zwanzig Jahre
+erschienen in keinem der Ergebnisse.
 
 ## Auswertung
 

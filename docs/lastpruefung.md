@@ -2,6 +2,30 @@
 
 ## Nachprüfung am 28.12.2026
 
+### Letzter Programmstand
+
+Mit [`e1b2bc6`](https://github.com/justStellaxo/Job-FAInder/commit/e1b2bc6)
+dauerte das erste Bild höchstens **28,405 ms** und eine Änderung höchstens
+**12,537 ms**. Alle 162 Trefferzahlen stimmten. Das Ziel von 100 ms galt
+für jeden einzelnen Schritt.
+
+| Beginn in UTC | Erstes Bild | Langsamste Änderung | Bedienung | Kontrollen |
+| --- | ---: | ---: | --- | ---: |
+| 07:54:12 | 27,397 ms | 12,044 ms | Umkreis Berlin 25 km einschalten | 41 |
+| 07:54:17 | 28,092 ms | 12,537 ms | Umkreis Berlin 25 km zurücksetzen | 43 |
+| 07:54:22 | 28,405 ms | 11,687 ms | Umkreis Berlin 25 km zurücksetzen | 41 |
+
+Drei getrennte Läufe auf demselben Linux-Rechner und mit derselben
+Methode wie unten, jeweils ein Testthread im optimierten Build mit
+niedriger Priorität. Ende um 07:54:27 UTC. Alle 125 Prozesskontrollen im
+Abstand von etwa 0,1 Sekunden bestätigten, dass kein paralleler Build
+lief. Die beiden vorhandenen Cargo-Prozesse blieben untätig.
+
+In der [Linux-Paketprüfung auf GitHub](https://github.com/justStellaxo/Job-FAInder/actions/runs/52251298660/job/161582952680)
+stimmten ebenfalls alle 54 Trefferzahlen. Die erste Ansicht benötigte
+23,010 ms und die langsamste Änderung 13,190 ms beim Einschalten des
+Umkreises Berlin mit 25 km.
+
 ### Nach dem Lebenslaufvergleich
 
 Beim Stand [`c1e1dbe`](https://github.com/justStellaxo/Job-FAInder/commit/c1e1dbe)

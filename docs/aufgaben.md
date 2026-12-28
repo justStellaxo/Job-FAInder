@@ -42,6 +42,12 @@ automatisierte Prüfungen und tatsächliche Modellantworten.
 endete die Zuweisung vor dem Start des Modells. Die ergänzende
 CPU-Diagnose verwendet andere Gewichte. Alle Beispiele sind erfunden.
 
+Die [Fensterprüfung aller Fälle](lokale-kipruefung.md#fensterprüfung-aller-fälle-am-28122026)
+umfasst 40 gespeicherte Modellantworten, Ausfall und Abbruch. Hinzu
+kamen 15 absichtlich fehlerhafte Antworten und sechs weitere Prüfungen
+zur Profilauswahl und zu widersprüchlichen Angaben. In allen zwölf
+abgewiesenen Analyseversuchen blieb der vorige Bericht erhalten.
+
 | Aufgabe | Geprüft | Nächster Nachweis |
 | --- | --- | --- |
 | KI-01 | [Einrichtung](../tools/glimmer/README.md), Sitzungsbindung und [drei getrennte Zugänge](lokale-kipruefung.md#drei-getrennte-zugänge-am-28122026) mit einer simulierten Modellinstanz | Gemeinsamer Textbetrieb mit den vorgesehenen Gewichten und den Partneranwendungen |
@@ -180,6 +186,14 @@ und die [Prüfung der Profilauswahl](https://github.com/justStellaxo/Job-FAInder
 bestanden auf Linux und Windows. Der Zwischenlauf zu `bfdc019` wurde
 beim nächsten Push abgelöst. In `c1e1dbe` bestanden lokal jeweils alle
 1.149 regulären Tests im normalen und optimierten Linux-Build.
+Beide [Paketprüfungen für `e1b2bc6`](https://github.com/justStellaxo/Job-FAInder/actions/runs/52251298660)
+bestanden mit dem entpackten Programm. Im Linux-Lauf bestanden
+1.154 reguläre Tests und im Windows-Lauf 1.145. Lokal unter Linux
+bestanden dieselben 1.154 Tests im normalen und optimierten Build,
+zusätzlich 216 gezielte optimierte Prüfungen und 15 Paketprüfungen.
+Die Liste der 172 Kriterien verweist auf 754 verschiedene Testnamen.
+Die Windows-Prüfung las unter anderem Rollen und Zustände der
+Filterelemente aus. Die Hörprobe bleibt offen.
 
 </details>
 
@@ -212,8 +226,8 @@ noch E-Mails verschickt.
 - Die [Dokumentenprüfung](dokumentenpruefung.md) enthält mehrsprachige
   PDF-Texte, eine Mappe mit externen Anlagen, Monatsnachweise und Kalenderdateien.
 - Bei der [Nachprüfung mit 5.000 Stellen](lastpruefung.md) am 28.12.2026
-  dauerte die erste Ansicht höchstens 29,815 ms und eine Änderung
-  höchstens 13,440 ms. Alle 162 Trefferzahlen stimmten.
+  dauerte die erste Ansicht höchstens 28,405 ms und eine Änderung
+  höchstens 12,537 ms. Alle 162 Trefferzahlen stimmten.
   Frühere [Lastmessungen](rust-abnahme.md#lastmessungen)
   umfassen auch Sicherung und Wiederherstellung von 50.000 fiktiven Stellen.
 - Zu Linux gibt es Prüfungen der [Dateidialoge unter X11, Sway und Weston](rust-abnahme.md#dateidialoge-unter-linux),
@@ -241,6 +255,10 @@ Der [Entwurf 0.3.0 für Linux und Windows](rust-abnahme.md#030-als-entwurf)
 enthält die [Änderungen an Suche, Profil und Lebenslauf](../CHANGELOG.md).
 Die Pakete und ihre Prüfsummen liegen auf GitHub. Eine öffentliche
 Freigabe steht aus. Bei beiden Versuchen für macOS war kein Rechner frei.
+
+Die neueren Glimmer-Änderungen sind auf `master` gesichert.
+Sie sind weder im Entwurf 0.3.0 noch in der öffentlichen Vorabversion
+0.2.0 enthalten.
 
 Vor dem Start der neuen Version die bisherige App schließen und den
 [gesamten Datenordner sichern](rust-desktop.md#daten-und-wechsel). Nach dem
