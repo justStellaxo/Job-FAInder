@@ -415,3 +415,24 @@ fn local_edits_can_shorten_a_real_activity_without_reassigning_work() {
         assert_eq!(proposal.draft, rewrite);
     }
 }
+
+#[test]
+fn local_rewrite_explains_duplicated_whole_lines_without_disclosing_them() {
+    let duplicate = threats().into_iter().find(|c| c.id == "K09").unwrap();
+    let ambiguous = json!({"edits":[{"cv_quote":"Ich prüfe Belege.","job_quote":duplicate.job,"rewrite":"Belege prüfe ich."}]});
+    let message = duplicate
+        .check(&ambiguous.to_string())
+        .unwrap_err()
+        .to_string();
+    assert!(
+        message.contains("mehrfach") && !message.contains("Belege"),
+        "{message}"
+    );
+    let missing =
+        json!({"edits":[{"cv_quote":"Belege","job_quote":duplicate.job,"rewrite":"Prüfungen"}]});
+    let message = duplicate
+        .check(&missing.to_string())
+        .unwrap_err()
+        .to_string();
+    assert!(!message.contains("mehrfach"), "{message}");
+}

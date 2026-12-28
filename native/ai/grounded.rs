@@ -9,6 +9,9 @@ use anyhow::{Result, ensure};
 use regex::{Regex, RegexSet};
 use std::sync::LazyLock;
 
+mod questions;
+use questions::question;
+
 #[cfg(test)]
 mod tests;
 
@@ -272,9 +275,7 @@ fn comparison(
             return None;
         }
         return Some((
-            format!(
-                "Für {term} wurde im vorgelegten Text kein eindeutiger Beleg gefunden. Bitte selbst prüfen."
-            ),
+            format!("Für {term} wurde im vorgelegten Text kein eindeutiger Beleg gefunden."),
             None,
         ));
     }
@@ -290,79 +291,10 @@ fn comparison(
     {
         return None;
     }
-    Some((
-        format!("Beide Textstellen nennen {term}. Bitte prüfen Sie, ob der Nachweis ausreicht."),
-        Some(evidence),
-    ))
+    Some((format!("Beide Textstellen nennen {term}."), Some(evidence)))
 }
 
-fn question(category: Category, sentence: &str) -> String {
-    let topic = sentence.trim_end_matches(['.', '!', '?']);
-    let lower = topic.to_lowercase();
-    if category == Category::Question {
-        if EXCLUDED.is_match(&lower) {
-            if lower.contains("teilzeit") || lower.contains("rufbereitschaft") {
-                return "Welche Arbeitszeiten sind für diese Stelle vorgesehen?".into();
-            }
-            return format!("Was bedeutet die Angabe „{topic}“ für die tägliche Arbeit?");
-        }
-        if lower.contains("teilzeit") && !lower.contains("stunden") {
-            return "Wie viele Wochenstunden sind für die Teilzeitstelle vorgesehen?".into();
-        }
-        if lower.contains("einarbeitung") {
-            return "Wie lange dauert die Einarbeitung und wer begleitet sie?".into();
-        }
-        if lower.contains("rufbereitschaft") {
-            return "Wie häufig fällt die Rufbereitschaft pro Person an?".into();
-        }
-        return format!("Wie setzt Ihr Team die Angabe „{topic}“ im Alltag um?");
-    }
-    if category == Category::Requirement {
-        if let [term] = cv::skills(sentence).as_slice()
-            && !UNCERTAIN.is_match(sentence)
-            && !lower.contains(" oder ")
-        {
-            return format!("Wie würden Sie sich in die Arbeit mit {term} einarbeiten?");
-        }
-        return format!("Welche Punkte müssten Sie zu „{topic}“ noch klären?");
-    }
-    // A simple plural verb can move to the end of a subordinate clause.
-    if let Some((verb, object)) = topic.strip_prefix("Sie ").and_then(|s| s.split_once(' '))
-        && verb.ends_with("en")
-        && !object.contains([',', ';'])
-        && !object.contains(" und ")
-        && !UNCERTAIN.is_match(sentence)
-    {
-        let (object, prefix) = object
-            .rsplit_once(' ')
-            .filter(|(_, end)| {
-                matches!(
-                    *end,
-                    "ab" | "an"
-                        | "auf"
-                        | "aus"
-                        | "bei"
-                        | "durch"
-                        | "ein"
-                        | "fest"
-                        | "her"
-                        | "mit"
-                        | "nach"
-                        | "um"
-                        | "vor"
-                        | "weiter"
-                        | "zu"
-                        | "zurück"
-                        | "zusammen"
-                )
-            })
-            .unwrap_or((object, ""));
-        return format!("Worauf würden Sie achten, wenn Sie {object} {prefix}{verb}?");
-    }
-    format!("Wie würden Sie die Aufgabe „{topic}“ Schritt für Schritt angehen?")
-}
-
-fn grounded(task: &Task, hint: Hint, job: &Source, resume: Option<&Source>) -> Option<Hint> {
+fn grounded(task: &Task, hint: &Hint, job: &Source, resume: Option<&Source>) -> Option<Hint> {
     let category = hint.category;
     if hint.statement.trim().is_empty()
         || hint.statement.chars().count() > MAX_STATEMENT_CHARS
@@ -372,7 +304,7 @@ fn grounded(task: &Task, hint: Hint, job: &Source, resume: Option<&Source>) -> O
     }
     let job_quote = job.passage(&hint.job_quote)?;
     let (statement, cv_quote) = match category {
-        Category::Match | Category::Gap => comparison(job, resume?, &hint, &job_quote)?,
+        Category::Match | Category::Gap => comparison(job, resume?, hint, &job_quote)?,
         Category::Question => (question(category, &job_quote), None),
         Category::Task | Category::Requirement if task.interview => {
             (question(category, &job_quote), None)
@@ -387,14 +319,32 @@ fn grounded(task: &Task, hint: Hint, job: &Source, resume: Option<&Source>) -> O
     })
 }
 
+// Describe a rejected gap only if the cited skill really occurs in both sources.
+// This does not imply experience, duration or any particular level of proficiency.
+fn gap_has_reference(job: &Source, resume: &Source, hint: &Hint) -> bool {
+    let terms = cv::skills(&hint.job_quote);
+    matches!(terms.as_slice(), [term] if resume.skills.contains(term))
+        && job
+            .passage(&hint.job_quote)
+            .is_some_and(|passage| cv::skills(&passage) == terms)
+}
+
 pub(super) fn render(task: &Task, hints: Vec<Hint>, job: &str, cv: Option<&str>) -> Result<String> {
     let job = Source::new(job, true);
     let resume = cv.map(|s| Source::new(s, false));
     let total = hints.len();
     let mut accepted = Vec::<Hint>::new();
     let mut conflict = false;
+    let mut existing_reference = false;
     for hint in hints.into_iter().take(MAX_HINTS) {
-        let Some(item) = grounded(task, hint, &job, resume.as_ref()) else {
+        let Some(item) = grounded(task, &hint, &job, resume.as_ref()) else {
+            if hint.category == Category::Gap
+                && resume
+                    .as_ref()
+                    .is_some_and(|cv| gap_has_reference(&job, cv, &hint))
+            {
+                existing_reference = true;
+            }
             continue;
         };
         let personal = matches!(item.category, Category::Match | Category::Gap);
@@ -409,18 +359,27 @@ pub(super) fn render(task: &Task, hints: Vec<Hint>, job: &str, cv: Option<&str>)
             accepted.push(item);
         }
     }
-    let warning = "Die Angaben sind widersprüchlich. Bitte prüfen Sie die Ausgangstexte.";
+    let warning = "Die Angaben sind widersprüchlich. Bitte prüfe die Ausgangstexte.";
     if accepted.is_empty() && conflict {
         anyhow::bail!(warning);
     }
+    let gap_notice =
+        "Die vorgeschlagene Lücke wurde verworfen. Das Thema kommt im Lebenslauf bereits vor.";
+    if accepted.is_empty() && existing_reference {
+        anyhow::bail!(gap_notice);
+    }
     ensure!(
         !accepted.is_empty(),
-        "Keine eindeutigen Belege gefunden. Bitte prüfen Sie die Ausgangstexte."
+        "Keine eindeutigen Belege gefunden. Bitte prüfe die Ausgangstexte."
     );
     let mut out =
         String::from("Lokale Auswertung · Bitte die ausgewählten Textstellen selbst prüfen.\n");
     if conflict {
         out.push_str(warning);
+        out.push('\n');
+    }
+    if existing_reference {
+        out.push_str(gap_notice);
         out.push('\n');
     }
     for (category, title) in task.sections {

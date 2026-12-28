@@ -307,3 +307,220 @@ fn local_questions_do_not_presuppose_explicitly_excluded_conditions() {
         }
     }
 }
+
+fn interview_prompt(category: Category, job: &str) -> String {
+    let report = render(&INTERVIEW, vec![hint(category, job, None)], job, None).unwrap();
+    let mut prompts = report.lines().filter(|line| line.ends_with('?'));
+    let result = prompts.next().unwrap();
+    assert!(
+        prompts.next().is_none() && !result.contains('„'),
+        "{report}"
+    );
+    assert!(!result.contains(INVENTED), "{report}");
+    result.to_owned()
+}
+
+#[test]
+fn local_interview_practises_a_required_skill_without_assuming_training() {
+    for (job, subject, goal) in [
+        ("Wir erwarten sichere Kenntnisse in SQL.", "SQL", "doppelte"),
+        ("Kenntnisse in Excel sind erforderlich.", "Excel", "Tabelle"),
+        (
+            "Wir setzen Erfahrung mit Python voraus.",
+            "Python",
+            "prüfen",
+        ),
+        ("Erfahrung mit Rust ist erwünscht.", "Rust", "üben"),
+    ] {
+        let q = interview_prompt(Category::Requirement, job);
+        assert!(q.contains(subject) && q.contains(goal), "{q}");
+        assert!(!q.contains("einarbeiten"), "{q}");
+    }
+}
+
+#[test]
+fn local_language_questions_practise_the_requested_mode() {
+    for (job, language, mode) in [
+        (
+            "Die Stelle erfordert schriftliches Deutsch auf Niveau C1.",
+            "Deutsch",
+            "schriftlich",
+        ),
+        (
+            "Mündliches Französisch ist erforderlich.",
+            "Französisch",
+            "mündlich",
+        ),
+        (
+            "Englisch in Wort und Schrift ist nötig.",
+            "Englisch",
+            "schriftlich",
+        ),
+        ("Sie müssen Texte auf Spanisch lesen.", "Spanisch", "Text"),
+    ] {
+        let q = interview_prompt(Category::Requirement, job);
+        assert!(q.contains(language) && q.contains(mode), "{q}");
+        assert!(!q.contains("einarbeiten"), "{q}");
+    }
+    for job in [
+        "Italienisch oder Ungarisch ist nötig.",
+        "Deutsch ist nicht erforderlich.",
+    ] {
+        let q = interview_prompt(Category::Requirement, job);
+        assert!(
+            !q.contains("auf Italienisch") && !q.contains("auf Deutsch"),
+            "{q}"
+        );
+    }
+}
+
+#[test]
+fn local_interview_practises_planning_care_and_checks_without_requoting_the_advert() {
+    for (job, goal) in [
+        ("Sie planen die Belegung der Werkstatt.", "gleichzeitig"),
+        (
+            "Sie koordinieren die Einsätze im Außendienst.",
+            "gleichzeitig",
+        ),
+        ("Bei der Inventur zählen Sie Bestände.", "Abweichung"),
+        (
+            "Zu den Aufgaben gehört die Pflege von Pflanzen im Gewächshaus.",
+            "Pflanzen",
+        ),
+        ("Sie nehmen Aufträge an.", "Aufträge annehmen"),
+    ] {
+        let q = interview_prompt(Category::Task, job);
+        assert!(q.contains(goal), "{q}");
+    }
+}
+
+#[test]
+fn local_questions_focus_on_unanswered_conditions() {
+    for (job, goal, avoid) in [
+        (
+            "Mobiles Arbeiten ist nach Absprache möglich.",
+            "Team",
+            "Angabe",
+        ),
+        (
+            "Die Einarbeitung dauert vier Wochen.",
+            "begleitet",
+            "Wie lange",
+        ),
+        (
+            "Die Stelle ist in Teilzeit mit 23 Wochenstunden zu besetzen.",
+            "Tage",
+            "Wie viele Wochenstunden",
+        ),
+        (
+            "Die Rufbereitschaft ist einmal pro Monat vorgesehen.",
+            "Tausch",
+            "Wie häufig",
+        ),
+    ] {
+        let q = interview_prompt(Category::Question, job);
+        assert!(q.contains(goal) && !q.contains(avoid), "{q}");
+        assert!(!q.contains("Büro") && !q.contains("Zuhause"), "{q}");
+    }
+}
+
+#[test]
+fn local_rejected_gap_distinguishes_an_existing_reference_from_missing_evidence() {
+    for task in [&ANALYSIS, &INTERVIEW] {
+        let gap = hint(Category::Gap, "Rust", None);
+        let err = render(task, vec![gap], JOB, Some("Ich nutze Rust."))
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("Lücke") && err.contains("bereits"), "{err}");
+        assert!(!err.contains("Ich nutze") && !err.contains("Rust"), "{err}");
+        let wrong = hint(Category::Gap, "Python", None);
+        let err = render(task, vec![wrong], JOB, Some("Ich nutze Python."))
+            .unwrap_err()
+            .to_string();
+        assert!(!err.contains("bereits"), "{err}");
+    }
+}
+
+#[test]
+fn local_question_respects_the_actual_role_and_does_not_repeat_known_answers() {
+    for (job, goal, avoid) in [
+        (
+            "Sie pflegen die Daten zu Pflanzenschutzmitteln.",
+            "Daten",
+            "Pflege brauchen",
+        ),
+        (
+            "Sie schulen das Personal für die Inventur.",
+            "schulen",
+            "Zählung",
+        ),
+        (
+            "Sie prüfen Unterlagen zur Pflege von Pflanzen.",
+            "Unterlagen",
+            "Pflege brauchen",
+        ),
+        (
+            "Sie warten die Zählgeräte für die Inventur.",
+            "warten",
+            "Zählung",
+        ),
+    ] {
+        let q = interview_prompt(Category::Task, job);
+        assert!(q.contains(goal) && !q.contains(avoid), "{q}");
+    }
+    for (job, goal, avoid) in [
+        (
+            "Rufbereitschaft gehört zum normalen Dienst.",
+            "Wie häufig",
+            "Tausch",
+        ),
+        (
+            "Während der Einarbeitung begleitet Sie eine Mentorin.",
+            "Wie lange",
+            "begleitet",
+        ),
+        (
+            "Die Einarbeitung dauert einen Monat und wird von einer Kollegin begleitet.",
+            "Aufgaben",
+            "Wie lange",
+        ),
+        (
+            "Die Stelle ist in Teilzeit mit 20 h pro Woche ausgeschrieben.",
+            "Tage",
+            "Wie viele Wochenstunden",
+        ),
+    ] {
+        let q = interview_prompt(Category::Question, job);
+        assert!(q.contains(goal) && !q.contains(avoid), "{q}");
+    }
+}
+
+#[test]
+fn local_language_and_trade_questions_target_the_requested_ability() {
+    let q = interview_prompt(
+        Category::Requirement,
+        "Sie müssen Durchsagen auf Englisch verstehen.",
+    );
+    assert!(
+        q.contains("Englisch") && q.contains("hören") && !q.contains("mündlich"),
+        "{q}"
+    );
+    let q = interview_prompt(
+        Category::Requirement,
+        "Erfahrung im Schweißen ist erwünscht.",
+    );
+    assert!(
+        q.contains("Schweißen") && q.contains("üben") && !q.contains("Projekt"),
+        "{q}"
+    );
+    let q = interview_prompt(
+        Category::Question,
+        "Die Geräte unterstützen Remote-Diagnose.",
+    );
+    assert!(!q.contains("mobil"), "{q}");
+    let q = interview_prompt(
+        Category::Question,
+        "Die Stelle kann remote ausgeübt werden.",
+    );
+    assert!(q.contains("mobil") && q.contains("Team"), "{q}");
+}

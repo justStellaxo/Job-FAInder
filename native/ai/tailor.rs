@@ -180,13 +180,30 @@ fn checked_plan(
         .map_err(|_| anyhow!("Die KI-Antwort hat nicht das erwartete Format."))?;
     if local && plan.edits.len() <= MAX_EDITS {
         let evidence = grounded::edit_evidence(job);
+        let mut ambiguous_line = false;
         plan.edits.retain_mut(|edit| {
             let Some(sentence) = evidence(&edit.job_quote) else {
                 return false;
             };
+            let quote = edit.cv_quote.trim();
+            if !quote.is_empty()
+                && cv
+                    .lines()
+                    .filter(|line| content(line) == quote)
+                    .nth(1)
+                    .is_some()
+            {
+                ambiguous_line = true;
+                return false;
+            }
             edit.job_quote = sentence;
             edit.same_activity()
         });
+        if plan.edits.is_empty() && ambiguous_line {
+            bail!(
+                "Die zitierte Zeile steht mehrfach im Lebenslauf. Es wurde keine Zeile geändert."
+            );
+        }
     }
     let mut proposal = apply(plan, job, cv)?;
     if local {

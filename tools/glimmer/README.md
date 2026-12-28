@@ -111,4 +111,5 @@ python -B tools/glimmer/check_client.py
 
 Der zweite Lauf verbindet den Rust-Client mit dem echten Dienst auf einem
 freien lokalen Anschluss. Ein Testprogramm beantwortet die Modellaufrufe.
-Die Überprüfung des Sprachmodells erfolgt getrennt.
+Die [Offline-Prüfung der 40 erfundenen Modellfälle](REVIEW.md)
+erzeugt die Anfragen und wertet die separat erhaltenen Antworten aus.

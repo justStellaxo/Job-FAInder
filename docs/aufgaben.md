@@ -57,9 +57,12 @@ Erfahrung. Die beiden anderen Projektbeispiele passen jetzt zum
 gemeinsamen Schema. Zusammen bestehen 30 lokale Dienstprüfungen. Der
 erste Versuch auf der Grafikkarte endete vor dem Modellstart. Ein
 ergänzender CPU-Versuch mit anderen Gewichten dient der Fehlersuche.
-Das JobFINDER-Team überarbeitet zwei zu allgemeine Gesprächsfragen,
-prüft die Modellkennung vor dem Versand und bewertet anschließend die
-deutschen Antworten. Der Nachweis mit dem vorgesehenen Modell bleibt offen.
+Das JobFINDER-Team hat die Gesprächsfragen und die Hinweise zu
+widersprüchlichen Lücken und mehrfachen Textstellen überarbeitet.
+Die [Offline-Prüfung](../tools/glimmer/REVIEW.md) prüft 40 Antworten
+gegen die Originalanfragen der Anwendung. Als Nächstes folgen die
+Modellprüfung vor dem Versand und die fachliche Bewertung echter
+Antworten. Der Nachweis mit dem vorgesehenen Modell bleibt offen.
 
 ## Was noch offen ist
 

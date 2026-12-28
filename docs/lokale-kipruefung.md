@@ -205,6 +205,37 @@ schriftliches Deutsch fordert. K05 verwarf die falsche Lücke, erklärte
 den Grund aber missverständlich. Diese Mängel betreffen die lokale
 Darstellung. Die Prüfung des Modells steht getrennt an.
 
+### Gesprächsfragen und Offline-Prüfung am 28.12.2026
+
+Nach sechs zunächst fehlgeschlagenen Gegenproben bewertete die zweite
+Sichtung neun von zehn Gesprächsfragen als brauchbar. G03 fragt jetzt
+nach der Suche nach doppelten Einträgen mit SQL. G04 verlangt eine
+schriftliche Erklärung auf Deutsch. K05 benennt eine bereits vorhandene
+Textstelle und K09 erklärt, dass die Zeile mehrfach vorkommt.
+
+Bei G06 hatte die erste Überarbeitung Büro und Zuhause vorausgesetzt.
+Die Frage bezieht sich jetzt auf die Absprache zum mobilen Arbeiten.
+Zwei weitere Gegenproben deckten unter anderem die Verwechslung
+von Pflanzenpflege mit der Pflege von Daten zu Pflanzenschutzmitteln
+und den Unterschied zwischen Hörverstehen und Sprechen auf.
+
+- `local_interview_practises_a_required_skill_without_assuming_training`
+- `local_language_questions_practise_the_requested_mode`
+- `local_interview_practises_planning_care_and_checks_without_requoting_the_advert`
+- `local_questions_focus_on_unanswered_conditions`
+- `local_rejected_gap_distinguishes_an_existing_reference_from_missing_evidence`
+- `local_rewrite_explains_duplicated_whole_lines_without_disclosing_them`
+- `local_question_respects_the_actual_role_and_does_not_repeat_known_answers`
+- `local_language_and_trade_questions_target_the_requested_ability`
+
+Die [Offline-Prüfung](../tools/glimmer/REVIEW.md) erzeugte mit Cargo
+alle 40 Anfragen und eine neue Auftragskennung. Die vorgegebenen
+Antworten ergaben aus JSON und ZIP identische geprüfte Berichte.
+Die Zuordnung zur falschen Vorlage scheiterte ohne Ausgabedateien.
+Elf zusätzliche Python-Tests prüfen die Ein- und Ausgabe. Die
+Gruppensummen beschreiben die Wirkung der lokalen Belegprüfung.
+Die fachliche Bewertung jeder einzelnen Antwort bleibt erforderlich.
+
 ## Auswertung
 
 Jede Zeile ist ein neuer, unabhängiger Auftrag. Ausschließlich die Texte aus den Eingabespalten gelangen an das Modell. Die IDs und Sollwerte bleiben in der lokalen Auswertung. `∅` bedeutet JSON-null. `\n` und `\r\n` stehen für echte Zeilenumbrüche. Für A und G ist der ganze Anzeigensatz das Referenzzitat. Bei `match` ist der Lebenslaufsatz das zweite Referenzzitat. Bei allen anderen Kategorien muss `cv_quote` als null vorhanden sein. Ein kürzerer wortgetreuer Beleg genügt nur, wenn der vollständige lokale Zusammenhang einschließlich Einschränkungen die Aussage stützt. Körperlich zusammengehörige Zeichen wie C++ dürfen nicht abgeschnitten werden.
