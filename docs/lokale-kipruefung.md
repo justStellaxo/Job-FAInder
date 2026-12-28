@@ -1607,8 +1607,9 @@ vorgesehene Modell liegen weiterhin keine Messwerte vor.
 
 ### Erste Antworten auf einer Grafikkarte am 28.12.2026
 
-Die vorgesehene Karte war auch bei einem weiteren Versuch mit einer A100
-nicht zu bekommen (HTTP 503). Deshalb wurden für diesen Test auch
+Größere Karten waren an diesem Abend nicht zu bekommen. Zwei Versuche mit
+einer A100 um 21:29 und 22:35 UTC lehnte der Anbieter mit HTTP 503 ab,
+beide Freigaben sind bestätigt, Guthaben wurde nicht verbraucht. Deshalb wurden für diesen Test auch
 kleinere Karten zugelassen. Die 40 festen Fälle und die sechs Fälle
 S01 bis S06 liefen um 21:43 UTC auf einer gemieteten Tesla T4 mit
 16 GB. Alle Texte sind erfunden.
