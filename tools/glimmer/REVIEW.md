@@ -82,7 +82,10 @@ vorbereitete Antwort.
   Vorlage, das Archiv, falls vorhanden, die entpackte Ergebnisdatei,
   beide Ausgaben, die festgelegten Fälle und die beteiligten Quelldateien.
   Je Fall enthält der Nachweis die Prüfsummen von Eingabe und Antwort,
-  die Entscheidung der App und die Einhaltung der Zeitgrenze. Er enthält
+  die Entscheidung der App und die Einhaltung der Zeitgrenze.
+  `omitted_edits` zählt ausgelassene Vorschläge, `shortened_edits`
+  die lokal aus dem Original gekürzten unter den verbliebenen
+  Vorschlägen. Beide Angaben entfallen bei null. Der Nachweis enthält
   keine Eingabetexte. Die Herkunftsangabe aus der Datei bleibt unbestätigt.
   Auch bei angegebener Grafikkarte bleibt `device_verified` falsch.
   Die Prüfsummen erlauben Vergleiche. Für den Gerätebeleg braucht es
@@ -132,7 +135,7 @@ und bei einer fehlerhaften Einzelantwort die lokale Fallnummer. Ein
 vertauschter Inhalt bei passend gebliebenen Indizes und passendem
 Schema kann erst beim fachlichen Quellenvergleich auffallen.
 
-Am 28.12.2026 bestanden 27 isolierte Python-Tests mit nachgebildetem
+Am 28.12.2026 bestanden 28 isolierte Python-Tests mit nachgebildetem
 Cargo-Aufruf sowie die Ruff-Prüfung und Formatierung mit 100 Zeichen
 Zeilenlänge. Die Tests umfassen unter anderem falsche Kennungen,
 abgebrochene Antworten, Archivmanipulation, doppelte JSON-Schlüssel,

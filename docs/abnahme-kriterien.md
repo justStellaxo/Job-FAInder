@@ -388,6 +388,10 @@ sind getrennte Teilnachweise.
   [Listen und Alternativen](lokale-kipruefung.md#listen-und-alternativen-am-28122026)
   müssen die Überschrift und der folgende Absatz berücksichtigt werden.
   Fremde Tätigkeiten dürfen keine eigenen Qualifikationen belegen.
+  Bei den [zehn Lebenslaufantworten](lokale-kipruefung.md#zehn-lebenslaufantworten-auf-der-cpu-am-28122026)
+  müssen Original, Modellvorschlag und eine etwaige lokale Kürzung
+  unterscheidbar bleiben. Die Auswahl jeder Änderung muss die
+  zugehörige Textstelle der Anzeige und beide Fassungen erkennen lassen.
 - **KI-03 · Client und Oberfläche geprüft, Geräteprüfung offen.** Ohne Zustimmung je Anfrage bleibt der Lebenslauf lokal
   in der App. Keine externen Ausweichanfragen, Proxys oder Weiterleitungen.
   Abbruch, geänderte Daten, fehlender Dienst und Überlänge hinterlassen

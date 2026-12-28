@@ -1040,6 +1040,55 @@ Grenze von 64 als erfolgreich gelten. Eine geänderte Erkennung von
 Verneinungen im Lebenslauf ändert jetzt auch die Prüfsumme der
 beteiligten Quellen. Alle 27 Prüfungen der Auswertung bestanden.
 
+### Zehn Lebenslaufantworten auf der CPU am 28.12.2026
+
+Für L01 bis L10 lieferte dieselbe ergänzende CPU-Variante von Glimmer
+zehn vollständige Antworten. Die zehn Zitate aus den Stellenanzeigen
+und die zehn Zitate aus dem Lebenslauf stimmten alle wörtlich. Die
+Probe dauerte 53,1 Sekunden und überschritt die Grenze von 45 Sekunden.
+Für die Texte wurden zusammen 1.034,4 Sekunden gemessen, im Median
+78,9 Sekunden. In neun Fällen blieb die Antwort unter 180 Sekunden.
+Die Zeiten betreffen eine getrennte Offline-Diagnose. Im normalen
+Programm hätte bereits die zu lange Probe den Versand verhindert.
+
+| Fallgruppe | Textzeit in Sekunden | Fachliche Prüfung |
+| --- | --- | --- |
+| Fall L01 | 271,7 | „Automatisierte Tests mit Rust.“ lässt offen, ob das erste Wort eine Tätigkeit oder die Art der Tests beschreibt. |
+| L02 bis L04 | 79,6 · 121,9 · 104,1 | Berichte mit SQL, Liefertermine und die Beschränkung auf eingehende Rechnungen bleiben erhalten. |
+| L05 bis L07 | 73,1 · 78,3 · 98,3 | Planung der Schulungen, Werkstatt und Lager bleiben dem jeweiligen Vorgang zugeordnet. |
+| L08 und L09 | 66,7 · 66,8 | Die Qualitätsprüfung bezieht sich weiter auf Bauteile. Bei der Erfassung von Bestellungen bleiben Einzug, Aufzählungszeichen und Zeilenende erhalten. |
+| Fall L10 | 74,0 | „Betreute die Ausleihe.“ ist eine aktive Vergangenheitsform mit eindeutigem Objekt. Das Sortieren der Bücher bleibt eine eigene Zeile. |
+
+Die erste Einzelprüfung der unveränderten Antworten auf Basis von
+`b1bc436` ließ acht Änderungen zu und lehnte L01 und L10 ab. Die
+neuen Gegenproben mit den beiden Originalantworten ergeben Folgendes.
+
+- Bei L01 schlägt die App „Mit Rust Tests automatisiert.“ vor. Sie
+  entfernt „Ich habe“ aus der Originalzeile und passt den Anfang an.
+  Sie zeigt **Aus dem Original gekürzt** an. Die lokale Fassung wird
+  getrennt von der mehrdeutigen Modellantwort bewertet. Voraussetzung sind
+  eine eindeutige eigene Tätigkeit, das belegte Werkzeug, derselbe
+  Gegenstand und die passende Verbform. Wer automatisierte Tests
+  lediglich ausgeführt oder die Automatisierung beauftragt hat, erhält
+  diesen Vorschlag nicht.
+- Bei L10 bleibt der Wortlaut des Vorschlags erhalten. Artikel und
+  Gegenstand müssen übereinstimmen. Zusätze oder das Weglassen einer
+  Einschränkung wie „zeitweise“ sind nicht zulässig.
+- In der Bedienprobe mit zwei gültigen und einer ausgelassenen Änderung
+  enthielt die Beschreibung jedes Auswahlkästchens nur dessen Beleg und
+  beide Fassungen. Die beiden Häkchen waren leer. Nur die ausgewählte
+  Änderung gelangte in den Stellenentwurf. Profil und Freigabe blieben
+  unverändert. Geprüft wurde der Accessibility-Baum.
+
+Alle 215 betroffenen Prüfungen bestanden. Das [Arbeitsblatt](../tools/glimmer/REVIEW.md)
+dokumentiert ausgelassene Vorschläge und lokale Kürzungen getrennt.
+Bei der Ergänzung der Messtabelle hatten vier Prüfungen irrtümlich
+Tabellenzeilen des Berichts als Eingaben verwendet. Die Prüfung liest
+nun nur die festgelegten Referenzen im Abschnitt „Auswertung“.
+Bei noch identischen Fallnummern in beiden Tabellen bestanden danach
+alle 16 betroffenen Prüfungen. Eine eigene Gegenprobe sichert dies ab.
+Ein vollständiger Durchlauf mit den vorgesehenen Gewichten bleibt offen.
+
 ## Auswertung
 
 Jede Zeile ist ein neuer, unabhängiger Auftrag. Ausschließlich die Texte aus den Eingabespalten gelangen an das Modell. Die IDs und Sollwerte bleiben in der lokalen Auswertung. `∅` bedeutet JSON-null. `\n` und `\r\n` stehen für echte Zeilenumbrüche. Für A und G ist der ganze Anzeigensatz das Referenzzitat. Bei `match` ist der Lebenslaufsatz das zweite Referenzzitat. Bei allen anderen Kategorien muss `cv_quote` als null vorhanden sein. Ein kürzerer wortgetreuer Beleg genügt nur, wenn der vollständige lokale Zusammenhang einschließlich Einschränkungen die Aussage stützt. Körperlich zusammengehörige Zeichen wie C++ dürfen nicht abgeschnitten werden.

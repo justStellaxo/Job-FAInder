@@ -550,6 +550,39 @@ class ReviewTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 review.worksheet(self.rows, self.entries, None)
 
+    def test_original_shortening_is_reported_separately_and_cannot_exceed_kept_edits(self):
+        item = self.rows[20]["checked"] = {
+            "report": "Artikel erfasst.",
+            "shortened_edits": 1,
+            "omitted_edits": 1,
+        }
+        self.entries[20]["content"] = json.dumps(
+            {"edits": [{"rewrite": "Erfasste Artikel."}, {"rewrite": MARKER}]}
+        )
+        sheet = review.worksheet(self.rows, self.entries, None).decode()
+        self.assertIn("Aus dem Original lokal gekürzt · 1", sheet)
+        self.assertIn("1 von 2 Vorschlägen ausgelassen", sheet)
+        self.assertNotIn(MARKER, sheet)
+        receipt = json.loads(
+            review.proof(
+                self.source, self.entries, {}, self.rows, None, {}, review.reviewer(), False
+            )
+        )
+        self.assertEqual(receipt["cases"][20]["shortened_edits"], 1)
+        self.assertEqual(receipt["cases"][20]["omitted_edits"], 1)
+        for count in [-1, True, 0, 2, 3]:
+            item["shortened_edits"] = count
+            with self.assertRaises(ValueError):
+                review.worksheet(self.rows, self.entries, None)
+        del item["omitted_edits"]
+        item["shortened_edits"] = 2
+        sheet = review.worksheet(self.rows, self.entries, None).decode()
+        self.assertIn("Aus dem Original lokal gekürzt · 2", sheet)
+        del item["report"]
+        item["rejected"] = "Keine Vorschläge."
+        with self.assertRaises(ValueError):
+            review.worksheet(self.rows, self.entries, None)
+
     def test_result_to_rust_binds_order_as_well_as_request_values(self):
         previous = self.mock.side_effect
 

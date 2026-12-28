@@ -38,10 +38,10 @@ impl Case {
     }
 
     fn check(&self, text: &str) -> Result<String> {
-        self.assess(text).map(|(visible, _)| visible)
+        self.assess(text).map(|(visible, _, _)| visible)
     }
 
-    fn assess(&self, text: &str) -> Result<(String, usize)> {
+    fn assess(&self, text: &str) -> Result<(String, usize, usize)> {
         if self.kind == "edit" {
             let cv = self.cv.as_deref().unwrap();
             let proposal = tailor::checked(text, self.job, cv, &AtomicBool::new(false))?;
@@ -50,28 +50,52 @@ impl Case {
             Ok((
                 checked_analysis(self.task(), text, self.job, self.cv.as_deref())?,
                 0,
+                0,
             ))
         }
     }
 
-    fn assess_proposal(&self, proposal: &tailor::Proposal) -> Result<(String, usize)> {
+    fn assess_proposal(&self, proposal: &tailor::Proposal) -> Result<(String, usize, usize)> {
         let cv = self.cv.as_deref().unwrap();
         let visible = proposal.selected(cv, &vec![true; proposal.changes.len()])?;
-        Ok((visible, proposal.omitted))
+        let shortened = proposal
+            .changes
+            .iter()
+            .filter(|change| change.shortened)
+            .count();
+        Ok((visible, proposal.omitted, shortened))
     }
 }
 
+// Earlier sections may also tabulate individual results. Only use
+// the same fixed reference section covered by the reviewer's digest.
+fn reference_section(document: &str) -> &str {
+    let marker = "\n## Auswertung\n";
+    assert_eq!(document.matches(marker).count(), 1);
+    document.split_once(marker).unwrap().1
+}
+
+#[test]
+fn earlier_measurements_with_the_same_id_do_not_become_input() {
+    let fixed = "| L01 | Anzeige | Lebenslauf | Vorschlag |\n";
+    let document = format!("| L01 | 271,7 | Anmerkung |\n\n## Auswertung\n{fixed}");
+    assert_eq!(reference_section(&document), fixed);
+}
+
 fn positives() -> Vec<Case> {
-    let source = include_str!("../../../docs/lokale-kipruefung.md");
+    let source = reference_section(include_str!("../../../docs/lokale-kipruefung.md"));
     let mut cases = Vec::new();
     for prefix in ["A", "G", "L"] {
         for index in 1..=10 {
             let start = format!("| {prefix}{index:02} | ");
-            let line = source
-                .lines()
-                .find(|line| line.starts_with(&start))
-                .unwrap();
+            let mut candidates = source.lines().filter(|line| line.starts_with(&start));
+            let line = candidates.next().expect("missing reference case");
+            assert!(
+                candidates.next().is_none(),
+                "duplicate reference case {start}"
+            );
             let parts: Vec<_> = line.trim_matches('|').trim().split(" | ").collect();
+            assert_eq!(parts.len(), if prefix == "L" { 4 } else { 5 }, "{start}");
             let cv = (parts[2] != "∅").then(|| {
                 parts[2]
                     .trim_matches('`')
@@ -318,7 +342,7 @@ fn replay_client() -> Result<Option<Glimmer>> {
 }
 
 impl Case {
-    fn via_client(&self, local: &Glimmer) -> Result<(String, usize)> {
+    fn via_client(&self, local: &Glimmer) -> Result<(String, usize, usize)> {
         let cancel = AtomicBool::new(false);
         if self.kind == "edit" {
             let cv = self.cv.as_deref().unwrap();
@@ -328,15 +352,24 @@ impl Case {
             Ok((
                 local.analyze(self.task(), self.job, self.cv.as_deref(), &cancel)?,
                 0,
+                0,
             ))
         }
     }
 }
 
-fn display(outcome: Result<(String, usize)>) -> Value {
+fn display(outcome: Result<(String, usize, usize)>) -> Value {
     match outcome {
-        Ok((visible, 0)) => json!({"report":visible}),
-        Ok((visible, count)) => json!({"report":visible,"omitted_edits":count}),
+        Ok((visible, omitted, shortened)) => {
+            let mut result = json!({"report":visible});
+            if omitted > 0 {
+                result["omitted_edits"] = omitted.into();
+            }
+            if shortened > 0 {
+                result["shortened_edits"] = shortened.into();
+            }
+            result
+        }
         Err(err) => json!({"rejected":err.to_string()}),
     }
 }
@@ -375,6 +408,22 @@ fn one_accepted_rewrite_does_not_hide_a_filtered_suggestion() {
     }));
     let shown = display(c.assess(&reply.to_string()));
     assert_eq!(shown, json!({"report":c.expected, "omitted_edits":1}));
+}
+
+#[test]
+fn the_worksheet_distinguishes_a_local_shortening_from_a_model_proposal() {
+    let c = positives().into_iter().find(|c| c.id == "L01").unwrap();
+    let mut reply = c.reference();
+    reply["edits"][0]["rewrite"] = json!("Automatisierte Tests mit Rust.");
+    reply["edits"].as_array_mut().unwrap().push(json!({
+        "cv_quote":"Ich habe Python verwendet.",
+        "job_quote":c.job,
+        "rewrite":"Unbelegte Erfahrung mit Python.",
+    }));
+    assert_eq!(
+        display(c.assess(&reply.to_string())),
+        json!({"report":"Mit Rust Tests automatisiert.", "shortened_edits":1, "omitted_edits":1})
+    );
 }
 
 /// Optional, explicit offline exchange with a batch of fictional examples.

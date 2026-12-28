@@ -23,6 +23,9 @@
 - Glimmer berücksichtigt auch Alternativen im nächsten Absatz. Aufgaben
   von Dienstleistern und Lernziele in einer Liste gelten nicht als
   eigene Berufserfahrung. Unveränderter Lebenslauftext bleibt bestätigt.
+- Beim Anpassen des Lebenslaufs nennt jedes Auswahlkästchen die
+  zugehörige Anzeige, den bisherigen Text und den Vorschlag. Eine lokale
+  Kürzung der Originalzeile ist in der Vorschau gekennzeichnet.
 - Gespeicherte KI-Antworten nennen den verwendeten Anbieter und zeigen,
   ob die Anzeige oder der einbezogene Lebenslauf inzwischen geändert
   wurde. Beim Kopieren bleiben diese Hinweise erhalten. Beim Wechsel

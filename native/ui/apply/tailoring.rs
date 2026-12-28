@@ -236,16 +236,29 @@ impl Panel {
                     if initial && i == 0 {
                         check.request_focus();
                     }
-                    design::hint(ui, format!("Anzeige · „{}“", change.job_quote));
-                    if change.job_context != change.job_quote {
-                        design::hint(ui, format!("Im Zusammenhang · „{}“", change.job_context));
+                    let evidence = format!("Anzeige · „{}“", change.job_quote);
+                    let context = (change.job_context != change.job_quote)
+                        .then(|| format!("Im Zusammenhang · „{}“", change.job_context));
+                    let before = format!("Bisher · {}", change.original.trim());
+                    let label = if change.shortened {
+                        "Aus dem Original gekürzt"
+                    } else {
+                        "Vorschlag"
+                    };
+                    let after = format!("{label} · {}", change.rewrite.trim());
+                    ui.ctx().accesskit_node_builder(check.id, |node| {
+                        let description = match &context {
+                            Some(context) => format!("{evidence}\n{context}\n{before}\n{after}"),
+                            None => format!("{evidence}\n{before}\n{after}"),
+                        };
+                        node.set_description(description);
+                    });
+                    design::hint(ui, evidence);
+                    if let Some(context) = context {
+                        design::hint(ui, context);
                     }
-                    ui.label(format!("Bisher · {}", change.original.trim()));
-                    ui.label(design::bold(
-                        ui,
-                        format!("Vorschlag · {}", change.rewrite.trim()),
-                        16.,
-                    ));
+                    ui.label(before);
+                    ui.label(design::bold(ui, after, 16.));
                 }
                 ui.add_space(6.);
                 if ui

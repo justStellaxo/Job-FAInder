@@ -303,7 +303,11 @@ Die App wechselt nie automatisch zu OpenAI.
    Notizen, separate Kontaktfelder, Anlagen, frühere Fassungen und andere
    Stellen gehören nicht zur Anfrage.
 4. Vergleiche je Änderung die Stelle in der Anzeige, deine bisherige
-   Formulierung und den Vorschlag. Bei einem Teilzitat siehst du auch den
+   Formulierung und den Vorschlag. Die Beschreibung jedes Auswahlkästchens
+   nennt diese drei Texte. **Aus dem Original gekürzt** bedeutet bei
+   Glimmer, dass die App „Ich habe“ entfernt und den Satzanfang
+   großgeschrieben hat. So vermeidet sie mehrdeutige Formulierungen wie
+   „Automatisierte Tests mit Rust“. Bei einem Teilzitat siehst du auch den
    Satz aus der Anzeige. Fehlt im Zitat eine erkannte Verneinung oder ist
    die Fundstelle mehrdeutig, entfällt der Vorschlag. Die App schützt auch
    Zahlen, erkannte Abschlüsse und Berufswünsche. Die Bedeutung kann sie

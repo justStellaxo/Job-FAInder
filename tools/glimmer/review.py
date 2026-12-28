@@ -212,8 +212,9 @@ def proof(request, answers, stats, rows, probe, files, source, loopback):
             "decision": "reported" if "report" in checked else "rejected",
             "deadline": deadline(item.get("seconds"), service.TEXT_SECONDS),
         }
-        if "omitted_edits" in checked:
-            entry["omitted_edits"] = checked["omitted_edits"]
+        for key in ("omitted_edits", "shortened_edits"):
+            if key in checked:
+                entry[key] = checked[key]
         cases.append(entry)
     return service._encode(
         {
@@ -416,7 +417,10 @@ def worksheet(rows, answers, probe, stats=None):
         checked = row["checked"]
         require(
             isinstance(checked, dict)
-            and checked.keys() in ({"report"}, {"rejected"}, {"report", "omitted_edits"})
+            and (
+                checked.keys() == {"rejected"}
+                or checked.keys() - {"omitted_edits", "shortened_edits"} == {"report"}
+            )
         )
         key = "report" if "report" in checked else "rejected"
         value = checked[key]
@@ -434,13 +438,18 @@ def worksheet(rows, answers, probe, stats=None):
             )
         lines.extend(["", case + " · " + timing(answer.get("seconds"), service.TEXT_SECONDS)])
         lines.append("Lokale Prüfung · " + ("ausgegeben" if key == "report" else "verworfen"))
-        if "omitted_edits" in checked:
-            omitted = checked["omitted_edits"]
+        if "omitted_edits" in checked or "shortened_edits" in checked:
             proposed = parse(answer["content"].encode())
             require(isinstance(proposed, dict) and isinstance(proposed.get("edits"), list))
             submitted = len(proposed["edits"])
-            require(type(omitted) is int and 0 < omitted < submitted)
-            lines.append(f"{omitted} von {submitted} Vorschlägen ausgelassen")
+            omitted = checked.get("omitted_edits", 0)
+            if "omitted_edits" in checked:
+                require(type(omitted) is int and 0 < omitted < submitted)
+                lines.append(f"{omitted} von {submitted} Vorschlägen ausgelassen")
+            if "shortened_edits" in checked:
+                shortened = checked["shortened_edits"]
+                require(type(shortened) is int and 0 < shortened <= submitted - omitted)
+                lines.append(f"Aus dem Original lokal gekürzt · {shortened}")
         lines.extend("  | " + text for text in value.splitlines())
         lines.append("Fachurteil und Begründung __________________________________________")
     lines.extend(["", "Ergebnis der lokalen Belegprüfung", *totals, "Fachliche Freigabe offen."])

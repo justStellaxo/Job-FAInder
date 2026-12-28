@@ -1120,3 +1120,77 @@ fn a_final_cv_suggestion_can_still_be_selected_after_the_service_stops() -> Resu
     assert!(find(&screen(&mut app, &ctx), "Glimmer testen").is_some());
     Ok(())
 }
+
+#[test]
+fn each_edit_checkbox_describes_its_own_evidence_and_local_shortening() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx, key) = posting(dir.path())?;
+    let original = "• Ich habe mit Rust Tests automatisiert.\n• Ich habe die Ausleihe betreut.\n";
+    app.w.profile.cv = original.into();
+    app.persist_profile()?;
+    let job_a = "Sie automatisieren Tests mit Rust.";
+    let job_b = "Sie betreuen die Ausleihe.";
+    app.w.entries.get_mut(&key).unwrap().job.description = format!("{job_a} {job_b}");
+    app.save(&key)?;
+    let (local, server) = fixture(
+        200,
+        json!({"edits":[
+            {"cv_quote":"Ich habe mit Rust Tests automatisiert.","job_quote":job_a,"rewrite":"Automatisierte Tests mit Rust."},
+            {"cv_quote":"Ich habe die Ausleihe betreut.","job_quote":job_b,"rewrite":"Betreute die Ausleihe."},
+            {"cv_quote":"MARKER-FREMD","job_quote":job_a,"rewrite":"MARKER-UNBELEGT"}
+        ]}),
+    );
+    app.glimmer = Some(local);
+    press_named(&mut app, &ctx, "Lebenslauf mit KI anpassen");
+    press_named(&mut app, &ctx, "Für diese Anfrage beide Texte lokal");
+    press_named(&mut app, &ctx, "Lokal anpassen");
+    finish(&mut app)?;
+    server.join().unwrap();
+    let out = screen(&mut app, &ctx);
+    for (number, job, before, after, other, shortened) in [
+        (
+            1,
+            job_a,
+            "Ich habe mit Rust Tests automatisiert.",
+            "Mit Rust Tests automatisiert.",
+            "Ausleihe",
+            true,
+        ),
+        (
+            2,
+            job_b,
+            "Ich habe die Ausleihe betreut.",
+            "Betreute die Ausleihe.",
+            "Rust",
+            false,
+        ),
+    ] {
+        let control = find(&out, &format!("Änderung {number} auswählen")).unwrap();
+        assert_eq!(control.toggled(), Some(accesskit::Toggled::False));
+        let description = control.description().unwrap_or_default();
+        assert!(
+            description.contains(job)
+                && description.contains(before)
+                && description.contains(after),
+            "{description}"
+        );
+        assert_eq!(description.contains("Aus dem Original gekürzt"), shortened);
+        assert!(!description.contains(other) && !description.contains("MARKER-"));
+    }
+    let visible = shown(&mut app, &ctx).join(" ");
+    assert_eq!(visible.matches("Aus dem Original gekürzt").count(), 1);
+    assert!(!visible.contains("Automatisierte Tests mit Rust.") && !visible.contains("MARKER-"));
+    assert!(visible.contains("Ein Vorschlag wurde ausgelassen."));
+    assert!(find(&out, "Vorschau bearbeiten").unwrap().is_disabled());
+    press_named(&mut app, &ctx, "Änderung 1 auswählen");
+    press_named(&mut app, &ctx, "Vorschau bearbeiten");
+    press_named(&mut app, &ctx, "Als Stellenentwurf übernehmen");
+    let saved = app.db.load(app.id)?;
+    assert_eq!(saved.profile.cv, original);
+    assert_eq!(
+        saved.entries[&key].draft,
+        "• Mit Rust Tests automatisiert.\n• Ich habe die Ausleihe betreut.\n"
+    );
+    assert!(!app.approved);
+    Ok(())
+}
