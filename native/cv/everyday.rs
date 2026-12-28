@@ -1,0 +1,283 @@
+//! Ordinary CV lines from different occupations. Invented examples only.
+//! They check whole classes of wording, not one particular report.
+
+use super::{comparison, sentence_end, skill_passages};
+use crate::{
+    documents::evidence,
+    model::{Entry, Profile},
+};
+
+fn open_checks(cv: &str, claim: &str) -> usize {
+    let profile = Profile {
+        cv: cv.into(),
+        ..Default::default()
+    };
+    let entry = Entry {
+        letter: claim.into(),
+        ..Default::default()
+    };
+    evidence(&entry, &profile, chrono::Local::now().date_naive())
+        .statements
+        .iter()
+        .map(|s| s.confirmations.len())
+        .sum()
+}
+
+fn known(cv: &str) -> Vec<String> {
+    skill_passages(cv, &[])
+        .known
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect()
+}
+
+fn all_own(cases: &[(&str, &[&str])]) {
+    let wrong: Vec<_> = cases
+        .iter()
+        .filter(|(cv, expected)| known(cv) != *expected)
+        .map(|(cv, _)| format!("{cv:?} -> {:?}", known(cv)))
+        .collect();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+fn none_own(cases: &[&str]) {
+    let wrong: Vec<_> = cases
+        .iter()
+        .filter(|cv| !known(cv).is_empty())
+        .map(|cv| format!("{cv:?} -> {:?}", known(cv)))
+        .collect();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn words_that_resemble_a_goal_are_ordinary_experience() {
+    all_own(&[
+        (
+            "Machine Learning mit Python",
+            &["Machine Learning", "Python"],
+        ),
+        ("Deep Learning", &["Deep Learning"]),
+        ("E-Learning-Kurse mit PowerPoint erstellt", &["PowerPoint"]),
+        (
+            "Beratung von Interessenten, Pflege der Daten in Salesforce",
+            &["Salesforce"],
+        ),
+        (
+            "Interessenvertretung im Betriebsrat, Arbeitsrecht",
+            &["Arbeitsrecht"],
+        ),
+        ("Ausbildung von Lernenden im Schweißen", &["Schweißen"]),
+        ("Planen von Touren mit SAP", &["SAP"]),
+        (
+            "Planer für Großküchen, Zeichnungen in AutoCAD",
+            &["AutoCAD"],
+        ),
+        ("Ziele im Vertrieb regelmäßig übertroffen", &["Vertrieb"]),
+        (
+            "Vorhaben mit Budget geleitet, Controlling",
+            &["Controlling"],
+        ),
+        ("Achieved all sales goals, reports in Excel", &["Excel"]),
+    ]);
+}
+
+#[test]
+fn one_bullet_never_changes_the_meaning_of_the_next() {
+    all_own(&[
+        (
+            "- Mein Ziel war ein sauberes Lager\n- Bestandsführung in SAP\n- Listen in Excel",
+            &["SAP", "Excel"],
+        ),
+        (
+            "• Suche nach Fachkräften für Stellen im Haus\n• Lohnabrechnung mit DATEV",
+            &["Lohnabrechnung", "DATEV"],
+        ),
+    ]);
+    // A bullet that announces a list still applies to it.
+    none_own(&["- Ich möchte lernen:\n- SAP\n- Excel"]);
+}
+
+#[test]
+fn examples_duties_and_machine_settings_remain_the_authors_work() {
+    all_own(&[
+        (
+            "Gute Kenntnisse in Büroprogrammen, wie Excel und PowerPoint",
+            &["Excel", "PowerPoint"],
+        ),
+        (
+            "Umgang mit Programmen, wie z. B. Excel und SAP.",
+            &["Excel", "SAP"],
+        ),
+        (
+            "Dazu gehört auch die Vorbereitung zur Lohnabrechnung mit DATEV",
+            &["Lohnabrechnung", "DATEV"],
+        ),
+        (
+            "Angehörige über die Pflege informiert, Dokumentation in SAP",
+            &["SAP"],
+        ),
+        (
+            "Einstellen der CNC-Maschinen und Einarbeiten neuer Mitarbeiter",
+            &["CNC"],
+        ),
+        (
+            "CNC-Maschinen eingestellt und Mitarbeiter eingewiesen",
+            &["CNC"],
+        ),
+        (
+            "Mitarbeiter eingewiesen und CNC-Anlagen eingestellt",
+            &["CNC"],
+        ),
+        ("Unterlagen von Mitarbeitern in DATEV geprüft", &["DATEV"]),
+    ]);
+    none_own(&[
+        "Ich habe gesehen, wie Kollegen mit SAP arbeiten.",
+        "Ich habe gelernt, wie SAP funktioniert.",
+        "Ich habe von SAP gehört.",
+        "Ich habe mich über SAP informiert.",
+        "Mitarbeiter mit SAP-Kenntnissen eingestellt",
+    ]);
+}
+
+#[test]
+fn a_desired_position_is_not_a_past_one() {
+    none_own(&[
+        "Ich strebe eine Tätigkeit im Vertrieb an.",
+        "Angestrebte Position: Teamleitung mit Personalverantwortung",
+        "Wunschposition: Sachbearbeitung im Controlling",
+        "Gesuchte Stelle: Mitarbeit im Vertrieb",
+        "Gewünschter Einsatzbereich: Logistik",
+        "Ich suche eine neue Herausforderung im Vertrieb.",
+        "Auf der Suche nach einer Anstellung im Controlling",
+        "Berufliches Ziel: Vertrieb",
+        "Looking for a position in Controlling.",
+        "Seeking a role in Controlling",
+        "Ich suche eine neue\nStelle im Vertrieb.",
+        "Einstieg in den Vertrieb gesucht",
+        "Ich wäre gern im Vertrieb tätig.",
+        "Ich hoffe auf eine Stelle im Vertrieb.",
+        "Wunsch: Vertrieb",
+        "Offen für Aufgaben im Vertrieb",
+    ]);
+    all_own(&[
+        ("Suche nach Fehlern in SQL-Abfragen", &["SQL"]),
+        ("Weiterbildung Excel\nTouren geplant", &["Excel"]),
+    ]);
+}
+
+#[test]
+fn willingness_and_booked_training_are_not_yet_a_skill() {
+    none_own(&[
+        "Ich bin bereit, mich in SAP einzuarbeiten.",
+        "Ich arbeite mich gern in SAP ein.",
+        "Bereitschaft zur Weiterbildung in SAP",
+        "Weiterbildung in SAP geplant",
+        "Ich habe vor, einen SAP-Kurs zu machen.",
+    ]);
+    all_own(&[
+        ("Ich habe mich in SAP eingearbeitet.", &["SAP"]),
+        ("Weiterbildung in SAP abgeschlossen", &["SAP"]),
+        ("Touren mit SAP geplant", &["SAP"]),
+        ("Ich habe vor Ort mit SAP gearbeitet.", &["SAP"]),
+    ]);
+}
+
+#[test]
+fn missing_or_unknown_skills_are_denials_in_everyday_wording() {
+    let lines = [
+        "Mir fehlt Erfahrung mit SAP.",
+        "Mir fehlt leider noch jede Praxis mit SAP.",
+        "Mir fehlen Kenntnisse in Excel und SAP.",
+        "Mit SAP bin ich nicht vertraut.",
+        "SAP ist mir unbekannt.",
+        "Von SAP habe ich keine Ahnung.",
+        "SAP: nein",
+        "Ich hatte bisher keinen Kontakt mit SAP.",
+        "Mit SAP hatte ich bisher nichts zu tun.",
+        "Erfahrung mit SAP habe ich keine.",
+        "Ich habe keinerlei Erfahrung mit SAP.",
+        "Kenntnisse in SAP fehlen mir noch.",
+        "SAP: keine Vorkenntnisse",
+        "Mit SAP kenne ich mich nicht aus.",
+    ];
+    none_own(&lines);
+    for line in lines {
+        let cv = format!("Ich buche Waren in SAP.\n\n{line}");
+        assert_eq!(comparison(&cv, "SAP").conflicting, ["SAP"], "{line}");
+    }
+    all_own(&[
+        ("Mit SAP habe ich keine Probleme.", &["SAP"]),
+        ("Es fehlte nie an Aufträgen, Buchung in SAP", &["SAP"]),
+    ]);
+}
+
+#[test]
+fn work_done_by_somebody_else_is_not_mine_in_either_word_order() {
+    none_own(&[
+        "Meine Kollegen übernahmen die Lohnabrechnung.",
+        "Die Lohnabrechnung erledigte ein externer Dienstleister.",
+        "Das Schweißen übernahm mein Kollege.",
+        "Mein Bruder arbeitet mit SAP.",
+        "Unser Betrieb hat SAP eingeführt.",
+        "Unser Steuerberater erstellte die Lohnabrechnung.",
+        "Meine Mitarbeiter haben die Lohnabrechnung gemacht.",
+    ]);
+    all_own(&[
+        ("Ich übernahm die Lohnabrechnung.", &["Lohnabrechnung"]),
+        ("Die Kundendatenbank entwickelt, SQL", &["SQL"]),
+        (
+            "Die Lohnabrechnung übernahm ich von einem Kollegen.",
+            &["Lohnabrechnung"],
+        ),
+    ]);
+}
+
+#[test]
+fn abbreviations_and_dates_do_not_end_a_sentence() {
+    for text in [
+        "mind. 3 Jahre",
+        "max. 10 Stunden",
+        "seit dem 15. März 2020",
+        "ca. 20 Std. pro Woche",
+        "Führerschein Kl. B",
+        "2 Mio. Euro",
+    ] {
+        let at = text.rfind('.').unwrap();
+        assert!(!sentence_end(text, at), "{text}");
+    }
+    for text in [
+        "Ich nutze SAP. Danach",
+        "seit 2020. Danach",
+        "Klasse 10. Ich",
+    ] {
+        let at = text.rfind('.').unwrap();
+        assert!(sentence_end(text, at), "{text}");
+    }
+}
+
+#[test]
+fn a_new_letter_asks_about_missing_experience_but_not_about_attested_work() {
+    for cv in [
+        "Mir fehlt Erfahrung mit SAP.",
+        "SAP ist mir unbekannt.",
+        "Angestrebte Position: Sachbearbeitung mit SAP",
+        "Ich arbeite mich gern in SAP ein.",
+    ] {
+        assert_eq!(open_checks(cv, "Ich nutze SAP."), 1, "{cv}");
+    }
+    for cv in [
+        "- Planen von Touren\n- Wareneingang mit SAP",
+        "- Beratung von Interessenten\n- Pflege der Stammdaten in SAP",
+        "Büroprogramme, wie Excel und SAP",
+    ] {
+        assert_eq!(open_checks(cv, "Ich nutze SAP."), 0, "{cv}");
+    }
+}
+
+#[test]
+fn a_very_long_line_is_checked_in_reasonable_time() {
+    let line = "CNC-Maschinen eingestellt und Mitarbeiter eingewiesen, wie Excel, ".repeat(3000);
+    let start = std::time::Instant::now();
+    skill_passages(&line, &[]);
+    assert!(start.elapsed().as_secs() < 20, "{:?}", start.elapsed());
+}

@@ -22,6 +22,8 @@ use std::{
 };
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
+#[cfg(test)]
+mod everyday;
 pub mod profile_text;
 
 const MAX_FILE: u64 = 20 * 1024 * 1024;
@@ -926,14 +928,49 @@ pub(crate) fn sentence_end(text: &str, at: usize) -> bool {
     let word = text[..at]
         .rsplit(char::is_whitespace)
         .next()
-        .unwrap_or_default();
+        .unwrap_or_default()
+        .trim_start_matches(|c: char| !c.is_alphanumeric());
+    let next = text[at + 1..].trim_start();
+    // "ca. 20 Std. pro Woche" and "am 15. März" continue. German prose
+    // starts a new sentence with a capital letter.
+    let ordinal = word.len() <= 2 && word.bytes().all(|b| b.is_ascii_digit());
     word.chars().count() > 1
         && !word.contains('.')
+        && !next.starts_with(char::is_lowercase)
+        && !(ordinal && (next.starts_with(|c: char| c.is_ascii_digit()) || MONTH.is_match(next)))
         && !matches!(
             word.to_lowercase().as_str(),
-            "ggf" | "bzw" | "ca" | "inkl" | "exkl" | "insb" | "evtl" | "etc" | "usw" | "vs"
+            "ggf"
+                | "bzw"
+                | "ca"
+                | "inkl"
+                | "exkl"
+                | "insb"
+                | "evtl"
+                | "etc"
+                | "usw"
+                | "vs"
+                | "mind"
+                | "max"
+                | "mio"
+                | "mrd"
+                | "nr"
+                | "dr"
+                | "prof"
+                | "kl"
+                | "bspw"
+                | "zzgl"
+                | "tägl"
+                | "sog"
+                | "vgl"
+                | "gem"
         )
 }
+
+static MONTH: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^(?:Januar|Jänner|Februar|Feber|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember)\b")
+        .expect("month name")
+});
 
 /// An application for a role describes the role, not work done in it.
 /// Keep ordinary work with incoming applications and advertising distinct.
@@ -950,25 +987,77 @@ pub(crate) fn application_intent(text: &str) -> bool {
     APPLICATION.is_match(text)
 }
 
+/// Other people in full. "Kundendaten" or "Partnerprogramm" is no person.
+const PEOPLE: &str = concat!(
+    r"(?:dienstleister(?:s|n|in|innen)?|auftragnehmer(?:s|n|in|innen)?|subunternehmer(?:s|n|in|innen)?|",
+    r"lieferant(?:en|in|innen)?|kolleg(?:e|en|in|innen)|arbeitgeber(?:s|n|in)?|vorgesetzter?n?|",
+    r"kund(?:e|en|in|innen)|partner(?:s|n|in|innen)?|mitarbeiter(?:s|n|in|innen)?|steuerberater(?:s|n|in|innen)?)"
+);
+const FAMILY: &str = r"meine?\s+(?:bruder|schwester|mann|frau|vater|mutter|sohn|tochter|freund(?:e|in)?|chef(?:in)?)";
+
+/// "Machine Learning" names a field, not an intention to learn something.
+pub(crate) const LEARNING_FIELD: &str = concat!(
+    r"\b(?:machine|deep|reinforcement|supervised|unsupervised|transfer|federated|",
+    r"e|blended|mobile|online)[-‐‑\s]+learning\b"
+);
+
 /// A mention in a goal or another person's account is not proof of
 /// personal experience. The original, unchanged text remains the user's.
 pub(crate) fn non_personal_skill(text: &str) -> bool {
-    static NON_PERSONAL: LazyLock<Regex> = LazyLock::new(|| {
+    static FIELD: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(&format!("(?i){LEARNING_FIELD}")).expect("field of study"));
+    // Name the actual intention. A bare word stem would also reject
+    // "Interessenten", "Lernende", "Planer" and "Ziele übertroffen".
+    static GOAL: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(concat!(
             r"(?i)\b(?:möchte\w*|würde\w*|wünsch\w*|will|wollen|beabsichtig\w*|",
             r"hätte(?:n)?\s+(?:sehr\s+)?(?:gerne?|lieber)|erhoff\w*|",
-            r"lerne\w*|lernziel\w*|berufsziel\w*|ziele?|interesse\w*|vorhaben|",
-            r"künftig\w*|zukünftig\w*|vorgesehen|angestrebt|plane\w*|",
-            r"intend\w*|want\w*|wish\w*|learn\w*|goal\w*|would|aspire\w*)\b|",
-            r"\b(?:unser\w*|mein\w*|der|die|das|ein\w*)\s+(?:dienstleister\w*|",
-            r"lieferant\w*|kolleg\w*|arbeitgeber\w*|vorgesetzt\w*|abteilung\w*|team|",
-            r"unternehmen|kund\w*|partner\w*|firma)\s+(?:arbeit\w*|nutz\w*|verwend\w*|",
-            r"sucht|suchten|setzt|setzen|entwick\w*|programmiert|beherrsch\w*|hat|haben)\b|",
+            r"lernen?|lernziel\w*|(?:berufs|karriere)(?:ziel|wunsch)\w*|interessen?|interessiert|",
+            r"künftig\w*|zukünftig\w*|vorgesehen|angestrebt\w*|(?:an)?streben?|",
+            r"plane|wir\s+planen|planen\s+wir|",
+            r"intend\w*|want\w*|wish\w*|learn(?:s|ing)?|would|aspire\w*)\b|",
+            r"\b(?:mein\w*|berufliche\w*|persönliche\w*|(?:lang|kurz|mittel)fristige\w*|nächste\w*)\s+ziele?\b|",
+            r"^\W*ziele?\s*(?::|ist\b|sind\b|$)|\bziel\s*(?::|ist\b)|",
+            r"\bwunsch\s*(?::|ist\b)|\bmein\w*\s+wunsch\b|\bwäre\w*\s+(?:ich\s+)?(?:sehr\s+)?gerne?\b|\b(?:ich|wir)\s+hoffen?\b|",
+            r"\bkönnte\s+(?:ich\s+)?mir\b|\bmich\s+reiz\w*|\breizt\s+mich\b|\boffen\s+für\b|\bdemnächst\b|",
+            r"\bmein\w*\s+vorhaben\b|\bvorhaben\s*:|\bhabe\s+(?:ich\s+)?vor\s*,|",
+            r"\b(?:my|career|personal|professional|next|future|long-term)\s+goals?\b|",
+            r"^\W*goals?\b|\bgoals?\s*(?::|is\b|to\b)|",
+            // A position the applicant is looking for.
+            r"\b(?:wunsch|ziel)(?:position|stelle|beruf|job|tätigkeit|funktion|bereich|branche)\w*|",
+            r"\b(?:gewünschte|gesuchte)\w*\s+(?:position|stelle|tätigkeit|anstellung|funktion|branche|einsatz\w*|arbeits\w*)\b|",
+            r"\bsuche\s+(?:(?:ich|nach|derzeit|aktuell)\s+)*(?:eine\w*|neue\w*)\s[^.;!?]*\b(?:stelle|position|\w*anstellung|herausforderung|job|tätigkeit|einstieg|perspektive|ausbildungsplatz)\b|",
+            r"\bsuche\b[^.;!?\n]*\b(?:stelle|position|\w*anstellung|herausforderung|job|tätigkeit|einstieg)\b|",
+            r"\b(?:einstieg|stelle|position|\w*anstellung|herausforderung|job)\b[^.;!?\n]*\bgesucht\b|",
+            r"\b(?:looking\s+for|seeking|searching\s+for)\b[^.;!?]*\b(?:role|position|job|opportunity|challenge|internship)\b|",
+            // Willingness or a course that has not taken place yet.
+            r"\bmich\b[^.;!?]*\bein(?:zu)?arbeiten\b|\barbeite\s+mich\b[^.;!?]*\bein\b|",
+            r"\bbereitschaft\s+zu[mr]?\b[^,.;!?]*\b(?:weiterbildung|fortbildung|umschulung|einarbeitung|schulung|erlernen)\b|",
+            r"\b(?:weiterbildung|fortbildung|umschulung|kurs|lehrgang|zertifizierung)\b[^,;.!?\n]*\bgeplant\s*(?:[;.!)\n]|$)|",
             r"\b(?:kein\w*|nicht|ohne|weder)\b[^.!?]*\b(?:z\.\s*B\.|bspw\.|u\.\s*a\.)"
         ))
-        .expect("planned or third-party skills")
+        .expect("planned skills")
     });
-    NON_PERSONAL.is_match(text) || application_intent(text)
+    // Close the nouns as well. "Die Kundendatenbank entwickelt" is the
+    // author's work, "Die Kunden entwickeln" is not.
+    static OTHERS: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(&format!(
+            concat!(
+                r"(?i)\b(?:(?:unser\w*|mein\w*|der|die|das|ein\w*)\s+(?:{people}|abteilung(?:en)?|team|unternehmen|betrieb|firma)|",
+                r"{family})\s+",
+                r"(?:arbeit\w*|nutz\w*|verwend\w*|sucht|suchten|setzt|setzen|entwick\w*|programmiert|",
+                r"beherrsch\w*|hat|haben|spricht|sprechen|übernahm(?:en)?|übernimmt|übernehmen|erledigten?|machten?|erstellten?)\b|",
+                // Only the nominative shows that this person did the work.
+                r"\b(?:übernahm|übernimmt|erledigte?|machte?|erstellte?|nutzte?)\s+(?:der|ein|mein|unser)\s+(?:externer\s+)?{people}\b"
+            ),
+            people = PEOPLE,
+            family = FAMILY
+        ))
+        .expect("third-party skills")
+    });
+    GOAL.is_match(&FIELD.replace_all(text, " "))
+        || OTHERS.is_match(text)
+        || application_intent(text)
 }
 
 fn foreign_heading(text: &str) -> bool {
@@ -987,11 +1076,13 @@ fn foreign_heading(text: &str) -> bool {
 /// denial by the applicant. Keep ambiguous or mixed subjects for review.
 pub(crate) fn third_party_only(text: &str) -> bool {
     static SUBJECT: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(concat!(
-            r"(?i)^(?:unser\w*|mein\w*|der|die|ein\w*)\s+(?:extern\w*\s+)?",
-            r"(?:dienstleister\w*|auftragnehmer\w*|lieferant\w*|kolleg\w*|",
-            r"arbeitgeber\w*|vorgesetzt\w*|kund\w*|partner\w*|subunternehmer\w*)\s+",
-            r"(?:arbeit\w*|nutz\w*|verwend\w*|beherrsch\w*|hat|haben|hatte[n]?)\b"
+        Regex::new(&format!(
+            concat!(
+                r"(?i)^(?:(?:unser\w*|mein\w*|der|die|ein\w*)\s+(?:extern\w*\s+)?{people}|{family})\s+",
+                r"(?:arbeit\w*|nutz\w*|verwend\w*|beherrsch\w*|hat|haben|hatten?)\b"
+            ),
+            people = PEOPLE,
+            family = FAMILY
         ))
         .unwrap()
     });
@@ -1009,6 +1100,10 @@ pub(crate) fn third_party_only(text: &str) -> bool {
 /// literal quotations, even when it has no trailing colon.
 pub(crate) fn non_personal_heading(line: &str) -> bool {
     let text = heading(line).map_or_else(|| line.trim(), |(_, title)| title);
+    // One bullet says nothing about the next unless it announces a list.
+    if bullet(text).is_some() && !text.ends_with(':') {
+        return false;
+    }
     !text.ends_with(['.', '!', '?'])
         && (non_personal_skill(text)
             || foreign_heading(text)
@@ -1026,14 +1121,14 @@ pub(crate) fn personal_skill_context(text: &str) -> &str {
     static NOT_OWN_EXPERIENCE: LazyLock<Regex> = LazyLock::new(|| {
         const ROLE: &str = concat!(
             r"\b(?:[\p{L}#+.]+[-‐‑–])?(?:\w*entwickler\w*|programmierer\w*|",
-            r"mitarbeit\w*|bewerber\w*|kandidat\w*|fachkr[aä]ft\w*|personal|auszubildende\w*|dolmetscher\w*|übersetzer\w*)\b"
+            r"mitarbeite[rn]\w*|bewerber\w*|kandidat\w*|fachkr[aä]ft\w*|personal|auszubildende\w*|dolmetscher\w*|übersetzer\w*)\b"
         );
         const HIRING: &str = concat!(
             r"\b(?:eingestellt|einstellen|interview(?:e|t|te|ten|en)|",
             r"rekrutier(?:e|t|te|ten|en)|angeworben|anwerben|suchte?|suche|suchten|gesucht)\b"
         );
         let other = concat!(
-            r"(?i)\b(?:mitarbeit\w*|bewerber\w*|bewerbung\w*|kandidat\w*|personal|fachkr[aä]ft\w*) ",
+            r"(?i)\b(?:mitarbeite[rn]\w*|bewerber\w*|bewerbung\w*|kandidat\w*|personal|fachkr[aä]ft\w*) ",
             r"mit (?:[\p{L}-]+ ){0,2}(?:[\p{L}+#.]+[-‐‑–])?(?:erfahrung\w*|kenntnis\w*)\b|",
             r",\s*(?:wie|dass|ob|wer|was|wo)\b|",
             r"(?:^|[,;]|\bund\b)[^,;!?]*\b(?:zugesehen|zusehen|beobachtet|beobachten|beigewohnt)\b|",
@@ -1043,19 +1138,33 @@ pub(crate) fn personal_skill_context(text: &str) -> &str {
         );
         // Start at the role or the recruiting verb, not at a preceding
         // independent activity in the same sentence.
-        let records =
-            r"\b(?:interviews?|lebensläufe\w*|bewerbung\w*|unterlagen) (?:mit|von|der|des) ";
+        let records = r"\b(?:interviews?|lebensläufe\w*|bewerbung\w*) (?:mit|von|der|des) ";
+        let files = r"\bunterlagen (?:mit|von|der|des) [^,;!?]*\b(?:bewerber|kandidat)\w*";
         let skills = r"\b(?:[\p{L}#+.]+[-‐‑–])?(?:erfahrung\w*|kenntnis\w*) (?:der|des|von) ";
         let hiring_list = r"\b(?:suche|suchte|suchen|gesucht|auswahl|besetzung|vermittlung)\b[^!?;]*\b(?:stellen|positionen|bewerber\w*|kandidaten|fachkräfte)\s*:$";
         let vacancies = r"\b(?:stellen?(?:anzeigen?|angebote?|beschreibungen?|ausschreibungen?)?|jobanzeigen?|ausschreibungen?)\s+(?:für|mit|von)\s+";
         let placements = r"\b(?:dolmetscher\w*|übersetzer\w*)\s+(?:für|mit)\s+[^,;!?]*\b(?:vermittelt|gebucht|beauftragt|gesucht|angefragt)\b";
         Regex::new(&format!(
-            r"{other}|{hiring_list}|{vacancies}|{placements}|{ROLE}[^,;!?]*{HIRING}|(?:{HIRING}|{records}|{skills})[^,;!?]*{ROLE}"
+            r"{other}|{hiring_list}|{vacancies}|{placements}|{files}|{ROLE}[^,;!?]*{HIRING}|(?:{HIRING}|{records}|{skills})[^,;!?]*{ROLE}"
         ))
         .unwrap()
     });
-    let Some(mark) = NOT_OWN_EXPERIENCE.find(text) else {
-        return text;
+    let mut from = 0;
+    let mut checked = 0;
+    let mark = loop {
+        let Some(mark) = NOT_OWN_EXPERIENCE.find_at(text, from) else {
+            return text;
+        };
+        // Bound the work on an endless line. Then prefer the shorter context.
+        checked += 1;
+        if checked > 50 || !ordinary_duty(text, &mark) {
+            break mark;
+        }
+        from = mark.start()
+            + text[mark.start()..]
+                .chars()
+                .next()
+                .map_or(1, char::len_utf8);
     };
     // Never use a cut-off noun phrase as positive evidence. An earlier
     // independent clause may still document the applicant's own work.
@@ -1078,6 +1187,46 @@ pub(crate) fn personal_skill_context(text: &str) -> &str {
     } else {
         candidate
     }
+}
+
+/// The same words can introduce examples, describe a duty or concern a
+/// machine: "Programme, wie Excel", "Dazu gehört ...", "Anlagen eingestellt".
+fn ordinary_duty(text: &str, mark: &regex::Match<'_>) -> bool {
+    static EXAMPLES: LazyLock<Regex> = LazyLock::new(|| {
+        const NAME: &str = r"(?-i:[\p{Lu}\d.])[\w+#./-]*(?: (?-i:[\p{Lu}\d])[\w+#./-]*)*";
+        Regex::new(&format!(
+            concat!(
+                r"(?i)^,\s*wie\s+(?:(?:z\.\s?B\.|zum Beispiel|beispielsweise|etwa|u\.\s?a\.)\s|",
+                r"{name}(?:(?:\s*[,/&]\s*|\s+(?:und|oder|sowie)\s+){name})*\s*(?:$|[\r\n.;)(]))"
+            ),
+            name = NAME
+        ))
+        .expect("examples after a comma")
+    });
+    static HEARD: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?i)\b(?:habe|hatte|haben|hatten)\b").unwrap());
+    static MYSELF: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\b(?:mich|uns)\b").unwrap());
+    static RESEARCH: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?i)\b(?:lese|las|gelesen|recherchiert)\b").unwrap());
+    static MACHINES: LazyLock<Regex> = LazyLock::new(|| {
+        const DEVICE: &str = r"[\p{L}-]*(?:maschinen?|anlagen?|geräte?n?|werkzeuge?n?|parametern?|regler|ventile?|motoren|pressen?|roboter)";
+        Regex::new(&format!(
+            r"(?i)\b{DEVICE}\s+(?:\w+\s+){{0,2}}ein(?:gestellt|stellen)\b|\beinstellen\s+(?:von|der|des)\s+(?:\w+\s+)?{DEVICE}\b"
+        ))
+        .expect("machine settings")
+    });
+    if EXAMPLES.is_match(&text[mark.start()..]) {
+        return true;
+    }
+    let part = mark.as_str().to_lowercase();
+    if part.contains("eingestellt") || part.contains("einstellen") {
+        return MACHINES.is_match(text);
+    }
+    if RESEARCH.is_match(&part) {
+        return false;
+    }
+    part.contains("gehört") && !HEARD.is_match(text)
+        || part.contains("informiert") && !MYSELF.is_match(text)
 }
 
 /// Precompute ranges once per text, including a first wrapped item without
@@ -1173,15 +1322,27 @@ pub(crate) fn denied(text: &str, start: usize, end: usize) -> bool {
     static AFTER: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(concat!(
             r"(?i)^(?:\s+(?:und|oder)\s+[\p{L}\d+#.-]+)?[ \t]*(?:[:(–-]\s*)?",
-            r"(?:\s*(?:(?:beherrsche|kenne|kann|nutze|verwende|spreche|verstehe|habe|lerne|brauche)\s+ich|",
+            r"(?:\s*(?:(?:beherrsche|kenne|kann|nutze|verwende|spreche|verstehe|habe|hatte|bin|war|besitze|lerne|brauche)\s+ich(?:\s+mich)?|",
             r"(?:beherrschen|kennen|können|nutzen|verwenden|sprechen|verstehen|haben|lernen|brauchen)\s+wir|",
-            r"(?:ist|sind)\s+(?:mir|uns))\s+)?",
-            r"(?:(?:noch|bisher|bislang|leider|aktuell|derzeit|gar)\s+)*",
-            r"(?:\s*(?:nicht|nie|niemals)(?:\s+(?:beherrscht|gelernt|genutzt|benutzt|gearbeitet|verwendet|eingesetzt|angewendet|bekannt|vertraut))?",
-            r"|keine?\s+(?:Erfahrung(?:en)?|Kenntnisse|Praxis))",
+            r"(?:ist|sind|war|waren)\s+(?:mir|uns))\s+)?",
+            r"(?:(?:noch|bisher|bislang|leider|aktuell|derzeit|gar|überhaupt|völlig)\s+)*",
+            r"(?:\s*(?:nicht|nie|niemals)(?:\s+(?:beherrscht|gelernt|genutzt|benutzt|gearbeitet|verwendet|eingesetzt|angewendet|bekannt|vertraut|aus|umgehen))?",
+            r"|\s*(?:nein|unbekannt|fremd|nichts\s+zu\s+tun|fehl(?:t|en)(?:\s+mir)?(?:\s+(?:noch|bisher|leider))*)",
+            r"|kein(?:en?|erlei)?(?:\s+(?:[\p{L}-]*(?:Erfahrung(?:en)?|Kenntnisse)|Praxis|Ahnung|Kontakt|Berührung(?:spunkte)?|Routine|Übung))?)",
             r"[ \t]*(?:$|[\n\r,;.!?)]|\b(?:aber|und)\b)"
         ))
         .expect("skill followed by an explicit denial")
+    });
+    // "Mir fehlt die Praxis mit X" and "keinen Kontakt mit X" name the
+    // missing experience first, sometimes followed by a short list.
+    static LACKING: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(concat!(
+            r"(?i)\b(?:fehl(?:t|en|te|ten)\s+(?:[\p{L}-]+\s+){0,4}?|kein(?:e[nrms]?|erlei)?\s+(?:[\p{L}-]+\s+)?)",
+            r"(?:[\p{L}-]*(?:erfahrung(?:en)?|kenntnisse?)|praxis|routine|wissen|ahnung|kontakt|berührung(?:spunkte)?)\s+",
+            r"(?:mit|in|im|von|zu|bei|über)\s+(?:(?:der|dem|den|das|die)\s+)?",
+            r"(?:[\w+#./-]+(?:\s*[,/]\s*|\s+(?:und|oder)\s+)){0,6}$"
+        ))
+        .expect("missing experience with a skill")
     });
     if negated(text, start, end) || AFTER.is_match(&text[end..]) {
         return true;
@@ -1191,7 +1352,9 @@ pub(crate) fn denied(text: &str, start: usize, end: usize) -> bool {
     while !before.is_char_boundary(from) {
         from += 1;
     }
-    NEITHER.is_match(&before[from..]) || NEVER.is_match(&before[from..])
+    [&*NEITHER, &*NEVER, &*LACKING]
+        .iter()
+        .any(|p| p.is_match(&before[from..]))
 }
 
 /// Recognised skills by display name, in order of first mention.
@@ -1479,6 +1642,11 @@ impl<'a> PersonalSkills<'a> {
             .filter_map(|&(name, line)| self.denied.contains(name).then_some(line))
             .collect()
     }
+}
+
+/// Skills with an explicit denial by the applicant, wherever it stands.
+pub(crate) fn denied_skills(cv: &str) -> HashSet<&'static str> {
+    PersonalSkills::new(cv).denied
 }
 
 pub(crate) fn comparison(cv: &str, job: &str) -> Comparison {

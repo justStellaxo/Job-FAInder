@@ -1,0 +1,207 @@
+//! Ordinary postings and CV lines from different occupations.
+use super::render;
+use crate::ai::{ANALYSIS, Category, Hint, INTERVIEW};
+
+fn hint(category: Category, job: &str, cv: Option<&str>) -> Hint {
+    Hint {
+        category,
+        statement: "Erfundene Aussage.".into(),
+        job_quote: job.into(),
+        cv_quote: cv.map(Into::into),
+    }
+}
+
+fn show(category: Category, job: &str, quote: &str) -> Result<String, String> {
+    render(&ANALYSIS, vec![hint(category, quote, None)], job, None).map_err(|e| e.to_string())
+}
+
+#[test]
+fn telegraphic_cv_lines_support_a_match() {
+    let job = "Kenntnisse in SAP sind erforderlich.";
+    for task in [&ANALYSIS, &INTERVIEW] {
+        for cv in [
+            "Wareneingang in SAP gebucht",
+            "• Pflege der Stammdaten in SAP",
+            "Sehr gute SAP-Kenntnisse",
+            "EDV: SAP",
+            "SAP, Excel, Word",
+            "03/2019 – 06/2022 Wareneingang mit SAP",
+            "2019 – 2022: Erfahrung mit SAP",
+            "Ich erfasste Aufträge in SAP.",
+        ] {
+            let item = hint(Category::Match, "SAP", Some(cv));
+            let report = render(task, vec![item], job, Some(cv));
+            assert!(
+                report
+                    .as_ref()
+                    .is_ok_and(|s| s.contains(cv) && s.contains("Beide Textstellen nennen SAP.")),
+                "{cv}: {report:?}"
+            );
+        }
+        for cv in [
+            "Ich möchte SAP kennenlernen.",
+            "Mir fehlt Erfahrung mit SAP.",
+            "Mein Bruder arbeitet mit SAP.",
+            "Ich habe über SAP gelesen.",
+            "Unsere Firma nutzt SAP.",
+            "SAP: nein",
+        ] {
+            let item = hint(Category::Match, "SAP", Some(cv));
+            assert!(render(task, vec![item], job, Some(cv)).is_err(), "{cv}");
+        }
+    }
+}
+
+#[test]
+fn a_sentence_with_two_requirements_supports_each_named_one() {
+    let job = "Kenntnisse in SAP und Excel sind erforderlich.";
+    let cv = "Ich arbeite mit SAP.";
+    for quote in ["SAP", job] {
+        let item = hint(Category::Match, quote, Some(cv));
+        let report = render(&ANALYSIS, vec![item], job, Some(cv)).unwrap();
+        assert!(report.contains("Beide Textstellen nennen SAP."), "{report}");
+    }
+    let cv = "Ich arbeite mit Excel und SAP.";
+    let item = hint(Category::Match, job, Some(cv));
+    let report = render(&ANALYSIS, vec![item], job, Some(cv)).unwrap();
+    assert!(
+        report.contains("Beide Textstellen nennen SAP und Excel."),
+        "{report}"
+    );
+    let gap = hint(Category::Gap, "Excel", None);
+    let report = render(&ANALYSIS, vec![gap], job, Some("Ich arbeite mit SAP.")).unwrap();
+    assert!(report.contains("Für Excel wurde"), "{report}");
+    let gap = hint(Category::Gap, "SAP", None);
+    assert!(render(&ANALYSIS, vec![gap], job, Some("Ich arbeite mit SAP.")).is_err());
+}
+
+#[test]
+fn harmless_words_do_not_make_a_text_contradictory() {
+    for (job, cv, name) in [
+        (
+            "Erfahrung in der Buchhaltung ist erforderlich. Sie arbeiten mit den Kollegen der Buchhaltung zusammen.",
+            "Ich arbeite in der Buchhaltung.",
+            "Buchhaltung",
+        ),
+        (
+            "Kenntnisse in SAP sind erforderlich. Zielorientiert steuern Sie das Lager mit SAP.",
+            "Ich arbeite mit SAP.",
+            "SAP",
+        ),
+        (
+            "Kenntnisse in SAP sind erforderlich.",
+            "Ich arbeite mit SAP.\nIch schulte andere Teams in SAP.\nBuchung in SAP ohne Beanstandung.",
+            "SAP",
+        ),
+        (
+            "Erfahrung mit Machine Learning ist erforderlich.",
+            "Ich arbeite mit Machine Learning.",
+            "Machine Learning",
+        ),
+    ] {
+        let rule = job.split_inclusive('.').next().unwrap();
+        let own = cv.lines().next().unwrap();
+        let item = hint(Category::Match, rule, Some(own));
+        let report = render(&ANALYSIS, vec![item], job, Some(cv));
+        assert!(
+            report.as_ref().is_ok_and(|s| !s.contains("widersprüchlich")
+                && s.contains(&format!("Beide Textstellen nennen {name}."))),
+            "{job}: {report:?}"
+        );
+    }
+}
+
+#[test]
+fn common_headings_do_not_hide_the_list_below() {
+    for (heading, label) in [
+        ("Das wünschen wir uns von Ihnen:", "Wunsch"),
+        ("Was wir uns wünschen:", "Wunsch"),
+        ("Idealerweise bringen Sie mit:", "Wunsch"),
+        ("Das wäre ein Plus:", "Wunsch"),
+        ("Ihre zukünftigen Aufgaben:", "Anzeige"),
+        ("Ihre Ziele:", "Anzeige"),
+        (
+            "Das bieten wir unseren Kolleginnen und Kollegen:",
+            "Anzeige",
+        ),
+        (
+            "Für unser Lager suchen wir Mitarbeiter (m/w/d) mit folgenden Kenntnissen:",
+            "Anzeige",
+        ),
+        (
+            "Wenn Sie Folgendes mitbringen, passen Sie zu uns:",
+            "Anzeige",
+        ),
+    ] {
+        let job = format!("{heading}\n• Umgang mit dem Stapler\n• Freude am Verkauf");
+        let report = show(Category::Requirement, &job, "Stapler");
+        assert!(
+            report
+                .as_ref()
+                .is_ok_and(|s| s.contains(&format!("• {label} „• Umgang mit dem Stapler“"))),
+            "{heading}: {report:?}"
+        );
+    }
+    // What the employer teaches is not something the applicant must bring.
+    for heading in ["Das lernst du bei uns:", "Das brauchen Sie nicht:"] {
+        let job = format!("{heading}\n• Umgang mit dem Stapler");
+        assert!(show(Category::Requirement, &job, "Stapler").is_err());
+    }
+}
+
+#[test]
+fn duties_dates_and_pay_are_not_private_contact_details() {
+    for job in [
+        "Sie sind Ansprechpartner für unsere Kunden.",
+        "Sie sind erste Ansprechperson für Angehörige.",
+        "Freude am Kontakt mit Menschen ist erforderlich.",
+        "Erfahrung in der Geburtshilfe ist von Vorteil.",
+        "Eintritt zum 01.04.2027 möglich.",
+        "Die Stelle ist bis 31.12.2027 befristet.",
+        "Sie erhalten 3.200 – 3.800 Euro brutto im Monat.",
+        "Sie erhalten 3.200 – 3.800 € brutto im Monat.",
+    ] {
+        let report = show(Category::Task, job, job);
+        assert!(
+            report.as_ref().is_ok_and(|s| s.contains(job)),
+            "{job}: {report:?}"
+        );
+    }
+    for job in [
+        "Ansprechpartner für Rückfragen ist Alex Beispiel.",
+        "Kontakt mit Alex Beispiel aufnehmen.",
+        "Geboren am 01.04.2021 in Musterstadt.",
+        "Geburtsdatum bitte angeben.",
+        "Rufen Sie an unter 0000 01.04.2027.",
+        "Sie erreichen uns unter 0000 03/2019.",
+        "Alex Beispiel, 01.02.1990, Schweißer",
+    ] {
+        assert!(show(Category::Task, job, job).is_err(), "{job}");
+    }
+}
+
+#[test]
+fn abbreviated_limits_and_plain_duties_keep_their_label() {
+    for (job, label) in [
+        ("Erfahrung mit SAP, mind. 3 Jahre.", "Untergrenze"),
+        ("Einsätze an max. 10 Tagen im Monat.", "Obergrenze"),
+        ("Erfahrung mit SAP wird vorausgesetzt.", "Pflicht"),
+        ("Erfahrung mit SAP setzen wir voraus.", "Pflicht"),
+        ("Ein Staplerschein ist ein Muss.", "Pflicht"),
+        ("Ein Staplerschein ist kein Muss.", "Keine Pflicht"),
+        ("Ein Staplerschein ist ein Plus.", "Wunsch"),
+        ("Interesse an Technik ist Voraussetzung.", "Pflicht"),
+        (
+            "Eine Ausbildung ist nicht unbedingt erforderlich.",
+            "Keine Pflicht",
+        ),
+    ] {
+        let report = show(Category::Requirement, job, job);
+        assert!(
+            report
+                .as_ref()
+                .is_ok_and(|s| s.contains(&format!("• {label} „{job}“"))),
+            "{job}: {report:?}"
+        );
+    }
+}
