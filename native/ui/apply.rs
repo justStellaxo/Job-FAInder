@@ -33,6 +33,8 @@ pub(super) struct State {
     pub(super) resume: resume::State,
     /// Consumed after the normal keyboard focus scroll in this same pass.
     pub(super) draft_scroll: Option<egui::Rect>,
+    /// Only transfer keyboard focus if the user has not moved away while waiting.
+    pub(super) glimmer_focus: Option<egui::Id>,
     /// Profile and entry the rest belongs to.
     owner: (i64, String),
     /// Use the original PDF although there is a draft.
@@ -78,7 +80,19 @@ impl State {
         out.response.changed()
     }
 
+    fn after_probe(&mut self, response: &egui::Response) {
+        if let Some(from) = self.glimmer_focus.take()
+            && response
+                .ctx
+                .memory(|m| m.focused().is_none_or(|id| id == from))
+        {
+            response.request_focus();
+            response.scroll_to_me(Some(egui::Align::Center));
+        }
+    }
+
     pub(super) fn leave_entry(&mut self) {
+        self.glimmer_focus = None;
         self.tailoring = None;
         self.reset_mail();
     }
@@ -266,6 +280,13 @@ impl App {
                 ..Default::default()
             };
         }
+        if let Some(from) = self.apply.glimmer_focus
+            && (ui.memory(|m| m.focused().is_some_and(|id| id != from))
+                || ui.input(|i| i.pointer.any_pressed() || i.key_pressed(Key::Tab))
+                || self.pending.is_none() && !self.glimmer_probe)
+        {
+            self.apply.glimmer_focus = None;
+        }
         details::Section::Documents.show(ui, request, |ui| self.compare(ui, key, request))?;
         if self.selected.is_none() {
             return Ok(());
@@ -383,31 +404,35 @@ impl App {
     fn analysis(&mut self, ui: &mut Ui, key: &str) -> Result<()> {
         let mut task = None;
         let local = self.glimmer.is_some();
-        if local || !self.token.is_empty() {
+        let ready = self.ai_ready();
+        let show_provider = if local {
+            ready || self.apply.tailoring.is_none()
+        } else {
+            !self.token.is_empty()
+        };
+        if show_provider {
             ui.separator();
             if local {
                 ui.strong("Glimmer · Auf diesem Rechner");
-                if self.ai_ready() {
+                if ready {
                     ui.label("Glimmer erhält die Anzeige. Der Bericht mit den ausgewählten Zitaten wird bei dieser Stelle gespeichert.");
                 } else {
-                    design::hint(
-                        ui,
-                        "Teste Glimmer zuerst in den Einstellungen. Du kannst das Gespräch auch ohne KI vorbereiten.",
-                    );
+                    self.reconnect_glimmer(ui);
                 }
             } else {
                 ui.strong("Einzelanalyse · OpenAI");
                 ui.label("Sendet die Stellenanzeige an api.openai.com. Die Antwort ist eine ungeprüfte Einschätzung und wird bei dieser Stelle gespeichert.");
                 ui.small("Bestätigungen und Firmenrecherche bleiben lokal. Ohne Anfrage kannst du unten „Gespräch vorbereiten“ verwenden.");
             }
-            if self.ai_ready() {
+            if ready {
                 if !self.w.profile.cv.is_empty() {
                     let consent = if local {
                         "Vollständigen Lebenslauf mit Kontaktdaten lokal einbeziehen"
                     } else {
                         "Auch den vollständigen CV-Text einschließlich Kontaktdaten an OpenAI senden"
                     };
-                    ui.checkbox(&mut self.include_cv, consent);
+                    let checkbox = ui.checkbox(&mut self.include_cv, consent);
+                    self.apply.after_probe(&checkbox);
                 }
                 let (analyze, interview) = if local {
                     ("Stelle lokal analysieren", "Gespräch lokal vorbereiten")
@@ -418,7 +443,9 @@ impl App {
                     )
                 };
                 ui.horizontal_wrapped(|ui| {
-                    if ui.button(analyze).clicked() {
+                    let button = ui.button(analyze);
+                    self.apply.after_probe(&button);
+                    if button.clicked() {
                         task = Some(false);
                     }
                     if ui.button(interview).clicked() {

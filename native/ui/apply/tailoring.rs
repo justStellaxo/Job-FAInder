@@ -140,7 +140,7 @@ impl Panel {
                 if local {
                     ui.label("Glimmer verarbeitet die Stellenanzeige und den vollständigen Lebenslauf mit Kontaktdaten auf diesem Rechner.");
                     if !app.ai_ready() {
-                        design::hint(ui, "Bitte zuerst Glimmer in den Einstellungen testen.");
+                        app.reconnect_glimmer(ui);
                     }
                 } else {
                     ui.label(format!("OpenAI · {} · api.openai.com", self.source.model));
@@ -166,7 +166,7 @@ impl Panel {
                 if !ready {
                     *allow = false;
                 }
-                ui.add_enabled(
+                let checkbox = ui.add_enabled(
                     ready,
                     egui::Checkbox::new(
                         allow,
@@ -177,6 +177,9 @@ impl Panel {
                         },
                     ),
                 );
+                if ready {
+                    app.apply.after_probe(&checkbox);
+                }
                 let can_send =
                     ready && *allow && app.pending.is_none() && app.ai_running.upgrade().is_none();
                 let (send, close) = ui
@@ -322,6 +325,17 @@ impl App {
         let Some(mut panel) = self.apply.tailoring.take() else {
             return Ok(());
         };
+        // Until consent, a local connection can be rechecked in place.
+        // Never rebind a pending request, proposal, edit or another provider.
+        if let Phase::Ask { allow, .. } = &mut panel.phase
+            && self.glimmer.is_some()
+            && panel.source.glimmer.is_some()
+            && self.glimmer != panel.source.glimmer
+            && let Some(source) = Arc::get_mut(&mut panel.source)
+        {
+            *allow = false;
+            source.glimmer.clone_from(&self.glimmer);
+        }
         if !panel.source.current(self) {
             self.status =
                 "Stelle, Profil oder Entwurf geändert. Bitte den Vorschlag neu anfordern.".into();

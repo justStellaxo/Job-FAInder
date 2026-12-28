@@ -142,7 +142,7 @@ impl Glimmer {
         };
         self.session = Some(session);
         Ok(format!(
-            "Glimmer 1.5 ist auf diesem Rechner erreichbar. Strukturierte Antworten geprüft. Kontext einschließlich Antwort bis {limit} Token."
+            "Glimmer lokal bereit. Bis zu {limit} Token mit Antwort."
         ))
     }
 

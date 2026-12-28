@@ -485,3 +485,172 @@ fn expired_local_probe_clears_consent_before_the_next_ui_action() -> Result<()> 
     );
     Ok(())
 }
+
+#[test]
+fn reconnecting_from_a_posting_preserves_the_place_and_never_sends_the_posting() -> Result<()> {
+    for tailoring in [false, true] {
+        let dir = tempfile::tempdir()?;
+        let (mut app, ctx, key) = posting(dir.path())?;
+        let (mut local, server) = fixture(200, json!({"ok":true}));
+        app.glimmer = Some(local.clone());
+        app.token = "sk-extern".into();
+        if tailoring {
+            press_named(&mut app, &ctx, "Lebenslauf mit KI anpassen");
+            press_named(&mut app, &ctx, "Für diese Anfrage beide Texte lokal");
+        } else {
+            press_named(&mut app, &ctx, INCLUDE);
+        }
+        crate::ai::glimmer::tests::expire(&mut local);
+        app.glimmer = Some(local);
+        let text = shown(&mut app, &ctx);
+        assert!(app.pending.is_none() && !app.include_cv);
+        assert_eq!(text.iter().filter(|s| *s == "Glimmer testen").count(), 1);
+        assert!(text.join(" ").contains("ohne Bewerbungsdaten"));
+        press_named(&mut app, &ctx, "Glimmer testen");
+        finish(&mut app)?;
+        let sent = server.join().unwrap();
+        assert_eq!(sent.body["response_format"]["json_schema"]["name"], "probe");
+        assert!(!sent.head.to_lowercase().contains("x-glimmer-session"));
+        for hidden in [
+            "sk-extern",
+            JOB,
+            "MARKER-ZEDER",
+            "Vertrauliche Notiz",
+            "Rust Developer",
+        ] {
+            assert!(!sent.head.contains(hidden) && !sent.body.to_string().contains(hidden));
+        }
+        assert!(app.ai_ready() && app.glimmer_probe && app.probe_result.contains("32.768"));
+        assert!(app.answer.is_empty() && app.late.is_none());
+        assert_eq!(app.selected.as_ref(), Some(&key));
+        let out = screen(&mut app, &ctx);
+        assert!(find(&out, "Glimmer testen").is_none());
+        assert!(find(&out, ANALYSE).is_some());
+        assert!(!app.include_cv);
+        if tailoring {
+            assert!(find(&out, "Lokal anpassen").unwrap().is_disabled());
+            press_named(&mut app, &ctx, "Für diese Anfrage beide Texte lokal");
+            assert!(
+                !find(&screen(&mut app, &ctx), "Lokal anpassen")
+                    .unwrap()
+                    .is_disabled()
+            );
+        }
+        assert!(app.pending.is_none());
+        let saved = app.db.load(app.id)?;
+        assert_eq!(saved.profile.cv, CV);
+        assert_eq!(saved.entries[&key].analysis, "Bisherige Analyse");
+        assert!(saved.entries[&key].draft.is_empty());
+    }
+    Ok(())
+}
+
+#[test]
+fn a_failed_inline_probe_never_replaces_a_saved_answer_or_activates_a_paid_action() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx, key) = posting(dir.path())?;
+    let (mut local, server) = fixture(401, json!({"error":{"message":CV}}));
+    local.session = None;
+    app.glimmer = Some(local);
+    app.token = "sk-extern".into();
+    press_named(&mut app, &ctx, "Glimmer testen");
+    let error = finish(&mut app).unwrap_err().to_string();
+    let sent = server.join().unwrap();
+    assert_eq!(sent.body["max_tokens"], 64);
+    assert!(error.contains("Verbindungstest") && !error.contains("MARKER"));
+    assert_eq!(app.probe_result, error);
+    assert!(app.answer.is_empty() && app.late.is_none() && !app.ai_ready());
+    let out = screen(&mut app, &ctx);
+    assert!(find(&out, ANALYSE).is_none());
+    assert!(find(&out, "Kostenpflichtig").is_none());
+    assert!(find(&out, "Glimmer testen").is_some());
+    assert_eq!(app.selected.as_ref(), Some(&key));
+    assert_eq!(
+        app.db.load(app.id)?.entries[&key].analysis,
+        "Bisherige Analyse"
+    );
+    Ok(())
+}
+
+#[test]
+fn rechecking_glimmer_does_not_rebind_a_changed_posting_or_preview() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx, key) = posting(dir.path())?;
+    let (mut local, server) = fixture(200, json!({"ok":true}));
+    local.session = None;
+    app.glimmer = Some(local);
+    press_named(&mut app, &ctx, "Lebenslauf mit KI anpassen");
+    press_named(&mut app, &ctx, "Glimmer testen");
+    app.w.entries.get_mut(&key).unwrap().job.description = "Neue Stellenbeschreibung.".into();
+    finish(&mut app)?;
+    server.join().unwrap();
+    let out = screen(&mut app, &ctx);
+    assert!(find(&out, "Lokal anpassen").is_none());
+    assert!(!app.include_cv && app.pending.is_none());
+    assert!(app.ai_ready() && app.answer.is_empty());
+    assert!(app.w.entries[&key].draft.is_empty());
+    Ok(())
+}
+
+#[test]
+fn leaving_or_stopping_an_inline_probe_never_creates_a_late_job_answer() -> Result<()> {
+    for cancel in [true, false] {
+        let dir = tempfile::tempdir()?;
+        let (mut app, ctx, key) = posting(dir.path())?;
+        let (mut local, server) = fixture(200, json!({"ok":true}));
+        local.session = None;
+        app.glimmer = Some(local);
+        press_named(&mut app, &ctx, "Glimmer testen");
+        let sent = server.join().unwrap();
+        assert_eq!(sent.body["max_tokens"], 64);
+        if cancel {
+            app.cancel_task();
+        }
+        app.select(None);
+        finish(&mut app)?;
+        assert_eq!(app.ai_ready(), !cancel);
+        assert!(app.selected.is_none() && app.late.is_none() && app.answer.is_empty());
+        assert!(!app.include_cv);
+        assert_eq!(
+            app.db.load(app.id)?.entries[&key].analysis,
+            "Bisherige Analyse"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn correcting_local_access_inside_the_consent_view_does_not_close_or_authorize_it() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx, key) = posting(dir.path())?;
+    let (mut local, server) = fixture(200, json!({"ok":true}));
+    local.session = None;
+    let token = std::mem::take(&mut local.token);
+    app.glimmer = Some(local);
+    press_named(&mut app, &ctx, "Lebenslauf mit KI anpassen");
+    let field = find(&screen(&mut app, &ctx), "Lokaler Zugang").unwrap();
+    assert_eq!(field.role(), accesskit::Role::PasswordInput);
+    press_named(&mut app, &ctx, "Lokaler Zugang");
+    output(&mut app, &ctx, TALL, vec![Input::Text(token.clone())]);
+    assert!(app.pending.is_none());
+    assert_eq!(app.glimmer.as_ref().unwrap().token, token);
+    let text = shown(&mut app, &ctx).join(" ");
+    assert!(!text.contains(&token));
+    assert!(text.contains("Für diese Anfrage beide Texte lokal verarbeiten"));
+    press_named(&mut app, &ctx, "Glimmer testen");
+    finish(&mut app)?;
+    let sent = server.join().unwrap();
+    assert!(!sent.body.to_string().contains(&token));
+    assert!(app.ai_ready() && !app.include_cv);
+    assert!(
+        find(&screen(&mut app, &ctx), "Lokal anpassen")
+            .unwrap()
+            .is_disabled()
+    );
+    assert_eq!(app.selected.as_ref(), Some(&key));
+    crate::ai::glimmer::tests::expire(app.glimmer.as_mut().unwrap());
+    screen(&mut app, &ctx);
+    assert!(!app.status.contains("Glimmer") && !app.glimmer_probe);
+    assert!(!app.include_cv && app.pending.is_none());
+    Ok(())
+}

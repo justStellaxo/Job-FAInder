@@ -140,6 +140,21 @@ impl App {
             ui,
             "Der Zugang für JobFINDER gilt für diese Sitzung. Verwende 24 bis 512 Zeichen ohne Leerzeichen und Umlaute.",
         );
+        self.glimmer_key(ui);
+        ui.horizontal_wrapped(|ui| {
+            self.glimmer_test_button(ui);
+            if ui.button("Zugang entfernen").clicked() {
+                self.glimmer = Some(ai::Glimmer::default());
+                self.include_cv = false;
+                self.clear_probe();
+                ui.data_mut(|d| {
+                    d.remove::<egui::text_edit::TextEditState>(egui::Id::new("glimmer-key"))
+                });
+            }
+        });
+    }
+
+    fn glimmer_key(&mut self, ui: &mut Ui) {
         let local = self.glimmer.as_mut().unwrap();
         let id = egui::Id::new("glimmer-key");
         let label = ui
@@ -160,34 +175,65 @@ impl App {
             self.include_cv = false;
             self.clear_probe();
         }
-        ui.horizontal_wrapped(|ui| {
-            if ui.button("Glimmer testen").clicked() {
-                self.clear_probe();
-                self.glimmer.as_mut().unwrap().session = None;
-                self.include_cv = false;
-                let initial = self.ai_provider();
-                self.launch_ai("Teste Glimmer …", move |cancel| {
-                    let mut provider = initial.clone();
-                    let result = provider.probe(cancel);
-                    Event::Done(Box::new(move |app| {
-                        if app.ai_provider() == initial
-                            && let ai::Provider::Glimmer(tested) = provider
-                        {
-                            app.glimmer = Some(tested);
-                            app.glimmer_probe = result.is_ok();
-                            app.handle(Event::Message(result))?;
-                        }
-                        Ok(())
-                    }))
-                });
-            }
-            if ui.button("Zugang entfernen").clicked() {
-                self.glimmer = Some(ai::Glimmer::default());
-                self.include_cv = false;
-                self.clear_probe();
-                ui.data_mut(|d| d.remove::<egui::text_edit::TextEditState>(id));
-            }
+    }
+
+    /// The public probe is the only request available before a connection
+    /// is ready. It never uses the currently selected posting or CV.
+    fn glimmer_test_button(&mut self, ui: &mut Ui) {
+        let free = self.pending.is_none() && self.ai_running.upgrade().is_none();
+        let test = ui
+            .push_id("glimmer-probe", |ui| {
+                ui.add_enabled(free, egui::Button::new("Glimmer testen"))
+            })
+            .inner;
+        if !test.clicked() {
+            return;
+        }
+        if self.selected.is_some() && test.has_focus() {
+            self.apply.glimmer_focus = Some(test.id);
+        }
+        self.clear_probe();
+        if self.ai_ready() {
+            self.glimmer.as_mut().unwrap().session = None;
+        }
+        self.include_cv = false;
+        let initial = self.ai_provider();
+        self.launch_ai("Teste Glimmer …", move |cancel| {
+            let mut provider = initial.clone();
+            let result = provider.probe(cancel);
+            Event::Done(Box::new(move |app| {
+                if app.ai_provider() == initial
+                    && let ai::Provider::Glimmer(tested) = provider
+                {
+                    app.glimmer = Some(tested);
+                    app.glimmer_probe = result.is_ok();
+                    // A connection test is global even if launched in a job.
+                    app.task.key = None;
+                    app.handle(Event::Message(result))?;
+                }
+                Ok(())
+            }))
         });
+    }
+
+    pub(super) fn reconnect_glimmer(&mut self, ui: &mut Ui) {
+        let expired = self
+            .glimmer
+            .as_ref()
+            .is_some_and(|local| local.session.is_some());
+        if expired {
+            design::hint(
+                ui,
+                "Die Sitzung endet bald. Starte Glimmer erneut und teste die Verbindung ohne Bewerbungsdaten.",
+            );
+        } else {
+            design::hint(
+                ui,
+                "Teste Glimmer zuerst ohne Bewerbungsdaten. Der lokale Zugang gilt für diese Sitzung und lässt sich auch in den Einstellungen ändern.",
+            );
+            ui.add_enabled_ui(self.pending.is_none(), |ui| self.glimmer_key(ui));
+        }
+        self.glimmer_test_button(ui);
     }
 
     fn openai_settings(&mut self, ui: &mut Ui) {

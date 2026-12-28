@@ -6,6 +6,10 @@
   Stellenanalyse, Gesprächsfragen und Lebenslaufvorschläge auswählen.
   [Einrichtung und Grenzen](docs/rust-desktop.md#glimmer-auf-diesem-rechner)
   sowie [Prüfstand](docs/lokale-kipruefung.md) sind getrennt dokumentiert.
+- Wenn die lokale Sitzung endet, kannst du **Glimmer testen** direkt bei
+  der Stelle oder beim Anpassen des Lebenslaufs wählen. Die Probe sendet
+  keine Bewerbungsdaten. Du entscheidest erneut, ob du den Lebenslauf
+  einbeziehen möchtest.
 - Der lokale Bericht zeigt die ausgewählten Textstellen im Zusammenhang.
   Ein späteres Ergebnis überschreibt nach einem Wechsel von Profil, Text oder
   Anbieter keine andere Fassung. Bei einem Speicherfehler bleibt die bisherige

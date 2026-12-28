@@ -242,12 +242,8 @@ Zugang für JobFINDER. Das Modell ist kein Bestandteil der Downloads.
 1. Wähle **Einstellungen** → **KI** → **Glimmer auf diesem Rechner**.
    Gib den lokalen Zugang für JobFINDER ein. Wähle **Glimmer testen**.
    Die Probe enthält weder Stellen noch Lebensläufe. Die Rückmeldung
-   nennt das geprüfte Modell und die verfügbare Kontextlänge. Nach einem
-   Neustart des Dienstes teste die Verbindung erneut. Für einen neuen
-   Textauftrag müssen noch mindestens 183 Sekunden übrig sein.
-   Danach erlischt die Zustimmung zum Einbeziehen des Lebenslaufs.
-   Eine schon geöffnete Vorschau kannst du weiter prüfen. Bei einem Wechsel
-   des Anbieters oder beim Beenden wird der Zugang aus der App entfernt.
+   nennt die verfügbare Kontextlänge. Bei einem Wechsel des Anbieters
+   oder beim Beenden wird der Zugang aus der App entfernt.
 2. Öffne eine Stelle und wähle **Stelle lokal analysieren** oder
    **Gespräch lokal vorbereiten**. Glimmer erhält Titel, Firma, Ort
    und Beschreibung. Nur mit dem Häkchen für diesen einen Aufruf
@@ -259,6 +255,14 @@ Zugang für JobFINDER. Das Modell ist kein Bestandteil der Downloads.
    dein Profil noch die berechnete Passung. Du kannst einen bei der
    Stelle gespeicherten Bericht samt Zitaten über **Antwort löschen**
    entfernen. Frühere Sicherungen können ihn weiter enthalten.
+
+**Wenn die Sitzung endet** und weniger als 183 Sekunden übrig sind,
+sperrt die App neue Textanfragen. Eine offene Vorschau kannst du weiter
+prüfen und als Entwurf speichern. Starte den Dienst bei Bedarf neu.
+Wähle **Glimmer testen** direkt bei der Stelle oder beim Anpassen des
+Lebenslaufs. Falls der Zugang abgelehnt wird, kannst du ihn dort ändern.
+Die Probe sendet keine Bewerbungsdaten. Wenn du den Lebenslauf
+einbeziehen willst, setze das Häkchen nach der Probe erneut.
 
 Fehlt der Dienst oder ist der Text zu lang, bleibt dein bisheriger
 Bericht erhalten. Ist der Lebenslauf zu lang, kannst du die Anzeige

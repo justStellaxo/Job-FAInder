@@ -321,3 +321,72 @@ fn after_editing_mail_a_click_on_the_previous_claim_can_never_confirm_the_replac
     assert!(find(&out, "Ich habe die Unterlagen").is_some() && !app.approved);
     Ok(())
 }
+
+#[test]
+fn keyboard_probe_reaches_unchecked_consent_without_sending_the_selected_job() -> Result<()> {
+    for (size, tailoring, action) in [
+        (MINIMUM, false, Key::Enter),
+        (ZOOMED, true, Key::Space),
+        (MINIMUM, true, Key::Enter),
+        (ZOOMED, false, Key::Space),
+    ] {
+        let dir = tempfile::tempdir()?;
+        let (mut app, ctx) = demo_app(dir.path())?;
+        ctx.style_mut(|s| s.scroll_animation = egui::style::ScrollAnimation::none());
+        let (mut local, server) =
+            crate::ai::glimmer::tests::fixture(200, serde_json::json!({"ok":true}));
+        crate::ai::glimmer::tests::expire(&mut local);
+        app.glimmer = Some(local);
+        app.w.profile.cv = "MARKER-ZEDER".into();
+        let key = app
+            .w
+            .entries
+            .iter()
+            .find(|(_, e)| e.job.title == "Rust Developer")
+            .unwrap()
+            .0
+            .clone();
+        app.select(Some(key.clone()));
+        let _ = settled(&mut app, &ctx, size);
+        if tailoring {
+            tab_to(&mut app, &ctx, size, "Lebenslauf mit KI anpassen");
+            press(&mut app, &ctx, size, Modifiers::NONE, Key::Enter);
+        }
+        let button = tab_to(&mut app, &ctx, size, "Glimmer testen");
+        assert!(!app.include_cv && app.pending.is_none());
+        output(&mut app, &ctx, size, vec![key_state(action, true)]);
+        if action == Key::Space {
+            // Hold the real result for two redraws without relying on network timing.
+            let (_tx, rx) = std::sync::mpsc::channel();
+            let pending = app.pending.replace(rx).unwrap();
+            let _ = settled(&mut app, &ctx, size);
+            assert!(!app.ai_ready() && !app.include_cv);
+            app.pending = Some(pending);
+        }
+        finish(&mut app)?;
+        let sent = server.join().unwrap();
+        assert_eq!(sent.body["max_tokens"], 64);
+        assert!(!sent.body.to_string().contains("MARKER-ZEDER"));
+        let out = settled(&mut app, &ctx, size);
+        assert_nothing_cut(&out, "Glimmer-Verbindung");
+        let (id, role, label) = focused(&ctx, &out);
+        assert_ne!(id, button);
+        assert_eq!(role, Role::CheckBox);
+        let expected = if tailoring {
+            "Für diese Anfrage beide Texte lokal verarbeiten"
+        } else {
+            "Vollständigen Lebenslauf mit Kontaktdaten lokal einbeziehen"
+        };
+        assert_eq!(label, expected);
+        for down in [true, true, false] {
+            let frame = output(&mut app, &ctx, size, vec![key_state(action, down)]);
+            assert_eq!(
+                nodes(&frame)[&id].toggled(),
+                Some(accesskit::Toggled::False)
+            );
+        }
+        assert!(app.ai_ready() && !app.include_cv && app.pending.is_none());
+        assert_eq!(app.selected, Some(key));
+    }
+    Ok(())
+}

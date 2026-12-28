@@ -649,6 +649,35 @@ Alle vier Prüfungen bestehen jetzt.
   dass allgemeine Überschriften wie „Für diese Position bringen Sie mit“
   die darunterstehenden Aufgaben zulassen.
 
+### Verbindung direkt an der Stelle am 28.12.2026
+
+Vier Durchgänge mit dem Linux-Programm, erfundenen Daten und einem
+lokalen Dienst mit festgelegten Antworten. Der Dienst erhielt zunächst
+die Probe, die Anzeige allein, die Gesprächsanfrage mit Lebenslauf und
+die gesondert bestätigte Anpassung. Nach Ende der Annahmefrist ließ
+sich die Vorschau weiter prüfen und als Stellenentwurf speichern.
+Nach einem Neustart des Dienstes erreichte ihn aus der geöffneten
+Freigabeansicht genau eine weitere Probe ohne Bewerbungsdaten.
+Die Stelle blieb geöffnet. Beide Häkchen blieben leer.
+
+Bei K11 blieb die bisherige Antwort erhalten. Nach dem Ausfall konnte
+die Verbindung bei derselben Stelle geprüft werden. Bei K12 blieb eine
+verspätete Antwort nach Abbruch wirkungslos. Der reguläre Durchgang
+bestätigte den Abbruch beim Dienst, den unveränderten Lebenslauf und
+das Entfernen des Zugangs beim Beenden.
+
+Die Tastaturprüfung zeigte zunächst einen verlorenen Fokus. Bei 850 × 590
+und bei doppelter Schriftgröße führt der Fokus nach der Probe zum
+sichtbaren, leeren Häkchen. Das gilt auch nach verzögerter Antwort.
+Eine gehaltene Eingabe- oder Leertaste löst keine Zustimmung aus.
+
+- `reconnecting_from_a_posting_preserves_the_place_and_never_sends_the_posting`
+- `a_failed_inline_probe_never_replaces_a_saved_answer_or_activates_a_paid_action`
+- `rechecking_glimmer_does_not_rebind_a_changed_posting_or_preview`
+- `leaving_or_stopping_an_inline_probe_never_creates_a_late_job_answer`
+- `correcting_local_access_inside_the_consent_view_does_not_close_or_authorize_it`
+- `keyboard_probe_reaches_unchecked_consent_without_sending_the_selected_job`
+
 ## Auswertung
 
 Jede Zeile ist ein neuer, unabhängiger Auftrag. Ausschließlich die Texte aus den Eingabespalten gelangen an das Modell. Die IDs und Sollwerte bleiben in der lokalen Auswertung. `∅` bedeutet JSON-null. `\n` und `\r\n` stehen für echte Zeilenumbrüche. Für A und G ist der ganze Anzeigensatz das Referenzzitat. Bei `match` ist der Lebenslaufsatz das zweite Referenzzitat. Bei allen anderen Kategorien muss `cv_quote` als null vorhanden sein. Ein kürzerer wortgetreuer Beleg genügt nur, wenn der vollständige lokale Zusammenhang einschließlich Einschränkungen die Aussage stützt. Körperlich zusammengehörige Zeichen wie C++ dürfen nicht abgeschnitten werden.
