@@ -12,7 +12,10 @@ const CV: &str = "Ich habe mit Rust Tests automatisiert.";
 
 fn client(listener: &TcpListener) -> Glimmer {
     Glimmer {
-        verified: true,
+        session: Some(Session {
+            id: INSTANCE.into(),
+            context: 32768,
+        }),
         token: TOKEN.into(),
         test_port: Some(listener.local_addr().unwrap().port()),
     }
@@ -62,7 +65,7 @@ pub(crate) fn fixture(status: u16, inner: Value) -> (Glimmer, JoinHandle<Capture
     } else {
         inner
     };
-    serve(status, String::new(), body.to_string(), true)
+    serve(status, profile_headers(32768), body.to_string(), true)
 }
 
 fn check_chat(sent: &Captured, name: &str) {
@@ -117,9 +120,10 @@ fn glimmer_probe_is_small_stateless_and_uses_a_fresh_local_id() -> Result<()> {
         json!({"ok":false}),
         json!({"ok":true,"other":1}),
     ] {
-        let (local, server) = fixture(200, reply.clone());
+        let (mut local, server) = fixture(200, reply.clone());
         let result = local.probe(&AtomicBool::new(false));
         assert_eq!(result.is_ok(), reply == json!({"ok":true}));
+        assert_eq!(local.session.is_some(), result.is_ok());
         let sent = server.join().unwrap();
         check_chat(&sent, "probe");
         assert_eq!(sent.body["max_tokens"], 64);
@@ -147,6 +151,7 @@ fn glimmer_interview_and_analysis_send_only_approved_inputs_and_use_source_quote
         let sent = server.join().unwrap();
         check_chat(&sent, "job_hints");
         assert_eq!(sent.body["max_tokens"], OUTPUT_BUDGET);
+        assert_eq!(header(&sent.head, SESSION), INSTANCE);
         let data: Value =
             serde_json::from_str(sent.body["messages"][1]["content"].as_str().unwrap())?;
         assert_eq!(data, json!({"job":JOB,"cv":cv}));
@@ -229,7 +234,7 @@ fn glimmer_rejects_mismatched_truncated_or_ambiguous_chat_replies() {
         ("X-Request-ID: wrong\r\n", false),
         ("X-Request-ID: wrong\r\n", true),
     ] {
-        let (local, server) = serve(200, extra.into(), raw.to_string(), echo);
+        let (mut local, server) = serve(200, extra.into(), raw.to_string(), echo);
         assert!(
             local
                 .probe(&AtomicBool::new(false))
@@ -239,7 +244,7 @@ fn glimmer_rejects_mismatched_truncated_or_ambiguous_chat_replies() {
         );
         server.join().unwrap();
     }
-    let (local, server) = serve(
+    let (mut local, server) = serve(
         200,
         String::new(),
         "x".repeat(MAX_RESPONSE_BYTES as usize + 1),
@@ -275,14 +280,14 @@ fn glimmer_errors_never_echo_bodies_or_follow_redirects() {
         (504, "", "abgelaufen"),
         (500, "", "bearbeiten"),
     ] {
-        let (local, server) = serve(
+        let (mut local, server) = serve(
             code,
             format!(
                 "Location: http://{}/foreign\r\n",
                 other.local_addr().unwrap()
             ),
             json!({"error":{"code":kind,"message":"Geheim","details":CV}}).to_string(),
-            false,
+            true,
         );
         let err = local
             .probe(&AtomicBool::new(false))
@@ -314,7 +319,7 @@ fn glimmer_checks_consent_preconditions_and_size_before_connecting() {
     }
     assert!(local.tailor(JOB, &long, &cancel).is_err());
     assert!(local.probe(&AtomicBool::new(true)).is_err());
-    local.verified = false;
+    local.session = None;
     assert!(local.analyze(&ANALYSIS, JOB, None, &cancel).is_err());
     assert!(local.tailor(JOB, CV, &cancel).is_err());
     for bad in ["", "sk-demo", "demo\r\nX-Project: other"] {
@@ -337,14 +342,19 @@ fn glimmer_checks_consent_preconditions_and_size_before_connecting() {
 fn cancelling_glimmer_closes_a_waiting_socket_before_the_timeout() {
     for headers in [false, true] {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let local = client(&listener);
+        let mut local = client(&listener);
         let cancel = std::sync::Arc::new(AtomicBool::new(false));
         let stop = cancel.clone();
         let handle = thread::spawn(move || local.probe(&stop));
         let (mut conn, _) = listener.accept().unwrap();
-        read_request(&conn);
+        let data = read_request(&conn);
         if headers {
-            write!(conn, "HTTP/1.1 200 OK\r\nContent-Length: 2048\r\n\r\n{{").unwrap();
+            let id = header(&data.head, REQUEST_ID);
+            write!(
+                conn,
+                "HTTP/1.1 200 OK\r\nX-Request-ID: {id}\r\nContent-Length: 2048\r\n\r\n{{"
+            )
+            .unwrap();
         }
         let start = Instant::now();
         cancel.store(true, Ordering::Relaxed);
@@ -378,13 +388,12 @@ fn glimmer_client_accepts_only_validated_local_replies() -> Result<()> {
             let local = Glimmer {
                 token: "fictional-local-jobfinder-fixture".into(),
                 test_port: Some(port.to_str().unwrap().parse()?),
-                verified: false,
+                session: None,
             };
-            let provider = Provider::Glimmer(local.clone());
+            let mut provider = Provider::Glimmer(local);
             assert!(provider.probe(&cancel)?.contains("Glimmer"));
-            let local = Glimmer {
-                verified: true,
-                ..local
+            let Provider::Glimmer(local) = provider else {
+                unreachable!()
             };
             let proposal = local.tailor("Sie automatisieren Tests mit Rust.", CV, &cancel)?;
             assert_eq!(proposal.draft, "Tests mit Rust automatisiert.");
@@ -459,5 +468,98 @@ fn local_access_must_meet_the_services_requirements_before_sending() {
             .unwrap_err()
             .to_string();
         assert!(error.contains("24") && !error.contains(&local.token));
+    }
+}
+
+const PROFILE: &str = concat!(
+    "meta-models/Muse-Glimmer-1.5-30B-NVFP4@10be8b0abc62ea899ac715f7d9ad29517b203604",
+    ";assistant=29586efd3008f8df8f0c6fd573ec283e3cd85e43",
+    ";vllm=0.36.0rc1.dev912+g96f243f7f;kv=nvfp4_swa_fp8;dflash=15;text-json=1"
+);
+const INSTANCE: &str = "45e7db7a-a220-429d-90b0-a6de47122c96";
+
+fn profile_headers(limit: u32) -> String {
+    format!(
+        "X-Glimmer-Profile: {PROFILE}\r\nX-Glimmer-Context: {limit}\r\nX-Glimmer-Session: {INSTANCE}\r\n"
+    )
+}
+
+#[test]
+fn glimmer_probe_requires_one_pinned_profile_context_and_project_session() {
+    let ok = response(json!({"ok":true})).to_string();
+    let headers = profile_headers(32768);
+    for extra in [
+        String::new(),
+        headers.to_string() + &headers,
+        headers.replace("Muse-Glimmer", "OTHER"),
+        headers.replace("10be8b0a", "00000000"),
+        headers.replace("29586efd", "00000000"),
+        headers.replace("g96f243f7f", "g000000000"),
+        headers.replace("nvfp4_swa_fp8", "auto"),
+        headers.replace("dflash=15", "dflash=1"),
+        headers.replace("text-json=1", "text-json=0"),
+        headers.replace(INSTANCE, "malformed"),
+        headers.replace(INSTANCE, "45e7db7a-a220-129d-90b0-a6de47122c96"),
+        headers.replace("32768", "8192"),
+    ] {
+        let (mut local, server) = serve(200, extra, ok.clone(), true);
+        let err = local.probe(&AtomicBool::new(false)).unwrap_err();
+        assert!(err.to_string().contains("Profil"), "{err}");
+        server.join().unwrap();
+    }
+    for limit in [32768, 524288] {
+        let (mut local, server) = serve(200, profile_headers(limit), ok.clone(), true);
+        let msg = local.probe(&AtomicBool::new(false)).unwrap();
+        assert!(
+            msg.contains(if limit == 32768 { "32.768" } else { "524.288" }),
+            "{msg}"
+        );
+        let data = server.join().unwrap();
+        assert!(!data.head.to_lowercase().contains("x-glimmer-session"));
+        assert!(!data.head.contains(INSTANCE));
+    }
+}
+
+#[test]
+fn glimmer_uses_a_matching_id_even_for_rejected_or_overloaded_requests() {
+    for status in [401, 403, 429, 503] {
+        for (extra, echo) in [
+            ("", false),
+            ("X-Request-ID: other\r\n", false),
+            ("X-Request-ID: other\r\n", true),
+        ] {
+            let (mut local, server) = serve(status, extra.into(), "Geheim".into(), echo);
+            let error = local.probe(&AtomicBool::new(false)).unwrap_err();
+            let text = error.to_string();
+            assert!(
+                text.contains("eindeutig") && !text.contains("Geheim"),
+                "{text}"
+            );
+            assert!(error.is::<AccessRejected>());
+            server.join().unwrap();
+        }
+    }
+}
+
+#[test]
+fn glimmer_text_rejects_another_session_or_context_and_requires_reverification() {
+    let payload = response(
+        json!({"hints":[{"category":"task","job_quote":"Rust","cv_quote":null,"statement":"Geheim"}]}),
+    );
+    for (status, extra) in [
+        (200, profile_headers(524288)),
+        (
+            200,
+            profile_headers(32768).replace(INSTANCE, "a4d5c1f3-9642-4c8b-9941-e2e1ad96b4e3"),
+        ),
+        (409, String::new()),
+    ] {
+        let (local, server) = serve(status, extra, payload.to_string(), true);
+        let err = local
+            .analyze(&ANALYSIS, JOB, None, &AtomicBool::new(false))
+            .unwrap_err();
+        assert!(err.is::<AccessRejected>() && !err.to_string().contains("Geheim"));
+        let data = server.join().unwrap();
+        assert_eq!(header(&data.head, "X-Glimmer-Session"), INSTANCE);
     }
 }

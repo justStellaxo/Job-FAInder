@@ -129,7 +129,7 @@ pub enum Provider {
 }
 
 impl Provider {
-    pub fn probe(&self, cancel: &AtomicBool) -> Result<String> {
+    pub fn probe(&mut self, cancel: &AtomicBool) -> Result<String> {
         match self {
             Self::OpenAI { key, model } => probe_at(ENDPOINT, key, model, cancel),
             Self::Glimmer(local) => local.probe(cancel),

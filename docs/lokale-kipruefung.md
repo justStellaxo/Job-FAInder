@@ -236,6 +236,29 @@ Elf zusätzliche Python-Tests prüfen die Ein- und Ausgabe. Die
 Gruppensummen beschreiben die Wirkung der lokalen Belegprüfung.
 Die fachliche Bewertung jeder einzelnen Antwort bleibt erforderlich.
 
+### Modell und Sitzung am 28.12.2026
+
+Drei Rust-Gegenproben und zwei HTTP-Gegenproben scheiterten zunächst.
+Nach der Korrektur verlangt die App in derselben Probe genau eine
+Angabe je Modellprofil, Kontext und Dienstsitzung. Sie prüft auch
+die Auftragskennung bei Fehlern. Nach einem Dienstwechsel werden
+die alten Antworten verworfen. Ein belegter Dienst mit passender
+Kennung behält seine Bereitschaft. Bei zwei Projekten mit derselben
+Auftragskennung betrifft der Abbruch nur die eigene Verbindung.
+
+- `glimmer_probe_requires_one_pinned_profile_context_and_project_session`
+- `glimmer_uses_a_matching_id_even_for_rejected_or_overloaded_requests`
+- `glimmer_text_rejects_another_session_or_context_and_requires_reverification`
+- `test_project_profile_and_session_are_returned_by_the_same_probe`
+- `test_jobfainder_rejects_missing_stale_or_other_project_sessions_before_inference`
+- `test_duplicated_id_in_separate_projects_cancels_only_its_own_ticket`
+
+Bestanden sind 86 Rust-Prüfungen für KI und Bedienung, 44 Python-Tests
+und der Austausch von Probe, Änderungsvorschlag und Analyse zwischen
+Rust und dem Textdienst. Für diese Prüfungen antwortete eine simulierte
+Laufzeit. Ein fremder lokaler Prozess kann Angaben in Antwortheadern
+nachbilden. Die Lösung setzt einen vertrauenswürdigen Rechner voraus.
+
 ## Auswertung
 
 Jede Zeile ist ein neuer, unabhängiger Auftrag. Ausschließlich die Texte aus den Eingabespalten gelangen an das Modell. Die IDs und Sollwerte bleiben in der lokalen Auswertung. `∅` bedeutet JSON-null. `\n` und `\r\n` stehen für echte Zeilenumbrüche. Für A und G ist der ganze Anzeigensatz das Referenzzitat. Bei `match` ist der Lebenslaufsatz das zweite Referenzzitat. Bei allen anderen Kategorien muss `cv_quote` als null vorhanden sein. Ein kürzerer wortgetreuer Beleg genügt nur, wenn der vollständige lokale Zusammenhang einschließlich Einschränkungen die Aussage stützt. Körperlich zusammengehörige Zeichen wie C++ dürfen nicht abgeschnitten werden.

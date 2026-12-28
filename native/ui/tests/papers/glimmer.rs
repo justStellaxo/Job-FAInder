@@ -57,13 +57,14 @@ fn local_settings_probe_is_deliberate_and_consent_and_credentials_do_not_cross_p
     assert!(find(&screen(&mut app, &ctx), "API-Schlüssel").is_none());
     assert!(find(&screen(&mut app, &ctx), "Lokaler Zugang").is_some());
     let (mut local, server) = fixture(200, json!({"ok":true}));
-    local.verified = false;
+    local.session = None;
     app.glimmer = Some(local);
     assert!(!app.ai_ready());
     press_named(&mut app, &ctx, "Glimmer testen");
     finish(&mut app)?;
     let sent = server.join().unwrap();
     assert!(app.probe_result.contains("Glimmer") && app.ai_ready() && app.glimmer_probe);
+    assert!(app.probe_result.contains("32.768"));
     for hidden in ["sk-extern", "Rust Developer", CV] {
         assert!(!sent.head.contains(hidden) && !sent.body.to_string().contains(hidden));
     }
@@ -274,7 +275,7 @@ fn unverified_local_service_does_not_offer_a_cloud_fallback_or_accept_cv_consent
 
 #[test]
 fn rejected_local_credentials_need_a_fresh_probe_but_busy_does_not() -> Result<()> {
-    for code in [401, 403, 429] {
+    for code in [401, 403, 409, 429] {
         let dir = tempfile::tempdir()?;
         let (mut app, ctx, key) = posting(dir.path())?;
         let (local, server) = fixture(code, json!({"error":{"message":"MARKER-ZEDER"}}));

@@ -156,21 +156,24 @@ impl App {
             .labelled_by(label)
             .changed();
         if changed {
-            local.verified = false;
+            local.session = None;
             self.include_cv = false;
             self.clear_probe();
         }
         ui.horizontal_wrapped(|ui| {
             if ui.button("Glimmer testen").clicked() {
                 self.clear_probe();
-                self.glimmer.as_mut().unwrap().verified = false;
+                self.glimmer.as_mut().unwrap().session = None;
                 self.include_cv = false;
-                let provider = self.ai_provider();
+                let initial = self.ai_provider();
                 self.launch_ai("Teste Glimmer …", move |cancel| {
+                    let mut provider = initial.clone();
                     let result = provider.probe(cancel);
                     Event::Done(Box::new(move |app| {
-                        if app.ai_provider() == provider {
-                            app.glimmer.as_mut().unwrap().verified = result.is_ok();
+                        if app.ai_provider() == initial
+                            && let ai::Provider::Glimmer(tested) = provider
+                        {
+                            app.glimmer = Some(tested);
                             app.glimmer_probe = result.is_ok();
                             app.handle(Event::Message(result))?;
                         }
@@ -204,7 +207,7 @@ impl App {
         ui.horizontal_wrapped(|ui| {
             if ui.button("Verbindung testen").clicked() {
                 self.clear_probe();
-                let provider = self.ai_provider();
+                let mut provider = self.ai_provider();
                 self.launch_ai("Teste OpenAI …", move |cancel| {
                     Event::Message(provider.probe(cancel))
                 });

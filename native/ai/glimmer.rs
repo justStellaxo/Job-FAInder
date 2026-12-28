@@ -15,13 +15,71 @@ const REQUEST_ID: &str = "X-Request-ID";
 const TOO_LONG: &str = "Glimmer hat das Längenlimit der Antwort erreicht. Bitte den Anzeigentext auf den relevanten Abschnitt kürzen und erneut prüfen.";
 const FILTERED: &str = "Ein Inhaltsfilter hat die lokale Antwort gestoppt. Du kannst die Unterlagen von Hand bearbeiten.";
 
-/// Only a rejected project credential invalidates a successful probe.
+// Bind each result to the tested release as well as the per-project service
+// instance. These headers identify a configuration on a trusted local machine.
+// They do not authenticate an arbitrary process that can listen on loopback.
+const SESSION: &str = "X-Glimmer-Session";
+const EXPECTED_PROFILE: &str = concat!(
+    "meta-models/Muse-Glimmer-1.5-30B-NVFP4@10be8b0abc62ea899ac715f7d9ad29517b203604",
+    ";assistant=29586efd3008f8df8f0c6fd573ec283e3cd85e43",
+    ";vllm=0.36.0rc1.dev912+g96f243f7f;kv=nvfp4_swa_fp8;dflash=15;text-json=1"
+);
+
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct Session {
+    id: String,
+    context: u32,
+}
+
+fn single_header<'a>(
+    headers: &'a reqwest::header::HeaderMap,
+    key: &'static str,
+) -> Option<&'a str> {
+    let mut values = headers.get_all(key).iter();
+    let value = values.next()?.to_str().ok()?;
+    values.next().is_none().then_some(value)
+}
+
+fn session(headers: &reqwest::header::HeaderMap) -> Result<Session> {
+    static UUID: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
+            .unwrap()
+    });
+    let context = match single_header(headers, "X-Glimmer-Context") {
+        Some("32768") => 32768,
+        Some("524288") => 524288,
+        _ => return Err(AccessRejected::Profile.into()),
+    };
+    let id = single_header(headers, SESSION)
+        .filter(|s| UUID.is_match(s))
+        .ok_or(AccessRejected::Profile)?;
+    if single_header(headers, "X-Glimmer-Profile") != Some(EXPECTED_PROFILE) {
+        return Err(AccessRejected::Profile.into());
+    }
+    Ok(Session {
+        id: id.into(),
+        context,
+    })
+}
+
+/// Invalidate the probe on a rejected credential or an ambiguous binding.
+/// A busy service with a matching request ID can keep its existing session.
 #[derive(Debug)]
-pub(crate) struct AccessRejected;
+pub(crate) enum AccessRejected {
+    Credential,
+    Request,
+    Profile,
+    Restarted,
+}
 
 impl std::fmt::Display for AccessRejected {
     fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        out.write_str("Glimmer hat den lokalen Zugang für JobFINDER abgelehnt. Bitte den Zugang in den Einstellungen prüfen und „Glimmer testen“ wählen.")
+        out.write_str(match self {
+            Self::Credential => "Glimmer hat den lokalen Zugang für JobFINDER abgelehnt. Bitte den Zugang in den Einstellungen prüfen und „Glimmer testen“ wählen.",
+            Self::Request => "Die lokale Antwort gehört nicht eindeutig zu dieser Anfrage. Bitte Glimmer erneut testen.",
+            Self::Profile => "Das lokale Glimmer-Profil ist unbekannt. Bitte Modell, Laufzeit und Kontext prüfen und Glimmer erneut testen.",
+            Self::Restarted => "Die lokale Glimmer-Sitzung hat sich geändert. Bitte in den Einstellungen erneut „Glimmer testen“ wählen.",
+        })
     }
 }
 
@@ -32,7 +90,7 @@ impl std::error::Error for AccessRejected {}
 #[derive(Clone, PartialEq, Eq, Default)]
 pub struct Glimmer {
     pub token: String,
-    pub verified: bool,
+    pub(crate) session: Option<Session>,
     #[cfg(test)]
     pub(crate) test_port: Option<u16>,
 }
@@ -45,16 +103,25 @@ impl Glimmer {
         format!("http://127.0.0.1:{port}/v1/chat/completions")
     }
 
-    pub(super) fn probe(&self, cancel: &AtomicBool) -> Result<String> {
+    pub(super) fn probe(&mut self, cancel: &AtomicBool) -> Result<String> {
+        self.session = None;
         let body = chat(&probe_body(MODEL), 64);
-        let text = self.request(&body, PROBE_TIMEOUT, cancel)?;
+        let (text, session) = self.request(&body, PROBE_TIMEOUT, cancel)?;
         probe_result(MODEL, &text)?;
-        Ok("Glimmer ist auf diesem Rechner erreichbar und liefert strukturierte Antworten.".into())
+        let limit = if session.context == 32768 {
+            "32.768"
+        } else {
+            "524.288"
+        };
+        self.session = Some(session);
+        Ok(format!(
+            "Glimmer 1.5 ist auf diesem Rechner erreichbar. Strukturierte Antworten geprüft. Kontext einschließlich Antwort bis {limit} Token."
+        ))
     }
 
     fn ready(&self) -> Result<()> {
         ensure!(
-            self.verified,
+            self.session.is_some(),
             "Bitte zuerst in den Einstellungen die lokale Verbindung zu Glimmer testen."
         );
         Ok(())
@@ -72,7 +139,7 @@ impl Glimmer {
         let job = check_text(job, "Die Stellenanzeige")?;
         let cv = cv.map(|s| check_text(s, "Der Lebenslauf")).transpose()?;
         let body = chat(&analysis_body(task, MODEL, job, cv), OUTPUT_BUDGET);
-        let text = self.request(&body, ANALYZE_TIMEOUT, cancel)?;
+        let (text, _) = self.request(&body, ANALYZE_TIMEOUT, cancel)?;
         let result = checked_analysis(task, &text, job, cv)?;
         check(cancel)?;
         Ok(result)
@@ -82,11 +149,16 @@ impl Glimmer {
         self.ready()?;
         check(cancel)?;
         let body = chat(&tailor::body(MODEL, job, cv)?, OUTPUT_BUDGET);
-        let text = self.request(&body, ANALYZE_TIMEOUT, cancel)?;
+        let (text, _) = self.request(&body, ANALYZE_TIMEOUT, cancel)?;
         tailor::checked(&text, job, cv, cancel)
     }
 
-    fn request(&self, body: &Value, timeout: Duration, cancel: &AtomicBool) -> Result<String> {
+    fn request(
+        &self,
+        body: &Value,
+        timeout: Duration,
+        cancel: &AtomicBool,
+    ) -> Result<(String, Session)> {
         check(cancel)?;
         let token = self.token.as_str();
         ensure!(
@@ -115,7 +187,12 @@ impl Glimmer {
         })
     }
 
-    async fn exchange(&self, token: &str, body: &Value, timeout: Duration) -> Result<String> {
+    async fn exchange(
+        &self,
+        token: &str,
+        body: &Value,
+        timeout: Duration,
+    ) -> Result<(String, Session)> {
         let id = request_id()?;
         let client = reqwest::Client::builder()
             .no_proxy()
@@ -127,18 +204,24 @@ impl Glimmer {
             .timeout(timeout)
             .build()
             .map_err(|_| anyhow!("Die lokale Verbindung konnte nicht vorbereitet werden."))?;
-        let mut response = client
+        let mut request = client
             .post(self.endpoint())
             .header("X-Project", "jobfainder")
             .header(REQUEST_ID, &id)
-            .bearer_auth(token)
-            .json(body)
-            .send()
-            .await
-            .map_err(network_error)?;
+            .bearer_auth(token);
+        if let Some(active) = &self.session {
+            request = request.header(SESSION, &active.id);
+        }
+        let mut response = request.json(body).send().await.map_err(network_error)?;
+        if single_header(response.headers(), REQUEST_ID) != Some(&id) {
+            return Err(AccessRejected::Request.into());
+        }
         let status = response.status();
         if matches!(status, StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN) {
-            return Err(AccessRejected.into());
+            return Err(AccessRejected::Credential.into());
+        }
+        if status == StatusCode::CONFLICT {
+            return Err(AccessRejected::Restarted.into());
         }
         ensure!(
             response.content_length().unwrap_or_default() <= MAX_RESPONSE_BYTES,
@@ -155,14 +238,15 @@ impl Glimmer {
         if status != StatusCode::OK {
             bail!(local_error(status, &bytes));
         }
-        let mut ids = response.headers().get_all(REQUEST_ID).iter();
-        ensure!(
-            ids.next()
-                .is_some_and(|got| got.as_bytes() == id.as_bytes())
-                && ids.next().is_none(),
-            "Die lokale Antwort gehört nicht eindeutig zu dieser Anfrage."
-        );
-        decode(&bytes)
+        let received = session(response.headers())?;
+        if self
+            .session
+            .as_ref()
+            .is_some_and(|active| active != &received)
+        {
+            return Err(AccessRejected::Restarted.into());
+        }
+        Ok((decode(&bytes)?, received))
     }
 }
 

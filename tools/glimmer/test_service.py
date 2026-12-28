@@ -70,13 +70,20 @@ class ServiceTest(unittest.IsolatedAsyncioTestCase):
         self.client = TestClient(TestServer(app, host="127.0.0.1"))
         self.addAsyncCleanup(self.client.close)
         await self.client.server.start_server(access_log=None)
+        self.session = None
+        async with await self.post() as result:
+            self.session = result.headers["X-Glimmer-Session"]
+        self.calls.clear()
 
     def headers(self, project="jobfainder"):
-        return {
+        headers = {
             "X-Request-ID": str(uuid4()),
             "X-Project": project,
             "Authorization": "Bearer " + self.tokens[project],
         }
+        if project == "jobfainder" and self.session:
+            headers["X-Glimmer-Session"] = self.session
+        return headers
 
     async def post(self, body=None, project="jobfainder", headers=None):
         return await self.client.post(
@@ -115,6 +122,61 @@ class ServiceTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(info["max_model_len"], 32768)
         self.assertFalse(info["streaming"] or info["tools"])
         self.assertEqual(self.calls, ["Prüfung"])
+
+    async def test_project_profile_and_session_are_returned_by_the_same_probe(self):
+        heads = self.headers()
+        heads.pop("X-Glimmer-Session", None)
+        first = await self.post(headers=heads)
+        profile = first.headers.getall("X-Glimmer-Profile", [])
+        self.assertEqual(len(profile), 1)
+        self.assertIn("meta-models/Muse-Glimmer-1.5-30B-NVFP4@", profile[0])
+        self.assertIn("kv=nvfp4_swa_fp8;dflash=15;text-json=1", profile[0])
+        self.assertEqual(first.headers.getall("X-Glimmer-Context"), ["32768"])
+        session = first.headers["X-Glimmer-Session"]
+        self.assertRegex(session, service.UUID4)
+        other = await self.post(project="kitbash")
+        self.assertNotEqual(other.headers["X-Glimmer-Session"], session)
+        info = await (await self.client.get("/v1/capabilities", headers=self.headers())).json()
+        self.assertEqual(info["profile"], profile[0])
+        self.assertEqual(info["model_id"], service.CHECKPOINT)
+        self.assertEqual(info["max_model_len"], 32768)
+        self.assertNotIn(session, json.dumps(info))
+        self.assertEqual(self.calls, ["Prüfung", "Prüfung"])
+
+    async def test_jobfainder_rejects_missing_stale_or_other_project_sessions_before_inference(
+        self,
+    ):
+        other = await self.post(project="wowvoice")
+        heads = self.headers()
+        heads.pop("X-Glimmer-Session", None)
+        body = request("Ausschließlich erfundene Daten", name="job_hints")
+        await self.error(await self.post(body, headers=heads), 409, "session_changed")
+        for bad in [str(uuid4()), other.headers["X-Glimmer-Session"]]:
+            wrong = self.headers() | {"X-Glimmer-Session": bad}
+            await self.error(await self.post(body, headers=wrong), 409, "session_changed")
+        repeated = list(self.headers().items()) + [("X-Glimmer-Session", self.session)]
+        await self.error(await self.post(body, headers=repeated), 409, "session_changed")
+        self.assertEqual(self.calls, ["Prüfung"])
+        valid = await self.post(body)
+        self.assertEqual(valid.status, 200)
+        self.assertEqual(valid.headers["X-Glimmer-Session"], self.session)
+
+    async def test_duplicated_id_in_separate_projects_cancels_only_its_own_ticket(self):
+        headers = self.headers()
+        first = await self.start_blocked(headers)
+        next_headers = self.headers("kitbash")
+        next_headers["X-Request-ID"] = headers["X-Request-ID"]
+        second = asyncio.create_task(self.post(request("nächste"), headers=next_headers))
+        await asyncio.sleep(0.02)
+        self.assertEqual(self.calls, ["block"])
+        first.cancel()
+        with self.assertRaises(asyncio.CancelledError):
+            await first
+        await asyncio.wait_for(self.cleaned.wait(), 2)
+        result = await second
+        self.assertEqual(result.status, 200)
+        self.assertEqual(result.headers["X-Request-ID"], headers["X-Request-ID"])
+        self.assertEqual(self.calls, ["block", "nächste"])
 
     async def test_no_shared_tokens_or_cloud_keys(self):
         for invalid in ("", "sk-fake", "sk-" + "x" * 30, "short", "a\nb", "ä", " "):

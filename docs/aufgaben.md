@@ -60,9 +60,11 @@ ergänzender CPU-Versuch mit anderen Gewichten dient der Fehlersuche.
 Das JobFINDER-Team hat die Gesprächsfragen und die Hinweise zu
 widersprüchlichen Lücken und mehrfachen Textstellen überarbeitet.
 Die [Offline-Prüfung](../tools/glimmer/REVIEW.md) prüft 40 Antworten
-gegen die Originalanfragen der Anwendung. Als Nächstes folgen die
-Modellprüfung vor dem Versand und die fachliche Bewertung echter
-Antworten. Der Nachweis mit dem vorgesehenen Modell bleibt offen.
+gegen die Originalanfragen der Anwendung. Die Verbindungsprobe prüft
+Modellstand, Laufzeit, Kontext und Sitzung. Ein Wechsel der Sitzung
+erfordert eine neue Probe. Als Nächstes folgen die Speicherprüfung für
+den langen Kontext und die fachliche Bewertung echter Antworten.
+Der Nachweis mit dem vorgesehenen Modell bleibt offen.
 
 ## Was noch offen ist
 

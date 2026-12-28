@@ -77,6 +77,15 @@ verwenden. Bei jedem neuen Start erneut eingeben.
   `Authorization: Bearer` mit dem Projektzugang, `X-Project` und eine frische
   UUID der Version 4 in `X-Request-ID`. Bilder, Werkzeuge, Streaming und
   gespeicherte Dialoge sind in dieser Ausführung deaktiviert.
+- Die erfolgreiche Antwort enthält `X-Glimmer-Profile` mit Modellstand,
+  Assistent, vLLM-Version, Cache und Textformat. `X-Glimmer-Context`
+  nennt die Gesamtzahl der Token. `X-Glimmer-Session` enthält eine
+  zufällige UUID je Projekt und Dienststart. JobFINDER holt sie mit
+  der Probe und sendet sie bei jedem weiteren Textauftrag mit. Eine
+  veraltete Sitzung liefert HTTP 409 und erfordert eine neue Probe.
+  Der Client prüft die Auftragskennung auch bei Fehlern. Diese Angaben
+  helfen, einen Dienstwechsel zu erkennen. Verwende den Dienst nur auf
+  einem vertrauenswürdigen Rechner.
 - Im Schema müssen alle Objektfelder benannt und erforderlich sein,
   zusätzliche Felder sind ausgeschlossen. Unterstützt sind Listen,
   Zeichenketten, ganze Zahlen, Wahrheitswerte und explizites `null`.

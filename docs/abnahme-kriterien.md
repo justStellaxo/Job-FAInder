@@ -360,7 +360,8 @@ dem Modellstart ab. Zur fachlichen Freigabe gehört ein erfolgreicher
 Lauf mit dem vorgesehenen Modell und dessen Zeitgrenzen.
 
 - **KI-01 · Client geprüft, gemeinsamer Modellbetrieb offen.** Bewusste Auswahl und Probe ohne Profildaten. Genau
-  ein Auftrag pro Aktion an den lokalen Textdienst. Richtige Modellkennung,
+  ein Auftrag pro Aktion an den lokalen Textdienst. Geprüftes Modellprofil
+  einschließlich Laufzeit, Kontext und Sitzung je Projekt,
   Projekttrennung, passende Antwortkennung und vollständiges JSON nach
   Schema für alle drei Aufgaben. Keine Rohtexte, Werkzeugaufrufe oder
   unvollständigen Antworten übernehmen.

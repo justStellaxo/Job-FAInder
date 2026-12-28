@@ -4,13 +4,22 @@ import asyncio
 import json
 import re
 from hmac import compare_digest
+from uuid import uuid4
 
+import inference
 from aiohttp import web
 from jsonschema import Draft202012Validator
 
 MODEL = "glimmer-local"
-CHECKPOINT = "meta-models/Muse-Glimmer-1.5-30B-NVFP4"
-CONTEXT = 32768
+CHECKPOINT = inference.MODEL
+CONTEXT = inference.STANDARD
+# This is the single profile accepted by inference.worker and verify_engine.
+# Only the context length can differ between two approved text sessions.
+PROFILE = (
+    f"{CHECKPOINT}@{inference.REVISION};assistant={inference.DRAFT_REVISION};"
+    f"vllm={inference.VLLM};kv=nvfp4_swa_fp8;dflash=15;text-json=1"
+)
+SESSION = "X-Glimmer-Session"
 LIMIT = 2 * 1024 * 1024
 PROBE_SECONDS = 45
 TEXT_SECONDS = 180
@@ -22,6 +31,7 @@ ERRORS = {
     401: {"unauthorized"},
     403: {"forbidden"},
     404: {"not_found"},
+    409: {"session_changed"},
     413: {"context_length_exceeded"},
     422: {"unsupported_schema", "unsupported_capability"},
     429: {"busy"},
@@ -247,12 +257,16 @@ def application(tokens: dict[str, str], generate, *, context=CONTEXT) -> web.App
 
     # asyncio.Lock admits waiters in FIFO order. Cancellation removes the
     # waiter, and a running generator keeps its slot throughout cleanup.
+    sessions = {project: str(uuid4()) for project in tokens}
     slot = asyncio.Lock()
     waiting = set()
     active = None
 
     async def chat(request, project, rid):
         nonlocal active
+        # Reject a stale client at the header boundary, before reading its text.
+        if SESSION in request.headers and _single(request.headers, SESSION) != sessions[project]:
+            raise Failure(409, "session_changed")
         if (
             "Content-Encoding" in request.headers
             or request.content_type != "application/json"
@@ -271,6 +285,8 @@ def application(tokens: dict[str, str], generate, *, context=CONTEXT) -> web.App
             spec = _validate(body, context)
             if spec["name"] == "probe":
                 timer.reschedule(start + PROBE_SECONDS)
+            elif project == "jobfainder" and SESSION not in request.headers:
+                raise Failure(409, "session_changed")
             if project in waiting or active == (project, rid):
                 raise Failure(429, "busy")
             waiting.add(project)
@@ -289,6 +305,9 @@ def application(tokens: dict[str, str], generate, *, context=CONTEXT) -> web.App
             result = _reply(content, spec["schema"])
             if timer.expired() or clock() >= timer.when():
                 raise Failure(504, "timeout")
+            result.headers["X-Glimmer-Profile"] = PROFILE
+            result.headers["X-Glimmer-Context"] = str(context)
+            result.headers[SESSION] = sessions[project]
             return result
 
     async def dispatch(request, rid):
@@ -317,6 +336,7 @@ def application(tokens: dict[str, str], generate, *, context=CONTEXT) -> web.App
                     {
                         "model": MODEL,
                         "model_id": CHECKPOINT,
+                        "profile": PROFILE,
                         "max_model_len": context,
                         "input_modalities": ["text"],
                         "json_schema": True,

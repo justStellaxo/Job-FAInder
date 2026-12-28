@@ -813,7 +813,7 @@ impl App {
 
     fn ai_ready(&self) -> bool {
         match &self.glimmer {
-            Some(local) => local.verified,
+            Some(local) => local.session.is_some(),
             None => !self.token.trim().is_empty() && !self.model.trim().is_empty(),
         }
     }
@@ -982,7 +982,7 @@ impl App {
                 // Both analysis and the draft preview first discard stale provider replies.
                 if error.is::<ai::glimmer::AccessRejected>() {
                     if let Some(local) = self.glimmer.as_mut() {
-                        local.verified = false;
+                        local.session = None;
                     }
                     self.include_cv = false;
                     if self.glimmer_probe {
