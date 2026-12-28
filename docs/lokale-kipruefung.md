@@ -1353,6 +1353,21 @@ Prüfungen von Rollen, Namen, Beschreibungen und Zuständen bestanden.
   Entwurf erhalten. Beim erneuten Verbindungstest waren beide
   Zustimmungsfelder leer. Die Profilfassung blieb unverändert.
 
+### Gerätevorprüfung am 28.12.2026
+
+Vor dem Laden der Gewichte vergleicht der Dienst die Rechenfähigkeit
+der Karte mit dem [festgelegten Backend für NVFP4](https://github.com/vllm-project/vllm/blob/96f243f7f58e699c4436ebfd12fb717364585951/vllm/v1/attention/backends/flashinfer.py#L831-L887).
+Die vorherige Prüfung akzeptierte 11.0, 12.2 und 13.0. Alle drei
+Gegenproben scheiterten zunächst. Für die Kombination aus Modell und
+Speicherformat kommen 10.x, 12.0 und 12.1 infrage.
+Andere Familien werden vor dem Prüfen der Modellgewichte abgewiesen.
+
+Der Test `test_device_check_only_admits_families_supported_by_the_pinned_nvfp4_backend`
+prüft fünf Ablehnungen und vier zugelassene Varianten mit nachgebildeten
+Geräteangaben. Alle 38 Tests in `test_inference` bestanden anschließend.
+Tatsächliche Verfügbarkeit der Rechenkerne, freier Speicher und
+erfolgreicher Modellstart sind weiterhin am Gerät zu prüfen.
+
 ## Auswertung
 
 Jede Zeile ist ein neuer, unabhängiger Auftrag. Ausschließlich die Texte aus den Eingabespalten gelangen an das Modell. Die IDs und Sollwerte bleiben in der lokalen Auswertung. `∅` bedeutet JSON-null. `\n` und `\r\n` stehen für echte Zeilenumbrüche. Für A und G ist der ganze Anzeigensatz das Referenzzitat. Bei `match` ist der Lebenslaufsatz das zweite Referenzzitat. Bei allen anderen Kategorien muss `cv_quote` als null vorhanden sein. Ein kürzerer wortgetreuer Beleg genügt nur, wenn der vollständige lokale Zusammenhang einschließlich Einschränkungen die Aussage stützt. Körperlich zusammengehörige Zeichen wie C++ dürfen nicht abgeschnitten werden.

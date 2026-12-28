@@ -184,6 +184,26 @@ class TestModel(unittest.IsolatedAsyncioTestCase):
             build.assert_not_called()
             prepare.prepare.assert_not_called()
 
+    def test_device_check_only_admits_families_supported_by_the_pinned_nvfp4_backend(self):
+        with fake_runtime() as (_, build, device):
+            for capability in ((7, 5), (9, 0), (11, 0), (12, 2), (13, 0)):
+                with (
+                    self.subTest(capability=capability),
+                    patch.object(device, "get_device_capability", return_value=capability),
+                    self.assertRaisesRegex(model.InferenceError, "unsupported_device"),
+                ):
+                    model.device_profile(model.standard_profile(), model.STANDARD)
+            device.mem_get_info.assert_not_called()
+            for capability in ((10, 0), (10, 3), (12, 0), (12, 1)):
+                with (
+                    self.subTest(capability=capability),
+                    patch.object(device, "get_device_capability", return_value=capability),
+                ):
+                    model.device_profile(model.standard_profile(), model.STANDARD)
+            self.assertEqual(device.mem_get_info.call_count, 4)
+            build.assert_not_called()
+            prepare.prepare.assert_not_called()
+
     def test_device_check_requires_no_credentials_model_kernels_or_listener(self):
         from contextlib import nullcontext
 

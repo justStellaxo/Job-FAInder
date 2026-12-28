@@ -135,7 +135,12 @@ def device_profile(profile, context):
 
     if torch.version.cuda != "13.2":
         raise InferenceError("unsupported_runtime")
-    if not torch.cuda.is_available() or torch.cuda.get_device_capability()[0] < 10:
+    if not torch.cuda.is_available():
+        raise InferenceError("unsupported_device")
+    # The pinned FlashInfer backend uses TRTLLM for SM10x and FA2 for
+    # SM12x. Its NVFP4 KV path excludes SM11x and caps support at 12.1.
+    major, minor = torch.cuda.get_device_capability()
+    if major != 10 and (major, minor) not in ((12, 0), (12, 1)):
         raise InferenceError("unsupported_device")
     free, total = torch.cuda.mem_get_info()
     if total <= 0 or not 0 < free <= total:

@@ -6,6 +6,9 @@
   Stellenanalyse, Gesprächsfragen und Lebenslaufvorschläge auswählen.
   [Einrichtung und Grenzen](docs/rust-desktop.md#glimmer-auf-diesem-rechner)
   sowie [Prüfstand](docs/lokale-kipruefung.md) sind getrennt dokumentiert.
+- Die [Gerätevorprüfung](tools/glimmer/README.md#einmalige-einrichtung)
+  erkennt weitere ungeeignete Grafikkarten vor dem Herunterladen
+  der Glimmer-Gewichte.
 - Wenn die lokale Sitzung endet, kannst du **Glimmer testen** direkt bei
   der Stelle oder beim Anpassen des Lebenslaufs wählen. Du kannst einen
   geänderten Zugang vor der Probe eintragen. Die Probe sendet keine

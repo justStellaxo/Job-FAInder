@@ -47,7 +47,7 @@ CPU-Diagnose verwendet andere Gewichte. Alle Beispiele sind erfunden.
 | KI-01 | [Einrichtung](../tools/glimmer/README.md), Sitzungsbindung und [drei getrennte Zugänge](lokale-kipruefung.md#drei-getrennte-zugänge-am-28122026) mit einer simulierten Modellinstanz | Gemeinsamer Textbetrieb mit den vorgesehenen Gewichten und den Partneranwendungen |
 | KI-02 | 30 positive Musterfälle und zwölf Schutzfälle. Die CPU-Antworten sind unten getrennt ausgewertet. | Analyse, Gespräch und Lebenslauf auf dem Zielgerät fachlich bewerten |
 | KI-03 | Zustimmung, Entwurf, Abbruch, Ausfall und Neustart im [Linux-Fenster](lokale-kipruefung.md#glimmer-im-linux-fenster-am-28122026). Für 524.288 Token sind nur die Schutzprüfungen mit simulierter Kapazität belegt. | Tatsächlichen Speicherbedarf, Laufzeiten und Abbruch auf dem Zielgerät messen |
-| KI-04 | [Sieben Antwortformate](../tools/glimmer/GRAMMAR.md) mit echtem Tokenizer, 115 Python-Prüfungen und 40 Anfragen über den [lokalen Testdienst](../tools/glimmer/REVIEW.md#über-die-lokale-verbindung-nachprüfen) mit vorgegebenen Antworten | Gerätebetrieb und fachliche Qualität für alle Gruppen belegen. K11 und K12 bleiben reine Bedienprüfungen. |
+| KI-04 | [Sieben Antwortformate](../tools/glimmer/GRAMMAR.md) mit echtem Tokenizer, 116 Python-Prüfungen und 40 Anfragen über den [lokalen Testdienst](../tools/glimmer/REVIEW.md#über-die-lokale-verbindung-nachprüfen) mit vorgegebenen Antworten | Gerätebetrieb und fachliche Qualität für alle Gruppen belegen. K11 und K12 bleiben reine Bedienprüfungen. |
 
 **[Ergebnisse der CPU-Diagnose](lokale-kipruefung.md#vierzig-cpu-antworten-am-28122026)**
 
@@ -74,6 +74,9 @@ geprüft.
 <details>
 <summary>Einzelprüfungen zu Belegen, Bedienung und Datenschutz</summary>
 
+- Die [Gerätevorprüfung](lokale-kipruefung.md#gerätevorprüfung-am-28122026)
+  weist ungeeignete Kartenfamilien bereits vor dem Herunterladen der
+  Modellgewichte ab.
 - [Jobalarme und Kontaktadressen](lokale-kipruefung.md#jobalarme-und-kontaktadressen-am-28122026)
   wurden mit einer erfundenen Benachrichtigung und einer ausgeschriebenen
   Mailadresse geprüft.
@@ -155,6 +158,14 @@ keine Aufgabe mehr offen war. Beide Fehler ließen sich lokal nachstellen.
 Die Einlesehilfe berücksichtigt jetzt LF und CRLF. Die Wartehilfe
 prüft ihr Limit von fünf Sekunden nur bei ausstehenden Aufgaben.
 Die 51 betroffenen Prüfungen bestanden danach unter Linux.
+
+Nach der Korrektur bestanden beide Paketprüfungen für
+[`fb6cd3a`](https://github.com/justStellaxo/Job-FAInder/actions/runs/52237402736),
+[`93c7772`](https://github.com/justStellaxo/Job-FAInder/actions/runs/52239191170),
+[`1d380d9`](https://github.com/justStellaxo/Job-FAInder/actions/runs/52240510979)
+und [`ad9eaea`](https://github.com/justStellaxo/Job-FAInder/actions/runs/52242099372).
+Für den letzten Stand bestanden lokal je 1.132 reguläre Tests im
+normalen und optimierten Linux-Build.
 
 </details>
 

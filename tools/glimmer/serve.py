@@ -258,7 +258,7 @@ def main():
         except inference.InferenceError as error:
             notify(
                 {
-                    "unsupported_device": "Eine geeignete lokale NVIDIA-Grafikkarte fehlt.",
+                    "unsupported_device": "Für dieses Profil wird eine NVIDIA-Karte mit Compute Capability 10.x, 12.0 oder 12.1 benötigt.",
                     "address_unavailable": "Der lokale Anschluss ist belegt oder nicht erreichbar.",
                     "unavailable": "Das lokale Glimmer-Modell ist ausgefallen. Bitte den Dienst neu starten.",
                     "missing_model": "Bitte die vorhandenen Glimmer-Dateien mit prepare.py prüfen.",

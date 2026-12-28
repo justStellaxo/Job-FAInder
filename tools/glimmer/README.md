@@ -12,8 +12,10 @@ Modell und vorgeschlagene Änderungen können fehlerhaft sein.
 - Linux x86-64, Python 3.12 und `uv`. Der ausgewählte vLLM-Build verwendet
   Torch 2.14.0 mit CUDA 13.2. Die [NVIDIA-Versionshinweise](https://docs.nvidia.com/cuda/archive/13.2.0/cuda-toolkit-release-notes/)
   nennen die passenden Treiber. Der Dienst prüft die CUDA-Fähigkeit und den
-  freien Speicher beim Start. Der Grafikprozessor braucht Compute
-  Capability 10 oder höher. Selbst eine vollständig freie Karte mit
+  freien Speicher beim Start. Für dieses Profil kommen Grafikkarten
+  mit Compute Capability 10.x, 12.0 oder 12.1 infrage. Die
+  [NVFP4-Unterstützung dieses vLLM-Stands](https://github.com/vllm-project/vllm/blob/96f243f7f58e699c4436ebfd12fb717364585951/vllm/v1/attention/backends/flashinfer.py#L831-L887)
+  hängt von der Kartenfamilie ab. Selbst eine vollständig freie Karte mit
   24 GiB verfehlt das Mindestbudget. Für das Standardprofil liegt die
   rechnerische Untergrenze inklusive Reserve bei rund 24,58 GiB, für
   den langen Kontext bei 26,48 GiB. Dabei ist der gesamte Speicher
