@@ -248,6 +248,8 @@ Menschen mit einem Linux-Rechner und einer starken NVIDIA-Grafikkarte
 gedacht. Karten mit 24 GB Speicher oder weniger reichen nicht. Unter Windows
 und macOS siehst du die Auswahl ebenfalls, der Dienst läuft dort aber nicht.
 Auf dem vorgesehenen Gerät ist das Modell [noch nicht geprüft](lokale-kipruefung.md).
+Eine andere Fassung beantwortete auf einer kleineren Karte alle 46 erfundenen
+Beispiele. Schlägt die erste Probe direkt nach dem Start fehl, versuche es noch einmal.
 
 Die App startet kein Modell. Für Glimmer brauchst du einen
 [separat eingerichteten Dienst](../tools/glimmer/README.md) auf deinem Rechner

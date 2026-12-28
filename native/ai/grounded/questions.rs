@@ -2,6 +2,8 @@
 //! The complete, verified sentence is already shown directly above each question.
 use super::{Category, EXCLUDED, LazyLock, Regex, condition, cv};
 
+const GENERAL: &str = "Wie wirkt sich das im Arbeitsalltag Ihres Teams aus?";
+
 pub(super) fn question(category: Category, sentence: &str, job: &super::Source) -> String {
     let topic = cv::bullet(sentence)
         .unwrap_or(sentence)
@@ -16,7 +18,18 @@ pub(super) fn question(category: Category, sentence: &str, job: &super::Source) 
         return "Was bedeutet diese Einschränkung für die tägliche Arbeit?".into();
     }
     match category {
-        Category::Question => follow_up(&lower, job).into(),
+        Category::Question => {
+            let general = follow_up(&lower, job);
+            match cv::skills(topic).as_slice() {
+                // "Rust is a plus" says nothing about its purpose there.
+                [term]
+                    if general == GENERAL && matches!(condition(topic), "Pflicht" | "Wunsch") =>
+                {
+                    format!("Wofür wird {term} im Arbeitsalltag gebraucht?")
+                }
+                _ => general.into(),
+            }
+        }
         Category::Requirement => skill_exercise(topic, &lower),
         _ => task_exercise(topic, &lower),
     }
@@ -169,7 +182,7 @@ fn follow_up(lower: &str, job: &super::Source) -> &'static str {
     if MOBILE_WORK.is_match(lower) {
         return "Wie stimmt das Team ab, wann und wo mobil gearbeitet werden kann?";
     }
-    "Wie wirkt sich das im Arbeitsalltag Ihres Teams aus?"
+    GENERAL
 }
 
 pub(super) fn language(term: &str) -> bool {

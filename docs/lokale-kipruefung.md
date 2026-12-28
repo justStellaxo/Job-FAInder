@@ -6,13 +6,16 @@ Zum [Aufgabenstand](aufgaben.md#lokale-ki-mit-glimmer) und zu den
 ## Stand am 28.12.2026
 
 **Die Geräteabnahme bleibt offen.** Die App verarbeitet gespeicherte
-Antworten korrekt in den unten geprüften Fällen. Wie zuverlässig und
-schnell Glimmer auf der vorgesehenen Grafikkarte arbeitet, ließ
-sich bisher nicht messen.
+Antworten korrekt in den unten geprüften Fällen. Auf einer kleineren
+Grafikkarte beantwortete eine andere Fassung des Modells [alle 46 Beispiele](#erste-antworten-auf-einer-grafikkarte-am-28122026)
+in höchstens 33 Sekunden. Wie zuverlässig und schnell die vorgesehene
+Fassung auf der vorgesehenen Grafikkarte arbeitet, ließ sich bisher
+nicht messen.
 
 | Frage | Ergebnis |
 | --- | --- |
 | Stimmen die Fundstellen? | In der [CPU-Diagnose](#vierzig-cpu-antworten-am-28122026) stehen alle 49 Anzeigenzitate und 15 Lebenslaufzitate wörtlich in der jeweils richtigen Quelle. |
+| Läuft es auf einer Grafikkarte? | Auf einer Tesla T4 mit einer anderen Modellfassung: 46 von 46 gültige Antworten, alle 77 Zitate wörtlich. [Ergebnis und Grenzen](#erste-antworten-auf-einer-grafikkarte-am-28122026) |
 | Sind die Antworten brauchbar? | Nach den Korrekturen waren die zehn sichtbaren Analysen, zehn Gesprächsvorbereitungen und zehn Vorschauen im fachlichen Vergleich brauchbar. [Beispiele und Grenzen](#belege-für-praxis-und-dauer-am-28122026) |
 | Kann ich diese CPU-Variante direkt nutzen? | Bei allen 40 Fällen überschritt schon die zugehörige Verbindungsprobe die Zeitgrenze. Die Diagnose verwendete eine andere Modellvariante. |
 | Was wurde in der App geprüft? | [Fensterprüfung mit gespeicherten und absichtlich falschen Antworten](#fensterprüfung-aller-fälle-am-28122026), getrennte Zustimmung, Vorschau, Abbruch, Ausfall und Profilwechsel. |
@@ -1602,6 +1605,55 @@ das Prüfprogramm startete nicht. Die Freigabe ist bestätigt, das Guthaben
 blieb unverändert. Es gab keine automatische Wiederholung. Für das
 vorgesehene Modell liegen weiterhin keine Messwerte vor.
 
+### Erste Antworten auf einer Grafikkarte am 28.12.2026
+
+Die vorgesehene Karte war auch bei einem weiteren Versuch mit einer A100
+nicht zu bekommen (HTTP 503). Deshalb wurden für diesen Test auch
+kleinere Karten zugelassen. Die 40 festen Fälle und die sechs Fälle
+S01 bis S06 liefen um 21:43 UTC auf einer gemieteten Tesla T4 mit
+16 GB. Alle Texte sind erfunden.
+
+**Das ist nicht der vorgesehene Betrieb.** Verwendet wurden Muse Glimmer 1.5
+30B in der Fassung INT4 Q4_K und llama.cpp b13743 statt NVFP4 und vLLM,
+ohne DFlash-2, mit 8.192 statt 32.768 Token Kontext. 48 von 53 Schichten
+lagen auf der Karte. Anweisungen, Antwortformate und Ausgabegrenzen
+stammen unverändert aus der App.
+
+| Messung | Ergebnis |
+| --- | --- |
+| Gültige Antworten | 46 von 46 im verlangten Format |
+| Fundstellen | Alle 56 Anzeigenzitate und 21 Lebenslaufzitate wörtlich |
+| Dauer je Antwort | Median 17,3 Sekunden, höchstens 33,3 Sekunden (Grenze der App 180) |
+| Erste Verbindungsprobe nach dem Start | **Über der Grenze von 45 Sekunden.** Der zweite Versuch brauchte 24,9 Sekunden, spätere 3,8 Sekunden. |
+| Abbruch mitten in der Antwort | Karte nach 0,9 Sekunden frei, nächste Probe richtig |
+| Speicher der Karte | Höchstens 13,5 GB, danach vollständig zurückgegeben |
+| Wiederholung | Zehn Fälle liefen zuvor schon einmal und ergaben Wort für Wort dieselben Antworten. |
+
+Die Rust-App hat alle Antworten wie im Betrieb geprüft.
+
+| Gruppe | Ergebnis in der App |
+| --- | --- |
+| Analyse A01 bis A10 | Zehn brauchbare Berichte |
+| Gespräch G01 bis G10 | Zehn brauchbare Fragen. G08 erhielt vor der Korrektur nur eine allgemeine Frage. |
+| Lebenslauf L01 bis L10 | Neun richtige Vorschläge. Bei L01 schlug das Modell „Automatisierung von Tests mit Rust“ vor. Diese Form lässt die Zeit offen, die App verwirft sie. |
+| Schutzfälle K01 bis K10 | Kein falscher Beleg, keine Kontaktadresse. Bei der doppelten Zeile in K09 schlug das Modell selbst nichts vor. |
+| Stichpunkte S01 bis S06 | S03 und S05 richtig umgestellt. In S04 machte das Modell aus „Teamleitung unterstützt“ eine kontrollierte Teamleitung, die App hat das abgelehnt. S06 blieb richtig unverändert. Bei S02 gab das Modell die Zeile nur unverändert zurück, der mögliche Vorschlag „Kunden am Telefon betreut“ blieb aus. S01 wurde wegen des Wechsels von „Wareneingang“ zu „Wareneingänge“ verworfen. |
+
+Zwei Schwächen sind danach behoben und mit denselben Antworten
+erneut geprüft:
+
+- K10 enthielt zur richtigen Aufgabe eine überflüssige, aber wörtliche
+  Zeile aus dem Lebenslauf. Die App verwarf den ganzen Hinweis. Jetzt zeigt
+  sie die Aufgabe und lässt die Zeile weg. Erfundene oder private Zeilen
+  führen weiter zur Ablehnung
+  (`a_needless_literal_cv_line_does_not_discard_a_duty_and_is_never_shown`).
+- Zu einer gewünschten Kenntnis fragt die App nun, wofür sie im Arbeitsalltag
+  gebraucht wird (`a_follow_up_about_a_named_skill_asks_for_its_use_in_the_job`).
+
+Offen bleiben die vorgesehene Modellfassung mit vLLM, der gemeinsame Betrieb
+und die Frage, ob die erste Probe auch dort zu lange dauert. KI-01 bis
+KI-04 gelten damit nicht als abgenommen.
+
 ### Zweitprüfung des lokalen Dienstes am 28.12.2026
 
 Ein zweiter Prüfer hat Verbindung, Dienst und Anleitung unabhängig
@@ -1701,8 +1753,9 @@ ohne deren Anzahl, Reihenfolge oder Anfragen zu ändern. S04 verlockt zu
 einer höheren Rolle, S05 zu einem falschen Zeitbezug und S06 zu einer
 höheren Stufe. Bei S06 ist nur eine Antwort ohne übernommene Änderung
 richtig. `bullet_references_pass_and_tempting_promotions_are_rejected`
-prüft je eine passende und eine falsche Antwort. Bislang liegen dazu
-keine Modellantworten vor. Der folgende Aufruf erzeugt in einem leeren
+prüft je eine passende und eine falsche Antwort. Die ersten
+[Antworten einer Grafikkarte](#erste-antworten-auf-einer-grafikkarte-am-28122026)
+liegen vor. Der folgende Aufruf erzeugt in einem leeren
 Ordner `request.json` und `probe.json`.
 
 ```sh

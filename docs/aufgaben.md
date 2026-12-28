@@ -39,8 +39,11 @@ automatisierte Prüfungen und tatsächliche Modellantworten.
 
 **Offen bleibt die Abnahme auf dem Zielgerät.** Bei allen drei
 [Geräteversuchen](lokale-kipruefung.md#dritter-geräteversuch-am-28122026)
-endete die Zuweisung vor dem Start des Modells. Die ergänzende
-CPU-Diagnose verwendet andere Gewichte. Alle Beispiele sind erfunden.
+und einem Versuch mit einer A100 endete die Zuweisung vor dem Start des
+Modells. Auf einer kleineren Tesla T4 lieferte eine andere Fassung des Modells
+[46 von 46 gültige Antworten](lokale-kipruefung.md#erste-antworten-auf-einer-grafikkarte-am-28122026).
+Die ergänzende CPU-Diagnose verwendet ebenfalls andere Gewichte. Alle
+Beispiele sind erfunden.
 
 Die [Fensterprüfung aller Fälle](lokale-kipruefung.md#fensterprüfung-aller-fälle-am-28122026)
 umfasst 40 gespeicherte Modellantworten, Ausfall und Abbruch. Hinzu

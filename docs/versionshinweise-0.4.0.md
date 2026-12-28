@@ -11,7 +11,7 @@
 
 ## Lokale KI: für wen?
 
-Glimmer läuft auf deinem eigenen Rechner. Das ist etwas für dich, wenn du Linux, eine NVIDIA-Grafikkarte mit mehr als 24 GB Speicher und etwas Übung im Terminal hast. Du [richtest den Dienst getrennt ein](https://github.com/justStellaxo/Job-FAInder/blob/v0.4.0/tools/glimmer/README.md) und lädst rund 19 GB für das Modell sowie mehrere GB für die Laufzeit. **Auf dem vorgesehenen Gerät ist das Modell noch nicht geprüft.** Tempo und Qualität sind dort offen. Alternativ nutzt du OpenAI mit eigenem, kostenpflichtigem Schlüssel. Ohne KI funktioniert alles andere wie gewohnt.
+Glimmer läuft auf deinem eigenen Rechner. Das ist etwas für dich, wenn du Linux, eine NVIDIA-Grafikkarte mit mehr als 24 GB Speicher und etwas Übung im Terminal hast. Du [richtest den Dienst getrennt ein](https://github.com/justStellaxo/Job-FAInder/blob/v0.4.0/tools/glimmer/README.md) und lädst rund 19 GB für das Modell sowie mehrere GB für die Laufzeit. **Auf dem vorgesehenen Gerät ist das Modell noch nicht geprüft.** Eine andere Fassung beantwortete auf einer kleineren Karte alle 46 erfundenen Beispiele. Tempo und Qualität auf dem vorgesehenen Gerät sind offen. Alternativ nutzt du OpenAI mit eigenem, kostenpflichtigem Schlüssel. Ohne KI funktioniert alles andere wie gewohnt.
 
 ## Gut zu wissen
 

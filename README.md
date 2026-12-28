@@ -40,7 +40,8 @@ Sie enthält auch alles aus dem nie veröffentlichten Entwurf 0.3.0.
 
 Glimmer braucht Linux, eine starke NVIDIA-Grafikkarte und eine
 [getrennte Einrichtung](tools/glimmer/README.md). Auf dem vorgesehenen Gerät
-ist das Modell [noch nicht geprüft](docs/lokale-kipruefung.md). Alles andere
+ist das Modell [noch nicht geprüft](docs/lokale-kipruefung.md), nur eine andere
+Fassung auf einer kleineren Karte. Alles andere
 funktioniert auch ohne KI.
 
 **Vor dem ersten Start von 0.4.0** die bisherige App schließen und den

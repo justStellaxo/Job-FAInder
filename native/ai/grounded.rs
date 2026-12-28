@@ -684,15 +684,22 @@ fn comparison(
     Some((format!("Beide Textstellen nennen {names}."), Some(evidence)))
 }
 
-fn valid_hint(hint: &Hint) -> bool {
+fn valid_hint(hint: &Hint, resume: Option<&Source>) -> bool {
     !hint.statement.trim().is_empty()
         && hint.statement.chars().count() <= MAX_STATEMENT_CHARS
-        && hint.cv_quote.is_some() == (hint.category == Category::Match)
+        && match (hint.category, &hint.cv_quote) {
+            (Category::Match, quote) => quote.is_some(),
+            (_, None) => true,
+            (Category::Gap, Some(_)) => false,
+            // The model sometimes adds a literal but needless CV line to a
+            // duty. The posting alone supports it, and the line is not shown.
+            (_, Some(quote)) => resume.is_some_and(|cv| cv.passage(quote).is_some()),
+        }
 }
 
 fn grounded(task: &Task, hint: &Hint, job: &Source, resume: Option<&Source>) -> Option<Hint> {
     let category = hint.category;
-    if !valid_hint(hint) {
+    if !valid_hint(hint, resume) {
         return None;
     }
     let job_quote = job.passage(&hint.job_quote)?;
@@ -739,7 +746,7 @@ fn grounded(task: &Task, hint: &Hint, job: &Source, resume: Option<&Source>) -> 
 // posting quote. Never repeat the suggestion, infer experience, or add
 // a CV quote the user did not select for comparison.
 fn referenced_gap(job: &Source, resume: &Source, hint: &Hint) -> Option<(String, String)> {
-    if hint.category != Category::Gap || !valid_hint(hint) {
+    if hint.category != Category::Gap || !valid_hint(hint, Some(resume)) {
         return None;
     }
     let terms = cv::skills(&hint.job_quote);

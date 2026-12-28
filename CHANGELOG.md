@@ -19,7 +19,8 @@ bleibt das Datenformat gleich. Dann entsteht **keine** automatische Sicherung.
   bei Gesprächsfragen und bei Vorschlägen für den Lebenslauf.
   Du brauchst dafür Linux, eine [starke Grafikkarte](tools/glimmer/README.md)
   und eine getrennte Einrichtung. Auf dem vorgesehenen Gerät ist
-  das Modell [noch nicht geprüft](docs/lokale-kipruefung.md).
+  das Modell [noch nicht geprüft](docs/lokale-kipruefung.md). Eine andere Fassung
+  beantwortete auf einer kleineren Karte alle 46 erfundenen Beispiele.
 - Das Linux-Paket enthält jetzt die Programmdateien des lokalen Dienstes und
   die [Einrichtung](tools/glimmer/README.md#einmalige-einrichtung).
   Modell und Laufzeit sind nicht dabei. Nichts davon startet von selbst.
@@ -125,6 +126,10 @@ bleibt das Datenformat gleich. Dann entsteht **keine** automatische Sicherung.
   Unterstützung, sofern die Anzeige das nicht schon beantwortet. Die Einarbeitung
   anderer und ein Starttermin zählen dabei nicht. Ist die Wochenstundenzahl
   genannt, entfällt die Frage nach dem Umfang der Teilzeit.
+- Fügt Glimmer einer richtigen Aufgabe eine unnötige Zeile aus deinem
+  Lebenslauf hinzu, bleibt die Aufgabe trotzdem sichtbar.
+- Bei einer genannten Kenntnis schlägt die App als eigene Rückfrage vor,
+  wofür sie im Arbeitsalltag gebraucht wird.
 - Aus „Ich lerne Rust“ folgt keine fehlende Erfahrung. Bei einer
   Wunschqualifikation schlägt die App stattdessen eine Übungsfrage vor.
 
