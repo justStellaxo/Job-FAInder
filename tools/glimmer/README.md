@@ -119,7 +119,9 @@ verwenden. Bei jedem neuen Start erneut eingeben.
   bereits offene Vorschau behalten ihre Zuordnung. Nachfolgende
   Antworten können dieses Zeitfenster nur verkürzen. Bei vorzeitigem
   Ende während einer Auswertung meldet der Dienst an der letzten
-  Antwort zusätzlich `X-Glimmer-Closing: 1`. Eine vollständig geprüfte
+  Antwort zusätzlich `X-Glimmer-Closing: 1`. Dieses Signal sperrt neue
+  Anfragen sofort, auch wenn der restliche Empfang anschließend
+  abgebrochen wird oder der Text zu groß ist. Eine vollständig geprüfte
   Antwort lässt sich noch verwenden. Vor einem weiteren Versand muss
   die Verbindung erneut geprüft werden. Dasselbe gilt, wenn die
   Verbindung während der Übertragung abreißt.

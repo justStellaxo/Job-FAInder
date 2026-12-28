@@ -239,6 +239,9 @@ class ReviewTest(unittest.TestCase):
             {"probe_seconds": -1, "model": {"probe_seconds": 1.5}},
             {"probe_seconds": 3, "model": {"probe_seconds": 1.5}},
             {"model": {"guard": True}},
+            {"context": 6144, "model": {"context": 32768}},
+            {"model": {"context": 6144, "probe_input_tokens": 6081}},
+            {"context": 6144, "model": {"context": 6144.0}},
             {"model": {"process_stopped": False}},
             {"model": {"phase": "case", "index": 39, "completed": 40}},
             {"model": {"phase": "complete", "index": 38, "completed": 40}},
@@ -248,6 +251,64 @@ class ReviewTest(unittest.TestCase):
                     json.dumps(self.response | {"telemetry": telemetry}).encode()
                 )
                 self.rejected()
+
+    def test_probe_token_counts_cannot_exceed_budget_or_contradict_each_other(self):
+        for key, limit in (
+            ("probe_input_tokens", review.service.CONTEXT - 64),
+            ("probe_output_tokens", 64),
+        ):
+            for wrong in (False, None, 0, 1.0, -1, limit + 1):
+                for info in (
+                    {key: wrong},
+                    {"model": {key: wrong}},
+                    {key: wrong, "model": {key: 1}},
+                ):
+                    with self.subTest(info=info):
+                        raw = json.dumps(
+                            self.response | {"telemetry": dict(info, probe_seconds=1)}
+                        ).encode()
+                        with self.assertRaises(ValueError):
+                            review.validate_result(raw, self.source, self.request.read_bytes())
+            with self.subTest(key=key):
+                stats = {key: 4, "model": {key: 3}}
+                raw = json.dumps(self.response | {"telemetry": stats}).encode()
+                with self.assertRaises(ValueError):
+                    review.validate_result(raw, self.source, self.request.read_bytes())
+            for count in (1, limit):
+                for info in (
+                    {key: count},
+                    {"model": {key: count}},
+                    {key: count, "model": {key: count}},
+                ):
+                    raw = json.dumps(self.response | {"telemetry": info}).encode()
+                    self.assertEqual(
+                        review.validate_result(raw, self.source, self.request.read_bytes())[0],
+                        self.entries,
+                    )
+        self.result.write_bytes(
+            json.dumps(
+                self.response
+                | {
+                    "telemetry": {
+                        "model": {"probe": True, "probe_seconds": 1, "probe_output_tokens": 65}
+                    }
+                }
+            ).encode()
+        )
+        self.rejected()
+
+    def test_matching_rules_are_part_of_the_reviewer_fingerprint(self):
+        original = review.reviewer()
+        read = review.read
+
+        def changed(path):
+            data = read(path)
+            return data + b"\n" if path == review.ROOT / "native/model/matching.rs" else data
+
+        with patch.object(review, "read", side_effect=changed):
+            after = review.reviewer()
+        self.assertNotEqual(original["reviewer_sha256"], after["reviewer_sha256"])
+        self.assertEqual(original["reference_sha256"], after["reference_sha256"])
 
     def test_reject_wrong_task_or_non_chat_before_rust(self):
         for change in (

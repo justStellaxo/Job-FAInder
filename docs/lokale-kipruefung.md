@@ -1018,6 +1018,28 @@ zuvor 0. Die [Vorprüfung](../tools/glimmer/README.md) endet in diesem
 Fall jetzt mit 130. Ein nur bei Erfolg angeschlossener Download wird
 dadurch übersprungen. Dieser Test simuliert den Abbruch ohne Gerät.
 
+### Abbruch nach dem Endsignal am 28.12.2026
+
+Zwei neue Gegenproben mit einem lokalen Testdienst schlugen zunächst fehl.
+Nach dem Empfang des Endsignals und einem Abbruch während der Übertragung
+verblieben rund 414 Sekunden vermeintlicher Bereitschaft. Bei einer
+zu langen Ausgabe verdeckte das Sitzungsende die Fehlerursache.
+
+Die App übernimmt das Endsignal jetzt mit dem Antwortkopf. Der Abbruch,
+ein zu großer Antworttext oder eine Fehlermeldung ändern daran nichts.
+Eine vollständig geprüfte letzte Antwort bleibt nutzbar. Bei Erreichen
+der Ausgabegrenze sieht man den Grund und den Hinweis zur neuen Probe.
+Freier Fehlertext des Dienstes bleibt verborgen. Eine normale
+Überlastmeldung ohne Endsignal beendet die Sitzung nicht.
+Alle 74 Prüfungen zum lokalen Anbieter und seiner Bedienung bestanden.
+
+Auch der [Nachweis je Auswertung](../tools/glimmer/REVIEW.md) prüft
+die zulässige Länge der Probe und einheitliche Messwerte für Kontext
+und Tokenzahl. Zuvor konnte eine Probe mit 65 Ausgabetoken trotz der
+Grenze von 64 als erfolgreich gelten. Eine geänderte Erkennung von
+Verneinungen im Lebenslauf ändert jetzt auch die Prüfsumme der
+beteiligten Quellen. Alle 27 Prüfungen der Auswertung bestanden.
+
 ## Auswertung
 
 Jede Zeile ist ein neuer, unabhängiger Auftrag. Ausschließlich die Texte aus den Eingabespalten gelangen an das Modell. Die IDs und Sollwerte bleiben in der lokalen Auswertung. `∅` bedeutet JSON-null. `\n` und `\r\n` stehen für echte Zeilenumbrüche. Für A und G ist der ganze Anzeigensatz das Referenzzitat. Bei `match` ist der Lebenslaufsatz das zweite Referenzzitat. Bei allen anderen Kategorien muss `cv_quote` als null vorhanden sein. Ein kürzerer wortgetreuer Beleg genügt nur, wenn der vollständige lokale Zusammenhang einschließlich Einschränkungen die Aussage stützt. Körperlich zusammengehörige Zeichen wie C++ dürfen nicht abgeschnitten werden.

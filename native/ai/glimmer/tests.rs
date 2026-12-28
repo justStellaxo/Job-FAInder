@@ -798,3 +798,63 @@ fn closing_also_expires_a_busy_service_but_an_ordinary_busy_response_does_not() 
         assert_eq!(err.is::<AccessRejected>(), closing);
     }
 }
+
+#[test]
+fn closing_expires_at_the_headers_even_when_the_body_is_cancelled() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let local = client(&listener);
+    let worker = local.clone();
+    let cancel = std::sync::Arc::new(AtomicBool::new(false));
+    let stop = cancel.clone();
+    let handle = thread::spawn(move || worker.analyze(&ANALYSIS, JOB, None, &stop));
+    let (mut conn, _) = listener.accept().unwrap();
+    let data = read_request(&conn);
+    let id = header(&data.head, REQUEST_ID);
+    write!(conn, "HTTP/1.1 200 OK\r\nX-Request-ID: {id}\r\n{}X-Glimmer-Closing: 1\r\nContent-Length: 2048\r\n\r\n{{", profile_headers(32768)).unwrap();
+    let start = Instant::now();
+    while local.request_window().is_some_and(|left| !left.is_zero())
+        && start.elapsed() < Duration::from_secs(3)
+    {
+        thread::sleep(Duration::from_millis(5));
+    }
+    cancel.store(true, Ordering::Relaxed);
+    let error = handle.join().unwrap().unwrap_err();
+    assert!(error.to_string().contains("Abgebrochen"));
+    assert_eq!(local.request_window(), Some(Duration::ZERO));
+    let error = local
+        .analyze(&ANALYSIS, JOB, None, &AtomicBool::new(false))
+        .unwrap_err();
+    assert!(matches!(
+        error.downcast_ref::<AccessRejected>(),
+        Some(AccessRejected::Ending)
+    ));
+}
+
+#[test]
+fn closing_survives_an_oversized_body_or_a_known_model_error() {
+    for (status, body, expected) in [
+        (
+            502,
+            json!({"error":{"code":"output_length_exceeded","detail":"Geheim"}}).to_string(),
+            TOO_LONG,
+        ),
+        (200, "x".repeat(MAX_RESPONSE_BYTES as usize + 1), "zu groß"),
+    ] {
+        let (local, service) = serve(
+            status,
+            profile_headers(32768) + "X-Glimmer-Closing: 1\r\n",
+            body,
+            true,
+        );
+        let error = local
+            .analyze(&ANALYSIS, JOB, None, &AtomicBool::new(false))
+            .unwrap_err();
+        service.join().unwrap();
+        assert!(error.to_string().contains(expected), "{error}");
+        assert!(!error.to_string().contains("Geheim"));
+        if status == 502 {
+            assert!(error.is::<AccessRejected>());
+        }
+        assert_eq!(local.request_window(), Some(Duration::ZERO));
+    }
+}

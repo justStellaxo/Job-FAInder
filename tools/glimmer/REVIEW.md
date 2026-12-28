@@ -132,14 +132,19 @@ und bei einer fehlerhaften Einzelantwort die lokale Fallnummer. Ein
 vertauschter Inhalt bei passend gebliebenen Indizes und passendem
 Schema kann erst beim fachlichen Quellenvergleich auffallen.
 
-Am 28.12.2026 bestanden 25 isolierte Python-Tests mit nachgebildetem
+Am 28.12.2026 bestanden 27 isolierte Python-Tests mit nachgebildetem
 Cargo-Aufruf sowie die Ruff-Prüfung und Formatierung mit 100 Zeichen
 Zeilenlänge. Die Tests umfassen unter anderem falsche Kennungen,
 abgebrochene Antworten, Archivmanipulation, doppelte JSON-Schlüssel,
 nicht endliche Zahlen und das Verwerfen unvollständiger Prüfberichte.
 Liegen Fortschrittsmeldungen sowohl für den gesamten Auftrag als auch
 für das Modell vor, müssen beide zum Abschluss passen. Widersprüche bei
-Probe, Zeitmessung, Fortschritt oder Abbruch sperren die Auswertung.
+Probe, Kontextgröße, Zeitmessung, Fortschritt oder Abbruch sperren die
+Auswertung. Sind Tokenzahlen der Probe angegeben, müssen sie auf beiden
+Ebenen übereinstimmen. Für die Antwort sind 1 bis 64 Token erlaubt. Die
+Eingabe muss einschließlich der reservierten 64 Token in den Kontext
+passen. Die Prüfsumme der beteiligten Quelldateien umfasst auch die
+Erkennung von Verneinungen im Lebenslauf.
 
 ```sh
 cd tools/glimmer

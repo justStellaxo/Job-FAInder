@@ -147,6 +147,8 @@ def reviewer():
         "native/ai/grounded/questions.rs",
         "native/ai/tailor.rs",
         "native/cv.rs",
+        "native/model.rs",
+        "native/model/matching.rs",
         "tools/glimmer/review.py",
         "tools/glimmer/service.py",
     ):
@@ -245,13 +247,17 @@ def validate_result(raw, request, request_bytes):
     require(isinstance(stats, dict))
     if "sha256" in stats:
         require(stats["sha256"] == hashlib.sha256(request_bytes).hexdigest())
-    context = stats.get("context", service.CONTEXT)
+    model = stats.get("model", {})
+    require(isinstance(model, dict))
+    context = stats.get("context", model.get("context", service.CONTEXT))
     require(type(context) is int and 0 < context <= service.CONTEXT)
+    if "context" in model:
+        require(type(model["context"]) is int and model["context"] == context)
     # Results for offline diagnosis can omit timings. Validate every claim
     # that is present, even when both the supervisor and worker recorded it.
     probe_seconds = None
-    for progress in (stats, stats.get("model", {})):
-        require(isinstance(progress, dict))
+    probe_counts = {}
+    for progress in (stats, model):
         require(
             progress.get("process_stopped", True) is True and progress.get("guard", False) is False
         )
@@ -262,6 +268,11 @@ def validate_result(raw, request, request_bytes):
         index = progress.get("index", len(IDS) - 1)
         require(type(completed) is int and completed == len(IDS))
         require(type(index) is int and index == len(IDS) - 1)
+        for name, limit in (("probe_input_tokens", context - 64), ("probe_output_tokens", 64)):
+            if name in progress:
+                count = progress[name]
+                require(type(count) is int and 0 < count <= limit)
+                require(probe_counts.setdefault(name, count) == count)
         if "probe_seconds" in progress:
             duration(progress["probe_seconds"])
             require(probe_seconds is None or probe_seconds == progress["probe_seconds"])

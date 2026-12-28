@@ -126,6 +126,7 @@ pub(crate) enum AccessRejected {
     Timeout,
     Unavailable,
     Ending,
+    Closing(&'static str),
 }
 
 impl std::fmt::Display for AccessRejected {
@@ -144,6 +145,7 @@ impl std::fmt::Display for AccessRejected {
                 "Die Zeit für die lokale Anfrage ist abgelaufen. Bitte Glimmer prüfen."
             }
             Self::Unavailable => "Das lokale Glimmer-Modell ist nicht verfügbar. Prüfe den Dienst.",
+            Self::Closing(reason) => return write!(out, "{reason} {}", Self::Ending),
             Self::Ending => {
                 "Die Glimmer-Sitzung endet bald oder ist schon beendet. Starte eine neue Sitzung."
             }
@@ -314,18 +316,23 @@ impl Glimmer {
             return Err(AccessRejected::Request.into());
         }
         let status = response.status();
+        let closing = response.headers().contains_key(CLOSING);
+        if closing && let Some(active) = &self.session {
+            // The body may be oversized, cancelled or lost. Share the
+            // shutdown immediately with this probe's UI and other readers.
+            active.shorten(sent);
+        }
         if matches!(status, StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN) {
             return Err(AccessRejected::Credential.into());
         }
         if status == StatusCode::CONFLICT {
             return Err(AccessRejected::Restarted.into());
         }
-        let closing = response.headers().contains_key(CLOSING);
         if closing {
             if single_header(response.headers(), CLOSING) != Some("1") {
                 return Err(AccessRejected::Profile.into());
             }
-            if self.session.is_none() || status != StatusCode::OK {
+            if self.session.is_none() {
                 return Err(AccessRejected::Ending.into());
             }
         }
@@ -333,6 +340,20 @@ impl Glimmer {
             response.content_length().unwrap_or_default() <= MAX_RESPONSE_BYTES,
             "Die lokale Antwort ist zu groß."
         );
+        let received = if status == StatusCode::OK {
+            let session = session(response.headers(), sent, self.session.is_none())?;
+            if let Some(active) = &self.session {
+                if active.id != session.id || active.context != session.context {
+                    return Err(AccessRejected::Restarted.into());
+                }
+                // A reply cannot renew access, even if it is the last
+                // valid one received before shutdown.
+                active.shorten(session.deadline());
+            }
+            Some(session)
+        } else {
+            None
+        };
         let mut bytes = Vec::new();
         while let Some(chunk) = response.chunk().await.map_err(network_error)? {
             ensure!(
@@ -341,7 +362,7 @@ impl Glimmer {
             );
             bytes.extend_from_slice(&chunk);
         }
-        if status != StatusCode::OK {
+        let Some(received) = received else {
             let reply: Value = serde_json::from_slice(&bytes).unwrap_or_default();
             let code = reply["error"]["code"].as_str();
             if status == StatusCode::TOO_MANY_REQUESTS && code == Some("session_ending") {
@@ -350,17 +371,12 @@ impl Glimmer {
             if status == StatusCode::SERVICE_UNAVAILABLE && code == Some("model_unavailable") {
                 return Err(AccessRejected::Unavailable.into());
             }
-            bail!(local_error(status, code));
-        }
-        let received = session(response.headers(), sent, self.session.is_none())?;
-        if let Some(active) = &self.session {
-            if active.id != received.id || active.context != received.context {
-                return Err(AccessRejected::Restarted.into());
+            let reason = local_error(status, code);
+            if closing {
+                return Err(AccessRejected::Closing(reason).into());
             }
-            // Keep the response and its original binding even if the server
-            // closed during this request. A reply can never renew access.
-            active.shorten(if closing { sent } else { received.deadline() });
-        }
+            bail!(reason);
+        };
         Ok((decode(&bytes)?, received))
     }
 }
