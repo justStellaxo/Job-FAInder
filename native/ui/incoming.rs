@@ -235,6 +235,7 @@ impl App {
             .is_some_and(|key| changes.touched.contains(key))
         {
             self.comparison = None;
+            self.include_cv = false;
         }
         self.unsaved.extend(changes.touched);
         self.save_entries()

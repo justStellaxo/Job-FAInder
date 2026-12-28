@@ -302,10 +302,45 @@ mit [llama.cpp b13735](https://github.com/ggml-org/llama.cpp/releases/tag/b13735
 und denselben erfundenen Anfragen. Die App verwendet diese Variante
 nicht. Die ersten vier Auswertungen benötigten mit drei CPU-Kernen
 349,4 s, 393,5 s, 314,1 s und 312,7 s. A05 benötigte mit vier Kernen
-407,7 s. Die Zitate waren vollständig. A04 erhielt den Wunschcharakter,
-A05 fragte nach den offenen Wochenstunden. Alle fünf Aufträge verfehlten
-die Grenze von 180 Sekunden. Auch die Probe lag jeweils über 45 Sekunden.
-Für die Auswertung gelten weiterhin die ursprünglichen Grenzen.
+407,7 s und A06 429,8 s. Die Zitate waren vollständig. A04 erhielt
+den Wunschcharakter, A05 ließ die Wochenstunden offen. A06 belegte
+PostgreSQL-Erfahrung mit der Wartung von Datenbanken. Alle sechs Aufträge
+verfehlten die Grenze von 180 Sekunden. Auch die Probe lag jeweils über
+45 Sekunden. Für die Auswertung gelten weiterhin die ursprünglichen Grenzen.
+
+### Zustimmung und verspätete Ablehnungen am 28.12.2026
+
+Vier Bedienprüfungen scheiterten zunächst. Danach bestanden alle 23
+gezielten Prüfungen zu Glimmer, Vorschau und geplanter Aktualisierung.
+Wird die geprüfte Verbindung abgewiesen, verlangt die App auch bei
+zwischenzeitlich geschlossener Vorschau oder geänderter Anzeige eine neue
+Probe. Ein inzwischen anderer Zugang und seine Zustimmung bleiben unberührt.
+Werden Daten der gewählten Stelle aktualisiert, verfällt die Auswahl
+des Lebenslaufs. Ein alter Jobalarm gibt den Absender der Nachricht
+nicht mehr als Arbeitgeber an die KI weiter. Die gespeicherten
+Originaldaten und früheren Ergebnisse bleiben erhalten.
+
+- `rejected_local_analysis_revokes_only_its_own_session_even_after_the_posting_changes`
+- `closed_preview_does_not_hide_an_expired_local_session`
+- `local_analysis_never_sends_the_mail_sender_as_the_employer`
+- `scheduled_posting_refresh_expires_cv_permission_only_for_the_changed_selection`
+
+### Anzeigen mit mehreren Listen am 28.12.2026
+
+Die zweite Prüfung eines Änderungsvorschlags hatte benachbarte
+Aufzählungen zu einem einzigen Satz verbunden. Dadurch ging ein
+zutreffender Hinweis zu Bestellungen in einer langen Aufgabenliste
+verloren. Die lokale Prüfung erhält jetzt die Grenzen einzelner
+Listeneinträge. Eine verneinende Überschrift gilt weiterhin für die ganze
+zugehörige Liste. Bei mehreren Abschnitten erbt die vorangegangene Pflicht
+keine nachfolgende Überschrift wie „Optional“. Gesprächsfragen richten
+sich nach der Aufgabe, der Beleg behält sein Aufzählungszeichen.
+
+- `local_interview_uses_each_listed_task_and_preserves_the_original_marker`
+- `local_lists_keep_the_next_heading_out_of_the_previous_requirement`
+- `local_lists_keep_unrelated_qualifiers_out_of_positive_tasks`
+- `local_edits_use_an_independent_bullet_in_a_long_posting`
+- `local_list_edits_still_require_a_unique_affirmative_context`
 
 ## Auswertung
 

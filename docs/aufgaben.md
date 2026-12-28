@@ -70,9 +70,13 @@ mit dem echten Tokenizer umfasst sechs Antwortformate. Die Speicherprüfung
 für den langen Kontext ist eingebaut und mit simulierten Kapazitäten geprüft.
 Der Dienst lässt für diesen Kontext nur ein Projekt zu. Der Belegfilter schützt
 jetzt unter anderem die Zuordnung persönlicher Merkmale und getrennter
-Satzteile. Die ersten fünf echten CPU-Antworten waren fachlich brauchbar,
-aber alle zu langsam. Das JobFINDER-Team prüft als Nächstes die weiteren
-Antworten und den Weg bis zur Vorschau. Die Geräteabnahme mit den
+Satzteile. Die ersten sechs echten CPU-Antworten waren fachlich brauchbar,
+aber alle zu langsam. Vier weitere Gegenproben zum Schutz der Eingaben
+führten zu Korrekturen bei Sitzungswechsel, Jobalarmen und der Zustimmung
+zur Auswertung des Lebenslaufs. Die Belegprüfung unterscheidet jetzt
+unabhängige Listeneinträge und deren Überschriften. Das JobFINDER-Team
+prüft als Nächstes die Anzeige langer Texte, die Vorschau und die
+weiteren Antworten. Die Geräteabnahme mit den
 vorgesehenen Gewichten und der Nachweis des tatsächlichen Speicherbedarfs
 bleiben offen.
 

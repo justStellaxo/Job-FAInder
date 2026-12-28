@@ -49,6 +49,32 @@ static EXCLUDED: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)\b(?:kein\w*|nicht|nie|niemals|ohne|entfällt|ausgeschlossen|unmöglich|weder|unnötig|verzicht(?:en|et)? auf|never|not|without|neither)\b").unwrap()
 });
 
+// Apply the same exclusions to a list heading and to the context surrounding
+// an edit. A second bullet must not escape the heading of the whole list.
+pub(super) static NEGATIVE_CONTEXT: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(concat!(
+        r"(?i)\b(?:kein\w*|nicht|nie|niemals|ohne|weder|ausgenommen|entfällt|unnötig|",
+        r"no|not|never|without|neither|nor|except|unless|cannot|unnecessary|\w+n['’]t)\b"
+    ))
+    .expect("negated posting evidence")
+});
+
+fn excludes_list(line: &str, posting: bool) -> bool {
+    let heading = line.trim();
+    if heading.ends_with(':') {
+        return UNCERTAIN.is_match(heading) || posting && NEGATIVE_CONTEXT.is_match(heading);
+    }
+    // A standalone "Nicht vorgesehen" may introduce the next list. A
+    // general statement like "Wir arbeiten ohne Nachtdienst" does not.
+    static INTRO: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)^(?:nicht|ausgenommen|except|unless|neither|ohne|without)\b|\b(?:folgendes|sind|ist|werden|wird|erforderlich|notwendig|vorgesehen|erwartet|verlangt|nötig|vorausgesetzt)$").unwrap()
+    });
+    posting
+        && !heading.ends_with(['.', '!', '?'])
+        && NEGATIVE_CONTEXT.is_match(heading)
+        && INTRO.is_match(heading)
+}
+
 // Give precedence to exceptions. Never translate an isolated "erforderlich"
 // in "nicht erforderlich" into a positive requirement.
 fn condition(text: &str) -> &'static str {
@@ -120,12 +146,21 @@ impl Source {
         for (i, line) in raw.split_inclusive('\n').enumerate() {
             let item = cv::bullet(line.trim()).is_some();
             if !item && !line.trim().is_empty() {
-                list = UNCERTAIN.is_match(line) && line.trim_end().ends_with(':');
+                list = excludes_list(line, posting);
             }
             let excluded = denied(at) || item && list;
             at += line.len();
+            // A new list heading belongs to the following bullets, even if
+            // the preceding list item was written without a final period.
+            let heading = posting
+                && !item
+                && line.trim_end().ends_with(':')
+                && blocks
+                    .last()
+                    .is_some_and(|(previous, _)| cv::bullet(previous).is_some())
+                && raw[at..].lines().next().and_then(cv::bullet).is_some();
             let contact = private(line);
-            let isolate = contact || header && i < 3;
+            let isolate = contact || heading || header && i < 3;
             // Keep a new first-person sentence separate from an unpunctuated
             // name or heading, but do not break a denial across a line wrap.
             let own = !posting

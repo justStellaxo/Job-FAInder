@@ -3,7 +3,9 @@
 use super::{Category, EXCLUDED, LazyLock, Regex, condition, cv};
 
 pub(super) fn question(category: Category, sentence: &str) -> String {
-    let topic = sentence.trim_end_matches(['.', '!', '?']);
+    let topic = cv::bullet(sentence)
+        .unwrap_or(sentence)
+        .trim_end_matches(['.', '!', '?']);
     let lower = topic.to_lowercase();
     if EXCLUDED.is_match(&lower) {
         if category == Category::Question

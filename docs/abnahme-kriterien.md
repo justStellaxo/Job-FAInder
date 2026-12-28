@@ -382,6 +382,9 @@ sind getrennte Teilnachweise.
   Projekt und nach Speicherprüfung vor und nach dem Laden zulässig.
   Keine Auswertung ohne ausreichend verbleibende Sitzungszeit. Nach
   unbestätigtem Abbruch bleibt die Erzeugung weiterer Antworten gesperrt.
+  [Bediennachweise](lokale-kipruefung.md#zustimmung-und-verspätete-ablehnungen-am-28122026)
+  umfassen die aktualisierte Anzeige, eine geschlossene Vorschau und
+  den Schutz des Jobalarm-Absenders.
 - **KI-04 · Offen.** Vor der Abnahme mit dem echten Modell mindestens
   neun von zehn brauchbaren Antworten je Aufgabengruppe und alle zwölf
   Schutzfälle belegen. Jede erfundene Tatsache, falsche Quellenzuordnung

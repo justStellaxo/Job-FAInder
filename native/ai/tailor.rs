@@ -205,7 +205,11 @@ fn checked_plan(
             );
         }
     }
-    let mut proposal = apply(plan, job, cv)?;
+    let mut proposal = if local {
+        apply_normalized(plan, &local_posting(job), cv)?
+    } else {
+        apply(plan, job, cv)?
+    };
     if local {
         // The verifier already expanded the quote to its complete source
         // sentence. Do not copy adjacent header or contact lines into the UI.
@@ -237,26 +241,39 @@ fn tentative(text: &str) -> bool {
     TENTATIVE.is_match(text)
 }
 
-// Always recover the complete sentence from the posting, including wrapped lines
-// already joined by normalize(). If the fragment dropped a negation or appears
-// more than once, it cannot identify an unambiguous reason for the edit.
+// Keep boundaries between independently verified list items for the second
+// evidence check. An ordinary wrap and the heading of a new list stay with
+// their text. Do not truncate the source or drop unselected list items.
+fn local_posting(job: &str) -> String {
+    let mut text = String::new();
+    let mut previous_item = false;
+    for line in job.lines() {
+        let value = normalize(line);
+        if value.is_empty() {
+            continue;
+        }
+        let item = cv::bullet(line).is_some();
+        if !text.is_empty() {
+            text.push(if previous_item && item { '\n' } else { ' ' });
+        }
+        text.push_str(&value);
+        previous_item = item;
+    }
+    text
+}
+
+// Ordinary wraps have already been joined. Only boundaries between separate
+// list items survive as newlines. Keep checking uniqueness in the full text.
 fn posting_evidence(job: &str, quote: &str) -> Option<(String, String)> {
-    static NEGATIVE: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(concat!(
-            r"(?i)\b(?:kein\w*|nicht|nie|niemals|ohne|weder|ausgenommen|entfällt|unnötig|",
-            r"no|not|never|without|neither|nor|except|unless|cannot|unnecessary|\w+n['’]t)\b"
-        ))
-        .expect("negated posting evidence")
-    });
     let quote = verify_quote(quote, job)?;
     let (left, right) = job.split_once(&quote)?;
     if right.contains(&quote) {
         return None;
     }
-    let punctuation = ['.', '!', '?'];
+    let punctuation = ['.', '!', '?', '\n'];
     let start = left
         .rmatch_indices(punctuation)
-        .find(|(i, _)| sentence_end(job, *i))
+        .find(|(i, c)| *c == "\n" || sentence_end(job, *i))
         .map_or(0, |(i, _)| i + 1);
     let quote_end = left.len() + quote.len();
     let end = if quote.ends_with(punctuation) && sentence_end(job, quote_end - 1) {
@@ -265,12 +282,12 @@ fn posting_evidence(job: &str, quote: &str) -> Option<(String, String)> {
         right
             .match_indices(punctuation)
             .map(|(i, _)| quote_end + i)
-            .find(|i| sentence_end(job, *i))
+            .find(|i| job.as_bytes()[*i] == b'\n' || sentence_end(job, *i))
             .map_or(job.len(), |i| i + 1)
     };
     let before = &job[start..left.len()];
     let after = &job[quote_end..end];
-    if NEGATIVE.is_match(before) || NEGATIVE.is_match(after) {
+    if grounded::NEGATIVE_CONTEXT.is_match(before) || grounded::NEGATIVE_CONTEXT.is_match(after) {
         return None;
     }
     let sentence = job[start..end].trim();
@@ -553,10 +570,13 @@ impl Edit {
 }
 
 fn apply(plan: Plan, job: &str, cv: &str) -> Result<Proposal> {
+    apply_normalized(plan, &normalize(job), cv)
+}
+
+fn apply_normalized(plan: Plan, job: &str, cv: &str) -> Result<Proposal> {
     if plan.edits.len() > MAX_EDITS {
         bail!("Die KI hat zu viele Änderungen vorgeschlagen.");
     }
-    let job = normalize(job);
     // Review recognises both literal lines and individual sentences. A rewrite
     // must not assemble approved statements from unrelated positions in the CV.
     let canonical = |line: &str| normalize(content(line).trim_end_matches('.')).to_lowercase();
@@ -571,7 +591,7 @@ fn apply(plan: Plan, job: &str, cv: &str) -> Result<Proposal> {
     let mut edits = plan
         .edits
         .iter()
-        .filter_map(|edit| edit.location(&job, cv))
+        .filter_map(|edit| edit.location(job, cv))
         .filter(|(range, _)| !in_denial(range.start))
         .collect::<Vec<_>>();
     edits.sort_unstable_by_key(|(range, _)| range.start);
@@ -1090,6 +1110,52 @@ mod tests {
             assert_eq!(
                 local_edit(job, original, original, valid).unwrap().draft,
                 valid
+            );
+        }
+    }
+
+    #[test]
+    fn local_edits_use_an_independent_bullet_in_a_long_posting() {
+        let from = "Ich habe Bestellungen erfasst.";
+        let reply = json!({"edits":[{"job_quote":"Sie erfassen Bestellungen","cv_quote":from,"rewrite":"Bestellungen erfasst."}]});
+        let check = |description: &str| {
+            let job =
+                format!("Sachbearbeitung\nBeispielwerk\nBremen\nIhre Aufgaben:\n{description}");
+            checked(&reply.to_string(), &job, from, &AtomicBool::new(false))
+        };
+        let list = (1..=12)
+            .map(|i| format!("• Sie prüfen den Wareneingang an der Ausgabestelle {i}\n"))
+            .collect::<String>();
+        assert!(list.chars().count() > MAX_QUOTE_CHARS);
+        for description in [
+            format!("{list}• Sie erfassen Bestellungen\n• Sie prüfen Retouren"),
+            "• Keine Schichtarbeit\n• Sie erfassen Bestellungen\n• Sie prüfen Retouren".into(),
+            "• Sie erfassen Bestellungen\n• Keine Nachtschichten".into(),
+        ] {
+            let proposal = check(&description).unwrap();
+            assert_eq!(proposal.draft, "Bestellungen erfasst.");
+            assert_eq!(proposal.changes[0].job_quote, "• Sie erfassen Bestellungen");
+        }
+    }
+
+    #[test]
+    fn local_list_edits_still_require_a_unique_affirmative_context() {
+        let from = "Ich habe Bestellungen erfasst.";
+        let reply = json!({"edits":[{"job_quote":"Sie erfassen Bestellungen","cv_quote":from,"rewrite":"Bestellungen erfasst."}]});
+        for text in [
+            "• Sie erfassen Bestellungen\n  nicht selbst\n• Sie prüfen Rechnungen",
+            "Ausgenommen:\n• Sie erfassen Bestellungen\n• Sie prüfen Rechnungen",
+            "Ausgenommen:\n• Sie prüfen Rechnungen\n• Sie erfassen Bestellungen",
+            "Except:\n• Sie prüfen Rechnungen\n• Sie erfassen Bestellungen",
+            "Nicht vorgesehen:\n• Sie erfassen Bestellungen",
+            "• Sie prüfen Rechnungen\nNicht vorgesehen ist Folgendes\n• Sie erfassen Bestellungen",
+            "Nicht vorgesehen ist Folgendes\n• Sie prüfen Rechnungen\n• Sie erfassen Bestellungen",
+            "• Sie erfassen Bestellungen\n• Sie erfassen Bestellungen",
+        ] {
+            let job = format!("Sachbearbeitung\nBeispielwerk\nBremen\n{text}");
+            assert!(
+                checked(&reply.to_string(), &job, from, &AtomicBool::new(false)).is_err(),
+                "{text}"
             );
         }
     }

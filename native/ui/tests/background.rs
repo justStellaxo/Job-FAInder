@@ -870,3 +870,39 @@ fn schedule_uses_the_starting_profile_even_after_reranking_during_the_run() -> R
     }
     Ok(())
 }
+
+#[test]
+fn scheduled_posting_refresh_expires_cv_permission_only_for_the_changed_selection() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, _) = app(dir.path())?;
+    let source = Source::new("Demo", "");
+    let mut jobs = demo();
+    let tx = running(&mut app, vec![source.clone()]);
+    tx.send(batch(&source, jobs.clone())).unwrap();
+    tx.send(Event::Finished(false)).unwrap();
+    finish(&mut app)?;
+    let key = app
+        .w
+        .entries
+        .iter()
+        .find(|(_, e)| e.job.title == jobs[0].title)
+        .unwrap()
+        .0
+        .clone();
+    app.select(Some(key.clone()));
+    app.w.profile.cv = "Lebenslauf-Marker".into();
+    app.include_cv = true;
+    let tx = running(&mut app, vec![source.clone()]);
+    app.run.as_mut().unwrap().scheduled = true;
+    jobs[1].description.push_str(" Neue Aufgabe.");
+    tx.send(batch(&source, vec![jobs[1].clone()])).unwrap();
+    app.receive()?;
+    assert!(app.include_cv);
+    jobs[0].description.push_str(" Neue Aufgabe.");
+    tx.send(batch(&source, vec![jobs[0].clone()])).unwrap();
+    tx.send(Event::Finished(false)).unwrap();
+    finish(&mut app)?;
+    assert_eq!(app.w.entries[&key].job.description, jobs[0].description);
+    assert!(!app.include_cv);
+    Ok(())
+}

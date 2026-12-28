@@ -412,6 +412,9 @@ impl App {
         result: Result<ai::Proposal>,
     ) -> Result<()> {
         let current = source.current(self);
+        if let Some(local) = &source.glimmer {
+            self.check_glimmer_access(local, &result);
+        }
         let Some(panel) = self
             .apply
             .tailoring

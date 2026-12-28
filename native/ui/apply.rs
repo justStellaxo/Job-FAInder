@@ -469,19 +469,19 @@ impl App {
             self.save(key)?;
         }
         if let Some(interview) = task {
+            let entry = &self.w.entries[key];
             let (provider, job, cv) = (
                 self.ai_provider(),
-                self.w.entries[key].job.text(),
+                entry.job.with_employer(entry.board.as_ref()).text(),
                 (self.include_cv && !self.w.profile.cv.is_empty())
                     .then(|| self.w.profile.cv.clone()),
             );
             self.include_cv = false;
             let (id, key) = (self.id, key.to_owned());
-            let e = &self.w.entries[&key];
             let previous = if interview {
-                e.interview.clone()
+                entry.interview.clone()
             } else {
-                e.analysis.clone()
+                entry.analysis.clone()
             };
             self.launch_ai("Analysiere …", move |cancel| {
                 let task = if interview {
@@ -496,9 +496,12 @@ impl App {
                         && app.ai_provider() == provider
                         && cv.as_ref().is_none_or(|cv| *cv == app.w.profile.cv)
                         && app.w.entries.get(&key).is_some_and(|e| {
-                            e.job.text() == job
+                            e.job.with_employer(e.board.as_ref()).text() == job
                                 && (if interview { &e.interview } else { &e.analysis }) == &previous
                         });
+                    if let ai::Provider::Glimmer(local) = &provider {
+                        app.check_glimmer_access(local, &result);
+                    }
                     if !current {
                         app.status =
                             "Die Ausgangsdaten haben sich geändert. Die Antwort wurde verworfen."

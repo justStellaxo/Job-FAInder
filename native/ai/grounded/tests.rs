@@ -268,6 +268,68 @@ fn local_match_requires_own_actual_experience_in_both_views() {
 }
 
 #[test]
+fn local_interview_uses_each_listed_task_and_preserves_the_original_marker() {
+    let tasks = [
+        "• Sie planen die Belegung der Werkstatt.",
+        "- Sie kontrollieren Wareneingänge.",
+        "▪ Bei der Inventur zählen Sie Bestände.",
+    ];
+    let job = format!(
+        "Fachkraft\nBeispielwerk\nBremen\nIhre Aufgaben:\n{}",
+        tasks.join("\n")
+    );
+    let hints = tasks
+        .iter()
+        .map(|line| hint(Category::Task, crate::cv::bullet(line).unwrap(), None))
+        .collect();
+    let report = render(&INTERVIEW, hints, &job, None).unwrap();
+    for (line, topic) in tasks
+        .iter()
+        .zip(["gleichzeitig", "Wareneingänge", "Zählung"])
+    {
+        assert!(report.contains(line), "{report}");
+        assert!(
+            report
+                .lines()
+                .any(|q| q.ends_with('?') && q.contains(topic)),
+            "{report}"
+        );
+    }
+}
+
+#[test]
+fn local_lists_keep_the_next_heading_out_of_the_previous_requirement() {
+    let job = "Assistenz\nBeispielwerk\nBremen\nPflicht:\n• Excel\nOptional:\n• Italienisch";
+    let hints = vec![
+        hint(Category::Requirement, "Excel", None),
+        hint(Category::Requirement, "Italienisch", None),
+    ];
+    let report = render(&ANALYSIS, hints, job, None).unwrap();
+    assert!(
+        report.contains("„• Excel“") && !report.contains("Wunsch „• Excel"),
+        "{report}"
+    );
+    assert!(
+        report.contains("„• Italienisch“") && !report.contains("Pflicht „• Italienisch"),
+        "{report}"
+    );
+}
+
+#[test]
+fn local_lists_keep_unrelated_qualifiers_out_of_positive_tasks() {
+    let task = "Sie prüfen Waren.";
+    for head in [
+        "Verkauf ohne Nachtdienst\n\n\n",
+        "Verkauf\nBeispielwerk\nBremen\nWir arbeiten ohne Nachtdienst\n",
+    ] {
+        let job = format!("{head}• {task}\n• Sie betreuen Kunden.");
+        let hint = hint(Category::Task, task, None);
+        let report = render(&ANALYSIS, vec![hint], &job, None).unwrap();
+        assert!(report.contains(task), "{report}");
+    }
+}
+
+#[test]
 fn local_conditions_do_not_turn_benefits_or_mixed_clauses_into_one_rule() {
     for (job, forbidden) in [
         (

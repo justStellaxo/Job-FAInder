@@ -818,6 +818,23 @@ impl App {
         }
     }
 
+    // Expiration belongs to the tested connection even if the user closed the
+    // original view. Never invalidate a replacement connection or a web probe.
+    fn check_glimmer_access<T>(&mut self, initial: &ai::Glimmer, result: &Result<T>) {
+        if result
+            .as_ref()
+            .is_err_and(|e| e.is::<ai::glimmer::AccessRejected>())
+            && let Some(local) = self.glimmer.as_mut()
+            && local == initial
+        {
+            local.session = None;
+            self.include_cv = false;
+            if self.glimmer_probe {
+                self.clear_probe();
+            }
+        }
+    }
+
     fn launch_ai(&mut self, label: &str, f: impl FnOnce(&AtomicBool) -> Event + Send + 'static) {
         if self.ai_running.upgrade().is_some() {
             let provider = if self.glimmer.is_some() {
@@ -978,18 +995,7 @@ impl App {
             }
             Event::Batch(source, result, time) => self.add_batch(source, result, time),
             Event::Finished(cancelled) => self.end_search(cancelled)?,
-            Event::Done(apply) => apply(self).inspect_err(|error| {
-                // Both analysis and the draft preview first discard stale provider replies.
-                if error.is::<ai::glimmer::AccessRejected>() {
-                    if let Some(local) = self.glimmer.as_mut() {
-                        local.session = None;
-                    }
-                    self.include_cv = false;
-                    if self.glimmer_probe {
-                        self.clear_probe();
-                    }
-                }
-            })?,
+            Event::Done(apply) => apply(self)?,
             Event::Message(result) => {
                 let key = self.task.key.take();
                 let text = match result {

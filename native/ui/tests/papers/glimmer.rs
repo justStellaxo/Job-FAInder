@@ -340,3 +340,82 @@ fn ending_local_session_revokes_the_probe_and_preserves_the_saved_analysis() -> 
     assert!(find(&screen(&mut app, &ctx), ANALYSE).is_none());
     Ok(())
 }
+
+#[test]
+fn rejected_local_analysis_revokes_only_its_own_session_even_after_the_posting_changes()
+-> Result<()> {
+    for changed_provider in [false, true] {
+        let dir = tempfile::tempdir()?;
+        let (mut app, ctx, key) = posting(dir.path())?;
+        let (local, server) = fixture(409, json!({"error":{"code":"session_changed"}}));
+        app.glimmer = Some(local);
+        app.glimmer_probe = true;
+        app.probe_result = "Glimmer erreichbar.".into();
+        press_named(&mut app, &ctx, ANALYSE);
+        server.join().unwrap();
+        app.w
+            .entries
+            .get_mut(&key)
+            .unwrap()
+            .job
+            .description
+            .push_str(" Neue Fassung");
+        if changed_provider {
+            app.glimmer.as_mut().unwrap().token.push('b');
+        }
+        app.include_cv = true;
+        finish(&mut app)?;
+        assert_eq!(app.ai_ready(), changed_provider);
+        assert_eq!(app.glimmer_probe, changed_provider);
+        assert_eq!(app.include_cv, changed_provider);
+        assert_eq!(app.w.entries[&key].analysis, "Bisherige Analyse");
+    }
+    Ok(())
+}
+
+#[test]
+fn closed_preview_does_not_hide_an_expired_local_session() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx, key) = posting(dir.path())?;
+    let (local, server) = fixture(429, json!({"error":{"code":"session_ending"}}));
+    app.glimmer = Some(local);
+    app.glimmer_probe = true;
+    app.probe_result = "Glimmer erreichbar.".into();
+    press_named(&mut app, &ctx, "Lebenslauf mit KI anpassen");
+    press_named(&mut app, &ctx, "Für diese Anfrage beide Texte lokal");
+    press_named(&mut app, &ctx, "Lokal anpassen");
+    server.join().unwrap();
+    app.select(None);
+    finish(&mut app)?;
+    assert!(!app.ai_ready() && !app.glimmer_probe && app.probe_result.is_empty());
+    assert_eq!(app.db.load(app.id)?.profile.cv, CV);
+    assert!(app.w.entries[&key].draft.is_empty());
+    Ok(())
+}
+
+#[test]
+fn local_analysis_never_sends_the_mail_sender_as_the_employer() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx, key) = posting(dir.path())?;
+    let entry = app.w.entries.get_mut(&key).unwrap();
+    entry.job.company = "Siehe Anzeige (Mail von mail.example.invalid)".into();
+    entry.job.source = "Jobalarm".into();
+    entry.board = None;
+    let expected = entry.job.with_employer(None).text();
+    let (local, server) = fixture(200, answer());
+    app.glimmer = Some(local);
+    press_named(&mut app, &ctx, ANALYSE);
+    finish(&mut app)?;
+    let sent = server.join().unwrap();
+    let input: Value = serde_json::from_str(sent.body["messages"][1]["content"].as_str().unwrap())?;
+    assert_eq!(input, json!({"job":expected, "cv":null}));
+    assert!(!sent.body.to_string().contains("mail.example.invalid"));
+    assert!(app.w.entries[&key].analysis.contains(JOB));
+    assert!(
+        app.w.entries[&key]
+            .job
+            .company
+            .contains("mail.example.invalid")
+    );
+    Ok(())
+}
