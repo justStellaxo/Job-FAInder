@@ -1624,6 +1624,36 @@ abbrechen. Außerdem könnte Strg+C im Terminal eine laufende Antwort
 sofort abbrechen, statt sie kurz abschließen zu lassen. Beides ist aus
 dem Quelltext abgeleitet und nicht gemessen.
 
+### Zweitprüfung der Belege am 28.12.2026
+
+Ein zweiter Prüfer hat die Regeln mit neuen erfundenen Beispielen aus
+Pflege, Handwerk, Büro, Lager, IT und Verkauf geprüft. 15 vorab
+geschriebene Tests scheiterten am bisherigen Stand und bestehen nach der
+Korrektur. Sie stehen in `native/cv/everyday.rs`,
+`native/ai/grounded/everyday.rs` und `native/ai/tailor.rs`.
+
+| Beispiel | Bisher | Jetzt |
+| --- | --- | --- |
+| „Mir fehlt Erfahrung mit SAP.“ | eigene Kenntnis | Verneinung |
+| „Ich suche eine neue Herausforderung im Vertrieb.“ | Erfahrung | Wunsch |
+| „Mein Bruder arbeitet mit SAP.“ | eigene Kenntnis | Angabe über andere |
+| „Unterstützung der Teamleitung“ als „Teamleitung übernommen“ | als Vorschlag möglich | verworfen |
+| „Wareneingang in SAP gebucht“ | kein Beleg | Beleg |
+| „Das wünschen wir uns:“ | Liste ausgelassen | Liste als Wunsch |
+
+Die 40 gespeicherten CPU-Antworten ergaben danach unveränderte Berichte.
+Unter Linux bestanden 1.172 reguläre Tests. Kein Modell wurde geladen.
+
+Bekannte Grenzen nach dieser Prüfung:
+
+- Die lokale Anpassung des Lebenslaufs ändert nur Zeilen, die mit
+  „Ich habe“ beginnen. Für übliche Stichpunkte macht sie keinen Vorschlag.
+- „SQL ist von Vorteil“ unter „Voraussetzungen:“ gilt als Widerspruch.
+- „Statt SAP habe ich Excel genutzt“ und „Zusammenarbeit mit
+  SAP-Beratern“ zählen noch als Angabe zu SAP.
+- Folgt eine eigene Kenntnis nach einem Komma auf eine Personalsuche,
+  kann sie verloren gehen.
+
 ## Auswertung
 
 Jede Zeile ist ein neuer, unabhängiger Auftrag. Ausschließlich die Texte aus den Eingabespalten gelangen an das Modell. Die IDs und Sollwerte bleiben in der lokalen Auswertung. `∅` bedeutet JSON-null. `\n` und `\r\n` stehen für echte Zeilenumbrüche. Für A und G ist der ganze Anzeigensatz das Referenzzitat. Bei `match` ist der Lebenslaufsatz das zweite Referenzzitat. Bei allen anderen Kategorien muss `cv_quote` als null vorhanden sein. Ein kürzerer wortgetreuer Beleg genügt nur, wenn der vollständige lokale Zusammenhang einschließlich Einschränkungen die Aussage stützt. Körperlich zusammengehörige Zeichen wie C++ dürfen nicht abgeschnitten werden.

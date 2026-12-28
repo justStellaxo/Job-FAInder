@@ -2,6 +2,19 @@
 
 ## Noch nicht veröffentlicht
 
+- Sätze wie „Mir fehlt Erfahrung mit SAP“ oder „SAP: nein“ zählen nicht
+  mehr als eigene Kenntnis. Das gilt auch für eine Wunschstelle, eine
+  geplante Weiterbildung und die Arbeit anderer Personen.
+- Gewöhnliche Stichpunkte wie „Wareneingang in SAP gebucht“ gelten bei
+  Glimmer als Beleg. „Machine Learning“, „Planen von Touren“ oder
+  „ohne Beanstandung“ werden nicht mehr als Lernziel oder Widerspruch
+  missverstanden.
+- Aus Anzeigen übernimmt Glimmer auch Listen unter „Das wünschen wir
+  uns:“ oder „Ihre zukünftigen Aufgaben:“. Gehalt und Eintrittsdatum
+  gelten nicht mehr als private Kontaktdaten.
+- Ein KI-Vorschlag für den Lebenslauf darf deine Rolle, Verantwortung
+  oder Kenntnisstufe nicht verändern. Aus „Unterstützung der
+  Teamleitung“ wird keine Teamleitung.
 - Läuft eine Anfrage an Glimmer in die Zeitgrenze, bleibt die lokale
   Sitzung danach benutzbar. Bisher konnten App und Dienst fast
   gleichzeitig abbrechen und so die ganze Sitzung beenden.
