@@ -358,10 +358,14 @@ fn cancelling_glimmer_closes_a_waiting_socket_before_the_timeout() {
             let id = header(&data.head, REQUEST_ID);
             write!(
                 conn,
-                "HTTP/1.1 200 OK\r\nX-Request-ID: {id}\r\nContent-Length: 2048\r\n\r\n{{"
+                "HTTP/1.1 200 OK\r\nX-Request-ID: {id}\r\n{}Content-Length: 2048\r\n\r\n{{",
+                profile_headers(32768)
             )
             .unwrap();
         }
+        // The request must still be waiting, or the test cancels nothing.
+        thread::sleep(Duration::from_millis(150));
+        assert!(!handle.is_finished(), "waiting, headers: {headers}");
         let start = Instant::now();
         cancel.store(true, Ordering::Relaxed);
         conn.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
