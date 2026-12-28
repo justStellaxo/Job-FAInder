@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import sqlite3
 import subprocess
+import sys
 import tarfile
 import tempfile
 import time
@@ -115,6 +116,23 @@ def exercise(root, exe, *, legacy=False):
     d.close()
 
 
+def local_service(product):
+    """Only readable sources, identical to this checkout and usable without it."""
+    source = Path(__file__).resolve().parents[2] / "tools/glimmer"
+    packaged = product / "tools/glimmer"
+    names = {path.name for path in packaged.iterdir()}
+    if names != {"README.md", "inference.py", "prepare.py", "serve.py", "service.py"}:
+        raise RuntimeError(f"Unexpected local service files: {sorted(names)}")
+    for name in names - {"README.md"}:
+        if (packaged / name).read_bytes() != (source / name).read_bytes():
+            raise RuntimeError(f"Packaged {name} differs from this source")
+    # Needs only the standard library. Prints the options, downloads nothing.
+    result = subprocess.run([sys.executable, "-B", "tools/glimmer/prepare.py", "--help"], cwd=product,
+                            check=True, capture_output=True, text=True, timeout=30)
+    if "--download" not in result.stdout:
+        raise RuntimeError("The packaged model check does not start")
+
+
 if __name__ == "__main__":
     archive, = Path("dist").glob("JobFINDER-*-Linux-*.tar.gz")
     with tempfile.TemporaryDirectory(prefix="JobFINDER Linux ") as folder:
@@ -123,4 +141,5 @@ if __name__ == "__main__":
             package.extractall(root, filter="data")
         exe = root / "JobFINDER" / "jobfinder"
         subprocess.run([exe, "--check-searxng"], cwd=root, check=True, timeout=90)
+        local_service(root / "JobFINDER")
         exercise(root, exe)

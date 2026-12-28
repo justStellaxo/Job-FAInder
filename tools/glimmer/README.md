@@ -1,11 +1,13 @@
 # Glimmer auf dem eigenen Rechner
 
-Dieser optionale Textdienst gehört zum [Entwicklungsstand von JobFINDER](../../docs/rust-desktop.md#glimmer-auf-diesem-rechner).
+Dieser optionale Textdienst gehört zu [JobFINDER ab Version 0.4.0](../../docs/rust-desktop.md#glimmer-auf-diesem-rechner).
 Er ist für einen vertrauenswürdigen Linux-Rechner mit geeigneter
 NVIDIA-Grafikkarte vorgesehen. Die Modellgewichte sind separat erhältlich.
 [Prüfstand und offene Gerätenachweise](../../docs/lokale-kipruefung.md)
 vor der Verwendung beachten. Zuerst mit erfundenen Daten arbeiten.
 Modell und vorgeschlagene Änderungen können fehlerhaft sein.
+Die Programmdateien stehen unter derselben Lizenz wie JobFINDER. Modell und
+Laufzeit haben eigene Lizenzen.
 
 **Vor dem Herunterladen prüfen:**
 
@@ -15,9 +17,10 @@ Modell und vorgeschlagene Änderungen können fehlerhaft sein.
 - Die Gewichte umfassen rund 19,3 GB. Dazu kommen mehrere GB für die
   Laufzeit. Allein vLLM, Torch und das Paket `flashinfer-cubin` sind
   komprimiert rund 2,6 GB groß.
-- Der Dienst läuft nur unter Linux. Die Programmpakete von JobFINDER
-  enthalten ihn nicht. Du brauchst zusätzlich den
-  [passenden Quellstand](#einmalige-einrichtung).
+- Der Dienst läuft nur unter Linux. Das Linux-Paket ab 0.4.0 enthält
+  seine Programmdateien im Ordner `tools/glimmer`. Die Laufzeit und das
+  Modell sind nicht dabei. Beides lädst du erst mit den Befehlen unter
+  [Einmalige Einrichtung](#einmalige-einrichtung).
 
 ## Voraussetzungen
 
@@ -47,27 +50,29 @@ Modell und vorgeschlagene Änderungen können fehlerhaft sein.
 
 ## Einmalige Einrichtung
 
-App und Dienst müssen aus demselben Stand kommen. Nutzt du ein
-Programmpaket mit der Auswahl **Glimmer auf diesem Rechner**, führt der
-Link im mitgelieferten Handbuch zu dieser Seite in der passenden Fassung.
-Die 40-stellige Kennung hinter `/blob/` in der Adresse ist der Quellstand.
-Setze sie für `KENNUNG` ein und öffne das Terminal danach immer in
-diesem Projektordner. Rust brauchst du dafür nicht.
+App und Dienst müssen aus demselben Stand kommen. Beim Entpacken und
+beim Start der App wird der Dienst weder eingerichtet noch gestartet.
+
+**Mit dem Linux-Paket ab 0.4.0.** App und Dienst passen bereits zusammen.
+Öffne ein Terminal im entpackten Ordner `JobFINDER`. Dort liegt auch
+der Ordner `tools`. Alle Befehle unten gelten für diesen Ordner. Nach einem
+Wechsel auf ein neueres Paket richtest du die Laufzeit im neuen Ordner
+noch einmal ein.
+
+**Mit dem Quelltext.** Lade ihn herunter und starte daraus die App. Dafür
+brauchst du Rust und Cargo, wie unter [Entwickeln](../../README.md#entwickeln)
+beschrieben. Öffne das Terminal danach immer in diesem Projektordner.
 
 ```sh
 git clone https://github.com/justStellaxo/Job-FAInder.git
 cd Job-FAInder
-git checkout KENNUNG
+cargo run --locked --bin jobfinder
 ```
 
-Ohne ein solches Paket öffne zuerst die App aus dem Quellstand. Mit Rust und Cargo
-kannst du sie wie unter [Entwickeln](../../README.md#entwickeln) im
-Projektordner mit `cargo run --locked --bin jobfinder` starten. Prüfe,
-ob du unter **Einstellungen** die Auswahl **Glimmer auf diesem Rechner**
-siehst. Die veröffentlichten älteren Downloads enthalten diese Auswahl
-noch nicht.
+Prüfe in beiden Fällen, ob du in der App unter **Einstellungen** die Auswahl
+**Glimmer auf diesem Rechner** siehst. In 0.2.0 und älteren Downloads fehlt sie.
 
-Nutze für die Einrichtung ein zweites Terminal im selben Projektordner.
+Nutze für die Einrichtung ein zweites Terminal im selben Ordner.
 Die folgenden Befehle laden Pakete und Modellgewichte.
 Der [ausgewählte vLLM-Stand](https://github.com/vllm-project/vllm/pull/75696)
 enthält Anpassungen für Glimmer 1.5. Die Installation verwendet das
@@ -111,7 +116,8 @@ sowie den für die Modellinstanz gewählten Speicheranteil.
 
 Für eine optionale [Messung mit 40 erfundenen Beispielen](REVIEW.md#einmal-auf-dem-eigenen-gerät-messen)
 den Dienst ausgeschaltet lassen. Der Messbefehl prüft die festgelegten
-Texte in einem eigenen, zeitlich begrenzten Prozess.
+Texte in einem eigenen, zeitlich begrenzten Prozess. Er benötigt den
+Quelltext und ist nicht im Linux-Paket enthalten.
 
 ## Für eine Sitzung starten
 
@@ -226,6 +232,7 @@ verwenden. Bei jedem neuen Start erneut eingeben.
 
 ## Ohne Grafikkarte prüfen
 
+Diese Prüfungen gehören zum Quelltext und fehlen im Linux-Paket.
 Mit Python 3.12, aiohttp 3.14.5 und jsonschema 4.26.0 genügen für die
 folgenden Prüfungen erfundene Texte. Der zweite Befehl benötigt dazu
 die lokal verfügbaren Rust-Abhängigkeiten von JobFINDER.

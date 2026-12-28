@@ -1,4 +1,7 @@
-"""Exercise an upgrade from schema 2 or 3 and verify rejection by the older executable."""
+"""Exercise an upgrade from schema 2, 3 or 4.
+
+A format change must create a backup and lock out the older executable.
+Releases that share a format open the same workspace without either."""
 
 import argparse
 from contextlib import closing
@@ -25,7 +28,7 @@ def seed(db):
                             (profile, name, content)).lastrowid
     data.update(cv="Muster-Lebenslauf", confirmed=["Rust", "Linux"],
                 documents=[dict(id=attachment, name=name, bytes=len(content))])
-    if db.execute("PRAGMA user_version").fetchone() == (3,):
+    if db.execute("PRAGMA user_version").fetchone() >= (3,):
         data["saved_searches"] = {"Köln und Umgebung": dict(
             query="Python, Rust", region="Köln", require_region=True, radius=25,
             sources=[dict(name="Demo", board="")], result_text="Entwicklung")}
@@ -102,7 +105,7 @@ def upgrade(d, root, old, new, previous_schema):
         seed(db)
         applications(d, old, root)
         before = snapshot(db)
-        if previous_schema == 3:
+        if previous_schema >= 3:
             saved = before[0]["saved_searches"]["Köln und Umgebung"]
             if saved["radius"] != 25 or not saved["require_region"] or saved.get("targeted"):
                 raise RuntimeError("Missing or altered original saved search")
@@ -119,7 +122,15 @@ def upgrade(d, root, old, new, previous_schema):
         version, = db.execute("PRAGMA user_version").fetchone()
         if version < 4:
             raise RuntimeError("The new app left the old database version in place")
-        saved, = (path.parent / "backups").glob(f"workspace-*-vor-schema-{version}.sqlite3")
+        backups = list((path.parent / "backups").glob("*"))
+        if version == previous_schema:
+            if backups:
+                raise RuntimeError("Unexpected backup without a format change")
+            print(f"Database version {version} kept without an automatic backup, all test data preserved")
+            return
+        saved, = backups
+        if not saved.match(f"workspace-*-vor-schema-{version}.sqlite3"):
+            raise RuntimeError("Unexpected name of the pre-upgrade backup")
         with closing(sqlite3.connect(saved.as_uri() + "?mode=ro", uri=True)) as backup:
             if (backup.execute("PRAGMA user_version").fetchone() != (previous_schema,)
                     or snapshot(backup) != before):
@@ -137,7 +148,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("previous", type=Path)
     parser.add_argument("candidate", type=Path)
-    parser.add_argument("--previous-schema", type=int, choices=(2, 3), default=2)
+    parser.add_argument("--previous-schema", type=int, choices=(2, 3, 4), default=2)
     args = parser.parse_args()
     previous, candidate = args.previous.resolve(strict=True), args.candidate.resolve(strict=True)
     if previous.samefile(candidate):

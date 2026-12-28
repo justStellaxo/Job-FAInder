@@ -1,5 +1,6 @@
 """Offline tests. No real signing tools, identities or network access."""
 
+import ast
 import hashlib
 import json
 import os
@@ -67,8 +68,9 @@ class SigningTests(unittest.TestCase):
         for path in (self.root / "target/release" / exe, self.dist / "searxng" / sidecar):
             path.parent.mkdir(parents=True)
             path.write_bytes(bytes.fromhex("cffaedfe"))
-        for name in ("LICENSE", "packaging/geonames.txt", *(f"docs/{name}" for name in bundle.GUIDES)):
-            (self.root / name).parent.mkdir(exist_ok=True)
+        service = (f"{bundle.SERVICE}/{name}" for name in ("README.md", *bundle.SERVICE_FILES))
+        for name in ("LICENSE", "packaging/geonames.txt", *(f"docs/{name}" for name in bundle.GUIDES), *service):
+            (self.root / name).parent.mkdir(parents=True, exist_ok=True)
             (self.root / name).touch()
         self.enterContext(patch.multiple(
             bundle, WINDOWS=windows, MAC=not windows, EXE=exe, DIST=self.dist, ROOT=self.root,
@@ -217,15 +219,55 @@ class SigningTests(unittest.TestCase):
 
     def test_packaged_guides_have_working_relative_links(self):
         os.environ["GITHUB_SHA"] = "a" * 40
-        bundle.guides(self.dist)
-        start = (self.dist / "README.md").read_text("utf-8")
-        self.assertIn("](feeds.md)", start)
-        self.assertIn(f"/blob/{'a' * 40}/docs/jobalarmpruefung.md", start)
-        self.assertIn(f"/blob/{'a' * 40}/tools/glimmer/README.md", start)
-        for path in self.dist.glob("*.md"):
-            for url in re.findall(r"\]\(([^)#]+)", path.read_text("utf-8")):
-                if not url.startswith("https://"):
-                    self.assertTrue((self.dist / url).is_file(), (path, url))
+        pinned = f"https://github.com/justStellaxo/Job-FAInder/blob/{'a' * 40}/"
+        for platform in ("linux", "windows", "mac"):
+            data = self.dist / platform
+            data.mkdir()
+            with self.subTest(platform=platform), patch.multiple(
+                bundle, WINDOWS=platform == "windows", MAC=platform == "mac",
+            ):
+                bundle.guides(data)
+                if platform == "linux":
+                    bundle.local_service(data)
+                start = (data / "README.md").read_text("utf-8")
+                self.assertIn("](feeds.md)", start)
+                self.assertIn(f"]({pinned}docs/jobalarmpruefung.md", start)
+                # Only the Linux package contains the service and its guide.
+                setup = "tools/glimmer/README.md"
+                self.assertIn(f"]({setup}" if platform == "linux" else f"]({pinned}{setup}", start)
+                self.assertEqual((data / setup).is_file(), platform == "linux")
+                for path in data.rglob("*.md"):
+                    for url in re.findall(r"\]\(([^)#]+)", path.read_text("utf-8")):
+                        if not url.startswith("https://"):
+                            self.assertTrue((path.parent / url).is_file(), (path, url))
+
+    def test_linux_package_contains_the_complete_unchanged_local_service_and_nothing_else(self):
+        source = bundle.ROOT / bundle.SERVICE
+        own = {path.stem for path in source.glob("*.py")}
+        for name in bundle.SERVICE_FILES:
+            tree = ast.parse((source / name).read_text("utf-8"))
+            used = {alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names}
+            used |= {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
+            missing = {f"{module}.py" for module in used & own} - set(bundle.SERVICE_FILES)
+            self.assertFalse(missing, f"{name} needs {missing}")
+        bundle.local_service(self.dist)
+        packaged = {path.relative_to(self.dist).as_posix(): path for path in self.dist.rglob("*") if path.is_file()}
+        self.assertEqual(set(packaged), {f"{bundle.SERVICE}/{name}" for name in bundle.SERVICE_FILES})
+        for name, path in packaged.items():
+            self.assertEqual(path.read_bytes(), (bundle.ROOT / name).read_bytes())
+            if os.name != "nt":
+                self.assertFalse(path.stat().st_mode & 0o111, f"{name} must not be executable")
+
+    def test_only_the_linux_package_includes_the_local_service(self):
+        self.prepare(False)
+        for platform in ("linux", "windows", "mac"):
+            with self.subTest(platform=platform), patch.multiple(
+                bundle, WINDOWS=platform == "windows", MAC=platform == "mac",
+            ), patch("signing.run"), patch.object(Path, "symlink_to"):
+                product = bundle.assemble(self.root / platform, signing.Signing())
+                found = {path.name for path in product.rglob("glimmer/*")}
+                expected = {"README.md", *bundle.SERVICE_FILES} if platform == "linux" else set()
+                self.assertEqual(found, expected)
 
     def test_packaged_setup_links_keep_their_anchor_and_stay_inside_the_repository(self):
         repo = self.root / "source"
@@ -234,7 +276,7 @@ class SigningTests(unittest.TestCase):
         (repo / "tools/setup.md").write_text("# Test", "utf-8")
         (self.root / "outside.md").touch()
         page = repo / "docs/rust-desktop.md"
-        with patch.multiple(bundle, ROOT=repo, GUIDES=(page.name,)):
+        with patch.multiple(bundle, ROOT=repo, GUIDES=(page.name,), WINDOWS=True, MAC=False):
             page.write_text("[Einrichtung](../tools/setup.md#test)", "utf-8")
             bundle.guides(self.dist)
             self.assertIn("/blob/master/tools/setup.md#test)", (self.dist / "README.md").read_text("utf-8"))

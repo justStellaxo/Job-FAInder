@@ -5,6 +5,7 @@ import json
 import os
 import platform
 import plistlib
+import posixpath
 import re
 import shutil
 import struct
@@ -14,6 +15,7 @@ import tarfile
 import tempfile
 import tomllib
 import zipfile
+from functools import partial
 from pathlib import Path
 
 import signing
@@ -25,6 +27,10 @@ DEFAULT_FONT_NOTICES = ("Hack-Regular.txt", "emoji-icon-font-mit-license.txt", "
 PACKAGE = tomllib.loads((ROOT / "Cargo.toml").read_text("utf-8"))["package"]
 VERSION = PACKAGE["version"]
 GUIDES = ("rust-desktop.md", "rust-browser.md", "adzuna.md", "feeds.md", "arbeitgeber.md", "boards.md")
+# The optional local AI service runs on Linux only. Its own four modules are
+# included as source. Runtime and model weights stay a separate, manual setup.
+SERVICE = "tools/glimmer"
+SERVICE_FILES = ("inference.py", "prepare.py", "serve.py", "service.py")
 DIST = ROOT / "dist"
 WINDOWS = sys.platform == "win32"
 MAC = sys.platform == "darwin"
@@ -115,26 +121,42 @@ def check_resources(exe: Path) -> None:
             raise RuntimeError(f"{exe.name} has no Windows resources: {text} is missing")
 
 
+def linux() -> bool:
+    return not WINDOWS and not MAC
+
+
 def guides(data: Path) -> None:
     """Keep bundled guides offline. Pin other repository links to the build revision."""
     base = f"{PACKAGE['repository']}/blob/{revision()}"
     root = ROOT.resolve()
-    docs = root / "docs"
-    names = {name: "README.md" if name == "rust-desktop.md" else name for name in GUIDES}
+    pages = {f"docs/{name}": "README.md" if name == "rust-desktop.md" else name for name in GUIDES}
+    if linux():
+        pages[f"{SERVICE}/README.md"] = f"{SERVICE}/README.md"
 
-    def relative_link(match: re.Match) -> str:
+    def relative_link(match: re.Match, source: str, output: str) -> str:
         target = match.group(1)
-        page = (docs / target).resolve()
+        page = (root / source).parent.joinpath(target).resolve()
         if not page.is_relative_to(root) or not page.is_file():
             raise RuntimeError(f"Missing documentation: {target}")
-        if page.parent == docs and page.name in names:
-            return "](" + names[page.name]
-        return f"]({base}/{page.relative_to(root).as_posix()}"
+        name = page.relative_to(root).as_posix()
+        if name in pages:
+            return "](" + posixpath.relpath(pages[name], posixpath.dirname(output) or ".")
+        return f"]({base}/{name}"
 
-    for source, output in names.items():
-        text = (ROOT / "docs" / source).read_text("utf-8")
-        text = re.sub(r"\]\(((?:[\w.-]+/)*[\w.-]+\.md)(?=[)#])", relative_link, text)
+    pattern = re.compile(r"\]\(((?:[\w.-]+/)*[\w.-]+\.md)(?=[)#])")
+    for source, output in pages.items():
+        text = (root / source).read_text("utf-8")
+        text = pattern.sub(partial(relative_link, source=source, output=output), text)
+        (data / output).parent.mkdir(parents=True, exist_ok=True)
         (data / output).write_text(text, encoding="utf-8")
+
+
+def local_service(data: Path) -> None:
+    """Add the readable service modules. Nothing here is started or installed."""
+    folder = data / SERVICE
+    folder.mkdir(parents=True, exist_ok=True)
+    for name in SERVICE_FILES:
+        shutil.copyfile(ROOT / SERVICE / name, folder / name)
 
 
 def assemble(stage: Path, config: signing.Signing) -> Path:
@@ -163,6 +185,8 @@ def assemble(stage: Path, config: signing.Signing) -> Path:
     shutil.copy2(ROOT / "target" / "release" / EXE, folder / EXE)
     shutil.copytree(DIST / "searxng", data / "searxng", symlinks=True)
     guides(data)
+    if linux():
+        local_service(data)
     shutil.copy2(ROOT / "LICENSE", data / "LICENSE")
     rust_licenses(data / "licenses")
     shutil.copy2(ROOT / "packaging" / "geonames.txt", data / "licenses" / "geonames.txt")
