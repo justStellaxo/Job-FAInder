@@ -168,6 +168,68 @@ class TestModel(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(model.InferenceError, "unexpected_template"):
             model.prompt(tok, request(), model.STANDARD)
 
+    def test_device_check_requires_no_credentials_model_kernels_or_listener(self):
+        from contextlib import nullcontext
+
+        with (
+            fake_runtime() as (_, build, device),
+            patch.object(serve, "credentials", side_effect=AssertionError) as credentials,
+            patch.object(serve, "loopback", side_effect=AssertionError) as bind,
+            patch.object(serve, "serve", side_effect=AssertionError) as start,
+            patch.object(
+                model, "version", side_effect=lambda name: {"torch": "2.14.0+cu132"}[name]
+            ),
+        ):
+            for size, long, expected in [
+                (24, False, 1),
+                (26, False, 0),
+                (26, True, 1),
+                (32, True, 0),
+            ]:
+                with self.subTest(gib=size, long_context=long):
+                    device.mem_get_info.return_value = (size * model.GIB, size * model.GIB)
+                    command = ["serve.py", "--check-device"] + (["--long-context"] if long else [])
+                    output = []
+                    with (
+                        patch.object(sys, "argv", command),
+                        patch.object(
+                            serve, "private_output", return_value=nullcontext(output.append)
+                        ),
+                    ):
+                        self.assertEqual(serve.main(), expected)
+                    self.assertEqual(len(output), 1)
+                    self.assertIn(
+                        "Grafikspeicher" if expected else "Kein Modell geladen", output[0]
+                    )
+            self.assertEqual(device.mem_get_info.call_count, 4)
+            self.assertEqual(os.environ["HF_HUB_OFFLINE"], "1")
+            prepare.prepare.assert_not_called()
+            bind.assert_not_called()
+            credentials.assert_not_called()
+            build.assert_not_called()
+            start.assert_not_called()
+
+    def test_device_check_cannot_run_as_a_remote_probe_or_on_an_earlier_device(self):
+        from contextlib import nullcontext
+
+        output = []
+        with (
+            fake_runtime() as (_, build, device),
+            patch.object(sys, "argv", ["serve.py", "--check-device"]),
+            patch.object(serve, "private_output", return_value=nullcontext(output.append)),
+            patch.object(serve, "credentials", side_effect=AssertionError),
+        ):
+            os.environ["GPU_GLIMMER_CONFIG"] = "set"
+            self.assertEqual(serve.main(), 1)
+            self.assertIn("lokalen Zielrechner", output[-1])
+            del os.environ["GPU_GLIMMER_CONFIG"]
+            device.get_device_capability = lambda: (9, 0)
+            self.assertEqual(serve.main(), 1)
+            self.assertIn("NVIDIA", output[-1])
+            device.mem_get_info.assert_not_called()
+            build.assert_not_called()
+            prepare.prepare.assert_not_called()
+
     async def test_no_model_fallback_and_no_start_for_an_unsupported_profile(self):
         with fake_runtime() as (_, build, device):
             for change in (
@@ -729,6 +791,63 @@ class TestModel(unittest.IsolatedAsyncioTestCase):
                         set(args["allow_patterns"]), {*expected, "LICENSE", "USAGE_POLICY.md"}
                     )
                     self.assertEqual(verify.call_args_list[i].args, (path, expected))
+
+    async def test_service_waits_for_inflight_cancellation_before_model_shutdown(self):
+        from secrets import token_hex
+        from uuid import uuid4
+
+        from aiohttp import ClientSession, ClientTimeout
+        from test_service import CHAT
+
+        token = token_hex(24)
+        ready, clearing, release = asyncio.Event(), asyncio.Event(), asyncio.Event()
+        sequence = []
+
+        async def hold_cleanup(**_):
+            sequence.append("pause")
+            clearing.set()
+            await release.wait()
+
+        def notify(message):
+            if "bereit" in message:
+                ready.set()
+
+        with fake_runtime() as (engine, _, _), serve.loopback(0) as listener:
+            engine.done.clear()
+            engine.pause_generation.side_effect = hold_cleanup
+            engine.resume_generation.side_effect = lambda: sequence.append("resume")
+            engine.shutdown.side_effect = lambda **_: sequence.append("shutdown")
+            url = f"http://127.0.0.1:{listener.getsockname()[1]}{CHAT}"
+            headers = {
+                "X-Request-ID": str(uuid4()),
+                "X-Project": "kitbash",
+                "Authorization": "Bearer " + token,
+            }
+            server = asyncio.create_task(
+                serve.serve_bound(listener, {"kitbash": token}, 5, False, notify)
+            )
+            async with ClientSession(timeout=ClientTimeout(total=12)) as client:
+                await asyncio.wait_for(ready.wait(), 2)
+                active = asyncio.create_task(
+                    client.post(url, headers=headers, json=request("Text", "detail"))
+                )
+                try:
+                    await asyncio.wait_for(engine.started.wait(), 2)
+                    server.cancel()
+                    await asyncio.wait_for(clearing.wait(), 8)
+                    engine.shutdown.assert_not_called()
+                    release.set()
+                    with self.assertRaises(asyncio.CancelledError):
+                        await asyncio.wait_for(server, 4)
+                finally:
+                    release.set()
+                    engine.done.set()
+                    if not server.cancelling() and not server.done():
+                        server.cancel()
+                    await asyncio.gather(active, server, return_exceptions=True)
+            engine.abort.assert_awaited_once_with(engine.tickets[-1])
+            self.assertEqual(sequence, ["pause", "resume", "shutdown"])
+            self.assertEqual(listener.fileno(), -1)
 
     async def test_shared_runtime_releases_one_cancelled_request_before_serving_a_partner(self):
         from secrets import token_hex

@@ -1041,3 +1041,82 @@ fn the_proposal_counts_omitted_edits_without_displaying_rejected_text() -> Resul
     }
     Ok(())
 }
+
+#[test]
+fn local_disconnect_requires_another_probe_and_leaves_the_previous_report_intact() -> Result<()> {
+    for partial_body in [false, true] {
+        let dir = tempfile::tempdir()?;
+        let (mut app, ctx, key) = posting(dir.path())?;
+        let (local, server) = crate::ai::glimmer::tests::interrupted_fixture(partial_body);
+        app.glimmer = Some(local);
+        app.glimmer_probe = true;
+        press_named(&mut app, &ctx, INCLUDE);
+        press_named(&mut app, &ctx, ANALYSE);
+        let message = finish(&mut app).unwrap_err().to_string();
+        server.join().unwrap();
+        assert!(!app.ai_ready() && !app.include_cv && !app.glimmer_probe);
+        assert!(message.contains("Glimmer testen") && !message.contains("Geheim"));
+        let out = screen(&mut app, &ctx);
+        assert!(find(&out, ANALYSE).is_none());
+        assert!(find(&out, "Glimmer testen").is_some());
+        assert_eq!(
+            app.db.load(app.id)?.entries[&key].analysis,
+            "Bisherige Analyse"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn a_controlled_early_stop_keeps_the_final_report_and_requires_a_new_probe() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx, key) = posting(dir.path())?;
+    let (local, server) = crate::ai::glimmer::tests::closing_fixture(answer());
+    app.glimmer = Some(local);
+    app.glimmer_probe = true;
+    press_named(&mut app, &ctx, INCLUDE);
+    press_named(&mut app, &ctx, ANALYSE);
+    finish(&mut app)?;
+    server.join().unwrap();
+    let out = screen(&mut app, &ctx);
+    assert!(!app.ai_ready() && !app.include_cv && !app.glimmer_probe);
+    assert!(find(&out, ANALYSE).is_none());
+    assert!(find(&out, "Glimmer testen").is_some());
+    let saved = app.db.load(app.id)?;
+    assert!(saved.entries[&key].analysis.contains(JOB));
+    assert!(!saved.entries[&key].analysis.contains("Sie können alles."));
+    Ok(())
+}
+
+#[test]
+fn a_final_cv_suggestion_can_still_be_selected_after_the_service_stops() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx, key) = posting(dir.path())?;
+    let original = "• Ich habe mit Rust Tests automatisiert.\n";
+    app.w.profile.cv = original.into();
+    app.persist_profile()?;
+    app.w.entries.get_mut(&key).unwrap().job.description =
+        "Sie automatisieren Tests mit Rust.".into();
+    app.save(&key)?;
+    let (local, server) = crate::ai::glimmer::tests::closing_fixture(
+        json!({"edits":[{"cv_quote":"Ich habe mit Rust Tests automatisiert.","job_quote":"Sie automatisieren Tests mit Rust.","rewrite":"Tests mit Rust automatisiert."}]}),
+    );
+    app.glimmer = Some(local);
+    press_named(&mut app, &ctx, "Lebenslauf mit KI anpassen");
+    press_named(&mut app, &ctx, "Für diese Anfrage beide Texte lokal");
+    press_named(&mut app, &ctx, "Lokal anpassen");
+    finish(&mut app)?;
+    server.join().unwrap();
+    assert!(!app.ai_ready());
+    press_named(&mut app, &ctx, "Änderung 1 auswählen");
+    press_named(&mut app, &ctx, "Vorschau bearbeiten");
+    press_named(&mut app, &ctx, "Als Stellenentwurf übernehmen");
+    let saved = app.db.load(app.id)?;
+    assert_eq!(
+        saved.entries[&key].draft,
+        "• Tests mit Rust automatisiert.\n"
+    );
+    assert_eq!(saved.profile.cv, original);
+    assert!(find(&screen(&mut app, &ctx), "Glimmer testen").is_some());
+    Ok(())
+}

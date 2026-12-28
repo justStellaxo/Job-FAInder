@@ -476,6 +476,46 @@ class ServiceTest(unittest.IsolatedAsyncioTestCase):
             await asyncio.wait_for(ready.wait(), 2)
         return task
 
+    async def test_duplicate_and_full_project_are_rejected_before_body_read(self):
+        headers = self.headers()
+        active = await self.start_blocked(headers)
+        try:
+            with patch.object(service.web.Request, "read", side_effect=AssertionError) as read:
+                await self.error(await self.post(headers=headers), 429, "busy")
+                read.assert_not_called()
+            queued = await self.queued("kitbash", "one")
+            with patch.object(service.web.Request, "read", side_effect=AssertionError) as read:
+                await self.error(await self.post(project="kitbash"), 429, "busy")
+                read.assert_not_called()
+        finally:
+            self.release.set()
+            await active
+        self.assertEqual((await queued).status, 200)
+        self.assertEqual(self.calls, ["block", "one"])
+
+    async def test_ending_service_can_finish_one_text_but_cannot_announce_readiness(self):
+        async def answer(body):
+            if body["max_tokens"] != 64:
+                self.stop.set()
+            return OK
+
+        app = service.application(
+            self.tokens, answer, deadline=asyncio.get_running_loop().time() + 600, stop=self.stop
+        )
+        async with TestClient(TestServer(app, host="127.0.0.1")) as client:
+            headers = self.headers()
+            headers.pop(service.SESSION)
+            probe = await client.post(CHAT, headers=headers, json=jobfinder_probe())
+            self.assertNotIn("X-Glimmer-Closing", probe.headers)
+            headers[service.SESSION] = probe.headers[service.SESSION]
+            text = await client.post(CHAT, headers=headers, json=request(name="analysis"))
+            self.assertEqual(text.status, 200)
+            self.assertEqual(text.headers.get("X-Glimmer-Closing"), "1")
+            self.assertEqual(text.headers[service.SESSION], headers[service.SESSION])
+            self.assertEqual((await text.json())["choices"][0]["message"]["content"], OK)
+            new = await client.post(CHAT, headers=headers, json=request(name="analysis"))
+            await self.error(new, 503, "model_unavailable")
+
     async def test_one_waiter_per_project_and_fifo(self):
         headers = self.headers()
         active = await self.start_blocked(headers)

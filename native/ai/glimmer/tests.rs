@@ -15,7 +15,7 @@ fn client(listener: &TcpListener) -> Glimmer {
         session: Some(Session {
             id: INSTANCE.into(),
             context: 32768,
-            accept_until: Instant::now() + Duration::from_secs(417),
+            accept_until: Arc::new(Mutex::new(Instant::now() + Duration::from_secs(417))),
         }),
         token: TOKEN.into(),
         test_port: Some(listener.local_addr().unwrap().port()),
@@ -61,7 +61,7 @@ fn serve(status: u16, extra: String, body: String, echo: bool) -> (Glimmer, Join
 }
 
 pub(crate) fn expire(local: &mut Glimmer) {
-    local.session.as_mut().unwrap().accept_until = Instant::now();
+    local.session.as_ref().unwrap().shorten(Instant::now());
 }
 
 pub(crate) fn fixture(status: u16, inner: Value) -> (Glimmer, JoinHandle<Captured>) {
@@ -412,6 +412,15 @@ fn glimmer_client_accepts_only_validated_local_replies() -> Result<()> {
     assert!(report.contains(CV) && report.contains(JOB) && !report.contains("Behauptung"));
     if let Some(server) = fixture_thread {
         server.join().unwrap();
+    } else {
+        // The real service signalled shutdown during this last report.
+        assert_eq!(client.request_window(), Some(Duration::ZERO));
+        assert!(
+            client
+                .analyze(&ANALYSIS, JOB, Some(CV), &cancel)
+                .unwrap_err()
+                .is::<AccessRejected>()
+        );
     }
     Ok(())
 }
@@ -683,7 +692,109 @@ fn the_probe_accounts_for_time_spent_waiting_and_does_not_extend_a_session() -> 
     let tested = local.session.as_ref().unwrap();
     let after = Instant::now();
     let window = Duration::from_secs(57);
-    assert!((before + window..=after + window).contains(&tested.accept_until));
+    assert!((before + window..=after + window).contains(&tested.deadline()));
     service.join().unwrap();
     Ok(())
+}
+
+pub(crate) fn closing_fixture(inner: Value) -> (Glimmer, JoinHandle<Captured>) {
+    serve(
+        200,
+        profile_headers(32768) + "X-Glimmer-Closing: 1\r\n",
+        response(inner).to_string(),
+        true,
+    )
+}
+
+pub(crate) fn interrupted_fixture(partial_body: bool) -> (Glimmer, JoinHandle<Captured>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let local = client(&listener);
+    let server = thread::spawn(move || {
+        let (mut socket, _) = listener.accept().unwrap();
+        socket
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        let data = read_request(&socket);
+        if partial_body {
+            let _ = write!(
+                socket,
+                "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 400\r\nX-Request-ID: {}\r\n{}\r\nGeheim",
+                header(&data.head, REQUEST_ID),
+                profile_headers(32768)
+            );
+        }
+        data
+    });
+    (local, server)
+}
+
+#[test]
+fn an_ambiguous_closing_signal_cannot_silently_leave_a_session_ready() {
+    for signal in [
+        "X-Glimmer-Closing: 1\r\n",
+        "X-Glimmer-Closing: 0\r\n",
+        "X-Glimmer-Closing: 1\r\nX-Glimmer-Closing: 1\r\n",
+    ] {
+        let (mut local, service) = serve(
+            200,
+            profile_headers(32768) + signal,
+            response(json!({"ok":true})).to_string(),
+            true,
+        );
+        let answer = local.probe(&AtomicBool::new(false));
+        service.join().unwrap();
+        assert!(answer.unwrap_err().is::<AccessRejected>());
+        assert!(local.session.is_none());
+    }
+}
+
+#[test]
+fn each_text_can_reduce_the_window_for_the_same_probe_but_cannot_extend_it() -> Result<()> {
+    for seconds in [200, 3200] {
+        let headers =
+            profile_headers(32768).replace("Remaining: 600", &format!("Remaining: {seconds}"));
+        let (local, service) = serve(
+            200, headers, response(json!({"hints":[{"category":"task","job_quote":"Sie zählen Pakete.","cv_quote":null,"statement":"Prüftext"}]})).to_string(), true
+        );
+        let worker = local.clone();
+        let initial = local.request_window().unwrap();
+        let result = worker.analyze(
+            &ANALYSIS,
+            "Sie zählen Pakete.",
+            None,
+            &AtomicBool::new(false),
+        )?;
+        service.join().unwrap();
+        assert!(result.contains("Sie zählen Pakete."));
+        let left = local.request_window().unwrap();
+        assert!(left <= initial && !left.is_zero());
+        if seconds == 200 {
+            assert!(left <= Duration::from_secs(17));
+        } else {
+            assert!(left > Duration::from_secs(400));
+        }
+        assert!(local == worker);
+    }
+    Ok(())
+}
+
+#[test]
+fn closing_also_expires_a_busy_service_but_an_ordinary_busy_response_does_not() {
+    for closing in [false, true] {
+        let mut headers = profile_headers(32768);
+        if closing {
+            headers.push_str("X-Glimmer-Closing: 1\r\n");
+        }
+        let (local, service) = serve(
+            429,
+            headers,
+            json!({"error":{"code":"busy"}}).to_string(),
+            true,
+        );
+        let err = local
+            .analyze(&ANALYSIS, JOB, None, &AtomicBool::new(false))
+            .unwrap_err();
+        service.join().unwrap();
+        assert_eq!(err.is::<AccessRejected>(), closing);
+    }
 }

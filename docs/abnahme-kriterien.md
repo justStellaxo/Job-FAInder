@@ -396,6 +396,8 @@ sind getrennte Teilnachweise.
   vor der Übertragung. Die Zustimmung erlischt bei Ablauf, eine bereits
   erstellte Vorschau bleibt bearbeitbar. Nach
   unbestätigtem Abbruch bleibt die Erzeugung weiterer Antworten gesperrt.
+  Bei [vorzeitigem Dienstende](lokale-kipruefung.md#vorzeitiges-dienstende-am-28122026)
+  sperrt die App neue Aufträge und bewahrt die letzte geprüfte Antwort.
   Bei [gespeicherten Antworten](lokale-kipruefung.md#gespeicherte-antworten-und-zustimmung-am-28122026)
   sind Herkunft, geänderte Quellen und Löschung geprüft.
   [Bediennachweise](lokale-kipruefung.md#zustimmung-und-verspätete-ablehnungen-am-28122026)

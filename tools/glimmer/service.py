@@ -314,6 +314,11 @@ def application(
             minimum = TEXT_SECONDS + PROBE_SECONDS if new_session else TEXT_SECONDS
         if start + minimum > latest:
             raise Failure(429, "session_ending")
+        # A caller cannot add a second waiter or reuse the active request.
+        # Avoid parsing its body when the queue is already full. Recheck
+        # after reading, as other requests can enter during that await.
+        if project in waiting or active == (project, rid):
+            raise Failure(429, "busy")
         # Only the public probe is legal before this client has a session.
         limit = PROBE_SECONDS if new_session else TEXT_SECONDS
         async with asyncio.timeout_at(min(start + limit, latest)) as timer:
@@ -434,6 +439,10 @@ def application(
             result = web.json_response({"error": {"code": exc.code}}, status=exc.status)
         if UUID4.fullmatch(rid):
             result.headers["X-Request-ID"] = rid
+        if stop is not None and stop.is_set():
+            # A previously admitted answer still belongs to the old session.
+            # Its admission time alone cannot signal an early service stop.
+            result.headers["X-Glimmer-Closing"] = "1"
         result.headers["Cache-Control"] = "no-store"
         return result
 

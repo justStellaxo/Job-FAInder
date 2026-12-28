@@ -238,6 +238,8 @@ KI wählen. Die App startet bei der Anmeldung kein Modell. Für Glimmer
 brauchst du einen [separat eingerichteten Dienst](../tools/glimmer/README.md)
 auf deinem Rechner mit dem Modell `glimmer-local` und einem eigenen lokalen
 Zugang für JobFINDER. Das Modell ist kein Bestandteil der Downloads.
+Prüfe vor dem Herunterladen der Gewichte die Grafikkarte mit
+`--check-device` aus der [Einrichtung](../tools/glimmer/README.md#einmalige-einrichtung).
 
 1. Wähle **Einstellungen** → **KI** → **Glimmer auf diesem Rechner**.
    Gib den lokalen Zugang für JobFINDER ein. Wähle **Glimmer testen**.
@@ -267,8 +269,10 @@ enthält. Prüfe die Zitate vor dem Weitergeben. Beim Löschen der Antwort
 werden auch ihre Prüfsummen entfernt.
 
 **Wenn die Sitzung endet** und weniger als 183 Sekunden übrig sind,
-sperrt die App neue Textanfragen. Eine offene Vorschau kannst du weiter
-prüfen und als Entwurf speichern. Starte den Dienst bei Bedarf neu.
+sperrt die App neue Textanfragen. Bei vorzeitigem Dienstende bleibt
+eine vollständig geprüfte Antwort erhalten. Eine offene Vorschau kannst
+du weiter prüfen und als Entwurf speichern. Bei einem Verbindungsabbruch
+bleibt der vorige Bericht erhalten. Starte den Dienst bei Bedarf neu.
 Wähle **Glimmer testen** direkt bei der Stelle oder beim Anpassen des
 Lebenslaufs. Hat sich der Zugang geändert, ersetze ihn im verdeckten Feld
 vor der Probe. Die Probe sendet keine Bewerbungsdaten. **Anpassung schließen**

@@ -87,6 +87,38 @@ async def handle(engine, body):
         raise service.Failure(status, str(error)) from None
 
 
+class Generation:
+    """Track only the one call admitted by the service's exclusive slot."""
+
+    def __init__(self, engine):
+        self.engine = engine
+        self.active = None
+
+    async def __call__(self, body):
+        self.active = asyncio.current_task()
+        try:
+            return await handle(self.engine, body)
+        finally:
+            self.active = None
+
+    async def drain(self, _app):
+        # The listener has stopped. Give an admitted reply a chance to
+        # finish, then wait for abort and cache cleanup before shutdown.
+        # Never cancel a second time during the worker's own cleanup.
+        task = self.active
+        if task is None:
+            return
+        if not task.cancelling():
+            await asyncio.wait({task}, timeout=1)
+        if self.active is not task:
+            return
+        if not task.cancelling():
+            task.cancel()
+        await asyncio.wait({task}, timeout=inference.RELEASE_SECONDS + 1)
+        if self.active is task:
+            self.engine._glimmer_release_failed = True
+
+
 @contextmanager
 def loopback(port=8000):
     # Reserve the one local endpoint before allocating model memory.
@@ -125,13 +157,15 @@ async def serve_bound(listener, tokens, minutes, long_context, notify):
                 raise inference.InferenceError("unavailable")
             context = engine.vllm_config.model_config.max_model_len
             until = loop.time() + minutes * 60
+            generation = Generation(engine)
             app = service.application(
                 tokens,
-                lambda body: handle(engine, body),
+                generation,
                 context=context,
                 deadline=until,
                 stop=stop,
             )
+            app.on_shutdown.append(generation.drain)
             runner = web.AppRunner(
                 app,
                 access_log=None,
@@ -162,6 +196,8 @@ async def serve_bound(listener, tokens, minutes, long_context, notify):
             finally:
                 stop.set()
                 await runner.cleanup()
+                if not inference.available(engine):
+                    raise inference.InferenceError("unavailable")
     finally:
         loop.remove_signal_handler(signal.SIGTERM)
 
@@ -186,15 +222,34 @@ def main():
         action="store_true",
         help="524288 statt 32768 Token. Erfordert eine eigene Speicherprüfung.",
     )
+    parser.add_argument(
+        "--check-device",
+        action="store_true",
+        help="Nur den lokalen Grafikprozessor und den verfügbaren Speicher prüfen.",
+    )
     options = parser.parse_args()
     projects = dict.fromkeys(options.project or ["jobfainder"])
     if options.long_context and len(projects) != 1:
         parser.error("Für den Langkontext genau ein Projekt auswählen.")
     if options.minutes * 60 < service.MIN_PROBE_SECONDS or options.minutes > 60:
         parser.error("Für die Verbindungsprobe und erste Auswertung 4 bis 60 Minuten wählen.")
-    tokens = credentials(projects)
+    tokens = None if options.check_device else credentials(projects)
     with private_output() as notify:
         try:
+            if options.check_device:
+                if "GPU_GLIMMER_CONFIG" in os.environ:
+                    raise inference.InferenceError("local_only")
+                inference.offline()
+                context = inference.LONG if options.long_context else inference.STANDARD
+                free, total, fraction = inference.device_profile(
+                    inference.standard_profile(), context
+                )
+                notify(
+                    f"Vorprüfung für {context} Token bestanden. {free / inference.GIB:.2f} GiB frei, "
+                    f"{total * fraction / inference.GIB:.2f} GiB vorgesehen. Kein Modell geladen. "
+                    "Der tatsächliche Bedarf wird beim Start geprüft."
+                )
+                return 0
             asyncio.run(serve(tokens, options.minutes, options.long_context, notify))
         except KeyboardInterrupt:
             pass

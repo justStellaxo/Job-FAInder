@@ -3,7 +3,10 @@
 use super::*;
 use crate::sources::check;
 use anyhow::ensure;
-use std::time::Instant;
+use std::{
+    sync::{Arc, Mutex},
+    time::Instant,
+};
 
 #[cfg(test)]
 mod corpus;
@@ -20,6 +23,7 @@ const FILTERED: &str = "Ein Inhaltsfilter hat die lokale Antwort gestoppt. Du ka
 // instance. These headers identify a configuration on a trusted local machine.
 // They do not authenticate an arbitrary process that can listen on loopback.
 const SESSION: &str = "X-Glimmer-Session";
+const CLOSING: &str = "X-Glimmer-Closing";
 const CLEANUP_SECONDS: u64 = 3;
 const TEXT_WINDOW: u64 = ANALYZE_TIMEOUT.as_secs() + CLEANUP_SECONDS;
 const PROBE_WINDOW: u64 = PROBE_TIMEOUT.as_secs() + TEXT_WINDOW;
@@ -29,13 +33,39 @@ const EXPECTED_PROFILE: &str = concat!(
     ";vllm=0.36.0rc1.dev912+g96f243f7f;kv=nvfp4_swa_fp8;dflash=15;text-json=1"
 );
 
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone)]
 pub(crate) struct Session {
     id: String,
     context: u32,
     /// Last possible start of a new text request. Retain the binding for
     /// already admitted work, including a preview the applicant is editing.
-    accept_until: Instant,
+    accept_until: Arc<Mutex<Instant>>,
+}
+
+// A worker, an open preview and the UI share the deadline of one probe.
+// A new probe gets a separate deadline even if it contacts the same service.
+impl PartialEq for Session {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+            && self.context == other.context
+            && Arc::ptr_eq(&self.accept_until, &other.accept_until)
+    }
+}
+
+impl Eq for Session {}
+
+impl Session {
+    fn deadline(&self) -> Instant {
+        self.accept_until
+            .lock()
+            .map_or_else(|_| Instant::now(), |time| *time)
+    }
+
+    fn shorten(&self, limit: Instant) {
+        if let Ok(mut time) = self.accept_until.lock() {
+            *time = (*time).min(limit);
+        }
+    }
 }
 
 fn single_header<'a>(
@@ -79,7 +109,7 @@ fn session(headers: &reqwest::header::HeaderMap, sent: Instant, probe: bool) -> 
     Ok(Session {
         id: id.into(),
         context,
-        accept_until,
+        accept_until: Arc::new(Mutex::new(accept_until)),
     })
 }
 
@@ -92,6 +122,8 @@ pub(crate) enum AccessRejected {
     Profile,
     Restarted,
     Offline,
+    Disconnected,
+    Timeout,
     Unavailable,
     Ending,
 }
@@ -107,6 +139,10 @@ impl std::fmt::Display for AccessRejected {
                 "Das Glimmer-Profil ist unbekannt. Prüfe Modell, Laufzeit und Kontext."
             }
             Self::Offline => "Glimmer ist nicht erreichbar. Starte den lokalen Dienst.",
+            Self::Disconnected => "Die Verbindung zu Glimmer wurde unterbrochen.",
+            Self::Timeout => {
+                "Die Zeit für die lokale Anfrage ist abgelaufen. Bitte Glimmer prüfen."
+            }
             Self::Unavailable => "Das lokale Glimmer-Modell ist nicht verfügbar. Prüfe den Dienst.",
             Self::Ending => {
                 "Die Glimmer-Sitzung endet bald oder ist schon beendet. Starte eine neue Sitzung."
@@ -157,11 +193,9 @@ impl Glimmer {
     }
 
     pub(crate) fn request_window(&self) -> Option<Duration> {
-        self.session.as_ref().map(|session| {
-            session
-                .accept_until
-                .saturating_duration_since(Instant::now())
-        })
+        self.session
+            .as_ref()
+            .map(|session| session.deadline().saturating_duration_since(Instant::now()))
     }
 
     fn ready(&self) -> Result<()> {
@@ -271,7 +305,7 @@ impl Glimmer {
         if self
             .session
             .as_ref()
-            .is_some_and(|active| active.accept_until <= sent)
+            .is_some_and(|active| active.deadline() <= Instant::now())
         {
             return Err(AccessRejected::Ending.into());
         }
@@ -285,6 +319,15 @@ impl Glimmer {
         }
         if status == StatusCode::CONFLICT {
             return Err(AccessRejected::Restarted.into());
+        }
+        let closing = response.headers().contains_key(CLOSING);
+        if closing {
+            if single_header(response.headers(), CLOSING) != Some("1") {
+                return Err(AccessRejected::Profile.into());
+            }
+            if self.session.is_none() || status != StatusCode::OK {
+                return Err(AccessRejected::Ending.into());
+            }
         }
         ensure!(
             response.content_length().unwrap_or_default() <= MAX_RESPONSE_BYTES,
@@ -310,12 +353,13 @@ impl Glimmer {
             bail!(local_error(status, code));
         }
         let received = session(response.headers(), sent, self.session.is_none())?;
-        if self
-            .session
-            .as_ref()
-            .is_some_and(|active| active.id != received.id || active.context != received.context)
-        {
-            return Err(AccessRejected::Restarted.into());
+        if let Some(active) = &self.session {
+            if active.id != received.id || active.context != received.context {
+                return Err(AccessRejected::Restarted.into());
+            }
+            // Keep the response and its original binding even if the server
+            // closed during this request. A reply can never renew access.
+            active.shorten(if closing { sent } else { received.deadline() });
         }
         Ok((decode(&bytes)?, received))
     }
@@ -379,11 +423,11 @@ fn request_id() -> Result<String> {
 
 fn network_error(error: reqwest::Error) -> anyhow::Error {
     if error.is_timeout() {
-        anyhow!("Die Zeit für die lokale Anfrage ist abgelaufen. Bitte Glimmer prüfen.")
+        AccessRejected::Timeout.into()
     } else if error.is_connect() {
         AccessRejected::Offline.into()
     } else {
-        anyhow!("Die Verbindung zu Glimmer wurde unterbrochen.")
+        AccessRejected::Disconnected.into()
     }
 }
 

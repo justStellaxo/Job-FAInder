@@ -124,6 +124,30 @@ def offline():
     )
 
 
+def device_profile(profile, context):
+    """Check only the device and Torch, before model or kernel downloads."""
+    try:
+        if version("torch").split("+")[0] != "2.14.0":
+            raise InferenceError("unsupported_runtime")
+    except PackageNotFoundError:
+        raise InferenceError("unsupported_runtime") from None
+    import torch
+
+    if torch.version.cuda != "13.2":
+        raise InferenceError("unsupported_runtime")
+    if not torch.cuda.is_available() or torch.cuda.get_device_capability()[0] < 10:
+        raise InferenceError("unsupported_device")
+    free, total = torch.cuda.mem_get_info()
+    if total <= 0 or not 0 < free <= total:
+        raise InferenceError("insufficient_vram")
+    fraction = profile["gpu_memory_utilization"]
+    if "GPU_GLIMMER_CONFIG" not in os.environ:
+        # A local desktop may have less total VRAM. Keep the 32 GiB ceiling.
+        fraction = min(30 * GIB, free - memory_reserve(total)) / total
+    memory_guard(free, total, fraction, context)
+    return free, total, fraction
+
+
 @asynccontextmanager
 async def worker(profile, *, local_long=False):
     """Load one pinned model once per bounded session. No model or profile fallback."""
@@ -140,26 +164,13 @@ async def worker(profile, *, local_long=False):
             or version("flashinfer-cubin").split("+")[0] != "0.7.7"
             or version("flashinfer-jit-cache").split("+")[0] != "0.7.7"
             or not find_spec("flashinfer_cubin")
-            or version("torch").split("+")[0] != "2.14.0"
         ):
             raise InferenceError("unsupported_runtime")
     except PackageNotFoundError:
         raise InferenceError("unsupported_runtime") from None
-    import torch
-
-    if torch.version.cuda != "13.2":
-        raise InferenceError("unsupported_runtime")
-    if not torch.cuda.is_available() or torch.cuda.get_device_capability()[0] < 10:
-        raise InferenceError("unsupported_device")
-    free, total = torch.cuda.mem_get_info()
-    if total <= 0 or not 0 < free <= total:
-        raise InferenceError("insufficient_vram")
     context = LONG if local_long else STANDARD
-    fraction = profile["gpu_memory_utilization"]
-    if "GPU_GLIMMER_CONFIG" not in os.environ:
-        # A local desktop may have less total VRAM. Keep the 32 GiB ceiling.
-        fraction = min(30 * GIB, free - memory_reserve(total)) / total
-    memory_guard(free, total, fraction, context)
+    _, total, fraction = device_profile(profile, context)
+    import torch
 
     # vLLM resolves identifiers to local paths in offline mode. Provide
     # the exact pair we verified, including the tokenizer and assistant.

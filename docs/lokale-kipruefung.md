@@ -945,6 +945,48 @@ Ab 45 Sekunden für die Probe und 180 Sekunden für den Text ist die
 jeweilige Frist überschritten. Bei einer fehlerhaften Einzelantwort
 nennt die Prüfung den Fall und gibt keinen Teilbericht aus.
 
+### Vorzeitiges Dienstende am 28.12.2026
+
+Drei Gegenproben zeigten Fehler im lokalen Dienst. Bei einem Stopp
+während der Erzeugung beendete er die Modellinstanz, während der
+Abbruch noch den Cache bereinigte. Eine letzte erfolgreiche Antwort
+meldete das vorzeitige Ende nicht. Und bei bereits belegtem Warteplatz
+las die Anwendung noch einen weiteren Anfragetext ein.
+
+Die [Diensttests](../tools/glimmer/test_service.py) prüfen die Belegung
+vor und nach dem Einlesen. Das frühe Ablehnen verhindert das Auswerten
+des Texts. Ein Client kann bereits Bytes an den lokalen Anschluss
+geschickt haben. Im [Abschalttest](../tools/glimmer/test_inference.py)
+wartet der Dienst mit nachgebildeter Erzeugung auf die angehaltene
+Bereinigung. Erst nach deren Freigabe und Rückkehr des Aufrufs endet
+die Modellinstanz. Diese Prüfung misst keine Freigabe von Grafikspeicher.
+
+Sechs weitere Gegenproben betrafen den [Rust-Client](../native/ai/glimmer/tests.rs)
+und die [Bedienung](../native/ui/tests/papers/glimmer.rs).
+Ein Hinweis auf das Dienstende sperrt weitere Textanfragen. Neue
+Zeitangaben dürfen die Frist der Probe verkürzen. Eine eigene neue
+Probe erhält eine unabhängige Frist. Die alte Antwort bleibt am
+ursprünglichen Auftrag. Die gemeinsame Prüfung über den Testdienst
+erhielt nach der Probe genau zwei Textanfragen. Die App akzeptierte
+die geprüfte letzte Antwort und blockierte die nächste Anfrage.
+
+Unter X11 unterbrach der lokale Testdienst in einer Variante von K11
+die Verbindung vor dem Antwortkopf. Die bisherige Analyse blieb
+erhalten. Nach einer neuen Probe an derselben Stelle war der Dienst
+wieder erreichbar. In einem zweiten Fensterlauf meldete der Dienst sein
+Ende während der Lebenslaufanpassung. Bei Auftragsannahme waren noch
+mehr als 600 Sekunden übrig. Die App erlaubte die Auswahl und Übernahme
+der letzten geprüften Änderung, sperrte neue Anfragen und setzte beide
+Einwilligungen zurück. Beide Läufe verwendeten erfundene Texte und
+vorgegebene Antworten in einer isolierten Umgebung.
+
+Die [Gerätevorprüfung](../tools/glimmer/README.md#einmalige-einrichtung)
+kommt ohne Modell, Zugang oder Dienststart aus. Mit simuliertem
+Grafikspeicher scheiterten 24 GiB für das Standardprofil und 26 GiB
+für den Langkontext. Die rechnerische Vorprüfung mit 26 GiB für das
+Standardprofil und 32 GiB für den Langkontext bestand. Eine Aussage
+über den tatsächlichen Betrieb erfordert eine Messung am jeweiligen Gerät.
+
 ## Auswertung
 
 Jede Zeile ist ein neuer, unabhängiger Auftrag. Ausschließlich die Texte aus den Eingabespalten gelangen an das Modell. Die IDs und Sollwerte bleiben in der lokalen Auswertung. `∅` bedeutet JSON-null. `\n` und `\r\n` stehen für echte Zeilenumbrüche. Für A und G ist der ganze Anzeigensatz das Referenzzitat. Bei `match` ist der Lebenslaufsatz das zweite Referenzzitat. Bei allen anderen Kategorien muss `cv_quote` als null vorhanden sein. Ein kürzerer wortgetreuer Beleg genügt nur, wenn der vollständige lokale Zusammenhang einschließlich Einschränkungen die Aussage stützt. Körperlich zusammengehörige Zeichen wie C++ dürfen nicht abgeschnitten werden.

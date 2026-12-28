@@ -12,8 +12,13 @@ Modell und vorgeschlagene Änderungen können fehlerhaft sein.
 - Linux x86-64, Python 3.12 und `uv`. Der ausgewählte vLLM-Build verwendet
   Torch 2.14.0 mit CUDA 13.2. Die [NVIDIA-Versionshinweise](https://docs.nvidia.com/cuda/archive/13.2.0/cuda-toolkit-release-notes/)
   nennen die passenden Treiber. Der Dienst prüft die CUDA-Fähigkeit und den
-  freien Speicher beim Start. Auf einem Rechner ohne passende GPU bleibt
-  JobFINDER ohne KI nutzbar.
+  freien Speicher beim Start. Der Grafikprozessor braucht Compute
+  Capability 10 oder höher. Selbst eine vollständig freie Karte mit
+  24 GiB verfehlt das Mindestbudget. Für das Standardprofil liegt die
+  rechnerische Untergrenze inklusive Reserve bei rund 24,58 GiB, für
+  den langen Kontext bei 26,48 GiB. Dabei ist der gesamte Speicher
+  als frei angenommen. Der tatsächliche Bedarf kann höher liegen.
+  Auf einem Rechner ohne passende GPU bleibt JobFINDER ohne KI nutzbar.
 - [Muse Glimmer 1.5 NVFP4](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-NVFP4/tree/10be8b0abc62ea899ac715f7d9ad29517b203604)
   und [DFlash-2-Assistent](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant/tree/29586efd3008f8df8f0c6fd573ec283e3cd85e43)
   belegen zusammen rund 19,3 GB auf dem Datenträger. Die Laufzeit, ihr
@@ -40,6 +45,16 @@ uv venv --seed --python 3.12 .venv
 wheel='https://wheels.vllm.ai/96f243f7f58e699c4436ebfd12fb717364585951/vllm-0.36.0rc1.dev912%2Bg96f243f7f-cp311-abi3-manylinux_2_28_x86_64.whl#sha256=60df92aad21edb530d2a1a37ac36c61cd11e88e0fdf34c526659fcdb7c874dd0'
 uv pip install --torch-backend=cu132 "$wheel" transformers==5.27.0 aiohttp==3.14.5 jsonschema==4.26.0
 uv pip check
+python tools/glimmer/serve.py --check-device
+```
+
+Die Vorprüfung braucht weder Modell noch Zugang. Sie prüft die lokale
+Torch-Version, CUDA, die Kartenfähigkeit und das Speicherbudget, bindet
+keinen Anschluss und beendet sich sofort wieder. Für die optionale
+Langkontextprüfung `--long-context` ergänzen. Erst nach bestandener
+Vorprüfung die Rechenkerne und die beiden Modellstände laden.
+
+```sh
 vllm download-kernels
 python tools/glimmer/prepare.py --download
 ```
@@ -100,7 +115,13 @@ verwenden. Bei jedem neuen Start erneut eingeben.
   beim Eingang des Auftrags an. Der Client zählt ab dem Beginn der
   Übermittlung der Probe. Er hält die letzten 183 Sekunden für die
   Auswertung und das Beenden frei. Vorher beauftragte Texte und eine
-  bereits offene Vorschau behalten ihre Zuordnung.
+  bereits offene Vorschau behalten ihre Zuordnung. Nachfolgende
+  Antworten können dieses Zeitfenster nur verkürzen. Bei vorzeitigem
+  Ende während einer Auswertung meldet der Dienst an der letzten
+  Antwort zusätzlich `X-Glimmer-Closing: 1`. Eine vollständig geprüfte
+  Antwort lässt sich noch verwenden. Vor einem weiteren Versand muss
+  die Verbindung erneut geprüft werden. Dasselbe gilt, wenn die
+  Verbindung während der Übertragung abreißt.
   Die Angaben zu Profil, Sitzung und Zeit sind für JobFINDER erforderlich.
   Deshalb App und Dienst aus demselben Stand verwenden.
   Ohne Sitzung akzeptiert der Dienst von JobFINDER zur Texterzeugung
@@ -146,7 +167,10 @@ verwenden. Bei jedem neuen Start erneut eingeben.
 - Bei Überlast, Speicherfehler, fehlendem Schema oder Abbruch wird keine
   Ersatzanfrage versendet. Nach Abbruch wird die laufende Erzeugung
   beendet und der Cache geleert. Fehlt die Bestätigung, sperrt sich der
-  Dienst für weitere Anfragen. Im Zweifel die bisherigen Unterlagen in der App
+  Dienst für weitere Anfragen. Beim Beenden wartet er bis zu eine
+  Sekunde auf die letzte Antwort. Anschließend fordert er den Abbruch
+  an und wartet begrenzte Zeit auf die Bereinigung, bevor er die
+  Modellinstanz beendet. Im Zweifel die bisherigen Unterlagen in der App
   von Hand bearbeiten. Erst nach Ende aller Aufträge einen anderen Dienst
   auf derselben GPU starten.
 

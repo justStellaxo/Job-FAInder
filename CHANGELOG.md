@@ -52,6 +52,10 @@
   belegt diese Qualifikation für die einstellende Person nicht.
   Pflichten für eine einzelne Gruppe werden in den geprüften Listen
   nicht auf alle Bewerber übertragen.
+- Mit `--check-device` lässt sich der verfügbare Grafikspeicher vor dem
+  Modelldownload prüfen. Endet der Dienst während der letzten Antwort
+  oder bricht die Verbindung ab, prüfe sie vor dem nächsten Versand
+  mit **Glimmer testen** erneut.
 - Wenn die verbleibende Zeit für eine lokale Auswertung zu knapp ist,
   sperrt JobFINDER weitere Anfragen. Bereits geprüfte Vorschläge lassen
   sich weiter bearbeiten und als Entwurf speichern. Nach einem Ausfall

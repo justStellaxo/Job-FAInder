@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 async def main():
     seen = []
+    stopping = asyncio.Event()
 
     async def fictional(body):
         name = body["response_format"]["json_schema"]["name"]
@@ -35,6 +36,8 @@ async def main():
                     ]
                 }
             )
+        # Simulate an early service stop after admitting the final request.
+        stopping.set()
         return json.dumps(
             {
                 "hints": [
@@ -52,6 +55,7 @@ async def main():
         {"jobfainder": "fictional-local-jobfinder-fixture"},
         fictional,
         deadline=asyncio.get_running_loop().time() + 900,
+        stop=stopping,
     )
     async with TestServer(app, host="127.0.0.1") as server:
         process = await asyncio.create_subprocess_exec(
