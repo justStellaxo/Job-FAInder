@@ -404,6 +404,8 @@ pub(super) struct App {
     /// Stage chosen for an application already sent, waiting for confirmation.
     correction: Option<details::Correction>,
     unsaved: BTreeSet<String>,
+    /// AI answers that arrived but could not be written yet.
+    unsaved_reports: apply::Reports,
     profile_unsaved: bool,
     /// Deletions and restores can reuse a numeric ID. Do not retain earlier text.
     forget_editors: bool,
@@ -525,6 +527,7 @@ impl App {
             undo: None,
             correction: None,
             unsaved: BTreeSet::new(),
+            unsaved_reports: Default::default(),
             profile_unsaved: false,
             forget_editors: false,
             close_unsaved: false,
@@ -632,6 +635,7 @@ impl App {
     fn discard_inputs(&mut self) {
         self.forget_editors = true;
         self.parked.clear();
+        self.unsaved_reports.clear();
         self.apply.leave_entry();
         self.profile_text = None;
         self.finder.replace_inputs(Default::default());
@@ -658,6 +662,7 @@ impl App {
         self.new_name.clear();
         self.undo = None;
         self.unsaved.clear();
+        self.unsaved_reports.clear();
         self.cv_skills = None;
         self.detail = Default::default();
         self.erase = Default::default();
@@ -700,6 +705,7 @@ impl App {
     fn saved(&mut self, message: &str) {
         if !self.profile_unsaved
             && self.unsaved.is_empty()
+            && self.unsaved_reports.is_empty()
             && (self.run.is_none() || self.live.is_some())
         {
             self.error.clear();
@@ -746,6 +752,7 @@ impl App {
     }
 
     fn save_entries(&mut self) -> Result<()> {
+        self.save_reports()?;
         if self.unsaved.is_empty() {
             return Ok(());
         }
@@ -1724,7 +1731,11 @@ impl App {
             self.error.clear();
         }
         let lost_run = self.run.is_some() && self.live.is_none();
-        if lost_run || !self.unsaved.is_empty() || self.profile_unsaved {
+        if lost_run
+            || !self.unsaved.is_empty()
+            || !self.unsaved_reports.is_empty()
+            || self.profile_unsaved
+        {
             if ui.button("Erneut speichern").clicked() {
                 self.save_all()?;
                 self.error.clear();
@@ -1739,6 +1750,12 @@ impl App {
                     ui.strong(format!(
                         "Nicht gespeicherte Stellen: {}",
                         self.unsaved.len()
+                    ));
+                }
+                if !self.unsaved_reports.is_empty() {
+                    ui.strong(format!(
+                        "Nicht gespeicherte KI-Antworten: {}",
+                        self.unsaved_reports.len()
                     ));
                 }
             }
@@ -1889,7 +1906,10 @@ impl App {
             self.closing = true;
             return false;
         }
-        if (self.run.is_some() || !self.unsaved.is_empty() || self.profile_unsaved)
+        if (self.run.is_some()
+            || !self.unsaved.is_empty()
+            || !self.unsaved_reports.is_empty()
+            || self.profile_unsaved)
             && !self.close_unsaved
             && let Err(err) = self.save_all()
         {

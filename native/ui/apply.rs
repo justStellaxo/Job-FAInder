@@ -27,6 +27,28 @@ fn answer_origin(source: Option<&AnswerSource>, job: &str, cv: &str) -> String {
     format!("{provider} · {used}{change}")
 }
 
+/// Answers by posting and kind, in the order of their keys.
+pub(super) type Reports = std::collections::BTreeMap<(String, bool), Report>;
+
+/// A request may have been paid for and cannot be repeated for free. Keep
+/// its answer apart from the saved one until it could be written.
+pub(super) struct Report {
+    text: String,
+    source: Option<Box<AnswerSource>>,
+}
+
+impl Report {
+    fn put(&self, e: &mut Entry, interview: bool) {
+        let (text, source) = if interview {
+            (&mut e.interview, &mut e.interview_source)
+        } else {
+            (&mut e.analysis, &mut e.analysis_source)
+        };
+        text.clone_from(&self.text);
+        source.clone_from(&self.source);
+    }
+}
+
 fn report_name(interview: bool) -> &'static str {
     if interview {
         "Gesprächsvorbereitung"
@@ -169,6 +191,8 @@ struct MailBundle {
     original: Option<Attachment>,
     documents: Vec<Attachment>,
 }
+
+const REPORT_UNSAVED: &str = "Die neue Antwort konnte nicht gespeichert werden. Sie steht bei der Stelle bereit, die bisherige Fassung bleibt erhalten. Bitte freien Speicher und Schreibrechte prüfen und erneut speichern.";
 
 const WRONG_PERSON: &str = "Anrede oder Anschrift passt nicht zum Empfänger. Bitte den Kontakt in Anschreiben und E-Mail prüfen und den Namen anpassen oder neutral formulieren.";
 
@@ -515,6 +539,7 @@ impl App {
                 ui.label(&self.answer);
             });
         }
+        self.waiting_reports(ui, key);
         let e = &self.w.entries[key];
         let reveal = self.apply.reveal_report.take();
         let mut delete_report = None;
@@ -655,16 +680,18 @@ impl App {
             &e.job.with_employer(e.board.as_ref()).text(),
             used_cv.then_some(self.w.profile.cv.as_str()),
         )));
-        let text = format!("Stand {}\n{text}", now());
-        if interview {
-            e.interview = text;
-            e.interview_source = source;
-        } else {
-            e.analysis = text;
-            e.analysis_source = source;
+        let report = Report {
+            text: format!("Stand {}\n{text}", now()),
+            source,
+        };
+        report.put(&mut e, interview);
+        let slot = (key.to_owned(), interview);
+        if self.db.save_entry(self.id, key, &e).is_err() {
+            self.unsaved_reports.insert(slot, report);
+            self.close_unsaved = false;
+            return Err(anyhow!(REPORT_UNSAVED));
         }
-        self.db.save_entry(self.id,key,&e).map_err(|_|anyhow!(
-            "Die neue Antwort konnte nicht gespeichert werden. Die bisherige Fassung bleibt erhalten."))?;
+        self.unsaved_reports.remove(&slot);
         let name = report_name(interview);
         if self.selected.as_deref() == Some(key) {
             self.apply.reveal_report = Some(name);
@@ -678,6 +705,56 @@ impl App {
         self.w.entries.insert(key.to_owned(), e);
         self.unsaved.remove(key);
         Ok(())
+    }
+
+    /// Repeat the save of answers that arrived while the disk was unavailable.
+    pub(super) fn save_reports(&mut self) -> Result<()> {
+        while let Some(((key, interview), report)) = self.unsaved_reports.first_key_value() {
+            let key = key.clone();
+            if let Some(mut e) = self.w.entries.get(&key).cloned() {
+                report.put(&mut e, *interview);
+                if self.db.save_entry(self.id, &key, &e).is_err() {
+                    self.close_unsaved = false;
+                    return Err(anyhow!(REPORT_UNSAVED));
+                }
+                self.w.entries.insert(key.clone(), e);
+                self.unsaved.remove(&key);
+            }
+            self.unsaved_reports.pop_first();
+        }
+        Ok(())
+    }
+
+    /// The answer stays readable while it cannot be saved.
+    fn waiting_reports(&mut self, ui: &mut Ui, key: &str) {
+        let mut discard = None;
+        for interview in [false, true] {
+            let slot = (key.to_owned(), interview);
+            let Some(report) = self.unsaved_reports.get(&slot) else {
+                continue;
+            };
+            let name = report_name(interview);
+            ui.group(|ui| {
+                let title = format!("Neue {name} · noch nicht gespeichert");
+                ui.label(design::bold(ui, title, 17.));
+                ui.small("Ungeprüfte KI-Antwort. Mit „Erneut speichern“ ersetzt sie die bisherige Fassung.");
+                ui.label(&report.text);
+                ui.push_id(("waiting", key, interview, &report.text), |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        if ui.button(format!("Neue {name} kopieren")).clicked() {
+                            ui.ctx().copy_text(report.text.clone());
+                        }
+                        if ui.button(format!("Neue {name} verwerfen")).clicked() {
+                            discard = Some(slot);
+                        }
+                    });
+                });
+            });
+        }
+        if let Some(slot) = discard {
+            self.unsaved_reports.remove(&slot);
+            self.saved("Neue KI-Antwort verworfen. Die bisherige Fassung bleibt erhalten.");
+        }
     }
 
     fn compare(&mut self, ui: &mut Ui, key: &str, request: Option<Section>) -> Result<()> {

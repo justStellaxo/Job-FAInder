@@ -440,6 +440,8 @@ impl App {
             // A running search may still hold scores based on the old CV.
             self.settled()?;
             self.db.clear_cv(self.id, &mut self.w, self.erase)?;
+            // An answer still waiting to be saved may quote the CV too.
+            self.unsaved_reports.clear();
             self.forget_editors = true;
             self.cv_skills = None;
             self.apply = Default::default();

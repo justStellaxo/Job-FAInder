@@ -63,6 +63,7 @@ impl App {
                 self.id = 0;
                 self.profiles.clear();
                 self.unsaved.clear();
+                self.unsaved_reports.clear();
                 self.profile_unsaved = false;
                 self.undo = None;
                 self.select(None);
