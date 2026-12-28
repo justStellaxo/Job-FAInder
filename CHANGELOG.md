@@ -20,6 +20,9 @@
   passenden Lebenslaufbeleg nur einmal. Die Zustimmung zum Einbeziehen
   des Lebenslaufs erlischt auch nach einer Aktualisierung der Stelle.
   Der Link zur separaten Einrichtung funktioniert im entpackten Handbuch.
+- Glimmer berücksichtigt auch Alternativen im nächsten Absatz. Aufgaben
+  von Dienstleistern und Lernziele in einer Liste gelten nicht als
+  eigene Berufserfahrung. Unveränderter Lebenslauftext bleibt bestätigt.
 - Gespeicherte KI-Antworten nennen den verwendeten Anbieter und zeigen,
   ob die Anzeige oder der einbezogene Lebenslauf inzwischen geändert
   wurde. Beim Kopieren bleiben diese Hinweise erhalten. Beim Wechsel

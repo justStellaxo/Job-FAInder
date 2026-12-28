@@ -384,7 +384,10 @@ sind getrennte Teilnachweise.
   ergaben sich nach den Korrekturen zehn passende Fragen, vier innerhalb
   der Frist. Die [Übergabe in die Bewerbungsunterlagen](lokale-kipruefung.md#fremde-kenntnisse-und-änderungen-im-lebenslauf-am-28122026)
   verlangt eine Einzelbestätigung für fremde Qualifikationen und weist
-  auf ausgelassene Änderungsvorschläge hin.
+  auf ausgelassene Änderungsvorschläge hin. Auch bei
+  [Listen und Alternativen](lokale-kipruefung.md#listen-und-alternativen-am-28122026)
+  müssen die Überschrift und der folgende Absatz berücksichtigt werden.
+  Fremde Tätigkeiten dürfen keine eigenen Qualifikationen belegen.
 - **KI-03 · Client und Oberfläche geprüft, Geräteprüfung offen.** Ohne Zustimmung je Anfrage bleibt der Lebenslauf lokal
   in der App. Keine externen Ausweichanfragen, Proxys oder Weiterleitungen.
   Abbruch, geänderte Daten, fehlender Dienst und Überlänge hinterlassen

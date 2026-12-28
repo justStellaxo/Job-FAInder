@@ -51,7 +51,8 @@ python tools/glimmer/serve.py --check-device
 Die Vorprüfung braucht weder Modell noch Zugang. Sie prüft die lokale
 Torch-Version, CUDA, die Kartenfähigkeit und das Speicherbudget, bindet
 keinen Anschluss und beendet sich sofort wieder. Für die optionale
-Langkontextprüfung `--long-context` ergänzen. Erst nach bestandener
+Langkontextprüfung `--long-context` ergänzen. Strg+C beendet die
+Vorprüfung mit Status 130. Erst nach bestandener
 Vorprüfung die Rechenkerne und die beiden Modellstände laden.
 
 ```sh

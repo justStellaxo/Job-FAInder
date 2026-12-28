@@ -97,9 +97,7 @@ impl<'a> Lines<'a> {
 }
 
 fn needs_context(line: &str) -> bool {
-    cv::denial_heading(line)
-        || (!line.ends_with(['.', '!', '?']) && cv::non_personal_skill(line))
-        || (line.ends_with(':') && cv::personal_skill_context(line) != line)
+    cv::denial_heading(line) || cv::non_personal_heading(line)
 }
 
 fn denied_group(line: &str) -> bool {
@@ -968,6 +966,66 @@ fn shared_word_stems_and_lists_in_recruiting_are_not_the_authors_skills() {
                 .statements
                 .iter()
                 .all(|s| s.confirmations.is_empty())
+        );
+    }
+}
+
+#[test]
+fn supplier_bullets_cannot_confirm_new_personal_claims_in_a_document() {
+    let today = chrono::Local::now().date_naive();
+    for heading in [
+        "## Leistungen des externen Dienstleisters\n",
+        "Leistungen des externen Dienstleisters:\n",
+        "Leistungen des externen Dienstleisters:",
+        "Aufgaben der Kollegin:",
+        "Lernziele",
+    ] {
+        let cv = format!(
+            "Ich koordinierte die Migration.\n\n{heading}\n• Wartung der Server\n  am Wochenende.\n• Betrieb von Kubernetes"
+        );
+        let p = Profile {
+            cv: cv.clone(),
+            ..Default::default()
+        };
+        let mut e = Entry {
+            draft: "Ich nutze Kubernetes.".into(),
+            letter: "Ich nutze Kubernetes.".into(),
+            ..Default::default()
+        };
+        e.job.description = "Erfahrung mit Kubernetes ist erforderlich.".into();
+        let result = evidence(&e, &p, today);
+        for kind in ["Lebenslauf", "Anschreiben"] {
+            assert!(
+                result.statements.iter().any(|s| s.document == kind
+                    && s.text == "Ich nutze Kubernetes."
+                    && s.confirmations.iter().any(|(_, confirmed)| !*confirmed)),
+                "{kind} {heading}"
+            );
+        }
+        let interview = super::questions(&e.job, &p.cv, &[]).join("\n");
+        assert!(
+            interview.contains("Eigene Erfahrung ist nicht belegt"),
+            "{heading} {interview}"
+        );
+        let own = Profile {
+            cv: format!("{cv}\n\nBerufserfahrung\nIch nutze Kubernetes täglich."),
+            ..Default::default()
+        };
+        assert!(
+            evidence(&e, &own, today)
+                .statements
+                .iter()
+                .all(|s| s.confirmations.is_empty()),
+            "{heading}"
+        );
+        e.draft = cv.clone();
+        e.letter = cv;
+        assert!(
+            evidence(&e, &p, today)
+                .statements
+                .iter()
+                .all(|s| s.confirmations.is_empty()),
+            "{heading}"
         );
     }
 }

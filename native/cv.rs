@@ -970,6 +970,25 @@ pub(crate) fn non_personal_skill(text: &str) -> bool {
     NON_PERSONAL.is_match(text) || application_intent(text)
 }
 
+/// A list of plans, recruiting criteria or work done by someone else
+/// cannot establish the author's own experience. Keep the heading in
+/// literal quotations, even when it has no trailing colon.
+pub(crate) fn non_personal_heading(line: &str) -> bool {
+    static FOREIGN: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(concat!(
+            r"(?i)^(?:leistungen|aufgaben|tätigkeiten|arbeiten|zuständigkeiten|verantwortung|kenntnisse|kompetenzen)",
+            r"\s+(?:der|des|eines|einer|von|unser\w*|mein\w*)\s+(?:extern\w*\s+)?",
+            r"(?:dienstleister\w*|auftragnehmer\w*|lieferant\w*|partner\w*|kolleg\w*|",
+            r"vorgesetzt\w*|mitarbeit\w*|kund\w*|fremdfirm\w*|subunternehmer\w*)\s*[:：]?$"
+        )).unwrap()
+    });
+    let text = heading(line).map_or_else(|| line.trim(), |(_, title)| title);
+    !text.ends_with(['.', '!', '?'])
+        && (non_personal_skill(text)
+            || FOREIGN.is_match(text)
+            || text.ends_with(':') && personal_skill_context(text) != text)
+}
+
 /// Only an independent activity can support a new personal skill claim.
 /// The complete original CV remains available for literal quotation.
 pub(crate) fn personal_skill_context(text: &str) -> &str {
@@ -1042,6 +1061,20 @@ pub(crate) fn denied_items(text: &str) -> impl Fn(usize) -> bool {
     qualified_items(text, denial_heading)
 }
 
+/// Wrapped lines belong to the same bullet. Plain-text imports may
+/// remove the indentation before a continuation such as "am Wochenende".
+pub(crate) fn continues_item(previous: &str, line: &str) -> bool {
+    let next = line.trim();
+    !next.is_empty()
+        && !next.ends_with(':')
+        && !next.starts_with("Ich ")
+        && bullet(next).is_none()
+        && heading(next).is_none()
+        && (wraps(previous, line, true)
+            || !previous.trim_end().ends_with(['.', '!', '?', ':'])
+                && next.starts_with(char::is_lowercase))
+}
+
 /// Retain headings and their list items as a single unit for review.
 pub(crate) fn qualified_items(
     text: &str,
@@ -1051,17 +1084,27 @@ pub(crate) fn qualified_items(
     if text.contains('\n') {
         let mut start = None;
         let mut wrapped = false;
+        let mut previous_item = None;
         let mut end = 0;
-        for line in text.split_inclusive('\n') {
+        for raw in text.split_inclusive('\n') {
             let at = end;
-            end += line.len();
-            let line = line.trim();
+            end += raw.len();
+            let line = raw.trim();
+            let item = bullet(line);
+            let continuation = previous_item.is_some_and(|prev| continues_item(prev, raw));
+            previous_item = (item.is_some() || continuation).then_some(raw);
             if let Some(first) = start {
-                if let Some(body) = bullet(line) {
-                    wrapped = body.is_empty();
+                // Markdown and PDF imports can insert blank lines before or
+                // between bullets. Do not absorb a new free-standing sentence.
+                if line.is_empty() {
+                    wrapped = false;
                     continue;
                 }
-                if wrapped && !line.is_empty() && heading(line).is_none() {
+                if item.is_some() || continuation {
+                    wrapped = item == Some("");
+                    continue;
+                }
+                if wrapped && heading(line).is_none() {
                     wrapped = false;
                     continue;
                 }

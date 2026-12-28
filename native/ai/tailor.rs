@@ -686,12 +686,14 @@ fn apply_normalized(plan: Plan, job: &str, cv: &str) -> Result<Proposal> {
         }
         seen.insert(line);
     }
-    let in_denial = cv::denied_items(cv);
+    let restricted = cv::qualified_items(cv, |line| {
+        cv::denial_heading(line) || cv::non_personal_heading(line)
+    });
     let mut edits = plan
         .edits
         .iter()
         .filter_map(|edit| edit.location(job, cv))
-        .filter(|(range, _)| !in_denial(range.start))
+        .filter(|(range, _)| !restricted(range.start))
         .collect::<Vec<_>>();
     edits.sort_unstable_by_key(|(range, _)| range.start);
     if edits.windows(2).any(|pair| pair[0].0 == pair[1].0) {
@@ -1397,5 +1399,25 @@ mod tests {
             edits: vec![edit(old, "Ich entwickle Tests in Rust")],
         };
         assert!(apply(plan, JOB, &cv).is_err());
+    }
+
+    #[test]
+    fn foreign_activity_lists_and_goals_cannot_be_promoted_by_a_rewrite() {
+        let job = "Sie automatisieren Tests mit Rust.";
+        let from = "Ich habe mit Rust Tests automatisiert.";
+        let reply=json!({"edits":[{"cv_quote":from,"job_quote":job,"rewrite":"Tests mit Rust automatisiert."}]}).to_string();
+        let cancel = AtomicBool::new(false);
+        for heading in [
+            "## Leistungen des externen Dienstleisters\n",
+            "Leistungen des externen Dienstleisters:\n",
+            "Leistungen des externen Dienstleisters:",
+            "Lernziele",
+            "Aufgaben der Kollegin:",
+        ] {
+            let cv = format!("{heading}\n• Wartung der Server\n• {from}");
+            assert!(checked(&reply, job, &cv, &cancel).is_err(), "{heading}");
+        }
+        let cv = format!("Berufserfahrung\n• Wartung der Server\n• {from}");
+        assert!(checked(&reply, job, &cv, &cancel).is_ok());
     }
 }

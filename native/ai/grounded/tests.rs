@@ -1451,3 +1451,199 @@ fn a_preference_question_needs_the_verified_subject_and_must_keep_exceptions() {
     let required = hint(Category::Gap, JOB, None);
     assert!(render(&INTERVIEW, vec![required], JOB, cv).is_err());
 }
+
+#[test]
+fn supplier_services_and_learning_targets_never_turn_into_personal_experience() {
+    for heading in [
+        "## Leistungen des externen Dienstleisters\n",
+        "Leistungen des externen Dienstleisters:\n",
+        "Leistungen des externen Dienstleisters:",
+        "Leistungen des externen Dienstleisters",
+        "Aufgaben der Kollegin:",
+        "Lernziele",
+        "Lernziele:",
+    ] {
+        let job = "Fachkraft\nBeispielwerk\nBremen\nErfahrung mit Kubernetes ist erforderlich. Sie prüfen Waren.";
+        let cv = format!(
+            "Ich koordinierte die Migration.\n\n{heading}\n• Betrieb von Kubernetes\n• Wartung der Server"
+        );
+        for task in [&ANALYSIS, &INTERVIEW] {
+            let item = hint(
+                Category::Match,
+                "Kubernetes",
+                Some("Betrieb von Kubernetes"),
+            );
+            assert!(
+                render(
+                    task,
+                    vec![hint(
+                        Category::Match,
+                        "Kubernetes",
+                        Some("Betrieb von Kubernetes")
+                    )],
+                    job,
+                    Some(&cv)
+                )
+                .is_err(),
+                "{heading}"
+            );
+            let independent = hint(Category::Task, "Waren", None);
+            let report = render(task, vec![item, independent], job, Some(&cv)).unwrap();
+            assert!(
+                report.contains("Sie prüfen Waren.") && !report.contains("Kubernetes"),
+                "{heading}\n{report}"
+            );
+            let own = format!("{cv}\n\nBerufserfahrung\nIch nutze Kubernetes täglich.");
+            let good = hint(
+                Category::Match,
+                "Kubernetes",
+                Some("Ich nutze Kubernetes täglich."),
+            );
+            let report = render(task, vec![good], job, Some(&own)).unwrap();
+            assert!(
+                report.contains("Ich nutze Kubernetes täglich.")
+                    && !report.contains("widersprüchlich"),
+                "{heading}\n{report}"
+            );
+        }
+    }
+}
+
+#[test]
+fn an_alternative_in_the_next_sentence_is_part_of_the_requirement() {
+    let cv = "Ich arbeite mit Java.";
+    let needed = "Erfahrung mit Python ist erforderlich.";
+    for separator in [" ", "\n", "\n\n", "\r\n\r\n"] {
+        for other in [
+            "Alternativ genügt Erfahrung mit Java.",
+            "• Alternativ genügt Erfahrung mit Java.",
+            "Wahlweise akzeptieren wir Java.",
+            "Oder Sie haben Erfahrung mit Java.",
+        ] {
+            let job = format!(
+                "Entwicklung\nBeispielwerk\nHamburg\n{needed}{separator}{other} Sie zählen Pakete."
+            );
+            for task in [&ANALYSIS, &INTERVIEW] {
+                let gap = hint(Category::Gap, needed, None);
+                assert!(
+                    render(
+                        task,
+                        vec![hint(Category::Gap, needed, None)],
+                        &job,
+                        Some(cv)
+                    )
+                    .is_err(),
+                    "{other}"
+                );
+                let wording = hint(Category::Requirement, "Python", None);
+                let report = render(task, vec![wording, gap], &job, Some(cv)).unwrap();
+                assert!(
+                    report.contains(&format!("Alternative „{needed} {other}“")),
+                    "{report}"
+                );
+                assert!(
+                    !report.contains("Pflicht")
+                        && !report.contains("kein eindeutiger Beleg")
+                        && !report.contains("Pakete"),
+                    "{report}"
+                );
+            }
+            let context = super::edit_evidence(&job);
+            assert_eq!(context(needed), Some(format!("{needed} {other}")));
+        }
+    }
+}
+
+#[test]
+fn an_alternative_application_method_does_not_change_a_requirement() {
+    let needed = "Erfahrung mit Python ist erforderlich.";
+    for other in [
+        "Alternativ bewerben Sie sich online.",
+        "Alternativ können Sie Ihre Bewerbung per Post senden.",
+        "Alternativ schreiben Sie an demo@example.invalid.",
+    ] {
+        let job = format!("Entwicklung\nBeispielwerk\nHamburg\n{needed} {other}");
+        let report = render(
+            &ANALYSIS,
+            vec![hint(Category::Requirement, "Python", None)],
+            &job,
+            None,
+        )
+        .unwrap();
+        assert!(report.contains(&format!("Pflicht „{needed}“")), "{report}");
+        assert!(!report.contains("Alternativ"), "{report}");
+    }
+}
+
+#[test]
+fn a_wrapped_bullet_keeps_the_scope_of_the_following_items() {
+    for continuation in [
+        "  am Wochenende.",
+        "am Wochenende.",
+        "\tauch an Feiertagen.",
+    ] {
+        let job = format!(
+            "Fachkraft\nBeispielwerk\nBremen\nNur für Vollzeitkräfte:\n• Sie koordinieren die Einsätze\n{continuation}\n• Rufbereitschaft ist Pflicht.\nWeitere Aufgaben:\n• Sie prüfen Waren."
+        );
+        for task in [&ANALYSIS, &INTERVIEW] {
+            let report = render(
+                task,
+                vec![
+                    hint(Category::Requirement, "Rufbereitschaft", None),
+                    hint(Category::Task, "Waren", None),
+                ],
+                &job,
+                None,
+            )
+            .unwrap();
+            assert!(
+                report.contains("Sie prüfen Waren.") && !report.contains("Rufbereitschaft"),
+                "{report}"
+            );
+        }
+        let context = super::edit_evidence(&job);
+        assert!(context("Rufbereitschaft").is_none());
+        assert!(context("Waren").is_some());
+    }
+}
+
+#[test]
+fn a_training_recipient_is_not_a_denial_of_a_separate_personal_example() {
+    let job = "Erfahrung mit SQL ist erforderlich.";
+    let own = "Ich nutze SQL täglich.";
+    for second in [
+        "Ich schule Kolleginnen und Kollegen in SQL.",
+        "Meine Kollegin nutzt SQL.",
+    ] {
+        for task in [&ANALYSIS, &INTERVIEW] {
+            let cv = format!("{own} {second}");
+            let good = hint(Category::Match, "SQL", Some(own));
+            let report = render(
+                task,
+                vec![hint(Category::Match, "SQL", Some(own))],
+                job,
+                Some(&cv),
+            )
+            .unwrap();
+            assert!(
+                report.contains(own)
+                    && !report.contains("widersprüchlich")
+                    && !report.contains(second),
+                "{report}"
+            );
+            let false_claim = hint(Category::Match, "SQL", Some("Meine Kollegin nutzt SQL."));
+            assert!(
+                render(
+                    task,
+                    vec![false_claim],
+                    job,
+                    Some("Meine Kollegin nutzt SQL.")
+                )
+                .is_err()
+            );
+            let denied = format!("{own} Ich nutze SQL nicht. {second}");
+            let error = render(task, vec![good], job, Some(&denied)).unwrap_err();
+            assert!(error.to_string().contains("widersprüchlich"));
+        }
+    }
+}

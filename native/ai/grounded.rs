@@ -220,6 +220,40 @@ impl Passage {
         !self.excluded && !EXCLUDED.is_match(&self.clean) && FURTHER.is_match(&self.clean)
     }
 
+    // A colleague can receive training or use the same tool. That
+    // sentence is not itself proof against an independent personal example.
+    fn mentions_others_without_denial(&self) -> bool {
+        static OTHER: LazyLock<Regex> = LazyLock::new(|| {
+            Regex::new(r"(?i)\b(?:kolleg\w*|vorgesetzt\w*|arbeitgeber\w*|andere\w*)\b").unwrap()
+        });
+        !self.excluded
+            && OTHER.is_match(&self.clean)
+            && !UNCERTAIN.is_match(&OTHER.replace_all(&self.clean, " "))
+    }
+
+    // A second sentence or bullet can offer an equivalent qualification.
+    // Keep an alternative way of applying separate from the requirement.
+    fn offers_alternative(&self, next: &str) -> bool {
+        static ALTERNATIVE: LazyLock<Regex> =
+            LazyLock::new(|| Regex::new(r"(?i)^(?:alternativ|wahlweise|oder)\b").unwrap());
+        static APPLICATION: LazyLock<Regex> = LazyLock::new(|| {
+            Regex::new(
+                r"(?i)\b(?:bewerb\w*|bewirb\w*|online[- ]?formular|kontakt\w*|schreiben sie an)\b",
+            )
+            .unwrap()
+        });
+        !self.excluded
+            && matches!(
+                self.rule,
+                "Pflicht" | "Wunsch" | "Untergrenze" | "Alternative"
+            )
+            && ALTERNATIVE.is_match(cv::bullet(next).unwrap_or(next))
+            && !APPLICATION.is_match(next)
+            && !private(next)
+            && !private(&self.clean)
+            && self.original.chars().count() <= MAX_QUOTE_CHARS
+    }
+
     fn language_level(&self) -> Option<String> {
         static LEVEL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\b[a-c][12]\b").unwrap());
         if self.terms.len() != 1 || self.rule == "Keine Pflicht" {
@@ -262,14 +296,11 @@ impl Source {
     fn new(raw: &str, posting: bool) -> Self {
         let denied = cv::denied_items(raw);
         let mut blocks: Vec<(String, bool, &str, bool)> = Vec::new();
-        // A recruiter's list is neither personal experience nor evidence
-        // against a separate statement of the applicant's own experience.
-        let for_others = cv::qualified_items(raw, |line| {
-            !posting
-                && line.ends_with(':')
-                && !cv::non_personal_skill(line)
-                && cv::personal_skill_context(line) != line
-        });
+        // A list of other people's work or learning goals does not contradict
+        // a separate example of the applicant's own experience.
+        let for_others =
+            cv::qualified_items(raw, |line| !posting && cv::non_personal_heading(line));
+        let mut previous_item = None;
         let mut list_rule = "";
         let mut at = 0;
         let mut list = false;
@@ -278,7 +309,9 @@ impl Source {
         let header = posting && raw.splitn(4, '\n').count() == 4;
         for (i, line) in raw.split_inclusive('\n').enumerate() {
             let item = cv::bullet(line.trim()).is_some();
-            if !item && !line.trim().is_empty() {
+            let continuation = previous_item.is_some_and(|prev| cv::continues_item(prev, line));
+            previous_item = (item || continuation).then_some(line);
+            if !item && !continuation && !line.trim().is_empty() {
                 list = excludes_list(line, posting);
                 list_rule = if posting && !list {
                     match line.trim().to_lowercase().as_str() {
@@ -293,7 +326,7 @@ impl Source {
                 };
             }
             let other = for_others(at);
-            let excluded = denied(at) || item && list || other;
+            let excluded = denied(at) || (item || continuation) && list || other;
             at += line.len();
             // A new list heading belongs to the following bullets, even if
             // the preceding list item was written without a final period.
@@ -326,8 +359,8 @@ impl Source {
                 block.push_str(line);
             }
         }
-        let mut passages = Vec::new();
-        for (text, excluded, list_rule, other) in blocks {
+        let mut passages: Vec<Passage> = Vec::new();
+        for (index, (text, excluded, list_rule, other)) in blocks.into_iter().enumerate() {
             let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
             let mut start = 0;
             let ends = text
@@ -337,8 +370,20 @@ impl Source {
                 .chain(std::iter::once(text.len()));
             for end in ends {
                 let sentence = text[start..end].trim();
+                let follows_description = !header || index > 3 || index == 3 && start > 0;
                 start = end;
                 if !sentence.is_empty() {
+                    let combined;
+                    let sentence = if posting
+                        && follows_description
+                        && !excluded
+                        && let Some(previous) = passages.pop_if(|p| p.offers_alternative(sentence))
+                    {
+                        combined = format!("{} {sentence}", previous.original);
+                        &combined
+                    } else {
+                        sentence
+                    };
                     let clean = normalize(sentence);
                     let rule = match condition(&clean) {
                         "" if !list_rule.is_empty() && !uncertain_posting(&clean) => list_rule,
@@ -436,7 +481,7 @@ impl Source {
             if !p.terms.iter().any(|s| s == term) {
                 continue;
             }
-            if !self.posting && p.learning_goal() {
+            if !self.posting && (p.learning_goal() || p.mentions_others_without_denial()) {
                 continue;
             }
             let uncertain = if self.posting {
@@ -487,7 +532,7 @@ fn comparison(
     sentence: &str,
 ) -> Option<(String, Option<String>)> {
     static QUALIFIED: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"(?i)\d|\b(?:jahr\w*|monat\w*|mindestens|oder|alternativ|zertifikat\w*|mehrjährig\w*|experte\w*|ausgezeichnet\w*|fundiert\w*|fortgeschritten\w*)\b").unwrap()
+        Regex::new(r"(?i)\d|\b(?:jahr\w*|monat\w*|mindestens|oder|alternativ|wahlweise|zertifikat\w*|mehrjährig\w*|experte\w*|ausgezeichnet\w*|fundiert\w*|fortgeschritten\w*)\b").unwrap()
     });
     static AFFIRMATIVE: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(concat!(

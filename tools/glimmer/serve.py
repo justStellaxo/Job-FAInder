@@ -252,7 +252,9 @@ def main():
                 return 0
             asyncio.run(serve(tokens, options.minutes, options.long_context, notify))
         except KeyboardInterrupt:
-            pass
+            if options.check_device:
+                notify("Vorprüfung abgebrochen. Kein Modell geladen.")
+                return 130
         except inference.InferenceError as error:
             notify(
                 {

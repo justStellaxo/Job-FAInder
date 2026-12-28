@@ -168,6 +168,22 @@ class TestModel(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(model.InferenceError, "unexpected_template"):
             model.prompt(tok, request(), model.STANDARD)
 
+    def test_cancelled_device_check_cannot_authorize_following_downloads(self):
+        from contextlib import nullcontext
+
+        output = []
+        with (
+            fake_runtime() as (_, build, device),
+            patch.object(sys, "argv", ["serve.py", "--check-device"]),
+            patch.object(serve, "private_output", return_value=nullcontext(output.append)),
+            patch.object(serve, "credentials", side_effect=AssertionError),
+        ):
+            device.mem_get_info.side_effect = KeyboardInterrupt
+            self.assertEqual(serve.main(), 130)
+            self.assertEqual(output, ["Vorprüfung abgebrochen. Kein Modell geladen."])
+            build.assert_not_called()
+            prepare.prepare.assert_not_called()
+
     def test_device_check_requires_no_credentials_model_kernels_or_listener(self):
         from contextlib import nullcontext
 

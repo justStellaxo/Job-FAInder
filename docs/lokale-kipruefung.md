@@ -987,6 +987,37 @@ für den Langkontext. Die rechnerische Vorprüfung mit 26 GiB für das
 Standardprofil und 32 GiB für den Langkontext bestand. Eine Aussage
 über den tatsächlichen Betrieb erfordert eine Messung am jeweiligen Gerät.
 
+### Listen und Alternativen am 28.12.2026
+
+Sechs Gegenproben mit längeren Texten zeigten Fehler bei der Übernahme
+von Überschriften, der Einschätzung eigener Tätigkeiten und der
+Auswertung von Alternativen. Weitere Varianten mit Leerzeilen und
+Markdown-Überschriften sowie eine siebte Probe zum Bewerbungsweg
+deckten zusätzliche Fehler auf. Nach der Korrektur bestanden alle 210
+gezielten Prüfungen zu Belegen, Lebenslauf und Bedienung.
+
+- Leistungen eines externen Dienstleisters, Aufgaben einer Kollegin
+  und Lernziele liefern keine persönlichen Erfahrungsbelege. Das gilt
+  bei einem Zeilenumbruch innerhalb der Liste und nach Leerzeilen.
+  Unveränderte Stellen im eigenen Lebenslauf bleiben gemäß A-06.2
+  bestätigt. Eine neue Aussage im Entwurf oder Anschreiben braucht
+  einen eigenen Beleg oder eine Bestätigung.
+- Wer Kolleginnen und Kollegen in SQL schult, widerspricht damit keiner
+  eigenen, unabhängig belegten Tätigkeit mit SQL. Eine ausdrückliche
+  Verneinung bleibt ein Widerspruch.
+- Gilt eine Liste nur für Vollzeitkräfte, erhält der nächste Punkt nach
+  einem umgebrochenen Eintrag dieselbe Einschränkung.
+- Folgt auf die Anforderung Python der Satz „Alternativ genügt Erfahrung
+  mit Java.“, erscheinen beide Sätze gemeinsam. Auch nach einem Absatz
+  oder bei einem neuen Aufzählungspunkt meldet die App keine isolierte
+  Python-Pflicht oder Lücke. Ein alternativer Weg zur Bewerbung ändert
+  die fachliche Pflicht dagegen nicht.
+
+Beim Abbruch der lokalen Geräteprüfung mit Strg+C war der Rückgabewert
+zuvor 0. Die [Vorprüfung](../tools/glimmer/README.md) endet in diesem
+Fall jetzt mit 130. Ein nur bei Erfolg angeschlossener Download wird
+dadurch übersprungen. Dieser Test simuliert den Abbruch ohne Gerät.
+
 ## Auswertung
 
 Jede Zeile ist ein neuer, unabhängiger Auftrag. Ausschließlich die Texte aus den Eingabespalten gelangen an das Modell. Die IDs und Sollwerte bleiben in der lokalen Auswertung. `∅` bedeutet JSON-null. `\n` und `\r\n` stehen für echte Zeilenumbrüche. Für A und G ist der ganze Anzeigensatz das Referenzzitat. Bei `match` ist der Lebenslaufsatz das zweite Referenzzitat. Bei allen anderen Kategorien muss `cv_quote` als null vorhanden sein. Ein kürzerer wortgetreuer Beleg genügt nur, wenn der vollständige lokale Zusammenhang einschließlich Einschränkungen die Aussage stützt. Körperlich zusammengehörige Zeichen wie C++ dürfen nicht abgeschnitten werden.
