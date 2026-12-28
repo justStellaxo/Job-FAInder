@@ -186,6 +186,7 @@ impl App {
                 ui.add_enabled(free, egui::Button::new("Glimmer testen"))
             })
             .inner;
+        self.ai_winding_down(ui);
         if !test.clicked() {
             return;
         }

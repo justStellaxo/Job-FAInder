@@ -179,6 +179,9 @@ impl Panel {
                 );
                 if ready {
                     app.apply.after_probe(&checkbox);
+                    app.ai_winding_down(ui);
+                } else if !local && !app.token.trim().is_empty() {
+                    design::hint(ui, NO_MODEL);
                 }
                 let can_send =
                     ready && *allow && app.pending.is_none() && app.ai_running.upgrade().is_none();
@@ -211,7 +214,7 @@ impl Panel {
                 return Ok(close);
             }
             Phase::Waiting => {
-                ui.label("Vorschläge werden erstellt. Bitte diese Stelle geöffnet lassen.");
+                ui.label("Vorschläge werden erstellt. Bitte diese Stelle geöffnet lassen. Der Entwurf ist bis zur Antwort gesperrt.");
                 return Ok(app.pending.is_none());
             }
             Phase::Suggest { proposal, include } => {
@@ -325,6 +328,13 @@ impl Panel {
 }
 
 impl State {
+    /// Editing the draft now would invalidate the request already on its way.
+    pub(super) fn awaits_proposal(&self) -> bool {
+        self.tailoring
+            .as_ref()
+            .is_some_and(|p| matches!(p.phase, Phase::Waiting))
+    }
+
     pub(in crate::ui) fn has_preview(&self) -> bool {
         self.tailoring
             .as_ref()

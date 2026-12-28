@@ -27,6 +27,30 @@ fn answer_origin(source: Option<&AnswerSource>, job: &str, cv: &str) -> String {
     format!("{provider} · {used}{change}")
 }
 
+const NO_MODEL: &str = "Für OpenAI fehlt das Modell. Trage es in den Einstellungen ein.";
+
+/// Answers by posting and kind, in the order of their keys.
+pub(super) type Reports = std::collections::BTreeMap<(String, bool), Report>;
+
+/// A request may have been paid for and cannot be repeated for free. Keep
+/// its answer apart from the saved one until it could be written.
+pub(super) struct Report {
+    text: String,
+    source: Option<Box<AnswerSource>>,
+}
+
+impl Report {
+    fn put(&self, e: &mut Entry, interview: bool) {
+        let (text, source) = if interview {
+            (&mut e.interview, &mut e.interview_source)
+        } else {
+            (&mut e.analysis, &mut e.analysis_source)
+        };
+        text.clone_from(&self.text);
+        source.clone_from(&self.source);
+    }
+}
+
 fn report_name(interview: bool) -> &'static str {
     if interview {
         "Gesprächsvorbereitung"
@@ -169,6 +193,8 @@ struct MailBundle {
     original: Option<Attachment>,
     documents: Vec<Attachment>,
 }
+
+const REPORT_UNSAVED: &str = "Die neue Antwort konnte nicht gespeichert werden. Sie steht bei der Stelle bereit, die bisherige Fassung bleibt erhalten. Bitte freien Speicher und Schreibrechte prüfen und erneut speichern.";
 
 const WRONG_PERSON: &str = "Anrede oder Anschrift passt nicht zum Empfänger. Bitte den Kontakt in Anschreiben und E-Mail prüfen und den Namen anpassen oder neutral formulieren.";
 
@@ -457,7 +483,7 @@ impl App {
         let show_provider = if local {
             ready || self.apply.tailoring.is_none()
         } else {
-            !self.token.is_empty()
+            !self.token.trim().is_empty()
         };
         let job = &self.w.entries[key].job;
         if job.mail_notice() || (job.source == "Jobalarm" && !job.has_description()) {
@@ -478,7 +504,11 @@ impl App {
                 ui.label("Sendet die Stellenanzeige an api.openai.com. Die Antwort ist eine ungeprüfte Einschätzung und wird bei dieser Stelle gespeichert.");
                 ui.small("Bestätigungen und Firmenrecherche bleiben lokal. Ohne Anfrage kannst du unten „Gespräch vorbereiten“ verwenden.");
             }
+            if !ready && !local {
+                design::hint(ui, NO_MODEL);
+            }
             if ready {
+                self.ai_winding_down(ui);
                 let free = self.pending.is_none() && self.ai_running.upgrade().is_none();
                 if !self.w.profile.cv.is_empty() {
                     let consent = if local {
@@ -515,6 +545,7 @@ impl App {
                 ui.label(&self.answer);
             });
         }
+        self.waiting_reports(ui, key);
         let e = &self.w.entries[key];
         let reveal = self.apply.reveal_report.take();
         let mut delete_report = None;
@@ -655,16 +686,18 @@ impl App {
             &e.job.with_employer(e.board.as_ref()).text(),
             used_cv.then_some(self.w.profile.cv.as_str()),
         )));
-        let text = format!("Stand {}\n{text}", now());
-        if interview {
-            e.interview = text;
-            e.interview_source = source;
-        } else {
-            e.analysis = text;
-            e.analysis_source = source;
+        let report = Report {
+            text: format!("Stand {}\n{text}", now()),
+            source,
+        };
+        report.put(&mut e, interview);
+        let slot = (key.to_owned(), interview);
+        if self.db.save_entry(self.id, key, &e).is_err() {
+            self.unsaved_reports.insert(slot, report);
+            self.close_unsaved = false;
+            return Err(anyhow!(REPORT_UNSAVED));
         }
-        self.db.save_entry(self.id,key,&e).map_err(|_|anyhow!(
-            "Die neue Antwort konnte nicht gespeichert werden. Die bisherige Fassung bleibt erhalten."))?;
+        self.unsaved_reports.remove(&slot);
         let name = report_name(interview);
         if self.selected.as_deref() == Some(key) {
             self.apply.reveal_report = Some(name);
@@ -678,6 +711,56 @@ impl App {
         self.w.entries.insert(key.to_owned(), e);
         self.unsaved.remove(key);
         Ok(())
+    }
+
+    /// Repeat the save of answers that arrived while the disk was unavailable.
+    pub(super) fn save_reports(&mut self) -> Result<()> {
+        while let Some(((key, interview), report)) = self.unsaved_reports.first_key_value() {
+            let key = key.clone();
+            if let Some(mut e) = self.w.entries.get(&key).cloned() {
+                report.put(&mut e, *interview);
+                if self.db.save_entry(self.id, &key, &e).is_err() {
+                    self.close_unsaved = false;
+                    return Err(anyhow!(REPORT_UNSAVED));
+                }
+                self.w.entries.insert(key.clone(), e);
+                self.unsaved.remove(&key);
+            }
+            self.unsaved_reports.pop_first();
+        }
+        Ok(())
+    }
+
+    /// The answer stays readable while it cannot be saved.
+    fn waiting_reports(&mut self, ui: &mut Ui, key: &str) {
+        let mut discard = None;
+        for interview in [false, true] {
+            let slot = (key.to_owned(), interview);
+            let Some(report) = self.unsaved_reports.get(&slot) else {
+                continue;
+            };
+            let name = report_name(interview);
+            ui.group(|ui| {
+                let title = format!("Neue {name} · noch nicht gespeichert");
+                ui.label(design::bold(ui, title, 17.));
+                ui.small("Ungeprüfte KI-Antwort. Mit „Erneut speichern“ ersetzt sie die bisherige Fassung.");
+                ui.label(&report.text);
+                ui.push_id(("waiting", key, interview, &report.text), |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        if ui.button(format!("Neue {name} kopieren")).clicked() {
+                            ui.ctx().copy_text(report.text.clone());
+                        }
+                        if ui.button(format!("Neue {name} verwerfen")).clicked() {
+                            discard = Some(slot);
+                        }
+                    });
+                });
+            });
+        }
+        if let Some(slot) = discard {
+            self.unsaved_reports.remove(&slot);
+            self.saved("Neue KI-Antwort verworfen. Die bisherige Fassung bleibt erhalten.");
+        }
     }
 
     fn compare(&mut self, ui: &mut Ui, key: &str, request: Option<Section>) -> Result<()> {
@@ -697,10 +780,14 @@ impl App {
         }
         let mut copied = false;
         let mut opened = false;
+        let locked = self.apply.awaits_proposal();
         ui.horizontal_wrapped(|ui| {
             if self.w.entries[key].draft.is_empty()
                 && ui
-                    .button("Vollständigen CV als Entwurf übernehmen")
+                    .add_enabled(
+                        !locked,
+                        egui::Button::new("Vollständigen CV als Entwurf übernehmen"),
+                    )
                     .clicked()
             {
                 copied = true;
@@ -726,6 +813,7 @@ impl App {
             self.save(key)?;
         }
         self.tailoring_panel(ui, key, opened)?;
+        let locked = self.apply.awaits_proposal();
         let mut edit = false;
         let e = self.w.entries.get_mut(key).unwrap();
         let cv = &self.w.profile.cv;
@@ -760,7 +848,10 @@ impl App {
                         continue;
                     }
                     ui.label(passage);
-                    if !e.draft.contains(passage) && ui.small_button("Passage übernehmen").clicked()
+                    if !e.draft.contains(passage)
+                        && ui
+                            .add_enabled(!locked, egui::Button::new("Passage übernehmen").small())
+                            .clicked()
                     {
                         if !e.draft.is_empty() {
                             e.draft.push_str("\n\n");
@@ -782,13 +873,18 @@ impl App {
         request: Option<Section>,
     ) -> Result<()> {
         let e = self.w.entries.get_mut(key).unwrap();
-        edit |= self.apply.draft_area(
-            ui,
-            "Eigener Entwurf für diese Stelle · Änderungen werden lokal gespeichert",
-            &mut e.draft,
-            8,
-            request == Some(Section::Draft),
-        );
+        let locked = self.apply.awaits_proposal();
+        edit |= ui
+            .add_enabled_ui(!locked, |ui| {
+                self.apply.draft_area(
+                    ui,
+                    "Eigener Entwurf für diese Stelle · Änderungen werden lokal gespeichert",
+                    &mut e.draft,
+                    8,
+                    request == Some(Section::Draft),
+                )
+            })
+            .inner;
         if edit {
             self.approved = false;
             self.save(key)?;
