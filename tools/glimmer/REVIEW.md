@@ -26,8 +26,12 @@ erzeugen. Dieselbe Datei unverändert für den getrennten
 Modelllauf und die spätere Prüfung aufheben. Das Werkzeug überträgt
 keine Daten. Es gibt keine automatische Wiederholung.
 
-Die zugehörige Antwort aus einem eigenen Prüflauf in einem privaten
-Ordner ablegen. Je nach Dateiformat einen der beiden Aufrufe wählen.
+Die Vorlage allein erzeugt keine Modellantworten. Die zugehörigen
+40 Antworten aus einem getrennten Lauf in einem privaten Ordner
+ablegen. Die Auswertung unterstützt höchstens 32.768 Kontexttoken.
+Ein Durchlauf mit vorgegebenen Antworten prüft die Verarbeitung
+in der App und belegt keine Modellrechnung. Je nach Dateiformat
+einen der beiden Aufrufe wählen.
 
 ```sh
 python -B tools/glimmer/review.py check target/vorlage/request.json target/antwort/result.zip target/auswertung

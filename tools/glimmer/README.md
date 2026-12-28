@@ -33,7 +33,15 @@ Modell und vorgeschlagene Änderungen können fehlerhaft sein.
 
 ## Einmalige Einrichtung
 
-Die folgenden Befehle im Projektordner laden Pakete und Modellgewichte.
+Öffne zuerst die App aus demselben Quellstand. Mit Rust und Cargo
+kannst du sie wie unter [Entwickeln](../../README.md#entwickeln) im
+Projektordner mit `cargo run --locked --bin jobfinder` starten. Prüfe,
+ob du unter **Einstellungen** die Auswahl **Glimmer auf diesem Rechner**
+siehst. Die veröffentlichten älteren Downloads enthalten diese Auswahl
+noch nicht.
+
+Nutze für die Einrichtung ein zweites Terminal im selben Projektordner.
+Die folgenden Befehle laden Pakete und Modellgewichte.
 Der [ausgewählte vLLM-Stand](https://github.com/vllm-project/vllm/pull/75696)
 enthält Anpassungen für Glimmer 1.5. Die Installation verwendet das
 [offizielle Paket](https://wheels.vllm.ai/96f243f7f58e699c4436ebfd12fb717364585951/vllm/)
@@ -52,8 +60,12 @@ Die Vorprüfung braucht weder Modell noch Zugang. Sie prüft die lokale
 Torch-Version, CUDA, die Kartenfähigkeit und das Speicherbudget, bindet
 keinen Anschluss und beendet sich sofort wieder. Für die optionale
 Langkontextprüfung `--long-context` ergänzen. Strg+C beendet die
-Vorprüfung mit Status 130. Erst nach bestandener
-Vorprüfung die Rechenkerne und die beiden Modellstände laden.
+Vorprüfung mit Status 130. Die Verfügbarkeit der Rechenkerne und die
+übrigen Paketstände sind damit noch offen. Erst der Dienststart prüft
+unter anderem die genauen Versionen von vLLM, Transformers und XGrammar
+sowie `flashinfer-python`, `flashinfer-cubin` und `flashinfer-jit-cache`
+in Version 0.7.7. Nach bestandener Vorprüfung die Rechenkerne und die
+beiden Modellstände laden.
 
 ```sh
 vllm download-kernels
@@ -77,8 +89,10 @@ sowie den für die Modellinstanz gewählten Speicheranteil.
 python tools/glimmer/serve.py --project jobfainder --minutes 15
 ```
 
+Das zweite Terminal für die Dauer der Sitzung offen lassen.
 Einen zufälligen lokalen Zugang mit 24 bis 512 druckbaren ASCII-Zeichen
-ohne Leerzeichen aus dem Passwortmanager verwenden. Das Terminal fragt
+ohne Leerzeichen aus dem Passwortmanager verwenden. Er darf nicht mit
+`sk-` beginnen. Das Terminal fragt
 verdeckt danach. In JobFINDER unter **Einstellungen** → **Glimmer auf
 diesem Rechner** denselben Zugang eingeben. Über **Glimmer testen**
 erst die Verbindung prüfen. Weder der lokale Dienst noch die App

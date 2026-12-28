@@ -19,6 +19,16 @@ pub struct Lead {
     pub date: String,
 }
 
+// Shared with the reader for existing entries. This note belongs to
+// the local import history and is never part of a posting.
+const NOTICE: &str = "Suchhinweis aus einer Jobalarm-Mail von ";
+
+impl Job {
+    pub fn mail_notice(&self) -> bool {
+        self.description.trim_start().starts_with(NOTICE)
+    }
+}
+
 impl Lead {
     /// The employer stays open: alert mails name it only in changing layouts.
     pub fn job(&self) -> Job {
@@ -32,7 +42,7 @@ impl Lead {
             source: "Jobalarm".into(),
             title: self.title.clone(),
             description: format!(
-                "Suchhinweis aus einer Jobalarm-Mail von {}{date}. Anzeigentext auf der Zielseite prüfen.",
+                "{NOTICE}{}{date}. Anzeigentext auf der Zielseite prüfen.",
                 self.sender
             ),
             url: self.url.clone(),

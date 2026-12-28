@@ -144,6 +144,11 @@ Hinweise im Profil. Weiterleitungen können persönliche Kennungen enthalten,
 auch in Exporten und Sicherungen. Prüfe das vor der Weitergabe.
 [Geprüfte Vorlagen](jobalarmpruefung.md).
 
+Bevor du KI für einen Jobalarm nutzt, trage über **Stelle erfassen**
+die vollständige Anzeige mit demselben Link ein. Der Hinweis mit
+Absenderdomain und Datum bleibt in der App. Du kannst einen früheren
+Bericht weiterhin lesen oder löschen.
+
 Bei **Gleicher Link, andere Angaben** oder **Mehrere Stellen mit demselben
 Link** vergleiche Titel, Firma und Ort. Wähle **Dieselbe Stelle ergänzen**
 nur für die passende Ausschreibung. Wenn mehrere Hinweise infrage kommen,
@@ -238,8 +243,12 @@ KI wählen. Die App startet bei der Anmeldung kein Modell. Für Glimmer
 brauchst du einen [separat eingerichteten Dienst](../tools/glimmer/README.md)
 auf deinem Rechner mit dem Modell `glimmer-local` und einem eigenen lokalen
 Zugang für JobFINDER. Das Modell ist kein Bestandteil der Downloads.
+Prüfe zuerst, ob unter **Einstellungen** die Auswahl **Glimmer auf
+diesem Rechner** vorhanden ist. Falls sie fehlt, verwende die App aus
+[demselben Quellstand wie der Dienst](../README.md#entwickeln).
 Prüfe vor dem Herunterladen der Gewichte die Grafikkarte mit
 `--check-device` aus der [Einrichtung](../tools/glimmer/README.md#einmalige-einrichtung).
+Lass das Terminal des gestarteten Dienstes während der Sitzung offen.
 
 1. Wähle **Einstellungen** → **KI** → **Glimmer auf diesem Rechner**.
    Gib den lokalen Zugang für JobFINDER ein. Wähle **Glimmer testen**.

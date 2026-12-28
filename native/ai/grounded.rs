@@ -17,7 +17,11 @@ mod tests;
 
 static PRIVATE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(concat!(
-        r"(?i)@|https?://|www\.|(?:\d[ ().+/–—‐‑-]*){7}|",
+        r"(?i)[@＠]|",
+        // Require a domain so an Austrian location such as Wien (AT) survives.
+        r"\b[\w.+-]+(?:\s+(?:at|ät)\s+|\s*[\[({<]\s*(?:at|ät)\s*[\])}>]\s*)[\w-]+",
+        r"(?:\s*\.\s*|\s+(?:punkt|dot)\s+|\s*[\[({<]\s*(?:punkt|dot)\s*[\])}>]\s*)\p{L}{2,}\b|",
+        r"https?://|www\.|(?:\d[ ().+/–—‐‑-]*){7}|",
         r"\b(?:\d{5}\s+\p{L}{2,}|[\p{L}-]+(?:straße|strasse|str\.?|weg|platz|gasse|ring|allee|ufer)\s+\d{1,4}\p{L}?\b)|",
         r"\b(?:kontakt|kontaktperson\w*|kontaktdaten|telefon|handy(?:nummer)?|mobil(?:telefon|nummer)|durchwahl|anschrift|geburts\w*|",
         r"ansprech(?:partner\w*|person\w*)|wenden sie sich an|erreichbar unter|",

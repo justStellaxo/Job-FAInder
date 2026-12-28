@@ -57,8 +57,17 @@ CPU-Diagnose verwendet andere Gewichte. Alle Beispiele sind erfunden.
 | [Gesprächsvorbereitung](lokale-kipruefung.md#zehn-gesprächsberichte-aus-der-cpu-diagnose-am-28122026) | Nach Korrekturen für G05 und G08 sind zehn Fragen brauchbar. | 4 von 10 |
 | [Lebenslauf](lokale-kipruefung.md#zehn-lebenslaufantworten-auf-der-cpu-am-28122026) | 20 von 20 Zitaten stimmen. Bei L01 ist die Modellformulierung mehrdeutig. | 9 von 10 |
 
+Die letzte Spalte zählt nur die Dauer der jeweiligen Textantwort.
+Bei der Lebenslaufgruppe dauerte bereits die Verbindungsprobe 53,1
+Sekunden. Die App hätte nach 45 Sekunden abgebrochen und keinen der
+zehn Texte gesendet.
+
 <details>
 <summary>Einzelprüfungen zu Belegen, Bedienung und Datenschutz</summary>
+
+- [Jobalarme und Kontaktadressen](lokale-kipruefung.md#jobalarme-und-kontaktadressen-am-28122026)
+  wurden mit einer erfundenen Benachrichtigung und einer ausgeschriebenen
+  Mailadresse geprüft.
 
 - Die direkte Prüfung und der lokale Testdienst liefern dieselben
   40 Berichte. Der [Vergleich](lokale-kipruefung.md#vergleich-der-prüfergebnisse-am-28122026)

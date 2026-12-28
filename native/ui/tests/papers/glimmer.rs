@@ -393,6 +393,135 @@ fn closed_preview_does_not_hide_an_expired_local_session() -> Result<()> {
     Ok(())
 }
 
+fn mail_hint() -> Job {
+    crate::mail::Lead {
+        title: "Lagerhilfe".into(),
+        url: "https://firma.example.invalid/stelle/12".into(),
+        sender: "versand.example.invalid".into(),
+        date: "2025-02-13".into(),
+    }
+    .job()
+}
+
+#[test]
+fn an_alert_with_only_mail_metadata_cannot_be_submitted_to_either_provider() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx, key) = posting(dir.path())?;
+    let entry = app.w.entries.get_mut(&key).unwrap();
+    entry.job = mail_hint();
+    entry.board = None;
+    app.save(&key)?;
+    app.token = "Erfundener Sitzungsschlüssel".into();
+    let (local, server) = fixture(200, answer());
+    for provider in [None, Some(local)] {
+        app.glimmer = provider;
+        assert!(app.ai_ready());
+        let shown = shown(&mut app, &ctx).join(" ");
+        for forbidden in [
+            ANALYSE,
+            INTERVIEW,
+            INCLUDE,
+            "Kostenpflichtige Analyse",
+            "Kostenpflichtige Gesprächsvorbereitung",
+            "Lebenslauf mit KI anpassen",
+            "an OpenAI senden",
+        ] {
+            assert!(!shown.contains(forbidden), "{forbidden}");
+        }
+        assert!(shown.contains("Stelle erfassen") && shown.contains("demselben Link"));
+        assert!(shown.contains("Bisherige Analyse"));
+        assert!(app.pending.is_none());
+    }
+    let hint = &app.w.entries[&key].job;
+    assert!(!hint.has_description());
+    assert!(!hint.text().contains("versand.example.invalid"));
+    assert!(!hint.text().contains("2025-02-13"));
+    assert!(hint.description.contains("2025-02-13"));
+    let job = Job {
+        title: mail_hint().title,
+        company: "Paketwerk".into(),
+        description: JOB.into(),
+        url: mail_hint().url,
+        ..Default::default()
+    };
+    let _ = app.capture(job, "", false)?;
+    let saved = &app.db.load(app.id)?.entries[&key];
+    assert_eq!(saved.original_hint.as_deref(), Some(&mail_hint()));
+    assert_eq!(saved.job.description, JOB);
+    let shown = shown(&mut app, &ctx).join(" ");
+    for label in [ANALYSE, INTERVIEW, INCLUDE, "Lebenslauf mit KI anpassen"] {
+        assert!(shown.contains(label), "{label}");
+    }
+    press_named(&mut app, &ctx, ANALYSE);
+    finish(&mut app)?;
+    let sent = server.join().unwrap();
+    let input: Value = serde_json::from_str(sent.body["messages"][1]["content"].as_str().unwrap())?;
+    assert_eq!(input, json!({"job": saved.job.text(), "cv":null}));
+    for hidden in ["versand.example.invalid", "2025-02-13", "Jobalarm"] {
+        assert!(!sent.body.to_string().contains(hidden));
+    }
+    Ok(())
+}
+
+#[test]
+fn a_late_report_notification_keeps_a_legacy_mail_sender_private() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, _, key) = posting(dir.path())?;
+    let entry = app.w.entries.get_mut(&key).unwrap();
+    entry.job = mail_hint();
+    entry.job.description = JOB.into();
+    entry.job.company = "Siehe Anzeige (Mail von versand.example.invalid)".into();
+    entry.board = None;
+    app.select(None);
+    for interview in [false, true] {
+        app.keep_answer(app.id, &key, interview, false, "Auswertung".into())?;
+        assert!(app.status.contains("Lagerhilfe"));
+        assert!(
+            !app.status.contains("versand.example.invalid"),
+            "{}",
+            app.status
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn saved_and_copied_reports_exclude_spelled_out_contact_addresses() -> Result<()> {
+    for (action, copy, interview) in [
+        (ANALYSE, "Stellenanalyse kopieren", false),
+        (INTERVIEW, "Gesprächsvorbereitung kopieren", true),
+    ] {
+        let dir = tempfile::tempdir()?;
+        let (mut app, ctx, key) = posting(dir.path())?;
+        app.w.profile.cv = "Ich nutze Rust, E-Mail alex [at] beispiel [punkt] invalid.".into();
+        app.persist_profile()?;
+        let job = &mut app.w.entries.get_mut(&key).unwrap().job;
+        job.title = "Entwicklung".into();
+        job.description = format!("{JOB} Erfahrung mit Rust ist erforderlich.");
+        app.save(&key)?;
+        let mut reply = answer();
+        reply["hints"].as_array_mut().unwrap().push(json!({
+            "category":"match","job_quote":"Rust","cv_quote":"Rust","statement":"Kenntnis"
+        }));
+        let (local, server) = fixture(200, reply);
+        app.glimmer = Some(local);
+        press_named(&mut app, &ctx, INCLUDE);
+        press_named(&mut app, &ctx, action);
+        finish(&mut app)?;
+        server.join().unwrap();
+        let entry = &app.db.load(app.id)?.entries[&key];
+        let saved = if interview {
+            &entry.interview
+        } else {
+            &entry.analysis
+        };
+        let copied = copy_report(&mut app, &ctx, copy);
+        assert!(saved.contains(JOB) && copied.contains(saved));
+        assert!(!copied.contains("alex"), "{copied}");
+    }
+    Ok(())
+}
+
 #[test]
 fn local_analysis_never_sends_the_mail_sender_as_the_employer() -> Result<()> {
     let dir = tempfile::tempdir()?;

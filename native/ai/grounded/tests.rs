@@ -936,6 +936,34 @@ fn local_upper_limit_needs_a_quantity_instead_of_a_destination() {
 }
 
 #[test]
+fn an_austrian_location_is_not_an_obfuscated_address() {
+    for text in [
+        "Entwicklung in Wien (AT)",
+        "Standort [AT] Linz",
+        "Entwicklung bei AT & Partner",
+    ] {
+        assert!(!super::private(text), "{text}");
+    }
+    for text in [
+        "alex (at) example.invalid",
+        "alex [ät] example {punkt} invalid",
+        "alex<at>example<dot>invalid",
+        "alex at example . invalid",
+    ] {
+        assert!(super::private(text), "{text}");
+    }
+}
+
+#[test]
+fn a_duty_by_email_remains_available_as_evidence() {
+    for task in [&ANALYSIS, &INTERVIEW] {
+        let job = "Sie beantworten Anfragen per E-Mail.";
+        let report = render(task, vec![hint(Category::Task, job, None)], job, None).unwrap();
+        assert!(report.contains(job));
+    }
+}
+
+#[test]
 fn short_quotes_keep_private_details_out_of_the_surrounding_passage() {
     for task in [&ANALYSIS, &INTERVIEW] {
         for cv in [
@@ -943,6 +971,10 @@ fn short_quotes_keep_private_details_out_of_the_surrounding_passage() {
             "Ich nutze Rust, erreichbar unter 0000.123.45.67.",
             "Ich nutze Rust, Mobilnummer 12345.",
             "Ich nutze Rust, Rückfragen beantwortet Alex Beispiel.",
+            "Ich nutze Rust, E-Mail alex [at] beispiel [punkt] invalid.",
+            "Ich nutze Rust, Mail alex(AT)beispiel.invalid.",
+            "Ich nutze Rust, alex at beispiel dot invalid.",
+            "Ich nutze Rust, alex＠beispiel.invalid.",
         ] {
             let item = hint(Category::Match, "Rust", Some("Rust"));
             assert!(render(task, vec![item], JOB, Some(cv)).is_err(), "{cv}");

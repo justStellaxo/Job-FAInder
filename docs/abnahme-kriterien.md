@@ -412,7 +412,8 @@ sind getrennte Teilnachweise.
   und eine neue Antwort während eines Klicks sind geprüft.
   [Bediennachweise](lokale-kipruefung.md#zustimmung-und-verspätete-ablehnungen-am-28122026)
   umfassen die aktualisierte Anzeige, eine geschlossene Vorschau und
-  den Schutz des Jobalarm-Absenders. K11 und K12 sind auch im
+  den Schutz des Jobalarm-Absenders. Für [Mailhinweise und Kontaktadressen](lokale-kipruefung.md#jobalarme-und-kontaktadressen-am-28122026)
+  sind Eingabe, Statusmeldung und Berichtskopie geprüft. K11 und K12 sind auch im
   [Linux-Fenster](lokale-kipruefung.md#glimmer-im-linux-fenster-am-28122026) geprüft.
 - **KI-04 · Offen.** Vor der Abnahme mit dem echten Modell mindestens
   neun von zehn brauchbaren Antworten je Aufgabengruppe und alle zwölf

@@ -459,7 +459,12 @@ impl App {
         } else {
             !self.token.is_empty()
         };
-        if show_provider {
+        let job = &self.w.entries[key].job;
+        if job.mail_notice() || (job.source == "Jobalarm" && !job.has_description()) {
+            self.include_cv = false;
+            ui.separator();
+            ui.label("Der Jobalarm enthält keinen Anzeigentext. Ergänze unter „Stelle erfassen“ die vollständige Anzeige mit demselben Link, um die KI zu nutzen.");
+        } else if show_provider {
             ui.separator();
             if local {
                 ui.strong("Glimmer · Auf diesem Rechner");
@@ -667,7 +672,7 @@ impl App {
         } else {
             self.status = format!(
                 "Ergebnis liegt bei der Stelle bereit · {}",
-                copy_heading(&e.job, interview)
+                copy_heading(&e.job.with_employer(e.board.as_ref()), interview)
             );
         }
         self.w.entries.insert(key.to_owned(), e);
@@ -704,7 +709,7 @@ impl App {
                 opened = ui.button("Lebenslauf mit KI anpassen").clicked();
             }
         });
-        if !self.w.entries[key].job.has_description() {
+        if !self.w.entries[key].job.has_description() && !self.w.entries[key].job.mail_notice() {
             design::hint(
                 ui,
                 "Für einen KI-Vorschlag fehlt der Anzeigentext. Du kannst eine Stelle mit ihrem vollständigen Text erfassen.",

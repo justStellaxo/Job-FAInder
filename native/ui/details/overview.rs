@@ -102,7 +102,9 @@ fn preview(text: &str) -> Option<String> {
 }
 
 pub(super) fn description(ui: &mut Ui, key: &str, e: &Entry, region: &mut Option<usize>) {
-    if e.job.has_description() {
+    if e.job.mail_notice() {
+        ui.small(&e.job.description);
+    } else if e.job.has_description() {
         ui.add_space(3.);
         if let Some(short) = preview(&e.job.description) {
             let disclosure = egui::CollapsingHeader::new(design::bold(
@@ -124,6 +126,9 @@ pub(super) fn description(ui: &mut Ui, key: &str, e: &Entry, region: &mut Option
         ui.collapsing("Ursprünglicher Suchhinweis", |ui| {
             ui.label(&hint.source);
             design::paragraph(ui, hint.text());
+            if hint.mail_notice() {
+                ui.small(&hint.description);
+            }
             design::explanation(ui, hint.details.summary());
         });
     }

@@ -832,7 +832,7 @@ impl Job {
 
     pub fn has_description(&self) -> bool {
         let text = self.description.trim();
-        !text.is_empty() && text != self.title.trim()
+        !text.is_empty() && text != self.title.trim() && !self.mail_notice()
     }
 
     /// Settles work mode and `remote` from the values of the source and the text.
@@ -883,7 +883,14 @@ impl Job {
     pub fn text(&self) -> String {
         format!(
             "{}\n{}\n{}\n{}",
-            self.title, self.company, self.location, self.description
+            self.title,
+            self.company,
+            self.location,
+            if self.mail_notice() {
+                ""
+            } else {
+                &self.description
+            }
         )
     }
 }

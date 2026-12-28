@@ -12,6 +12,9 @@
   Bewerbungsdaten. Beim Lesen eines Berichts bleibt nach dem Scrollen
   deine Position erhalten. Für die nächste Anfrage mit Lebenslauf setzt
   du das Häkchen erneut.
+- Bei einem Jobalarm wartet die KI auf die ergänzte Anzeige. Absender
+  und Datum der Benachrichtigung bleiben in der App. Glimmer erkennt
+  auch häufige ausgeschriebene Mailadressen in den ausgewählten Zitaten.
 - Der lokale Bericht zeigt die ausgewählten Textstellen im Zusammenhang.
   Ein späteres Ergebnis überschreibt nach einem Wechsel von Profil, Text oder
   Anbieter keine andere Fassung. Bei einem Speicherfehler bleibt die bisherige

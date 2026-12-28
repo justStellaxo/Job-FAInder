@@ -241,9 +241,10 @@ Die fachliche Bewertung jeder einzelnen Antwort bleibt erforderlich.
 Drei Rust-Gegenproben und zwei HTTP-Gegenproben scheiterten zunächst.
 Nach der Korrektur verlangt die App in derselben Probe genau eine
 Angabe je Modellprofil, Kontext und Dienstsitzung. Sie prüft auch
-die Auftragskennung bei Fehlern. Nach einem Dienstwechsel werden
-die alten Antworten verworfen. Ein belegter Dienst mit passender
-Kennung behält seine Bereitschaft. Bei zwei Projekten mit derselben
+die Auftragskennung bei Fehlern. Die App verwirft neu eintreffende
+Antworten mit abweichender Dienstsitzung oder Kontextlänge.
+Bereits gespeicherte Berichte bleiben erhalten. Ein belegter Dienst
+mit passender Kennung behält seine Bereitschaft. Bei zwei Projekten mit derselben
 Auftragskennung betrifft der Abbruch nur die eigene Verbindung.
 
 - `glimmer_probe_requires_one_pinned_profile_context_and_project_session`
@@ -393,9 +394,9 @@ Abbruchsignal. Der Prozess und sein lokaler Anschluss sind beendet.
   stimmten exakt mit den vollständigen vorgegebenen Sätzen überein.
 - A08 und A10 blieben innerhalb der Textfrist. Der Median der zehn
   Auswertungen lag bei 329,7 s. Die Lade- und Probezeit ist separat.
-- Die Messung liefert keine CPU-Ergebnisse für G, L oder K und keine
-  Gesamtwertung für das vorgesehene Modell. Die zehn Einzelantworten
-  wurden ausschließlich zur Fehleranalyse geprüft.
+- Dieser erste Abschnitt umfasste nur die zehn Analysen.
+  Die folgenden Gruppen wurden später getrennt geprüft.
+  Die Messungen liefern keine Gesamtwertung für das vorgesehene Modell.
 
 In A05 und A07 wählte das Modell denselben Satz als Aufgabe und als
 Beleg für eine Rückfrage oder einen Vergleich aus. Die Ansicht zeigte
@@ -1150,6 +1151,40 @@ bestanden alle 51 betroffenen Rust-Tests und die Prüfung auf
 übereinstimmende Referenzprüfsummen bei LF und CRLF. Der Test für
 eine noch ausstehende Antwort verlangt weiterhin einen Zeitfehler
 nach Ablauf der Frist.
+
+### Jobalarme und Kontaktadressen am 28.12.2026
+
+Ein importierter Jobalarm enthält zunächst nur den Link, seinen Titel,
+die Absenderdomain und das Datum. Der automatische Hinweis der App
+galt fälschlich als Stellenbeschreibung. Damit standen bereits die
+KI-Schaltflächen zur Verfügung. Beim Wechsel zu einer anderen Stelle
+konnte die Statusmeldung außerdem den Absender eines älteren Alarms
+als Arbeitgeber nennen.
+
+Mit dem Importweg über `Lead::job` und einer erfundenen Benachrichtigung
+wurde geprüft, dass die App bei beiden Anbietern auf den Anzeigentext
+wartet. Der bisherige Bericht bleibt lesbar. Nach der Ergänzung über
+denselben Link ist die ursprüngliche Benachrichtigung weiter lokal
+einsehbar. Die aufgezeichnete Anfrage an den lokalen Testdienst enthält
+genau Titel, Arbeitgeber, Ort und Anzeigentext sowie `cv: null`.
+Für OpenAI wurde nur die Bedienung geprüft. Es gab keinen externen Aufruf.
+
+Eine zweite Gegenprobe verwendete ein zulässiges kurzes Zitat aus
+einem Lebenslaufsatz mit einer als „[at]“ und „[punkt]“ ausgeschriebenen
+Adresse. Beim Erweitern auf den gesamten Satz stand diese Adresse in der
+gespeicherten Analyse und in der Kopie. Nach der Korrektur lässt die
+lokale Auswertung den betreffenden Satz in beiden Berichten weg. Die
+unabhängige Aufgabe bleibt sichtbar. Eine Aufgabe per E-Mail und der
+Standort „Wien (AT)“ bleiben zulässig. Der Schutz betrifft neu erstellte
+Berichte und die geprüften Schreibweisen. Er bereinigt keine alten
+Kopien oder Sicherungen.
+
+- `an_alert_with_only_mail_metadata_cannot_be_submitted_to_either_provider`
+- `a_late_report_notification_keeps_a_legacy_mail_sender_private`
+- `short_quotes_keep_private_details_out_of_the_surrounding_passage`
+- `saved_and_copied_reports_exclude_spelled_out_contact_addresses`
+- `a_duty_by_email_remains_available_as_evidence`
+- `an_austrian_location_is_not_an_obfuscated_address`
 
 ## Auswertung
 
