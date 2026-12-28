@@ -1,6 +1,6 @@
 # JobFINDER Use-Case Execution Plan
 
-The active execution plan is now [product-build-plan.md](/home/stella/PycharmProjects/JobFINDER/docs/product-build-plan.md).
+The active execution plan is now [product-build-plan.md](product-build-plan.md).
 
 ## Target End-To-End Use Case
 
