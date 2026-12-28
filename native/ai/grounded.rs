@@ -7,11 +7,13 @@ use super::{
 use crate::cv::{self, sentence_end};
 use anyhow::{Result, ensure};
 use regex::{Regex, RegexSet};
-use std::sync::LazyLock;
+use std::{collections::HashSet, sync::LazyLock};
 
 mod questions;
 use questions::question;
 
+#[cfg(test)]
+mod everyday;
 #[cfg(test)]
 mod tests;
 
@@ -23,7 +25,7 @@ static PRIVATE: LazyLock<Regex> = LazyLock::new(|| {
         r"(?:\s*\.\s*|\s+(?:punkt|dot)\s+|\s*[\[({<]\s*(?:punkt|dot)\s*[\])}>]\s*)\p{L}{2,}\b|",
         r"https?://|www\.|(?:\d[ ().+/–—‐‑-]*){7}|",
         r"\b(?:\d{5}\s+\p{L}{2,}|[\p{L}-]+(?:straße|strasse|str\.?|weg|platz|gasse|ring|allee|ufer)\s+\d{1,4}\p{L}?\b)|",
-        r"\b(?:kontakt|kontaktperson\w*|kontaktdaten|telefon|handy(?:nummer)?|mobil(?:telefon|nummer)|durchwahl|anschrift|geburts\w*|",
+        r"\b(?:kontakt|kontaktperson\w*|kontaktdaten|telefon|handy(?:nummer)?|mobil(?:telefon|nummer)|durchwahl|anschrift|geburts(?:datum|tag|ort|name|jahr|land)\w*|geboren\w*|",
         r"ansprech(?:partner\w*|person\w*)|wenden sie sich an|erreichbar unter|",
         r"rückfragen (?:(?:bitte|gerne?|direkt) ){0,3}(?:an|steht|wenden)|",
         r"fragen (?:(?:bitte|gerne?|direkt) ){1,3}an|",
@@ -39,35 +41,51 @@ static PRIVATE: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 pub(crate) fn private(text: &str) -> bool {
-    // A CV date range is not a telephone number. Still check the rest of the line.
-    static YEARS: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"\b(?:19|20)\d{2}\s*[-–—]\s*(?:19|20)\d{2}\b").unwrap());
-    // A task can specify the phone as its medium or involve customer
-    // contact. Exempt only the exact phrase, never a numbered contact line.
-    static DUTIES: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"(?i)\b(?:(?:am|per) telefon|kontakt (?:zu|mit) (?:kunden|kundinnen|gästen|lieferanten|patienten))\b").unwrap()
+    // A CV date range or the start of a job is not a telephone number. Still
+    // check the rest of the line. A full date from an earlier decade could
+    // be a date of birth and stays private.
+    static DATES: LazyLock<Regex> = LazyLock::new(|| {
+        const DAY: &str = r"(?:0?[1-9]|[12]\d|3[01])\.\s?(?:0?[1-9]|1[0-2])\.\s?20[2-9]\d";
+        const MONTH: &str = r"(?:0?[1-9]|1[0-2])\s?[./]\s?(?:19|20)\d{2}";
+        const TO: &str = r"\s*(?:[-–—]|bis)\s*";
+        Regex::new(&format!(
+            r"\b(?:(?:{DAY}|{MONTH})(?:{TO}(?:{DAY}|{MONTH}))?|(?:19|20)\d{{2}}{TO}(?:19|20)\d{{2}})\b"
+        ))
+        .expect("dates of a job")
     });
-    static SALARY: LazyLock<Regex> = LazyLock::new(|| {
+    // A task can specify the phone as its medium or involve customer
+    // contact. "Sie sind Ansprechpartner" describes the reader's own role.
+    // Exempt only the exact phrase, never a numbered contact line.
+    static DUTIES: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(concat!(
-            r"(?i)\b[1-9]\d{1,2}\.?\d{3}",
-            r"(?:\s*(?:[-–—]|bis)\s*[1-9]\d{1,2}\.?\d{3})?\s+(?:eur|euro)\b"
+            r"(?i)\b(?:(?:am|per) telefon|kontakt (?:zu|mit) (?:\p{Ll}+ ){0,2}",
+            r"(?:kunden|kundinnen|gästen|lieferanten|patienten|patientinnen|menschen|angehörigen|",
+            r"bewohnern|bewohnerinnen|mandanten|behörden|kindern|eltern|ärzten|kollegen|kolleginnen)|",
+            r"(?:sie sind|du bist|sind sie|bist du) (?:\p{L}+ ){0,3}ansprech(?:partner(?:in)?|person) (?:für|von|bei) (?:\p{L}+ )?\p{L}+)\b"
         ))
         .unwrap()
     });
-    // A longer phone number may contain something that looks like a year
-    // range. Do not mask that range when adjacent digits belong to it.
+    static SALARY: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(concat!(
+            r"(?i)\b[1-9]\d{0,2}\.?\d{3}",
+            r"(?:\s*(?:[-–—]|bis)\s*[1-9]\d{0,2}\.?\d{3})?\s*(?:(?:eur|euro)\b|€)"
+        ))
+        .unwrap()
+    });
+    // A longer phone number may contain something that looks like a date.
+    // Do not mask it when adjacent digits belong to it.
     let separator = |c: char| " ().+/–—‐‑-".contains(c);
-    if YEARS.find_iter(text).any(|years| {
-        text[..years.start()]
+    if DATES.find_iter(text).any(|date| {
+        text[..date.start()]
             .trim_end_matches(separator)
             .ends_with(char::is_numeric)
-            || text[years.end()..]
+            || text[date.end()..]
                 .trim_start_matches(separator)
                 .starts_with(char::is_numeric)
     }) {
         return true;
     }
-    let text = YEARS.replace_all(text, " ");
+    let text = DATES.replace_all(text, " ");
     let text = SALARY.replace_all(&text, " ");
     if text.contains(':') || text.chars().any(char::is_numeric) {
         PRIVATE.is_match(&text)
@@ -76,26 +94,49 @@ pub(crate) fn private(text: &str) -> bool {
     }
 }
 
+/// The first group names a field of work. Only the other words qualify a
+/// statement. Closed forms keep "Interessenten", "Lernende" and
+/// "zielorientiert" out of the wishes and goals.
 static UNCERTAIN: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(concat!(
-        r"(?i)\b(?:kein\w*|nicht|nie\w*|ohne|weder|noch|fehlt|fehlen|unbekannt|",
-        r"lern\w*|möchte\w*|wünsch\w*|würde\w*|könnte\w*|",
-        r"interesse\w*|geplant|plane\w*|will|ziel\w*|vielleicht|zukünftig|",
-        r"beabsichtig\w*|vorhaben|angestrebt|künftig\w*|vorgesehen|vorstellbar|",
-        r"ausgeschlossen|ausgenommen|befreit|verboten|untersagt|entfällt|keineswegs|unmöglich|verzicht(?:en|et)? auf|",
-        r"kolleg\w*|vorgesetzt\w*|arbeitgeber\w*|andere\w*|",
-        r"no|not|never|without|neither|learn\w*|wish\w*|want\w*)\b|\?"
+    Regex::new(&format!(
+        concat!(
+            r"(?i)({field}|\bunter anderem\b)|\b(?:kein\w*|nicht|nie\w*|ohne|weder|noch|fehlt|fehlen|unbekannt|",
+            r"lern(?:e|en|t|st)|lern(?:ziel|bereit)\w*|möchte\w*|wünsch\w*|würde\w*|könnte\w*|",
+            r"interessen?|interessiert|geplant|planen?|will|ziele?n?|(?:berufs|karriere)ziel\w*|vielleicht|zukünftig|",
+            r"beabsichtig\w*|vorhaben|angestrebt|künftig\w*|vorgesehen|vorstellbar|",
+            r"ausgeschlossen|ausgenommen|befreit|verboten|untersagt|entfällt|keineswegs|unmöglich|verzicht(?:en|et)? auf|",
+            r"kolleg\w*|vorgesetzt\w*|arbeitgeber\w*|andere\w*|",
+            r"no|not|never|without|neither|learn(?:s|ing)?|wish\w*|want\w*)\b|\?"
+        ),
+        field = cv::LEARNING_FIELD
     ))
     .unwrap()
 });
 
-/// In a posting, planning can be the job itself and "wünschenswert"
-/// describes a preference. Keep all other qualifiers, especially negations.
+fn uncertain(text: &str) -> bool {
+    UNCERTAIN.captures_iter(text).any(|c| c.get(1).is_none())
+}
+
+/// Also find the subject of a denial or a wish.
+fn without_qualifiers(text: &str) -> std::borrow::Cow<'_, str> {
+    UNCERTAIN.replace_all(text, |c: &regex::Captures| {
+        c.get(1).map_or(" ", |field| field.as_str()).to_owned()
+    })
+}
+
+/// A posting talks about colleagues, goals and interests without limiting a
+/// duty. Only an exclusion, a doubt or future training changes its meaning.
 fn uncertain_posting(text: &str) -> bool {
-    static POSITIVE: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"(?i)\b(?:sie planen|planen sie|wünschenswert\w*)\b").unwrap()
+    static QUALIFIED: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(concat!(
+            r"(?i)\b(?:kein\w*|nicht|nie\w*|ohne|weder|noch|fehlt|fehlen|unbekannt|vielleicht|geplant|",
+            r"lern(?:e|en|t|st)|könnte\w*|beabsichtig\w*|vorstellbar|",
+            r"ausgeschlossen|ausgenommen|befreit|verboten|untersagt|entfällt|keineswegs|unmöglich|verzicht(?:en|et)? auf|",
+            r"no|not|never|without|neither|learn)\b|\?"
+        ))
+        .unwrap()
     });
-    UNCERTAIN.is_match(text) && UNCERTAIN.is_match(&POSITIVE.replace_all(text, " "))
+    QUALIFIED.is_match(text)
 }
 
 static EXCLUDED: LazyLock<Regex> = LazyLock::new(|| {
@@ -123,17 +164,26 @@ fn excludes_list(line: &str, posting: bool) -> bool {
         ))
         .unwrap()
     });
+    // "Für unser Lager suchen wir Mitarbeiter mit:" and "Wenn Sie das
+    // mitbringen, passen Sie zu uns:" address everybody who applies.
+    static EVERYBODY: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)\b(?:suchen|sucht|gesucht|mitbring\w*|passen|passt)\b|^bei uns\b").unwrap()
+    });
     let heading = line.trim();
     // A quote from a scoped list loses the group or condition it applies
     // to. Omit those items instead of reporting them as general duties.
-    if posting && !heading.ends_with(['.', '!', '?']) && RESTRICTED.is_match(heading) {
+    if posting
+        && !heading.ends_with(['.', '!', '?'])
+        && RESTRICTED.is_match(heading)
+        && !EVERYBODY.is_match(heading)
+    {
         return true;
     }
     if heading.ends_with(':') {
         return if posting {
             uncertain_posting(heading) || NEGATIVE_CONTEXT.is_match(heading)
         } else {
-            UNCERTAIN.is_match(heading) || cv::personal_skill_context(heading) != heading
+            uncertain(heading) || cv::personal_skill_context(heading) != heading
         };
     }
     // A standalone "Nicht vorgesehen" may introduce the next list. A
@@ -156,7 +206,8 @@ fn condition(text: &str) -> &'static str {
 const CONFLICTING_HEADING: &str = "Widersprüchliche Überschrift";
 
 fn listed_condition(text: &str, heading: &'static str) -> &'static str {
-    const OPTIONAL: &str = r"(?i)\b(?:nicht (?:zwingend )?(?:erforderlich|notwendig|nötig|vorausgesetzt)|kein\w* (?:pflicht|muss|voraussetzung)|kein\w* [^,;.!?]*? erforderlich)\b";
+    const WISH: &str = r"(?i)\b(?:wünschenswert|erwünscht|von vorteil|optional|freiwillig|idealerweise|wünschen(?: wir)? uns|wir uns (?:\w+ )?wünschen|ein plus|nice to have)\b";
+    const OPTIONAL: &str = r"(?i)\b(?:nicht (?:(?:zwingend|unbedingt) )?(?:erforderlich|notwendig|nötig|vorausgesetzt)|nicht zwingend|kein\w* (?:pflicht|muss|voraussetzung)|kein\w* [^,;.!?]*? erforderlich)\b";
     static OPTIONAL_PHRASES: LazyLock<Regex> = LazyLock::new(|| Regex::new(OPTIONAL).unwrap());
     static RULES: LazyLock<RegexSet> = LazyLock::new(|| {
         RegexSet::new([
@@ -164,16 +215,16 @@ fn listed_condition(text: &str, heading: &'static str) -> &'static str {
             r"(?i)\b(?:oder|alternativ|wahlweise)\b",
             // "bis zu ihrem Zimmer" is a destination, not a numeric limit.
             concat!(
-                r"(?i)\b(?:maximal|höchstens|bis zu)\s+(?:\d|",
+                r"(?i)\b(?:maximal|max\.|höchstens|bis zu)\s+(?:\d|",
                 r"(?:ein[se]?|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf|",
                 r"(?:drei|vier|fünf|sech|sieb|acht|neun)zehn|",
                 r"(?:(?:ein|zwei|drei|vier|fünf|sechs|sieben|acht|neun)und)?",
                 r"(?:zwanzig|dreißig|dreissig|vierzig|fünfzig|sechzig|siebzig|achtzig|neunzig)|",
                 r"(?:ein|zwei|drei|vier|fünf|sechs|sieben|acht|neun)?(?:hundert|tausend))\b)"
             ),
-            r"(?i)\b(?:mindestens|wenigstens)\b",
-            r"(?i)\b(?:wünschenswert|erwünscht|von vorteil|optional|freiwillig|idealerweise)\b",
-            r"(?i)\b(?:voraussetz\w*|wir setzen [^.!?]+ voraus|erforderlich|erfordert|nötig|notwendig|wir erwarten|erwarten wir|pflicht|sie benötigen|benötigen sie)\b",
+            r"(?i)\b(?:mindestens\b|wenigstens\b|mind\.)",
+            WISH,
+            r"(?i)\b(?:voraussetz\w*|vorausgesetzt|setzen wir (?:\w+ )?voraus|zwingend|(?-i:ein Muss)|wir setzen [^.!?]+ voraus|erforderlich|erfordert|nötig|notwendig|wir erwarten|erwarten wir|pflicht|sie benötigen|benötigen sie)\b",
         ]).unwrap()
     });
     let labels = [
@@ -249,7 +300,7 @@ impl Passage {
         });
         !self.excluded
             && OTHER.is_match(&self.clean)
-            && !UNCERTAIN.is_match(&OTHER.replace_all(&self.clean, " "))
+            && !uncertain(&OTHER.replace_all(&self.clean, " "))
     }
 
     // A second sentence or bullet can offer an equivalent qualification.
@@ -310,6 +361,8 @@ fn compatible_language_levels(term: &str, required: &[&Passage], optional: &[&Pa
 struct Source {
     passages: Vec<Passage>,
     skills: Vec<String>,
+    /// Explicit denials in a CV, found with the same rules as elsewhere.
+    denied: HashSet<&'static str>,
     posting: bool,
 }
 
@@ -336,10 +389,9 @@ impl Source {
                 list = excludes_list(line, posting);
                 list_rule = if posting && !list {
                     match line.trim().to_lowercase().as_str() {
-                        "wünschenswert:" | "optional:" | "von vorteil:" | "erwünscht:" => {
-                            "Wunsch"
-                        }
                         "pflicht:" | "erforderlich:" | "voraussetzungen:" => "Pflicht",
+                        // Keep the wish when only one of its items is quoted.
+                        title if title.ends_with(':') && condition(title) == "Wunsch" => "Wunsch",
                         _ => "",
                     }
                 } else {
@@ -366,7 +418,7 @@ impl Source {
                 && line.trim_start().starts_with("Ich ")
                 && blocks
                     .last()
-                    .is_some_and(|(prev, denied, ..)| !denied && !UNCERTAIN.is_match(prev));
+                    .is_some_and(|(prev, denied, ..)| !denied && !uncertain(prev));
             if separate || isolate || item || excluded || own {
                 blocks.push((
                     String::new(),
@@ -413,7 +465,7 @@ impl Source {
                         terms: if other {
                             Vec::new()
                         } else {
-                            cv::skills(&UNCERTAIN.replace_all(&clean, " "))
+                            cv::skills(&without_qualifiers(&clean))
                         },
                         clean,
                         excluded,
@@ -424,6 +476,11 @@ impl Source {
         Self {
             passages,
             skills: cv::skills(raw),
+            denied: if posting {
+                HashSet::new()
+            } else {
+                cv::denied_skills(raw)
+            },
             posting,
         }
     }
@@ -505,8 +562,13 @@ impl Source {
     // Scan other passages too, including a denied list that cv::skills(raw)
     // deliberately leaves out of its positive evidence.
     fn conflicts(&self, term: &str) -> bool {
+        // "Ohne Beanstandung" or "andere Teams geschult" qualifies the
+        // sentence but does not deny the skill.
+        static DOUBT: LazyLock<Regex> = LazyLock::new(|| {
+            Regex::new(r"(?i)\b(?:kein\w*|nicht|nie\w*|weder|fehlt|fehlen|unbekannt|vielleicht|könnte\w*|no|not|never|neither)\b|\?").unwrap()
+        });
         let mut positive = false;
-        let mut negative = false;
+        let mut negative = self.denied.contains(term);
         let mut required = Vec::new();
         let mut optional = Vec::new();
         for p in &self.passages {
@@ -520,15 +582,15 @@ impl Source {
             {
                 continue;
             }
-            let uncertain = if self.posting {
+            let qualified = if self.posting {
                 uncertain_posting(&p.clean)
             } else {
-                UNCERTAIN.is_match(&p.clean)
+                uncertain(&p.clean)
             };
-            if p.excluded || uncertain {
-                negative = true;
-            } else {
+            if !qualified && !p.excluded {
                 positive = true;
+            } else if self.posting || p.excluded || DOUBT.is_match(&p.clean) {
+                negative = true;
             }
             match p.rule {
                 CONFLICTING_HEADING => return true,
@@ -574,33 +636,18 @@ fn comparison(
             r"mindestens|oder|alternativ|wahlweise|zertifikat\w*|experte\w*|ausgezeichnet\w*|fundiert\w*|fortgeschritten\w*)\b"
         )).unwrap()
     });
-    static AFFIRMATIVE: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(concat!(
-            r"(?i)\b(?:erfahrung\w*|kenntnisse\w*|entwicklung|betrieb|wartung|nutzung|",
-            r"entwick\w*|programmier\w*|nutz\w*|arbeit\w*|eingesetzt|verwend\w*|",
-            r"ich habe mit [^,;.!?]+ gearbeitet|gewartet|betrieben|erstellt|automatisiert|getestet|ausgewertet)\b"
-        ))
-        .unwrap()
-    });
-    static SUBJECT: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(concat!(
-            r"(?i)^(?:[-–—•*]\s*)?(?:\d{4}\s*[-–—]\s*\d{4}\s+)?",
-            r"(?:ich|meine erfahrung|erfahrung\w*|kenntnisse\w*|entwicklung|tätigkeit\w*|",
-            r"wartung|betrieb|programmierung|nutzung|einsatz)\b|\b(?:nutze|nutzte|verwende|verwendete|arbeite|arbeitete|entwickle|entwickelte|habe) ich\b"
-        )).unwrap()
-    });
     let terms = cv::skills(&hint.job_quote);
-    let [term] = terms.as_slice() else {
-        return None;
-    };
-    if !job.skills.contains(term)
-        || uncertain_posting(sentence)
+    let offered = cv::skills(sentence);
+    if uncertain_posting(sentence)
         || QUALIFIED.is_match(sentence)
-        || cv::skills(sentence) != terms
+        || terms.iter().any(|term| !offered.contains(term))
     {
         return None;
     }
     if hint.category == Category::Gap {
+        let [term] = terms.as_slice() else {
+            return None;
+        };
         if job.rule(sentence) != "Pflicht" || resume.names(term) {
             return None;
         }
@@ -613,17 +660,28 @@ fn comparison(
     let evidence = resume.passage(quote)?;
     // Keep an independently attested activity before a hiring or learning
     // clause. Always show the whole original sentence to the applicant.
+    // Most CV lines are notes such as "Wareneingang in SAP gebucht". The
+    // same rules as in the manual comparison decide whether they are personal.
     let own = cv::personal_skill_context(&evidence);
-    if UNCERTAIN.is_match(&evidence)
-        || !SUBJECT.is_match(own)
-        || !AFFIRMATIVE.is_match(own)
-        || !resume.skills.contains(term)
-        || !cv::skills(quote).contains(term)
-        || !cv::skills(own).contains(term)
-    {
+    if uncertain(&evidence) || cv::third_party_only(&evidence) {
         return None;
     }
-    Some((format!("Beide Textstellen nennen {term}."), Some(evidence)))
+    let (quoted, own) = (cv::skills(quote), cv::skills(own));
+    let shared: Vec<_> = terms
+        .into_iter()
+        .filter(|term| {
+            [&job.skills, &resume.skills, &quoted, &own]
+                .iter()
+                .all(|s| s.contains(term))
+        })
+        .collect();
+    let (last, first) = shared.split_last()?;
+    let names = if first.is_empty() {
+        last.clone()
+    } else {
+        format!("{} und {last}", first.join(", "))
+    };
+    Some((format!("Beide Textstellen nennen {names}."), Some(evidence)))
 }
 
 fn valid_hint(hint: &Hint) -> bool {
@@ -724,7 +782,7 @@ fn clarification(job: &Source, resume: &Source, sentence: &str, term: &str) -> O
             "Eine verneinte Angabe zu {term} ist kein Nachweis eigener Erfahrung."
         ));
     }
-    if LEARNING.is_match(&reference.clean) && UNCERTAIN.is_match(&reference.clean) {
+    if LEARNING.is_match(&reference.clean) && uncertain(&reference.clean) {
         return Some(format!(
             "Ein Lernziel allein belegt keine Praxis mit {term}. Falls du {term} schon eingesetzt hast, kannst du eine konkrete Aufgabe nennen."
         ));

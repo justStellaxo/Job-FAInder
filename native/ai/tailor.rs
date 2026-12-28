@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::cv::{self, sentence_end};
-use regex::Regex;
+use regex::{Regex, RegexSet};
 use std::{collections::HashSet, ops::Range, sync::LazyLock};
 
 const MAX_EDITS: usize = 24;
@@ -235,7 +235,7 @@ fn checked_plan(
 fn tentative(text: &str) -> bool {
     static TENTATIVE: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(concat!(
-            r"(?i)\b(?:lerne\w*|lernt\w*|interesse\w*|learn\w*|aspir\w*|interested|",
+            r"(?i)\b(?:lernen?|lernt|interessen?|interessiert|learn(?:s|ing)?|aspir\w*|interested|",
             r"würde\w*|könnte\w*|hätte\w*|wäre\w*|will|wollen|wollte\w*|gern(?:e)?|",
             r"möchte\w*|wünsch\w*|wunsch|berufsziel|ziel|strebe\w*|angestrebt|plane\w*|geplant\w*|",
             r"vorhaben|beabsichtig\w*|vorstellbar|hoff\w*|zukünftig\w*|künftig\w*|perspektivisch|",
@@ -327,6 +327,30 @@ fn prose(text: &str) -> bool {
             .all(|c| c.is_alphabetic() || " .,()-–—+#&'’".contains(c))
         && !PROTECTED.is_match(text)
         && !tentative(text)
+}
+
+/// Words for a role, a degree of responsibility or a level. A rewrite may
+/// inflect them, but must not add, drop or strengthen one.
+fn same_scope(source: &str, rewrite: &str) -> bool {
+    static SCOPE: LazyLock<RegexSet> = LazyLock::new(|| {
+        RegexSet::new([
+            r"(?i)\b(?:unterstütz|mitarbeit(?:\b|et)|mitgearbeitet|mitgewirkt|mitwirk|mithilfe|mitgeholfen|geholfen|assist|zugearbeitet|zuarbeit|support|help)",
+            r"(?i)\b(?:stellvertret|vertretung|vertretungsweise|deputy|interim)",
+            r"(?i)\b(?:praktik|werkstudent|aushilf|ausbildung|azubi|auszubildende[rn]?\b|ehrenamt|intern(?:ship)?\b|trainee|volunt)",
+            r"(?i)(?:\b(?:ge)?leite|\bleitung|\w+leit(?:ung|er)|\bführ(?:t|ung)|\bgeführt|\bchef|\bl(?:ea|e)d\b|\bleading|\bmanag|\bhead of)",
+            r"(?i)\b(?:eigenverantwort|verantwort|responsib)",
+            r"(?i)\b(?:selbst(?:st)?ändig|eigenständig|allein|independent)",
+            r"(?i)\b(?:teilweise|zeitweise|gelegentlich|vereinzelt|einzelne|manchmal|partly|occasional)",
+            r"(?i)\b(?:sehr|umfassend|umfangreich|fundiert|vertieft|tiefgehend|langjährig|exzellent|hervorragend|ausgezeichnet|perfekt|fließend|verhandlungssicher|experte|expert|extensive|excellent|fluent|strong)",
+            r"(?i)\b(?:gute|good|sicher(?:e[rnms]?)?\b)",
+            r"(?i)\b(?:erfolgreich|successful)",
+        ])
+        .expect("role and level")
+    });
+    SCOPE
+        .matches(source)
+        .iter()
+        .eq(SCOPE.matches(rewrite).iter())
 }
 
 fn anchored(source: &str, rewrite: &str) -> bool {
@@ -665,6 +689,7 @@ impl Edit {
             || size > 2 * len
             || !(prose(from) && prose(to) || Self::past_activity(from, to))
             || !anchored(from, to)
+            || !same_scope(from, to)
         {
             return None;
         }
@@ -1612,5 +1637,73 @@ mod tests {
             json!({"edits":[{"cv_quote":from,"job_quote":job,"rewrite":raw,"shortened":true}]})
                 .to_string();
         assert!(checked(&injected, job, from, &cancel).is_err());
+    }
+
+    #[test]
+    fn a_rewrite_never_promotes_the_role_or_the_level_of_a_task() {
+        for (old, new) in [
+            (
+                "Unterstützung der Teamleitung im Lager",
+                "Teamleitung im Lager übernommen",
+            ),
+            (
+                "Mitarbeit bei der Pflege von Patienten",
+                "Eigenverantwortliche Pflege von Patienten",
+            ),
+            (
+                "Mithilfe beim Verkauf von Backwaren",
+                "Verkauf von Backwaren",
+            ),
+            (
+                "Stellvertretende Leitung der Filiale",
+                "Leitung der Filiale",
+            ),
+            (
+                "Kasse und Verkauf im Praktikum",
+                "Kasse und Verkauf im Laden",
+            ),
+            (
+                "Kunden im Laden beraten",
+                "Kunden im Laden erfolgreich beraten",
+            ),
+            (
+                "Gute Kenntnisse in der Montage",
+                "Sehr gute Kenntnisse in der Montage",
+            ),
+            (
+                "Teilweise Rechnungen im Büro geprüft",
+                "Rechnungen im Büro geprüft und verantwortet",
+            ),
+            ("Supported the warehouse team", "Led the warehouse team"),
+        ] {
+            let plan = Plan {
+                edits: vec![edit(old, new)],
+            };
+            assert!(apply(plan, JOB, old).is_err(), "{old} -> {new}");
+        }
+        for (old, new) in [
+            (
+                "Betreuung von Kunden im Verkauf",
+                "Kunden im Verkauf betreut",
+            ),
+            (
+                "Unterstützung der Teamleitung im Lager",
+                "Im Lager die Teamleitung unterstützt",
+            ),
+            (
+                "Leitung der Filiale in der Innenstadt",
+                "Filiale in der Innenstadt geleitet",
+            ),
+            (
+                "Verantwortlich für den Wareneingang im Lager",
+                "Im Lager für den Wareneingang verantwortlich",
+            ),
+        ] {
+            let plan = Plan {
+                edits: vec![edit(old, new)],
+            };
+            let result = apply(plan, JOB, old);
+            assert!(result.is_ok_and(|p| p.draft == new), "{old} -> {new}");
+        }
     }
 }
