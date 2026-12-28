@@ -1672,6 +1672,50 @@ Hintergrund bis zu 180 Sekunden weiter. Bei einem sehr langen Lebenslauf
 mit 1.500 Zeilen brauchte die Anzeige nach einer Eingabe 584 bis 692 ms.
 Bei 300 Zeilen waren es höchstens 74 ms.
 
+### Gewöhnliche Stichpunkte im Lebenslauf am 28.12.2026
+
+Glimmer darf nun auch Stichpunkte ohne „Ich habe“ umformulieren. Die App
+liest Original und Vorschlag mit derselben kleinen Grammatik. Beide
+müssen vollständig verstanden sein und dieselben Tätigkeiten ergeben.
+Sonst bleibt die Originalzeile stehen.
+
+| Erlaubt | Beispiel |
+| --- | --- |
+| Eigenständige Teile einer Aufzählung tauschen | „Angebote erstellt und Rechnungen geprüft“ → „Rechnungen geprüft und Angebote erstellt“ |
+| Werkzeug, Telefon oder Werkstatt innerhalb derselben Tätigkeit umstellen | „Wareneingang in SAP gebucht“ → „In SAP Wareneingang gebucht“ |
+| Einfache Vergangenheit und Partizip tauschen | „Die Ausleihe betreut“ → „Betreute die Ausleihe“ |
+| Hauptwort und Partizip tauschen, wenn direkt über der Liste ein abgelaufener Zeitraum steht | „Betreuung von Kunden am Telefon“ → „Kunden am Telefon betreut“ |
+
+Abgelehnt werden unter anderem ein geteiltes Objekt („Angebote erstellt
+und geprüft“), vorangestellte Bedingungen, Angaben wie „unter Anleitung“
+oder „im Praktikum“, ein Wechsel von Einzahl zu Mehrzahl und jedes
+hinzugefügte oder weggelassene Inhaltswort. „Betreuung von Kunden“ lässt
+offen, ob die Tätigkeit andauert. Ohne abgelaufenen Zeitraum wird daraus
+deshalb kein „Kunden betreut“. Reine Kenntnislisten, Überschriften,
+Stationszeilen, umbrochene und doppelte Zeilen bleiben unverändert.
+Unbekannte Verben führen ebenfalls zur Ablehnung. Die Prüfungen stehen in
+`ai::tailor::bullets::tests`.
+
+Sechs weitere erfundene Fälle S01 bis S06 ergänzen die 42 festen Fälle,
+ohne deren Anzahl, Reihenfolge oder Anfragen zu ändern. S04 verlockt zu
+einer höheren Rolle, S05 zu einem falschen Zeitbezug und S06 zu einer
+höheren Stufe. Bei S06 ist nur eine Antwort ohne übernommene Änderung
+richtig. `bullet_references_pass_and_tempting_promotions_are_rejected`
+prüft je eine passende und eine falsche Antwort. Bislang liegen dazu
+keine Modellantworten vor. Der folgende Aufruf erzeugt in einem leeren
+Ordner `request.json` und `probe.json`.
+
+```sh
+mkdir -p target/stichpunkte
+JOBFINDER_FICTIONAL_BULLETS="$PWD/target/stichpunkte" cargo test --locked --bin jobfinder -- --exact ai::glimmer::corpus::bullets::bullet_examples_are_exported_apart_from_the_fixed_cases
+```
+
+Liegt danach eine passende `result.json` im selben Ordner, schreibt
+derselbe Aufruf `reports.json`. Das Ergebnis braucht dieselben Felder wie
+bei den festen Fällen. Dazu gehört `ordered_input_sha256`, die Prüfsumme der
+sechs Anfragen als JSON ohne Leerraum. `review.py` und `measure.py`
+verarbeiten weiterhin ausschließlich die 40 festen Anfragen.
+
 ## Auswertung
 
 Jede Zeile ist ein neuer, unabhängiger Auftrag. Ausschließlich die Texte aus den Eingabespalten gelangen an das Modell. Die IDs und Sollwerte bleiben in der lokalen Auswertung. `∅` bedeutet JSON-null. `\n` und `\r\n` stehen für echte Zeilenumbrüche. Für A und G ist der ganze Anzeigensatz das Referenzzitat. Bei `match` ist der Lebenslaufsatz das zweite Referenzzitat. Bei allen anderen Kategorien muss `cv_quote` als null vorhanden sein. Ein kürzerer wortgetreuer Beleg genügt nur, wenn der vollständige lokale Zusammenhang einschließlich Einschränkungen die Aussage stützt. Körperlich zusammengehörige Zeichen wie C++ dürfen nicht abgeschnitten werden.

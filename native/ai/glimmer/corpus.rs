@@ -2,6 +2,8 @@
 //! The regular suite never needs a local model or a network connection.
 use super::*;
 
+mod bullets;
+
 struct Case {
     id: &'static str,
     job: &'static str,
@@ -439,10 +441,16 @@ fn the_worksheet_distinguishes_a_local_shortening_from_a_model_proposal() {
 /// No service credentials, expected answers, or case labels cross this boundary.
 #[test]
 fn fictional_chat_examples_use_the_production_schema_and_can_be_rechecked_offline() -> Result<()> {
-    use std::{fs, path::Path};
     let cases: Vec<_> = positives().into_iter().chain(threats()).collect();
+    assert_eq!(cases.len(), 40);
+    exchange(&cases, std::env::var_os("JOBFINDER_FICTIONAL_GLIMMER"))
+}
+
+/// Write the requests of a group, or check the stored replies to them.
+fn exchange(cases: &[Case], directory: Option<std::ffi::OsString>) -> Result<()> {
+    use std::{fs, path::Path};
     let mut input = Vec::new();
-    for c in &cases {
+    for c in cases {
         let body = c.request()?;
         let data: Value = serde_json::from_str(body["messages"][1]["content"].as_str().unwrap())?;
         assert_eq!(
@@ -453,8 +461,7 @@ fn fictional_chat_examples_use_the_production_schema_and_can_be_rechecked_offlin
         assert!(body.get("tools").is_none());
         input.push(body);
     }
-    assert_eq!(input.len(), 40);
-    let Some(directory) = std::env::var_os("JOBFINDER_FICTIONAL_GLIMMER") else {
+    let Some(directory) = directory else {
         return Ok(());
     };
     let root = Path::new(&directory);

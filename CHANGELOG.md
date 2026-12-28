@@ -90,6 +90,10 @@ bleibt das Datenformat gleich. Dann entsteht **keine** automatische Sicherung.
   Qualifikationen bestätigen auch in der E-Mail keine eigene Kenntnis.
 - Ein KI-Vorschlag darf deine Rolle, Verantwortung oder Kenntnisstufe nicht
   verändern. Aus „Unterstützung der Teamleitung“ wird keine Teamleitung.
+- Glimmer darf auch gewöhnliche Stichpunkte umformulieren. Aus „Angebote
+  erstellt und Rechnungen geprüft“ wird zum Beispiel „Rechnungen geprüft
+  und Angebote erstellt“. Versteht die App eine Zeile nicht vollständig,
+  bleibt sie unverändert.
 - Jedes Auswahlkästchen nennt die Textstelle der Anzeige, deinen bisherigen
   Text und den Vorschlag. Kürzungen sind gekennzeichnet. Die App nennt auch,
   wie viele Änderungen sie ausgelassen hat. Unveränderter Text aus

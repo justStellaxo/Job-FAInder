@@ -327,7 +327,10 @@ Die App wechselt nie automatisch zu OpenAI.
    nennt diese drei Texte. **Aus dem Original gekürzt** bedeutet bei
    Glimmer, dass die App „Ich habe“ entfernt und den Satzanfang
    großgeschrieben hat. So vermeidet sie mehrdeutige Formulierungen wie
-   „Automatisierte Tests mit Rust“. Bei einem Teilzitat siehst du auch den
+   „Automatisierte Tests mit Rust“. Auch gewöhnliche Stichpunkte wie
+   „Angebote erstellt und Rechnungen geprüft“ kann Glimmer umstellen.
+   Versteht die App eine Zeile nicht vollständig, bleibt sie unverändert.
+   Bei einem Teilzitat siehst du auch den
    Satz aus der Anzeige. Fehlt im Zitat eine erkannte Verneinung oder ist
    die Fundstelle mehrdeutig, entfällt der Vorschlag. Die App schützt auch
    Zahlen, erkannte Abschlüsse und Berufswünsche. Die Bedeutung kann sie

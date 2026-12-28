@@ -1821,7 +1821,7 @@ pub fn bullet(line: &str) -> Option<&str> {
     }
 }
 
-fn heading(line: &str) -> Option<(usize, &str)> {
+pub(crate) fn heading(line: &str) -> Option<(usize, &str)> {
     let line = line.trim();
     let level = line.bytes().take_while(|b| *b == b'#').count();
     if (1..=6).contains(&level) && line[level..].starts_with([' ', '\t']) {

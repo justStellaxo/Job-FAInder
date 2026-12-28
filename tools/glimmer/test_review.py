@@ -310,6 +310,22 @@ class ReviewTest(unittest.TestCase):
         with patch.object(review, "read", side_effect=windows):
             self.assertEqual(before["reference_sha256"], review.reviewer()["reference_sha256"])
 
+    def test_every_rule_module_is_part_of_the_reviewer_fingerprint(self):
+        read, seen = review.read, set()
+
+        def record(path):
+            seen.add(path.relative_to(review.ROOT).as_posix())
+            return read(path)
+
+        with patch.object(review, "read", side_effect=record):
+            review.reviewer()
+        native = review.ROOT / "native"
+        rules = {path for name in ("ai/glimmer/corpus", "ai/grounded", "ai/tailor") for path in native.glob(f"{name}/*.rs")}
+        rules.add(native / "cv/everyday.rs")
+        names = {path.relative_to(review.ROOT).as_posix() for path in rules if path.name != "tests.rs"}
+        self.assertGreater(len(names), 3)
+        self.assertLessEqual(names, seen)
+
     def test_matching_rules_are_part_of_the_reviewer_fingerprint(self):
         original = review.reviewer()
         read = review.read
