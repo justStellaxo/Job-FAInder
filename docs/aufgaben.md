@@ -74,9 +74,10 @@ Satzteile. Die ersten sechs echten CPU-Antworten waren fachlich brauchbar,
 aber alle zu langsam. Vier weitere Gegenproben zum Schutz der Eingaben
 führten zu Korrekturen bei Sitzungswechsel, Jobalarmen und der Zustimmung
 zur Auswertung des Lebenslaufs. Die Belegprüfung unterscheidet jetzt
-unabhängige Listeneinträge und deren Überschriften. Das JobFINDER-Team
-prüft als Nächstes die Anzeige langer Texte, die Vorschau und die
-weiteren Antworten. Die Geräteabnahme mit den
+unabhängige Listeneinträge und deren Überschriften. Fehler beim Speichern
+bleiben auch am Ende eines langen Entwurfs sichtbar. Bei Überlänge nennt
+die App einen Weg ohne Kürzung der Originale. Das JobFINDER-Team prüft als
+Nächstes die weiteren Antworten und die Messwerte für den Modellbetrieb. Die Geräteabnahme mit den
 vorgesehenen Gewichten und der Nachweis des tatsächlichen Speicherbedarfs
 bleiben offen.
 

@@ -350,6 +350,13 @@ impl App {
                     .inner_margin(egui::Margin::symmetric(margin as i8, 14)),
             )
             .show(ctx, |ui| {
+                // A failed save must be visible while the user is still at
+                // the bottom of a long draft. Preserve the editor position.
+                if !self.error.is_empty() {
+                    let error = ui.colored_label(ui.visuals().error_fg_color, &self.error);
+                    announce(&error, accesskit::Live::Assertive);
+                    ui.add_space(6.);
+                }
                 let mut scroll = egui::ScrollArea::vertical()
                     .id_salt(("tailoring", self.id, &self.selected, editing))
                     .animated(false)
@@ -374,10 +381,6 @@ impl App {
                         .join(" · ");
                     ui.label(design::bold(ui, title, 17.));
                     ui.add_space(6.);
-                    if !self.error.is_empty() {
-                        let error = ui.colored_label(ui.visuals().error_fg_color, &self.error);
-                        announce(&error, accesskit::Live::Assertive);
-                    }
                     let out = ui
                         .push_id(
                             ("proposal", self.id, self.selected.clone(), editing),

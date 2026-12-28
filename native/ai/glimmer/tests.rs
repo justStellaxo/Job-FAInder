@@ -564,3 +564,37 @@ fn glimmer_text_rejects_another_session_or_context_and_requires_reverification()
         assert_eq!(header(&data.head, "X-Glimmer-Session"), INSTANCE);
     }
 }
+
+#[test]
+fn glimmer_explains_length_problems_without_asking_to_shorten_the_originals() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let local = client(&listener);
+    let cancel = AtomicBool::new(false);
+    let long = "ö".repeat(MAX_INPUT_CHARS + 1);
+    let cv = local
+        .analyze(&ANALYSIS, JOB, Some(&long), &cancel)
+        .unwrap_err()
+        .to_string();
+    assert!(
+        cv.contains("Lebenslauf") && cv.contains("ohne Lebenslauf"),
+        "{cv}"
+    );
+    let job = local
+        .analyze(&INTERVIEW, &long, None, &cancel)
+        .unwrap_err()
+        .to_string();
+    assert!(
+        job.contains("Stellenanzeige") && job.contains("ohne KI"),
+        "{job}"
+    );
+    let draft = local.tailor(JOB, &long, &cancel).err().unwrap().to_string();
+    assert!(
+        draft.contains("Lebenslauf") && draft.contains("von Hand"),
+        "{draft}"
+    );
+    assert!(listener.accept().is_err());
+    let refused = local_error(StatusCode::PAYLOAD_TOO_LARGE, None);
+    assert!(refused.contains("ohne Lebenslauf") && refused.contains("von Hand"));
+    assert!(TOO_LONG.contains("von Hand") && !TOO_LONG.contains("kürzen"));
+}

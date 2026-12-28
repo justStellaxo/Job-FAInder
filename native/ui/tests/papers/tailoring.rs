@@ -383,3 +383,58 @@ fn tailoring_shows_qualifiers_from_the_posting_even_after_a_line_break() -> Resu
     assert!(app.w.entries[&key].draft.is_empty());
     Ok(())
 }
+
+#[test]
+fn a_save_error_stays_in_view_at_the_bottom_of_a_long_cv_preview() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx, key) = posting(dir.path())?;
+    ctx.style_mut(|s| s.animation_time = 0.);
+    app.w
+        .profile
+        .cv
+        .push_str(&"Tätigkeit im Lager.\n".repeat(120));
+    app.persist_profile()?;
+    let server = request(&mut app, &ctx);
+    finish(&mut app)?;
+    server.join().unwrap();
+    press_named(&mut app, &ctx, "Änderung 2 auswählen");
+    press_named(&mut app, &ctx, "Vorschau bearbeiten");
+    let size = egui::vec2(850., 590.);
+    output(&mut app, &ctx, size, vec![]);
+    let down = Input::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0., -4000.),
+        modifiers: Modifiers::default(),
+    };
+    output(
+        &mut app,
+        &ctx,
+        size,
+        vec![Input::PointerMoved(egui::pos2(350., 300.)), down],
+    );
+    for _ in 0..15 {
+        output(&mut app, &ctx, size, vec![]);
+    }
+    let out = output(&mut app, &ctx, size, vec![]);
+    let bounds = find(&out, ADOPT).unwrap().bounds().unwrap();
+    assert!(
+        bounds.y0 > 0. && bounds.y1 <= f64::from(size.y),
+        "{bounds:?}"
+    );
+    let db = rusqlite::Connection::open(dir.path().join("workspace.sqlite3"))?;
+    db.execute_batch(
+        "CREATE TRIGGER blocked BEFORE INSERT ON entries BEGIN SELECT RAISE(ABORT,'Intern'); END;",
+    )?;
+    press_at(&mut app, &ctx, size, ADOPT);
+    assert!(app.error.contains("Vorschau"), "{}", app.error);
+    let out = output(&mut app, &ctx, size, vec![]);
+    assert!(
+        out.shapes
+            .iter()
+            .any(|s| matches!(&s.shape, egui::Shape::Text(t)
+        if t.galley.text() == app.error && s.clip_rect.contains_rect(t.visual_bounding_rect()))),
+        "The save error must stay visible after scrolling"
+    );
+    assert!(app.w.entries[&key].draft.is_empty() && app.apply.has_preview());
+    Ok(())
+}

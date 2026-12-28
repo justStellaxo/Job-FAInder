@@ -12,7 +12,7 @@ pub(crate) mod tests;
 const MODEL: &str = "glimmer-local";
 const OUTPUT_BUDGET: u32 = 4096;
 const REQUEST_ID: &str = "X-Request-ID";
-const TOO_LONG: &str = "Glimmer hat das Längenlimit der Antwort erreicht. Bitte den Anzeigentext auf den relevanten Abschnitt kürzen und erneut prüfen.";
+const TOO_LONG: &str = "Glimmer hat das Längenlimit der Antwort erreicht. Die unvollständige Antwort wurde verworfen. Du kannst deine Unterlagen von Hand bearbeiten.";
 const FILTERED: &str = "Ein Inhaltsfilter hat die lokale Antwort gestoppt. Du kannst die Unterlagen von Hand bearbeiten.";
 
 // Bind each result to the tested release as well as the per-project service
@@ -138,8 +138,13 @@ impl Glimmer {
     ) -> Result<String> {
         self.ready()?;
         check(cancel)?;
-        let job = check_text(job, "Die Stellenanzeige")?;
-        let cv = cv.map(|s| check_text(s, "Der Lebenslauf")).transpose()?;
+        let job = check_text(job, "Die Stellenanzeige").map_err(|e| {
+            anyhow!("{e} Du kannst die Stelle ohne KI mit deinem Profil abgleichen.")
+        })?;
+        let cv = cv
+            .map(|s| check_text(s, "Der Lebenslauf"))
+            .transpose()
+            .map_err(|e| anyhow!("{e} Du kannst die Anzeige auch ohne Lebenslauf auswerten."))?;
         let body = chat(&analysis_body(task, MODEL, job, cv), OUTPUT_BUDGET);
         let (text, _) = self.request(&body, ANALYZE_TIMEOUT, cancel)?;
         let result = checked_analysis(task, &text, job, cv)?;
@@ -150,7 +155,9 @@ impl Glimmer {
     pub(super) fn tailor(&self, job: &str, cv: &str, cancel: &AtomicBool) -> Result<Proposal> {
         self.ready()?;
         check(cancel)?;
-        let body = chat(&tailor::body(MODEL, job, cv)?, OUTPUT_BUDGET);
+        let inputs = tailor::body(MODEL, job, cv)
+            .map_err(|e| anyhow!("{e} Du kannst deinen Stellenentwurf von Hand bearbeiten."))?;
+        let body = chat(&inputs, OUTPUT_BUDGET);
         let (text, _) = self.request(&body, ANALYZE_TIMEOUT, cancel)?;
         tailor::checked(&text, job, cv, cancel)
     }
@@ -328,7 +335,7 @@ fn network_error(error: reqwest::Error) -> anyhow::Error {
 fn local_error(status: StatusCode, code: Option<&str>) -> &'static str {
     match (status.as_u16(), code) {
         (413, _) | (_, Some("context_length_exceeded")) => {
-            "Die Texte sind für den verfügbaren Kontext zu lang. Bitte selbst kürzen und erneut prüfen."
+            "Die Texte sind für Glimmer zu lang. Du musst die Originale nicht kürzen. Du kannst die Anzeige ohne Lebenslauf auswerten oder deine Unterlagen von Hand bearbeiten."
         }
         (422, _) | (_, Some("unsupported_schema" | "unsupported_capability")) => {
             "Glimmer unterstützt das benötigte Antwortformat nicht."

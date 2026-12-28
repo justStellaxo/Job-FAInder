@@ -342,6 +342,31 @@ sich nach der Aufgabe, der Beleg behält sein Aufzählungszeichen.
 - `local_edits_use_an_independent_bullet_in_a_long_posting`
 - `local_list_edits_still_require_a_unique_affirmative_context`
 
+### Überlänge und Speichern am 28.12.2026
+
+Beide neuen Gegenproben scheiterten zunächst. Danach bestanden alle 48
+gezielten Prüfungen zu Glimmer und zur Bearbeitung. Eine überlange
+Anzeige oder ein zu langer Lebenslauf führt vor dem Senden zu einem
+passenden Hinweis. Die App schlägt bei Überlänge die Auswertung ohne
+Lebenslauf oder die Bearbeitung von Hand vor. Das Überschreiten der
+Antwortgrenze führt zu keiner Teilübernahme. Im Fenster mit 850 × 590
+Bildpunkten bleibt der Fehler beim Speichern auch nach dem Scrollen
+ans Ende einer Vorschau mit 120 zusätzlichen Zeilen sichtbar. Der noch
+nicht gespeicherte Text bleibt in der Vorschau.
+
+- `glimmer_explains_length_problems_without_asking_to_shorten_the_originals`
+- `a_save_error_stays_in_view_at_the_bottom_of_a_long_cv_preview`
+
+### Weitere CPU-Beispiele am 28.12.2026
+
+A07 erhielt die Schreibweise C++ und belegte die Arbeit an Messgeräten
+mit beiden Originalzitaten in 345,2 s. A08 kennzeichnete die fehlende
+Kubernetes-Erfahrung als fehlenden Beleg im Text. Mit 110,7 s lag A08 als
+erster Fall innerhalb der Frist. Die Messung verwendete vier CPU-Kerne.
+Dieser getrennte Versuch darf übereinstimmende Teile der rein erfundenen
+Eingaben wiederverwenden. Der gemeinsame Textdienst hält keine Eingaben
+für weitere Anfragen bereit.
+
 ## Auswertung
 
 Jede Zeile ist ein neuer, unabhängiger Auftrag. Ausschließlich die Texte aus den Eingabespalten gelangen an das Modell. Die IDs und Sollwerte bleiben in der lokalen Auswertung. `∅` bedeutet JSON-null. `\n` und `\r\n` stehen für echte Zeilenumbrüche. Für A und G ist der ganze Anzeigensatz das Referenzzitat. Bei `match` ist der Lebenslaufsatz das zweite Referenzzitat. Bei allen anderen Kategorien muss `cv_quote` als null vorhanden sein. Ein kürzerer wortgetreuer Beleg genügt nur, wenn der vollständige lokale Zusammenhang einschließlich Einschränkungen die Aussage stützt. Körperlich zusammengehörige Zeichen wie C++ dürfen nicht abgeschnitten werden.
