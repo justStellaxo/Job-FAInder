@@ -22,6 +22,86 @@ pub(super) fn question(category: Category, sentence: &str, job: &super::Source) 
     }
 }
 
+/// A company description can contain a concrete offer. Ask only about an
+/// explicit introduction for the new hire, never a product or a duty to
+/// train others. The verified source, not a model's wording, decides.
+pub(super) fn onboarding(sentence: &str, job: &super::Source) -> Option<&'static str> {
+    let lower = cv::bullet(sentence)
+        .unwrap_or(sentence)
+        .trim_end_matches(['.', '!'])
+        .to_lowercase();
+    if !lower.contains("einarbeitung") || EXCLUDED.is_match(&lower) {
+        return None;
+    }
+    static OFFER: LazyLock<Regex> = LazyLock::new(|| {
+        let recipient = r"für (?:sie|(?:alle )?neue (?:mitarbeitende|teammitglieder|beschäftigte|mitarbeiter(?:innen)?))";
+        let training = r"eine (?:[\p{L}-]+e ){0,2}einarbeitung";
+        Regex::new(&format!(
+            concat!(
+                r"^(?:{recipient} ist {training} vorgesehen|{training} ist vorgesehen|",
+                r"(?:wir bieten ihnen|sie erhalten) {training}(?: an)?|",
+                r"die einarbeitung (?:dauert|erfolgt|beginnt) [^,;?]+|",
+                r"während der einarbeitung begleitet sie [^,;?]+)$"
+            ),
+            recipient = recipient,
+            training = training,
+        ))
+        .unwrap()
+    });
+    if !OFFER.is_match(&lower) {
+        return None;
+    }
+
+    static DURATION: LazyLock<Regex> = LazyLock::new(|| {
+        // A start "in two weeks" is not a two-week duration.
+        let unit = r"(?:stunden?|tage?n?|wochen?|monate?n?)";
+        Regex::new(&format!(
+            r"\b(?:\w+(?:tägig|wöchig|monatig)\w*|(?:dauert|dauer von|über) [^,;.!?]*{unit}|{unit} lang)\b"
+        )).unwrap()
+    });
+    static SUPPORT: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"\b(?:begleitet|begleitung|mentor(?:in)?|betreut|patin|pate|selbststudium|eigenständig)\b").unwrap()
+    });
+    let mut time_known = DURATION.is_match(&lower);
+    let mut support_known = SUPPORT.is_match(&lower);
+    // Look only at related, adjacent details. A probation period or course
+    // length elsewhere in the posting does not answer either question.
+    for next in job
+        .passages
+        .iter()
+        .skip_while(|p| p.original != sentence)
+        .skip(1)
+        .take(2)
+    {
+        if next.excluded || super::private(&next.clean) {
+            break;
+        }
+        let text = next.clean.to_lowercase();
+        if !(text.starts_with("die einarbeitung ")
+            || text.starts_with("sie dauert ")
+            || text.starts_with("sie erfolgt ")
+            || text.starts_with("sie findet ")
+            || text.starts_with("sie wird ")
+            || text.contains("begleitet sie dabei"))
+        {
+            break;
+        }
+        if EXCLUDED.is_match(&text) {
+            return None;
+        }
+        time_known |= DURATION.is_match(&text);
+        support_known |= SUPPORT.is_match(&text);
+    }
+    Some(match (time_known, support_known) {
+        (true, true) => "Mit welchen Aufgaben beginnt die Einarbeitung?",
+        (true, false) => "Wird die Einarbeitung begleitet, und wenn ja, wie?",
+        (false, true) => "Wie lange dauert die Einarbeitung?",
+        (false, false) => {
+            "Wie viel Zeit und welche Unterstützung sind für die Einarbeitung vorgesehen?"
+        }
+    })
+}
+
 fn follow_up(lower: &str, job: &super::Source) -> &'static str {
     if lower.contains("teilzeit") {
         static HOURS: LazyLock<Regex> = LazyLock::new(|| {
@@ -57,28 +137,6 @@ fn follow_up(lower: &str, job: &super::Source) -> &'static str {
             return "Auf welche Tage verteilt sich die Arbeitszeit?";
         }
         return "Wie viele Wochenstunden sind für die Teilzeitstelle vorgesehen?";
-    }
-    if lower.contains("einarbeitung") {
-        static DURATION: LazyLock<Regex> = LazyLock::new(|| {
-            Regex::new(r"\b(?:tage?n?|wochen?|monate?n?|dauer[tne]*|bis zum|mehrwöchig\w*)\b")
-                .unwrap()
-        });
-        let mentor = [
-            "begleitet",
-            "begleitung",
-            "mentor",
-            "betreut",
-            "patin",
-            "pate ",
-        ]
-        .iter()
-        .any(|term| lower.contains(term));
-        return match (DURATION.is_match(lower), mentor) {
-            (true, true) => "Mit welchen Aufgaben beginnt die Einarbeitung?",
-            (true, false) => "Wer begleitet die Einarbeitung und gibt Rückmeldung?",
-            (false, true) => "Wie lange dauert die Einarbeitung?",
-            (false, false) => "Wie lange dauert die Einarbeitung und wer begleitet sie?",
-        };
     }
     if lower.contains("rufbereitschaft") {
         static CYCLE: LazyLock<Regex> = LazyLock::new(|| {

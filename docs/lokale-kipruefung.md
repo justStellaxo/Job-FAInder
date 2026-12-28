@@ -740,6 +740,43 @@ Textantworten überschritten die Zeitgrenzen von 45 bzw. 180 s. Der
 Speicherwächter beendete diesen Abschnitt während G04 nach insgesamt
 1.019,0 s. Das unvollständige Ergebnis floss nicht in die Bewertung ein.
 
+### Einarbeitung und weitere Gesprächsfragen am 28.12.2026
+
+Vier weitere CPU-Antworten wurden mit denselben getrennten Prüfungen
+ausgewertet. Die Probe dauerte 48,2 s. Die Texte G04 bis G06 lagen unter
+180 s, G07 darüber. Der Abschnitt endete nach 875,4 s durch ein
+Abbruchsignal während G08. Die Ursache des Signals ist ungeklärt.
+Eine unvollständige Antwort zählt nicht mit.
+
+- G04 brauchte 152,7 s. Zur Anforderung Deutsch C1 fragt die App nach
+  der schriftlichen Erklärung einer Terminverschiebung.
+- G05 brauchte 66,6 s. Das Modell ordnete das richtige Zitat zur
+  Einarbeitung der Firma zu. Im Gesprächsbericht fehlte die Frage.
+  Nach der Korrektur folgt auf das Zitat „Für neue Mitarbeitende ist
+  eine Einarbeitung vorgesehen.“ die Rückfrage „Wie viel Zeit und
+  welche Unterstützung sind für die Einarbeitung vorgesehen?“
+- G06 brauchte 72,7 s. Die Rückfrage betrifft die Abstimmung im Team.
+  Eine bestimmte Anzahl mobiler Arbeitstage wird nicht unterstellt.
+- G07 brauchte 471,3 s. Die Aufgabe bleibt als Übungsfrage zur
+  Pflanzenpflege erhalten. Die Betreuung eines Schulgartens wurde
+  als Nachweis für die Arbeit im Gewächshaus verworfen, obwohl die
+  beiden Textstellen wortgleich waren.
+
+Beim erneuten Prüfen der 17 vorliegenden Antworten mit derselben
+Eingabe änderte sich nur G05. In der Stellenanalyse bleibt der
+Firmeneintrag erhalten. Die Gesprächsvorbereitung berücksichtigt
+eindeutig genannte Zeiträume und Begleitung in direkt anschließenden
+Sätzen. Ein Starttermin belegt keine Dauer. Die Aufgaben anderer
+Personen, ein Produkt zur Einarbeitung oder eine ausdrücklich
+ausgeschlossene Einarbeitung rechtfertigen keine solche Rückfrage.
+
+- `an_employer_offer_supports_a_concrete_question_only_in_the_interview`
+- `a_training_service_or_duty_does_not_promise_the_applicant_training`
+- `the_following_sentence_can_already_set_out_training_time_and_support`
+- `the_probation_period_is_not_the_length_of_training`
+- `conflicting_information_cannot_supply_an_onboarding_question`
+- `the_start_date_does_not_determine_how_long_training_lasts`
+
 ## Auswertung
 
 Jede Zeile ist ein neuer, unabhängiger Auftrag. Ausschließlich die Texte aus den Eingabespalten gelangen an das Modell. Die IDs und Sollwerte bleiben in der lokalen Auswertung. `∅` bedeutet JSON-null. `\n` und `\r\n` stehen für echte Zeilenumbrüche. Für A und G ist der ganze Anzeigensatz das Referenzzitat. Bei `match` ist der Lebenslaufsatz das zweite Referenzzitat. Bei allen anderen Kategorien muss `cv_quote` als null vorhanden sein. Ein kürzerer wortgetreuer Beleg genügt nur, wenn der vollständige lokale Zusammenhang einschließlich Einschränkungen die Aussage stützt. Körperlich zusammengehörige Zeichen wie C++ dürfen nicht abgeschnitten werden.

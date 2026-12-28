@@ -29,6 +29,10 @@
   und die Beobachtung fremder Tätigkeiten reichen in den geprüften
   Fällen als Erfahrungsbeleg nicht aus. Eine Umstellung im Lebenslauf
   darf keine Personalverantwortung nahelegen.
+- Bei einer angekündigten Einarbeitung schlägt die Gesprächsvorbereitung
+  eine Frage zu Zeit und Unterstützung vor. Bereits genannte Details
+  bleiben dabei berücksichtigt. Die Einarbeitung anderer Personen und
+  ein Starttermin werden von der Dauer der eigenen Einarbeitung getrennt.
 - Glimmer prüft auch, wessen Kenntnisse eine Aussage beschreibt.
   Eine Einstellung von Fachkräften mit einer bestimmten Qualifikation
   belegt diese Qualifikation für die einstellende Person nicht.

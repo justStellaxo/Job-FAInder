@@ -571,6 +571,16 @@ fn grounded(task: &Task, hint: &Hint, job: &Source, resume: Option<&Source>) -> 
         return None;
     }
     let job_quote = job.passage(&hint.job_quote)?;
+    if (category == Category::Question || task.interview && category == Category::Company)
+        && let Some(prompt) = questions::onboarding(&job_quote, job)
+    {
+        return Some(Hint {
+            category: Category::Question,
+            statement: prompt.into(),
+            job_quote,
+            cv_quote: None,
+        });
+    }
     let (statement, cv_quote) = match category {
         Category::Match | Category::Gap => comparison(job, resume?, hint, &job_quote)?,
         Category::Question => (question(category, &job_quote, job), None),

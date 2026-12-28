@@ -1198,3 +1198,150 @@ fn general_headings_preserve_requirements_for_the_whole_role() {
         );
     }
 }
+
+#[test]
+fn an_employer_offer_supports_a_concrete_question_only_in_the_interview() {
+    for job in [
+        "Für neue Mitarbeitende ist eine Einarbeitung vorgesehen.",
+        "Wir bieten Ihnen eine strukturierte Einarbeitung.",
+        "Sie erhalten eine gründliche Einarbeitung.",
+    ] {
+        let company = || hint(Category::Company, job, None);
+        let exercise = render(&INTERVIEW, vec![company()], job, None).unwrap();
+        assert!(exercise.contains("Eigene Rückfragen"), "{exercise}");
+        assert!(
+            exercise.contains("Zeit") && exercise.contains("Unterstützung"),
+            "{exercise}"
+        );
+        assert!(!exercise.contains(INVENTED) && exercise.contains(job));
+        let analysis = render(&ANALYSIS, vec![company()], job, None).unwrap();
+        assert!(analysis.contains("Firma (nur laut Anzeige)") && !analysis.contains('?'));
+        let both = render(
+            &INTERVIEW,
+            vec![company(), hint(Category::Question, job, None)],
+            job,
+            None,
+        )
+        .unwrap();
+        assert_eq!(both.matches(job).count(), 1);
+        assert_eq!(both.matches('?').count(), 1);
+    }
+}
+
+#[test]
+fn a_training_service_or_duty_does_not_promise_the_applicant_training() {
+    for job in [
+        "Sie übernehmen die Einarbeitung neuer Mitarbeitender.",
+        "Wir entwickeln Software für die Einarbeitung.",
+        "Wir bieten Ihnen eine Software für die Einarbeitung.",
+        "Wir bieten Ihnen eine Software zur Einarbeitung.",
+        "Für neue Mitarbeitende ist eine Schulung zur Einarbeitung vorgesehen.",
+        "Für neue Mitarbeitende ist keine Einarbeitung vorgesehen.",
+        "Eine Einarbeitung ist nicht vorgesehen.",
+        "Wir bieten Schulungen zur Einarbeitung für andere Firmen.",
+        "Wir bieten Ihnen eine Einarbeitung an, wenn Sie das Team wechseln.",
+    ] {
+        for category in [Category::Company, Category::Question] {
+            let item = hint(category, "Einarbeitung", None);
+            if let Ok(report) = render(&INTERVIEW, vec![item], job, None) {
+                if category == Category::Company {
+                    assert!(!report.contains('?'), "{report}");
+                }
+                for inappropriate in [
+                    "Wie lange dauert",
+                    "Wer begleitet",
+                    "Zeit und",
+                    "Unterstützung",
+                    "Mit welchen Aufgaben beginnt",
+                ] {
+                    assert!(!report.contains(inappropriate), "{report}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn the_following_sentence_can_already_set_out_training_time_and_support() {
+    let offer = "Für neue Mitarbeitende ist eine Einarbeitung vorgesehen.";
+    for details in [
+        "Die Einarbeitung erfolgt vier Wochen lang im Selbststudium.",
+        "Sie dauert zwei Monate und wird von einer Mentorin begleitet.",
+        "Die Einarbeitung dauert einen Monat. Eine Patin begleitet Sie dabei.",
+    ] {
+        let job = format!("{offer} {details}");
+        for cat in [Category::Company, Category::Question] {
+            let report = render(&INTERVIEW, vec![hint(cat, offer, None)], &job, None).unwrap();
+            assert!(
+                report.contains("Mit welchen Aufgaben beginnt die Einarbeitung?"),
+                "{report}"
+            );
+            assert!(report.contains(offer) && !report.contains(details));
+        }
+    }
+}
+
+#[test]
+fn the_probation_period_is_not_the_length_of_training() {
+    let offer = "Für neue Mitarbeitende ist eine Einarbeitung vorgesehen.";
+    for other in [
+        "Die Probezeit dauert drei Monate.",
+        "Sie betreuen das Lager und begleiten eine Lieferung.",
+        "Die Grundschulung unserer Kundschaft dauert vier Wochen.",
+    ] {
+        let job = format!("{offer} {other}");
+        let report = render(
+            &INTERVIEW,
+            vec![hint(Category::Company, "Einarbeitung", None)],
+            &job,
+            None,
+        )
+        .unwrap();
+        assert!(
+            report.contains("Zeit") && report.contains("Unterstützung"),
+            "{report}"
+        );
+    }
+}
+
+#[test]
+fn conflicting_information_cannot_supply_an_onboarding_question() {
+    let offer = "Für neue Mitarbeitende ist eine Einarbeitung vorgesehen.";
+    for other in [
+        "Die Einarbeitung entfällt für diese Stelle.",
+        "Sie findet für diese Stelle nicht statt.",
+    ] {
+        let job = format!("{offer} {other}");
+        for cat in [Category::Company, Category::Question] {
+            if let Ok(report) = render(&INTERVIEW, vec![hint(cat, offer, None)], &job, None) {
+                for claim in [
+                    "Unterstützung",
+                    "Wie lange",
+                    "Wer begleitet",
+                    "Aufgaben beginnt",
+                ] {
+                    assert!(!report.contains(claim), "{report}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn the_start_date_does_not_determine_how_long_training_lasts() {
+    for sentence in [
+        "Die Einarbeitung beginnt in zwei Wochen.",
+        "Die Einarbeitung erfolgt am ersten Tag.",
+        "Die Einarbeitung beginnt drei Tage nach Vertragsbeginn.",
+    ] {
+        let q = interview_prompt(Category::Company, sentence);
+        assert!(q.contains("Zeit") && q.contains("Unterstützung"), "{q}");
+    }
+    for sentence in [
+        "Die Einarbeitung dauert drei Wochen.",
+        "Wir bieten Ihnen eine zweiwöchige Einarbeitung.",
+    ] {
+        let q = interview_prompt(Category::Company, sentence);
+        assert!(q.contains("begleitet") && !q.contains("Zeit"), "{q}");
+    }
+}
