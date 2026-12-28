@@ -275,6 +275,55 @@ impl Case {
     }
 }
 
+fn replay_client() -> Result<Option<Glimmer>> {
+    let Some(port) = std::env::var_os("JOBFINDER_GLIMMER_REPLAY_PORT") else {
+        return Ok(None);
+    };
+    let port: u16 = port
+        .to_str()
+        .ok_or_else(|| anyhow!("Ungültiger Testanschluss."))?
+        .parse()?;
+    ensure!(port > 0);
+    // Only the ephemeral token generated for this disposable test service is
+    // read from the pipe. A normal test run never asks for input or connects.
+    let mut token = String::new();
+    std::io::stdin().take(44).read_to_string(&mut token)?;
+    ensure!(
+        token.starts_with("jf-")
+            && token.len() == 43
+            && token
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
+    );
+    let mut local = Glimmer {
+        token,
+        test_port: Some(port),
+        session: None,
+    };
+    local.probe(&AtomicBool::new(false))?;
+    Ok(Some(local))
+}
+
+impl Case {
+    fn via_client(&self, local: &Glimmer) -> Result<String> {
+        let cancel = AtomicBool::new(false);
+        if self.kind == "edit" {
+            let cv = self.cv.as_deref().unwrap();
+            let proposal = local.tailor(self.job, cv, &cancel)?;
+            proposal.selected(cv, &vec![true; proposal.changes.len()])
+        } else {
+            local.analyze(self.task(), self.job, self.cv.as_deref(), &cancel)
+        }
+    }
+}
+
+fn display(outcome: Result<String>) -> Value {
+    match outcome {
+        Ok(visible) => json!({"report":visible}),
+        Err(err) => json!({"rejected":err.to_string()}),
+    }
+}
+
 /// Optional, explicit offline exchange with a batch of fictional examples.
 /// No service credentials, expected answers, or case labels cross this boundary.
 #[test]
@@ -340,16 +389,21 @@ fn fictional_chat_examples_use_the_production_schema_and_can_be_rechecked_offlin
         .as_array()
         .ok_or_else(|| anyhow!("Unvollständige Prüfdaten."))?;
     ensure!(answers.len() == cases.len());
+    let replay = replay_client()?;
     let mut rows = Vec::new();
     for (index, (c, item)) in cases.iter().zip(answers).enumerate() {
         ensure!(item["index"] == index && item["finish_reason"] == "stop");
         let text = item["content"]
             .as_str()
             .ok_or_else(|| anyhow!("Keine strukturierte Antwort."))?;
-        let checked = match c.check(text) {
-            Ok(visible) => json!({"report":visible}),
-            Err(err) => json!({"rejected":err.to_string()}),
-        };
+        let checked = display(c.check(text));
+        if let Some(local) = &replay {
+            ensure!(
+                display(c.via_client(local)) == checked,
+                "Abweichung bei {}",
+                c.id
+            );
+        }
         rows.push(json!({"id":c.id,"checked":checked}));
     }
     save(&root.join("reports.json"), Value::Array(rows))

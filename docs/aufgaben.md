@@ -76,8 +76,11 @@ führten zu Korrekturen bei Sitzungswechsel, Jobalarmen und der Zustimmung
 zur Auswertung des Lebenslaufs. Die Belegprüfung unterscheidet jetzt
 unabhängige Listeneinträge und deren Überschriften. Fehler beim Speichern
 bleiben auch am Ende eines langen Entwurfs sichtbar. Bei Überlänge nennt
-die App einen Weg ohne Kürzung der Originale. Das JobFINDER-Team prüft als
-Nächstes die weiteren Antworten und die Messwerte für den Modellbetrieb. Die Geräteabnahme mit den
+die App einen Weg ohne Kürzung der Originale. Alle 40 Musterantworten
+ergaben über den [lokalen Testdienst](../tools/glimmer/REVIEW.md#über-die-lokale-verbindung-nachprüfen)
+dieselben Ergebnisse wie in der direkten Prüfung. Das JobFINDER-Team
+prüft als Nächstes weitere echte Antworten und die Messwerte für
+den Modellbetrieb. Die Geräteabnahme mit den
 vorgesehenen Gewichten und der Nachweis des tatsächlichen Speicherbedarfs
 bleiben offen.
 

@@ -367,6 +367,20 @@ Dieser getrennte Versuch darf übereinstimmende Teile der rein erfundenen
 Eingaben wiederverwenden. Der gemeinsame Textdienst hält keine Eingaben
 für weitere Anfragen bereit.
 
+### Vollständiger Verbindungsweg am 28.12.2026
+
+Nach der Verbindungsprobe liefen die 40 erfundenen Anfragen über den
+lokalen Textdienst und den Rust-Client. Dieser [zusätzliche Prüfweg](../tools/glimmer/REVIEW.md#über-die-lokale-verbindung-nachprüfen)
+verwendete für den Vergleich vorbereitete Antworten. Beide Berichte
+stimmten bytegenau mit der direkten Offline-Prüfung überein. Vor dem
+Anschluss des Clients an den Testdienst entstand wie erwartet kein
+Bericht. Die Prüfung deckt alle drei Aufgaben und K01 bis K10 ab.
+Der Modelllauf und die Bedienprüfungen von K11 und K12 bleiben separat.
+
+- `fictional_chat_examples_use_the_production_schema_and_can_be_rechecked_offline`
+- `test_order_and_original_content_are_required_even_for_similar_requests`
+- `test_foreign_replay_port_cannot_make_an_offline_check_connect`
+
 ## Auswertung
 
 Jede Zeile ist ein neuer, unabhängiger Auftrag. Ausschließlich die Texte aus den Eingabespalten gelangen an das Modell. Die IDs und Sollwerte bleiben in der lokalen Auswertung. `∅` bedeutet JSON-null. `\n` und `\r\n` stehen für echte Zeilenumbrüche. Für A und G ist der ganze Anzeigensatz das Referenzzitat. Bei `match` ist der Lebenslaufsatz das zweite Referenzzitat. Bei allen anderen Kategorien muss `cv_quote` als null vorhanden sein. Ein kürzerer wortgetreuer Beleg genügt nur, wenn der vollständige lokale Zusammenhang einschließlich Einschränkungen die Aussage stützt. Körperlich zusammengehörige Zeichen wie C++ dürfen nicht abgeschnitten werden.

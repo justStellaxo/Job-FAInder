@@ -133,5 +133,8 @@ Der zweite Lauf verbindet den Rust-Client mit dem echten Dienst auf einem
 freien lokalen Anschluss. Ein Testprogramm beantwortet die Modellaufrufe.
 Die [Offline-Prüfung der 40 erfundenen Modellfälle](REVIEW.md)
 erzeugt die Anfragen und wertet die separat erhaltenen Antworten aus.
+Mit `check --loopback` lässt sie sich zusätzlich über den Textdienst
+und den Rust-Client ausführen. Dabei werden nur die bereits vorliegenden
+Antworten der Testfälle wiedergegeben.
 Die [Prüfung der Antwortformate](GRAMMAR.md) untersucht zusätzlich
 die Chatvorlage, die Tokenzahl und die JSON-Grammatik.

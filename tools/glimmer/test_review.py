@@ -295,3 +295,59 @@ class ReviewTest(unittest.TestCase):
             review.check(self.request, self.result, self.output)
         self.assertFalse(self.folder.exists())
         self.assertFalse(self.output.exists())
+
+
+class ReplayTests(unittest.IsolatedAsyncioTestCase):
+    async def test_order_and_original_content_are_required_even_for_similar_requests(self):
+        requests = [
+            BODY | {"messages": [{"role": "user", "content": f"Fall {i}"}]} for i in range(40)
+        ]
+        answers = [{"content": json.dumps({"text": str(i)})} for i in range(40)]
+        replay = review.Replay(requests, answers)
+        with self.assertRaises(ValueError):
+            await replay(requests[0])
+        self.assertFalse(replay.complete())
+        probe = BODY | {
+            "max_tokens": 64,
+            "messages": [
+                {"role": "system", "content": "Antworte nur im vorgegebenen Format."},
+                {"role": "user", "content": "Verbindungstest: Setze ok auf true."},
+            ],
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": {
+                    "name": "probe",
+                    "strict": True,
+                    "schema": {
+                        "type": "object",
+                        "properties": {"ok": {"type": "boolean"}},
+                        "required": ["ok"],
+                        "additionalProperties": False,
+                    },
+                },
+            },
+        }
+        replay = review.Replay(requests, answers)
+        self.assertEqual(json.loads(await replay(probe)), {"ok": True})
+        for i, body in enumerate(requests):
+            self.assertFalse(replay.complete())
+            self.assertEqual(await replay(body), answers[i]["content"])
+        self.assertTrue(replay.complete())
+        with self.assertRaises(ValueError):
+            await replay(requests[-1])
+        self.assertFalse(replay.complete())
+        for wrong in (requests[1], requests[0] | {"temperature": False}, probe):
+            replay = review.Replay(requests, answers)
+            await replay(probe)
+            with self.assertRaises(ValueError):
+                await replay(wrong)
+            with self.assertRaises(ValueError):
+                await replay(requests[0])
+
+    async def test_foreign_replay_port_cannot_make_an_offline_check_connect(self):
+        with (
+            patch.dict(review.os.environ, JOBFINDER_GLIMMER_REPLAY_PORT="8000"),
+            patch.object(subprocess, "run") as call,
+        ):
+            review.rust(Path("fictional"))
+            self.assertFalse("JOBFINDER_GLIMMER_REPLAY_PORT" in call.call_args.kwargs["env"])

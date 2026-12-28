@@ -1,9 +1,11 @@
 """Private offline review of the fixed fictional JobFINDER corpus."""
 
 import argparse
+import asyncio
 import hashlib
 import io
 import os
+import secrets
 import stat
 import subprocess
 import sys
@@ -164,7 +166,11 @@ def validate_result(raw, request, request_bytes):
     return answers, progress.get("probe_seconds")
 
 
-def rust(folder):
+def rust(folder, port=None, token=None):
+    env = {**os.environ, "JOBFINDER_FICTIONAL_GLIMMER": str(folder)}
+    env.pop("JOBFINDER_GLIMMER_REPLAY_PORT", None)
+    if port is not None:
+        env["JOBFINDER_GLIMMER_REPLAY_PORT"] = str(port)
     subprocess.run(
         [
             "cargo",
@@ -178,12 +184,54 @@ def rust(folder):
             TEST,
         ],
         cwd=ROOT,
-        env={**os.environ, "JOBFINDER_FICTIONAL_GLIMMER": str(folder)},
-        stdin=subprocess.DEVNULL,
+        env=env,
+        stdin=subprocess.DEVNULL if port is None else None,
+        input=token.encode("ascii") if port is not None else None,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         check=True,
     )
+
+
+class Replay:
+    """One public probe and all 40 original requests, in order. Never retry."""
+
+    def __init__(self, bodies, answers):
+        require(len(bodies) == len(answers) == len(IDS))
+        self.bodies = bodies
+        self.answers = answers
+        self.next = -1
+        self.failed = False
+
+    def complete(self):
+        return not self.failed and self.next == len(self.bodies)
+
+    async def __call__(self, body):
+        require(not self.failed)
+        self.failed = True
+        if self.next < 0:
+            spec = service._validate(body)
+            require(service._probe("jobfainder", body, spec))
+            reply = '{"ok":true}'
+        else:
+            require(self.next < len(self.bodies))
+            # Keep JSON types and key order, both matter to the tokenizer.
+            require(service._encode(body) == service._encode(self.bodies[self.next]))
+            reply = self.answers[self.next]["content"]
+        self.next += 1
+        self.failed = False
+        return reply
+
+
+async def replay_on_loopback(folder, bodies, answers):
+    from aiohttp.test_utils import TestServer
+
+    token = "jf-" + secrets.token_urlsafe(30)
+    replay = Replay(bodies, answers)
+    app = service.application({"jobfainder": token}, replay)
+    async with TestServer(app, host="127.0.0.1") as server:
+        await asyncio.to_thread(rust, folder, server.port, token)
+    require(replay.complete())
 
 
 def timing(seconds, limit):
@@ -232,7 +280,7 @@ def template(output):
     publish(output, {"request.json": raw})
 
 
-def check(request_path, result_path, output):
+def check(request_path, result_path, output, *, loopback=False):
     require(
         request_path.name == "request.json" and result_path.name in ("result.json", "result.zip")
     )
@@ -257,7 +305,10 @@ def check(request_path, result_path, output):
         folder = Path(tmp)
         (folder / "request.json").write_bytes(original)
         (folder / "result.json").write_bytes(service._encode(result))
-        rust(folder)
+        if loopback:
+            asyncio.run(replay_on_loopback(folder, request["input"], answers))
+        else:
+            rust(folder)
         reports = read(folder / "reports.json")
         sheet = worksheet(parse(reports), answers, probe)
     publish(output, {"reports.json": reports, "review.txt": sheet})
@@ -274,6 +325,11 @@ def main(argv=None):
     create = commands.add_parser("template", help="Neue Vorlage aus dem Rust-Test erzeugen")
     create.add_argument("output", type=Path)
     verify = commands.add_parser("check", help="Antworten mit der lokalen Belegprüfung prüfen")
+    verify.add_argument(
+        "--loopback",
+        action="store_true",
+        help="Zusätzlich alle 40 Antworten über einen privaten lokalen Testdienst prüfen",
+    )
     verify.add_argument("request", type=Path)
     verify.add_argument("result", type=Path)
     verify.add_argument("output", type=Path)
@@ -291,7 +347,9 @@ def main(argv=None):
             template(args.output)
             print("Vorlage erstellt.")
         else:
-            check(args.request, args.result, args.output)
+            check(args.request, args.result, args.output, loopback=args.loopback)
+            if args.loopback:
+                print("Verbindungsprobe und 40 Anfragen über den lokalen Testdienst geprüft.")
             print("40 Fälle lokal geprüft. Fachliche Bewertung offen.")
     except subprocess.CalledProcessError:
         sys.exit("Rust-Prüfung fehlgeschlagen. Testumgebung und Auftragsstand prüfen.")

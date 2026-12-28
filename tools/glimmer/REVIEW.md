@@ -1,7 +1,9 @@
 # Erfundene Glimmer-Fälle offline prüfen
 
 Die Prüfhilfe vergleicht 40 Antworten mit der aktuellen JobFINDER-Fassung.
-Sie startet weder Modell noch Dienst. Die
+Die Standardprüfung braucht weder Modell noch Dienst. Mit `--loopback`
+lässt sich ein abgeschlossener Prüflauf zusätzlich über einen
+vorübergehenden lokalen Testdienst nachspielen. Die
 [Falltabellen und Abnahmekriterien](../../docs/lokale-kipruefung.md#auswertung)
 bleiben der Maßstab für die fachliche Prüfung. Nur die vorgegebenen
 erfundenen Beispiele verwenden.
@@ -35,6 +37,30 @@ Den Zielordner jedes Mal neu wählen. Sein übergeordneter Ordner muss
 vorhanden sein. Ordner und Dateien werden mit den Rechten 0700 und
 0600 angelegt. Keine symbolischen Links oder `..` im Pfad verwenden.
 Die Dateien lokal halten und nach Abschluss der Prüfung entfernen.
+
+## Über die lokale Verbindung nachprüfen
+
+Für den vollständigen Verbindungsweg bei der Auswertung die Option
+`--loopback` ergänzen. Auch hier einen neuen Ausgabeordner wählen.
+
+```sh
+python -B tools/glimmer/review.py check --loopback target/vorlage/request.json target/antwort/result.zip target/verbindung
+```
+
+Der Textdienst verwendet einen freien Anschluss auf `127.0.0.1` und
+einen zufälligen Testzugang, den der Testprozess einmal über die
+Standardeingabe erhält. Der Prüflauf braucht keinen eigenen Zugang und
+kein Modell. Nach der festen Verbindungsprobe sendet der Rust-Client
+die 40 erfundenen Anfragen in der ursprünglichen Reihenfolge. Der
+Testdienst vergleicht jede Anfrage mit der geprüften Vorlage und liefert
+die zugehörige Antwort aus dem vorliegenden Ergebnis zurück. Die
+sichtbaren Inhalte und Ablehnungsgründe müssen mit der direkten Prüfung
+übereinstimmen. Fehlt eine Antwort oder stimmt die Zuordnung nicht, gibt
+es keinen Bericht. Nach dem Lauf wird der Testdienst geschlossen.
+
+Diese Prüfung misst keine Inferenz. Die Zeiten im Bericht stammen aus
+dem ursprünglichen Lauf. Auch die Probe des Testdienstes verwendet eine
+vorbereitete Antwort.
 
 ## Bericht lesen
 
@@ -83,7 +109,7 @@ in einem eigenen Prozess. Nur die Vorlage und die benötigten Antwortfelder
 gelangen in sein privates temporäres Austauschverzeichnis. Dieses wird
 anschließend entfernt. Das Terminal zeigt nur feste Meldungen.
 
-Am 28.12.2026 bestanden elf isolierte Python-Tests mit nachgebildetem
+Am 28.12.2026 bestanden 14 isolierte Python-Tests mit nachgebildetem
 Cargo-Aufruf sowie die Ruff-Prüfung und Formatierung mit 100 Zeichen
 Zeilenlänge. Die Tests umfassen unter anderem falsche Kennungen,
 abgebrochene Antworten, Archivmanipulation, doppelte JSON-Schlüssel,
@@ -95,6 +121,11 @@ python -B -m unittest test_review
 ruff check review.py test_review.py
 ruff format --check --line-length 100 review.py test_review.py
 ```
+
+Bei der zusätzlichen Prüfung über die lokale Verbindung waren
+`reports.json` und `review.txt` für alle 40 Musterantworten bytegleich
+mit der direkten Prüfung. Eine vertauschte Reihenfolge, ein veränderter
+Datentyp und eine doppelte Anfrage verhindern die Abnahme.
 
 Am selben Tag erzeugte der echte Rust-Test eine neue Kennung und
 dieselben 40 Anfragen. Die Musterantworten im Archiv und als JSON
