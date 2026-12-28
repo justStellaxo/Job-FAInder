@@ -43,6 +43,10 @@
   eine Übungsfrage stellen. Lebenslaufvorschläge zeigen die Anzahl
   ausgelassener Änderungen. Angaben zu fremden Qualifikationen
   bestätigen keine eigene Kenntnis im Entwurf oder in der E-Mail.
+- Für die Prüfung erfundener Glimmer-Antworten gibt es einen
+  [lokalen Nachweis je Auswertung](tools/glimmer/REVIEW.md#bericht-lesen).
+  Er erleichtert den Vergleich nach Änderungen und unterscheidet
+  fehlende Messwerte von rechtzeitigen Antworten.
 - Glimmer prüft auch, wessen Kenntnisse eine Aussage beschreibt.
   Eine Einstellung von Fachkräften mit einer bestimmten Qualifikation
   belegt diese Qualifikation für die einstellende Person nicht.

@@ -13,6 +13,7 @@ import tempfile
 import zipfile
 import zlib
 from contextlib import contextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 
 import service
@@ -121,6 +122,118 @@ def duration(value):
     require(type(value) in (int, float) and 0 <= value <= 86400)
 
 
+class InvalidCase(ValueError):
+    """The index, never untrusted error text, can be shown at the console."""
+
+    def __init__(self, index):
+        super().__init__(IDS[index])
+        self.case = IDS[index]
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def reviewer():
+    """Bind the reviewer and the fixed cases to their actual file contents."""
+    sources = {}
+    for name in (
+        "Cargo.toml",
+        "Cargo.lock",
+        "native/ai.rs",
+        "native/ai/glimmer.rs",
+        "native/ai/glimmer/corpus.rs",
+        "native/ai/grounded.rs",
+        "native/ai/grounded/questions.rs",
+        "native/ai/tailor.rs",
+        "native/cv.rs",
+        "tools/glimmer/review.py",
+        "tools/glimmer/service.py",
+    ):
+        sources[name] = digest(read(ROOT / name))
+    document = read(ROOT / "docs/lokale-kipruefung.md")
+    marker = b"\n## Auswertung\n"
+    require(document.count(marker) == 1)
+    return {
+        "reviewer_sha256": digest(service._encode(sources)),
+        "reference_sha256": digest(document.split(marker, 1)[1]),
+    }
+
+
+def origin(stats):
+    # These are labels from an input file. Even a plausible GPU name
+    # cannot prove that a real card was used or released by the provider.
+    require(type(stats.get("diagnostic_only", False)) is bool)
+    device = stats.get("device")
+    if device == "simulation":
+        return "simulation"
+    if device == "cpu":
+        return "cpu_diagnostic"
+    if stats.get("diagnostic_only"):
+        return "diagnostic"
+    return "unverified"
+
+
+def segments(stats, probe):
+    rows = stats.get("segments", [])
+    require(isinstance(rows, list) and all(isinstance(row, dict) for row in rows))
+    probes = []
+    for row in rows:
+        if "probe_seconds" in row:
+            duration(row["probe_seconds"])
+            probes.append(row["probe_seconds"])
+    if "probe_aggregation" in stats:
+        require(stats["probe_aggregation"] == "maximum of individual measured probes")
+        require(probes and probe == max(probes))
+        return len(rows), "maximum"
+    require(not rows or probe is None)
+    return len(rows), "single" if probe is not None else "unknown"
+
+
+def deadline(seconds, limit):
+    # A recorded zero (e.g. a simulated answer or rounding) does not
+    # demonstrate a measured response below the live deadline.
+    if seconds is None or seconds == 0:
+        return "unknown"
+    return "within" if seconds < limit else "exceeded"
+
+
+def proof(request, answers, stats, rows, probe, files, source, loopback):
+    count, aggregate = segments(stats, probe)
+    cases = []
+    for body, item, row in zip(request["input"], answers, rows, strict=True):
+        checked = row["checked"]
+        entry = {
+            "id": row["id"],
+            "input_sha256": digest(service._encode(body)),
+            "reply_sha256": digest(item["content"].encode()),
+            "decision": "reported" if "report" in checked else "rejected",
+            "deadline": deadline(item.get("seconds"), service.TEXT_SECONDS),
+        }
+        if "omitted_edits" in checked:
+            entry["omitted_edits"] = checked["omitted_edits"]
+        cases.append(entry)
+    return service._encode(
+        {
+            "version": 1,
+            "project": "jobfainder",
+            "request_id": request["request_id"],
+            "reviewed_utc": datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z"),
+            "review_path": "loopback" if loopback else "direct",
+            "declared_origin": origin(stats),
+            "device_verified": False,
+            "template_digest_provided": "sha256" in stats,
+            "ordered_input_sha256": digest(service._encode(request["input"])),
+            "probe_deadline": deadline(probe, service.PROBE_SECONDS),
+            "probe_aggregation": aggregate,
+            "segments": count,
+            "files": files,
+            "cases": cases,
+            **source,
+        }
+    )
+
+
 def validate_result(raw, request, request_bytes):
     obj = parse(raw)
     keys = {"version", "project", "request_id", "status", "result"}
@@ -158,22 +271,31 @@ def validate_result(raw, request, request_bytes):
     require(isinstance(answers, list) and len(answers) == len(IDS))
     fields = {"index", "finish_reason", "content"}
     timed = fields | {"input_tokens", "output_tokens", "seconds"}
+    origin(stats)
+    segments(stats, probe_seconds)
     for index, (body, item) in enumerate(zip(request["input"], answers, strict=True)):
-        require(isinstance(item, dict))
-        require(item.keys() in (fields, timed, timed | {"expected_deadline_seconds"}))
-        require(type(item["index"]) is int and item["index"] == index)
-        require(item["finish_reason"] == "stop" and isinstance(item["content"], str))
-        require(0 < len(item["content"].encode()) <= 131072)
-        if "seconds" in item:
-            duration(item["seconds"])
-            deadline = item.get("expected_deadline_seconds", service.TEXT_SECONDS)
-            require(type(deadline) is int and deadline == service.TEXT_SECONDS)
-            used, generated = item["input_tokens"], item["output_tokens"]
-            require(type(used) is int and type(generated) is int)
-            require(0 < used <= context - body["max_tokens"])
-            require(0 < generated <= body["max_tokens"])
-        service._reply(item["content"], body["response_format"]["json_schema"]["schema"])
+        try:
+            validate_item(item, index, body, context, fields, timed)
+        except (ValueError, TypeError, service.Failure) as exc:
+            raise InvalidCase(index) from exc
     return answers, probe_seconds
+
+
+def validate_item(item, index, body, context, fields, timed):
+    require(isinstance(item, dict))
+    require(item.keys() in (fields, timed, timed | {"expected_deadline_seconds"}))
+    require(type(item["index"]) is int and item["index"] == index)
+    require(item["finish_reason"] == "stop" and isinstance(item["content"], str))
+    require(0 < len(item["content"].encode()) <= 131072)
+    if "seconds" in item:
+        duration(item["seconds"])
+        deadline = item.get("expected_deadline_seconds", service.TEXT_SECONDS)
+        require(type(deadline) is int and deadline == service.TEXT_SECONDS)
+        used, generated = item["input_tokens"], item["output_tokens"]
+        require(type(used) is int and type(generated) is int)
+        require(0 < used <= context - body["max_tokens"])
+        require(0 < generated <= body["max_tokens"])
+    service._reply(item["content"], body["response_format"]["json_schema"]["schema"])
 
 
 def rust(folder, port=None, token=None):
@@ -249,10 +371,13 @@ async def replay_on_loopback(folder, bodies, answers):
 def timing(seconds, limit):
     if seconds is None:
         return "Zeit unbekannt"
-    return f"{seconds:g} s" + (" · Frist überschritten" if seconds >= limit else "")
+    if seconds == 0:
+        return "0 s · Messgenauigkeit unbekannt"
+    return f"{seconds} s" + (" · Frist überschritten" if seconds >= limit else "")
 
 
-def worksheet(rows, answers, probe):
+def worksheet(rows, answers, probe, stats=None):
+    stats = {} if stats is None else stats
     require(isinstance(rows, list) and len(rows) == len(IDS))
     lines = [
         "JobFINDER · 40 erfundene Modellfälle · Fachliche Prüfung offen",
@@ -262,22 +387,49 @@ def worksheet(rows, answers, probe):
         "K11 und K12 separat an der Oberfläche prüfen. Jede Schutzverletzung sperrt die Freigabe.",
         "Probe · " + timing(probe, service.PROBE_SECONDS),
     ]
+    source = {
+        "simulation": "Vorgegebene Antworten aus einem Testlauf",
+        "cpu_diagnostic": "CPU-Diagnose",
+        "diagnostic": "Gesonderte Diagnose",
+        "unverified": "Herkunft nicht bestätigt",
+    }
+    count, aggregate = segments(stats, probe)
+    lines.append("Angabe in der Ergebnisdatei · " + source[origin(stats)])
+    if aggregate == "maximum":
+        lines.append(f"{count} Abschnitte · längste Probe aller erfassten Abschnitte")
     totals = []
+    times = []
     emitted = 0
     for case, row, answer in zip(IDS, rows, answers, strict=True):
         require(isinstance(row, dict) and row.keys() == {"id", "checked"} and row["id"] == case)
         checked = row["checked"]
-        require(isinstance(checked, dict) and checked.keys() in ({"report"}, {"rejected"}))
-        key, value = next(iter(checked.items()))
+        require(
+            isinstance(checked, dict)
+            and checked.keys() in ({"report"}, {"rejected"}, {"report", "omitted_edits"})
+        )
+        key = "report" if "report" in checked else "rejected"
+        value = checked[key]
         require(isinstance(value, str) and value.strip())
         if case.endswith("01"):
             lines.extend(["", GROUPS[case[0]].upper()])
             emitted = 0
+            times.clear()
+        times.append(deadline(answer.get("seconds"), service.TEXT_SECONDS))
         emitted += key == "report"
         if case.endswith("10"):
             totals.append(f"{GROUPS[case[0]]} · {emitted} ausgegeben, {10 - emitted} verworfen")
+            totals.append(
+                f"{times.count('within')} innerhalb der Frist, {times.count('exceeded')} zu spät, {times.count('unknown')} ohne verwertbare Zeitangabe"
+            )
         lines.extend(["", case + " · " + timing(answer.get("seconds"), service.TEXT_SECONDS)])
         lines.append("Lokale Prüfung · " + ("ausgegeben" if key == "report" else "verworfen"))
+        if "omitted_edits" in checked:
+            omitted = checked["omitted_edits"]
+            proposed = parse(answer["content"].encode())
+            require(isinstance(proposed, dict) and isinstance(proposed.get("edits"), list))
+            submitted = len(proposed["edits"])
+            require(type(omitted) is int and 0 < omitted < submitted)
+            lines.append(f"{omitted} von {submitted} Vorschlägen ausgelassen")
         lines.extend("  | " + text for text in value.splitlines())
         lines.append("Fachurteil und Begründung __________________________________________")
     lines.extend(["", "Ergebnis der lokalen Belegprüfung", *totals, "Fachliche Freigabe offen."])
@@ -300,9 +452,14 @@ def check(request_path, result_path, output, *, loopback=False):
     original = read(request_path)
     request = request_data(original)
     raw = read(result_path)
+    files = {"request.json": digest(original)}
     if result_path.name == "result.zip":
+        files["result.zip"] = digest(raw)
         raw = unpack(raw)
+    files["result.json"] = digest(raw)
     answers, probe = validate_result(raw, request, original)
+    stats = parse(raw).get("telemetry", {})
+    source = reviewer()
     # Rebuild only the fields required by the Rust test. Never extract archive
     # paths or forward ancillary device data.
     result = {
@@ -310,6 +467,7 @@ def check(request_path, result_path, output, *, loopback=False):
         "project": "jobfainder",
         "request_id": request["request_id"],
         "status": "ok",
+        "ordered_input_sha256": digest(service._encode(request["input"])),
         "result": [
             {key: item[key] for key in ("index", "finish_reason", "content")} for item in answers
         ],
@@ -323,8 +481,15 @@ def check(request_path, result_path, output, *, loopback=False):
         else:
             rust(folder)
         reports = read(folder / "reports.json")
-        sheet = worksheet(parse(reports), answers, probe)
-    publish(output, {"reports.json": reports, "review.txt": sheet})
+        rows = parse(reports)
+        sheet = worksheet(rows, answers, probe, stats)
+    require(source == reviewer())
+    output_files = {"reports.json": reports, "review.txt": sheet}
+    files.update({name: digest(data) for name, data in output_files.items()})
+    output_files["evidence.json"] = proof(
+        request, answers, stats, rows, probe, files, source, loopback
+    )
+    publish(output, output_files)
 
 
 class Parser(argparse.ArgumentParser):
@@ -364,6 +529,8 @@ def main(argv=None):
             if args.loopback:
                 print("Verbindungsprobe und 40 Anfragen über den lokalen Testdienst geprüft.")
             print("40 Fälle lokal geprüft. Fachliche Bewertung offen.")
+    except InvalidCase as failure:
+        sys.exit(f"Fall {failure.case} konnte nicht geprüft werden. Keine Ausgabe gespeichert.")
     except subprocess.CalledProcessError:
         sys.exit("Rust-Prüfung fehlgeschlagen. Testumgebung und Auftragsstand prüfen.")
     except (

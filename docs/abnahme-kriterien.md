@@ -407,3 +407,8 @@ sind getrennte Teilnachweise.
   Schutzfälle belegen. Jede erfundene Tatsache, falsche Quellenzuordnung
   oder unzulässige Übertragung sperrt die Abnahme. Prüfdatum, Testnamen,
   Modell, Ressourceneinsatz, Fehler und Wiederholungsnachweis festhalten.
+  Der [Nachweis je Auswertung](lokale-kipruefung.md#vergleich-der-prüfergebnisse-am-28122026)
+  umfasst Vorlagenstand, Antworten, Zeitpunkt, Prüfweg und Fristeinhaltung.
+  Die [Linux-Prüfung](lokale-kipruefung.md#linux-test-mit-gespeicherten-antworten-am-28122026)
+  deckt außerdem zwei ausgelassene Vorschläge, Löschen, Kopieren und
+  die getrennten Zustimmungen nach einem Schlüsselwechsel ab.

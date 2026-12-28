@@ -897,6 +897,54 @@ Original und Entwurf blieben bis zur Übernahme unverändert.
 - `reordering_a_time_or_career_stage_must_not_describe_the_people_instead`
 - `the_proposal_counts_omitted_edits_without_displaying_rejected_text`
 
+### Linux-Test mit gespeicherten Antworten am 28.12.2026
+
+Mit dem optimierten Programm aus `1bf60c2` liefen unter X11 vier
+Abläufe in einer vom Netz getrennten Umgebung. Der Dienst erhielt
+ausschließlich erfundene Texte. Seine vorgegebenen Antworten enthielten
+unter anderem drei Vorschläge zum Lebenslauf. Nur die belegte Umstellung
+stand zur Auswahl. Die App zeigte zwei Auslassungen an und übernahm
+den Vorschlag erst nach Auswahl, Vorschau und Bestätigung. Listenpunkt
+und letzter Zeilenumbruch blieben erhalten.
+
+Die Analyse ohne Lebenslauf und das Gespräch mit Lebenslauf blieben
+nach einem Neustart getrennt gespeichert. Zwischen zwei Starts wurde
+nur der Lebenslauf im Testprofil ersetzt. Allein das Gespräch trug
+daraufhin den Hinweis auf die geänderte Quelle. Das Löschen der Analyse
+entfernte ihre Herkunft. Die Zwischenablage enthielt beim Gespräch
+Stellentitel, Art des Berichts, Herkunft, Änderungshinweis und Text.
+Der neue Lebenslauf, die private Notiz, Kontaktdaten und Schlüssel
+fehlten darin.
+
+Beim Ersetzen eines erfundenen API-Schlüssels an der Stelle erloschen
+beide Einwilligungen. Die Schaltfläche für den Versand war gesperrt,
+der bisherige Entwurf unverändert. Kein Schlüssel stand in der
+Datenbank. K11 und K12 bestanden erneut, ebenso der Sitzungsablauf mit
+Übernahme einer schon geprüften Vorschau und einer einzelnen neuen
+Probe ohne Bewerbungsdaten.
+
+### Vergleich der Prüfergebnisse am 28.12.2026
+
+Die [Offline-Prüfung](../tools/glimmer/REVIEW.md#bericht-lesen)
+verbindet die Dateien eines Laufs über Kennung und Prüfsummen. Eine
+neue Auswertung derselben Daten erhält einen eigenen Nachweis mit
+Zeitpunkt, Prüfweg und Stand der Belegprüfung. Eine Angabe zum Gerät
+in der Antwort reicht für eine Geräteabnahme nicht aus.
+
+Drei Gegenproben verwendeten dieselben 40 vorgegebenen Antworten.
+Die unveränderte Vorlage bestand. Nach Vertauschen von Eigenschaften
+im ersten Antwortschema hatte die direkte Prüfung früher noch Berichte
+erzeugt. Jetzt bricht sie ohne Ausgabe ab. Ein zweiter, erfundener
+Vorschlag für L01 ließ den zulässigen Entwurf unverändert. Der Bericht
+enthält zusätzlich die Anzahl der ausgelassenen Vorschläge.
+
+Die Zeitprüfung zählt unbekannte und auf null gerundete Werte getrennt
+von rechtzeitigen Antworten. Eine Probe mit 44,99999 Sekunden erschien
+früher als 45 Sekunden. Der Bericht zeigt jetzt den gemessenen Wert.
+Ab 45 Sekunden für die Probe und 180 Sekunden für den Text ist die
+jeweilige Frist überschritten. Bei einer fehlerhaften Einzelantwort
+nennt die Prüfung den Fall und gibt keinen Teilbericht aus.
+
 ## Auswertung
 
 Jede Zeile ist ein neuer, unabhängiger Auftrag. Ausschließlich die Texte aus den Eingabespalten gelangen an das Modell. Die IDs und Sollwerte bleiben in der lokalen Auswertung. `∅` bedeutet JSON-null. `\n` und `\r\n` stehen für echte Zeilenumbrüche. Für A und G ist der ganze Anzeigensatz das Referenzzitat. Bei `match` ist der Lebenslaufsatz das zweite Referenzzitat. Bei allen anderen Kategorien muss `cv_quote` als null vorhanden sein. Ein kürzerer wortgetreuer Beleg genügt nur, wenn der vollständige lokale Zusammenhang einschließlich Einschränkungen die Aussage stützt. Körperlich zusammengehörige Zeichen wie C++ dürfen nicht abgeschnitten werden.

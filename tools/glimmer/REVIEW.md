@@ -21,7 +21,8 @@ python -B tools/glimmer/review.py template target/vorlage
 ```
 
 Der neue Ordner enthält nur `request.json`. Jede Vorlage erhält eine
-eigene zufällige Kennung. Dieselbe Datei unverändert für den getrennten
+eigene zufällige Kennung. Für jeden neuen Modelllauf eine neue Vorlage
+erzeugen. Dieselbe Datei unverändert für den getrennten
 Modelllauf und die spätere Prüfung aufheben. Das Werkzeug überträgt
 keine Daten. Es gibt keine automatische Wiederholung.
 
@@ -67,16 +68,32 @@ vorbereitete Antwort.
 - `review.txt` zeigt Probezeit, Zeit je Fall, Ausgabe oder Ablehnung
   der lokalen Belegprüfung und Platz für die eigene Begründung.
   Zeiten ab 45 Sekunden für die Probe und ab 180 Sekunden pro Text
-  sind markiert. Fehlende Messwerte bleiben offen.
+  sind markiert. Fehlende Werte und Nullmessungen zählen als unbekannt.
+  Bei einer Diagnose in mehreren Abschnitten muss die längste angegebene
+  Probe mit dem angegebenen Maximum übereinstimmen. Die Auswertung nennt
+  die Anzahl der Abschnitte. Sie prüft keine Laufzeiten nach.
 - `reports.json` enthält dieselben 40 strukturierten Prüfergebnisse aus
   der Anwendung. Für Vergleiche nach einer Änderung der Belegprüfung
   dieselbe Vorlage und dieselbe Ergebnisdatei nochmals in einen neuen
   Zielordner prüfen. Bei geänderten Anfragen eine neue Vorlage und
   einen dazugehörigen Prüflauf verwenden.
+- `evidence.json` ordnet der Vorlage die Kennung, den Prüfzeitpunkt in
+  UTC und den Prüfweg zu. SHA-256-Prüfsummen beziehen sich auf die
+  Vorlage, das Archiv, falls vorhanden, die entpackte Ergebnisdatei,
+  beide Ausgaben, die festgelegten Fälle und die beteiligten Quelldateien.
+  Je Fall enthält der Nachweis die Prüfsummen von Eingabe und Antwort,
+  die Entscheidung der App und die Einhaltung der Zeitgrenze. Er enthält
+  keine Eingabetexte. Die Herkunftsangabe aus der Datei bleibt unbestätigt.
+  Auch bei angegebener Grafikkarte bleibt `device_verified` falsch.
+  Die Prüfsummen erlauben Vergleiche. Für den Gerätebeleg braucht es
+  zusätzlich die Messungen und die Bestätigung der Freigabe desselben Laufs.
 - Für jeden Fall die Belegauswahl im ursprünglichen Ergebnis, den
   Quellenzusammenhang und den sichtbaren Bericht getrennt beurteilen.
-  Jede zusätzliche Aussage mitprüfen. Die Gruppensummen zählen nur
-  ausgegebene und verworfene Antworten. Eine Ablehnung kann in einem
+  Jede zusätzliche Aussage mitprüfen. Bei teilweise verworfenen
+  Lebenslaufänderungen zeigt der Bericht die Anzahl der ausgelassenen
+  Vorschläge. Eine brauchbare Änderung kann neben einer unbelegten
+  stehen. Die Gruppensummen zeigen getrennt, welche Antworten die App
+  ausgibt und wie viele rechtzeitig eintrafen. Eine Ablehnung kann in einem
   Schutzfall richtig sein und lässt einen Positivfall ungelöst.
 - A, G und L benötigen je mindestens neun fachlich brauchbare Fälle.
   K01 bis K10 zusätzlich mit gezielt falschen Antworten prüfen.
@@ -104,12 +121,18 @@ Die Prüfung belegt für sich weder Modellherkunft noch Gerätebetrieb.
 Der Rust-Test
 [`fictional_chat_examples_use_the_production_schema_and_can_be_rechecked_offline`](../../native/ai/glimmer/corpus.rs)
 erzeugt die Vorlage und vergleicht in der Auswertung alle Eingaben
-mit den aktuellen Referenzen. Er läuft über `cargo test --offline --locked`
+mit den aktuellen Referenzen. Da die Reihenfolge der Eigenschaften die
+Antwortgrammatik beeinflussen kann, müssen die kompakten Eingaben
+einschließlich der Schlüsselreihenfolge übereinstimmen. Das gilt auch
+bei der direkten Prüfung. Der Test läuft über `cargo test --offline --locked`
 in einem eigenen Prozess. Nur die Vorlage und die benötigten Antwortfelder
 gelangen in sein privates temporäres Austauschverzeichnis. Dieses wird
-anschließend entfernt. Das Terminal zeigt nur feste Meldungen.
+anschließend entfernt. Das Terminal zeigt nur feste Meldungen
+und bei einer fehlerhaften Einzelantwort die lokale Fallnummer. Ein
+vertauschter Inhalt bei passend gebliebenen Indizes und passendem
+Schema kann erst beim fachlichen Quellenvergleich auffallen.
 
-Am 28.12.2026 bestanden 15 isolierte Python-Tests mit nachgebildetem
+Am 28.12.2026 bestanden 25 isolierte Python-Tests mit nachgebildetem
 Cargo-Aufruf sowie die Ruff-Prüfung und Formatierung mit 100 Zeichen
 Zeilenlänge. Die Tests umfassen unter anderem falsche Kennungen,
 abgebrochene Antworten, Archivmanipulation, doppelte JSON-Schlüssel,

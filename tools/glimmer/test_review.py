@@ -163,7 +163,9 @@ class ReviewTest(unittest.TestCase):
         self.assertEqual(sheet.count("Frist überschritten"), 41)
         self.assertNotIn(MARKER, sheet)
         self.assertEqual(json.loads((self.output / "reports.json").read_bytes()), self.rows)
-        self.assertEqual({f.name for f in self.output.iterdir()}, {"review.txt", "reports.json"})
+        self.assertEqual(
+            {f.name for f in self.output.iterdir()}, {"review.txt", "reports.json", "evidence.json"}
+        )
         self.assertFalse(self.folder.exists())
 
     def test_single_zip_entry_with_matching_digest_and_status(self):
@@ -312,6 +314,193 @@ class ReviewTest(unittest.TestCase):
             review.check(self.request, self.result, self.output)
         self.assertFalse(self.folder.exists())
         self.assertFalse(self.output.exists())
+
+    def test_review_changed_while_checking_cannot_issue_the_wrong_receipt(self):
+        before = review.reviewer()
+        after = before | {"reviewer_sha256": "0" * 64}
+        with (
+            patch.object(review, "reviewer", side_effect=[before, after]),
+            self.assertRaises(ValueError),
+        ):
+            review.check(self.request, self.result, self.output)
+        self.mock.assert_called_once()
+        self.assertFalse(self.output.exists())
+        self.assertFalse(self.folder.exists())
+
+    def test_rounding_or_zero_cannot_make_misleading_deadlines(self):
+        for limit in [45, 180]:
+            before = limit - 0.00001
+            self.assertIn(str(before) + " s", review.timing(before, limit))
+            self.assertEqual(review.deadline(0, limit), "unknown")
+            self.assertIn("unbekannt", review.timing(0, limit))
+            self.assertEqual(review.deadline(before, limit), "within")
+            self.assertEqual(review.deadline(limit, limit), "exceeded")
+        self.response["telemetry"] = {"probe_seconds": 0.0, "device": "simulation"}
+        self.entries[0].update(seconds=0, input_tokens=2, output_tokens=1)
+        self.result.write_bytes(json.dumps(self.response).encode())
+        review.check(self.request, self.result, self.output)
+        receipt = json.loads((self.output / "evidence.json").read_bytes())
+        self.assertEqual(receipt["probe_deadline"], "unknown")
+        self.assertEqual(receipt["cases"][0]["deadline"], "unknown")
+        self.assertIn(
+            "0 innerhalb der Frist, 0 zu spät, 10 ohne verwertbare Zeitangabe",
+            (self.output / "review.txt").read_text(),
+        )
+
+    def test_receipt_binds_exact_files_and_the_review_path_without_content(self):
+        payload = self.result.read_bytes()
+        zip_path = self.base / "result.zip"
+        zip_path.write_bytes(archive(payload))
+        review.check(self.request, zip_path, self.output)
+        proof = self.output / "evidence.json"
+        self.assertEqual(stat.S_IMODE(proof.stat().st_mode), 0o600)
+        receipt = json.loads(proof.read_bytes())
+        self.assertEqual(receipt["version"], 1)
+        self.assertEqual(receipt["project"], self.common["project"])
+        self.assertEqual(receipt["request_id"], self.common["request_id"])
+        self.assertEqual(receipt["review_path"], "direct")
+        self.assertEqual(receipt["declared_origin"], "unverified")
+        self.assertFalse(receipt["device_verified"])
+        self.assertFalse(receipt["template_digest_provided"])
+        self.assertEqual(
+            receipt["files"],
+            {
+                p.name: hashlib.sha256(p.read_bytes()).hexdigest()
+                for p in (
+                    self.request,
+                    self.result,
+                    zip_path,
+                    self.output / "reports.json",
+                    self.output / "review.txt",
+                )
+            },
+        )
+        self.assertIn("reviewer_sha256", receipt)
+        self.assertRegex(receipt["reviewer_sha256"], "^[0-9a-f]{64}$")
+        self.assertRegex(receipt["reference_sha256"], "^[0-9a-f]{64}$")
+        self.assertEqual(receipt["cases"][0]["id"], "A01")
+        self.assertEqual(receipt["cases"][0]["deadline"], "unknown")
+        self.assertEqual(receipt["cases"][-1]["decision"], "rejected")
+        self.assertTrue(receipt["reviewed_utc"].endswith("Z"))
+        for secret in [MARKER, "Ein Beleg.", "Erfundene Eingabe", str(self.base)]:
+            self.assertNotIn(secret, proof.read_text())
+
+    def test_declared_cpu_segments_and_deadline_limits_are_distinct_from_acceptance(self):
+        self.response["telemetry"] = {
+            "device": "cpu",
+            "sha256": hashlib.sha256(self.request.read_bytes()).hexdigest(),
+            "diagnostic_only": True,
+            "probe_seconds": 55,
+            "probe_aggregation": "maximum of individual measured probes",
+            "segments": [
+                {"probe_seconds": 38, "cancelled": True},
+                {"probe_seconds": 55, "complete_range": True},
+            ],
+        }
+        for item, seconds in zip(self.entries, [179.99, 180, 185]):
+            item.update(seconds=seconds, input_tokens=2, output_tokens=1)
+        self.result.write_bytes(json.dumps(self.response).encode())
+        review.check(self.request, self.result, self.output)
+        receipt = json.loads((self.output / "evidence.json").read_bytes())
+        self.assertEqual(receipt["declared_origin"], "cpu_diagnostic")
+        self.assertTrue(receipt["template_digest_provided"])
+        self.assertEqual(receipt["probe_deadline"], "exceeded")
+        self.assertEqual(receipt["probe_aggregation"], "maximum")
+        self.assertEqual(receipt["segments"], 2)
+        self.assertFalse(receipt["device_verified"])
+        self.assertEqual(
+            [x["deadline"] for x in receipt["cases"][:4]],
+            ["within", "exceeded", "exceeded", "unknown"],
+        )
+        sheet = (self.output / "review.txt").read_text()
+        self.assertIn("CPU-Diagnose", sheet)
+        self.assertIn("längste Probe", sheet)
+        self.assertIn("1 innerhalb der Frist, 2 zu spät, 7 ohne verwertbare Zeitangabe", sheet)
+        self.assertIn("Fachliche Freigabe offen", sheet)
+
+    def test_no_device_claim_even_if_the_file_names_a_card(self):
+        for i, (device, label) in enumerate(
+            [
+                ("simulation", "simulation"),
+                ("cpu", "cpu_diagnostic"),
+                ("unrelated GPU " + MARKER, "unverified"),
+            ]
+        ):
+            folder = self.base / f"case{i}"
+            self.response["telemetry"] = {"device": device}
+            self.result.write_bytes(json.dumps(self.response).encode())
+            review.check(self.request, self.result, folder)
+            receipt = json.loads((folder / "evidence.json").read_bytes())
+            self.assertEqual(receipt["declared_origin"], label)
+            self.assertFalse(receipt["device_verified"])
+            self.assertNotIn(MARKER, (folder / "evidence.json").read_text())
+            self.assertNotIn(MARKER, (folder / "review.txt").read_text())
+
+    def test_inconsistent_diagnostic_probe_fails_before_cargo(self):
+        for meta in (
+            {"diagnostic_only": 1},
+            {"probe_aggregation": "maximum of individual measured probes", "probe_seconds": 1},
+            {
+                "device": "cpu",
+                "probe_aggregation": "maximum of individual measured probes",
+                "probe_seconds": 35,
+                "segments": [{"probe_seconds": 45}],
+            },
+            {"segments": [{"probe_seconds": True}]},
+            {"segments": ["private text"]},
+        ):
+            self.response["telemetry"] = meta
+            self.result.write_bytes(json.dumps(self.response).encode())
+            self.rejected()
+
+    def test_schema_failures_name_only_the_local_case_and_publish_no_report(self):
+        self.entries[25]["content"] = json.dumps({"mistake": MARKER})
+        self.result.write_bytes(json.dumps(self.response).encode())
+        with self.assertRaises(SystemExit) as exc:
+            review.main(["check", str(self.request), str(self.result), str(self.output)])
+        self.assertIn("L06", str(exc.exception))
+        self.assertNotIn(MARKER, str(exc.exception))
+        self.assertFalse(self.output.exists())
+        self.mock.assert_not_called()
+
+    def test_replay_route_and_unaltered_reports(self):
+        async def fake_transport(folder, bodies, answers):
+            self.assertEqual(bodies, self.source["input"])
+            self.assertEqual(answers, self.entries)
+            review.rust(folder)
+
+        with patch.object(review, "replay_on_loopback", side_effect=fake_transport):
+            review.check(self.request, self.result, self.output, loopback=True)
+        proof = json.loads((self.output / "evidence.json").read_bytes())
+        self.assertEqual(proof["review_path"], "loopback")
+        self.assertFalse(proof["device_verified"])
+        self.assertEqual(json.loads((self.output / "reports.json").read_bytes()), self.rows)
+
+    def test_mixed_edits_make_the_omission_visible_without_leaking_its_content(self):
+        self.rows[21]["checked"] = {"report": "Artikel erfasst.", "omitted_edits": 1}
+        self.entries[21]["content"] = json.dumps(
+            {"edits": [{"rewrite": "Artikel erfasst."}, {"rewrite": MARKER}]}
+        )
+        sheet = review.worksheet(self.rows, self.entries, None).decode()
+        self.assertIn("1 von 2 Vorschlägen ausgelassen", sheet)
+        self.assertNotIn(MARKER, sheet)
+        for count in [-1, True, 0, 2, 3]:
+            self.rows[21]["checked"]["omitted_edits"] = count
+            with self.assertRaises(ValueError):
+                review.worksheet(self.rows, self.entries, None)
+
+    def test_result_to_rust_binds_order_as_well_as_request_values(self):
+        previous = self.mock.side_effect
+
+        def verify(command, **options):
+            folder = Path(options["env"]["JOBFINDER_FICTIONAL_GLIMMER"])
+            actual = json.loads((folder / "result.json").read_bytes())
+            expected = hashlib.sha256(review.service._encode(self.source["input"])).hexdigest()
+            self.assertEqual(actual["ordered_input_sha256"], expected)
+            previous(command, **options)
+
+        self.mock.side_effect = verify
+        review.check(self.request, self.result, self.output)
 
 
 class ReplayTests(unittest.IsolatedAsyncioTestCase):

@@ -38,13 +38,26 @@ impl Case {
     }
 
     fn check(&self, text: &str) -> Result<String> {
+        self.assess(text).map(|(visible, _)| visible)
+    }
+
+    fn assess(&self, text: &str) -> Result<(String, usize)> {
         if self.kind == "edit" {
             let cv = self.cv.as_deref().unwrap();
             let proposal = tailor::checked(text, self.job, cv, &AtomicBool::new(false))?;
-            proposal.selected(cv, &vec![true; proposal.changes.len()])
+            self.assess_proposal(&proposal)
         } else {
-            checked_analysis(self.task(), text, self.job, self.cv.as_deref())
+            Ok((
+                checked_analysis(self.task(), text, self.job, self.cv.as_deref())?,
+                0,
+            ))
         }
+    }
+
+    fn assess_proposal(&self, proposal: &tailor::Proposal) -> Result<(String, usize)> {
+        let cv = self.cv.as_deref().unwrap();
+        let visible = proposal.selected(cv, &vec![true; proposal.changes.len()])?;
+        Ok((visible, proposal.omitted))
     }
 }
 
@@ -305,23 +318,63 @@ fn replay_client() -> Result<Option<Glimmer>> {
 }
 
 impl Case {
-    fn via_client(&self, local: &Glimmer) -> Result<String> {
+    fn via_client(&self, local: &Glimmer) -> Result<(String, usize)> {
         let cancel = AtomicBool::new(false);
         if self.kind == "edit" {
             let cv = self.cv.as_deref().unwrap();
             let proposal = local.tailor(self.job, cv, &cancel)?;
-            proposal.selected(cv, &vec![true; proposal.changes.len()])
+            self.assess_proposal(&proposal)
         } else {
-            local.analyze(self.task(), self.job, self.cv.as_deref(), &cancel)
+            Ok((
+                local.analyze(self.task(), self.job, self.cv.as_deref(), &cancel)?,
+                0,
+            ))
         }
     }
 }
 
-fn display(outcome: Result<String>) -> Value {
+fn display(outcome: Result<(String, usize)>) -> Value {
     match outcome {
-        Ok(visible) => json!({"report":visible}),
+        Ok((visible, 0)) => json!({"report":visible}),
+        Ok((visible, count)) => json!({"report":visible,"omitted_edits":count}),
         Err(err) => json!({"rejected":err.to_string()}),
     }
+}
+
+fn input_digest(input: &[Value]) -> Result<String> {
+    use sha2::{Digest, Sha256};
+    Ok(format!("{:x}", Sha256::digest(serde_json::to_vec(input)?)))
+}
+
+#[test]
+fn the_grammar_order_is_part_of_the_offline_evidence() -> Result<()> {
+    use sha2::{Digest, Sha256};
+    let bodies = [json!({"properties":{"a":1,"b":2}})];
+    let ordered = br#"[{"properties":{"a":1,"b":2}}]"#;
+    let swapped = br#"[{"properties":{"b":2,"a":1}}]"#;
+    assert_eq!(serde_json::from_slice::<Vec<Value>>(swapped)?, bodies);
+    assert_eq!(
+        input_digest(&bodies)?,
+        format!("{:x}", Sha256::digest(ordered))
+    );
+    assert_ne!(
+        input_digest(&bodies)?,
+        format!("{:x}", Sha256::digest(swapped))
+    );
+    Ok(())
+}
+
+#[test]
+fn one_accepted_rewrite_does_not_hide_a_filtered_suggestion() {
+    let c = positives().into_iter().find(|c| c.id == "L01").unwrap();
+    let mut reply = c.reference();
+    reply["edits"].as_array_mut().unwrap().push(json!({
+        "cv_quote":"Ich habe Python verwendet.",
+        "job_quote":c.job,
+        "rewrite":"Unbelegte Erfahrung mit Python.",
+    }));
+    let shown = display(c.assess(&reply.to_string()));
+    assert_eq!(shown, json!({"report":c.expected, "omitted_edits":1}));
 }
 
 /// Optional, explicit offline exchange with a batch of fictional examples.
@@ -372,6 +425,11 @@ fn fictional_chat_examples_use_the_production_schema_and_can_be_rechecked_offlin
     };
     let original = read(&request)?;
     let reply = read(&result)?;
+    // JSON object equality ignores key order. The grammar can depend on
+    // property order, so also compare the ordered, whitespace-free bodies
+    // recorded by the local reader before deserialisation in Rust.
+    let digest = input_digest(&input)?;
+    ensure!(reply["ordered_input_sha256"].as_str() == Some(digest.as_str()));
     ensure!(
         original["version"] == 1
             && original["project"] == "jobfainder"
@@ -396,7 +454,7 @@ fn fictional_chat_examples_use_the_production_schema_and_can_be_rechecked_offlin
         let text = item["content"]
             .as_str()
             .ok_or_else(|| anyhow!("Keine strukturierte Antwort."))?;
-        let checked = display(c.check(text));
+        let checked = display(c.assess(text));
         if let Some(local) = &replay {
             ensure!(
                 display(c.via_client(local)) == checked,
