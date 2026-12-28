@@ -159,7 +159,6 @@ const ADJECTIVES: &[&str] = &[
     "intern",
     "jährlich",
     "medizinisch",
-    "monatlich",
     "neu",
     "offen",
     "schriftlich",
@@ -213,6 +212,77 @@ const RECORDS: &[&str] = &[
     "statistiken",
     "tabellen",
     "zahlungen",
+];
+
+/// Endings of nouns that clearly stand for several things in this form.
+const PLURALS: &[&str] = &[
+    "abläufe",
+    "angebote",
+    "anträge",
+    "arbeitsplätze",
+    "aufträge",
+    "ausgänge",
+    "bauteile",
+    "belege",
+    "berichte",
+    "bestände",
+    "briefe",
+    "dokumente",
+    "eingänge",
+    "einkäufe",
+    "einsätze",
+    "ergebnisse",
+    "fahrzeuge",
+    "fälle",
+    "formulare",
+    "gäste",
+    "geräte",
+    "gespräche",
+    "konzepte",
+    "kurse",
+    "medikamente",
+    "messwerte",
+    "pakete",
+    "pläne",
+    "produkte",
+    "programme",
+    "projekte",
+    "protokolle",
+    "prozesse",
+    "räume",
+    "rohre",
+    "scheine",
+    "seminare",
+    "systeme",
+    "termine",
+    "texte",
+    "versuche",
+    "verträge",
+    "werkstücke",
+    "werkzeuge",
+    "zeugnisse",
+];
+
+/// People who are looked after. "Schulung von Lieferanten" or "von Kollegen"
+/// may also have been given by them.
+const LEARNERS_AND_CLIENTS: &[&str] = &[
+    "Bewohner",
+    "Eltern",
+    "Familien",
+    "Gäste",
+    "Interessenten",
+    "Kinder",
+    "Klienten",
+    "Kunden",
+    "Kundinnen",
+    "Mandanten",
+    "Mitarbeiter",
+    "Mitglieder",
+    "Patienten",
+    "Patientinnen",
+    "Schüler",
+    "Senioren",
+    "Teilnehmer",
 ];
 
 const EQUIPMENT: &[&str] = &[
@@ -277,6 +347,25 @@ struct Object<'a> {
     case: Case,
 }
 
+impl Object<'_> {
+    /// "Berichten" names the same records as "Berichte".
+    fn among(&self, names: &[&str], compound: bool) -> bool {
+        let noun = accusative(self).to_lowercase();
+        names.iter().any(|name| {
+            let name = if self.case == Case::Dative {
+                dative(name)
+            } else {
+                (*name).to_owned()
+            };
+            if compound {
+                noun.ends_with(&name)
+            } else {
+                accusative(self) == name
+            }
+        })
+    }
+}
+
 #[derive(PartialEq)]
 enum Medium {
     None,
@@ -317,6 +406,11 @@ pub(super) fn same_bullet(cv: &str, from: &str, to: &str, posting: &str, today: 
     let (Some(source), Some(rewrite)) = (activities(&from), activities(&to)) else {
         return false;
     };
+    // "Rechnungen geprüft und Angebote erstellen" mixes two styles.
+    let uniform = |list: &[Activity]| list.iter().all(|a| a.form == list[0].form);
+    if uniform(&source) && !uniform(&rewrite) {
+        return false;
+    }
     let settled = LazyCell::new(|| finished(&lines, line, today));
     matching(&source, &rewrite, |a, b| {
         same_activity(a, b, posting, || *settled)
@@ -356,7 +450,14 @@ fn same_activity(a: &Activity, b: &Activity, posting: &str, settled: impl Fn() -
         && matching(&a.objects, &b.objects, |x, y| same_object(x, y, b.form))
         && (a.front == b.front || movable(a, posting))
         && (a.form == b.form
-            || attached(a) && (a.form.completed() == b.form.completed() || settled()))
+            // "Angebote erstellen" can also be read as a task still to do.
+            || b.form != Form::Infinitive
+                && ((a.form == Form::Noun) == (b.form == Form::Noun)
+                || [a, b]
+                    .iter()
+                    .all(|x| x.objects.iter().all(|o| acted_on(x, o))))
+                && attached(a)
+                && (a.form.completed() == b.form.completed() || settled()))
 }
 
 /// The tool and the place must also matter to the posting.
@@ -387,6 +488,24 @@ fn attached(activity: &Activity) -> bool {
         .unwrap()
     });
     CLEAR.is_match(&activity.rest)
+}
+
+/// "Prüfung der Rechnungen" is about the invoices, "Prüfung der Kammer" was
+/// held by the chamber and "Schulung von Musterfirma" given by a company.
+fn acted_on(activity: &Activity, object: &Object) -> bool {
+    if activity.form != Form::Noun {
+        return true;
+    }
+    let person = matches!(
+        activity.verb.participle,
+        "beraten" | "betreut" | "eingearbeitet" | "gepflegt" | "geschult" | "versorgt"
+    );
+    object.among(LEARNERS_AND_CLIENTS, false)
+        || object.among(EQUIPMENT, false)
+        || object.among(RECORDS, true)
+        || object.among(PLURALS, true)
+        || matches!(object.noun, "Ablage" | "Ausleihe" | "Software" | "Website")
+        || !person && object.case == Case::Dative && object.noun.ends_with('n')
 }
 
 fn same_object(from: &Object, to: &Object, form: Form) -> bool {
@@ -430,41 +549,6 @@ fn genitive(inflected: &str, noun: &str) -> bool {
 /// The dative after "von". Never turn "Filiale" into "Filialen": without a
 /// known plural, a final "e" stays as in "von Ware".
 fn dative(noun: &str) -> String {
-    const PLURALS: &[&str] = &[
-        "abläufe",
-        "angebote",
-        "anträge",
-        "arbeitsplätze",
-        "aufträge",
-        "ausgänge",
-        "bauteile",
-        "belege",
-        "berichte",
-        "bestände",
-        "briefe",
-        "dokumente",
-        "eingänge",
-        "einkäufe",
-        "ergebnisse",
-        "fahrzeuge",
-        "gäste",
-        "geräte",
-        "konzepte",
-        "medikamente",
-        "messwerte",
-        "pakete",
-        "pläne",
-        "produkte",
-        "projekte",
-        "protokolle",
-        "prozesse",
-        "scheine",
-        "texte",
-        "verträge",
-        "werkstücke",
-        "werkzeuge",
-        "zeugnisse",
-    ];
     let lower = noun.to_lowercase();
     if noun.ends_with("er") || noun.ends_with("el") || PLURALS.iter().any(|p| lower.ends_with(p)) {
         format!("{noun}n")
@@ -483,12 +567,16 @@ fn activities(text: &str) -> Option<Vec<Activity<'_>>> {
         return None;
     }
     let mut parts: Vec<Vec<&str>> = vec![Vec::new()];
+    // "Rechnungen und Angebote, Belege geprüft" is not a proper list.
+    let mut commas = vec![false];
     for word in text.split_whitespace() {
         if matches!(word, "und" | "sowie") {
             parts.push(Vec::new());
+            commas.push(false);
         } else if let Some(word) = word.strip_suffix(',') {
             parts.last_mut()?.push(word);
             parts.push(Vec::new());
+            commas.push(true);
         } else {
             parts.last_mut()?.push(word);
         }
@@ -505,6 +593,9 @@ fn activities(text: &str) -> Option<Vec<Activity<'_>>> {
     let single_noun = |words: &[&str]| words.len() == 1 && noun(words[0]);
     for (index, words) in parts.iter().enumerate() {
         let first = index == 0;
+        if shared.len() > 1 && commas[index] && !commas[index - 1] {
+            return None;
+        }
         if let Some(mut activity) = activity(words, first) {
             if !shared.is_empty() {
                 if activity.form == Form::Noun || activity.form == Form::Past || activity.front {
@@ -521,22 +612,19 @@ fn activities(text: &str) -> Option<Vec<Activity<'_>>> {
         {
             // "Prüfung von Rechnungen und Buchungen" may name two activities.
             // The case or a person shows that both nouns depend on "von".
-            if index + 1 == parts.len()
-                && !PEOPLE.contains(&words[0])
-                && !RECORDS.iter().map(|r| dative(r)).any(|r| {
-                    r.ends_with("en")
-                        && !RECORDS.contains(&r.as_str())
-                        && words[0].to_lowercase().ends_with(&r)
-                })
-            {
-                return None;
-            }
-            activity.objects.push(Object {
+            let object = Object {
                 article: Article::None,
                 adjective: None,
                 noun: words[0],
                 case: Case::Dative,
-            });
+            };
+            if index + 1 == parts.len()
+                && !object.among(PEOPLE, false)
+                && !object.among(PLURALS, true)
+            {
+                return None;
+            }
+            activity.objects.push(object);
         } else {
             shared.push(Object {
                 article: Article::None,
@@ -577,18 +665,12 @@ fn clear_scope(activity: &Activity, count: usize) -> bool {
     if objects.len() == 1 {
         return true;
     }
-    let people = |o: &Object| PEOPLE.contains(&o.noun);
-    let records = |o: &Object| {
-        let noun = o.noun.to_lowercase();
-        RECORDS
-            .iter()
-            .any(|r| noun.ends_with(r) || o.case == Case::Dative && noun.ends_with(&dative(r)))
-    };
     activity.rest.is_empty()
         && objects
             .iter()
             .all(|o| o.article == Article::None && o.adjective.is_none())
-        && (objects.iter().all(people) || objects.iter().all(records))
+        && (objects.iter().all(|o| o.among(PEOPLE, false))
+            || objects.iter().all(|o| o.among(RECORDS, true)))
         && (activity.form != Form::Noun || count == 1 && activity.medium == Medium::None)
 }
 
@@ -882,21 +964,14 @@ fn plain_phrase(words: &[&str]) -> bool {
 /// Only these combinations describe how or where the work was done and
 /// never the object itself.
 fn medium(phrase: &str, object: &Object, verb: &Verb) -> Medium {
-    // "Berichten" names the same records as "Berichte".
-    let among = |names: &[&str], compound: bool| {
-        names.iter().any(|name| match object.case {
-            Case::Dative if compound => object.noun.to_lowercase().ends_with(&dative(name)),
-            Case::Dative => object.noun == dative(name),
-            _ if compound => object.noun.to_lowercase().ends_with(name),
-            _ => object.noun == *name,
-        })
-    };
     if matches!(phrase, "am Telefon" | "per Telefon" | "telefonisch") {
-        if among(PEOPLE, false) && matches!(verb.participle, "beraten" | "betreut" | "informiert") {
+        if object.among(PEOPLE, false)
+            && matches!(verb.participle, "beraten" | "betreut" | "informiert")
+        {
             return Medium::Telephone;
         }
     } else if WORKPLACES.contains(&phrase) {
-        if among(EQUIPMENT, false)
+        if object.among(EQUIPMENT, false)
             && matches!(
                 verb.participle,
                 "gewartet" | "montiert" | "demontiert" | "repariert" | "geprüft" | "gereinigt"
@@ -906,7 +981,7 @@ fn medium(phrase: &str, object: &Object, verb: &Verb) -> Medium {
         }
     } else if let Some(("in" | "mit", tool)) = phrase.split_once(' ')
         && INSTRUMENTS.contains(&tool)
-        && among(RECORDS, true)
+        && object.among(RECORDS, true)
         && matches!(
             verb.participle,
             "analysiert"
@@ -972,11 +1047,12 @@ fn finished(lines: &[&str], at: usize, today: NaiveDate) -> bool {
         ))
         .unwrap()
     });
-    let Some(header) = header(lines, at) else {
+    let Some((start, header)) = header(lines, at) else {
         return false;
     };
     let text = header.join("\n");
     if OTHER.is_match(&text)
+        || !worked(&lines[..start], &OTHER)
         || header
             .iter()
             .any(|l| l.trim_end().ends_with(':') && !duties(l))
@@ -1003,11 +1079,35 @@ fn finished(lines: &[&str], at: usize, today: NaiveDate) -> bool {
         || year == today.year() && number("month").is_some_and(|m| m < today.month() as i32)
 }
 
+/// The section above must not be about training or skills.
+fn worked(above: &[&str], other: &Regex) -> bool {
+    for line in above.iter().rev() {
+        let title = line.trim().trim_start_matches('#').trim();
+        if matches!(
+            title.trim_end_matches(':').to_lowercase().as_str(),
+            "berufserfahrung"
+                | "berufspraxis"
+                | "beruflicher werdegang"
+                | "praktische erfahrung"
+                | "relevante erfahrung"
+        ) {
+            return true;
+        }
+        if cv::bullet(line).is_none()
+            && !title.contains(|c: char| c.is_ascii_digit())
+            && (other.is_match(title) || cv::heading(line).is_some())
+        {
+            return false;
+        }
+    }
+    true
+}
+
 static YEAR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?:19|20)\d{2}").unwrap());
 static PERIOD: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(concat!(
         r"\b(?:19|20)\d{2}\s*(?:[-–—]|bis(?: zum)?)\s*",
-        r"(?:(?:\d{1,2}\.\s?)?(?P<month>\d{1,2})\s?[./]\s?|\p{L}+\.?\s+)?(?P<year>(?:19|20)\d{2})\b"
+        r"(?:\d{1,2}\.\s?)?(?:(?P<month>\d{1,2})\s?[./]\s?|\p{L}+\.?\s+)?(?P<year>(?:19|20)\d{2})\b"
     ))
     .unwrap()
 });
@@ -1020,7 +1120,7 @@ fn duties(line: &str) -> bool {
 }
 
 /// The lines of the position directly above the list of this item.
-fn header<'a>(lines: &'a [&'a str], at: usize) -> Option<&'a [&'a str]> {
+fn header<'a>(lines: &'a [&'a str], at: usize) -> Option<(usize, &'a [&'a str])> {
     cv::bullet(lines[at])?;
     let mut first = at;
     // Sub-items and introductions among the items could limit this one.
@@ -1055,5 +1155,5 @@ fn header<'a>(lines: &'a [&'a str], at: usize) -> Option<&'a [&'a str]> {
             return None;
         }
     }
-    Some(header)
+    Some((start, header))
 }

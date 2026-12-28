@@ -635,7 +635,11 @@ impl Edit {
                 .filter(|w| !matches!(w.as_str(), "ich" | "habe" | "der" | "die" | "das"))
                 .collect()
         }
-        let source = words(&self.cv_quote);
+        let mut source = words(&self.cv_quote);
+        if self.bullet {
+            // The same noun in another case: "Wareneingangs", "Wareneingang".
+            source.extend(words(&self.rewrite));
+        }
         let skills = cv::skills(&self.job_quote);
         if cv::skills(&self.cv_quote)
             .iter()

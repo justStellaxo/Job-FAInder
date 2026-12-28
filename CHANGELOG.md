@@ -2,6 +2,10 @@
 
 ## Noch nicht veröffentlicht
 
+- Glimmer darf im Lebenslauf auch gewöhnliche Stichpunkte umformulieren.
+  Aus „Angebote erstellt und Rechnungen geprüft“ wird zum Beispiel
+  „Rechnungen geprüft und Angebote erstellt“. Rolle, Zeitraum und
+  Kenntnisstufe bleiben gleich, und du wählst jede Änderung selbst aus.
 - Stehen Arbeitgeber, Zeitraum und Rolle in deinem Entwurf anders
   zusammen als im Lebenslauf, fragt die App vor der Ausgabe nach. Ganze
   Stationen darfst du ohne Rückfrage umsortieren oder weglassen.
