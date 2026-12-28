@@ -260,9 +260,11 @@ Zugang für JobFINDER. Das Modell ist kein Bestandteil der Downloads.
 sperrt die App neue Textanfragen. Eine offene Vorschau kannst du weiter
 prüfen und als Entwurf speichern. Starte den Dienst bei Bedarf neu.
 Wähle **Glimmer testen** direkt bei der Stelle oder beim Anpassen des
-Lebenslaufs. Falls der Zugang abgelehnt wird, kannst du ihn dort ändern.
-Die Probe sendet keine Bewerbungsdaten. Wenn du den Lebenslauf
-einbeziehen willst, setze das Häkchen nach der Probe erneut.
+Lebenslaufs. Hat sich der Zugang geändert, ersetze ihn im verdeckten Feld
+vor der Probe. Die Probe sendet keine Bewerbungsdaten. **Anpassung schließen**
+lässt eine laufende Probe weiterlaufen. Mit **Aufgabe abbrechen** beendest
+du die Probe. Für die nächste Anfrage mit Lebenslauf setze das Häkchen
+nach der Probe erneut.
 
 Fehlt der Dienst oder ist der Text zu lang, bleibt dein bisheriger
 Bericht erhalten. Ist der Lebenslauf zu lang, kannst du die Anzeige

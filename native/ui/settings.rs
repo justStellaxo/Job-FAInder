@@ -231,8 +231,8 @@ impl App {
                 ui,
                 "Teste Glimmer zuerst ohne Bewerbungsdaten. Der lokale Zugang gilt für diese Sitzung und lässt sich auch in den Einstellungen ändern.",
             );
-            ui.add_enabled_ui(self.pending.is_none(), |ui| self.glimmer_key(ui));
         }
+        ui.add_enabled_ui(self.pending.is_none(), |ui| self.glimmer_key(ui));
         self.glimmer_test_button(ui);
     }
 

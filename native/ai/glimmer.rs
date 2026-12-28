@@ -98,15 +98,25 @@ pub(crate) enum AccessRejected {
 
 impl std::fmt::Display for AccessRejected {
     fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        out.write_str(match self {
-            Self::Credential => "Glimmer hat den lokalen Zugang für JobFINDER abgelehnt. Bitte den Zugang in den Einstellungen prüfen und „Glimmer testen“ wählen.",
-            Self::Request => "Die lokale Antwort gehört nicht eindeutig zu dieser Anfrage. Bitte Glimmer erneut testen.",
-            Self::Profile => "Das lokale Glimmer-Profil ist unbekannt. Bitte Modell, Laufzeit und Kontext prüfen und Glimmer erneut testen.",
-            Self::Offline => "Glimmer ist nicht erreichbar. Bitte den lokalen Dienst auf diesem Rechner starten und in den Einstellungen erneut testen.",
-            Self::Unavailable => "Das lokale Glimmer-Modell ist nicht verfügbar. Bitte den Dienst prüfen und in den Einstellungen erneut testen.",
-            Self::Ending => "Die Glimmer-Sitzung endet bald oder ist schon beendet. Bitte eine neue Sitzung starten und in den Einstellungen erneut „Glimmer testen“ wählen.",
-            Self::Restarted => "Die lokale Glimmer-Sitzung hat sich geändert. Bitte in den Einstellungen erneut „Glimmer testen“ wählen.",
-        })
+        let reason = match self {
+            Self::Credential => {
+                "Glimmer hat den Zugang für JobFINDER abgelehnt. Prüfe deinen lokalen Zugang."
+            }
+            Self::Request => "Die lokale Antwort gehört nicht eindeutig zu dieser Anfrage.",
+            Self::Profile => {
+                "Das Glimmer-Profil ist unbekannt. Prüfe Modell, Laufzeit und Kontext."
+            }
+            Self::Offline => "Glimmer ist nicht erreichbar. Starte den lokalen Dienst.",
+            Self::Unavailable => "Das lokale Glimmer-Modell ist nicht verfügbar. Prüfe den Dienst.",
+            Self::Ending => {
+                "Die Glimmer-Sitzung endet bald oder ist schon beendet. Starte eine neue Sitzung."
+            }
+            Self::Restarted => "Die lokale Glimmer-Sitzung hat sich geändert.",
+        };
+        write!(
+            out,
+            "{reason} Wähle bei der Stelle oder in den Einstellungen „Glimmer testen“."
+        )
     }
 }
 
@@ -157,7 +167,7 @@ impl Glimmer {
     fn ready(&self) -> Result<()> {
         match self.request_window() {
             None => {
-                bail!("Bitte zuerst in den Einstellungen die lokale Verbindung zu Glimmer testen.")
+                bail!("Wähle zuerst bei der Stelle oder in den Einstellungen „Glimmer testen“.")
             }
             Some(left) if left.is_zero() => Err(AccessRejected::Ending.into()),
             Some(_) => Ok(()),

@@ -678,6 +678,35 @@ Eine gehaltene Eingabe- oder Leertaste löst keine Zustimmung aus.
 - `correcting_local_access_inside_the_consent_view_does_not_close_or_authorize_it`
 - `keyboard_probe_reaches_unchecked_consent_without_sending_the_selected_job`
 
+### Neuer Zugang und laufende Probe am 28.12.2026
+
+Fünf Gegenproben zeigten beim ersten Lauf Fehler. Nach der Korrektur
+bestanden alle fünf. Die Tests verzögern die Rückgabe der Antwort gezielt,
+damit der Zustand während des Wartens überprüfbar bleibt.
+
+- `reconnect_can_replace_an_expired_access_before_the_first_probe`
+  prüft den Wechsel des lokalen Zugangs direkt bei der Stelle und beim
+  Anpassen des Lebenslaufs. Nur der neue Zugang erreicht den Testdienst.
+- `reconnect_showing_an_error_offers_the_direct_probe_without_requiring_navigation`
+  prüft die Hinweise bei abgelehntem Zugang, einer neuen Sitzung und
+  einem nicht verfügbaren Modell.
+- `reconnect_distinguishes_closing_an_adjustment_from_stopping_the_probe`
+  trennt das Schließen der Anpassung vom Abbruch des laufenden Tests.
+- `deliberately_scrolling_during_a_probe_keeps_the_reading_position`
+  prüft das Lesen einer gespeicherten Gesprächsvorbereitung mit Bild-ab
+  und Mausrad. Die Probe zieht das Häkchen danach nicht zurück ins Bild.
+- `a_pending_cv_request_never_preselects_the_next_analysis_after_discard`
+  prüft, dass während der Anpassung keine zweite Analyse vorgemerkt oder
+  gestartet werden kann. Nach dem Verwerfen der Vorschau ist das Häkchen
+  für den Lebenslauf wieder wählbar und leer.
+
+Erneut alle vier Linux-Durchgänge mit Testdienst und erfundenen Daten
+ausgeführt. Der neu gestartete Dienst akzeptierte nur den geänderten
+Zugang. Nach Strg+A und der Eingabe im verdeckten Feld meldete er genau
+eine erfolgreiche Probe. Der frühere Zugang wurde ihm nicht vorgelegt.
+Die Probe enthielt keine Bewerbungsdaten. Entwurf, gespeicherte Analyse
+und Gespräch blieben erhalten. Beide Zustimmungen waren leer.
+
 ## Auswertung
 
 Jede Zeile ist ein neuer, unabhängiger Auftrag. Ausschließlich die Texte aus den Eingabespalten gelangen an das Modell. Die IDs und Sollwerte bleiben in der lokalen Auswertung. `∅` bedeutet JSON-null. `\n` und `\r\n` stehen für echte Zeilenumbrüche. Für A und G ist der ganze Anzeigensatz das Referenzzitat. Bei `match` ist der Lebenslaufsatz das zweite Referenzzitat. Bei allen anderen Kategorien muss `cv_quote` als null vorhanden sein. Ein kürzerer wortgetreuer Beleg genügt nur, wenn der vollständige lokale Zusammenhang einschließlich Einschränkungen die Aussage stützt. Körperlich zusammengehörige Zeichen wie C++ dürfen nicht abgeschnitten werden.

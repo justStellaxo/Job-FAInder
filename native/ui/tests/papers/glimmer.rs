@@ -654,3 +654,139 @@ fn correcting_local_access_inside_the_consent_view_does_not_close_or_authorize_i
     assert!(!app.include_cv && app.pending.is_none());
     Ok(())
 }
+
+#[test]
+fn reconnect_can_replace_an_expired_access_before_the_first_probe() -> Result<()> {
+    for tailoring in [true, false] {
+        let dir = tempfile::tempdir()?;
+        let (mut app, ctx, key) = posting(dir.path())?;
+        let (mut local, server) = fixture(200, json!({"ok":true}));
+        let old = "abgelaufener-testzugang-00001";
+        let new = std::mem::replace(&mut local.token, old.into());
+        crate::ai::glimmer::tests::expire(&mut local);
+        app.glimmer = Some(local);
+        if tailoring {
+            press_named(&mut app, &ctx, "Lebenslauf mit KI anpassen");
+        }
+        let out = screen(&mut app, &ctx);
+        assert_eq!(
+            find(&out, "Lokaler Zugang").unwrap().role(),
+            accesskit::Role::PasswordInput
+        );
+        press_named(&mut app, &ctx, "Lokaler Zugang");
+        let select = Input::Key {
+            key: Key::A,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::COMMAND,
+        };
+        output(
+            &mut app,
+            &ctx,
+            TALL,
+            vec![select, Input::Paste(new.clone())],
+        );
+        assert_eq!(app.glimmer.as_ref().unwrap().token, new);
+        assert!(!app.ai_ready() && !app.include_cv && app.pending.is_none());
+        press_named(&mut app, &ctx, "Glimmer testen");
+        finish(&mut app)?;
+        let sent = server.join().unwrap();
+        assert!(sent.head.contains(&format!("Bearer {new}")) && !sent.head.contains(old));
+        for secret in [old, new.as_str(), "MARKER-ZEDER"] {
+            assert!(!sent.body.to_string().contains(secret));
+        }
+        assert!(app.ai_ready() && !app.include_cv && app.pending.is_none());
+        assert_eq!(app.selected, Some(key));
+        if tailoring {
+            assert!(
+                find(&screen(&mut app, &ctx), "Lokal anpassen")
+                    .unwrap()
+                    .is_disabled()
+            );
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn reconnect_showing_an_error_offers_the_direct_probe_without_requiring_navigation() -> Result<()> {
+    for code in [401, 403, 409, 503] {
+        let dir = tempfile::tempdir()?;
+        let (mut app, ctx, _) = posting(dir.path())?;
+        let (mut local, server) = fixture(code, json!({"error":{"code":"model_unavailable"}}));
+        local.session = None;
+        app.glimmer = Some(local);
+        press_named(&mut app, &ctx, "Glimmer testen");
+        let error = finish(&mut app).unwrap_err().to_string();
+        server.join().unwrap();
+        assert!(
+            error.contains("bei der Stelle") && error.contains("Glimmer testen"),
+            "{error}"
+        );
+        assert!(!error.contains("Bitte die Einstellungen prüfen und den Test wiederholen"));
+        assert!(!app.ai_ready() && !app.include_cv && app.answer.is_empty());
+    }
+    Ok(())
+}
+
+#[test]
+fn reconnect_distinguishes_closing_an_adjustment_from_stopping_the_probe() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx, _) = posting(dir.path())?;
+    let (mut local, server) = fixture(200, json!({"ok":true}));
+    local.session = None;
+    app.glimmer = Some(local);
+    press_named(&mut app, &ctx, "Lebenslauf mit KI anpassen");
+    press_named(&mut app, &ctx, "Glimmer testen");
+    let (_tx, rx) = std::sync::mpsc::channel();
+    let pending = app.pending.replace(rx).unwrap();
+    let out = screen(&mut app, &ctx);
+    assert!(find(&out, "Aufgabe abbrechen").is_some());
+    assert!(find(&out, "Anpassung schließen").is_some());
+    press_named(&mut app, &ctx, "Anpassung schließen");
+    assert!(find(&screen(&mut app, &ctx), "Lokal anpassen").is_none());
+    assert!(app.pending.is_some() && !app.include_cv);
+    app.pending = Some(pending);
+    finish(&mut app)?;
+    let sent = server.join().unwrap();
+    assert_eq!(sent.body["max_tokens"], 64);
+    assert!(!sent.body.to_string().contains("MARKER-ZEDER"));
+    assert!(app.ai_ready() && !app.include_cv && app.answer.is_empty());
+    Ok(())
+}
+
+#[test]
+fn a_pending_cv_request_never_preselects_the_next_analysis_after_discard() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx, key) = posting(dir.path())?;
+    app.w.profile.cv = "Ich habe mit Rust Tests automatisiert.".into();
+    app.w.entries.get_mut(&key).unwrap().job.description =
+        "Sie automatisieren Tests mit Rust.".into();
+    let (local, server) = fixture(
+        200,
+        json!({"edits":[{"cv_quote":"Ich habe mit Rust Tests automatisiert.","job_quote":"Sie automatisieren Tests mit Rust.","rewrite":"Tests mit Rust automatisiert."}]}),
+    );
+    app.glimmer = Some(local);
+    press_named(&mut app, &ctx, "Lebenslauf mit KI anpassen");
+    press_named(&mut app, &ctx, "Für diese Anfrage beide Texte lokal");
+    press_named(&mut app, &ctx, "Lokal anpassen");
+    let (_tx, rx) = std::sync::mpsc::channel();
+    let pending = app.pending.replace(rx).unwrap();
+    let out = screen(&mut app, &ctx);
+    for control in [INCLUDE, ANALYSE, INTERVIEW] {
+        assert!(find(&out, control).unwrap().is_disabled(), "{control}");
+    }
+    press_named(&mut app, &ctx, INCLUDE);
+    app.pending = Some(pending);
+    finish(&mut app)?;
+    server.join().unwrap();
+    press_named(&mut app, &ctx, "Vorschau verwerfen");
+    assert!(!app.include_cv && app.pending.is_none() && app.w.entries[&key].draft.is_empty());
+    assert!(
+        !find(&screen(&mut app, &ctx), INCLUDE)
+            .unwrap()
+            .is_disabled()
+    );
+    Ok(())
+}

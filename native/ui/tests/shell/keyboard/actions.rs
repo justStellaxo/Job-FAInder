@@ -390,3 +390,61 @@ fn keyboard_probe_reaches_unchecked_consent_without_sending_the_selected_job() -
     }
     Ok(())
 }
+
+#[test]
+fn deliberately_scrolling_during_a_probe_keeps_the_reading_position() -> Result<()> {
+    for by_page in [true, false] {
+        let dir = tempfile::tempdir()?;
+        let (mut app, ctx) = demo_app(dir.path())?;
+        ctx.style_mut(|s| s.scroll_animation = egui::style::ScrollAnimation::none());
+        let (mut local, server) =
+            crate::ai::glimmer::tests::fixture(200, serde_json::json!({"ok":true}));
+        crate::ai::glimmer::tests::expire(&mut local);
+        app.glimmer = Some(local);
+        let (key, entry) = app
+            .w
+            .entries
+            .iter_mut()
+            .find(|(_, e)| e.job.title == "Rust Developer")
+            .unwrap();
+        entry.interview = "Gespeichertes Gespräch.\n".repeat(75);
+        let key = key.clone();
+        app.select(Some(key));
+        let _ = settled(&mut app, &ctx, MINIMUM);
+        tab_to(&mut app, &ctx, MINIMUM, "Glimmer testen");
+        output(&mut app, &ctx, MINIMUM, vec![key_state(Key::Enter, true)]);
+        let (_tx, rx) = std::sync::mpsc::channel();
+        let pending = app.pending.replace(rx).unwrap();
+        output(&mut app, &ctx, MINIMUM, vec![key_state(Key::Enter, false)]);
+        assert!(app.apply.glimmer_focus.is_some());
+        if by_page {
+            for _ in 0..2 {
+                press(&mut app, &ctx, MINIMUM, Modifiers::NONE, Key::PageDown);
+            }
+        } else {
+            let down = Input::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: egui::vec2(0., -850.),
+                modifiers: Modifiers::default(),
+            };
+            output(
+                &mut app,
+                &ctx,
+                MINIMUM,
+                vec![Input::PointerMoved(egui::pos2(350., 300.)), down],
+            );
+        }
+        for _ in 0..15 {
+            output(&mut app, &ctx, MINIMUM, vec![]);
+        }
+        assert!(app.apply.glimmer_focus.is_none());
+        app.pending = Some(pending);
+        finish(&mut app)?;
+        server.join().unwrap();
+        let out = settled(&mut app, &ctx, MINIMUM);
+        let consent = find(&out, "Vollständigen Lebenslauf mit Kontaktdaten").unwrap();
+        assert!(consent.bounds().unwrap().y1 < 0.);
+        assert!(app.ai_ready() && !app.include_cv && app.pending.is_none());
+    }
+    Ok(())
+}

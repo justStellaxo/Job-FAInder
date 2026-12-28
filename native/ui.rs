@@ -1000,10 +1000,12 @@ impl App {
                 let key = self.task.key.take();
                 let text = match result {
                     Err(error) if key.is_none() => {
-                        // A connection test belongs to Settings even if a job is now open.
-                        self.probe_result = format!(
-                            "Verbindungstest fehlgeschlagen. {error} Bitte die Einstellungen prüfen und den Test wiederholen."
-                        );
+                        // Glimmer already includes the recovery options in this error.
+                        self.probe_result = format!("Verbindungstest fehlgeschlagen. {error}");
+                        if !error.is::<ai::glimmer::AccessRejected>() {
+                            self.probe_result
+                                .push_str(" Bitte die Angaben prüfen und den Test wiederholen.");
+                        }
                         return Err(anyhow!(self.probe_result.clone()));
                     }
                     other => other?,

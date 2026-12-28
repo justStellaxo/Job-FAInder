@@ -41,7 +41,7 @@ automatisierte Prüfungen und tatsächliche Modellantworten.
 | --- | --- | --- |
 | KI-01 | Die [Einrichtung](../tools/glimmer/README.md), die Sitzungsbindung und alle 40 Anfragen über den [lokalen Testdienst](../tools/glimmer/REVIEW.md#über-die-lokale-verbindung-nachprüfen). Die Berichte stimmen mit der direkten Prüfung überein. [Drei getrennte Zugänge](lokale-kipruefung.md#drei-getrennte-zugänge-am-28122026) wurden mit einer simulierten Modellinstanz geprüft. | Gemeinsamer Betrieb mit den vorgesehenen Gewichten und den Partneranwendungen. |
 | KI-02 | Alle 30 Musterfälle und zwölf Schutzfälle. In [zehn CPU-Analysen](lokale-kipruefung.md#ergebnis-der-zehn-cpu-analysen-am-28122026) mit anderen Gewichten stimmen alle 14 Zitate. Zwei Analysen blieben innerhalb der Textfrist. Geprüft sind auch [Anforderungen](lokale-kipruefung.md#anforderungen-und-eigene-erfahrung-am-28122026), [eigene Tätigkeiten und Rückfragen](lokale-kipruefung.md#eigene-tätigkeiten-und-rückfragen-am-28122026) sowie [Einschränkungen bei Pflichten und Personalwahl](lokale-kipruefung.md#eingeschränkte-pflichten-und-personalwahl-am-28122026). | Ergebnisse für Gespräch und Lebenslauf mit dem Zielmodell auswerten. |
-| KI-03 | In der [Linux-Oberfläche](lokale-kipruefung.md#glimmer-im-linux-fenster-am-28122026) sind Auswahl, einmalige Zustimmung, gesonderter Entwurf, Abbruch, Dienstausfall und Neustart geprüft. Der [Ablauf der Sitzung](lokale-kipruefung.md#sitzungsende-und-antwortprüfung-am-28122026) sperrt neue Anfragen und erhält die Vorschau. Die [Probe direkt bei der Stelle](lokale-kipruefung.md#verbindung-direkt-an-der-stelle-am-28122026) erhält den Entwurf und setzt keine Häkchen. Für 524.288 Token sind nur die Schutzprüfungen mit simulierten Kapazitäten belegt. | Tatsächlichen Speicherbedarf, Laufzeiten und Abbruch auf dem Zielgerät prüfen. |
+| KI-03 | In der [Linux-Oberfläche](lokale-kipruefung.md#glimmer-im-linux-fenster-am-28122026) sind Auswahl, einmalige Zustimmung, gesonderter Entwurf, Abbruch, Dienstausfall und Neustart geprüft. Der [Ablauf der Sitzung](lokale-kipruefung.md#sitzungsende-und-antwortprüfung-am-28122026) sperrt neue Anfragen und erhält die Vorschau. Die [Probe direkt bei der Stelle](lokale-kipruefung.md#verbindung-direkt-an-der-stelle-am-28122026) erhält den Entwurf und setzt keine Häkchen. Der [Zugangswechsel](lokale-kipruefung.md#neuer-zugang-und-laufende-probe-am-28122026) ist vor der ersten Probe möglich. Für 524.288 Token sind nur die Schutzprüfungen mit simulierten Kapazitäten belegt. | Tatsächlichen Speicherbedarf, Laufzeiten und Abbruch auf dem Zielgerät prüfen. |
 | KI-04 | [Sieben Antwortformate](../tools/glimmer/GRAMMAR.md) mit echtem Tokenizer, 89 Python-Prüfungen und 40 Anfragen mit vorgegebenen Antworten. Die beiden [Geräteversuche](lokale-kipruefung.md#zweiter-geräteversuch-am-28122026) endeten vor dem Modellstart. | Alle Gruppen mit dem vorgesehenen Modell fachlich bewerten. Die Schutzfälle K11 und K12 bleiben reine Bedienprüfungen. |
 
 **Paketprüfung.** Auf [Linux und Windows](https://github.com/justStellaxo/Job-FAInder/actions/runs/52205920868)
@@ -64,8 +64,10 @@ bestanden danach die vollständigen Prüfungen beider Plattformen,
 einschließlich der entpackten Programme. Die Ursache der früheren
 Verzögerung unter Windows ließ sich nicht eindeutig bestimmen.
 Auch die Paketprüfungen für [`0128596`](https://github.com/justStellaxo/Job-FAInder/actions/runs/52211830475)
-und [`004c1f5`](https://github.com/justStellaxo/Job-FAInder/actions/runs/52214778861)
-bestanden auf Linux und Windows.
+sowie [`004c1f5`](https://github.com/justStellaxo/Job-FAInder/actions/runs/52214778861)
+bestanden auf Linux und Windows. Für die direkte Verbindungsprobe
+[`b0641eb`](https://github.com/justStellaxo/Job-FAInder/actions/runs/52217462248)
+sind beide Plattformen einschließlich der entpackten Programme geprüft.
 
 ## Was noch offen ist
 

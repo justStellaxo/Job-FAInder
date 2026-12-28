@@ -196,7 +196,12 @@ impl Panel {
                                 )
                             })
                             .inner,
-                            ui.button("Abbrechen").clicked(),
+                            ui.button(if local && !ready && app.pending.is_some() {
+                                "Anpassung schließen"
+                            } else {
+                                "Abbrechen"
+                            })
+                            .clicked(),
                         )
                     })
                     .inner;

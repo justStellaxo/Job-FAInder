@@ -282,7 +282,13 @@ impl App {
         }
         if let Some(from) = self.apply.glimmer_focus
             && (ui.memory(|m| m.focused().is_some_and(|id| id != from))
-                || ui.input(|i| i.pointer.any_pressed() || i.key_pressed(Key::Tab))
+                || ui.input(|i| {
+                    i.pointer.any_pressed()
+                        || i.key_pressed(Key::Tab)
+                        || i.key_pressed(Key::PageUp)
+                        || i.key_pressed(Key::PageDown)
+                        || i.raw_scroll_delta != egui::Vec2::ZERO
+                })
                 || self.pending.is_none() && !self.glimmer_probe)
         {
             self.apply.glimmer_focus = None;
@@ -425,13 +431,15 @@ impl App {
                 ui.small("Bestätigungen und Firmenrecherche bleiben lokal. Ohne Anfrage kannst du unten „Gespräch vorbereiten“ verwenden.");
             }
             if ready {
+                let free = self.pending.is_none() && self.ai_running.upgrade().is_none();
                 if !self.w.profile.cv.is_empty() {
                     let consent = if local {
                         "Vollständigen Lebenslauf mit Kontaktdaten lokal einbeziehen"
                     } else {
                         "Auch den vollständigen CV-Text einschließlich Kontaktdaten an OpenAI senden"
                     };
-                    let checkbox = ui.checkbox(&mut self.include_cv, consent);
+                    let checkbox =
+                        ui.add_enabled(free, egui::Checkbox::new(&mut self.include_cv, consent));
                     self.apply.after_probe(&checkbox);
                 }
                 let (analyze, interview) = if local {
@@ -443,12 +451,12 @@ impl App {
                     )
                 };
                 ui.horizontal_wrapped(|ui| {
-                    let button = ui.button(analyze);
+                    let button = ui.add_enabled(free, egui::Button::new(analyze));
                     self.apply.after_probe(&button);
                     if button.clicked() {
                         task = Some(false);
                     }
-                    if ui.button(interview).clicked() {
+                    if ui.add_enabled(free, egui::Button::new(interview)).clicked() {
                         task = Some(true);
                     }
                 });

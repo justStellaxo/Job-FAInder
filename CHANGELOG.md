@@ -7,9 +7,11 @@
   [Einrichtung und Grenzen](docs/rust-desktop.md#glimmer-auf-diesem-rechner)
   sowie [Prüfstand](docs/lokale-kipruefung.md) sind getrennt dokumentiert.
 - Wenn die lokale Sitzung endet, kannst du **Glimmer testen** direkt bei
-  der Stelle oder beim Anpassen des Lebenslaufs wählen. Die Probe sendet
-  keine Bewerbungsdaten. Du entscheidest erneut, ob du den Lebenslauf
-  einbeziehen möchtest.
+  der Stelle oder beim Anpassen des Lebenslaufs wählen. Du kannst einen
+  geänderten Zugang vor der Probe eintragen. Die Probe sendet keine
+  Bewerbungsdaten. Beim Lesen eines Berichts bleibt nach dem Scrollen
+  deine Position erhalten. Für die nächste Anfrage mit Lebenslauf setzt
+  du das Häkchen erneut.
 - Der lokale Bericht zeigt die ausgewählten Textstellen im Zusammenhang.
   Ein späteres Ergebnis überschreibt nach einem Wechsel von Profil, Text oder
   Anbieter keine andere Fassung. Bei einem Speicherfehler bleibt die bisherige
