@@ -373,6 +373,9 @@ sind getrennte Teilnachweise.
   Wunsch, Verneinung und Umfang bleiben erhalten. Eine Fundstelle in der
   Anzeige belegt keine Erfahrung. Lücken beschreiben den vorgelegten Text.
   Keine Übernahme ins Profil oder automatische Freigabe.
+  Die [zehn ergänzenden CPU-Fälle](lokale-kipruefung.md#ergebnis-der-zehn-cpu-analysen-am-28122026)
+  belegen die Aussagen und Zitate der Stellenanalyse. Acht Fälle
+  überschritten die Zeitgrenze.
 - **KI-03 · Client und Oberfläche geprüft, Geräteprüfung offen.** Ohne Zustimmung je Anfrage bleibt der Lebenslauf lokal
   in der App. Keine externen Ausweichanfragen, Proxys oder Weiterleitungen.
   Abbruch, geänderte Daten, fehlender Dienst und Überlänge hinterlassen

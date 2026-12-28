@@ -490,3 +490,44 @@ fn local_rewrite_explains_duplicated_whole_lines_without_disclosing_them() {
         .to_string();
     assert!(!message.contains("mehrfach"), "{message}");
 }
+
+#[test]
+fn local_analysis_shows_one_job_quote_for_a_task_with_an_open_question_or_a_match() {
+    // The supplemental run selected the same sentence twice in A05 and A07.
+    // Keep the useful follow-up or second source, irrespective of hint order.
+    for case in positives()
+        .into_iter()
+        .filter(|case| matches!(case.id, "A05" | "A07"))
+    {
+        let task = json!({"category":"task","job_quote":case.job,"cv_quote":null,"statement":"Zusammenfassung."});
+        let detail = case.reference()["hints"][0].clone();
+        for hints in [json!([task, detail]), json!([detail, task])] {
+            let text = case.check(&json!({"hints":hints}).to_string()).unwrap();
+            assert_eq!(text.matches(case.job).count(), 1, "{text}");
+            assert!(
+                text.contains(case.cv.as_deref().unwrap_or("Wochenstunden")),
+                "{text}"
+            );
+            assert!(!text.contains("ausgelassen"), "{text}");
+        }
+    }
+}
+
+#[test]
+fn a_rejected_secondary_claim_does_not_remove_the_valid_job_quote() {
+    let source = "Sie arbeiten mit C++ an Messgeräten.";
+    let answer = json!({"hints":[
+        {"category":"match","job_quote":source,"cv_quote":"Ich programmiere in C++.","statement":"Unbelegt."},
+        {"category":"task","job_quote":source,"cv_quote":null,"statement":"Geräte."}
+    ]});
+    let report = checked_analysis(
+        &ANALYSIS,
+        &answer.to_string(),
+        source,
+        Some("Ich programmiere in Rust."),
+    )
+    .unwrap();
+    assert_eq!(report.matches(source).count(), 1);
+    assert!(report.contains("Ein Hinweis wurde ausgelassen."));
+    assert!(!report.contains("Ich programmiere"));
+}

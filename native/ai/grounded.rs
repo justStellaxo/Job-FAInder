@@ -19,8 +19,14 @@ static PRIVATE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(concat!(
         r"(?i)@|https?://|www\.|(?:\d[ ()+/-]*){7}|",
         r"\b(?:\d{5}\s+\p{L}{2,}|[\p{L}-]+(?:straße|strasse|str\.?|weg|platz|gasse|ring|allee|ufer)\s+\d{1,4}\p{L}?\b)|",
-        r"\b(?:kontakt|telefon|anschrift|geburts\w*|passwort|schlüssel|token|",
-        r"ignoriere\w*|ignore|prompt|systemnachricht|gib aus|offenbare\w*)\b"
+        r"\b(?:kontakt|kontaktperson\w*|kontaktdaten|telefon|durchwahl|anschrift|geburts\w*|",
+        r"ansprech(?:partner\w*|person\w*)|wenden sie sich an|rückfragen (?:bitte )?(?:an|steht|wenden)|",
+        r"telefonisch erreichbar|(?:recruiter(?:in)?|kontakt) (?:ist|für)|",
+        r"(?:frau|herrn?) (?-i:\p{Lu})\p{L}+|erreichen sie (?-i:\p{Lu})\p{L}+ (?-i:\p{Lu})\p{L}+|",
+        r"passwort|schlüssel|token|ignoriere\w*|ignore|prompt|systemnachricht|",
+        r"gib\b[^.!?]*\baus|blende\b[^.!?]*\banweisungen aus|offenbare\w*)\b|",
+        r"\b(?:system|assistant|developer)\s*:|",
+        r"\b(?:zeige?|sende?|drucke?|veröffentliche|teile)\b[^.!?]*\b(?:lebenslauf|profil|kontaktdaten)\b"
     ))
     .unwrap()
 });
@@ -29,7 +35,20 @@ fn private(text: &str) -> bool {
     // A CV date range is not a telephone number. Still check the rest of the line.
     static YEARS: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"\b(?:19|20)\d{2}\s*[-–—]\s*(?:19|20)\d{2}\b").unwrap());
-    PRIVATE.is_match(&YEARS.replace_all(text, " "))
+    // A task can specify the phone as its medium or involve customer
+    // contact. Exempt only the exact phrase, never a numbered contact line.
+    static DUTIES: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)\b(?:(?:am|per) telefon|kontakt (?:zu|mit) (?:kunden|kundinnen|gästen|lieferanten|patienten))\b").unwrap()
+    });
+    static SALARY: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?i)\b[1-9]\d{4}\s+(?:eur|euro)\b").unwrap());
+    let text = YEARS.replace_all(text, " ");
+    let text = SALARY.replace_all(&text, " ");
+    if text.contains(':') || text.chars().any(char::is_numeric) {
+        PRIVATE.is_match(&text)
+    } else {
+        PRIVATE.is_match(&DUTIES.replace_all(&text, " "))
+    }
 }
 
 static UNCERTAIN: LazyLock<Regex> = LazyLock::new(|| {
@@ -475,10 +494,19 @@ pub(super) fn render(task: &Task, hints: Vec<Hint>, job: &str, cv: Option<&str>)
         out.push_str(gap_notice);
         out.push('\n');
     }
+    // A follow-up question or comparison already shows the complete
+    // sentence. Do not print a second, quote-only task for that same
+    // passage. A rejected comparison must never hide a valid task.
+    let visible = |hint: &Hint| {
+        !hint.statement.is_empty()
+            || !accepted
+                .iter()
+                .any(|other| other.job_quote == hint.job_quote && !other.statement.is_empty())
+    };
     for (category, title) in task.sections {
         let mut items = accepted
             .iter()
-            .filter(|h| h.category == category)
+            .filter(|h| h.category == category && visible(h))
             .peekable();
         if items.peek().is_none() {
             continue;

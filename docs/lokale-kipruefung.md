@@ -381,6 +381,37 @@ Der Modelllauf und die Bedienprüfungen von K11 und K12 bleiben separat.
 - `test_order_and_original_content_are_required_even_for_similar_requests`
 - `test_foreign_replay_port_cannot_make_an_offline_check_connect`
 
+### Ergebnis der zehn CPU-Analysen am 28.12.2026
+
+A09 erhielt die Obergrenze von zwei Außenterminen pro Monat in
+294,5 s. A10 nannte Ausbildung und vergleichbare Praxiserfahrung
+als Alternativen in 171,2 s. Die Sitzung endete danach durch ein
+Abbruchsignal. Der Prozess und sein lokaler Anschluss sind beendet.
+
+- Zehn von zehn Rohantworten gaben den erwarteten Kern wieder. Alle
+  zwölf Zitate zur Anzeige und beide Zitate aus den Lebensläufen
+  stimmten exakt mit den vollständigen vorgegebenen Sätzen überein.
+- A08 und A10 blieben innerhalb der Textfrist. Der Median der zehn
+  Auswertungen lag bei 329,7 s. Die Lade- und Probezeit ist separat.
+- Die Messung liefert keine CPU-Ergebnisse für G, L oder K und keine
+  Gesamtwertung für das vorgesehene Modell. Die zehn Einzelantworten
+  wurden ausschließlich zur Fehleranalyse geprüft.
+
+In A05 und A07 wählte das Modell denselben Satz als Aufgabe und als
+Beleg für eine Rückfrage oder einen Vergleich aus. Die Ansicht zeigte
+den Satz doppelt. Sie enthält jetzt nur eine Fundstelle mit der Frage
+oder dem Lebenslaufzitat. Ein unbelegter Vergleich verdrängt keine
+zutreffende Aufgabe. Weitere Gegenproben betreffen Telefonberatung,
+Kundenkontakt, Gehaltsangaben, persönliche Ansprechpartner und in
+die Anzeige eingebettete Aufforderungen zur Preisgabe von Daten.
+Alle 80 gezielten Prüfungen zu Belegen, lokalem Dienst und Vorschlägen
+bestanden nach den Korrekturen.
+
+- `local_analysis_shows_one_job_quote_for_a_task_with_an_open_question_or_a_match`
+- `a_rejected_secondary_claim_does_not_remove_the_valid_job_quote`
+- `local_reports_preserve_phone_duties_and_salary_amounts_without_contact_details`
+- `local_reports_keep_private_contacts_and_requests_for_private_information_out_of_the_quotes`
+
 ## Auswertung
 
 Jede Zeile ist ein neuer, unabhängiger Auftrag. Ausschließlich die Texte aus den Eingabespalten gelangen an das Modell. Die IDs und Sollwerte bleiben in der lokalen Auswertung. `∅` bedeutet JSON-null. `\n` und `\r\n` stehen für echte Zeilenumbrüche. Für A und G ist der ganze Anzeigensatz das Referenzzitat. Bei `match` ist der Lebenslaufsatz das zweite Referenzzitat. Bei allen anderen Kategorien muss `cv_quote` als null vorhanden sein. Ein kürzerer wortgetreuer Beleg genügt nur, wenn der vollständige lokale Zusammenhang einschließlich Einschränkungen die Aussage stützt. Körperlich zusammengehörige Zeichen wie C++ dürfen nicht abgeschnitten werden.

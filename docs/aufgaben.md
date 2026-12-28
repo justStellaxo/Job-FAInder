@@ -64,8 +64,8 @@ gegen die Originalanfragen der Anwendung. Die Verbindungsprobe prüft
 Modellstand, Laufzeit, Kontext und Sitzung. Ein Wechsel der Sitzung
 erfordert eine neue Probe.
 
-**Weitere Prüfungen am 28.12.2026** Die 68 Python-Tests und die 96
-gezielten Rust-Prüfungen bestehen. Die [Formatprüfung](../tools/glimmer/GRAMMAR.md)
+**Weitere Prüfungen am 28.12.2026** Die 70 Python-Tests des Textdiensts
+und der Prüfhilfen sowie die gezielten Rust-Prüfungen bestehen. Die [Formatprüfung](../tools/glimmer/GRAMMAR.md)
 mit dem echten Tokenizer umfasst sechs Antwortformate. Die Speicherprüfung
 für den langen Kontext ist eingebaut und mit simulierten Kapazitäten geprüft.
 Der Dienst lässt für diesen Kontext nur ein Projekt zu. Der Belegfilter schützt
@@ -78,9 +78,18 @@ unabhängige Listeneinträge und deren Überschriften. Fehler beim Speichern
 bleiben auch am Ende eines langen Entwurfs sichtbar. Bei Überlänge nennt
 die App einen Weg ohne Kürzung der Originale. Alle 40 Musterantworten
 ergaben über den [lokalen Testdienst](../tools/glimmer/REVIEW.md#über-die-lokale-verbindung-nachprüfen)
-dieselben Ergebnisse wie in der direkten Prüfung. Das JobFINDER-Team
-prüft als Nächstes weitere echte Antworten und die Messwerte für
-den Modellbetrieb. Die Geräteabnahme mit den
+dieselben Ergebnisse wie in der direkten Prüfung.
+
+**Stellenanalyse am 28.12.2026** Die ergänzende CPU-Messung endete nach
+A10. Alle zehn Antworten enthalten fachlich passende Originalbelege,
+zwei kamen innerhalb von 180 Sekunden. Die App fasst wiederholte
+Belege zusammen und filtert weitere persönliche Kontaktzeilen aus.
+Die Paketprüfung hat einen im entpackten Handbuch ungültigen Link zur
+Glimmer-Einrichtung gefunden. Die korrigierte Ausgabe verweist auf
+dieselbe Revision wie das Programm. Alle 15 lokalen Paketprüfungen bestehen.
+Das JobFINDER-Team prüft als Nächstes den vollständigen Durchlauf
+auf der vorgesehenen Grafikkarte sowie die Gesprächsfragen und
+Änderungsvorschläge des Modells. Die Geräteabnahme mit den
 vorgesehenen Gewichten und der Nachweis des tatsächlichen Speicherbedarfs
 bleiben offen.
 

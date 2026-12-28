@@ -116,19 +116,24 @@ def check_resources(exe: Path) -> None:
 
 
 def guides(data: Path) -> None:
-    """Keep instructions offline. Link web-only reports to the build revision."""
-    base = f"{PACKAGE['repository']}/blob/{revision()}/docs"
+    """Keep bundled guides offline. Pin other repository links to the build revision."""
+    base = f"{PACKAGE['repository']}/blob/{revision()}"
+    root = ROOT.resolve()
+    docs = root / "docs"
     names = {name: "README.md" if name == "rust-desktop.md" else name for name in GUIDES}
 
     def relative_link(match: re.Match) -> str:
         target = match.group(1)
-        if not (ROOT / "docs" / target).is_file():
+        page = (docs / target).resolve()
+        if not page.is_relative_to(root) or not page.is_file():
             raise RuntimeError(f"Missing documentation: {target}")
-        return "](" + names.get(target, f"{base}/{target}")
+        if page.parent == docs and page.name in names:
+            return "](" + names[page.name]
+        return f"]({base}/{page.relative_to(root).as_posix()}"
 
     for source, output in names.items():
         text = (ROOT / "docs" / source).read_text("utf-8")
-        text = re.sub(r"\]\(([\w.-]+\.md)(?=[)#])", relative_link, text)
+        text = re.sub(r"\]\(((?:[\w.-]+/)*[\w.-]+\.md)(?=[)#])", relative_link, text)
         (data / output).write_text(text, encoding="utf-8")
 
 

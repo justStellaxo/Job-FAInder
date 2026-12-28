@@ -258,8 +258,9 @@ Zugang für JobFINDER. Das Modell ist kein Bestandteil der Downloads.
    entfernen. Frühere Sicherungen können ihn weiter enthalten.
 
 Fehlt der Dienst oder ist der Text zu lang, bleibt dein bisheriger
-Bericht erhalten. Du kannst den Text selbst kürzen oder ohne KI
-weiterarbeiten. Die App wechselt nie automatisch zu OpenAI.
+Bericht erhalten. Ist der Lebenslauf zu lang, kannst du die Anzeige
+allein auswerten. Du kannst den Entwurf auch von Hand bearbeiten.
+Die App wechselt nie automatisch zu OpenAI.
 
 ### Lebenslauf mit KI anpassen
 

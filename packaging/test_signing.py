@@ -221,10 +221,27 @@ class SigningTests(unittest.TestCase):
         start = (self.dist / "README.md").read_text("utf-8")
         self.assertIn("](feeds.md)", start)
         self.assertIn(f"/blob/{'a' * 40}/docs/jobalarmpruefung.md", start)
+        self.assertIn(f"/blob/{'a' * 40}/tools/glimmer/README.md", start)
         for path in self.dist.glob("*.md"):
             for url in re.findall(r"\]\(([^)#]+)", path.read_text("utf-8")):
                 if not url.startswith("https://"):
                     self.assertTrue((self.dist / url).is_file(), (path, url))
+
+    def test_packaged_setup_links_keep_their_anchor_and_stay_inside_the_repository(self):
+        repo = self.root / "source"
+        (repo / "docs").mkdir(parents=True)
+        (repo / "tools").mkdir()
+        (repo / "tools/setup.md").write_text("# Test", "utf-8")
+        (self.root / "outside.md").touch()
+        page = repo / "docs/rust-desktop.md"
+        with patch.multiple(bundle, ROOT=repo, GUIDES=(page.name,)):
+            page.write_text("[Einrichtung](../tools/setup.md#test)", "utf-8")
+            bundle.guides(self.dist)
+            self.assertIn("/blob/master/tools/setup.md#test)", (self.dist / "README.md").read_text("utf-8"))
+            for link in ("../tools/missing.md", "../../outside.md"):
+                page.write_text(f"[Einrichtung]({link})", "utf-8")
+                with self.assertRaises(RuntimeError):
+                    bundle.guides(self.dist)
 
     def test_windows_without_configuration_stays_unsigned(self):
         self.prepare(True)

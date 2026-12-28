@@ -10,6 +10,10 @@
   Ein späteres Ergebnis überschreibt nach einem Wechsel von Profil, Text oder
   Anbieter keine andere Fassung. Bei einem Speicherfehler bleibt die bisherige
   Antwort erhalten.
+- Glimmer zeigt ein Zitat mit der zugehörigen Rückfrage oder dem
+  passenden Lebenslaufbeleg nur einmal. Die Zustimmung zum Einbeziehen
+  des Lebenslaufs erlischt auch nach einer Aktualisierung der Stelle.
+  Der Link zur separaten Einrichtung funktioniert im entpackten Handbuch.
 
 ## 0.3.0 · Entwurf vom 27.12.2026
 
