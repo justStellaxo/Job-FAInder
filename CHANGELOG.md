@@ -1,9 +1,8 @@
 # Änderungen
 
-## 0.4.0 · Entwurf vom 28.12.2026
+## [0.4.0](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.4.0) · Vorabversion vom 28.12.2026
 
-Diese Version ist in Vorbereitung und noch nicht öffentlich. Sie enthält
-auch alle [Änderungen aus dem Entwurf 0.3.0](#030--entwurf-vom-27122026),
+Pakete gibt es für Windows und Linux. Diese Version enthält auch alle [Änderungen aus dem Entwurf 0.3.0](#030--entwurf-vom-27122026),
 der nie veröffentlicht wurde.
 
 **Vor dem Umstieg** die App schließen und den [gesamten Datenordner sichern](docs/rust-desktop.md#daten-und-wechsel).

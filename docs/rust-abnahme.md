@@ -585,23 +585,41 @@ beendet sich nach drei Bildern.
 
 ## Paketprüfung und Freigabe
 
-### 0.4.0 in Vorbereitung
+### 0.4.0 als öffentliche Vorabversion
 
-Stand 28.12.2026. Der Quellstand trägt die Version 0.4.0. Der Entwurf auf
-GitHub ist noch nicht gebaut. **Größen und Prüfsummen der Pakete folgen
-nach dem Bau.** Der Entwurf 0.3.0 bleibt unverändert liegen.
+Nach Freigabe durch den Nutzer ist [v0.4.0](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.4.0)
+seit dem 28.12.2026 um 22:32 UTC öffentlich. Die [Pakete für Linux und Windows](https://github.com/justStellaxo/Job-FAInder/actions/runs/52396507546)
+stammen beide vom [Quellstand `23dbc28`](https://github.com/justStellaxo/Job-FAInder/tree/23dbc283071e66ad38a6be80ac328ea65cf8f0d3).
+Beide Plattformprüfungen dieses Laufs sind bestanden, auch der Start der
+entpackten Pakete. Die Versionsmarke verweist auf denselben Stand. Der
+[Abgleich bei der Freigabe](https://github.com/justStellaxo/Job-FAInder/actions/runs/52399883702)
+erkannte die vorhandene Version und baute nichts neu. Der Entwurf 0.3.0
+bleibt unverändert liegen.
 
-| Archiv im Entwurf | Größe in Byte | SHA-256 |
+| Archiv | Größe in Byte | SHA-256 |
 | --- | ---: | --- |
-| `JobFINDER-0.4.0-Linux-x86_64.tar.gz` | folgt | folgt |
-| `JobFINDER-0.4.0-Windows-AMD64.zip` | folgt | folgt |
+| `JobFINDER-0.4.0-Linux-x86_64.tar.gz` | 91.695.679 | `dc8cf6657de9043fa7eb0674cf23522bdc7e10401d1d110871fa08a84fe59cbf` |
+| `JobFINDER-0.4.0-Windows-AMD64.zip` | 64.255.237 | `8654676cc43bbebe4868b546175d795d05db4992d172d99799632e7e61c1c7dc` |
+
+Vor der Freigabe und danach beim Abruf ohne Anmeldung stimmten beide
+Prüfsummen. Programmversion und Prozessorarchitektur passen, die vier
+Python-Dateien des Glimmer-Dienstes sind mit dem Quellstand identisch.
+Die Pakete haben keine Herausgebersignatur, ein Mac-Paket ist nicht enthalten.
+
+Der [parallele Lauf desselben Stands](https://github.com/justStellaxo/Job-FAInder/actions/runs/52396499107)
+scheiterte unter Linux zunächst an der Grenze von 100 ms bei 5.000 Stellen.
+Zwei von 54 Messungen lagen mit 131 und 422 ms darüber, alle Trefferlisten
+waren richtig. Im Entwurfslauf dauerte dieselbe Messung höchstens 17 ms,
+lokal höchstens 30 ms. Das spricht für einen kurzzeitig ausgelasteten
+Rechner bei GitHub. Test und Grenze blieben unverändert. Die
+Wiederholung bestand mit höchstens 26 ms.
 
 Vor dem Bau auf GitHub wurde ein Linux-Paket lokal unter Ubuntu 26.04
 gebaut und entpackt geprüft. Es dient nur dem Test.
 
 | Lokale Prüfung | Ergebnis |
 | --- | --- |
-| Formatprüfung, Clippy und reguläre Tests | Bestanden, 1.188 Tests unter Linux |
+| Formatprüfung, Clippy und reguläre Tests | Bestanden, 1.204 Tests unter Linux |
 | Paketprüfungen | 17 bestanden |
 | Entpacktes Linux-Paket | Profil, geplante Suche, Neustart und Einfügen aus der Zwischenablage |
 | [Wechsel von 0.1.2 und 0.2.0](#versionswechsel-unter-linux) | Testdaten erhalten, Sicherung mit altem Stand angelegt, alte App abgewiesen |

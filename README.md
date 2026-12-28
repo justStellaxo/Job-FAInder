@@ -4,28 +4,29 @@ Mit JobFINDER suchst du Stellen, vergleichst Angebote, bereitest Unterlagen
 vor und behältst Bewerbungen und Termine im Blick. Die Desktop-App speichert
 deine Profile lokal. Sie ist in Rust mit egui und SQLite geschrieben.
 
-## Vorabversion 0.2.0 herunterladen
+## Vorabversion 0.4.0 herunterladen
 
-**Beim Wechsel von 0.1.x** die bisherige App schließen und den
-[gesamten Datenordner sichern](docs/rust-desktop.md#daten-und-wechsel).
+**Beim Wechsel von 0.2.0 oder 0.1.x** die bisherige App schließen und den
+[gesamten Datenordner sichern](docs/rust-desktop.md#wechsel-auf-040).
 Die neue Version aktualisiert die Datenbank beim ersten Start. Danach
 kann die ältere App diesen Arbeitsbereich nicht mehr öffnen.
 
 | System | Paket | Start nach dem vollständigen Entpacken |
 | --- | --- | --- |
-| Windows x64 | [ZIP](https://github.com/justStellaxo/Job-FAInder/releases/download/v0.2.0/JobFINDER-0.2.0-Windows-AMD64.zip) | `JobFINDER\jobfinder.exe` |
-| Linux x86_64 | [TAR.GZ](https://github.com/justStellaxo/Job-FAInder/releases/download/v0.2.0/JobFINDER-0.2.0-Linux-x86_64.tar.gz) | `./JobFINDER/jobfinder` |
-| macOS mit Apple Silicon | [TAR.GZ](https://github.com/justStellaxo/Job-FAInder/releases/download/v0.2.0/JobFINDER-0.2.0-Darwin-arm64.tar.gz) | `JobFINDER.app` |
+| Windows x64 | [ZIP](https://github.com/justStellaxo/Job-FAInder/releases/download/v0.4.0/JobFINDER-0.4.0-Windows-AMD64.zip) | `JobFINDER\jobfinder.exe` |
+| Linux x86_64 | [TAR.GZ](https://github.com/justStellaxo/Job-FAInder/releases/download/v0.4.0/JobFINDER-0.4.0-Linux-x86_64.tar.gz) | `./JobFINDER/jobfinder` |
+| macOS mit Apple Silicon, **noch 0.2.0** | [TAR.GZ](https://github.com/justStellaxo/Job-FAInder/releases/download/v0.2.0/JobFINDER-0.2.0-Darwin-arm64.tar.gz) | `JobFINDER.app` |
 
-Auf der [Release-Seite](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.2.0)
-findest du die drei Pakete und die zugehörigen SHA-256-Prüfsummen.
-Die Pakete haben keine Herausgebersignatur. macOS kann den Start wegen
-fehlender Notarisierung blockieren.
+Auf der [Release-Seite](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.4.0)
+findest du die Pakete für Windows und Linux und ihre SHA-256-Prüfsummen.
+Für macOS gibt es 0.4.0 noch nicht, dort bleibt es bei
+[0.2.0](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.2.0). Die Pakete haben keine Herausgebersignatur.
+Windows kann beim ersten Start warnen, macOS kann den Start wegen fehlender
+Notarisierung blockieren.
 
-## In Vorbereitung: 0.4.0
+## Neu in 0.4.0
 
-Die Downloads oben enthalten 0.2.0. Version 0.4.0 ist noch nicht öffentlich.
-Sie enthält auch alles aus dem nie veröffentlichten Entwurf 0.3.0.
+Diese Version enthält auch alles aus dem nie veröffentlichten Entwurf 0.3.0.
 
 - **Suche.** Sie beginnt mit Rolle und Ort. Enter oder Komma legt einzelne
   Begriffe an, das × entfernt sie. Die Zielregion gilt auch für Remote-Stellen.
@@ -41,13 +42,8 @@ Sie enthält auch alles aus dem nie veröffentlichten Entwurf 0.3.0.
 Glimmer braucht Linux, eine starke NVIDIA-Grafikkarte und eine
 [getrennte Einrichtung](tools/glimmer/README.md). Auf dem vorgesehenen Gerät
 ist das Modell [noch nicht geprüft](docs/lokale-kipruefung.md), nur eine andere
-Fassung auf einer kleineren Karte. Alles andere
-funktioniert auch ohne KI.
-
-**Vor dem ersten Start von 0.4.0** die bisherige App schließen und den
-[Datenordner sichern](docs/rust-desktop.md#daten-und-wechsel). 0.2.0 kann den
-aktualisierten Arbeitsbereich nicht mehr öffnen. Die [Änderungsliste](CHANGELOG.md)
-nennt alle Neuerungen.
+Fassung auf einer kleineren Karte. Alles andere funktioniert auch ohne KI.
+Die [Änderungsliste](CHANGELOG.md) nennt alle Neuerungen.
 
 ## Neu in 0.2.0
 
@@ -63,7 +59,7 @@ Zur Auswahl stehen [88 Arbeitgeber](docs/arbeitgeber.md),
 Zum Ausprobieren reicht ein Profil und **Offline-Demo starten**. Für die App
 brauchst du keinen Webserver, kein Docker und keinen Zugangsschlüssel.
 Für die Websuche liegt SearXNG mit eigener Python-Laufzeit im Paket.
-Der Dienst startet bei Bedarf auf `127.0.0.1`. Die [Anleitung für 0.2.0](https://github.com/justStellaxo/Job-FAInder/blob/v0.2.0/docs/rust-desktop.md)
+Der Dienst startet bei Bedarf auf `127.0.0.1`. Die [Anleitung](docs/rust-desktop.md)
 erklärt, welche Suchangaben an welche Dienste gehen.
 
 Der [Ablauf vom Einstieg zum Nachweis](docs/weiterentwicklung.md) und
