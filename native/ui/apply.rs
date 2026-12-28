@@ -27,6 +27,8 @@ fn answer_origin(source: Option<&AnswerSource>, job: &str, cv: &str) -> String {
     format!("{provider} · {used}{change}")
 }
 
+const NO_MODEL: &str = "Für OpenAI fehlt das Modell. Trage es in den Einstellungen ein.";
+
 /// Answers by posting and kind, in the order of their keys.
 pub(super) type Reports = std::collections::BTreeMap<(String, bool), Report>;
 
@@ -481,7 +483,7 @@ impl App {
         let show_provider = if local {
             ready || self.apply.tailoring.is_none()
         } else {
-            !self.token.is_empty()
+            !self.token.trim().is_empty()
         };
         let job = &self.w.entries[key].job;
         if job.mail_notice() || (job.source == "Jobalarm" && !job.has_description()) {
@@ -502,7 +504,11 @@ impl App {
                 ui.label("Sendet die Stellenanzeige an api.openai.com. Die Antwort ist eine ungeprüfte Einschätzung und wird bei dieser Stelle gespeichert.");
                 ui.small("Bestätigungen und Firmenrecherche bleiben lokal. Ohne Anfrage kannst du unten „Gespräch vorbereiten“ verwenden.");
             }
+            if !ready && !local {
+                design::hint(ui, NO_MODEL);
+            }
             if ready {
+                self.ai_winding_down(ui);
                 let free = self.pending.is_none() && self.ai_running.upgrade().is_none();
                 if !self.w.profile.cv.is_empty() {
                     let consent = if local {
@@ -774,10 +780,14 @@ impl App {
         }
         let mut copied = false;
         let mut opened = false;
+        let locked = self.apply.awaits_proposal();
         ui.horizontal_wrapped(|ui| {
             if self.w.entries[key].draft.is_empty()
                 && ui
-                    .button("Vollständigen CV als Entwurf übernehmen")
+                    .add_enabled(
+                        !locked,
+                        egui::Button::new("Vollständigen CV als Entwurf übernehmen"),
+                    )
                     .clicked()
             {
                 copied = true;
@@ -803,6 +813,7 @@ impl App {
             self.save(key)?;
         }
         self.tailoring_panel(ui, key, opened)?;
+        let locked = self.apply.awaits_proposal();
         let mut edit = false;
         let e = self.w.entries.get_mut(key).unwrap();
         let cv = &self.w.profile.cv;
@@ -837,7 +848,10 @@ impl App {
                         continue;
                     }
                     ui.label(passage);
-                    if !e.draft.contains(passage) && ui.small_button("Passage übernehmen").clicked()
+                    if !e.draft.contains(passage)
+                        && ui
+                            .add_enabled(!locked, egui::Button::new("Passage übernehmen").small())
+                            .clicked()
                     {
                         if !e.draft.is_empty() {
                             e.draft.push_str("\n\n");
@@ -859,13 +873,18 @@ impl App {
         request: Option<Section>,
     ) -> Result<()> {
         let e = self.w.entries.get_mut(key).unwrap();
-        edit |= self.apply.draft_area(
-            ui,
-            "Eigener Entwurf für diese Stelle · Änderungen werden lokal gespeichert",
-            &mut e.draft,
-            8,
-            request == Some(Section::Draft),
-        );
+        let locked = self.apply.awaits_proposal();
+        edit |= ui
+            .add_enabled_ui(!locked, |ui| {
+                self.apply.draft_area(
+                    ui,
+                    "Eigener Entwurf für diese Stelle · Änderungen werden lokal gespeichert",
+                    &mut e.draft,
+                    8,
+                    request == Some(Section::Draft),
+                )
+            })
+            .inner;
         if edit {
             self.approved = false;
             self.save(key)?;

@@ -375,8 +375,9 @@ pub(super) struct App {
     /// Result of the single task beside a search, described by `task`.
     pending: Option<Receiver<Event>>,
     task: Task,
-    /// A worker can outlive its cancelled UI task.
-    ai_running: std::sync::Weak<()>,
+    /// A worker can outlive its cancelled UI task. Names its provider, which
+    /// may no longer be the selected one.
+    ai_running: std::sync::Weak<&'static str>,
     #[cfg(test)]
     tailor_endpoint: String,
     /// Answer to a task whose job is no longer open.
@@ -837,24 +838,36 @@ impl App {
     }
 
     fn launch_ai(&mut self, label: &str, f: impl FnOnce(&AtomicBool) -> Event + Send + 'static) {
-        if self.ai_running.upgrade().is_some() {
-            let provider = if self.glimmer.is_some() {
-                "Glimmer"
-            } else {
-                "OpenAI"
-            };
+        if let Some(provider) = self.ai_running.upgrade() {
             self.error = format!(
                 "Eine {provider}-Anfrage läuft noch. Bitte vor einer weiteren Anfrage den Abschluss abwarten."
             );
             return;
         }
-        let running = Arc::new(());
+        let running = Arc::new(if self.glimmer.is_some() {
+            "Glimmer"
+        } else {
+            "OpenAI"
+        });
         self.ai_running = Arc::downgrade(&running);
         self.launch_cancellable(label, move |cancel| {
             // Hold the guard until the worker returns, even if its receiver is gone.
             let _guard = running;
             f(cancel)
         });
+    }
+
+    /// A cancelled request is gone from the status line but can still occupy
+    /// the provider. Explain why the buttons for the next one are disabled.
+    fn ai_winding_down(&self, ui: &mut Ui) {
+        if self.pending.is_none()
+            && let Some(provider) = self.ai_running.upgrade()
+        {
+            let hint = ui.small(format!(
+                "Die abgebrochene {provider}-Anfrage wird noch beendet. Das kann bis zu drei Minuten dauern. Danach ist hier eine neue Anfrage möglich."
+            ));
+            announce(&hint, accesskit::Live::Polite);
+        }
     }
 
     /// Like `launch`, but the result must be seen.
@@ -1525,6 +1538,9 @@ impl App {
             ctx.request_repaint();
         } else if self.live.is_some() || self.pending.is_some() {
             ctx.request_repaint_after(Duration::from_millis(100));
+        } else if self.ai_running.upgrade().is_some() {
+            // No event announces the end of a cancelled request.
+            ctx.request_repaint_after(Duration::from_millis(500));
         } else if let Some(delay) =
             schedule::wake_after(&self.w.profile.schedule, chrono::Utc::now().timestamp())
         {
