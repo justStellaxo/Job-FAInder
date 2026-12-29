@@ -255,6 +255,23 @@ noch E-Mails verschickt.
 - Keine automatische Bewerbung, keine Sammelbewerbung, kein „ATS-Score“
   und keine Vorhersage von Einstellungschancen.
 
+### Bauen und Testen · festgelegt am 29.12.2026
+
+- **Große Tests laufen auf GitHub.** Das Projekt ist öffentlich, die normalen
+  Rechner sind dort laut GitHub kostenlos. Die bestehenden
+  [Abläufe](../.github/workflows/) bleiben. Bei Änderungen am Programm prüfen sie
+  Windows und Linux, macOS startet man von Hand. Wird das Projekt privat,
+  gehören die großen Tests auf den eigenen Rechner und die Abläufe werden
+  vorher gekürzt.
+- **Jeder Ablauf hat eine Zeitgrenze.** Größere GitHub-Rechner, ein anderer
+  Tarif oder ein höheres Budget brauchen die Zustimmung des Nutzers.
+- **Nach einem Fehlschlag zuerst die Ursache suchen,** nicht einfach neu starten.
+- **Auf dem gemeinsam genutzten Baurechner** laufen große Builds mit
+  `nice -n 15` und höchstens drei Kernen. Sie beginnen erst, wenn dort alle
+  Projekte zusammen weniger als 24 GB Arbeitsspeicher belegen. Laufende Builds
+  werden nicht abgebrochen. Kleine gezielte Tests gehen immer.
+- **Vor jedem Push** bleiben Format, Clippy und die regulären Tests Pflicht.
+
 ## Veröffentlichung
 
 **Die [Vorabversion 0.4.0](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.4.0) ist seit dem 28.12.2026
