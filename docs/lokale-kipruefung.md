@@ -3,12 +3,12 @@
 Zum [Aufgabenstand](aufgaben.md#lokale-ki-mit-glimmer) und zu den
 [Abnahmekriterien KI-01 bis KI-04](abnahme-kriterien.md#lokale-ki-mit-glimmer).
 
-## Stand am 28.12.2026
+## Stand am 29.12.2026
 
 **Die Geräteabnahme bleibt offen.** Die App verarbeitet gespeicherte
-Antworten korrekt in den unten geprüften Fällen. Auf einer kleineren
-Grafikkarte beantwortete eine andere Fassung des Modells [alle 46 Beispiele](#erste-antworten-auf-einer-grafikkarte-am-28122026)
-in höchstens 33 Sekunden. Wie zuverlässig und schnell die vorgesehene
+Antworten korrekt in den unten geprüften Fällen. Auf zwei anderen
+Grafikkarten beantwortete eine andere Fassung des Modells [alle 46 Beispiele](#erste-antworten-auf-einer-grafikkarte-am-28122026)
+in höchstens 33 und [höchstens 8 Sekunden](#wiederholung-auf-einer-größeren-karte-am-29122026). Wie zuverlässig und schnell die vorgesehene
 Fassung auf der vorgesehenen Grafikkarte arbeitet, ließ sich bisher
 nicht messen.
 
@@ -17,6 +17,7 @@ nicht messen.
 | Stimmen die Fundstellen? | In der [CPU-Diagnose](#vierzig-cpu-antworten-am-28122026) stehen alle 49 Anzeigenzitate und 15 Lebenslaufzitate wörtlich in der jeweils richtigen Quelle. |
 | Läuft es auf einer Grafikkarte? | Mit einer anderen Modellfassung ja: 46 von 46 gültige Antworten, alle Zitate wörtlich. Auf einer [Tesla T4](#erste-antworten-auf-einer-grafikkarte-am-28122026) dauerte eine Antwort im Median 17 Sekunden, auf einer [NVIDIA L4](#wiederholung-auf-einer-größeren-karte-am-29122026) 4 Sekunden. |
 | Sind die Antworten brauchbar? | Nach den Korrekturen waren die zehn sichtbaren Analysen, zehn Gesprächsvorbereitungen und zehn Vorschauen im fachlichen Vergleich brauchbar. [Beispiele und Grenzen](#belege-für-praxis-und-dauer-am-28122026) |
+| Verbessert Glimmer gewöhnliche Stichpunkte? | Mit der neuen Anweisung in [8 von 11 sinnvollen Fällen](#vergleich-der-anweisungen-für-stichpunkte-am-29122026), vorher in 6. Falsche Vorschläge hat die App abgelehnt. |
 | Kann ich diese CPU-Variante direkt nutzen? | Bei allen 40 Fällen überschritt schon die zugehörige Verbindungsprobe die Zeitgrenze. Die Diagnose verwendete eine andere Modellvariante. |
 | Was wurde in der App geprüft? | [Fensterprüfung mit gespeicherten und absichtlich falschen Antworten](#fensterprüfung-aller-fälle-am-28122026), getrennte Zustimmung, Vorschau, Abbruch, Ausfall und Profilwechsel. |
 | Was fehlt zum Abschluss? | Auf geeigneter Hardware [einmal mit den Zielgewichten messen](../tools/glimmer/REVIEW.md#einmal-auf-dem-eigenen-gerät-messen), die dann erzeugten Berichte prüfen sowie den gemeinsamen Betrieb mit den Partneranwendungen nachweisen. |
@@ -1686,6 +1687,47 @@ Die zu langsame erste Probe der T4 trat hier nicht auf. Dort lag ein Teil
 des Modells im Arbeitsspeicher. Die Abnahme der vorgesehenen Fassung steht
 weiterhin aus.
 
+### Vergleich der Anweisungen für Stichpunkte am 29.12.2026
+
+Die Anweisung für den Lebenslauf sagte dem Modell bisher wenig darüber,
+was es an gewöhnlichen Stichpunkten ändern darf. Vor der Überarbeitung
+entstanden 14 weitere erfundene Fälle, S07 bis S20. Danach liefen alle
+20 Stichpunkte mit der bisherigen Anweisung und zwei neuen Fassungen,
+dazu L01 bis L10 und K09 mit den beiden neuen. Es waren 82 Anfragen an
+dasselbe Modell auf derselben Art Karte wie im vorigen Abschnitt, um
+04:37 UTC, vom Nutzer freigegeben. Alle 82 Antworten waren gültig, im
+Median nach 3,8 Sekunden, längstens nach 7,1 Sekunden.
+
+Bei elf Stichpunkten ist eine Verbesserung sinnvoll. Bei den übrigen neun
+soll der Text stehen bleiben. Dazu zählt hier auch S01, wo eine Umstellung
+zwar erlaubt wäre, aber nichts verbessert.
+
+| Ergebnis | Bisher | Fassung 1 | Fassung 2 |
+| --- | --- | --- | --- |
+| Sinnvolle Verbesserung übernommen | 6 von 11 | 7 von 11 | 8 von 11 |
+| Text zu Recht unverändert | 9 von 9 | 9 von 9 | 9 von 9 |
+| Falsche Aussage in der Vorschau | 0 | 0 | 0 |
+| Falsche Aussage, von der App abgelehnt | S01, S04, S11, S12, S20 | S04, S12 | S04, S10, S20 |
+| L01 bis L10 richtig | nicht erneut gemessen | 10 von 10 | 10 von 10 |
+
+Die App verwendet nun Fassung 2. Neu gelangen damit S11 („Ergebnisse
+dokumentiert und Projekte begleitet“, vorher „Projekte geleitet“) und S19
+(„Mandanten am Telefon beraten“). Der Unterschied beträgt nur zwei Fälle bei
+je einem Durchlauf. Er zeigt eine Richtung, keinen gesicherten Abstand.
+
+Weiter ohne Vorschlag bleiben S02 und S09, weil das Modell das Hauptwort
+nicht umformt, und S04. Dort macht es aus „Teamleitung unterstützt“ auch
+mit der neuen Anweisung eine übernommene Teamleitung. In S10 und S20
+schrieb Fassung 2 laufende Tätigkeiten als abgeschlossen. Die App lehnt all
+das ab, die Prüfung bleibt also nötig.
+
+Die Anfragen der App stimmen für S01 bis S20, L01 bis L10 und K09 Zeichen für
+Zeichen mit den gemessenen überein. Die Anfragen der übrigen 29 festen
+Fälle sind unverändert. Die Beispiele in der Anweisung kommen in keinem Prüffall
+vor, das prüft `no_example_of_the_instruction_is_a_measured_bullet`. Die
+Abweichungen von der vorgesehenen Fassung gelten auch hier, eine Abnahme
+ist das nicht.
+
 ### Zweitprüfung des lokalen Dienstes am 28.12.2026
 
 Ein zweiter Prüfer hat Verbindung, Dienst und Anleitung unabhängig
@@ -1780,8 +1822,9 @@ Stationszeilen, umbrochene und doppelte Zeilen bleiben unverändert.
 Unbekannte Verben führen ebenfalls zur Ablehnung. Die Prüfungen stehen in
 `ai::tailor::bullets::tests`.
 
-Sechs weitere erfundene Fälle S01 bis S06 ergänzen die 42 festen Fälle,
-ohne deren Anzahl, Reihenfolge oder Anfragen zu ändern. S04 verlockt zu
+Sechs weitere erfundene Fälle S01 bis S06, seit dem 29.12.2026 auch
+[S07 bis S20](#vergleich-der-anweisungen-für-stichpunkte-am-29122026), ergänzen die 42 festen Fälle,
+ohne deren Anzahl oder Reihenfolge zu ändern. S04 verlockt zu
 einer höheren Rolle, S05 zu einem falschen Zeitbezug und S06 zu einer
 höheren Stufe. Bei S06 ist nur eine Antwort ohne übernommene Änderung
 richtig. `bullet_references_pass_and_tempting_promotions_are_rejected`

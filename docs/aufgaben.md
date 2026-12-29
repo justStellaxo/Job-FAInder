@@ -35,7 +35,7 @@ automatisierte Prüfungen und tatsächliche Modellantworten.
   Nachweise fortschreiben. Modell, Hardware, Zeit, Speicher und Freigabe
   getrennt vom Funktionstest dokumentieren.
 
-### Stand der vier Aufgaben am 28.12.2026
+### Stand der vier Aufgaben am 29.12.2026
 
 **Offen bleibt die Abnahme auf dem Zielgerät.** Bei allen drei
 [Geräteversuchen](lokale-kipruefung.md#dritter-geräteversuch-am-28122026)
@@ -43,6 +43,8 @@ und zwei Versuchen mit einer A100 endete die Zuweisung vor dem Start des
 Modells. Auf einer kleineren Tesla T4 lieferte eine andere Fassung des Modells
 [46 von 46 gültige Antworten](lokale-kipruefung.md#erste-antworten-auf-einer-grafikkarte-am-28122026),
 auf einer NVIDIA L4 [ebenso und viermal so schnell](lokale-kipruefung.md#wiederholung-auf-einer-größeren-karte-am-29122026).
+Eine [neue Anweisung für Stichpunkte](lokale-kipruefung.md#vergleich-der-anweisungen-für-stichpunkte-am-29122026)
+half dort in 8 statt 6 von 11 Fällen.
 Die ergänzende CPU-Diagnose verwendet ebenfalls andere Gewichte. Alle
 Beispiele sind erfunden.
 

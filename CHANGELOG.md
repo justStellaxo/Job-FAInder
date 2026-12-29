@@ -1,5 +1,12 @@
 # Änderungen
 
+## Noch nicht veröffentlicht
+
+- Glimmer schlägt für gewöhnliche Stichpunkte im Lebenslauf etwas häufiger
+  eine brauchbare Änderung vor. Im [Vergleich mit erfundenen Beispielen](docs/lokale-kipruefung.md#vergleich-der-anweisungen-für-stichpunkte-am-29122026)
+  gelang das in 8 statt 6 von 11 Fällen. Falsche Vorschläge lehnt die App
+  weiterhin ab.
+
 ## [0.4.0](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.4.0) · Vorabversion vom 28.12.2026
 
 Pakete gibt es für Windows und Linux. Diese Version enthält auch alle [Änderungen aus dem Entwurf 0.3.0](#030--entwurf-vom-27122026),

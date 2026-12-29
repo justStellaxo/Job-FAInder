@@ -217,3 +217,20 @@ fn bullet_examples_are_exported_apart_from_the_fixed_cases() -> Result<()> {
     let cases: Vec<_> = bullets().into_iter().map(|b| b.case).collect();
     exchange(&cases, std::env::var_os("JOBFINDER_FICTIONAL_BULLETS"))
 }
+
+/// The instruction must help with new sentences, not repeat the measured ones.
+#[test]
+fn no_example_of_the_instruction_is_a_measured_bullet() {
+    for Bullet { case, tempting } in bullets() {
+        let lines = case.cv.as_deref().unwrap().lines();
+        for line in lines
+            .filter_map(crate::cv::bullet)
+            .chain([case.expected, tempting])
+        {
+            assert!(
+                line.is_empty() || !TAILORING.contains(line.trim()),
+                "{line}"
+            );
+        }
+    }
+}

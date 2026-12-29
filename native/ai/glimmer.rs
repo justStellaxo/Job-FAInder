@@ -381,6 +381,19 @@ impl Glimmer {
     }
 }
 
+/// Compared with two other wordings on fictional bullets. The examples are
+/// not part of those cases, see `ai::glimmer::corpus::bullets`.
+const TAILORING: &str = " Bevorzuge eine kurze Tätigkeitsbeschreibung. Beginnt die Zeile mit „Ich habe“, entferne nur \
+diese beiden Wörter und schreibe den neuen Anfang groß. Behalte die übrigen Wörter und deren \
+Zuordnung bei. Für andere Zeilen sind nur zwei Änderungen erlaubt. Erstens: Nennt die Zeile \
+mehrere Tätigkeiten, stelle die zu job passende samt ihrem eigenen Verb an den Anfang. Sucht \
+job jemanden zum Servieren, wird aus „Tische gedeckt und Getränke serviert“ „Getränke serviert \
+und Tische gedeckt“. Zweitens: Hat die Station über der Zeile ein Enddatum, wird aus \
+„Gestaltung von Plakaten“ „Plakate gestaltet“. Bei „seit“ oder ohne Zeitraum bleibt es bei \
+„Gestaltung von Plakaten“. Lass kein Verb und keine Einschränkung weg. Jedes Hauptwort behält \
+Einzahl oder Mehrzahl aus cv, auch wenn job eine andere Form nennt. Ergänze keine neuen \
+Angaben. Keine doppelten Zeilen ändern. Bliebe eine Zeile gleich, nimm sie nicht in edits auf.";
+
 /// Map only the shared task fields. The local service does not receive
 /// Responses-specific switches or any external provider configuration.
 fn chat(source: &Value, budget: u32) -> Value {
@@ -396,13 +409,17 @@ fn chat(source: &Value, budget: u32) -> Value {
     match schema["name"].as_str() {
         Some("job_hints") => {
             system.push_str(" Wähle die wichtigsten belegbaren Punkte aus. Zitiere jeweils den ganzen Satz einschließlich Einschränkungen. Ein Wunsch ist keine Pflicht. Verneinungen, Alternativen und Obergrenzen beibehalten.");
-            let categories = &schema["schema"]["properties"]["hints"]["items"]["properties"]["category"]["enum"];
-            if categories.as_array().is_some_and(|list| list.iter().any(|name| name=="match")) {
+            let categories =
+                &schema["schema"]["properties"]["hints"]["items"]["properties"]["category"]["enum"];
+            if categories
+                .as_array()
+                .is_some_and(|list| list.iter().any(|name| name == "match"))
+            {
                 system.push_str(" Nutze match nur bei belegter eigener Erfahrung, gap nur bei fehlendem Nachweis. Wünsche und Lernabsichten sind keine Erfahrung.");
             }
             system.push_str(" Bei einer offenen Regelung frage konkret nach. Keine Kontaktdaten wiedergeben. Fasse dich kurz.");
         }
-        Some("tailored_cv") => system.push_str(" Bevorzuge eine kurze Tätigkeitsbeschreibung. Beginnt die Zeile mit „Ich habe“, entferne nur diese beiden Wörter und schreibe den neuen Anfang groß. Behalte die übrigen Wörter und deren Zuordnung bei. Ergänze keine neuen Angaben. Keine doppelten Zeilen ändern."),
+        Some("tailored_cv") => system.push_str(TAILORING),
         _ => {}
     }
     json!({
