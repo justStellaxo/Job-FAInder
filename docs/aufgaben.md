@@ -41,7 +41,8 @@ automatisierte Prüfungen und tatsächliche Modellantworten.
 [Geräteversuchen](lokale-kipruefung.md#dritter-geräteversuch-am-28122026)
 und zwei Versuchen mit einer A100 endete die Zuweisung vor dem Start des
 Modells. Auf einer kleineren Tesla T4 lieferte eine andere Fassung des Modells
-[46 von 46 gültige Antworten](lokale-kipruefung.md#erste-antworten-auf-einer-grafikkarte-am-28122026).
+[46 von 46 gültige Antworten](lokale-kipruefung.md#erste-antworten-auf-einer-grafikkarte-am-28122026),
+auf einer NVIDIA L4 [ebenso und viermal so schnell](lokale-kipruefung.md#wiederholung-auf-einer-größeren-karte-am-29122026).
 Die ergänzende CPU-Diagnose verwendet ebenfalls andere Gewichte. Alle
 Beispiele sind erfunden.
 

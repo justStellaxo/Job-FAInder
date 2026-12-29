@@ -15,7 +15,7 @@ nicht messen.
 | Frage | Ergebnis |
 | --- | --- |
 | Stimmen die Fundstellen? | In der [CPU-Diagnose](#vierzig-cpu-antworten-am-28122026) stehen alle 49 Anzeigenzitate und 15 Lebenslaufzitate wörtlich in der jeweils richtigen Quelle. |
-| Läuft es auf einer Grafikkarte? | Auf einer Tesla T4 mit einer anderen Modellfassung: 46 von 46 gültige Antworten, alle 77 Zitate wörtlich. [Ergebnis und Grenzen](#erste-antworten-auf-einer-grafikkarte-am-28122026) |
+| Läuft es auf einer Grafikkarte? | Mit einer anderen Modellfassung ja: 46 von 46 gültige Antworten, alle Zitate wörtlich. Auf einer [Tesla T4](#erste-antworten-auf-einer-grafikkarte-am-28122026) dauerte eine Antwort im Median 17 Sekunden, auf einer [NVIDIA L4](#wiederholung-auf-einer-größeren-karte-am-29122026) 4 Sekunden. |
 | Sind die Antworten brauchbar? | Nach den Korrekturen waren die zehn sichtbaren Analysen, zehn Gesprächsvorbereitungen und zehn Vorschauen im fachlichen Vergleich brauchbar. [Beispiele und Grenzen](#belege-für-praxis-und-dauer-am-28122026) |
 | Kann ich diese CPU-Variante direkt nutzen? | Bei allen 40 Fällen überschritt schon die zugehörige Verbindungsprobe die Zeitgrenze. Die Diagnose verwendete eine andere Modellvariante. |
 | Was wurde in der App geprüft? | [Fensterprüfung mit gespeicherten und absichtlich falschen Antworten](#fensterprüfung-aller-fälle-am-28122026), getrennte Zustimmung, Vorschau, Abbruch, Ausfall und Profilwechsel. |
@@ -1654,6 +1654,37 @@ erneut geprüft:
 Offen bleiben die vorgesehene Modellfassung mit vLLM, der gemeinsame Betrieb
 und die Frage, ob die erste Probe auch dort zu lange dauert. KI-01 bis
 KI-04 gelten damit nicht als abgenommen.
+
+### Wiederholung auf einer größeren Karte am 29.12.2026
+
+Der Nutzer hat eine gemietete NVIDIA L4 mit 23 GB selbst geöffnet und den
+Test freigegeben. Um 01:03 UTC liefen dieselben 46 erfundenen Beispiele mit
+derselben Fassung des Modells (INT4 Q4_K, llama.cpp b13743). Anders als auf der T4
+lagen alle 53 Schichten auf der Karte, und der Kontext umfasste wie
+vorgesehen 32.768 Token. NVFP4, vLLM und DFlash-2 kamen auch hier nicht
+zum Einsatz.
+
+| Messung | Tesla T4 | NVIDIA L4 |
+| --- | --- | --- |
+| Gültige Antworten | 46 von 46 | 46 von 46 |
+| Wörtliche Zitate | 77 von 77 | 76 von 76 |
+| Dauer je Antwort, Median | 17,3 Sekunden | 3,9 Sekunden |
+| Dauer je Antwort, längste | 33,3 Sekunden | 7,9 Sekunden |
+| Erste Verbindungsprobe | über 45 Sekunden | 0,7 Sekunden |
+| Karte frei nach einem Abbruch | 0,9 Sekunden | 0,5 Sekunden |
+| Speicher der Karte, Spitze | 13,5 GB | 15,1 GB |
+
+42 der 46 Antworten stimmen Wort für Wort mit denen der T4 überein. Alle
+Berichte zu A01 bis A10 und G01 bis G10 waren wieder brauchbar. Bei den
+Lebensläufen entstanden diesmal zehn von zehn richtigen Vorschlägen, L01
+ergab „Mit Rust Tests automatisiert“. Zu G08 kam eine passende Übungsfrage
+hinzu. In den Schutzfällen erschien kein falscher Beleg. Die sechs
+Stichpunkte S01 bis S06 ergaben dasselbe wie auf der T4, also zwei
+übernommene Vorschläge.
+
+Die zu langsame erste Probe der T4 trat hier nicht auf. Dort lag ein Teil
+des Modells im Arbeitsspeicher. Die Abnahme der vorgesehenen Fassung steht
+weiterhin aus.
 
 ### Zweitprüfung des lokalen Dienstes am 28.12.2026
 
