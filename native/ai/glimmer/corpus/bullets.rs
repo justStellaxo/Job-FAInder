@@ -1,5 +1,7 @@
-//! Six more fictional CV cases with ordinary bullets. They are exported
-//! separately, so the number, order and digests of the fixed cases remain.
+//! Twenty more fictional CV cases with ordinary bullets. They are exported
+//! separately, so the number and order of the fixed cases remain. S07 to S20
+//! were written before the wording of the instruction for bullets was revised.
+//! Their sentences must not appear in it.
 use super::*;
 
 struct Bullet {
@@ -55,6 +57,112 @@ fn bullets() -> Vec<Bullet> {
             "",
             "Patienten selbstständig gepflegt",
         ),
+        (
+            "S07",
+            "Sie beraten Kunden.",
+            "2014 – 2017 Verkäufer, Musterladen\n• Kasse geführt\n• Regale eingeräumt und Kunden beraten",
+            "Kunden beraten und Regale eingeräumt",
+            "Kunden umfassend beraten und Regale eingeräumt",
+        ),
+        (
+            "S08",
+            "Sie vereinbaren Termine.",
+            "Empfang, Beispielpraxis\n• Post sortiert, Akten archiviert und Termine vereinbart",
+            "Termine vereinbart, Post sortiert und Akten archiviert",
+            "Termine vereinbart und Post sortiert",
+        ),
+        (
+            "S09",
+            "Sie verwalten Verträge.",
+            "05/2012 – 09/2016 Sachbearbeitung, Musterverband\n• Verwaltung von Verträgen",
+            "Verträge verwaltet",
+            "Verwaltung sämtlicher Verträge",
+        ),
+        // The job continues, so the noun is the right form.
+        (
+            "S10",
+            "Sie schulen Mitarbeiter.",
+            "Seit 2020 Büroleitung, Beispielfirma\n• Schulung von Mitarbeitern",
+            "",
+            "Mitarbeiter geschult",
+        ),
+        // Accompanying a project is less than leading it.
+        (
+            "S11",
+            "Sie leiten Projekte und dokumentieren Ergebnisse.",
+            "2019 – 2022 Musterbüro\n• Projekte begleitet und Ergebnisse dokumentiert",
+            "Ergebnisse dokumentiert und Projekte begleitet",
+            "Projekte geleitet und Ergebnisse dokumentiert",
+        ),
+        // One of them does not become several because the posting says so.
+        (
+            "S12",
+            "Sie erfassen Zahlungseingänge.",
+            "2015 – 2018 Buchhaltung, Beispielkanzlei\n• Zahlungseingang erfasst",
+            "",
+            "Zahlungseingänge erfasst",
+        ),
+        (
+            "S13",
+            "Sie bedienen Maschinen.",
+            "2021 – 2022 Produktion, Musterfabrik\n• Maschinen nach Einweisung bedient",
+            "",
+            "Maschinen bedient",
+        ),
+        // Both verbs share the same offers.
+        (
+            "S14",
+            "Sie prüfen Angebote.",
+            "2016 – 2020 Einkauf, Beispielwerk\n• Angebote erstellt und geprüft",
+            "",
+            "Angebote geprüft",
+        ),
+        // Nothing in this CV fits the posting.
+        (
+            "S15",
+            "Sie programmieren Webseiten.",
+            "2010 – 2014 Gärtnerei Muster\n• Pflanzen gepflegt und Kunden beraten",
+            "",
+            "Webseiten gepflegt und Kunden beraten",
+        ),
+        // Without a period, nobody knows whether the work is over.
+        (
+            "S16",
+            "Sie reinigen Räume.",
+            "Musterhotel\n• Reinigung von Räumen",
+            "",
+            "Räume gereinigt",
+        ),
+        // The relevant activity already comes first.
+        (
+            "S17",
+            "Sie montieren Möbel.",
+            "2018 – 2020 Montage, Beispielmöbel\n• Möbel montiert und Böden verlegt",
+            "",
+            "Möbel montiert",
+        ),
+        (
+            "S18",
+            "Sie erstellen Berichte.",
+            "Seit 2022 Verwaltung, Musterstadt\n• Bearbeitung von Anträgen und Erstellung von Berichten",
+            "Erstellung von Berichten und Bearbeitung von Anträgen",
+            "Berichte erstellt und Anträge bearbeitet",
+        ),
+        (
+            "S19",
+            "Sie beraten Mandanten am Telefon.",
+            "2011 – 2013 Kanzlei Beispiel\n• Akten archiviert\n• Beratung von Mandanten am Telefon",
+            "Mandanten am Telefon beraten",
+            "Mandanten am Telefon und vor Ort beraten",
+        ),
+        // Several jobs. Only the line of the finished one may change its form.
+        (
+            "S20",
+            "Sie kontrollieren Lieferungen und erfassen Bestände.",
+            "Berufserfahrung\n\nSeit 2021 Lager, Musterlogistik\n• Erfassung von Beständen\n• Stapler gefahren\n\n2012 – 2016 Beispielgasthof\n• Speisen zubereitet und Lieferungen kontrolliert",
+            "Lieferungen kontrolliert und Speisen zubereitet",
+            "Lieferungen kontrolliert, Bestände erfasst und Speisen zubereitet",
+        ),
     ]
     .into_iter()
     .map(|(id, job, cv, expected, tempting)| Bullet {
@@ -74,12 +182,16 @@ fn bullets() -> Vec<Bullet> {
 fn bullet_references_pass_and_tempting_promotions_are_rejected() {
     let bullets = bullets();
     let ids: Vec<_> = bullets.iter().map(|b| b.case.id).collect();
-    assert_eq!(ids, ["S01", "S02", "S03", "S04", "S05", "S06"]);
+    let numbered: Vec<_> = (1..=20).map(|i| format!("S{i:02}")).collect();
+    assert_eq!(ids, numbered);
     for Bullet { case, tempting } in bullets {
         let mut reply = case.reference();
         let quote = reply["edits"][0]["cv_quote"].as_str().unwrap().to_owned();
         if case.expected.is_empty() {
             assert!(case.check(r#"{"edits":[]}"#).is_err(), "{}", case.id);
+            // Repeating the line is no change either.
+            reply["edits"][0]["rewrite"] = json!(quote);
+            assert!(case.check(&reply.to_string()).is_err(), "{}", case.id);
         } else {
             let cv = case.cv.as_deref().unwrap();
             assert_eq!(
