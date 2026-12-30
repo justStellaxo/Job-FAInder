@@ -772,6 +772,24 @@ fn losing_a_data_worker_reloads_the_saved_profile_without_writing_the_placeholde
     Ok(())
 }
 
+/// The CV kept to speed up typing must go together with its profile.
+#[test]
+fn an_unreadable_workspace_after_a_replacement_leaves_no_earlier_cv_behind() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = shell::demo_app(dir.path())?;
+    app.w.profile.cv = "Ich arbeite mit Rust.".into();
+    app.persist_profile()?;
+    click(&mut app, &ctx, "Rust Developer");
+    shell::screen(&mut app, &ctx);
+    assert!(app.apply.facts.is_some());
+    rusqlite::Connection::open(dir.path().join("workspace.sqlite3"))?
+        .execute_batch("DROP TABLE profiles")?;
+    app.recover_transfer();
+    assert!(app.profiles.is_empty());
+    assert!(app.apply.facts.is_none() && app.cv_skills.is_none());
+    Ok(())
+}
+
 #[test]
 fn profile_deletion_uses_a_worker_and_restores_its_original_safety_copy() -> Result<()> {
     let dir = tempfile::tempdir()?;

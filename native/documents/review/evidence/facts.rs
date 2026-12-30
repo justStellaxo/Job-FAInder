@@ -178,9 +178,12 @@ mod tests {
         let mut kept = None;
         let mut different = Vec::new();
         let mut cases = Vec::new();
-        for cv in cvs {
-            for letter in letters.iter().chain(letters.iter().rev()) {
-                cases.extend(confirmed.iter().map(|confirmed| (cv, confirmed, *letter)));
+        // Change one input at a time. Otherwise a new confirmation would hide
+        // results that are left over from another CV or letter.
+        for confirmed in &confirmed {
+            for cv in cvs {
+                let letters = letters.iter().chain(letters.iter().rev());
+                cases.extend(letters.map(|letter| (cv, confirmed, *letter)));
             }
         }
         for (cv, confirmed, letter) in cases {
