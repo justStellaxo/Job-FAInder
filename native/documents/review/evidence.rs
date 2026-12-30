@@ -525,7 +525,8 @@ fn limited_skills<'a>(
         let documents = |s: &&str| {
             names(s, skill)
                 && if cv::skills(s).contains(skill) {
-                    cv::own_skills(s).contains(skill)
+                    let start = address(s) - address(cv);
+                    cv::own_skill_in(cv, start..start + s.len(), skill)
                 } else {
                     !cv::skill_passages(s, std::slice::from_ref(skill))
                         .mentioned

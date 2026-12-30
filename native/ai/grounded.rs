@@ -209,7 +209,17 @@ const CONFLICTING_HEADING: &str = "Widersprüchliche Überschrift";
 const GENERAL_HEADING: &str = "Voraussetzungen";
 
 fn listed_condition(text: &str, heading: &'static str) -> &'static str {
-    const WISH: &str = r"(?i)\b(?:wünschenswert|erwünscht|von vorteil|optional|freiwillig|idealerweise|wünschen(?: wir)? uns|wir uns (?:\w+ )?wünschen|ein plus|nice to have)\b";
+    // Name whole phrases. "Vorteilhafte Konditionen", "Ein Vorteil unserer
+    // Firma" and "Herzlich willkommen" describe the employer.
+    const WISH: &str = concat!(
+        r"(?i)\b(?:wünschenswert|erwünscht|von (?:(?:großem|besonderem|klarem) )?vorteil|vorteilhaft|optional|freiwillig|",
+        r"idealerweise|im idealfall|bestenfalls|wünschen(?: wir)? uns|wir uns (?:\w+ )?wünschen|",
+        r"gerne? gesehen|sehen wir (?:sehr )?gerne?|begrüßenswert|hilfreich|",
+        r"(?:ist|sind|wäre|wären) (?:(?:sicher|natürlich|auch|hier|dabei) )?ein (?:(?:großer|klarer|echter) )?vorteil|",
+        r"ein (?:(?:großes|klares|echtes|dickes) )?plus|ein (?:(?:großer|klarer|echter) )?pluspunkt|",
+        r"(?:wäre|wären) schön|schön (?:wäre|wären)|(?:kenntnisse|erfahrung(?:en)?) (?:(?:ist|sind|wäre|wären) )?(?:\w+ )?willkommen|",
+        r"nice to have|(?:is|are|would be) (?:a (?:(?:big|strong|definite) )?(?:plus|bonus)|an (?:added )?advantage)|advantageous|desirable)\b"
+    );
     const OPTIONAL: &str = r"(?i)\b(?:nicht (?:(?:zwingend|unbedingt) )?(?:erforderlich|notwendig|nötig|vorausgesetzt)|nicht zwingend|kein\w* (?:pflicht|muss|voraussetzung)|kein\w* [^,;.!?]*? erforderlich)\b";
     static OPTIONAL_PHRASES: LazyLock<Regex> = LazyLock::new(|| Regex::new(OPTIONAL).unwrap());
     static RULES: LazyLock<RegexSet> = LazyLock::new(|| {
@@ -232,7 +242,7 @@ fn listed_condition(text: &str, heading: &'static str) -> &'static str {
     });
     static WISHES: LazyLock<Regex> = LazyLock::new(|| Regex::new(WISH).unwrap());
     static PART: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"(?i)[,;(]|\b(?:und|sowie|aber)\s+(?:idealerweise|optional)\b").unwrap()
+        Regex::new(r"(?i)[,;(]|\b(?:und|sowie|aber)\s+(?:idealerweise|im idealfall|bestenfalls|optional)\b").unwrap()
     });
     let labels = [
         "Keine Pflicht",
@@ -389,6 +399,9 @@ fn compatible_language_levels(term: &str, required: &[&Passage], optional: &[&Pa
 struct Source {
     passages: Vec<Passage>,
     skills: Vec<String>,
+    /// Skills with a personal source anywhere in the CV. A single quote can
+    /// miss that it stands below "Zusammenarbeit mit:".
+    own: HashSet<&'static str>,
     /// Explicit denials in a CV, found with the same rules as elsewhere.
     denied: HashSet<&'static str>,
     posting: bool,
@@ -505,6 +518,11 @@ impl Source {
         Self {
             passages,
             skills: cv::skills(raw),
+            own: if posting {
+                HashSet::new()
+            } else {
+                cv::personal_skills(raw)
+            },
             denied: if posting {
                 HashSet::new()
             } else {
@@ -705,6 +723,7 @@ fn comparison(
             [&job.skills, &resume.skills, &quoted, &own]
                 .iter()
                 .all(|s| s.contains(term))
+                && resume.own.contains(term.as_str())
         })
         .collect();
     let (last, first) = shared.split_last()?;
