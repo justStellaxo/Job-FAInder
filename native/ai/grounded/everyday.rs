@@ -345,3 +345,32 @@ fn own_work_after_a_recruiting_clause_supports_a_match() {
         );
     }
 }
+
+#[test]
+fn a_duty_beside_a_wish_in_a_general_list_is_not_called_a_wish() {
+    for (item, label) in [
+        (
+            "Führerschein Klasse B, Staplerschein von Vorteil",
+            "Anzeige",
+        ),
+        (
+            "Ausbildung in der Altenpflege, idealerweise mit Praxis",
+            "Anzeige",
+        ),
+        ("Ausbildung im Handwerk (idealerweise Schweißen)", "Anzeige"),
+        (
+            "Schichtbereitschaft und idealerweise ein Staplerschein",
+            "Anzeige",
+        ),
+        ("Staplerschein (von Vorteil)", "Wunsch"),
+        ("Staplerschein von Vorteil", "Wunsch"),
+        ("Idealerweise Praxis im Lager, gern als Aushilfe", "Wunsch"),
+    ] {
+        let job = format!("Voraussetzungen:\n• Freude an der Arbeit\n• {item}");
+        let report = show(Category::Requirement, &job, item).unwrap();
+        assert!(
+            report.contains(&format!("• {label} „• {item}“")),
+            "{item}: {report}"
+        );
+    }
+}

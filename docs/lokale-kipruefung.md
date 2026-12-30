@@ -1790,6 +1790,7 @@ Bekannte Grenzen nach dieser Prüfung:
 | --- | --- | --- |
 | „Voraussetzungen:“ mit „SQL ist von Vorteil“ | Widerspruch | Wunsch, keine Lücke |
 | „Voraussetzungen:“ mit „SAP ist erforderlich, Excel von Vorteil“ | Widerspruch | Anzeige ohne Einordnung |
+| „Voraussetzungen:“ mit „Führerschein Klasse B, Staplerschein von Vorteil“ | Widerspruch | Anzeige ohne Einordnung |
 | „Pflicht:“ oder „Erforderlich:“ mit „SAP ist von Vorteil“ | Widerspruch | unverändert |
 | „Voraussetzungen:“ mit „SAP ist nicht erforderlich“ | Widerspruch | unverändert |
 | „Ich habe Entwickler mit SQL-Erfahrung gesucht, Rust nutze ich täglich.“ | kein Beleg | Beleg für Rust, nicht für SQL |
@@ -1832,14 +1833,39 @@ dieser Stelle selbst eingesetzt hat. Bisher zählte das als Beleg.
 | „Ich arbeite eng mit Java-Entwicklern zusammen.“ | eigene Kenntnis in Java | nur erwähnt |
 | „SAP statt Excel eingeführt“, „Tätigkeit als SAP-Berater“ | eigene Kenntnis in SAP | unverändert |
 
+Eine unabhängige Gegenprüfung mit 137 erfundenen Zeilen aus verschiedenen
+Berufen fand Lücken und Rückschritte in der ersten Fassung. Behoben sind:
+
+| Beispiel | Erste Fassung | Jetzt |
+| --- | --- | --- |
+| „Lagerbestand in Excel statt im alten SAP geführt“ | eigene Kenntnis in SAP | nur erwähnt |
+| „Gemeinsam mit SAP-Entwicklern Schnittstellen in ABAP programmiert“ | eigene Kenntnis in SAP und ABAP | eigene Kenntnis in ABAP, SAP nur erwähnt |
+| „Abstimmung mit Küche, Einkauf und SAP-Team“ | eigene Kenntnis in SAP | nur erwähnt |
+| „Mit Excel Teampläne für die Station abgestimmt“ | Excel nur erwähnt | eigene Kenntnis in Excel |
+| „Schnittstelle zu SAP“, danach die Zeile „Entwickler bei …“ | SAP nur erwähnt | eigene Kenntnis in SAP |
+| „SQL statt Excel und Python statt VBA“ | Python nur erwähnt | eigene Kenntnis in SQL und Python |
+
+Offen bleiben:
+
+- „Zusammenarbeit mit Vertrieb und Controlling“ zählt weiter als eigene
+  Kenntnis, weil beide Wörter Abteilung und Tätigkeit sein können.
+- In „Statt SAP, DATEV und Salesforce nutze ich Excel“ gilt nur SAP als
+  ersetzt.
+- „Beauftragung von SAP-Dienstleistern“ zählt weiter als Angabe zu SAP.
+- „Zusammenarbeit mit anderen im SAP-Team“ gilt nur als Erwähnung von SAP.
+
 Die Erwähnung ist keine Verneinung. Steht an anderer Stelle eine eigene
 Tätigkeit, gilt diese weiter, ohne einen Widerspruch zu melden. Die Regel
 gilt für den manuellen Vergleich, das Profil, die Prüfung neuer Aussagen im
 Anschreiben und die Auswertung mit Glimmer.
 
 Belege sind `a_replaced_tool_or_the_job_of_a_colleague_is_only_a_mention`,
-`a_replaced_tool_neither_confirms_an_own_entry_nor_lifts_a_limitation` und
-`a_replaced_tool_or_a_colleagues_role_is_no_match_for_the_posting`.
+`a_replaced_tool_neither_confirms_an_own_entry_nor_lifts_a_limitation`,
+`a_replaced_tool_or_a_colleagues_role_is_no_match_for_the_posting`,
+`a_replaced_tool_is_only_a_mention_even_with_an_adjective_or_a_genitive`,
+`working_beside_specialists_is_no_own_skill_in_any_usual_wording`,
+`work_with_a_tool_is_not_mistaken_for_colleagues` und
+`a_replaced_custom_skill_does_not_lift_a_limitation`.
 Kein Modell wurde geladen.
 
 ### Zweitprüfung der Oberfläche am 28.12.2026

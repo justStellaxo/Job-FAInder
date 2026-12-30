@@ -55,7 +55,7 @@ pub(crate) fn own_work_after_recruiting(text: &str) -> Vec<&str> {
             r"\w*anforderung\w*|bedingung\w*|nötig\w*|notwendig\w*|verlangt\w*|erwartet\w*|gewünscht\w*|erwünscht\w*|",
             r"wünschenswert\w*|\w*kriteri\w*|\w*auswahl\w*|schwerpunkt\w*|gesucht\w*|\w*interview\w*|\w*gespräch\w*|",
             r"bewerbung\w*|lebensl[aä]uf\w*|stellen?|\w*anzeigen?|\w*profile?n?|",
-            r"kolleg\w*|team\w*|\w*dienstleister\w*|sagte\w*|meinte\w*|antwort\w*|schrieb\w*|laut)\b"
+            r"kolleg\w*|team\w*|\w*dienstleister\w*|sagte\w*|meinte\w*|antwort\w*|schrieb\w*|laut|hieß|worte?n?|aussagen?)\b"
         ))
     });
     let own = personal_skill_context(text);
@@ -150,15 +150,19 @@ fn first_person(clause: &str) -> bool {
 /// mit DATEV". A bare list of skills stays part of what was asked for.
 fn note(clause: &str) -> bool {
     static NOTE: LazyLock<Regex> = LazyLock::new(|| {
+        // A second noun can be the one who did it: "Steuerbüro Löhne mit
+        // DATEV abgerechnet".
+        const OBJECT: &str = r"(?-i:[\p{Lu}\d.])[\p{L}\d+#./‐‑-]*";
         const DUTY: &str = concat!(
             r"(?:\p{L}*(?:abrechnung|buchhaltung|buchung|pflege|erfassung|erstellung|dokumentation|verwaltung|planung|",
             r"auswertung|bearbeitung)(?:en)?|warenein(?:gang|gänge)|warenaus(?:gang|gänge)|rechnungsstellung|fakturierung)"
         );
         pattern(&format!(
             concat!(
-                r"^(?:{NAME}(?:\s+(?:mit|in)\s+{NAME})?\s+{DONE}|",
+                r"^(?:{OBJECT}(?:\s+(?:mit|in)\s+{NAME})?\s+{DONE}|",
                 r"{DUTY}(?:\s+(?:der|des)\s+{NAME})?\s+(?:mit|in)\s+{NAME})$"
             ),
+            OBJECT = OBJECT,
             NAME = NAME,
             DONE = DONE,
             DUTY = DUTY

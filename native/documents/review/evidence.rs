@@ -520,9 +520,17 @@ fn limited_skills<'a>(
     for &skill in wanted {
         let mut first = None;
         let mut plain = false;
-        // "Excel statt SAP" is no plain source for SAP.
+        // "Excel statt SAP" is no plain source for SAP. The same applies to
+        // a word entered by hand that is not in the dictionary.
         let documents = |s: &&str| {
-            names(s, skill) && (cv::own_skills(s).contains(skill) || !cv::skills(s).contains(skill))
+            names(s, skill)
+                && if cv::skills(s).contains(skill) {
+                    cv::own_skills(s).contains(skill)
+                } else {
+                    !cv::skill_passages(s, std::slice::from_ref(skill))
+                        .mentioned
+                        .contains(skill)
+                }
         };
         for sentence in statements(skill).into_iter().filter(documents) {
             if limited(sentence, skill) || under_heading(address(sentence) - address(cv)) {

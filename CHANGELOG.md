@@ -11,7 +11,9 @@
   nur als erwähnt auf und fragt im Anschreiben nach.
 - Steht in einer Anzeige unter „Voraussetzungen:“ zum Beispiel „SQL ist von
   Vorteil“, zeigt die lokale Auswertung das jetzt als Wunsch. Bisher meldete
-  sie einen Widerspruch.
+  sie einen Widerspruch. Nennt derselbe Punkt vorher etwas ohne diesen
+  Zusatz, etwa „Führerschein, Staplerschein von Vorteil“, ordnet sie ihn
+  nicht ein.
 - Eigene Kenntnisse werden auch erkannt, wenn sie im Lebenslauf hinter einer
   Personalsuche stehen, etwa „Entwickler mit SQL-Erfahrung gesucht, Rust
   nutze ich täglich“. Die gesuchte Kenntnis zählt weiterhin nicht als deine.
