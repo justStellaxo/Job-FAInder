@@ -1859,6 +1859,63 @@ Offen bleiben zwei Einschränkungen. Eine abgebrochene OpenAI-Anfrage läuft im
 Hintergrund bis zu 180 Sekunden weiter. Bei einem sehr langen Lebenslauf
 mit 1.500 Zeilen brauchte die Anzeige nach einer Eingabe 584 bis 692 ms.
 Bei 300 Zeilen waren es höchstens 74 ms.
+Beides ist seit dem 30.12.2026 [behoben](#abbruch-und-lange-lebensläufe-am-30122026).
+
+### Abbruch und lange Lebensläufe am 30.12.2026
+
+**Abbruch einer OpenAI-Anfrage.** **Aufgabe abbrechen** schließt die
+Verbindung jetzt sofort, sowohl beim Warten auf die Antwort als auch mitten in der
+Übertragung. Die App prüft den Abbruch alle 50 ms. Danach sind die
+Schaltflächen wieder frei. Bisher konnte das bis zu 180 Sekunden dauern. Es bleibt
+bei genau einem Versuch ohne Weiterleitung. Ob OpenAI eine schon begonnene
+Antwort trotzdem berechnet, ist nicht bekannt. Die App weist weiterhin darauf hin.
+Die Zeitgrenzen von 45 und 180 Sekunden gelten nun für die gesamte Anfrage.
+Vorher galten sie getrennt für das Warten auf die Antwort und für jedes
+Lesen.
+
+| Prüfung mit einem Testserver auf diesem Rechner | Test |
+| --- | --- |
+| Der Server schweigt oder hört mitten in der Antwort auf. Die Verbindung endet, es gibt keine zweite Anfrage. | `cancelling_openai_closes_the_only_connection_while_waiting_and_reading` |
+| Eine hängende Namensauflösung hält den Abbruch nicht auf. | `cancelling_does_not_wait_for_a_stuck_name_lookup` |
+| Eine verlorene Verbindung führt zu keinem neuen Versuch. | `a_lost_connection_is_never_tried_again` |
+| Nach dem Abbruch in der Oberfläche sind die Schaltflächen wieder frei. | `cancelling_a_sent_openai_request_closes_it_and_soon_frees_the_controls` |
+
+**Schreiben neben einem langen Lebenslauf.** Bei 1.500 Zeilen entfielen
+von rund 280 ms Rechenzeit je Zeichen etwa 265 ms auf die Prüfung der
+Aussagen und die Gesprächsfragen. Beide werteten den unveränderten Lebenslauf bei
+jedem Zeichen mehrfach neu aus. Textlayout (6 ms) und Speichern (unter
+1 ms) spielten kaum eine Rolle. Die App behält nun die Ergebnisse, die
+nur vom Lebenslauf und den bestätigten Kenntnissen abhängen. Vor jeder
+Verwendung vergleicht sie beide Eingaben vollständig. Entwurf, Anschreiben
+und E-Mail prüft sie weiterhin bei jeder Änderung neu.
+
+| Rechenzeit je Zeichen, optimierte Fassung | Vorher, Median und Höchstwert | Nachher, Median und Höchstwert |
+| --- | --- | --- |
+| 1.500 Zeilen, Entwurf des Lebenslaufs | 281 und 307 ms | 32 und 60 ms |
+| 1.500 Zeilen, Anschreiben | 280 und 311 ms | 23 und 40 ms |
+
+Gemessen wurden je 15 Zeichen mit einem erfundenen Lebenslauf. Der Rechner war dabei mit
+anderen Arbeiten ausgelastet. Deshalb zählt die Tabelle die Rechenzeit und nicht
+die Wartezeit. Mit den 584 bis 692 ms oben ist sie nicht direkt vergleichbar.
+In der Endfassung lag bei 1.500 Zeilen auch die tatsächlich verstrichene Zeit
+in zwei Durchläufen im Median bei 39 bis 55 ms und immer unter 93 ms.
+Nennt der Text zum ersten Mal eine Kenntnis, die im
+Lebenslauf nur eingeschränkt steht, kommen einmalig etwa 50 ms hinzu.
+Das erste Öffnen einer Stelle nach einem Wechsel des Lebenslaufs wird dadurch
+nicht schneller.
+
+Für 3.000 zufällig zusammengesetzte und zwölf lange Beispiele waren
+Belege, Warnungen, Bestätigungen und Fragen vorher und nachher Zeichen für
+Zeichen gleich. Dauerhafte Prüfungen sind
+`typing_does_not_read_the_unchanged_cv_again`,
+`kept_results_always_equal_a_new_review_of_the_current_texts`,
+`the_quick_selection_never_drops_a_statement_about_a_skill` und
+`the_review_follows_every_change_of_the_cv_and_the_texts`. Die Messung lässt sich
+so wiederholen:
+
+```sh
+cargo test --release --locked typing_beside_a_long_cv -- --ignored --nocapture
+```
 
 ### Gewöhnliche Stichpunkte im Lebenslauf am 28.12.2026
 

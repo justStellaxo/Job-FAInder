@@ -15,6 +15,13 @@
 - Eigene Kenntnisse werden auch erkannt, wenn sie im Lebenslauf hinter einer
   Personalsuche stehen, etwa „Entwickler mit SQL-Erfahrung gesucht, Rust
   nutze ich täglich“. Die gesuchte Kenntnis zählt weiterhin nicht als deine.
+- Brichst du eine Anfrage an OpenAI ab, trennt die App die Verbindung sofort.
+  Du kannst gleich danach eine neue Anfrage stellen und musst nicht mehr bis
+  zu drei Minuten warten. Schon gesendete Anfragen können trotzdem Kosten
+  verursachen.
+- Bei sehr langen Lebensläufen reagiert die App beim Schreiben von Entwurf und
+  Anschreiben deutlich schneller. Belege und Bestätigungen gehören weiterhin
+  immer zum aktuellen Text.
 
 ## [0.4.0](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.4.0) · Vorabversion vom 28.12.2026
 

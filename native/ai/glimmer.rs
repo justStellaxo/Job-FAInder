@@ -257,23 +257,10 @@ impl Glimmer {
                 && token.bytes().all(|b| b.is_ascii_graphic()),
             "Bitte den lokalen Zugang für JobFINDER mit 24 bis 512 druckbaren ASCII-Zeichen ohne Leerzeichen eingeben. Ein OpenAI-Schlüssel ist hier ungültig."
         );
-        // The worker owns a short-lived runtime. Dropping this single future
-        // closes the connection, even while waiting for headers or body data.
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .map_err(|_| anyhow!("Die lokale Verbindung konnte nicht vorbereitet werden."))?;
-        runtime.block_on(async {
-            let mut active = std::pin::pin!(self.exchange(token, body, timeout));
-            loop {
-                check(cancel)?;
-                if let Ok(result) =
-                    tokio::time::timeout(Duration::from_millis(50), &mut active).await
-                {
-                    check(cancel)?;
-                    return result;
-                }
-            }
+        until_cancelled(self.exchange(token, body, timeout), cancel).unwrap_or_else(|| {
+            Err(anyhow!(
+                "Die lokale Verbindung konnte nicht vorbereitet werden."
+            ))
         })
     }
 

@@ -8,6 +8,9 @@ use std::{
     sync::LazyLock,
 };
 
+mod facts;
+pub use facts::CvFacts;
+
 #[derive(Default)]
 pub struct Evidence {
     pub open: Vec<String>,
@@ -93,9 +96,9 @@ fn document_lines<'a>(text: &'a str, subject: Option<&'a str>) -> impl Iterator<
 struct Lines<'a>(Vec<(&'a str, String)>);
 
 impl<'a> Lines<'a> {
-    fn new(text: &'a str) -> Self {
+    fn new(lines: impl Iterator<Item = &'a str>) -> Self {
         Self(
-            review_lines(text)
+            lines
                 .filter(|line| !denied_group(line))
                 .flat_map(sentences)
                 .map(|line| (line, words(line)))
@@ -211,14 +214,6 @@ pub(crate) fn personal_positions(text: &str) -> PersonalPositions {
         }
     }
     PersonalPositions { own, others }
-}
-
-/// Literal copies are checked against the full CV. Restrict only the
-/// separate evidence used to validate a new claim or interview example.
-pub(super) fn experience(text: &str) -> String {
-    personal_statements(text, |_| {})
-        .collect::<Vec<_>>()
-        .join("\n")
 }
 
 /// A separate predicate can add a fact even if no keyword is recognised
@@ -510,7 +505,11 @@ fn names(text: &str, skill: &str) -> bool {
 
 /// Skills whose every personal source in the CV carries a limitation, with
 /// the first of these lines. One plain source is enough to say "Ich nutze".
-fn limited_skills(cv: &str, known: &[(String, String)], used: &str) -> HashMap<String, String> {
+fn limited_skills<'a>(
+    cv: &str,
+    statements: impl Fn(&str) -> Vec<&'a str>,
+    wanted: &[&String],
+) -> HashMap<String, String> {
     let mut found = HashMap::new();
     let under_heading = cv::qualified_items(cv, |line| {
         let title = line.trim_matches(['#', '*', ' ']);
@@ -518,14 +517,14 @@ fn limited_skills(cv: &str, known: &[(String, String)], used: &str) -> HashMap<S
             && cv::skills(title).is_empty()
             && limited(&format!("{title} Rust"), "Rust")
     });
-    for (skill, _) in known.iter().filter(|(skill, _)| names(used, skill)) {
+    for &skill in wanted {
         let mut first = None;
         let mut plain = false;
         // "Excel statt SAP" is no plain source for SAP.
         let documents = |s: &&str| {
             names(s, skill) && (cv::own_skills(s).contains(skill) || !cv::skills(s).contains(skill))
         };
-        for sentence in personal_statements(cv, |_| {}).filter(documents) {
+        for sentence in statements(skill).into_iter().filter(documents) {
             if limited(sentence, skill) || under_heading(address(sentence) - address(cv)) {
                 first.get_or_insert(sentence);
             } else {
@@ -561,8 +560,9 @@ fn only_skill_list(text: &str, known: &[(String, String)], pending: &[(String, b
     })
 }
 
+#[cfg(test)]
 pub fn evidence(e: &Entry, p: &Profile, today: NaiveDate) -> Evidence {
-    evidence_for(e, p, today, &e.draft, e.mail_draft.as_ref())
+    evidence_for(e, p, today, &e.draft, e.mail_draft.as_ref(), &mut None)
 }
 
 /// Review only the text selected for this output. Keep the actual addressee
@@ -573,7 +573,9 @@ pub fn evidence_for(
     today: NaiveDate,
     draft: &str,
     message: Option<&crate::model::MailDraft>,
+    facts: &mut Option<CvFacts>,
 ) -> Evidence {
+    let facts = CvFacts::of(facts, &p.cv, &p.confirmed);
     // Sender, recipient, subject and salutation are correspondence, not personal claims.
     // Exempt only entire lines of the generated frame, never words inside a new sentence.
     let frame = crate::documents::letter(&p.contact, e, today);
@@ -583,7 +585,7 @@ pub fn evidence_for(
     // account. Never turn its individual words into new claims. The letter
     // still gets a quotation so the reader can see the source at a glance.
     let mut original = HashMap::new();
-    for line in review_lines(&p.cv) {
+    for line in facts.lines() {
         original.insert(line, line);
         for sentence in sentences(cv::bullet(line).unwrap_or(line)) {
             original.insert(sentence, line);
@@ -695,12 +697,11 @@ pub fn evidence_for(
     }
 
     let job = e.job.text();
-    let posting = Lines::new(&job);
-    let cv = Lines::new(&p.cv);
-    let experience = experience(&p.cv);
-    let passages = cv::skill_passages(&p.cv, &p.confirmed);
-    let known = passages.known;
-    let restricted = limited_skills(&p.cv, &known, &texts);
+    let posting = Lines::new(review_lines(&job));
+    let cv = Lines::new(facts.lines());
+    let passages = facts.passages();
+    let known = &passages.known;
+    let restricted = facts.limited_skills(&texts);
     let restriction = |skill: &str| {
         restricted.get(skill).map(|line| {
             format!(
@@ -730,7 +731,7 @@ pub fn evidence_for(
         };
         notes.insert(term, note);
     }
-    let gaps = missing_skills(&texts, &experience);
+    let gaps = missing_skills(&texts, facts.own_skills());
     for skill in skills {
         let quote = |sources: &[(String, String)]| {
             sources
@@ -751,7 +752,7 @@ pub fn evidence_for(
             } else {
                 "Eigene Angabe im Lebenslauf"
             };
-            format!("{skill} · {from}{}", quote(&known))
+            format!("{skill} · {from}{}", quote(known))
         } else if requested.iter().any(|(s, _)| s == &skill) {
             result.posting.push(skill.clone());
             format!("{skill} · Nur in der Anzeige{}", quote(&requested))
@@ -818,7 +819,7 @@ pub fn evidence_for(
             }
         }
         if sources.is_empty() {
-            for (skill, line) in &known {
+            for (skill, line) in known {
                 if !line.is_empty()
                     && p.confirmed.contains(skill)
                     && cv::skill_source(sentence, skill).is_some()
@@ -834,7 +835,7 @@ pub fn evidence_for(
         }
         // A match on a single term does not prove its meaning in this sentence.
         // Confirming a new degree cannot turn "5 Projekte" into "5 Jahre".
-        if only_skill_list(sentence, &known, &confirmations) {
+        if only_skill_list(sentence, known, &confirmations) {
             // Nothing else is new here, but the CV says it with a limitation.
             for (skill, _) in known.iter().filter(|(s, _)| restricted.contains_key(s)) {
                 if names(sentence, skill) && !confirmations.iter().any(|(s, _)| s == skill) {

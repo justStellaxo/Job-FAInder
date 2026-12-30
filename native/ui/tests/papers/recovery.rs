@@ -81,6 +81,37 @@ fn a_cancelled_request_explains_the_wait_and_frees_the_controls_without_input() 
 }
 
 #[test]
+fn cancelling_a_sent_openai_request_closes_it_and_soon_frees_the_controls() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx, _) = posting(dir.path())?;
+    let silent = std::net::TcpListener::bind("127.0.0.1:0")?;
+    app.tailor_endpoint = format!("http://{}/v1/responses", silent.local_addr()?);
+    app.token = "local-key".into();
+    press_named(&mut app, &ctx, "Lebenslauf mit KI anpassen");
+    press_named(&mut app, &ctx, "Für diese Anfrage");
+    press_named(&mut app, &ctx, "Kostenpflichtig anpassen");
+    let (mut request, _) = silent.accept()?;
+    ai::tests::read_request(&request);
+    let start = Instant::now();
+    press_named(&mut app, &ctx, "Aufgabe abbrechen");
+    // The connection ends, but work already done may still be charged.
+    assert!(app.status.contains("können beim Anbieter zählen"));
+    assert!(ai::tests::until_closed(&mut request).is_empty());
+    while app.ai_running.upgrade().is_some() {
+        ensure!(start.elapsed() < Duration::from_secs(10), "noch gesperrt");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert!(
+        !find(&screen(&mut app, &ctx), ANALYSE)
+            .unwrap()
+            .is_disabled()
+    );
+    silent.set_nonblocking(true)?;
+    assert!(silent.accept().is_err(), "second request");
+    Ok(())
+}
+
+#[test]
 fn an_answer_that_could_not_be_saved_stays_readable_and_can_be_saved_later() -> Result<()> {
     for interview in [false, true] {
         let dir = tempfile::tempdir()?;

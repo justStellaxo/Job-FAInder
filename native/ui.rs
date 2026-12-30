@@ -864,7 +864,7 @@ impl App {
             && let Some(provider) = self.ai_running.upgrade()
         {
             let hint = ui.small(format!(
-                "Die abgebrochene {provider}-Anfrage wird noch beendet. Das kann bis zu drei Minuten dauern. Danach ist hier eine neue Anfrage möglich."
+                "Die abgebrochene {provider}-Anfrage wird noch beendet. Danach ist hier eine neue Anfrage möglich."
             ));
             announce(&hint, accesskit::Live::Polite);
         }
@@ -1539,8 +1539,9 @@ impl App {
         } else if self.live.is_some() || self.pending.is_some() {
             ctx.request_repaint_after(Duration::from_millis(100));
         } else if self.ai_running.upgrade().is_some() {
-            // No event announces the end of a cancelled request.
-            ctx.request_repaint_after(Duration::from_millis(500));
+            // No event announces the end of a cancelled request. It closes
+            // its connection at once, so the controls soon return.
+            ctx.request_repaint_after(Duration::from_millis(100));
         } else if let Some(delay) =
             schedule::wake_after(&self.w.profile.schedule, chrono::Utc::now().timestamp())
         {

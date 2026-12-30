@@ -608,6 +608,7 @@ impl App {
         self.profile_unsaved = false;
         self.cv_skills = None;
         self.comparison = None;
+        self.apply.facts = None;
         self.apply.resume = State::default();
         self.apply.saved_mail = None;
         self.assist.invalidate();
