@@ -205,3 +205,112 @@ fn abbreviated_limits_and_plain_duties_keep_their_label() {
         );
     }
 }
+
+#[test]
+fn a_wish_in_a_general_list_of_requirements_stays_a_wish() {
+    let warning = "widersprüchlich";
+    for (item, term) in [
+        ("SQL ist von Vorteil", "SQL"),
+        ("Erfahrung in der Altenpflege wünschenswert", "Altenpflege"),
+        ("Idealerweise Schweißen nach Norm.", "Schweißen"),
+        ("Kenntnisse in SAP sind erwünscht.", "SAP"),
+        ("Kenntnisse im Vertrieb wären ein Plus.", "Vertrieb"),
+        ("DATEV optional", "DATEV"),
+    ] {
+        let job = format!("Voraussetzungen:\n• Freude an der Arbeit\n• {item}");
+        let own = format!("Ich habe Erfahrung mit {term}.");
+        for task in [&ANALYSIS, &INTERVIEW] {
+            for (category, cv) in [
+                (Category::Requirement, None),
+                (Category::Match, Some(own.as_str())),
+            ] {
+                let report = render(task, vec![hint(category, term, cv)], &job, cv);
+                assert!(
+                    report.as_ref().is_ok_and(
+                        |s| s.contains(&format!("• Wunsch „• {item}“")) && !s.contains(warning)
+                    ),
+                    "{job}: {report:?}"
+                );
+            }
+            // An applicant without the skill lacks nothing that is required.
+            let gap = vec![hint(Category::Gap, term, None)];
+            let report = render(task, gap, &job, Some("Ich arbeite gern."))
+                .unwrap_or_else(|e| e.to_string());
+            assert!(
+                !report.contains(warning) && !report.contains("kein eindeutiger Beleg"),
+                "{job}: {report}"
+            );
+        }
+        assert!(super::edit_evidence(&job)(term).is_some(), "{job}");
+    }
+    let job = "Voraussetzungen:\n• Idealerweise mindestens zwei Jahre im Vertrieb";
+    let report = show(Category::Requirement, job, "Vertrieb").unwrap();
+    assert!(report.contains("• Wunsch „"), "{report}");
+    // One bullet can name a duty and a wish. As in a free sentence, the
+    // quote is shown without assigning one label to both.
+    let job = "Voraussetzungen:\n• SAP ist erforderlich, Excel von Vorteil";
+    let report = show(Category::Requirement, job, "SAP").unwrap();
+    assert!(
+        report.contains("• Anzeige „") && !report.contains(warning),
+        "{report}"
+    );
+}
+
+#[test]
+fn a_wish_does_not_soften_real_duties_or_hide_a_contradiction() {
+    let job = "Voraussetzungen:\n• Kenntnisse in SAP\n• Excel ist von Vorteil";
+    let report = show(Category::Requirement, job, "SAP").unwrap();
+    assert!(
+        report.contains("• Pflicht „• Kenntnisse in SAP“"),
+        "{report}"
+    );
+    let gap = vec![hint(Category::Gap, "SAP", None)];
+    let report = render(&ANALYSIS, gap, job, Some("Ich arbeite gern.")).unwrap();
+    assert!(report.contains("Für SAP wurde"), "{report}");
+    for job in [
+        "Pflicht:\n• SAP ist von Vorteil",
+        "Erforderlich:\n• SAP ist wünschenswert",
+        "Voraussetzungen:\n• SAP ist nicht erforderlich",
+        "Voraussetzungen:\n• SAP ist kein Muss",
+        "Optional:\n• SAP ist Pflicht",
+        "Voraussetzungen:\n• SAP ist von Vorteil\n• Kenntnisse in SAP",
+        "Voraussetzungen:\n• SAP ist von Vorteil\n\nKenntnisse in SAP sind erforderlich.",
+    ] {
+        let report = show(Category::Requirement, job, job.lines().nth(1).unwrap());
+        assert!(
+            report
+                .as_ref()
+                .is_err_and(|e| e.contains("widersprüchlich")),
+            "{job}: {report:?}"
+        );
+    }
+}
+
+#[test]
+fn own_work_after_a_recruiting_clause_supports_a_match() {
+    let job = "Kenntnisse in SAP sind erforderlich.";
+    for (cv, own) in [
+        (
+            "Ich habe Bewerber mit DATEV-Erfahrung gesucht, SAP nutze ich täglich.",
+            true,
+        ),
+        (
+            "Mitarbeiter mit DATEV-Kenntnissen eingestellt, Wareneingang in SAP gebucht",
+            true,
+        ),
+        (
+            "Ich habe Bewerber mit SAP-Erfahrung gesucht, DATEV nutze ich täglich.",
+            false,
+        ),
+        ("Bewerber mit DATEV-Erfahrung gesucht, SAP, Excel", false),
+        ("Mitarbeiter eingestellt, die SAP nutzen", false),
+    ] {
+        let item = hint(Category::Match, "SAP", Some(cv));
+        let report = render(&ANALYSIS, vec![item], job, Some(cv));
+        assert_eq!(
+            report.is_ok_and(|s| s.contains("Beide Textstellen nennen SAP.")),
+            own,
+            "{cv}"
+        );
+    }
+}

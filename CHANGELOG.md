@@ -6,6 +6,12 @@
   eine brauchbare Änderung vor. Im [Vergleich mit erfundenen Beispielen](docs/lokale-kipruefung.md#vergleich-der-anweisungen-für-stichpunkte-am-29122026)
   gelang das in 8 statt 6 von 11 Fällen. Falsche Vorschläge lehnt die App
   weiterhin ab.
+- Steht in einer Anzeige unter „Voraussetzungen:“ zum Beispiel „SQL ist von
+  Vorteil“, zeigt die lokale Auswertung das jetzt als Wunsch. Bisher meldete
+  sie einen Widerspruch.
+- Eigene Kenntnisse werden auch erkannt, wenn sie im Lebenslauf hinter einer
+  Personalsuche stehen, etwa „Entwickler mit SQL-Erfahrung gesucht, Rust
+  nutze ich täglich“. Die gesuchte Kenntnis zählt weiterhin nicht als deine.
 
 ## [0.4.0](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.4.0) · Vorabversion vom 28.12.2026
 

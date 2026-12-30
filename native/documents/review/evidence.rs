@@ -151,16 +151,20 @@ fn personal_statements<'a>(
 ) -> impl Iterator<Item = &'a str> {
     review_lines(text)
         .flat_map(sentences)
-        .filter_map(move |sentence| {
+        .flat_map(move |sentence| {
             if cv::third_party_only(sentence) {
                 record_other(sentence);
-                return None;
+                return Vec::new();
             }
             if denied_group(sentence) {
-                return None;
+                return Vec::new();
             }
-            let part = cv::personal_skill_context(sentence);
-            (!part.is_empty()).then_some(part)
+            // Keep every part separate. The recruiting clause between them
+            // must not become evidence.
+            let mut parts = cv::own_work_after_recruiting(sentence);
+            parts.insert(0, cv::personal_skill_context(sentence));
+            parts.retain(|part| !part.is_empty());
+            parts
         })
 }
 
