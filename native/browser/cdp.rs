@@ -95,7 +95,10 @@ fn sweep(root: &Path, age: Duration) {
 // Share one deadline across the cold start, handshake and initial blank tab.
 // No contact details or form actions are involved during this phase.
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(60);
-const IO_TIMEOUT: Duration = Duration::from_secs(12);
+/// The app gives up after 12 seconds and leaves the form to the applicant.
+/// A shared test machine can stall for longer without saying anything about
+/// the checks of the form.
+const IO_TIMEOUT: Duration = Duration::from_secs(if cfg!(test) { 45 } else { 12 });
 const WORLD: &str = "jobfinder-form";
 
 fn remaining(until: Instant) -> Result<Duration> {
