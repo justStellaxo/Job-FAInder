@@ -24,6 +24,14 @@ Für macOS gibt es 0.4.0 noch nicht, dort bleibt es bei
 Windows kann beim ersten Start warnen, macOS kann den Start wegen fehlender
 Notarisierung blockieren.
 
+## In Vorbereitung: 0.4.1
+
+Die Downloads oben enthalten 0.4.0. Version 0.4.1 ist noch nicht öffentlich.
+Sie unterscheidet im Lebenslauf besser zwischen eigenen Kenntnissen und bloßen
+Erwähnungen, erkennt mehr Wünsche in Stellenanzeigen, bricht Anfragen an
+OpenAI sofort ab und reagiert beim Schreiben schneller. Die
+[Änderungsliste](CHANGELOG.md) nennt alle Einzelheiten.
+
 ## Neu in 0.4.0
 
 Diese Version enthält auch alles aus dem nie veröffentlichten Entwurf 0.3.0.

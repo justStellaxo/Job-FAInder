@@ -1,4 +1,4 @@
-# JobFINDER Desktop · 0.4.0
+# JobFINDER Desktop · 0.4.1
 
 ## Start
 
@@ -10,8 +10,8 @@ D-Bus-Bibliothek (`libdbus-1.so.3`) oder Zenity. Die Vorabversion
 hat keine Herausgebersignatur. macOS kann die App beim ersten Start
 blockieren, weil sie nicht notarisiert ist. Die Lizenzen liegen in `licenses`.
 
-**Beim Wechsel von einer älteren Version** sichere zuerst deine Daten. Nach dem
-[ersten Start von 0.4.0](#wechsel-auf-040) kann 0.2.0 oder 0.1.x den
+**Beim [Wechsel von einer älteren Version](#wechsel-auf-041)** sichere zuerst
+deine Daten. Nach dem ersten Start ab 0.4.0 kann 0.2.0 oder 0.1.x den
 Arbeitsbereich nicht mehr öffnen.
 
 **Zum Ausprobieren** legst du ein Profil an und wählst **Offline-Demo starten**.
@@ -511,6 +511,18 @@ gesamten oben genannten Datenordner samt Unterordnern an einen sicheren,
 privaten Ort und hole fachkundige Hilfe zur Wiederherstellung. Lass die
 Originaldateien unverändert. Auch eine beschädigte Datenbank kann noch
 Einträge und Versandsperren enthalten, die in älteren Sicherungen fehlen.
+
+### Wechsel auf 0.4.1
+
+**Von 0.4.0.** Schließe die App, kopiere den gesamten [Datenordner](#daten-und-wechsel)
+an einen sicheren, privaten Ort und entpacke 0.4.1 in einen neuen Ordner.
+Das Datenformat ist dasselbe. Es entsteht **keine** automatische Sicherung,
+und du kannst weiterhin zu 0.4.0 zurück. Für dieselbe Angabe im Lebenslauf
+kann die App anders entscheiden als bisher, zum Beispiel „nur erwähnt“
+statt „eigene Kenntnis“. Dann fragt sie im Anschreiben nach.
+
+**Von 0.2.0, 0.1.x oder dem Entwurf 0.3.0.** Es gilt alles aus dem folgenden
+Abschnitt auch für 0.4.1.
 
 ### Wechsel auf 0.4.0
 

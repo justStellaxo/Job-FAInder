@@ -1,6 +1,11 @@
 # Änderungen
 
-## Noch nicht veröffentlicht
+## 0.4.1 · Entwurf vom 30.12.2026
+
+Diese Version ist noch nicht veröffentlicht. Sie verbessert vor allem, wie
+die App deine Angaben im Lebenslauf versteht, und reagiert beim Schreiben
+schneller. Das Datenformat bleibt wie in 0.4.0. Beim [Wechsel](docs/rust-desktop.md#wechsel-auf-041)
+entsteht deshalb **keine** automatische Sicherung.
 
 - Glimmer schlägt für gewöhnliche Stichpunkte im Lebenslauf etwas häufiger
   eine brauchbare Änderung vor. Im [Vergleich mit erfundenen Beispielen](docs/lokale-kipruefung.md#vergleich-der-anweisungen-für-stichpunkte-am-29122026)

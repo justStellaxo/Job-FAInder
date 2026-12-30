@@ -585,6 +585,10 @@ beendet sich nach drei Bildern.
 
 ## Paketprüfung und Freigabe
 
+### 0.4.1 in Vorbereitung
+
+Stand 30.12.2026. Pakete und Prüfsummen folgen mit dem Entwurf.
+
 ### 0.4.0 als öffentliche Vorabversion
 
 Nach Freigabe durch den Nutzer ist [v0.4.0](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.4.0)
@@ -594,7 +598,7 @@ Beide Plattformprüfungen dieses Laufs sind bestanden, auch der Start der
 entpackten Pakete. Die Versionsmarke verweist auf denselben Stand. Der
 [Abgleich bei der Freigabe](https://github.com/justStellaxo/Job-FAInder/actions/runs/52399883702)
 erkannte die vorhandene Version und baute nichts neu. Der Entwurf 0.3.0
-bleibt unverändert liegen.
+blieb zunächst liegen und wurde am 30.12.2026 gelöscht.
 
 | Archiv | Größe in Byte | SHA-256 |
 | --- | ---: | --- |
@@ -636,8 +640,8 @@ Windows und macOS enthalten den Dienst nicht, weil er dort nicht läuft.
 
 ### 0.3.0 als Entwurf
 
-Seit dem 27.12.2026 liegt `v0.3.0` als unveröffentlichter Entwurf auf
-GitHub. Die [Pakete für Linux und Windows](https://github.com/justStellaxo/Job-FAInder/actions/runs/52174632261)
+Vom 27.12.2026 bis zum 30.12.2026 lag `v0.3.0` als unveröffentlichter Entwurf
+auf GitHub. Durch 0.4.0 war er überholt, der Nutzer ließ ihn löschen. Die [Pakete für Linux und Windows](https://github.com/justStellaxo/Job-FAInder/actions/runs/52174632261)
 stammen beide vom [Quellstand `1f89100`](https://github.com/justStellaxo/Job-FAInder/tree/1f891004a1d99ec426fa881226c708b06b8b6606).
 Die [Plattformtests und Bedienversuche](#bedienung-und-pakete-von-030-am-27122026)
 und die [Messungen mit 5.000 Stellen](lastpruefung.md) beziehen sich auf
