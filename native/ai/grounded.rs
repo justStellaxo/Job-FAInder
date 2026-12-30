@@ -204,6 +204,9 @@ fn condition(text: &str) -> &'static str {
 }
 
 const CONFLICTING_HEADING: &str = "Widersprüchliche Überschrift";
+/// Many postings put their whole profile under "Voraussetzungen:". An item
+/// is a duty unless it calls itself a wish.
+const GENERAL_HEADING: &str = "Voraussetzungen";
 
 fn listed_condition(text: &str, heading: &'static str) -> &'static str {
     const WISH: &str = r"(?i)\b(?:wünschenswert|erwünscht|von vorteil|optional|freiwillig|idealerweise|wünschen(?: wir)? uns|wir uns (?:\w+ )?wünschen|ein plus|nice to have)\b";
@@ -236,6 +239,12 @@ fn listed_condition(text: &str, heading: &'static str) -> &'static str {
         "Pflicht",
     ];
     let rules = RULES.matches(text);
+    // "Nicht erforderlich" still contradicts the heading.
+    let heading = match heading {
+        GENERAL_HEADING if rules.matched(4) && !rules.matched(0) => "",
+        GENERAL_HEADING => "Pflicht",
+        heading => heading,
+    };
     // A second duty can remain mandatory after "nicht erforderlich" or
     // "kein Muss" is removed, even if neither noun is a known skill.
     let mixed = rules.matched(0)
@@ -389,7 +398,8 @@ impl Source {
                 list = excludes_list(line, posting);
                 list_rule = if posting && !list {
                     match line.trim().to_lowercase().as_str() {
-                        "pflicht:" | "erforderlich:" | "voraussetzungen:" => "Pflicht",
+                        "pflicht:" | "erforderlich:" => "Pflicht",
+                        "voraussetzungen:" => GENERAL_HEADING,
                         // Keep the wish when only one of its items is quoted.
                         title if title.ends_with(':') && condition(title) == "Wunsch" => "Wunsch",
                         _ => "",
@@ -662,11 +672,14 @@ fn comparison(
     // clause. Always show the whole original sentence to the applicant.
     // Most CV lines are notes such as "Wareneingang in SAP gebucht". The
     // same rules as in the manual comparison decide whether they are personal.
-    let own = cv::personal_skill_context(&evidence);
+    let mut own = cv::own_skills(cv::personal_skill_context(&evidence));
+    for clause in cv::own_work_after_recruiting(&evidence) {
+        own.extend(cv::own_skills(clause));
+    }
     if uncertain(&evidence) || cv::third_party_only(&evidence) {
         return None;
     }
-    let (quoted, own) = (cv::skills(quote), cv::own_skills(own));
+    let quoted = cv::skills(quote);
     let shared: Vec<_> = terms
         .into_iter()
         .filter(|term| {

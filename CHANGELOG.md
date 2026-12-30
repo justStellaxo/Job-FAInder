@@ -9,6 +9,12 @@
 - „Statt SAP habe ich Excel genutzt“ und „Zusammenarbeit mit SAP-Beratern“
   gelten nicht mehr als deine eigene SAP-Kenntnis. Die App führt SAP dann
   nur als erwähnt auf und fragt im Anschreiben nach.
+- Steht in einer Anzeige unter „Voraussetzungen:“ zum Beispiel „SQL ist von
+  Vorteil“, zeigt die lokale Auswertung das jetzt als Wunsch. Bisher meldete
+  sie einen Widerspruch.
+- Eigene Kenntnisse werden auch erkannt, wenn sie im Lebenslauf hinter einer
+  Personalsuche stehen, etwa „Entwickler mit SQL-Erfahrung gesucht, Rust
+  nutze ich täglich“. Die gesuchte Kenntnis zählt weiterhin nicht als deine.
 
 ## [0.4.0](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.4.0) · Vorabversion vom 28.12.2026
 

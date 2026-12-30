@@ -1776,11 +1776,49 @@ Bekannte Grenzen nach dieser Prüfung:
   „Ich habe“ beginnen. Für übliche Stichpunkte macht sie keinen Vorschlag.
   Seit dem 28.12.2026 [erweitert](#gewöhnliche-stichpunkte-im-lebenslauf-am-28122026).
 - „SQL ist von Vorteil“ unter „Voraussetzungen:“ gilt als Widerspruch.
+  Behoben am 30.12.2026, siehe [zweite Runde](#zweite-runde-zu-den-belegregeln-am-30122026).
 - „Statt SAP habe ich Excel genutzt“ und „Zusammenarbeit mit
   SAP-Beratern“ zählen noch als Angabe zu SAP.
   Seit dem 30.12.2026 [behoben](#ersetzte-programme-und-kollegen-am-30122026).
 - Folgt eine eigene Kenntnis nach einem Komma auf eine Personalsuche,
-  kann sie verloren gehen.
+  kann sie verloren gehen. Für eindeutige Formulierungen behoben am
+  30.12.2026, siehe [zweite Runde](#zweite-runde-zu-den-belegregeln-am-30122026).
+
+### Zweite Runde zu den Belegregeln am 30.12.2026
+
+| Formulierung | Bisher | Jetzt |
+| --- | --- | --- |
+| „Voraussetzungen:“ mit „SQL ist von Vorteil“ | Widerspruch | Wunsch, keine Lücke |
+| „Voraussetzungen:“ mit „SAP ist erforderlich, Excel von Vorteil“ | Widerspruch | Anzeige ohne Einordnung |
+| „Pflicht:“ oder „Erforderlich:“ mit „SAP ist von Vorteil“ | Widerspruch | unverändert |
+| „Voraussetzungen:“ mit „SAP ist nicht erforderlich“ | Widerspruch | unverändert |
+| „Ich habe Entwickler mit SQL-Erfahrung gesucht, Rust nutze ich täglich.“ | kein Beleg | Beleg für Rust, nicht für SQL |
+| „Mitarbeiter mit SAP-Kenntnissen eingestellt, Lohnabrechnung mit DATEV“ | kein Beleg | Beleg für DATEV, nicht für SAP |
+| „Bewerber mit SQL-Erfahrung gesucht, Rust, Python“ | kein Beleg | unverändert |
+| „Entwickler eingestellt, die Rust nutzen“ | kein Beleg | unverändert |
+
+Nach einer Personalsuche zählt ein späterer Satzteil nur, wenn die App ihn
+vollständig versteht. Er braucht „ich“ mit einem bekannten Verb. Nach
+„eingestellt“, „rekrutiert“ oder „angeworben“ genügt auch ein übliches
+Stichpunktmuster wie „Wareneingang in SAP gebucht“.
+
+Vier der fünf neuen Tests scheiterten am bisherigen Stand:
+
+- `a_wish_in_a_general_list_of_requirements_stays_a_wish`
+- `own_work_after_a_recruiting_clause_supports_a_match`
+- `own_work_after_a_recruiting_clause_counts_but_the_recruited_skill_never_does`
+- `a_new_letter_accepts_own_work_after_recruiting_but_asks_about_the_recruited_skill`
+
+`a_wish_does_not_soften_real_duties_or_hide_a_contradiction` sichert das
+bisherige Verhalten bei echten Pflichten und Widersprüchen. Kein Modell
+wurde geladen.
+
+Weiterhin ausgelassen werden eigene Angaben hinter „und“ statt einem Komma,
+bloße Aufzählungen und Satzteile mit unbekannten Wörtern. Stichpunkte ohne
+„ich“ zählen nach „gesucht“ nicht, weil dort weitere Anforderungen folgen
+können. „Nicht erforderlich, aber von Vorteil“ gilt unter
+„Voraussetzungen:“ weiter als Widerspruch. „Vorteilhaft“ und „gern
+gesehen“ erkennt die App noch nicht als Wunsch.
 
 ### Ersetzte Programme und Kollegen am 30.12.2026
 

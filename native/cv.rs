@@ -25,6 +25,8 @@ use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 #[cfg(test)]
 mod everyday;
 pub mod profile_text;
+mod recruiting;
+pub(crate) use recruiting::own_work_after_recruiting;
 
 const MAX_FILE: u64 = 20 * 1024 * 1024;
 const MAX_XML: u64 = 20 * 1024 * 1024;

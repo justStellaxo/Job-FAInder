@@ -360,3 +360,149 @@ fn a_very_long_line_is_checked_in_reasonable_time() {
     skill_passages(&line, &[]);
     assert!(start.elapsed().as_secs() < 20, "{:?}", start.elapsed());
 }
+
+#[test]
+fn own_work_after_a_recruiting_clause_counts_but_the_recruited_skill_never_does() {
+    all_own(&[
+        (
+            "Ich habe Entwickler mit SQL-Erfahrung gesucht, Rust nutze ich täglich.",
+            &["Rust"],
+        ),
+        (
+            "Ich habe Entwickler mit\nSQL-Erfahrung gesucht, Rust nutze ich täglich.",
+            &["Rust"],
+        ),
+        (
+            "Ich suchte Bewerber mit SAP-Kenntnissen; mit Excel arbeite ich seit fünf Jahren.",
+            &["Excel"],
+        ),
+        (
+            "Ich habe Entwickler mit Java-Erfahrung eingestellt, ich nutze selbst Rust und SQL.",
+            &["Rust", "SQL"],
+        ),
+        (
+            "Dolmetscher für Polnisch gesucht, Englisch spreche ich fließend.",
+            &["Englisch"],
+        ),
+        (
+            "Mitarbeiter mit CNC-Erfahrung eingestellt, das Schweißen übernahm ich selbst.",
+            &["Schweißen"],
+        ),
+        (
+            "Fachkräfte mit SAP-Erfahrung rekrutiert, mit Salesforce habe ich täglich gearbeitet.",
+            &["Salesforce"],
+        ),
+        (
+            "- Mitarbeiter mit SAP-Kenntnissen eingestellt, Lohnabrechnung mit DATEV",
+            &["Lohnabrechnung", "DATEV"],
+        ),
+        (
+            "Mitarbeiter mit Excel-Kenntnissen eingestellt, Wareneingang in SAP gebucht.",
+            &["SAP"],
+        ),
+        (
+            "Pflege der Stammdaten in Excel, Mitarbeiter mit SQL-Kenntnissen eingestellt, Löhne mit DATEV abgerechnet",
+            &["Excel", "DATEV"],
+        ),
+        (
+            "- 2019 – 2022: Mitarbeiter mit SAP-Kenntnissen eingestellt, Tourenplanung mit Excel, Rust",
+            &["Excel"],
+        ),
+        (
+            "Bewerber mit SAP-Erfahrung gesucht, die Lohnabrechnung erstelle ich mit DATEV",
+            &["Lohnabrechnung", "DATEV"],
+        ),
+        (
+            "Mitarbeiter mit Excel-Erfahrung gesucht, die Waren buche ich täglich in SAP",
+            &["SAP"],
+        ),
+        (
+            "Verkäufer als Mitarbeiter gesucht, täglich arbeite ich mit Salesforce",
+            &["Salesforce"],
+        ),
+        // The same skill can be both recruited and used.
+        (
+            "Entwickler mit Rust-Erfahrung gesucht, Rust nutze ich täglich.",
+            &["Rust"],
+        ),
+    ]);
+    none_own(&[
+        // A list goes on with what the others were expected to know.
+        "Bewerber mit SQL-Erfahrung gesucht, Rust, Python",
+        "Bewerber mit SQL-Erfahrung gesucht, Lohnabrechnung mit DATEV",
+        "Bewerber mit SQL-Erfahrung eingestellt, Rust, Python",
+        "Mitarbeiter mit SQL-Erfahrung eingestellt, Kenntnisse in Rust",
+        "Mitarbeiter mit SQL-Erfahrung eingestellt, Schwerpunkt Rust",
+        "Mitarbeiter mit SQL-Erfahrung eingestellt, Lohnabrechnung mit DATEV erforderlich",
+        "Mitarbeiter mit SQL-Erfahrung eingestellt, Lohnabrechnung mit DATEV, beides war Pflicht",
+        "Mitarbeiter für zwei Bereiche eingestellt, Lohnabrechnung mit DATEV",
+        "Bewerber mit Erfahrung im Lager, Lohnabrechnung mit DATEV, Excel gesucht",
+        // Somebody else does the work.
+        "Entwickler eingestellt, die Rust nutzen",
+        "Entwickler eingestellt, mit denen ich Rust einführte",
+        "Entwickler eingestellt, Rust nutzen sie täglich",
+        "Entwickler eingestellt, Rust nutzt das Team",
+        "Entwickler eingestellt, Rust nutze ich und SQL der Kunde",
+        "Mitarbeiter eingestellt, in SAP geschult",
+        "Mitarbeiter eingestellt, vorher mit SAP gearbeitet",
+        "Mitarbeiter eingestellt, Löhne vom Steuerberater mit DATEV abgerechnet",
+        "Der Chef hat Mitarbeiter eingestellt, Löhne mit DATEV abgerechnet",
+        "Mitarbeiter wurden eingestellt, Löhne mit DATEV abgerechnet",
+        "Bewerber interviewt, Rust nutze ich täglich, sagte einer",
+        "Bewerber interviewt: Excel nutze ich, Rust nutze ich täglich",
+        "Bewerber interviewt, Antwort: Rust nutze ich täglich",
+        "Bewerber interviewt, „Rust nutze ich täglich“",
+        "Mitarbeiter eingestellt, SAP pflegt der Dienstleister",
+        "Entwickler gesucht, Rust und Python im Team",
+        "Entwickler gesucht, wichtig war Rust, ich nutze es kaum",
+        // A subject of the selection, a plan or a denial.
+        "Entwickler gesucht, Rust nutze ich, Python war Pflicht",
+        "Entwickler gesucht, Rust nutze ich noch nie",
+        "Entwickler gesucht, nächstes Jahr nutze ich Rust",
+        "Entwickler gesucht, falls ich Rust nutze",
+        "Entwickler gesucht; Bald nutze ich Rust",
+        "Entwickler gesucht; Vielleicht nutze ich Rust",
+        "Entwickler gesucht; Kein Rust nutze ich",
+        "Entwickler gesucht; Ab Januar nutze ich Rust",
+        "Entwickler gesucht, in Kürze nutze ich Rust",
+        "Entwickler gesucht, in Zukunft arbeite ich mit Rust",
+        "Entwickler gesucht, mit Glück nutze ich Rust",
+        "Entwickler gesucht, Rust nutze ich in Zukunft",
+        "Entwickler gesucht, Rust nutze ich in 2028",
+        "Entwickler gesucht; Demnächst arbeite ich mit Rust",
+        "Entwickler gesucht; Hoffentlich nutze ich Rust",
+        "Entwickler gesucht, Rust nutze ich in der Theorie",
+        "Entwickler gesucht, Rust habe ich vorausgesetzt",
+        "Mitarbeiter eingestellt, Weiterbildung in SAP",
+        "Mitarbeiter eingestellt, Vertrieb, Controlling",
+        "Entwickler gesucht, Rust nutze ich als Suchbegriff",
+        "Entwickler gesucht, SQL-Kenntnisse nutze ich zur Vorauswahl",
+        "Entwickler gesucht, Rust nutze ich nicht",
+        "Entwickler gesucht, Rust nutze ich bald",
+        "Entwickler gesucht, Rust nutzte ich gern",
+        "Entwickler gesucht, in Rust arbeite ich mich ein",
+        "Entwickler gesucht, Rust nutze ich täglich?",
+        "Ich möchte Entwickler einstellen, Rust nutze ich täglich.",
+        "Ich habe über SQL gelesen, Rust, Python",
+    ]);
+    assert_eq!(
+        comparison(
+            "Ich habe Entwickler mit SQL-Erfahrung gesucht, Rust nutze ich täglich.",
+            "SQL und Rust"
+        )
+        .mentioned,
+        ["SQL"]
+    );
+}
+
+#[test]
+fn a_new_letter_accepts_own_work_after_recruiting_but_asks_about_the_recruited_skill() {
+    let cv = "Ich habe Entwickler mit SQL-Erfahrung gesucht, Rust nutze ich täglich.";
+    assert_eq!(open_checks(cv, "Ich nutze Rust."), 0);
+    assert_eq!(open_checks(cv, "Ich nutze SQL."), 1);
+    let cv = "Mitarbeiter mit SAP-Kenntnissen eingestellt, Lohnabrechnung mit DATEV";
+    assert_eq!(open_checks(cv, "Ich nutze DATEV."), 0);
+    assert_eq!(open_checks(cv, "Ich nutze SAP."), 1);
+    let cv = "Bewerber mit SQL-Erfahrung gesucht, Rust, Python";
+    assert_eq!(open_checks(cv, "Ich nutze Rust."), 1);
+}
