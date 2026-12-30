@@ -125,6 +125,12 @@ class SigningTests(unittest.TestCase):
         withdrawn["warnings"]["yanked"] = [{"package": {"name": "zbus"}}]
         with self.assertRaises(RuntimeError):
             audit_backport.check_report(1, withdrawn)
+        unsound, unmaintained = report(*known), report(*known)
+        unsound["warnings"]["unsound"] = [{"package": {"name": "zvariant"}}]
+        unmaintained["warnings"]["unmaintained"] = [{"package": {"name": "zvariant"}}]
+        audit_backport.check_report(1, unmaintained)
+        with self.assertRaises(RuntimeError):
+            audit_backport.check_report(1, unsound)
         with self.assertRaises(RuntimeError):
             audit_backport.check_report(1, report(*known), "error: couldn't check if the package is yanked")
         new = ("zbus", "4.4.0", "new")

@@ -18,8 +18,8 @@ REVIEWED = {
         "0.10.1+jobfinder.1",
         "cf82405e8c912bd78f269bde5ddea457c20a052c6c2f8ded5a72828f59619160",
     ),
-    "zbus": ("4.4.0+jobfinder.2", "ee790d470f119def68437331b0d64037f93cd1ba3b3ff7c8c3ca8444c317ba6d"),
-    "zvariant": ("4.2.0+jobfinder.1", "0200d44f83c783a3bad2ff7cb4dbdd5d4fb2e82427f2744cebe79fe0842d9de5"),
+    "zbus": ("4.4.0+jobfinder.2", "61ace0e80aedbb1c5cc1c7a6e044ed217d7bd18c154d506c24f1d96280a3fa90"),
+    "zvariant": ("4.2.0+jobfinder.1", "1cc860e32bcf677ba57e15da6f1329471e8b41118e68870255139a436b19d8c4"),
     "zvariant_derive": ("4.2.0+jobfinder.1", "316f0bcb8e1077c103d997075dc7ca958aae863c1cd90ff57f700921de88e84c"),
 }
 # The advisories whose fixes the NOTICE files describe.
@@ -85,6 +85,9 @@ def check_report(code: int, report: dict, diagnostics: str = "") -> None:
         (v["package"]["name"], v["package"]["version"], v["advisory"]["id"])
         for v in findings["list"]
     )
+    # Without a maintainer there is no fix to adapt. Anything else needs a decision.
+    if other := set(report["warnings"]) - {"unmaintained"}:
+        raise RuntimeError(f"Reassess the Linux backports. Upstream warnings: {sorted(other)}")
     if report["warnings"]:
         print("Additional upstream warnings:", report["warnings"])
     if code != 1 or findings["count"] != len(COVERED) or entries != COVERED:

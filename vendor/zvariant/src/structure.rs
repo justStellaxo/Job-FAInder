@@ -27,11 +27,6 @@ impl<'a> StructureBuilder<'a> {
         Self::default()
     }
 
-    /// Create a new `StructureBuilder` with room for `num_fields` fields, and no more.
-    pub(crate) fn with_capacity(num_fields: usize) -> Self {
-        Self(Vec::with_capacity(num_fields))
-    }
-
     /// Append `field` to `self`.
     ///
     /// This method returns `Self` so that you can use the builder pattern to create a complex
@@ -85,10 +80,10 @@ impl<'a> StructureBuilder<'a> {
 
     /// Same as `build` except Signature is provided.
     pub(crate) fn build_with_signature<'s: 'a>(self, signature: Signature<'s>) -> Structure<'a> {
-        Structure {
-            fields: self.0,
-            signature,
-        }
+        // Nested structures would otherwise each keep room for 4 fields.
+        let mut fields = self.0;
+        fields.shrink_to_fit();
+        Structure { fields, signature }
     }
 }
 
@@ -195,7 +190,7 @@ impl<'a> Structure<'a> {
     }
 
     pub(crate) fn try_to_owned(&self) -> crate::Result<Structure<'static>> {
-        // Collecting would keep room for at least 4 fields, see `with_capacity`.
+        // Collecting would keep room for at least 4 fields, see `build_with_signature`.
         let mut fields = Vec::with_capacity(self.fields.len());
         for field in &self.fields {
             fields.push(field.try_to_owned()?.into());
@@ -209,7 +204,7 @@ impl<'a> Structure<'a> {
 
     /// Attempt to clone `self`.
     pub fn try_clone(&self) -> Result<Self, crate::Error> {
-        // Collecting would keep room for at least 4 fields, see `with_capacity`.
+        // Collecting would keep room for at least 4 fields, see `build_with_signature`.
         let mut fields = Vec::with_capacity(self.fields.len());
         for field in &self.fields {
             fields.push(field.try_clone()?);

@@ -140,7 +140,7 @@ prüfen unbekannte Erweiterungen und weiterhin unzulässige Eingaben.
 
 Der [erneute Prüflauf](https://github.com/justStellaxo/Job-FAInder/actions/runs/52174632230/job/161337585726)
 bestand. Eine [zusätzliche Prüfung](../packaging/audit_backport.py)
-vergleicht die beiden lokalen Bibliotheken mit festgehaltenen Prüfsummen
+vergleicht die lokalen Bibliotheken mit festgehaltenen Prüfsummen
 und kontrolliert die ursprünglichen Pakete getrennt auf neue Meldungen.
 Die [Herkunft von zbus](../vendor/zbus/NOTICE) und die
 [Änderung für AccessKit](../vendor/accesskit_atspi_common/NOTICE) sind
@@ -175,11 +175,17 @@ Dazu kam am 30.12.2026 ein Versuch von Hand mit einem kleinen Programm am
 echten `dbus-daemon`. Eine einzige Nachricht mit einem unbekannten Merker
 beendete die Verbindung der bisherigen Fassung. Die neue antwortete weiter.
 
-Eine Grenze bleibt: Verschachtelte Werte belegen beim Lesen weiterhin ein
-Vielfaches ihrer Größe, gemessen etwa das 580-fache statt vorher das
-2.250-fache. Ein Programm auf demselben Rechner kann mit sehr großen
-Nachrichten also weiterhin viel Speicher belegen. Die Korrektur gehört zum
-Stand 0.4.1.
+Eine unabhängige Prüfung verglich beide Fassungen mit rund 30.000 erzeugten
+gültigen Nachrichten. Die neue las sie gleich, bis auf eine Regel für
+Empfänger, die jetzt der D-Bus-Spezifikation folgt. Mit dem echten
+Bildschirmleser Orca ist dieser Stand noch nicht geprüft.
+
+Zwei Grenzen bleiben. Verschachtelte Werte belegen beim Lesen weiterhin ein
+Vielfaches ihrer Größe, in den Messungen bis etwa zum 700-fachen statt vorher
+zum 2.320-fachen. Und das Lesen dauert: 128 KiB mit sehr tief verschachtelten
+Werten brauchten vorher wie nachher gut zwei Sekunden. Ein Programm auf
+demselben Rechner kann die App mit solchen Nachrichten also weiterhin
+bremsen. Die Korrektur gehört zum Stand 0.4.1.
 
 ### Speicherbedarf der Plattformprüfung
 

@@ -683,11 +683,7 @@ impl<'de> SignatureSeed<'de> {
     {
         let mut i = 1;
         let signature_end = self.signature.len() - 1;
-        // Nested structures would otherwise each keep room for 4 fields.
-        let num_fields = SignatureParser::new(self.signature.slice(i..signature_end).as_ref())
-            .take_while(|field| field.is_ok())
-            .count();
-        let mut builder = StructureBuilder::with_capacity(num_fields);
+        let mut builder = StructureBuilder::new();
         while i < signature_end {
             let fields_signature = self.signature.slice(i..signature_end);
             let parser = SignatureParser::new(fields_signature.as_ref());

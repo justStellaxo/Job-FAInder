@@ -38,7 +38,8 @@ Adapted to 4.x:
   more than 16 KiB and file descriptors before the last line are errors.
 - 17: src/proxy/mod.rs. Owner changes with wrong arguments are ignored.
 - 19: src/match_rule/mod.rs. A rule reads arguments up to its last one and
-  makes no values of the others.
+  makes no values of the others. As in the specification, arg0 now is the
+  first argument itself, not the first field of a single structure.
 - 29: src/connection/socket_reader.rs. An invalid message from the bus is
   dropped and the connection goes on. zbus 4 has no table of pending calls.
   So an invalid reply is replaced by a local error reply with the name

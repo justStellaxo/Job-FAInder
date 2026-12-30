@@ -354,7 +354,8 @@ fn accessibility_match_rules_find_arguments_after_values_of_any_type() -> anyhow
 }
 
 #[test]
-fn accessibility_handshake_still_connects_and_keeps_early_messages() -> anyhow::Result<()> {
+fn accessibility_handshake_still_connects_with_an_early_message_and_descriptor()
+-> anyhow::Result<()> {
     within_limit(|| {
         // The first message comes in along with the last line, and so does its descriptor.
         let mut last = b"AGREE_UNIX_FD\r\n".to_vec();
