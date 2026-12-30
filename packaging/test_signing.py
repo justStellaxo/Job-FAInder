@@ -101,35 +101,63 @@ class SigningTests(unittest.TestCase):
                 data = product / "Contents/Resources" if platform == "mac" else product
                 self.assertEqual((data / "licenses/Carlito-OFL.txt").read_bytes(), license_text)
 
-    def test_only_the_reviewed_upstream_finding_is_covered_by_the_linux_patch(self):
-        def report(*ids):
+    def test_only_the_reviewed_upstream_findings_are_covered_by_the_linux_patches(self):
+        def report(*entries):
             return {
                 "warnings": {},
                 "vulnerabilities": {
-                    "count": len(ids),
+                    "count": len(entries),
                     "list": [
-                        {"package": {"name": "zbus", "version": "4.4.0"}, "advisory": {"id": item}}
-                        for item in ids
+                        {"package": {"name": name, "version": version}, "advisory": {"id": item}}
+                        for name, version, item in entries
                     ],
                 },
             }
 
-        known = "RUSTSEC-2026-0724"
-        audit_backport.check_report(1, report(known))
-        withdrawn = report(known)
+        known = [
+            ("zbus", "4.4.0", "RUSTSEC-2026-0724"),
+            ("zbus", "4.4.0", "RUSTSEC-2026-0740"),
+            ("zvariant", "4.2.0", "RUSTSEC-2026-0741"),
+        ]
+        audit_backport.check_report(1, report(*known))
+        audit_backport.check_report(1, report(*reversed(known)))
+        withdrawn = report(*known)
         withdrawn["warnings"]["yanked"] = [{"package": {"name": "zbus"}}]
         with self.assertRaises(RuntimeError):
             audit_backport.check_report(1, withdrawn)
         with self.assertRaises(RuntimeError):
-            audit_backport.check_report(1, report(known), "error: couldn't check if the package is yanked")
-        for status, findings in [
-            (0, ()), (2, (known,)), (1, ("new",)), (1, (known, "new"))
-        ]:
+            audit_backport.check_report(1, report(*known), "error: couldn't check if the package is yanked")
+        new = ("zbus", "4.4.0", "new")
+        miscounted = report(*known)
+        miscounted["vulnerabilities"]["count"] += 1
+        with self.assertRaises(RuntimeError):
+            audit_backport.check_report(1, miscounted)
+        cases = [(0, []), (0, known), (2, known), (1, [new]), (1, [*known, new])]
+        # Each of them has to be there, once, and for the reviewed package and version.
+        for index, (name, version, item) in enumerate(known):
+            others = known[:index] + known[index + 1:]
+            cases += [(1, others), (1, [*others, new]), (1, [*known, known[index]])]
+            cases += [(1, [*others, (name, "9.9.9", item)]), (1, [*others, ("other", version, item)])]
+        for status, findings in cases:
             with self.subTest(status=status, findings=findings), self.assertRaises(RuntimeError):
                 audit_backport.check_report(status, report(*findings))
 
+    def test_changed_versions_or_sources_of_local_libraries_need_a_review(self):
+        audit_backport.check_source()
+        for name, (version, digest) in audit_backport.REVIEWED.items():
+            base, suffix = version.split("+")
+            for changed in [
+                {name: (version, "0" * 64)}, {name: (f"{base}+{suffix}0", digest)}, {"other": ("1", digest)},
+            ]:
+                with (
+                    self.subTest(name=name, changed=changed),
+                    patch.dict(audit_backport.REVIEWED, changed),
+                    self.assertRaises(RuntimeError),
+                ):
+                    audit_backport.check_source()
+
     def test_local_library_keeps_its_notice_license_and_build_revision(self):
-        for name, version in (("zbus", "4.4.0"), ("accesskit_atspi_common", "0.10.1")):
+        for name, (version, _) in audit_backport.REVIEWED.items():
             with self.subTest(name=name):
                 self.check_local_license(name, version)
 
@@ -137,7 +165,7 @@ class SigningTests(unittest.TestCase):
         crate = bundle.ROOT / "vendor" / name
         app = {"id": "app", "name": "jobfinder", "version": "0", "source": None}
         local = {
-            "id": "backport", "name": name, "version": version + "+jobfinder.1",
+            "id": "backport", "name": name, "version": version,
             "source": None, "license": "MIT", "manifest_path": str(crate / "Cargo.toml"),
         }
         metadata = {
@@ -156,7 +184,7 @@ class SigningTests(unittest.TestCase):
             bundle.rust_licenses(self.dist / name)
         packaged = (self.dist / name / "rust-crates.txt").read_text("utf-8")
         self.assertIn(f"/tree/{os.environ['GITHUB_SHA']}/vendor/{name}", packaged)
-        self.assertNotIn(f"crates.io/crates/{name}/{version}+jobfinder", packaged)
+        self.assertNotIn(f"crates.io/crates/{name}/{version}", packaged)
         self.assertNotIn(str(bundle.ROOT), packaged)
         for notice in ("LICENSE", "NOTICE"):
             self.assertIn((crate / notice).read_text("utf-8").strip(), packaged)

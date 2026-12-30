@@ -15,6 +15,55 @@ Changes on 2026-12-27 for JobFINDER, version 4.4.0+jobfinder.1
 - Updated comments in src/message/header.rs. Removed two trailing spaces
   in src/fdo.rs. No change to public interfaces or D-Bus transport.
 
+Changes on 2026-12-30 for JobFINDER, version 4.4.0+jobfinder.2
+Advisory: https://github.com/RustSec/advisory-db/blob/main/crates/zbus/RUSTSEC-2026-0740.md
+Fix in zbus 5.19.2: https://github.com/z-galaxy/zbus/pull/2273 (34 commits)
+The numbers are the positions of the commits in that pull request.
+
+Adapted to 4.x:
+- 1, 2, 24: src/connection/socket/mod.rs. A message that counts more file
+  descriptors than came in with the handshake is an error, not a panic.
+  Descriptors of later messages stay with those. Descriptors of one message
+  that come in parts are an error.
+- 3, 4: The same file. Another protocol version ends the connection. Messages
+  of unknown types are ignored. Unknown message flags are ignored too, as
+  already in zbus 5 (src/message/header.rs).
+- 5, 6: message_len in src/message/header.rs checks the lengths in a header.
+  The buffer grows with the bytes that come in, from 256 KiB on.
+- 7, 27: src/message/fields.rs and the new src/message/raw.rs. Paths, names
+  and the signature in a received header are checked before use. Unknown
+  fields are skipped by their length, without decoding their values. In 4.x
+  this replaces decoding the whole header for each received message.
+- 9, 10, 11: src/connection/handshake/common.rs. A bare line feed, a line of
+  more than 16 KiB and file descriptors before the last line are errors.
+- 17: src/proxy/mod.rs. Owner changes with wrong arguments are ignored.
+- 19: src/match_rule/mod.rs. A rule reads arguments up to its last one and
+  makes no values of the others.
+- 29: src/connection/socket_reader.rs. An invalid message from the bus is
+  dropped and the connection goes on. zbus 4 has no table of pending calls.
+  So an invalid reply is replaced by a local error reply with the name
+  org.freedesktop.DBus.Error.InconsistentMessage, and only its call fails.
+  Streams without a match rule see that error too.
+
+In zvariant and zvariant_derive, see the NOTICE files there: 14, 15, 16, 26.
+
+Not adapted, because 4.4.0 doesn't have the code or JobFINDER can't reach it:
+- 8: only for systems other than Unix, where JobFINDER has no D-Bus.
+- 12, 13, 22: server side of peer-to-peer connections, not compiled here.
+- 18: zvariant 4.2.0 has no FilePath.
+- 20: only overflows on 32-bit systems. The Linux package is 64-bit only.
+- 21: only matters after a panic of the reader. The known causes are fixed.
+- 23: only for Message::from_bytes, an unsafe function that nothing calls.
+  A connection always reads the whole header.
+- 25: only for formats that can't lend strings, such as JSON.
+- 28: only for Channel and read halves outside zbus.
+- 30, 31: behavior at the end of a connection, not a defect of the advisory.
+  In 4.x, a call on a closed connection already fails and doesn't hang.
+- 32: changes a test for Windows only.
+- 33: 4.4.0 has no unixexec addresses.
+- 34: The socket of a connection that ended on an error stays open until the
+  program drops the connection. Only the bus itself can cause that.
+
 Verify with the JobFINDER Linux tests in native/linux_accessibility.rs and
 packaging/linux/reader.py. The independent audit of the base crate is in
 packaging/audit_backport.py. Remove the local override, Linux test dependency

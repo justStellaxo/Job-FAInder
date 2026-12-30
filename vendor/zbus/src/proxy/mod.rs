@@ -3,7 +3,10 @@
 use enumflags2::{bitflags, BitFlags};
 use event_listener::{Event, EventListener};
 use futures_core::{ready, stream};
-use futures_util::{future::Either, stream::Map};
+use futures_util::{
+    future::{self, Either, Ready},
+    stream::FilterMap,
+};
 use ordered_stream::{join as join_streams, FromFuture, Join, OrderedStream, PollResult};
 use static_assertions::assert_impl_all;
 use std::{
@@ -1004,11 +1007,15 @@ impl<'a> Proxy<'a> {
             stream: dbus_proxy
                 .receive_name_owner_changed_with_args(&[(0, self.destination().as_str())])
                 .await?
-                .map(Box::new(move |signal| {
-                    let args = signal.args().unwrap();
-                    let new_owner = args.new_owner().as_ref().map(|owner| owner.to_owned());
+                // A peer can send this signal with any arguments. We ignore one with the wrong
+                // ones.
+                .filter_map(Box::new(|signal| {
+                    let new_owner = signal
+                        .args()
+                        .ok()
+                        .map(|args| args.new_owner().as_ref().map(|owner| owner.to_owned()));
 
-                    new_owner
+                    future::ready(new_owner)
                 })),
             name: self.destination().clone(),
         })
@@ -1065,9 +1072,11 @@ impl From<MethodFlags> for Flags {
     }
 }
 
-type OwnerChangedStreamMap<'a> = Map<
+type NewOwner = Option<UniqueName<'static>>;
+type OwnerChangedStreamMap<'a> = FilterMap<
     fdo::NameOwnerChangedStream<'a>,
-    Box<dyn FnMut(fdo::NameOwnerChanged) -> Option<UniqueName<'static>> + Send + Sync + Unpin>,
+    Ready<Option<NewOwner>>,
+    Box<dyn FnMut(fdo::NameOwnerChanged) -> Ready<Option<NewOwner>> + Send + Sync + Unpin>,
 >;
 
 /// A [`stream::Stream`] implementation that yields `UniqueName` when the bus owner changes.
@@ -1180,15 +1189,10 @@ impl<'a> SignalStream<'a> {
                         Some(Either::Left(Ok(msg))) => {
                             let signal = NameOwnerChanged::from_message(msg)
                                 .expect("`NameOwnerChanged` signal stream got wrong message");
-                            {
-                                break signal
-                                    .args()
-                                    // SAFETY: The filtering code couldn't have let this through if
-                                    // args were not in order.
-                                    .expect("`NameOwnerChanged` signal has no args")
-                                    .new_owner()
-                                    .as_ref()
-                                    .map(UniqueName::to_owned);
+                            // A peer can send this signal with any arguments. We ignore one with
+                            // the wrong ones, and wait for the reply.
+                            if let Ok(args) = signal.args() {
+                                break args.new_owner().as_ref().map(UniqueName::to_owned);
                             }
                         }
                         Some(Either::Left(Err(_))) => (),

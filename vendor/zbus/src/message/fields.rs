@@ -2,11 +2,11 @@ use serde::{Deserialize, Serialize};
 use static_assertions::assert_impl_all;
 use std::num::NonZeroU32;
 use zbus_names::{BusName, ErrorName, InterfaceName, MemberName, UniqueName};
-use zvariant::{ObjectPath, Signature, Type};
+use zvariant::{serialized, ObjectPath, Signature, Type};
 
 use crate::{
-    message::{Field, FieldCode, Header, Message},
-    Result,
+    message::{header::MIN_MESSAGE_SIZE, raw::Reader, Field, FieldCode, Header, Message},
+    Error, Result,
 };
 
 // It's actually 10 (and even not that) but let's round it to next 8-byte alignment
@@ -179,6 +179,94 @@ impl QuickFields {
         })
     }
 
+    /// Read the header fields of a received message, which take `fields_len` bytes.
+    ///
+    /// Each path, name and signature is checked, as the methods below panic on an invalid one.
+    /// Fields with unknown codes are skipped, whatever the types of their values.
+    pub fn read(msg: &serialized::Data<'_, '_>, fields_len: u32) -> Result<Self> {
+        let mut fields = Self::default();
+        read_fields(msg, fields_len, |code, signature, value| {
+            let string = |expected: &[u8]| {
+                let mut value = value.clone();
+                let string = match expected {
+                    _ if signature != expected => None,
+                    b"g" => value.signature(),
+                    _ => value.string(),
+                };
+                string.ok_or(Error::InvalidField)
+            };
+            match code {
+                PATH => {
+                    let path = ObjectPath::try_from(string(b"o")?)?;
+                    fields.path = FieldPos::new(msg, Some(&path));
+                }
+                INTERFACE => {
+                    let name = InterfaceName::try_from(string(b"s")?)?;
+                    fields.interface = FieldPos::new(msg, Some(&name));
+                }
+                MEMBER => {
+                    let name = MemberName::try_from(string(b"s")?)?;
+                    fields.member = FieldPos::new(msg, Some(&name));
+                }
+                ERROR_NAME => {
+                    let name = ErrorName::try_from(string(b"s")?)?;
+                    fields.error_name = FieldPos::new(msg, Some(&name));
+                }
+                DESTINATION => {
+                    let name = BusName::try_from(string(b"s")?)?;
+                    fields.destination = FieldPos::new(msg, Some(&name));
+                }
+                SENDER => {
+                    let name = UniqueName::try_from(string(b"s")?)?;
+                    fields.sender = FieldPos::new(msg, Some(&name));
+                }
+                SIGNATURE => {
+                    let signature = Signature::try_from(string(b"g")?)?;
+                    fields.signature = FieldPos::new(msg, Some(&signature));
+                }
+                code => fields.read_number(code, signature, value)?,
+            }
+
+            Ok(())
+        })?;
+
+        Ok(fields)
+    }
+
+    /// Read only the header fields that are numbers: how many file descriptors the message has, and
+    /// which message it replies to.
+    ///
+    /// So this also reads the fields of an invalid message, whatever is wrong with the others. It
+    /// only fails if the fields can't be told apart, or if one of the two is invalid.
+    pub fn read_numbers(msg: &serialized::Data<'_, '_>, fields_len: u32) -> Result<Self> {
+        let mut fields = Self::default();
+        read_fields(msg, fields_len, |code, signature, value| match code {
+            0 => Ok(()),
+            code => fields.read_number(code, signature, value),
+        })?;
+
+        Ok(fields)
+    }
+
+    /// Take the value of a field that is a number. Those with unknown codes are ignored.
+    fn read_number(&mut self, code: u8, signature: &[u8], value: &Reader<'_>) -> Result<()> {
+        let number = || match signature {
+            b"u" => value.clone().u32().ok_or(Error::InvalidField),
+            _ => Err(Error::InvalidField),
+        };
+        match code {
+            0 => return Err(Error::InvalidField),
+            REPLY_SERIAL => {
+                let serial = NonZeroU32::new(number()?);
+                self.reply_serial = Some(serial.ok_or(Error::InvalidSerial)?);
+            }
+            UNIX_FDS => self.unix_fds = Some(number()?),
+            _ => (),
+        }
+
+        Ok(())
+    }
+
     pub fn path<'m>(&self, msg: &'m Message) -> Option<ObjectPath<'m>> {
         self.path.read(msg.data())
     }
@@ -214,6 +302,37 @@ impl QuickFields {
     pub fn unix_fds(&self) -> Option<u32> {
         self.unix_fds
     }
+}
+
+const PATH: u8 = FieldCode::Path as u8;
+const INTERFACE: u8 = FieldCode::Interface as u8;
+const MEMBER: u8 = FieldCode::Member as u8;
+const ERROR_NAME: u8 = FieldCode::ErrorName as u8;
+const REPLY_SERIAL: u8 = FieldCode::ReplySerial as u8;
+const DESTINATION: u8 = FieldCode::Destination as u8;
+const SENDER: u8 = FieldCode::Sender as u8;
+const SIGNATURE: u8 = FieldCode::Signature as u8;
+const UNIX_FDS: u8 = FieldCode::UnixFDs as u8;
+
+/// Call `read` with the code, the type and the position of the value of each header field in `msg`.
+fn read_fields<F>(msg: &serialized::Data<'_, '_>, fields_len: u32, mut read: F) -> Result<()>
+where
+    F: FnMut(u8, &[u8], &Reader<'_>) -> Result<()>,
+{
+    let end = MIN_MESSAGE_SIZE + fields_len as usize;
+    let header = msg.get(..end).ok_or(Error::InvalidField)?;
+    let mut reader = Reader::new(header, MIN_MESSAGE_SIZE, msg.context().endian());
+    while !reader.is_done() {
+        reader.padding(8).ok_or(Error::InvalidField)?;
+        let code = reader.u8().ok_or(Error::InvalidField)?;
+        let mut value = reader.clone();
+        // The value is in an array, in the structure of the field, and in a variant.
+        reader.skip_variant(2).ok_or(Error::InvalidField)?;
+        let signature = value.variant_signature().ok_or(Error::InvalidField)?;
+        read(code, signature, &value)?;
+    }
+
+    Ok(())
 }
 
 impl<'m> Default for Fields<'m> {

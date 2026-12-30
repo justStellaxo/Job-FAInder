@@ -154,6 +154,29 @@ betreffen `quick-xml` beim Übersetzen der Bildschirmleseranbindung.
 Die oben beschriebenen Korrekturen gehören zum Stand 0.3.0. Das bereits
 veröffentlichte Linux-Paket 0.2.0 ist unverändert.
 
+Am 29.12.2026 kamen zwei Meldungen dazu:
+[RUSTSEC-2026-0740](https://rustsec.org/advisories/RUSTSEC-2026-0740) für
+`zbus` und [RUSTSEC-2026-0741](https://rustsec.org/advisories/RUSTSEC-2026-0741)
+für `zvariant`. Ein anderes Programm auf demselben Rechner konnte damit die
+Verbindung zum Bildschirmleser beenden oder viel Speicher belegen. Für die
+Fassungen 4.x gibt es keine Korrektur des Projekts. JobFINDER überträgt sie
+deshalb aus der [Änderung für 5.x](https://github.com/z-galaxy/zbus/pull/2273),
+soweit die Fehler in 4.x vorkommen und die App sie erreichen kann. Zu jedem
+der 34 Teile steht die Entscheidung in der [Herkunft von zbus](../vendor/zbus/NOTICE).
+Die Änderungen an [zvariant](../vendor/zvariant/NOTICE) und
+[zvariant_derive](../vendor/zvariant_derive/NOTICE) sind dort beschrieben.
+Auch hier gibt es keine Ausnahme in der Audit-Konfiguration.
+
+Die [Tests](../native/linux_accessibility.rs) brauchen weder einen Bus noch
+ein Netz. Jede übernommene Korrektur wurde zur Gegenprobe einzeln
+zurückgenommen, dann schlug jeweils ein Test fehl.
+
+Eine Grenze bleibt: Verschachtelte Werte belegen beim Lesen weiterhin ein
+Vielfaches ihrer Größe, gemessen etwa das 580-fache statt vorher das
+2.250-fache. Ein Programm auf demselben Rechner kann mit sehr großen
+Nachrichten also weiterhin viel Speicher belegen. Die Korrektur gehört zum
+Stand 0.4.1.
+
 ### Speicherbedarf der Plattformprüfung
 
 Am 27.12.2026 wurden die [bisherige Prüfung](https://github.com/justStellaxo/Job-FAInder/actions/runs/52174632261)

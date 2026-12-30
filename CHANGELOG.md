@@ -36,6 +36,9 @@ entsteht deshalb **keine** automatische Sicherung.
 - Bei sehr langen Lebensläufen reagiert die App beim Schreiben von Entwurf und
   Anschreiben deutlich schneller. Belege und Bestätigungen gehören weiterhin
   immer zum aktuellen Text.
+- Unter Linux kann ein anderes Programm auf deinem Rechner die Verbindung zum
+  Bildschirmleser nicht mehr mit einer fehlerhaften Nachricht beenden. Die App
+  übernimmt dafür [Korrekturen für D-Bus](vendor/zbus/NOTICE).
 
 ## [0.4.0](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.4.0) · Vorabversion vom 28.12.2026
 

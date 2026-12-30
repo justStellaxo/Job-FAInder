@@ -7,10 +7,9 @@ use std::{
 
 use serde::{de, Deserialize, Serialize};
 use static_assertions::assert_impl_all;
-use zvariant::Structure;
 
 use crate::{
-    message::Type,
+    message::{raw::Reader, Message, Type},
     names::{BusName, InterfaceName, MemberName, UniqueName},
     zvariant::{ObjectPath, Str, Type as VariantType},
     Error, Result,
@@ -292,37 +291,47 @@ impl<'m> MatchRule<'m> {
         if self.args().is_empty() && self.arg_paths().is_empty() {
             return Ok(true);
         }
+
+        Ok(self.matches_args(msg).unwrap_or(false))
+    }
+
+    /// Whether `msg` has all the arguments of this rule.
+    ///
+    /// This reads the arguments of `msg` one by one, up to the last one that the rule has. It skips
+    /// those that the rule doesn't have, without making values of them. The result is `None` if
+    /// `msg` has no such argument, or if its body isn't valid up to there.
+    fn matches_args(&self, msg: &Message) -> Option<bool> {
+        // Both are in the order of the indices.
+        let mut args = self.args().iter().peekable();
+        let mut paths = self.arg_paths().iter().peekable();
         let body = msg.body();
-        let structure = match body.deserialize::<Structure<'_>>() {
-            Ok(s) => s,
-            Err(_) => return Ok(false),
-        };
-        let args = structure.fields();
+        let signature = body.signature()?;
+        let mut rest = signature.as_bytes();
+        let mut reader = Reader::new(body.data(), 0, body.data().context().endian());
+        let mut index = 0;
 
-        for (i, arg) in self.args() {
-            match args.get(*i as usize) {
-                Some(msg_arg) => match <&str>::try_from(msg_arg) {
-                    Ok(msg_arg) if arg != msg_arg => return Ok(false),
-                    Ok(_) => (),
-                    Err(_) => return Ok(false),
-                },
-                None => return Ok(false),
+        while args.peek().is_some() || paths.peek().is_some() {
+            let arg = args.next_if(|(i, _)| *i == index);
+            let path = paths.next_if(|(i, _)| *i == index);
+            let expected = match (rest.first()?, arg, path) {
+                (_, None, None) => None,
+                (b's', Some((_, expected)), None) => Some(expected.as_str()),
+                (b'o', None, Some((_, expected))) => Some(expected.as_str()),
+                // The argument is of another type.
+                _ => return Some(false),
+            };
+            if let Some(expected) = expected {
+                if reader.string()? != expected {
+                    return Some(false);
+                }
+                rest = &rest[1..];
+            } else {
+                rest = reader.skip_value(rest, 0)?;
             }
+            index += 1;
         }
 
-        // Path args
-        for (i, path) in self.arg_paths() {
-            match args.get(*i as usize) {
-                Some(msg_arg) => match <ObjectPath<'_>>::try_from(msg_arg) {
-                    Ok(msg_arg) if *path != msg_arg => return Ok(false),
-                    Ok(_) => (),
-                    Err(_) => return Ok(false),
-                },
-                None => return Ok(false),
-            }
-        }
-
-        Ok(true)
+        Some(true)
     }
 }
 

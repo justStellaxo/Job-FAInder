@@ -75,6 +75,9 @@ impl From<EndianSig> for Endian {
 }
 
 /// Message header representing the D-Bus type of the message.
+///
+/// As the D-Bus specification requires, a connection ignores a well-formed message of any other
+/// type. A message of type 0 isn't well-formed: the specification defines that type as invalid.
 #[repr(u8)]
 #[derive(
     Debug, Copy, Clone, Deserialize_repr, PartialEq, Eq, Hash, Serialize_repr, VariantType,
@@ -123,6 +126,7 @@ assert_impl_all!(Flags: Send, Sync, Unpin);
 pub struct PrimaryHeader {
     endian_sig: EndianSig,
     msg_type: Type,
+    #[serde(deserialize_with = "known_flags")]
     flags: BitFlags<Flags>,
     protocol_version: u8,
     body_len: u32,
@@ -268,7 +272,7 @@ macro_rules! get_field_u32 {
 
 impl<'m> Header<'m> {
     /// Create a new `Header` instance.
-    pub(super) fn new(primary: PrimaryHeader, fields: Fields<'m>) -> Self {
+    pub(crate) fn new(primary: PrimaryHeader, fields: Fields<'m>) -> Self {
         Self { primary, fields }
     }
 
@@ -352,6 +356,34 @@ impl<'m> Header<'m> {
         get_field_u32!(self, UnixFDs)
     }
 }
+
+/// The length of a message with a body of `body_len` bytes and `fields_len` bytes of header fields.
+pub(crate) fn message_len(body_len: u32, fields_len: u32) -> Result<usize, Error> {
+    // Within the limits of the specification, the lengths add up to no more than a 32-bit `usize`
+    // holds.
+    if fields_len > MAX_ARRAY_LEN || body_len as usize > MAX_MESSAGE_SIZE {
+        return Err(Error::ExcessData);
+    }
+    let header_len = MIN_MESSAGE_SIZE + fields_len as usize;
+    let len = header_len + crate::padding_for_8_bytes(header_len) + body_len as usize;
+    if len > MAX_MESSAGE_SIZE {
+        return Err(Error::ExcessData);
+    }
+
+    Ok(len)
+}
+
+/// Deserialize message flags, without those that zbus doesn't know, which the D-Bus specification
+/// requires to be ignored.
+fn known_flags<'de, D>(deserializer: D) -> Result<BitFlags<Flags>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    u8::deserialize(deserializer).map(BitFlags::from_bits_truncate)
+}
+
+/// The most bytes that the elements of an array, such as that of the header fields, can take.
+const MAX_ARRAY_LEN: u32 = 64 * 1024 * 1024; // 64 MiB
 
 static SERIAL_NUM: AtomicU32 = AtomicU32::new(1);
 
