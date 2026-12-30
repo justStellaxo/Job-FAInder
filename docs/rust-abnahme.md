@@ -171,6 +171,10 @@ Die [Tests](../native/linux_accessibility.rs) brauchen weder einen Bus noch
 ein Netz. Jede übernommene Korrektur wurde zur Gegenprobe einzeln
 zurückgenommen, dann schlug jeweils ein Test fehl.
 
+Dazu kam am 30.12.2026 ein Versuch von Hand mit einem kleinen Programm am
+echten `dbus-daemon`. Eine einzige Nachricht mit einem unbekannten Merker
+beendete die Verbindung der bisherigen Fassung. Die neue antwortete weiter.
+
 Eine Grenze bleibt: Verschachtelte Werte belegen beim Lesen weiterhin ein
 Vielfaches ihrer Größe, gemessen etwa das 580-fache statt vorher das
 2.250-fache. Ein Programm auf demselben Rechner kann mit sehr großen
