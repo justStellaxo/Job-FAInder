@@ -271,6 +271,10 @@ noch E-Mails verschickt.
   Projekte zusammen weniger als 24 GB Arbeitsspeicher belegen. Laufende Builds
   werden nicht abgebrochen. Kleine gezielte Tests gehen immer.
 - **Vor jedem Push** bleiben Format, Clippy und die regulären Tests Pflicht.
+- **Nach jedem Zusammenführen** löscht die leitende Sitzung den Arbeitsordner
+  des Zweigs samt Bauergebnissen, veraltete eigene Bauordner und eigene
+  Testreste. Vorher prüft sie, dass alles übernommen und hochgeladen ist und
+  nichts den Ordner benutzt. Belege, Modelle, Bilder und fertige Pakete bleiben.
 
 ## Veröffentlichung
 

@@ -487,7 +487,8 @@ Der aktuelle Test für 0.2.0 prüft zusätzlich die vorherige Sicherung und
 den Schutz vor einem erneuten Schreiben durch die ältere Version. Der
 Linux-Entwicklungsstand und anschließend das [entpackte Linux-Paket aus `2beacd9`](https://github.com/justStellaxo/Job-FAInder/actions/runs/52110326737/job/161132550470)
 bestanden am 27.12.2026 alle drei Wechsel von 0.1.0, 0.1.1 und 0.1.2. Zum Wiederholen mit Xvfb und `python3-xlib` je einen alten
-und den neuen Programmordner angeben. Die Testdaten liegen getrennt vom
+und den neuen Programmordner angeben. Die Pakete vorher in die genannten
+Ordner entpacken und danach wieder löschen. Die Testdaten liegen getrennt vom
 eigenen Profil.
 
 ```sh
