@@ -8,6 +8,7 @@ mod papers;
 mod reminders;
 mod result_filters;
 mod saving;
+mod saving_paths;
 mod shell;
 mod skills;
 mod status;

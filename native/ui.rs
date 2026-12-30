@@ -429,6 +429,8 @@ pub(super) struct App {
     /// Failed saves, shown until they succeed. Text still being typed is in `typed`.
     unsaved: BTreeSet<String>,
     typed: Typed,
+    /// Focus before drawing. A button may hand it to a text field.
+    entered: Option<egui::Id>,
     /// AI answers that arrived but could not be written yet.
     unsaved_reports: apply::Reports,
     profile_unsaved: bool,
@@ -582,6 +584,7 @@ impl App {
             correction: None,
             unsaved: BTreeSet::new(),
             typed: Default::default(),
+            entered: None,
             unsaved_reports: Default::default(),
             profile_unsaved: false,
             forget_editors: false,
@@ -774,7 +777,7 @@ impl App {
     /// For text fields: write now, or once the typing pauses. Buttons and
     /// checkboxes sharing a form with text are saved at once.
     fn save_typing(&mut self, ctx: &egui::Context, key: Option<&str>) -> Result<()> {
-        if typing_interrupted(ctx) {
+        if typing_interrupted(ctx) || ctx.memory(|m| m.focused()) != self.entered {
             return match key {
                 Some(key) => self.save(key),
                 None => self.persist_profile(),
@@ -792,8 +795,10 @@ impl App {
             }
             None => self.typed.profile = true,
         }
-        // An earlier success message would now claim too much.
-        if self.status.contains("gespeichert") && !self.status.contains("nicht gespeichert") {
+        // An earlier success message would now claim too much. Anything that
+        // goes on after it, such as what to check next, stays.
+        let status = self.status.trim_end_matches('.');
+        if status.ends_with("gespeichert") && !status.ends_with("nicht gespeichert") {
             self.status.clear();
         }
         Ok(())
@@ -1584,6 +1589,7 @@ impl App {
 
     fn render(&mut self, ctx: &egui::Context) {
         self.check_typing(ctx);
+        self.entered = ctx.memory(|m| m.focused());
         self.draw(ctx);
         self.check_typing(ctx);
         if !self.typed.is_empty() {

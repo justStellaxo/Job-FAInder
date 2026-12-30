@@ -480,15 +480,24 @@ Sie ist nicht verschlüsselt. Nur eine Instanz kann denselben Arbeitsbereich
 öffnen. Im Ordner `feeds` liegen zwischengespeicherte öffentliche Antworten der
 Stellenfeeds, damit Abruflimits auch nach einem Neustart gelten.
 
-**Was du schreibst, speichert die App von selbst.** In Textfeldern wartet sie
-eine halbe Sekunde nach der letzten Taste. Schreibst du ohne Pause weiter,
-speichert sie spätestens nach zwei Sekunden. Sofort speichert sie, wenn du
-etwas anklickst, das Feld, die Stelle, die Seite oder das Profil wechselst,
-zu einem anderen Fenster gehst oder die App schließt. Auch vor einem Export,
-einer Sicherung, einer Suche und einer KI-Anfrage ist dein Text gespeichert.
-Nur wenn die App oder der Rechner abstürzt, können die letzten höchstens
-zwei Sekunden deiner Eingabe fehlen. Klappt das Speichern nicht, siehst du
-eine Meldung mit **Erneut speichern**. Dein Text bleibt so lange in der App.
+**Diese Angaben speichert die App beim Tippen von selbst:** Entwurf,
+Anschreiben, E-Mail, Notizen, Aufgaben, Kontakte und Termine, Angaben zur
+Bewerbung, deine Kontaktdaten sowie Suche und Filter. Sie wartet eine halbe
+Sekunde nach der letzten Taste. Schreibst du ohne Pause weiter, speichert sie
+spätestens nach zwei Sekunden. Sofort speichert sie, wenn du etwas anklickst,
+das Feld, die Stelle, die Seite oder das Profil wechselst, zu einem anderen
+Fenster gehst oder die App schließt. Auch vor einem Export, einer Sicherung,
+einer Suche und einer KI-Anfrage ist dieser Text gespeichert.
+
+Wenn die App oder der Rechner abstürzt oder du die App gewaltsam beendest,
+etwa im Task-Manager, können bis zu zwei Sekunden deiner Eingabe fehlen.
+Klappt das Speichern nicht, siehst du eine Meldung mit **Erneut speichern**.
+Dein Text bleibt so lange in der App.
+
+**Formulare und Vorschauen speichert die App erst, wenn du sie übernimmst.**
+Das gilt zum Beispiel für eine eigene Stelle, eingefügten Lebenslauftext und
+Links aus Jobalarmen. Vorher gehen sie beim Schließen verloren. Die App warnt
+dich davor.
 
 Unter **Einstellungen** kannst du mit **Sicherung aller Profile erstellen**
 eine private Kopie anlegen. Sie enthält auch begonnene Entwürfe,

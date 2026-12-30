@@ -585,6 +585,27 @@ fn closing_right_after_the_last_letter_loses_nothing() -> Result<()> {
 }
 
 #[test]
+fn typing_removes_only_plain_messages_about_an_earlier_save() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx, _) = workspace(dir.path())?;
+    for (message, stays) in [
+        ("Profil gespeichert", false),
+        ("PDF-Mappe gespeichert.", false),
+        (
+            "Stellenentwurf gespeichert. Bitte neue Angaben prüfen.",
+            true,
+        ),
+        ("Noch nicht gespeichert", true),
+    ] {
+        app.status = message.into();
+        write_note(&mut app, &ctx);
+        assert_eq!(app.status == message, stays, "{message}: {}", app.status);
+        after(&mut app, &ctx, 0.5, vec![]);
+    }
+    Ok(())
+}
+
+#[test]
 fn a_failed_late_save_is_reported_and_keeps_the_text() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let (mut app, ctx, key) = workspace(dir.path())?;

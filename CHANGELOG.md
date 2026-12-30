@@ -38,8 +38,8 @@ entsteht deshalb **keine** automatische Sicherung.
   immer zum aktuellen Text.
 - Beim Tippen wartet die App nicht mehr nach jeder Taste auf die Festplatte.
   Sie speichert nach einer kurzen Pause, spätestens nach zwei Sekunden, und
-  sofort, wenn du etwas anklickst, wechselst oder die App schließt. Nur bei
-  einem Absturz kann die letzte Eingabe fehlen.
+  sofort, wenn du etwas anklickst, wechselst oder die App schließt. Stürzt
+  die App ab oder beendest du sie gewaltsam, kann die letzte Eingabe fehlen.
 
 ## [0.4.0](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.4.0) · Vorabversion vom 28.12.2026
 

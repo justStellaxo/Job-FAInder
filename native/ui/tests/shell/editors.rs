@@ -248,6 +248,7 @@ fn cancelling_the_optional_ai_panel_keeps_the_draft_undo_history() -> Result<()>
     type_in(&mut app, &ctx, "Eigener Entwurf", "Berlin");
     press_at(&mut app, &ctx, TALL, "Lebenslauf mit KI anpassen");
     press_at(&mut app, &ctx, TALL, "Abbrechen");
+    assert_eq!(app.db.load(app.id)?.entries[&key].draft, "Berlin");
     undo_in(&mut app, &ctx, "Eigener Entwurf");
     app.finish_typing();
     assert_ne!(app.db.load(app.id)?.entries[&key].draft, "Berlin");
