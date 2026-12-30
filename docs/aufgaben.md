@@ -271,8 +271,19 @@ noch E-Mails verschickt.
   Projekte zusammen weniger als 24 GB Arbeitsspeicher belegen. Laufende Builds
   werden nicht abgebrochen. Kleine gezielte Tests gehen immer.
 - **Vor jedem Push** bleiben Format, Clippy und die regulären Tests Pflicht.
+- **Nach jedem Zusammenführen** löscht die leitende Sitzung den Arbeitsordner
+  des Zweigs samt Bauergebnissen, veraltete eigene Bauordner und eigene
+  Testreste. Vorher prüft sie, dass alles übernommen und hochgeladen ist und
+  nichts den Ordner benutzt. Belege, Modelle, Bilder und fertige Pakete bleiben.
 
 ## Veröffentlichung
+
+**0.4.1 ist als Entwurf in Vorbereitung.** Die [Änderungen](../CHANGELOG.md), die
+[Versionshinweise](versionshinweise-0.4.1.md) und der
+[Umstieg](rust-desktop.md#wechsel-auf-041) sind beschrieben. Zum Entwurf gehören
+Pakete für Windows, Linux und erstmals seit 0.2.0 wieder für macOS. Ihre Größen
+und Prüfsummen stehen in der [Paketprüfung](rust-abnahme.md#041-in-vorbereitung).
+Über die Veröffentlichung entscheidet der Nutzer.
 
 **Die [Vorabversion 0.4.0](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.4.0) ist seit dem 28.12.2026
 öffentlich.** Die [Änderungen](../CHANGELOG.md), die
@@ -280,12 +291,9 @@ noch E-Mails verschickt.
 [Umstieg](rust-desktop.md#wechsel-auf-040) sind beschrieben. Die
 [Downloadprüfung](rust-abnahme.md#040-als-öffentliche-vorabversion) bestätigte
 beide Pakete und ihre Prüfsummen ohne Anmeldung. Ein Mac-Paket fehlt.
-0.4.0 enthält alles aus dem Entwurf 0.3.0. Dieser bleibt unverändert liegen.
-
-Der [Entwurf 0.3.0 für Linux und Windows](rust-abnahme.md#030-als-entwurf)
-enthält die [Änderungen an Suche, Profil und Lebenslauf](../CHANGELOG.md).
-Die Pakete und ihre Prüfsummen liegen auf GitHub. Er ist durch 0.4.0
-überholt. Bei beiden Versuchen für macOS war kein Rechner frei.
+0.4.0 enthält alles aus dem [Entwurf 0.3.0](rust-abnahme.md#030-als-entwurf).
+Dieser wurde nie veröffentlicht und am 30.12.2026 auf Wunsch des Nutzers
+von GitHub gelöscht.
 
 Die lokale KI Glimmer und die Korrekturen vom 28.12.2026 gehören
 zu 0.4.0. Sie sind weder im Entwurf 0.3.0 noch in der öffentlichen
