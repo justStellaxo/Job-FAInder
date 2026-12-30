@@ -213,6 +213,7 @@ fn both_final_statuses_can_be_chosen_with_application_details() -> Result<()> {
     press_at(&mut app, &ctx, TALL, "Termin hinzufügen");
     edit(&mut app, &ctx, "Termin (", "2029-03-18 10:30");
     edit(&mut app, &ctx, "Anlass", "Rückfrage");
+    app.finish_typing();
     let e = &app.db.load(app.id)?.entries[&key];
     assert_eq!(e.channel, "Portal");
     assert_eq!(e.people[0].name, "Alex Beispiel");

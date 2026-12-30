@@ -887,7 +887,7 @@ impl App {
             .inner;
         if edit {
             self.approved = false;
-            self.save(key)?;
+            self.save_typing(ui.ctx(), Some(key))?;
         }
         Ok(())
     }
@@ -922,7 +922,7 @@ impl App {
             });
         if edit {
             self.approved = false;
-            self.save(key)?;
+            self.save_typing(ui.ctx(), Some(key))?;
         }
         Ok(())
     }
@@ -1340,7 +1340,7 @@ impl App {
             self.apply.saved_mail = None;
             self.apply.mail_proof = None;
             self.refresh_review(key);
-            self.save(key)?;
+            self.save_typing(ui.ctx(), Some(key))?;
             if discard {
                 self.saved("E-Mail-Entwurf verworfen");
             }
@@ -1450,6 +1450,7 @@ impl App {
     }
 
     pub(super) fn export_to(&mut self, key: &str, export: Export, path: PathBuf) -> Result<()> {
+        self.finish_typing();
         self.refresh_review(key);
         let e = &self.w.entries[key];
         ensure!(

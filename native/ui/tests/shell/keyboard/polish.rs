@@ -302,6 +302,7 @@ fn correcting_the_start_of_a_selected_list_keeps_the_caret_in_the_edited_role() 
     for text in ["S", "e", "nior "] {
         output(&mut app, &ctx, NORMAL, vec![Input::Text(text.into())]);
     }
+    app.finish_typing();
     assert_eq!(app.db.load(app.id)?.profile.query, "Senior Rust, Java");
     press(&mut app, &ctx, NORMAL, Modifiers::NONE, Key::Enter);
     let out = settled(&mut app, &ctx, NORMAL);
@@ -498,6 +499,7 @@ fn select_all_replaces_roles_and_the_unfinished_term_even_in_one_frame() -> Resu
                 NORMAL,
                 vec![select(true), select(false), insert],
             );
+            app.finish_typing();
             assert_eq!(
                 app.db.load(app.id)?.profile.query,
                 expected,

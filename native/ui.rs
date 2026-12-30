@@ -220,6 +220,28 @@ fn typing(ctx: &egui::Context) -> bool {
         .is_some_and(|id| egui::TextEdit::load_state(ctx, id).is_some())
 }
 
+/// Anything but further typing ends the wait for a pause, before it can act
+/// on the text or lead away from it.
+/// Whole passages are pasted or cut once, not letter by letter.
+fn typing_interrupted(ctx: &egui::Context) -> bool {
+    !typing(ctx)
+        || ctx.input(|i| {
+            !i.focused
+                || i.viewport().close_requested()
+                || i.events.iter().any(|event| {
+                    matches!(
+                        event,
+                        egui::Event::PointerButton { .. }
+                            | egui::Event::Touch { .. }
+                            | egui::Event::Paste(_)
+                            | egui::Event::Cut
+                            | egui::Event::AccessKitActionRequest(_)
+                            | egui::Event::WindowFocused(false)
+                    )
+                })
+        })
+}
+
 fn pressed_once(ctx: &egui::Context, modifiers: Modifiers, key: Key) -> bool {
     ctx.input(|i| {
         i.events.iter().any(|event| {
@@ -404,7 +426,11 @@ pub(super) struct App {
     undo: Option<Undo>,
     /// Stage chosen for an application already sent, waiting for confirmation.
     correction: Option<details::Correction>,
+    /// Failed saves, shown until they succeed. Text still being typed is in `typed`.
     unsaved: BTreeSet<String>,
+    typed: Typed,
+    /// Focus before drawing. A button may hand it to a text field.
+    entered: Option<egui::Id>,
     /// AI answers that arrived but could not be written yet.
     unsaved_reports: apply::Reports,
     profile_unsaved: bool,
@@ -436,6 +462,35 @@ struct Task {
     key: Option<String>,
     /// Must run to its end, for example a form that may already be sent.
     firm: bool,
+}
+
+/// Seconds without a key before typed text is written.
+const TYPING_PAUSE: f64 = 0.5;
+/// Longest wait while the typing goes on.
+const TYPING_LIMIT: f64 = 2.;
+
+/// Text that is already in the workspace but not on the disk, because waiting
+/// for the disk after every key slows down typing. Only names what to write:
+/// a save always takes the current text, never an earlier copy.
+#[derive(Default)]
+struct Typed {
+    entries: BTreeSet<String>,
+    profile: bool,
+    /// Time of the first and of the latest key since the last save.
+    since: f64,
+    last: f64,
+    focus: Option<egui::Id>,
+}
+
+impl Typed {
+    fn is_empty(&self) -> bool {
+        self.entries.is_empty() && !self.profile
+    }
+
+    /// Seconds left until the text has to be written.
+    fn left(&self, now: f64) -> f64 {
+        (self.last + TYPING_PAUSE).min(self.since + TYPING_LIMIT) - now
+    }
 }
 
 struct Search {
@@ -528,6 +583,8 @@ impl App {
             undo: None,
             correction: None,
             unsaved: BTreeSet::new(),
+            typed: Default::default(),
+            entered: None,
             unsaved_reports: Default::default(),
             profile_unsaved: false,
             forget_editors: false,
@@ -582,7 +639,7 @@ impl App {
         self.settled()?;
         self.profiles = self.db.profiles()?;
         if self.profiles.iter().any(|p| p.0 == self.id) {
-            if self.profile_unsaved {
+            if self.profile_unsaved || self.typed.profile {
                 self.persist_profile()?;
             }
             self.save_entries()?;
@@ -647,6 +704,8 @@ impl App {
 
     /// The new workspace and its reminders may have been prepared on a worker.
     fn install(&mut self, id: i64, w: Workspace, reminders: reminders::State) {
+        // Saved by the caller. It must never reach the new profile.
+        self.typed = Typed::default();
         self.profile_unsaved = false;
         self.close_unsaved = false;
         self.switch_inputs(id);
@@ -678,6 +737,7 @@ impl App {
     }
 
     fn select(&mut self, key: Option<String>) {
+        self.finish_typing();
         self.view.cursor = None;
         self.detail.returning = None;
         self.detail.related = None;
@@ -714,7 +774,68 @@ impl App {
         message.clone_into(&mut self.status);
     }
 
+    /// For text fields: write now, or once the typing pauses. Buttons and
+    /// checkboxes sharing a form with text are saved at once.
+    fn save_typing(&mut self, ctx: &egui::Context, key: Option<&str>) -> Result<()> {
+        if typing_interrupted(ctx) || ctx.memory(|m| m.focused()) != self.entered {
+            return match key {
+                Some(key) => self.save(key),
+                None => self.persist_profile(),
+            };
+        }
+        let now = ctx.input(|i| i.time);
+        if self.typed.is_empty() {
+            self.typed.since = now;
+        }
+        self.typed.last = now;
+        self.typed.focus = ctx.memory(|m| m.focused());
+        match key {
+            Some(key) => {
+                self.typed.entries.insert(key.into());
+            }
+            None => self.typed.profile = true,
+        }
+        // An earlier success message would now claim too much. Anything that
+        // goes on after it, such as what to check next, stays.
+        let status = self.status.trim_end_matches('.');
+        if status.ends_with("gespeichert") && !status.ends_with("nicht gespeichert") {
+            self.status.clear();
+        }
+        Ok(())
+    }
+
+    /// Write typed text now. A failure is reported and kept for another try
+    /// exactly like any other failed save.
+    fn finish_typing(&mut self) {
+        let typed = std::mem::take(&mut self.typed);
+        if typed.profile
+            && let Err(err) = self.persist_profile()
+        {
+            self.error = err.to_string();
+        }
+        for key in &typed.entries {
+            if let Err(err) = self.save(key) {
+                self.error = err.to_string();
+            }
+        }
+    }
+
+    /// Called before and after drawing: before, so that no action can work
+    /// with an older state on the disk, and after for what the frame changed.
+    fn check_typing(&mut self, ctx: &egui::Context) {
+        if !self.typed.is_empty()
+            && (typing_interrupted(ctx)
+                || ctx.memory(|m| m.focused()) != self.typed.focus
+                || self.typed.left(ctx.input(|i| i.time)) <= 0.)
+        {
+            self.finish_typing();
+            // The status bar may already be drawn.
+            ctx.request_repaint();
+        }
+    }
+
     fn save(&mut self, key: &str) -> Result<()> {
+        self.typed.entries.remove(key);
         if let Some(e) = self.w.entries.get(key)
             && let Err(err) = self.db.save_entry(self.id, key, e)
         {
@@ -729,6 +850,7 @@ impl App {
     /// Only changes made directly to the live profile need a retry. Operations
     /// that prepare a new copy (such as CV replacement) roll back on failure.
     fn persist_profile(&mut self) -> Result<()> {
+        self.typed.profile = false;
         if let Err(error) = self.db.save_profile(self.id, &self.w.profile) {
             self.profile_unsaved = true;
             self.close_unsaved = false;
@@ -754,6 +876,7 @@ impl App {
 
     fn save_entries(&mut self) -> Result<()> {
         self.save_reports()?;
+        self.unsaved.append(&mut self.typed.entries);
         if self.unsaved.is_empty() {
             return Ok(());
         }
@@ -897,6 +1020,7 @@ impl App {
         self.status.clear();
         self.error.clear();
         self.answer.clear();
+        self.finish_typing();
         std::thread::spawn(move || {
             if !cancel.load(std::sync::atomic::Ordering::Relaxed) {
                 let _ = tx.send(f(&cancel));
@@ -971,6 +1095,7 @@ impl App {
             self.status.clear();
             self.error.clear();
         }
+        self.finish_typing();
         std::thread::spawn(move || request.execute(tx, cancel));
         Ok(())
     }
@@ -1009,7 +1134,10 @@ impl App {
             }
             Event::Batch(source, result, time) => self.add_batch(source, result, time),
             Event::Finished(cancelled) => self.end_search(cancelled)?,
-            Event::Done(apply) => apply(self)?,
+            Event::Done(apply) => {
+                self.finish_typing();
+                apply(self)?;
+            }
             Event::Message(result) => {
                 let key = self.task.key.take();
                 let text = match result {
@@ -1460,6 +1588,17 @@ impl App {
     }
 
     fn render(&mut self, ctx: &egui::Context) {
+        self.check_typing(ctx);
+        self.entered = ctx.memory(|m| m.focused());
+        self.draw(ctx);
+        self.check_typing(ctx);
+        if !self.typed.is_empty() {
+            let left = self.typed.left(ctx.input(|i| i.time));
+            ctx.request_repaint_after(Duration::from_secs_f64(left.max(0.)));
+        }
+    }
+
+    fn draw(&mut self, ctx: &egui::Context) {
         // egui treats repeated Enter and Space as clicks, including on a
         // new button that took the previous one's place. One press must
         // never start a second action. Preserve repeats inside text edits.
@@ -1919,6 +2058,7 @@ impl App {
             self.closing = true;
             return false;
         }
+        self.finish_typing();
         if self.live.is_some() || self.pending.is_some() || self.unfinished_input() {
             self.closing = true;
             return false;
@@ -1938,6 +2078,15 @@ impl App {
     }
 }
 
+/// However the app ends, short of a crash, the last letter is written.
+impl Drop for App {
+    fn drop(&mut self) {
+        if !std::thread::panicking() {
+            self.finish_typing();
+        }
+    }
+}
+
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         self.dialog = rfd::FileDialog::new().set_parent(frame);
@@ -1953,5 +2102,10 @@ impl eframe::App for App {
             }
             ctx.request_repaint();
         }
+    }
+
+    /// Not every system returns from the event loop and drops the app.
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        self.finish_typing();
     }
 }

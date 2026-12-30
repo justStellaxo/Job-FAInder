@@ -775,7 +775,7 @@ impl App {
             }
             self.view.basis = None;
             self.approved = false;
-            self.save(&tracker)?;
+            self.save_typing(ui.ctx(), Some(&tracker))?;
         }
         let application = if ambiguous { key } else { &owner };
         let e = self.w.entries.get_mut(application).unwrap();
@@ -814,7 +814,7 @@ impl App {
         }
         if application_changed {
             self.approved = false;
-            self.save(application)?;
+            self.save_typing(ui.ctx(), Some(application))?;
         }
         let (contact_changed, appointment) = self.contacts(ui, key, request);
         let e = self.w.entries.get_mut(key).unwrap();
@@ -859,7 +859,7 @@ impl App {
         }
         if contact_changed {
             self.approved = false;
-            self.save(key)?;
+            self.save_typing(ui.ctx(), Some(key))?;
         }
         if let Some(file) = retrieve {
             let suffix = file

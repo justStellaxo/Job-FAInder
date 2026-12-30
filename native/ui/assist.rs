@@ -340,7 +340,7 @@ impl App {
         );
         if changed {
             self.assist.invalidate();
-            self.persist_profile()?;
+            self.save_typing(ui.ctx(), None)?;
         }
         ui.label(design::bold(ui, "Lebenslauf für das Formular", 18.));
 

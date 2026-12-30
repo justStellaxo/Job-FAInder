@@ -39,6 +39,7 @@ fn an_overdue_search_never_uses_the_first_letter_of_a_missing_role() -> Result<(
     type_text(&mut app, "P");
     type_text(&mut app, "flege");
     assert_eq!(app.w.profile.query, ", ; Pflege");
+    app.finish_typing();
     check_deadline(&app, before)?;
     let next = chrono::DateTime::from_timestamp(app.w.profile.schedule.last + 12 * 3600, 0)
         .unwrap()
@@ -220,6 +221,7 @@ fn a_regular_deadline_waits_for_an_edit_without_skipping_an_interval() -> Result
     app.navigate(Page::Search, true);
     frame(&mut app, &ctx, TALL, vec![]);
     frame(&mut app, &ctx, TALL, vec![egui::Event::Text("Pf".into())]);
+    app.finish_typing();
     assert_eq!(app.db.load(app.id)?.profile.schedule.last, last);
     app.w.profile.schedule.last = 1;
     frame(&mut app, &ctx, TALL, vec![egui::Event::Text("lege".into())]);

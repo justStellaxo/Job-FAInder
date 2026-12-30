@@ -92,6 +92,7 @@ fn releasing_a_filled_form_leaves_the_next_manual_application_without_a_channel(
     press(&mut app, &ctx, hint);
     screen(&mut app, &ctx, vec![]);
     screen(&mut app, &ctx, vec![egui::Event::Text("E-Mail".into())]);
+    app.finish_typing();
     assert_eq!(app.db.load(app.id)?.entries[&key].channel, "E-Mail");
     app.open_page(Page::Report);
     let report = screen(&mut app, &ctx, vec![]);

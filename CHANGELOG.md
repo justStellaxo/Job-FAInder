@@ -36,6 +36,10 @@ entsteht deshalb **keine** automatische Sicherung.
 - Bei sehr langen Lebensläufen reagiert die App beim Schreiben von Entwurf und
   Anschreiben deutlich schneller. Belege und Bestätigungen gehören weiterhin
   immer zum aktuellen Text.
+- Beim Tippen wartet die App nicht mehr nach jeder Taste auf die Festplatte.
+  Sie speichert nach einer kurzen Pause, spätestens nach zwei Sekunden, und
+  sofort, wenn du etwas anklickst, wechselst oder die App schließt. Stürzt
+  die App ab oder beendest du sie gewaltsam, kann die letzte Eingabe fehlen.
 
 ## [0.4.0](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.4.0) · Vorabversion vom 28.12.2026
 

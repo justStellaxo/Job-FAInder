@@ -915,6 +915,7 @@ fn mail_edits_stay_with_their_job_across_restart_and_cv_erasure() -> Result<()> 
         press_named(&mut app, &ctx, field);
         output(&mut app, &ctx, TALL, vec![Input::Text(text.into())]);
     }
+    app.finish_typing();
     let draft = app.db.load(id)?.entries[&key].mail_draft.clone().unwrap();
     assert!(draft.to.contains("jobs@example.org"));
     assert!(draft.subject.contains("Kennwort Winter"));
@@ -1613,6 +1614,7 @@ fn a_person_can_write_and_resume_an_unverified_draft_without_a_cv_file() -> Resu
     let draft = "Ich habe fünf Jahre Erfahrung mit Rust.";
     press_named(&mut app, &ctx, "Eigener Entwurf");
     output(&mut app, &ctx, TALL, vec![Input::Text(draft.into())]);
+    app.finish_typing();
     assert_eq!(app.db.load(app.id)?.entries[&key].draft, draft);
     assert!(!app.approved && !app.busy());
     assert!(find(&screen(&mut app, &ctx), "Ich habe die Unterlagen").is_none());
@@ -1715,6 +1717,7 @@ fn mail_without_documents_can_be_resumed_and_discarded_after_restart() -> Result
         press_named(&mut app, &ctx, field);
         output(&mut app, &ctx, TALL, vec![Input::Text("Zusatz".into())]);
     }
+    app.finish_typing();
     let edited = app.db.load(app.id)?.entries[&key]
         .mail_draft
         .clone()
