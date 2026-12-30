@@ -669,7 +669,7 @@ impl App {
         if changed {
             self.assist.invalidate();
             self.approved = false;
-            self.persist_profile()?;
+            self.save_typing(ui.ctx(), None)?;
         }
         Ok(())
     }
@@ -745,7 +745,7 @@ impl App {
         } else if changed {
             self.apply.saved_mail = None;
             self.approved = false;
-            self.persist_profile()?;
+            self.save_typing(ui.ctx(), None)?;
         }
         Ok(())
     }

@@ -245,6 +245,11 @@ impl App {
     /// to finish the form and review its sources. Save the new deadline
     /// together with the edit, including when a board check just succeeded.
     fn save_search_edit(&mut self, was_complete: bool) -> Result<()> {
+        self.postpone_due_search(was_complete);
+        self.persist_profile()
+    }
+
+    fn postpone_due_search(&mut self, was_complete: bool) {
         let p = &mut self.w.profile;
         if !was_complete && self.finder.complete(p) {
             let now = chrono::Utc::now().timestamp();
@@ -252,7 +257,6 @@ impl App {
                 p.schedule.last = now;
             }
         }
-        self.persist_profile()
     }
 
     pub(super) fn search_page(&mut self, ui: &mut Ui) -> Result<()> {
@@ -390,7 +394,8 @@ impl App {
             // A paused place or a run reopened from history should not win
             // over a new search. The applications list has its own filters.
             self.view.reset_results();
-            self.save_search_edit(was_complete)?;
+            self.postpone_due_search(was_complete);
+            self.save_typing(ui.ctx(), None)?;
         }
         if let Some(s) = selected {
             return self.search(s);
@@ -692,7 +697,7 @@ impl App {
             });
         }
         if changed {
-            self.persist_profile()?;
+            self.save_typing(ui.ctx(), None)?;
         }
         let hints = self.seen_boards();
         if !hints.is_empty() {

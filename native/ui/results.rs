@@ -546,10 +546,19 @@ impl App {
             });
     }
 
+    #[cfg(test)]
     pub(super) fn apply_filter(&mut self, next: Filter) -> Result<()> {
+        if self.adopt_filter(next)? {
+            self.persist_profile()?;
+        }
+        Ok(())
+    }
+
+    /// True if the profile still has to be saved.
+    fn adopt_filter(&mut self, next: Filter) -> Result<bool> {
         self.filter = next;
         if self.page != Page::Results || self.filter.origin.is_some() {
-            return Ok(());
+            return Ok(false);
         }
         let f = &self.filter;
         let p = &mut self.w.profile;
@@ -575,10 +584,9 @@ impl App {
                 }
             }
             self.update_scores()?;
-        } else if changed {
-            self.persist_profile()?;
+            return Ok(false);
         }
-        Ok(())
+        Ok(changed)
     }
 
     pub(super) fn results(&mut self, ui: &mut Ui) -> Result<()> {
@@ -773,7 +781,9 @@ impl App {
         }
         if f != self.filter {
             f.page = 0;
-            self.apply_filter(f)?;
+            if self.adopt_filter(f)? {
+                self.save_typing(ui.ctx(), None)?;
+            }
         }
         self.refresh_view(ui.ctx().cumulative_pass_nr());
 

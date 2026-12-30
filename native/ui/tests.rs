@@ -7,6 +7,7 @@ mod offline;
 mod papers;
 mod reminders;
 mod result_filters;
+mod saving;
 mod shell;
 mod skills;
 mod status;
