@@ -132,7 +132,10 @@ fn terms(text: &str) -> Vec<String> {
 
 /// Known skills the documents mention but the CV does not, even if the posting asks for them.
 fn missing_skills(text: &str, cv: &str) -> Vec<String> {
-    cv::gaps(cv, &OPEN.replace_all(text, " "))
+    let own = cv::own_skills(cv);
+    let mut skills = cv::skills(&OPEN.replace_all(text, " "));
+    skills.retain(|skill| !own.contains(skill));
+    skills
 }
 
 mod evidence;

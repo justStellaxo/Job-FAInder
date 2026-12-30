@@ -666,7 +666,7 @@ fn comparison(
     if uncertain(&evidence) || cv::third_party_only(&evidence) {
         return None;
     }
-    let (quoted, own) = (cv::skills(quote), cv::skills(own));
+    let (quoted, own) = (cv::skills(quote), cv::own_skills(own));
     let shared: Vec<_> = terms
         .into_iter()
         .filter(|term| {

@@ -233,6 +233,85 @@ fn work_done_by_somebody_else_is_not_mine_in_either_word_order() {
 }
 
 #[test]
+fn a_replaced_tool_or_the_job_of_a_colleague_is_only_a_mention() {
+    let mentions = [
+        ("Statt SAP habe ich Excel genutzt.", "SAP", &["Excel"][..]),
+        ("Excel statt SAP genutzt", "SAP", &["Excel"]),
+        ("Anstelle von SAP nutzte ich Excel.", "SAP", &["Excel"]),
+        ("Anstatt mit SAP arbeite ich mit Excel.", "SAP", &["Excel"]),
+        ("Used Excel instead of SAP", "SAP", &["Excel"]),
+        ("Zusammenarbeit mit SAP-Beratern", "SAP", &[]),
+        (
+            "Enge Zusammenarbeit mit externen SAP-Beratern, Pflege der Daten in Excel",
+            "SAP",
+            &["Excel"],
+        ),
+        ("Abstimmung mit dem SAP-Team", "SAP", &[]),
+        ("Schnittstelle zur SAP-Abteilung", "SAP", &[]),
+        (
+            "Ich arbeite eng mit Java-Entwicklern zusammen.",
+            "Java",
+            &[],
+        ),
+        ("Mit SAP-Beratern zusammengearbeitet", "SAP", &[]),
+    ];
+    for (cv, foreign, own) in mentions {
+        assert_eq!(known(cv), own, "{cv}");
+        let found = comparison(cv, foreign);
+        assert_eq!(found.mentioned, [foreign], "{cv}");
+        assert!(found.evidence.is_empty(), "{cv}");
+        // Not using it in one place does not contradict using it elsewhere.
+        let both = format!("{cv}\n\nIch buche Waren in {foreign}.");
+        let found = comparison(&both, foreign);
+        assert_eq!(found.matched, [foreign], "{cv}");
+        assert_eq!(found.evidence, [format!("Ich buche Waren in {foreign}.")]);
+        assert_eq!(open_checks(cv, &format!("Ich nutze {foreign}.")), 1, "{cv}");
+    }
+    all_own(&[
+        ("SAP statt Excel eingeführt", &["SAP"]),
+        ("SAP-Berater bei einem Handelshaus", &["SAP"]),
+        ("Tätigkeit als SAP-Berater", &["SAP"]),
+        ("Java-Entwickler im Team mit fünf Personen", &["Java"]),
+        ("Zusammenarbeit mit dem Einkauf in SAP", &["SAP"]),
+        ("Zusammenarbeit mit Kunden über SAP", &["SAP"]),
+        ("Mit SAP-Kenntnissen den Einkauf unterstützt", &["SAP"]),
+        ("Leitung des SAP-Teams", &["SAP"]),
+    ]);
+}
+
+#[test]
+fn a_replaced_tool_neither_confirms_an_own_entry_nor_lifts_a_limitation() {
+    // A word entered by hand that is not in the dictionary.
+    let confirmed = ["Korbflechten".to_owned()];
+    for cv in [
+        "Statt Korbflechten Seilerei unterrichtet",
+        "Zusammenarbeit mit Korbflechten-Dienstleistern",
+    ] {
+        let found = skill_passages(cv, &confirmed);
+        assert!(found.known.is_empty(), "{cv}");
+        assert_eq!(found.mentioned, confirmed, "{cv}");
+    }
+    let found = skill_passages("Korbflechten statt Seilerei unterrichtet", &confirmed);
+    assert_eq!(found.known.len(), 1);
+    // The only real source is a basic course. The other line changes nothing.
+    let basic = "Grundkenntnisse in SAP";
+    for cv in [
+        basic.to_owned(),
+        format!("Excel statt SAP genutzt\n\n{basic}"),
+        format!("{basic}\n\nZusammenarbeit mit SAP-Beratern"),
+    ] {
+        assert_eq!(open_checks(&cv, "Ich nutze SAP."), 1, "{cv}");
+    }
+    assert_eq!(
+        open_checks(
+            &format!("{basic}\n\nWareneingang in SAP gebucht"),
+            "Ich nutze SAP."
+        ),
+        0
+    );
+}
+
+#[test]
 fn abbreviations_and_dates_do_not_end_a_sentence() {
     for text in [
         "mind. 3 Jahre",

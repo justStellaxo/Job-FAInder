@@ -1110,6 +1110,85 @@ pub(crate) fn non_personal_heading(line: &str) -> bool {
             || text.ends_with(':') && personal_skill_context(text) != text)
 }
 
+/// "Excel statt SAP" and "Zusammenarbeit mit SAP-Beratern" name a skill the
+/// author did not use there. That is no denial either: another line can
+/// still document it. "SAP-Berater" as the author's own job stays evidence.
+fn aside(text: &str, hit: &Range<usize>) -> bool {
+    static REPLACED: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(concat!(
+            r"(?i)\b(?:(?:an)?statt|an\s?stelle\s+von|instead\s+of|rather\s+than)\s+",
+            r"(?:(?:mit|in|von|über|with|in|using|de[mnrs]|die|das|einem|einer|bisher|früher)\s+)*",
+            r"(?:[\w+#./-]+(?:\s*/\s*|\s+(?:und|oder|and|or)\s+)){0,3}$"
+        ))
+        .expect("replaced tool")
+    });
+    // "Die Schulung fand statt" is a verb.
+    static TOOK_PLACE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)\b(?:fand|fanden|findet|finden)\b[^,;.!?]*\bstatt\s[^,;.!?]*$")
+            .expect("event that took place")
+    });
+    static COLLEAGUES: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(concat!(
+            r"(?i)^(?:[-‐‑–](?:\s*[,/]\s*|\s+(?:und|oder|sowie|and|or)\s+)[\w+#.]+){0,3}[-‐‑–\s]\s*",
+            r"(?:berater|entwickler|programmierer|expert|spezialist|administrator|admin|techniker|ingenieur|architekt|",
+            r"dienstleister|partner|kolleg|anbieter|fachkr[aä]ft|fachleute|verantwortliche|team|abteilung|",
+            r"consultant|developer|specialist|engineer|department)\p{L}*"
+        ))
+        .expect("colleagues named after a skill")
+    });
+    // Only words in lower case or a shared stem ("Java- und") may stand
+    // between the cooperation and the colleagues.
+    const BETWEEN: &str = r"(?:(?-i:\p{Ll}[\p{Ll}]*|[\w+#.]+[-‐‑–],?)\s+){0,4}$";
+    static COOPERATION: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(&format!(
+            concat!(
+                r"(?i)\b(?:zusammenarbeit|kooperation|abstimmung|absprachen?|rücksprache|austausch|kommunikation|",
+                r"koordination|schnittstelle|cooperation|collaboration|liaison)\s+",
+                r"(?:mit|zu[rm]?|with|between|zwischen(?:\s+[\p{{L}}-]+){{1,3}}\s+und)\s+{between}"
+            ),
+            between = BETWEEN
+        ))
+        .expect("cooperation with colleagues")
+    });
+    static WITH: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(&format!(r"(?i)\b(?:mit|with)\s+{BETWEEN}")).expect("with colleagues")
+    });
+    static TOGETHER: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)^[^,;.!?]*\b(?:zusammen|zusammengearbeitet|zusammenarbeiten|abgestimmt|abgesprochen|ausgetauscht|kooperiert)\b")
+            .expect("working together")
+    });
+    static AS: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?i)\b(?:als|as)\s+[^,;.!?]*$").expect("own role"));
+    let (before, after) = (&text[..hit.start], &text[hit.end..]);
+    let mut from = before.len().saturating_sub(200);
+    while !before.is_char_boundary(from) {
+        from += 1;
+    }
+    let before = &before[from..];
+    if REPLACED.is_match(before) {
+        return !TOOK_PLACE.is_match(before);
+    }
+    let Some(role) = COLLEAGUES.find(after) else {
+        return false;
+    };
+    if let Some(together) = COOPERATION.find(before) {
+        return !AS.is_match(together.as_str());
+    }
+    WITH.find(before)
+        .is_some_and(|with| !AS.is_match(with.as_str()))
+        && TOGETHER.is_match(&after[role.end()..])
+}
+
+/// Recognised skills without those that are only named beside the work.
+pub(crate) fn own_skills(text: &str) -> Vec<String> {
+    let mut seen = HashSet::new();
+    mentions(text)
+        .into_iter()
+        .filter(|(skill, hit)| !aside(text, hit) && seen.insert(*skill))
+        .map(|(skill, _)| skill.to_owned())
+        .collect()
+}
+
 /// Only an independent activity can support a new personal skill claim.
 /// The complete original CV remains available for literal quotation.
 pub(crate) fn personal_skill_context(text: &str) -> &str {
@@ -1546,7 +1625,7 @@ fn literal_source(cv: &str, skill: &str, profile: Option<&SkillPassages>) -> Opt
             }
             continue;
         }
-        if profile.is_some_and(|p| !p.personal.contains(&hit.range())) {
+        if profile.is_some_and(|p| !p.personal.contains(&hit.range()) || aside(cv, &hit.range())) {
             mentioned = true;
             continue;
         }
@@ -1615,7 +1694,8 @@ impl<'a> PersonalSkills<'a> {
         });
         let entries = sourced_mentions(
             cv,
-            hits.into_iter().filter(|(_, hit)| personal.contains(hit)),
+            hits.into_iter()
+                .filter(|(_, hit)| personal.contains(hit) && !aside(cv, hit)),
         )
         .collect();
         Self {

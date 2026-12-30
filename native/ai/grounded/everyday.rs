@@ -53,6 +53,37 @@ fn telegraphic_cv_lines_support_a_match() {
 }
 
 #[test]
+fn a_replaced_tool_or_a_colleagues_role_is_no_match_for_the_posting() {
+    let job = "Kenntnisse in SAP sind erforderlich.";
+    for task in [&ANALYSIS, &INTERVIEW] {
+        for cv in [
+            "Statt SAP habe ich Excel genutzt.",
+            "Zusammenarbeit mit externen SAP-Beratern",
+            "Ich arbeite eng mit dem SAP-Team zusammen.",
+        ] {
+            for quote in [cv, "SAP"] {
+                let item = hint(Category::Match, "SAP", Some(quote));
+                assert!(render(task, vec![item], job, Some(cv)).is_err(), "{cv}");
+            }
+            // The word is there, so do not call it missing either.
+            let gap = hint(Category::Gap, "SAP", None);
+            let error = render(task, vec![gap], job, Some(cv)).unwrap_err();
+            assert!(!error.to_string().contains("widersprüchlich"), "{error}");
+            // A real example beside it still counts.
+            let own = "Wareneingang in SAP gebucht";
+            let both = format!("{cv}\n\n{own}");
+            let item = hint(Category::Match, "SAP", Some(own));
+            let report = render(task, vec![item], job, Some(&both)).unwrap();
+            assert!(report.contains("Beide Textstellen nennen SAP."), "{report}");
+        }
+        for cv in ["SAP statt Excel eingeführt", "Tätigkeit als SAP-Berater"] {
+            let item = hint(Category::Match, "SAP", Some(cv));
+            assert!(render(task, vec![item], job, Some(cv)).is_ok(), "{cv}");
+        }
+    }
+}
+
+#[test]
 fn a_sentence_with_two_requirements_supports_each_named_one() {
     let job = "Kenntnisse in SAP und Excel sind erforderlich.";
     let cv = "Ich arbeite mit SAP.";

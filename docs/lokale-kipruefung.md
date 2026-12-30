@@ -1774,11 +1774,35 @@ Bekannte Grenzen nach dieser Prüfung:
 
 - Die lokale Anpassung des Lebenslaufs ändert nur Zeilen, die mit
   „Ich habe“ beginnen. Für übliche Stichpunkte macht sie keinen Vorschlag.
+  Seit dem 28.12.2026 [erweitert](#gewöhnliche-stichpunkte-im-lebenslauf-am-28122026).
 - „SQL ist von Vorteil“ unter „Voraussetzungen:“ gilt als Widerspruch.
 - „Statt SAP habe ich Excel genutzt“ und „Zusammenarbeit mit
   SAP-Beratern“ zählen noch als Angabe zu SAP.
+  Seit dem 30.12.2026 [behoben](#ersetzte-programme-und-kollegen-am-30122026).
 - Folgt eine eigene Kenntnis nach einem Komma auf eine Personalsuche,
   kann sie verloren gehen.
+
+### Ersetzte Programme und Kollegen am 30.12.2026
+
+Ein Lebenslauf kann eine Kenntnis nennen, ohne dass die Person sie an
+dieser Stelle selbst eingesetzt hat. Bisher zählte das als Beleg.
+
+| Beispiel | Bisher | Jetzt |
+| --- | --- | --- |
+| „Statt SAP habe ich Excel genutzt.“ | eigene Kenntnis in SAP und Excel | eigene Kenntnis in Excel, SAP nur erwähnt |
+| „Zusammenarbeit mit externen SAP-Beratern“ | eigene Kenntnis in SAP | nur erwähnt |
+| „Ich arbeite eng mit Java-Entwicklern zusammen.“ | eigene Kenntnis in Java | nur erwähnt |
+| „SAP statt Excel eingeführt“, „Tätigkeit als SAP-Berater“ | eigene Kenntnis in SAP | unverändert |
+
+Die Erwähnung ist keine Verneinung. Steht an anderer Stelle eine eigene
+Tätigkeit, gilt diese weiter, ohne einen Widerspruch zu melden. Die Regel
+gilt für den manuellen Vergleich, das Profil, die Prüfung neuer Aussagen im
+Anschreiben und die Auswertung mit Glimmer.
+
+Belege sind `a_replaced_tool_or_the_job_of_a_colleague_is_only_a_mention`,
+`a_replaced_tool_neither_confirms_an_own_entry_nor_lifts_a_limitation` und
+`a_replaced_tool_or_a_colleagues_role_is_no_match_for_the_posting`.
+Kein Modell wurde geladen.
 
 ### Zweitprüfung der Oberfläche am 28.12.2026
 

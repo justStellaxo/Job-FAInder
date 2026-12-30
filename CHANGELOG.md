@@ -6,6 +6,9 @@
   eine brauchbare Änderung vor. Im [Vergleich mit erfundenen Beispielen](docs/lokale-kipruefung.md#vergleich-der-anweisungen-für-stichpunkte-am-29122026)
   gelang das in 8 statt 6 von 11 Fällen. Falsche Vorschläge lehnt die App
   weiterhin ab.
+- „Statt SAP habe ich Excel genutzt“ und „Zusammenarbeit mit SAP-Beratern“
+  gelten nicht mehr als deine eigene SAP-Kenntnis. Die App führt SAP dann
+  nur als erwähnt auf und fragt im Anschreiben nach.
 
 ## [0.4.0](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.4.0) · Vorabversion vom 28.12.2026
 
