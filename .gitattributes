@@ -1,1 +1,3 @@
 *.sh text eol=lf
+# The audit compares the reviewed sources byte by byte, also on Windows.
+vendor/** -text
