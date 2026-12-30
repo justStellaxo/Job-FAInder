@@ -313,6 +313,7 @@ fn the_appointment_shortcut_opens_the_selected_date_and_leaves_other_events_unto
             size,
             vec![Input::Text("Besichtigung".into())],
         );
+        app.finish_typing();
         let saved = app.db.load(app.id)?;
         let appointments = &saved.entries[&wanted].appointments;
         assert_eq!(appointments[0].title, "Termin 1");

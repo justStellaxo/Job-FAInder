@@ -116,6 +116,7 @@ fn continuing_a_draft_focuses_its_editor_and_returns_to_the_same_filtered_row() 
         );
         assert!(!app.approved && !app.busy());
         output(&mut app, &ctx, MINIMUM, vec![Input::Text("Zusatz".into())]);
+        app.finish_typing();
         let edited = &app.db.load(app.id)?.entries[&key];
         let value = match field {
             "Eigener Entwurf" => &edited.draft,
@@ -202,6 +203,7 @@ fn resuming_long_drafts_reveals_the_caret_before_typing_and_keeps_undo() -> Resu
         resume(&mut app);
         assert_eq!(read(&app)?, text);
         output(&mut app, &ctx, MINIMUM, vec![Input::Text("!".into())]);
+        app.finish_typing();
         assert_eq!(read(&app)?, format!("{text}!"));
 
         // The next jump must use the saved cursor, not always the last row.
@@ -220,6 +222,7 @@ fn resuming_long_drafts_reveals_the_caret_before_typing_and_keeps_undo() -> Resu
         let state = egui::TextEdit::load_state(&ctx, id).unwrap();
         assert_eq!(state.cursor.char_range().unwrap().primary.index, 0);
         press(&mut app, &ctx, MINIMUM, Modifiers::COMMAND, Key::Z);
+        app.finish_typing();
         assert_eq!(read(&app)?, text);
     }
     Ok(())

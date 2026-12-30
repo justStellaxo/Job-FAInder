@@ -62,6 +62,7 @@ fn undated_tasks_survive_notes_and_a_split_but_yield_to_a_shared_edit() -> Resul
     }));
     press_at(&mut app, &ctx, TALL, "Rückruf · Assistenz");
     replace_field(&mut app, &ctx, "Nächste Aufgabe", "Vertrag prüfen");
+    app.finish_typing();
     let saved = app.db.load(app.id)?;
     assert_eq!(saved.entries[&a].next_task, "Vertrag prüfen");
     assert_eq!(saved.entries[&b].next_task, "Unterlagen");

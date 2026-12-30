@@ -24,6 +24,7 @@ fn the_next_letter_still_goes_into_the_draft_after_the_copy_button_disappears() 
     press_at(&mut app, &ctx, TALL, "Rust Developer");
     let key = app.selected.clone().unwrap();
     type_in(&mut app, &ctx, "Eigener Entwurf", "Berlin");
+    app.finish_typing();
     assert_eq!(app.db.load(app.id)?.entries[&key].draft, "Berlin");
     assert!(!app.approved);
     Ok(())
@@ -38,6 +39,7 @@ fn the_cover_letter_keeps_focus_when_the_intro_disappears() -> Result<()> {
     let key = app.selected.clone().unwrap();
     press_at(&mut app, &ctx, TALL, "Anschreiben");
     type_in(&mut app, &ctx, "Text des Anschreibens", "Guten Tag");
+    app.finish_typing();
     assert_eq!(app.db.load(app.id)?.entries[&key].letter, "Guten Tag");
     assert!(!app.approved);
     Ok(())
@@ -229,8 +231,10 @@ fn undo_in_the_current_editor_remains_available_and_local() -> Result<()> {
     type_in(&mut app, &ctx, "Vorname", "Alex");
     assert_eq!(app.w.profile.contact.first, "Alex");
     press(&mut app, &ctx, TALL, Modifiers::COMMAND, Key::Z);
+    app.finish_typing();
     assert!(app.db.load(app.id)?.profile.contact.first.is_empty());
     press(&mut app, &ctx, TALL, Modifiers::COMMAND, Key::Y);
+    app.finish_typing();
     assert_eq!(app.db.load(app.id)?.profile.contact.first, "Alex");
     Ok(())
 }
@@ -245,6 +249,7 @@ fn cancelling_the_optional_ai_panel_keeps_the_draft_undo_history() -> Result<()>
     press_at(&mut app, &ctx, TALL, "Lebenslauf mit KI anpassen");
     press_at(&mut app, &ctx, TALL, "Abbrechen");
     undo_in(&mut app, &ctx, "Eigener Entwurf");
+    app.finish_typing();
     assert_ne!(app.db.load(app.id)?.entries[&key].draft, "Berlin");
     Ok(())
 }

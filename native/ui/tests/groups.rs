@@ -622,6 +622,7 @@ fn editing_one_of_two_actual_applications_never_replaces_the_other_task() -> Res
     app.select(Some(own.clone()));
     edit(&mut app, &ctx, "Notizen", "Neuer Kontakt");
     edit(&mut app, &ctx, "Wiedervorlage (", "2020-04-04");
+    app.finish_typing();
     let stored = app.db.load(app.id)?;
     assert_eq!(stored.entries[&own].notes, "Neuer Kontakt");
     assert_eq!(stored.entries[&feed].notes, "Notiz Eingang klären");

@@ -60,6 +60,7 @@ fn resume_links_bypass_expanded_text_and_keep_edits_in_the_active_profile() -> R
         app.approved = true;
         output(&mut app, &ctx, size, vec![Input::Text("Alex".into())]);
         assert!(!app.approved);
+        app.finish_typing();
         assert_eq!(app.db.load(owner)?.profile.contact.first, "Alex");
 
         press(&mut app, &ctx, size, Modifiers::SHIFT, Key::Tab);
@@ -72,6 +73,7 @@ fn resume_links_bypass_expanded_text_and_keep_edits_in_the_active_profile() -> R
         press(&mut app, &ctx, size, Modifiers::NONE, Key::Tab);
         expect_focus(&mut app, &ctx, size, "Anlage 1");
         output(&mut app, &ctx, size, vec![Input::Text("Neu".into())]);
+        app.finish_typing();
         assert!(
             app.db.load(owner)?.profile.documents[0]
                 .name

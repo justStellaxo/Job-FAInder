@@ -125,6 +125,7 @@ fn each_proof_hint_focuses_the_missing_field_for_immediate_typing() -> Result<()
         output(&mut app, &ctx, size, vec![Input::Text(value.into())]);
         assert_eq!(app.selected.as_deref(), Some("test"));
     }
+    app.finish_typing();
     let saved = app.db.load(app.id)?;
     let entry = &saved.entries["test"];
     assert_eq!(entry.applied_on, "2026-11-02");
