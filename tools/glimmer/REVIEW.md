@@ -10,7 +10,7 @@ erfundenen Beispiele verwenden.
 
 ## Einmal auf dem eigenen Gerät messen
 
-Dieser optionale Schritt benötigt die vollständige [Einrichtung](README.md#einmalige-einrichtung),
+Dieser optionale Schritt benötigt die vollständige [Einrichtung mit vLLM](README.md#einmalige-einrichtung),
 die vorhandenen Glimmer-Gewichte und die lokal verfügbaren Rust-Abhängigkeiten.
 Er ist für einen eigenen Linux-Rechner mit geeigneter NVIDIA-Grafikkarte
 gedacht. Den regulären Textdienst vorher beenden. Im Projektordner

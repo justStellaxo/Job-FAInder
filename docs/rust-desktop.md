@@ -245,7 +245,10 @@ die letzte Entscheidung zurück. Wischen verschickt keine Bewerbung.
 
 Ab 0.4.0 kannst du eine lokale KI wählen. Sie ist freiwillig und für
 Menschen mit einem Linux-Rechner und einer starken NVIDIA-Grafikkarte
-gedacht. Karten mit 24 GB Speicher oder weniger reichen nicht. Unter Windows
+gedacht. In Versionen bis 0.4.1 reichen Karten mit 24 GB Speicher oder weniger
+nicht. Danach gibt es für Karten mit 24 GB, zum Beispiel eine NVIDIA L4, einen
+[eigenen Weg](../tools/glimmer/README.md#einrichten-mit-llamacpp). Auf einer
+echten Karte ist dieser Dienst noch nicht geprüft. Unter Windows
 und macOS siehst du die Auswahl ebenfalls, der Dienst läuft dort aber nicht.
 Auf dem vorgesehenen Gerät ist das Modell [noch nicht geprüft](lokale-kipruefung.md).
 Eine andere Fassung beantwortete auf einer kleineren Karte alle 46 erfundenen
@@ -258,7 +261,9 @@ Das Linux-Paket enthält die Programmdateien des Dienstes im Ordner
 `tools/glimmer`. Sie passen zur App im selben Paket. Das Modell und
 seine Laufzeit sind in keinem Download enthalten.
 Prüfe vor dem Herunterladen des Modells die Grafikkarte mit
-`--check-device` aus der [Einrichtung](../tools/glimmer/README.md#einmalige-einrichtung).
+`--check-device`. Die Anleitung zeigt, wie du damit
+[den passenden Weg findest](../tools/glimmer/README.md#den-passenden-weg-finden).
+Nach einem Wechsel des Wegs wählst du erneut **Glimmer testen**.
 Lass das Terminal des gestarteten Dienstes während der Sitzung offen.
 
 1. Wähle **Einstellungen** → **KI** → **Glimmer auf diesem Rechner**.

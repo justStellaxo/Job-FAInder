@@ -1728,6 +1728,38 @@ vor, das prüft `no_example_of_the_instruction_is_a_measured_bullet`. Die
 Abweichungen von der vorgesehenen Fassung gelten auch hier, eine Abnahme
 ist das nicht.
 
+### Zweiter Betriebsweg mit llama.cpp am 30.12.2026
+
+Der mitgelieferte Dienst lief bisher nur mit vLLM, der NVFP4-Fassung und
+einer Karte mit mehr als 24 GB. Für ältere Karten und 24 GB empfiehlt Meta
+in der [Anleitung zum Modell](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B/blob/main/GETTING_STARTED.md)
+die Fassung INT4 `Q4_K` mit llama.cpp. Dafür hat `tools/glimmer` jetzt einen
+[zweiten Weg](../tools/glimmer/README.md#einrichten-mit-llamacpp). Er gehört
+nicht zu 0.4.1.
+
+**Auf einer Karte lief dieser Dienst noch nicht.** Belegt ist dort nur das
+Modell: Dieselbe Modelldatei und dasselbe llama.cpp b13743 beantworteten auf
+einer L4 [46 von 46](#wiederholung-auf-einer-größeren-karte-am-29122026) und
+[82 von 82](#vergleich-der-anweisungen-für-stichpunkte-am-29122026) Anfragen
+gültig, ohne DFlash-2.
+
+| Frage | Geprüft ohne Karte |
+| --- | --- |
+| Erhält das Modell dieselbe Eingabe wie auf der L4? | Ja. Für alle 123 früheren Anfragen erzeugt llama.cpp mit Vorlage und Wortschatz aus Metas Datei Token für Token dieselbe Eingabe, bei gleichem Datum in der Vorlage. |
+| Kann b13743 DFlash-2 für 1.5? | Metas Entwurfsdatei wird geladen und als DFlash-2 erkannt, zusammen mit einem kleinen Zufallsmodell gleicher Bauart. Tempo und Antworten sind damit nicht belegt. |
+| Was passiert, wenn DFlash-2 beim Start ausfällt? | llama.cpp liefe ohne Hinweis weiter. Der Dienst fragt den Zustand ab und startet dann nicht. |
+| Bleibt etwas zurück? | Nach Abbruch, Absturz und Ende sind Prozess und privater Ordner weg, auch wenn der Dienst gewaltsam beendet wird. |
+| Nimmt die App den neuen Weg an? | Nur genau dieses eine zusätzliche Profil. Ein Wechsel des Wegs gilt wie eine neue Sitzung (`a_change_between_the_two_ways_counts_as_another_session`). |
+
+Gespeicherte Auswertungen hängen nicht am Weg. Sie merken sich nur den
+Anbieter und Prüfsummen der Texte. DFlash-2 steht nicht im Profil, weil
+dasselbe Modell jedes vorgeschlagene Token prüft. Ob es an ist, zeigen die
+Startmeldung und `GET /v1/capabilities`.
+
+Offen sind auf einer L4: der Start des Dienstes, Abbruch und Ende, der
+Speicherbedarf mit DFlash-2 (bisher auf 2,5 GiB geschätzt) und der Vergleich
+von Tempo und Antworten mit und ohne DFlash-2.
+
 ### Zweitprüfung des lokalen Dienstes am 28.12.2026
 
 Ein zweiter Prüfer hat Verbindung, Dienst und Anleitung unabhängig

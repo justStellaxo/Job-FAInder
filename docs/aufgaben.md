@@ -48,6 +48,11 @@ half dort in 8 statt 6 von 11 Fällen.
 Die ergänzende CPU-Diagnose verwendet ebenfalls andere Gewichte. Alle
 Beispiele sind erfunden.
 
+**Neu am 30.12.2026:** Ein [zweiter Betriebsweg mit llama.cpp](lokale-kipruefung.md#zweiter-betriebsweg-mit-llamacpp-am-30122026)
+für Karten mit 24 GB liegt auf dem Zweig `glimmer-int4`. Er gehört nicht zu
+0.4.1. Offen sind der Lauf des Dienstes auf einer L4, der tatsächliche
+Speicherbedarf und die Messung mit und ohne DFlash-2.
+
 Die [Fensterprüfung aller Fälle](lokale-kipruefung.md#fensterprüfung-aller-fälle-am-28122026)
 umfasst 40 gespeicherte Modellantworten, Ausfall und Abbruch. Hinzu
 kamen 15 absichtlich fehlerhafte Antworten und sechs weitere Prüfungen

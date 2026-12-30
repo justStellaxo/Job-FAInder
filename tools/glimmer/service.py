@@ -290,7 +290,15 @@ async def _exclusive(operation):
 
 
 def application(
-    tokens: dict[str, str], generate, *, context=CONTEXT, deadline=None, stop=None
+    tokens: dict[str, str],
+    generate,
+    *,
+    context=CONTEXT,
+    deadline=None,
+    stop=None,
+    checkpoint=CHECKPOINT,
+    profile=PROFILE,
+    speculative=15,
 ) -> web.Application:
     if context not in (CONTEXT, inference.LONG) or (context == inference.LONG and len(tokens) != 1):
         raise ValueError("Invalid context")
@@ -390,7 +398,7 @@ def application(
             result = _reply(content, spec["schema"])
             if timer.expired() or clock() >= timer.when():
                 raise Failure(504, "timeout")
-            result.headers["X-Glimmer-Profile"] = PROFILE
+            result.headers["X-Glimmer-Profile"] = profile
             result.headers["X-Glimmer-Context"] = str(context)
             result.headers[SESSION] = sessions[project]
             if deadline is not None:
@@ -416,7 +424,7 @@ def application(
                             {
                                 "id": MODEL,
                                 "object": "model",
-                                "root": CHECKPOINT,
+                                "root": checkpoint,
                                 "architecture": {"input_modalities": ["text"]},
                             }
                         ],
@@ -429,8 +437,9 @@ def application(
                 return web.json_response(
                     {
                         "model": MODEL,
-                        "model_id": CHECKPOINT,
-                        "profile": PROFILE,
+                        "model_id": checkpoint,
+                        "profile": profile,
+                        "speculative_tokens": speculative,
                         "max_model_len": context,
                         "remaining_seconds": remaining,
                         "minimum_remaining_seconds": {

@@ -27,10 +27,10 @@ DEFAULT_FONT_NOTICES = ("Hack-Regular.txt", "emoji-icon-font-mit-license.txt", "
 PACKAGE = tomllib.loads((ROOT / "Cargo.toml").read_text("utf-8"))["package"]
 VERSION = PACKAGE["version"]
 GUIDES = ("rust-desktop.md", "rust-browser.md", "adzuna.md", "feeds.md", "arbeitgeber.md", "boards.md")
-# The optional local AI service runs on Linux only. Its own four modules are
+# The optional local AI service runs on Linux only. Its own five modules are
 # included as source. Runtime and model weights stay a separate, manual setup.
 SERVICE = "tools/glimmer"
-SERVICE_FILES = ("inference.py", "prepare.py", "serve.py", "service.py")
+SERVICE_FILES = ("inference.py", "llamacpp.py", "prepare.py", "serve.py", "service.py")
 DIST = ROOT / "dist"
 WINDOWS = sys.platform == "win32"
 MAC = sys.platform == "darwin"

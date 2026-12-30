@@ -50,7 +50,8 @@ Diese Version enthält auch alles aus dem nie veröffentlichten Entwurf 0.3.0.
 Glimmer braucht Linux, eine starke NVIDIA-Grafikkarte und eine
 [getrennte Einrichtung](tools/glimmer/README.md). Auf dem vorgesehenen Gerät
 ist das Modell [noch nicht geprüft](docs/lokale-kipruefung.md), nur eine andere
-Fassung auf einer kleineren Karte. Alles andere funktioniert auch ohne KI.
+Fassung auf einer kleineren Karte. Nach 0.4.1 gibt es auch einen Weg für
+[Karten mit 24 GB](tools/glimmer/README.md#den-passenden-weg-finden). Alles andere funktioniert auch ohne KI.
 Die [Änderungsliste](CHANGELOG.md) nennt alle Neuerungen.
 
 ## Neu in 0.2.0

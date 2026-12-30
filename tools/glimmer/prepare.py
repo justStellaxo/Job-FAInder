@@ -75,7 +75,27 @@ if __name__ == "__main__":
     parser.add_argument(
         "--download",
         action="store_true",
-        help="Modell und Assistent einmalig abrufen, ca. 19,3 GB.",
+        help="Modell und Assistent einmalig abrufen, ca. 19,3 GB. Mit --engine llama rund 18,4 GB.",
     )
-    prepare(download=parser.parse_args().download)
-    print("Glimmer, Tokenizer und Assistent sind vor Ort geprüft.")
+    parser.add_argument(
+        "--engine",
+        choices=("vllm", "llama"),
+        default="vllm",
+        help="Betriebsweg, für den geladen und geprüft wird (Vorgabe vllm).",
+    )
+    options = parser.parse_args()
+    if options.engine == "llama":
+        import llamacpp
+
+        try:
+            llamacpp.prepare(download=options.download, say=lambda text: print(text, flush=True))
+        except ValueError as error:
+            raise SystemExit(str(error)) from None
+        except OSError:
+            raise SystemExit(
+                "Dateien fehlen oder sind nicht lesbar. Einmalig mit --download abrufen."
+            ) from None
+        print(f"Glimmer INT4, DFlash-2 und llama.cpp {llamacpp.BUILD} sind vor Ort geprüft.")
+    else:
+        prepare(download=options.download)
+        print("Glimmer, Tokenizer und Assistent sind vor Ort geprüft.")

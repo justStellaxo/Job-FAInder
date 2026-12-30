@@ -121,7 +121,7 @@ def local_service(product):
     source = Path(__file__).resolve().parents[2] / "tools/glimmer"
     packaged = product / "tools/glimmer"
     names = {path.name for path in packaged.iterdir()}
-    if names != {"README.md", "inference.py", "prepare.py", "serve.py", "service.py"}:
+    if names != {"README.md", "inference.py", "llamacpp.py", "prepare.py", "serve.py", "service.py"}:
         raise RuntimeError(f"Unexpected local service files: {sorted(names)}")
     for name in names - {"README.md"}:
         if (packaged / name).read_bytes() != (source / name).read_bytes():

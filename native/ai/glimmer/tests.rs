@@ -14,6 +14,7 @@ fn client(listener: &TcpListener) -> Glimmer {
     Glimmer {
         session: Some(Session {
             id: INSTANCE.into(),
+            profile: PROFILES[0],
             context: 32768,
             accept_until: Arc::new(Mutex::new(Instant::now() + Duration::from_secs(417))),
         }),
@@ -495,6 +496,11 @@ const PROFILE: &str = concat!(
     ";assistant=29586efd3008f8df8f0c6fd573ec283e3cd85e43",
     ";vllm=0.36.0rc1.dev912+g96f243f7f;kv=nvfp4_swa_fp8;dflash=15;text-json=1"
 );
+const LLAMA_PROFILE: &str = concat!(
+    "meta-models/Muse-Glimmer-1.5-30B-GGUF@916bf4e6737f6e99751310a7d4c569f21da516aa",
+    ";file=Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf",
+    ";llama.cpp=b13743;kv=f16;dflash=optional;text-json=1"
+);
 const INSTANCE: &str = "45e7db7a-a220-429d-90b0-a6de47122c96";
 
 fn profile_headers(limit: u32) -> String {
@@ -537,6 +543,57 @@ fn glimmer_probe_requires_one_pinned_profile_context_and_project_session() {
         assert!(!data.head.to_lowercase().contains("x-glimmer-session"));
         assert!(!data.head.contains(INSTANCE));
     }
+}
+
+#[test]
+fn exactly_the_two_fixed_profiles_of_the_service_are_accepted() {
+    assert_eq!(PROFILES, [PROFILE, LLAMA_PROFILE]);
+    let ok = response(json!({"ok":true})).to_string();
+    let headers = profile_headers(32768).replace(PROFILE, LLAMA_PROFILE);
+    let (mut local, server) = serve(200, headers.clone(), ok.clone(), true);
+    local.probe(&AtomicBool::new(false)).unwrap();
+    assert_eq!(local.session.unwrap().profile, LLAMA_PROFILE);
+    server.join().unwrap();
+    for (good, bad) in [
+        ("916bf4e6", "00000000"),
+        ("INT4-Q4_K.gguf", "UD-Q4_K_XL.gguf"),
+        ("b13743", "b13744"),
+        ("kv=f16", "kv=q4_1"),
+        ("dflash=optional", "dflash=15"),
+        ("text-json=1", "text-json=1;x"),
+        ("text-json=1", "text-json=0"),
+    ] {
+        let extra = headers.replace(good, bad);
+        assert_ne!(extra, headers);
+        let (mut local, server) = serve(200, extra, ok.clone(), true);
+        let error = local.probe(&AtomicBool::new(false)).unwrap_err();
+        assert!(error.to_string().contains("Profil"), "{error}");
+        assert!(local.session.is_none());
+        server.join().unwrap();
+    }
+}
+
+#[test]
+fn a_change_between_the_two_ways_counts_as_another_session() {
+    let payload = response(
+        json!({"hints":[{"category":"task","job_quote":"Rust","cv_quote":null,"statement":"Geheim"}]}),
+    );
+    // Even with the same session ID, a reply of the other way is not accepted.
+    let extra = profile_headers(32768).replace(PROFILE, LLAMA_PROFILE);
+    let (local, server) = serve(200, extra, payload.to_string(), true);
+    let error = local
+        .analyze(&ANALYSIS, JOB, None, &AtomicBool::new(false))
+        .unwrap_err();
+    assert!(matches!(
+        error.downcast_ref::<AccessRejected>(),
+        Some(AccessRejected::Restarted)
+    ));
+    server.join().unwrap();
+    let first = local.session.unwrap();
+    let mut second = first.clone();
+    assert!(first == second);
+    second.profile = PROFILES[1];
+    assert!(first != second);
 }
 
 #[test]
