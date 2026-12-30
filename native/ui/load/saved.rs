@@ -134,10 +134,12 @@ impl Measurement {
         let page = next.page + 1;
         let newest = next.criteria.newest;
         let alphabetical = next.criteria.alphabetical;
+        let saves = app.db.workspace_revision().0;
         let start = Instant::now();
         app.apply_filter(next)?;
         let output = self.ctx.run(input, |ctx| app.render(ctx));
         let elapsed = start.elapsed();
+        let saves = app.db.workspace_revision().0 - saves;
         assert!(app.error.is_empty(), "{}", app.error);
         let labels = output.shapes.iter().filter_map(|s| match &s.shape {
             Shape::Text(t) => Some(t.galley.text()),
@@ -156,6 +158,10 @@ impl Measurement {
         println!("{result}");
         if elapsed > LIMIT || actual != Some(expected) {
             self.failures.push(result);
+        }
+        if saves > 1 {
+            self.failures
+                .push(format!("{label} · {saves}-mal gespeichert"));
         }
         if expected > 20 {
             let title = format!("Seite {page} von {}", expected.div_ceil(20));
@@ -207,6 +213,11 @@ fn saved_results_5000() -> Result<()> {
     populate(dir.path(), today)?;
     let mut app = App::new(Store::open(dir.path())?, false)?;
     assert_eq!(app.w.entries.len(), COUNT);
+    // The limit includes the disk on the reference machine. The shared disks of
+    // GitHub's runners sometimes stall for up to 400 ms, see lastpruefung.md.
+    if std::env::var_os("GITHUB_ACTIONS").is_some() {
+        app.db.skip_disk_waits()?;
+    }
     app.open_page(Page::Results);
     let ctx = egui::Context::default();
     style(&ctx);

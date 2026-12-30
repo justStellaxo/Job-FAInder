@@ -1,5 +1,25 @@
 # Trefferliste mit 5.000 gespeicherten Stellen
 
+## Ausreißer auf GitHub am 30.12.2026
+
+Am 30.12.2026 scheiterte die Prüfung auf GitHub zweimal an einer einzelnen
+Filteränderung, mit 160 und 133 ms. Eine [Messung auf drei GitHub-Rechnern](https://github.com/justStellaxo/Job-FAInder/actions/runs/52840409087)
+mit 63 Durchläufen trennte deshalb Rechnen und Speichern:
+
+| Anteil | Median je Rechner | Höchster Wert |
+| --- | ---: | ---: |
+| Rechnen und Zeichnen | 1,4 bis 1,8 ms | 50,6 ms |
+| Speichern des Filters | 0,8 bis 0,9 ms | 382,5 ms |
+
+Alle fünf gescheiterten Durchläufe hatten eine lange Wartezeit beim
+Speichern. Auf einem der drei Rechner kam das gar nicht vor. Die Platten
+der GitHub-Rechner stocken also zeitweise.
+
+**Der Zielwert ist unverändert.** Auf dem Referenzrechner zählt das Speichern
+weiterhin mit. Auf GitHub schreibt der Test alles, wartet aber nicht mehr
+auf die Platte. Neu prüft er überall, dass jede Änderung höchstens einmal
+speichert.
+
 ## Nachprüfung am 28.12.2026
 
 ### Letzter Programmstand
