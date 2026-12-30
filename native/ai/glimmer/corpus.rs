@@ -1,6 +1,7 @@
 //! Frozen fictional use cases. Keep expected answers outside all model inputs.
 //! The regular suite never needs a local model or a network connection.
 use super::*;
+use std::io::Read;
 
 mod bullets;
 

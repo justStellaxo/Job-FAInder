@@ -1859,6 +1859,26 @@ Offen bleiben zwei Einschränkungen. Eine abgebrochene OpenAI-Anfrage läuft im
 Hintergrund bis zu 180 Sekunden weiter. Bei einem sehr langen Lebenslauf
 mit 1.500 Zeilen brauchte die Anzeige nach einer Eingabe 584 bis 692 ms.
 Bei 300 Zeilen waren es höchstens 74 ms.
+Die erste Einschränkung ist seit dem 30.12.2026 [behoben](#abbruch-und-lange-lebensläufe-am-30122026).
+
+### Abbruch und lange Lebensläufe am 30.12.2026
+
+**Abbruch einer OpenAI-Anfrage.** **Aufgabe abbrechen** schließt die
+Verbindung jetzt sofort, sowohl beim Warten auf die Antwort als auch mitten in der
+Übertragung. Die App prüft den Abbruch alle 50 ms. Danach sind die
+Schaltflächen wieder frei. Bisher konnte das bis zu 180 Sekunden dauern. Es bleibt
+bei genau einem Versuch ohne Weiterleitung. Ob OpenAI eine schon begonnene
+Antwort trotzdem berechnet, ist nicht bekannt. Die App weist weiterhin darauf hin.
+Die Zeitgrenzen von 45 und 180 Sekunden gelten nun für die gesamte Anfrage.
+Vorher galten sie getrennt für das Warten auf die Antwort und für jedes
+Lesen.
+
+| Prüfung mit einem Testserver auf diesem Rechner | Test |
+| --- | --- |
+| Der Server schweigt oder hört mitten in der Antwort auf. Die Verbindung endet, es gibt keine zweite Anfrage. | `cancelling_openai_closes_the_only_connection_while_waiting_and_reading` |
+| Eine hängende Namensauflösung hält den Abbruch nicht auf. | `cancelling_does_not_wait_for_a_stuck_name_lookup` |
+| Eine verlorene Verbindung führt zu keinem neuen Versuch. | `a_lost_connection_is_never_tried_again` |
+| Nach dem Abbruch in der Oberfläche sind die Schaltflächen wieder frei. | `cancelling_a_sent_openai_request_closes_it_and_soon_frees_the_controls` |
 
 ### Gewöhnliche Stichpunkte im Lebenslauf am 28.12.2026
 

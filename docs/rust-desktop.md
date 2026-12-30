@@ -318,8 +318,9 @@ Die App wechselt nie automatisch zu OpenAI.
    **Lokal anpassen**. Bleib bis zur Antwort bei dieser Stelle.
    Falls du stattdessen **OpenAI** ausgewählt hast, gibst du deinen eigenen
    Schlüssel für diese Sitzung ein, bestätigst die einmalige Übermittlung an
-   **api.openai.com** und wählst **Kostenpflichtig anpassen**. Bereits
-   gesendete OpenAI-Anfragen können auch nach einem Abbruch Kosten verursachen.
+   **api.openai.com** und wählst **Kostenpflichtig anpassen**. **Aufgabe
+   abbrechen** schließt die Verbindung zu OpenAI sofort. Bereits gesendete
+   Anfragen können trotzdem Kosten verursachen.
 3. Der gewählte Anbieter erhält Titel, Firma, Ort, Anzeigentext und den
    vollständigen Lebenslauftext mit den darin enthaltenen Kontaktdaten.
    Notizen, separate Kontaktfelder, Anlagen, frühere Fassungen und andere
