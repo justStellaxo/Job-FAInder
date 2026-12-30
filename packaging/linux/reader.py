@@ -11,6 +11,10 @@ import time
 from Xlib import display
 from smoke import window
 
+# A busy machine presses the next key before Orca has spoken. Longer pauses
+# help there, the expected speech stays the same.
+PACE = float(os.environ.get("READER_PACE", "1"))
+
 
 @contextmanager
 def service(*command):
@@ -34,7 +38,7 @@ def exercise(d, exe, root):
 
     def pump(seconds):
         context = GLib.MainContext.default()
-        deadline = time.monotonic() + seconds
+        deadline = time.monotonic() + seconds * PACE
         while time.monotonic() < deadline:
             context.iteration(False)
             time.sleep(0.002)
@@ -138,7 +142,7 @@ def session(exe):
     with service("speech-dispatcher", "-s", "-C", root, "-L", root, "-t", "0"):
         time.sleep(0.5)
         with service("orca", "--debug-file", log):
-            time.sleep(3)
+            time.sleep(3 * PACE)
             exercise(d, exe, root)
     d.close()
     # Read only actual speech, never match text in Orca's accessibility tree dumps.
@@ -170,6 +174,7 @@ if __name__ == "__main__":
             env = {key: os.environ[key] for key in (
                 "PATH", "LD_LIBRARY_PATH", "PYTHONPATH", "GI_TYPELIB_PATH", "XDG_DATA_DIRS",
                 "GSETTINGS_SCHEMA_DIR", "LIBGL_DRIVERS_PATH", "__EGL_VENDOR_LIBRARY_DIRS",
+                "READER_PACE",
             ) if key in os.environ}
             env.update(HOME=tmp, XDG_RUNTIME_DIR=tmp, XDG_SESSION_TYPE="x11",
                        GSETTINGS_BACKEND="memory", LANG="C.UTF-8")

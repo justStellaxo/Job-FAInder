@@ -279,7 +279,7 @@ noch E-Mails verschickt.
 
 ## Veröffentlichung
 
-**0.4.1 ist als Entwurf in Vorbereitung.** Die [Änderungen](../CHANGELOG.md), die
+**0.4.1 liegt als unveröffentlichter Entwurf bereit.** Die [Änderungen](../CHANGELOG.md), die
 [Versionshinweise](versionshinweise-0.4.1.md) und der
 [Umstieg](rust-desktop.md#wechsel-auf-041) sind beschrieben. Zum Entwurf gehören
 Pakete für Windows, Linux und erstmals seit 0.2.0 wieder für macOS. Ihre Größen

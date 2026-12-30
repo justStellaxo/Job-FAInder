@@ -177,8 +177,8 @@ beendete die Verbindung der bisherigen Fassung. Die neue antwortete weiter.
 
 Eine unabhängige Prüfung verglich beide Fassungen mit rund 30.000 erzeugten
 gültigen Nachrichten. Die neue las sie gleich, bis auf eine Regel für
-Empfänger, die jetzt der D-Bus-Spezifikation folgt. Mit dem echten
-Bildschirmleser Orca ist dieser Stand noch nicht geprüft.
+Empfänger, die jetzt der D-Bus-Spezifikation folgt. Das
+fertige Linux-Paket bestand den [Test mit dem Bildschirmleser Orca](screenreaderpruefung.md#paketprüfung-041-am-30122026).
 
 Zwei Grenzen bleiben. Verschachtelte Werte belegen beim Lesen weiterhin ein
 Vielfaches ihrer Größe, in den Messungen bis etwa zum 700-fachen statt vorher
@@ -621,7 +621,28 @@ beendet sich nach drei Bildern.
 
 ### 0.4.1 in Vorbereitung
 
-Stand 30.12.2026. Pakete und Prüfsummen folgen mit dem Entwurf.
+Stand 30.12.2026. Auf GitHub liegt ein unveröffentlichter Entwurf. Alle drei
+Pakete stammen vom [Quellstand `6eaf65e`](https://github.com/justStellaxo/Job-FAInder/tree/6eaf65e9237d3113cb2b5f34bf73a258963cc6d7).
+Der [Lauf für Windows und Linux](https://github.com/justStellaxo/Job-FAInder/actions/runs/52844290456)
+und der [Lauf für macOS](https://github.com/justStellaxo/Job-FAInder/actions/runs/52844302372)
+sind bestanden, einschließlich des Starts der entpackten Pakete.
+
+| Archiv | Größe in Byte | SHA-256 |
+| --- | ---: | --- |
+| `JobFINDER-0.4.1-Windows-AMD64.zip` | 64.292.990 | `6f81663f1edca12623c61d41f4a3beaf62b297cc9ffa7cebeb3c76d8a0f1f526` |
+| `JobFINDER-0.4.1-Linux-x86_64.tar.gz` | 91.768.330 | `f9266b7e23d0483db2ca76d66abe7101650bfceaabaed3261713e76bb01deaa9` |
+| `JobFINDER-0.4.1-Darwin-arm64.tar.gz` | 62.236.893 | `aff7366318a998edc6d102a6dd1ec3a0c1d4fb48353b245cacf04265192e1e36` |
+
+Nach dem Abruf aus dem Entwurf stimmten alle Prüfsummen, Programmversionen
+und Prozessorarchitekturen. Die vier Python-Dateien des Glimmer-Dienstes
+im Linux-Paket sind mit dem Quellstand identisch, die Herkunftshinweise
+der angepassten Bibliotheken sind enthalten. Die Pakete haben keine
+Herausgebersignatur.
+
+Der [Wechsel](#versionswechsel-unter-linux) von 0.1.2, 0.2.0, 0.3.0 und 0.4.0
+auf das Linux-Paket 0.4.1 erhielt alle Testdaten, ebenso der Rückweg
+von 0.4.1 zu 0.4.0. Der [Test mit Orca](screenreaderpruefung.md#paketprüfung-041-am-30122026)
+bestand.
 
 ### 0.4.0 als öffentliche Vorabversion
 

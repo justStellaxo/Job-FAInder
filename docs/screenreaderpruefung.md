@@ -1,5 +1,23 @@
 # JobFINDER mit Bildschirmlesern prüfen
 
+## Paketprüfung 0.4.1 am 30.12.2026
+
+Das [Linux-Paket aus `6eaf65e`](https://github.com/justStellaxo/Job-FAInder/actions/runs/52844290456)
+enthält die [Korrekturen für D-Bus](../vendor/zbus/NOTICE). Damit bestand
+der [Tastaturtest mit Orca](../packaging/linux/reader.py) in einer vom
+Netzwerk getrennten X11-Sitzung: Fehlerhinweis zum leeren Profilnamen,
+Offline-Demo, Suche nach Rolle und Ort, Treffer, Merken, Rückgängig und
+Notizen. Auch der [Test der gesperrten und verfügbaren Knöpfe](../packaging/linux/availability.py)
+bestand. Die SHA-256-Prüfsumme der entpackten Programmdatei war
+`2c2ecc7e695c64d963e39838659c69d82fb075f2592401d7ac2463785ada2c8b`.
+
+Der Rechner war dabei stark ausgelastet. Mit den üblichen kurzen Pausen
+zwischen den Tasten scheiterten auch Läufe mit 0.3.0 und 0.4.0, weil die
+nächste Taste Orca unterbrach. Deshalb liefen die Pausen 2,5-mal so lang, mit
+denselben erwarteten Ansagen. Ein Lauf mit 0.4.0 und einer von zwei
+Läufen mit einem Entwicklungsstand scheiterten bei noch höherer Last auch
+so. Der Ton war abgeschaltet.
+
 ## Paketprüfung 0.3.0 am 27.12.2026
 
 ### Linux
@@ -165,7 +183,8 @@ Beide Helfer im Projektordner mit dem Pfad zur gebauten App starten.
 ```
 
 Der Pfad kann auch auf ein bereits entpacktes Linux-Programm verweisen.
-Jeder Helfer startet Xvfb und D-Bus selbst, beschränkt die Eingaben auf das
+Auf einem ausgelasteten Rechner verlängert `READER_PACE=2.5` die Pausen
+zwischen den Tasten. Jeder Helfer startet Xvfb und D-Bus selbst, beschränkt die Eingaben auf das
 fokussierte JobFINDER-Fenster und löscht Profil und Protokolle beim Beenden.
 Für dieselbe Netztrennung wie im Prüflauf das Testsystem offline betreiben.
 Die Ausgabe des Helfers hängt von Sprache und Orca-Version ab.
