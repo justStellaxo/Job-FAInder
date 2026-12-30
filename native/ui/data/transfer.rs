@@ -65,6 +65,9 @@ impl App {
                 self.unsaved.clear();
                 self.unsaved_reports.clear();
                 self.profile_unsaved = false;
+                // Both hold text of a CV that may have been deleted.
+                self.apply = Default::default();
+                self.cv_skills = None;
                 self.undo = None;
                 self.select(None);
                 self.page = Page::Settings;
