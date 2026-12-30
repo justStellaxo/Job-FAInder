@@ -51,15 +51,20 @@ Besteht deine Karte, geht es unter
 Blackwell-Karte mit mehr als 24 GB, nennt die Meldung bei einer Ablehnung
 auch den Weg mit vLLM. Er steht unter
 [Voraussetzungen für vLLM](#voraussetzungen-für-vllm). Umgekehrt nennt die
-Vorprüfung von vLLM den Weg mit llama.cpp, wenn nur er passt. Bei mehreren
-Karten wählst du eine mit `CUDA_VISIBLE_DEVICES` und ihrer Nummer aus
-`nvidia-smi`.
+Vorprüfung von vLLM bei einer Ablehnung (ohne `--long-context`) den Weg mit
+llama.cpp, sobald System, Karte, Treiber und Speicher dafür passen – etwa
+auch auf einer großen Blackwell-Karte, solange Torch und vLLM dort noch
+nicht eingerichtet sind. Bei mehreren Karten wählst du eine mit
+`CUDA_VISIBLE_DEVICES` und ihrer Nummer aus `nvidia-smi`.
 
 ## Einrichten mit llama.cpp
 
-Dieser Weg braucht weder Torch noch vLLM. Nötig sind der NVIDIA-Treiber
-570 oder neuer und die Systembibliotheken OpenSSL 3, zlib, zstd und
-libgomp. Der folgende Befehl lädt einmalig 18,4 GB und prüft alles.
+Dieser Weg braucht weder Torch noch vLLM. Nötig sind ein aktuelles Linux
+x86-64 mit mindestens glibc 2.38 und `GLIBCXX_3.4.32` (zum Beispiel ab
+Ubuntu 24.04 oder Debian 13), der NVIDIA-Treiber 570 oder neuer sowie die
+Systembibliotheken OpenSSL 3, zlib, zstd und libgomp. Die Vorprüfung
+(`--check-device`) prüft System, Karte, Treiber und freien Speicher vor dem
+Download. Der folgende Befehl lädt einmalig 18,4 GB und prüft alles.
 
 ```sh
 python tools/glimmer/prepare.py --engine llama --download

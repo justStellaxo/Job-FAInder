@@ -88,7 +88,15 @@ if __name__ == "__main__":
         import llamacpp
 
         try:
+            if options.download:
+                llamacpp.check_system()
             llamacpp.prepare(download=options.download, say=lambda text: print(text, flush=True))
+        except llamacpp.InferenceError:
+            raise SystemExit(
+                "Das System ist zu alt für die feste llama.cpp-Laufzeit. "
+                f"Nötig sind mindestens glibc {llamacpp.GLIBC[0]}.{llamacpp.GLIBC[1]} "
+                f"und {llamacpp.GLIBCXX} (zum Beispiel ab Ubuntu 24.04 oder Debian 13)."
+            ) from None
         except ValueError as error:
             raise SystemExit(str(error)) from None
         except OSError:

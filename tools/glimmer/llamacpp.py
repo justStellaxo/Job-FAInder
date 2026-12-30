@@ -5,6 +5,7 @@ socket. Importing this module starts nothing and downloads nothing.
 """
 
 import asyncio
+import ctypes
 import hashlib
 import http.client
 import json
@@ -12,6 +13,7 @@ import os
 import re
 import shutil
 import signal
+import struct
 import subprocess
 import sys
 import tarfile
@@ -87,16 +89,22 @@ MODEL_MIB = 15360
 DRAFT_MIB = 2560
 DRIVER = 570  # first driver branch for CUDA 12.8
 CAPABILITY = (7, 5)  # this build ran on 7.5 and 8.9
+GLIBC = (2, 38)  # pinned llama-server archive requires glibc 2.38 and GLIBCXX_3.4.32
+GLIBCXX = "GLIBCXX_3.4.32"
 START_SECONDS = 420
 STOP_SECONDS = 15
+# llama-server polls client disconnects once per second during prefill and finishes the
+# running 512-token batch before checking again, followed by two idle checks.
+RELEASE_SECONDS = 3
 LINE = 4 * MIB
 # Fixed for one service version. DFlash-2 only proposes tokens, every one is checked by
 # the same model, so the switch stays outside of the identity and is reported separately.
 PROFILE = f"{MODEL}@{REVISION};file={WEIGHTS};llama.cpp={BUILD};kv=f16;dflash=optional;text-json=1"
 
-# The engine must never outlive this program, even when it is killed.
+# The engine must never outlive this program, even when it is killed, and never dump memory.
 BOOT = (
-    "import ctypes,os,signal,sys\n"
+    "import ctypes,os,resource,signal,sys\n"
+    "resource.setrlimit(resource.RLIMIT_CORE,(0,0))\n"
     "if ctypes.CDLL(None).prctl(1,signal.SIGKILL,0,0,0)!=0 or os.getppid()!=int(sys.argv[1]):"
     " sys.exit(125)\n"
     "os.execv(sys.argv[2],sys.argv[2:])\n"
@@ -162,6 +170,8 @@ def fetch(name, pin, folder, say=lambda text: None):
                     if time.monotonic() >= note:
                         note = time.monotonic() + 15
                         say(f"{name}: {done / size:.0%} von {size / 1e9:.1f} GB")
+                if done < size:
+                    raise OSError
         except (OSError, http.client.HTTPException) as error:
             code = error.code if isinstance(error, urllib.error.HTTPError) else None
             failures += 1
@@ -292,7 +302,93 @@ def required(total, dflash):
     return MODEL_MIB + (DRAFT_MIB if dflash else 0) + reserve
 
 
+class _LinkMap(ctypes.Structure):
+    _fields_ = [("l_addr", ctypes.c_void_p), ("l_name", ctypes.c_char_p)]
+
+
+def glibc_version():
+    """Return the running glibc version as (major, minor), or None if unavailable."""
+    try:
+        text = os.confstr("CS_GNU_LIBC_VERSION")
+    except (AttributeError, ValueError, OSError):
+        return None
+    match = re.fullmatch(r"glibc (\d+)\.(\d+)(?:\.\d+)*", text or "")
+    return (int(match[1]), int(match[2])) if match else None
+
+
+def _libstdcxx():
+    """Resolve libstdc++.so.6 through the system dynamic linker."""
+    try:
+        library = ctypes.CDLL("libstdc++.so.6")
+        dlinfo = ctypes.CDLL(None).dlinfo
+        dlinfo.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p]
+        dlinfo.restype = ctypes.c_int
+        link = ctypes.POINTER(_LinkMap)()
+        if dlinfo(library._handle, 2, ctypes.byref(link)) != 0 or not link:
+            return None
+        name = link.contents.l_name
+        return Path(os.fsdecode(name)) if name else None
+    except (AttributeError, OSError):
+        return None
+
+
+def _verdefs(path):
+    """Read ELF64 symbol version definitions (SHT_GNU_verdef) from a shared library."""
+    try:
+        with path.open("rb") as stream:
+            header = stream.read(64)
+            if len(header) < 64 or header[:6] != b"\x7fELF\x02\x01":
+                return set()
+            (shoff,) = struct.unpack_from("<Q", header, 40)
+            shentsize, shnum = struct.unpack_from("<HH", header, 58)
+            if not shoff or shentsize < 64 or not shnum:
+                return set()
+            stream.seek(shoff)
+            table = stream.read(shentsize * shnum)
+            if len(table) < shentsize * shnum:
+                return set()
+            sections = [struct.unpack_from("<IIQQQQII", table, i * shentsize) for i in range(shnum)]
+            for _, kind, _, _, offset, size, link, count in sections:
+                if kind != 0x6FFFFFFD or not (0 <= link < shnum):
+                    continue
+                _, _, _, _, str_off, str_size, _, _ = sections[link]
+                stream.seek(offset)
+                verdef = stream.read(size)
+                stream.seek(str_off)
+                dynstr = stream.read(str_size)
+                names = set()
+                pos = 0
+                for _ in range(count):
+                    if pos + 20 > len(verdef):
+                        break
+                    _, _, _, _, _, aux, nxt = struct.unpack_from("<HHHHIII", verdef, pos)
+                    if pos + aux + 4 > len(verdef):
+                        break
+                    (name_off,) = struct.unpack_from("<I", verdef, pos + aux)
+                    end = dynstr.find(b"\x00", name_off)
+                    if 0 <= name_off < end:
+                        names.add(dynstr[name_off:end].decode("ascii", "ignore"))
+                    if not nxt:
+                        break
+                    pos += nxt
+                return names
+    except (OSError, struct.error):
+        return set()
+    return set()
+
+
+def check_system():
+    """Verify the system libraries needed by the pinned llama-server archive before download."""
+    libc = glibc_version()
+    if libc is None or libc < GLIBC:
+        raise InferenceError("unsupported_system")
+    stdcxx = _libstdcxx()
+    if stdcxx is None or GLIBCXX not in _verdefs(stdcxx):
+        raise InferenceError("unsupported_system")
+
+
 def device_profile(dflash=DFLASH):
+    check_system()
     name, driver, capability, total, free = query()
     if capability < CAPABILITY:
         raise InferenceError("unsupported_device")
@@ -394,7 +490,7 @@ class Engine:
         while True:
             if self.errored:
                 await self.reader
-                raise InferenceError("insufficient_vram" if self.memory_error else "unavailable")
+                raise InferenceError("insufficient_vram" if self.memory_error else "startup_failed")
             with suppress(ClientError, OSError, InferenceError, ValueError):
                 if await self.call("GET", "/health") == {"status": "ok"}:
                     return
@@ -450,13 +546,47 @@ async def _finish(operation):
     return task.result()
 
 
+async def _wait_ready(engine, stop):
+    """Wait for llama-server to answer /health, or return False immediately on stop."""
+    ready = asyncio.create_task(engine.ready())
+    if stop is None:
+        await asyncio.wait_for(ready, START_SECONDS)
+        return True
+    stopping = asyncio.create_task(stop.wait())
+    try:
+        done, pending = await asyncio.wait(
+            {ready, stopping},
+            timeout=START_SECONDS,
+            return_when=asyncio.FIRST_COMPLETED,
+        )
+        for task in pending:
+            task.cancel()
+        if pending:
+            await asyncio.gather(*pending, return_exceptions=True)
+        if not done:
+            raise TimeoutError
+        if ready in done and not ready.cancelled():
+            ready.result()
+            return True
+        return False
+    except BaseException:
+        for task in (ready, stopping):
+            if not task.done():
+                task.cancel()
+        await asyncio.gather(ready, stopping, return_exceptions=True)
+        raise
+
+
 @asynccontextmanager
-async def worker(*, dflash=DFLASH):
+async def worker(*, dflash=DFLASH, stop=None):
     """Run one pinned model for one bounded session. There is no fallback to other files."""
     from aiohttp import ClientSession, ClientTimeout, UnixConnector
 
     if "GPU_GLIMMER_CONFIG" in os.environ:
         raise InferenceError("local_only")
+    if stop is not None and stop.is_set():
+        yield None
+        return
     device_profile(dflash)
     try:
         server, libraries, weights, draft = prepare(download=False, dflash=dflash)
@@ -485,10 +615,31 @@ async def worker(*, dflash=DFLASH):
         engine = Engine(process, client, weights, dflash)
         try:
             try:
-                await asyncio.wait_for(engine.ready(), START_SECONDS)
+                if not await _wait_ready(engine, stop):
+                    yield None
+                    return
             except TimeoutError:
-                raise InferenceError("unavailable") from None
-            await engine.verify()
+                raise InferenceError("startup_failed") from None
+            if stop is not None and stop.is_set():
+                yield None
+                return
+            try:
+                await engine.verify()
+            except InferenceError as error:
+                if str(error) == "unsupported_profile":
+                    raise
+                if stop is not None and stop.is_set():
+                    yield None
+                    return
+                raise InferenceError("startup_failed") from None
+            except Exception:  # noqa: BLE001 - never disclose backend details
+                if stop is not None and stop.is_set():
+                    yield None
+                    return
+                raise InferenceError("startup_failed") from None
+            if stop is not None and stop.is_set():
+                yield None
+                return
             _, _, _, total, free = query()
             if free * MIB < inference.memory_reserve(total * MIB):
                 raise InferenceError("insufficient_vram")
@@ -543,7 +694,7 @@ async def _release(engine):
     """The answer's connection is closed. Confirm that the only slot is really free."""
     confirmed = False
     try:
-        async with asyncio.timeout(inference.RELEASE_SECONDS):
+        async with asyncio.timeout(RELEASE_SECONDS):
             free = 0
             # Twice, as a request can still be on its way into the queue.
             while free < 2:

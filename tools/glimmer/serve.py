@@ -106,8 +106,9 @@ async def handle(engine, body, generate=None):
 class Generation:
     """Track only the one call admitted by the service's exclusive slot."""
 
-    def __init__(self, engine, generate=None):
+    def __init__(self, engine, generate=None, release_seconds=None):
         self.engine, self.generate = engine, generate
+        self.release_seconds = release_seconds
         self.active = None
 
     async def __call__(self, body):
@@ -130,7 +131,10 @@ class Generation:
             return
         if not task.cancelling():
             task.cancel()
-        await asyncio.wait({task}, timeout=inference.RELEASE_SECONDS + 1)
+        release = (
+            inference.RELEASE_SECONDS if self.release_seconds is None else self.release_seconds
+        )
+        await asyncio.wait({task}, timeout=release + 1)
         if self.active is task:
             self.engine._glimmer_release_failed = True
 
@@ -166,11 +170,13 @@ async def serve(tokens, minutes, long_context, notify, *, way="vllm", dflash=Fal
 async def serve_bound(listener, tokens, minutes, long_context, notify, *, way="vllm", dflash=False):
     if service.CHECKPOINT != inference.MODEL or (long_context and len(tokens) != 1):
         raise inference.InferenceError("unsupported_profile")
+    stop = asyncio.Event()
     if way == "llama":
         if long_context:
             raise inference.InferenceError("unsupported_profile")
-        session = llamacpp.worker(dflash=dflash)
+        session = llamacpp.worker(dflash=dflash, stop=stop)
         generate = llamacpp.generate
+        release_seconds = llamacpp.RELEASE_SECONDS
         identity = {
             "checkpoint": llamacpp.MODEL,
             "profile": llamacpp.PROFILE,
@@ -179,8 +185,7 @@ async def serve_bound(listener, tokens, minutes, long_context, notify, *, way="v
         label = f"{ENGINES[way]}, DFlash-2 {'an' if dflash else 'aus'}"
     else:
         session = inference.worker(inference.standard_profile(), local_long=long_context)
-        generate, identity, label = None, {}, ENGINES[way]
-    stop = asyncio.Event()
+        generate, release_seconds, identity, label = None, None, {}, ENGINES[way]
     loop = asyncio.get_running_loop()
     loop.add_signal_handler(signal.SIGTERM, stop.set)
     try:
@@ -201,7 +206,7 @@ async def serve_bound(listener, tokens, minutes, long_context, notify, *, way="v
             else:
                 context = engine.vllm_config.model_config.max_model_len
             until = loop.time() + minutes * 60
-            generation = Generation(engine, generate)
+            generation = Generation(engine, generate, release_seconds)
             app = service.application(
                 tokens,
                 generation,
@@ -256,6 +261,7 @@ def alternative(options, code):
     if options.long_context or code not in (
         "unsupported_device",
         "unsupported_runtime",
+        "unsupported_system",
         "insufficient_vram",
     ):
         return ""
@@ -308,11 +314,21 @@ MESSAGES = {
     "local_only": "Der Dienst darf nur auf dem lokalen Zielrechner gestartet werden.",
 }
 LLAMA_MESSAGES = {
+    "unsupported_system": (
+        "Das System ist zu alt für die feste llama.cpp-Laufzeit. "
+        f"Nötig sind mindestens glibc {llamacpp.GLIBC[0]}.{llamacpp.GLIBC[1]} "
+        f"und {llamacpp.GLIBCXX} (zum Beispiel ab Ubuntu 24.04 oder Debian 13)."
+    ),
     "unsupported_device": "Für diesen Weg wird eine NVIDIA-Karte mit Compute Capability ab 7.5 und das Programm nvidia-smi benötigt.",
     "unsupported_driver": f"Der NVIDIA-Treiber ist zu alt. Nötig ist Version {llamacpp.DRIVER} oder neuer.",
     "multiple_devices": "Mehrere Grafikkarten gefunden. Bitte eine mit CUDA_VISIBLE_DEVICES und ihrer Nummer aus nvidia-smi auswählen.",
     "unsupported_profile": "Modell oder DFlash-2 ließ sich nicht wie vorgesehen laden. Ist DFlash-2 an, versuch es mit „--no-dflash“.",
     "missing_model": "Modell oder Laufzeit fehlt oder ist verändert. Bitte „python tools/glimmer/prepare.py --engine llama --download“ ausführen.",
+    "startup_failed": (
+        "llama-server konnte nicht gestartet werden. "
+        "Bitte Systembibliotheken (glibc, libstdc++, OpenSSL 3, zlib, zstd, libgomp) "
+        "und NVIDIA-Treiber prüfen."
+    ),
 }
 
 

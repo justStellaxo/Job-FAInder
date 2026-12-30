@@ -2,16 +2,21 @@
 
 import asyncio
 import hashlib
+import http.client
 import io
 import json
 import os
 import re
+import resource
+import signal
+import struct
 import subprocess
 import sys
 import tarfile
 import tempfile
 import time
 import unittest
+import urllib.error
 from contextlib import nullcontext
 from pathlib import Path
 from secrets import token_hex
@@ -29,20 +34,36 @@ from test_service import CHAT, jobfinder_probe, request
 
 L4 = ("NVIDIA L4", "580.126.09", (8, 9), 23034, 22560)
 FAKE = """#!{python}
-import asyncio, json, os, signal, sys
+import asyncio, json, os, resource, signal, sys, time
 sys.path[:0] = {path!r}
-from aiohttp import web
 
 args = dict(zip(sys.argv[1:], sys.argv[2:]))
 mode = {mode!r}
 draft = "--model-draft" in args
 note = open({log!r}, "a", buffering=1)
-print(json.dumps({{"start": sys.argv[1:], "pid": os.getpid()}}), file=note)
+print(
+    json.dumps(
+        {{
+            "start": sys.argv[1:],
+            "pid": os.getpid(),
+            "rlimit_core": list(resource.getrlimit(resource.RLIMIT_CORE)),
+            "env": dict(os.environ),
+        }}
+    ),
+    file=note,
+)
 if mode == "oom":
     print("ggml_cuda: CUDA error: out of memory", flush=True)
     sys.exit(1)
+if mode == "fail-start":
+    print("llama-server: error while loading shared libraries", flush=True)
+    sys.exit(127)
+if mode == "hang-start":
+    time.sleep(60)
+    sys.exit(0)
 if mode == "stubborn":
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
+from aiohttp import web
 print("load_tensors: offloaded %s/53 layers to GPU" % (20 if mode == "partial" else 53))
 if draft:
     print("load_tensors: offloaded 6/6 layers to GPU")
@@ -72,7 +93,20 @@ async def template(req):
 async def tokenize(req):
     body = await req.json()
     print(json.dumps({{"tokenize": body}}), file=note)
-    return web.json_response({{"tokens": [200000] + [10] * 15}})
+    tokens = [200000] + [10] * 15
+    if mode == "no-bos":
+        tokens = [10] * 15
+    elif mode == "empty-tokens":
+        tokens = []
+    elif mode == "double-bos":
+        tokens = [200000, 200000] + [10] * 14
+    return web.json_response({{"tokens": tokens}})
+
+
+async def _free_later():
+    global busy
+    await asyncio.sleep(0.35)
+    busy = False
 
 
 async def completion(req):
@@ -90,7 +124,7 @@ async def completion(req):
     final |= {{"tokens_evaluated": len(body["prompt"]), "tokens_predicted": 3}} | {final!r}
     try:
         await send({{"content": '{{"ok":', "stop": False}})
-        if mode in ("block", "stuck", "stubborn"):
+        if mode in ("block", "stuck", "stubborn", "slow-release"):
             await asyncio.sleep(60)
         if mode == "crash":
             os._exit(3)
@@ -99,7 +133,9 @@ async def completion(req):
             await send(final)
         busy = False
     finally:
-        if mode != "stuck":
+        if mode == "slow-release":
+            asyncio.create_task(_free_later())
+        elif mode != "stuck":
             busy = False
     return reply
 
@@ -405,6 +441,224 @@ class LlamaTest(unittest.IsolatedAsyncioTestCase):
                 self.fail()
         self.query.assert_not_called()
 
+    async def test_llama_release_limit_allows_slow_prefill_abort_and_keeps_vllm_at_two_seconds(
+        self,
+    ):
+        self.assertEqual(inference.RELEASE_SECONDS, 2)
+        self.assertEqual(llamacpp.RELEASE_SECONDS, 3)
+        self.assertLessEqual(llamacpp.RELEASE_SECONDS, service.CLEANUP_SECONDS)
+        self.fake("slow-release")
+        async with llamacpp.worker(dflash=False) as engine:
+            with (
+                patch.object(inference, "RELEASE_SECONDS", 0.15),
+                patch.object(llamacpp, "RELEASE_SECONDS", 1.0),
+            ):
+                task = asyncio.create_task(llamacpp.generate(engine, request()))
+                while not self.seen("completion"):
+                    await asyncio.sleep(0.02)
+                await asyncio.sleep(0.05)
+                task.cancel()
+                with self.assertRaises(asyncio.CancelledError):
+                    await task
+                self.assertTrue(inference.available(engine))
+                # drain must wait for llama's release window, even past vLLM's RELEASE_SECONDS + 1.
+                slow_cleaned = asyncio.Event()
+
+                async def slow_generate(_engine, _body):
+                    try:
+                        await asyncio.sleep(60)
+                    finally:
+                        await asyncio.sleep(1.2)
+                        slow_cleaned.set()
+
+                generation = serve.Generation(engine, slow_generate, 1.5)
+                handler = asyncio.create_task(service._exclusive(generation(request())))
+                await asyncio.sleep(0.05)
+                with patch.object(inference, "RELEASE_SECONDS", 0.05):
+                    await generation.drain(None)
+                with self.assertRaises(asyncio.CancelledError):
+                    await asyncio.wait_for(handler, 2)
+                self.assertTrue(slow_cleaned.is_set())
+                self.assertTrue(inference.available(engine))
+            # Shorter than the slow prefill release must still fail and block the engine.
+            with patch.object(llamacpp, "RELEASE_SECONDS", 0.15):
+                task = asyncio.create_task(llamacpp.generate(engine, request()))
+                while len(self.seen("completion")) < 2:
+                    await asyncio.sleep(0.02)
+                await asyncio.sleep(0.05)
+                task.cancel()
+                with self.assertRaises((asyncio.CancelledError, InferenceError)):
+                    await task
+                self.assertFalse(inference.available(engine))
+        self.assert_gone()
+        # serve_bound must pass llamacpp.RELEASE_SECONDS to Generation for way="llama".
+        self.log.write_text("")
+        recorded = []
+        real_generation = serve.Generation
+
+        def capture(*args, **kwargs):
+            recorded.append((args, kwargs))
+            return real_generation(*args, **kwargs)
+
+        token, ready = token_hex(24), asyncio.Event()
+        with (
+            patch.object(serve, "Generation", side_effect=capture),
+            serve.loopback(0) as listener,
+        ):
+            running = asyncio.create_task(
+                serve.serve_bound(
+                    listener,
+                    {"jobfainder": token},
+                    5,
+                    False,
+                    lambda text: ready.set() if "bereit" in text else None,
+                    way="llama",
+                    dflash=False,
+                )
+            )
+            await asyncio.wait_for(ready.wait(), 10)
+            running.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await running
+        self.assertEqual(recorded[0][0][2], llamacpp.RELEASE_SECONDS)
+        self.assert_gone()
+
+    async def test_engine_process_disables_core_dumps(self):
+        self.fake()
+        soft, hard = resource.getrlimit(resource.RLIMIT_CORE)
+        raised = hard != 0
+        if raised:
+            resource.setrlimit(resource.RLIMIT_CORE, (hard, hard))
+        try:
+            async with llamacpp.worker(dflash=False):
+                (limits,) = self.seen("rlimit_core")
+                self.assertEqual(limits, [0, 0])
+        finally:
+            if raised:
+                resource.setrlimit(resource.RLIMIT_CORE, (soft, hard))
+        self.assert_gone()
+
+    async def test_engine_environment_filters_out_llama_and_foreign_variables(self):
+        self.fake()
+        dirty = {
+            "LLAMA_ARG_LOG_FILE": "/tmp/should-never-leak.log",
+            "LLAMA_ARG_API_KEY": "synthetic-secret",
+            "HTTP_PROXY": "http://127.0.0.1:9",
+            "UNRELATED_SECRET": "hidden",
+            "CUDA_VISIBLE_DEVICES": "0",
+        }
+        with patch.dict(os.environ, dirty):
+            async with llamacpp.worker(dflash=False):
+                (child_env,) = self.seen("env")
+                (args,) = self.seen("start")
+                socket_dir = str(Path(args[args.index("--host") + 1]).parent)
+        for forbidden in (
+            "LLAMA_ARG_LOG_FILE",
+            "LLAMA_ARG_API_KEY",
+            "HTTP_PROXY",
+            "UNRELATED_SECRET",
+        ):
+            self.assertNotIn(forbidden, child_env)
+        self.assertEqual(child_env["CUDA_VISIBLE_DEVICES"], "0")
+        self.assertEqual(child_env["HF_HUB_OFFLINE"], "1")
+        self.assertEqual(child_env["CUDA_DEVICE_ORDER"], "PCI_BUS_ID")
+        self.assertEqual(child_env["HOME"], socket_dir)
+        self.assertEqual(child_env["TMPDIR"], socket_dir)
+        self.assert_gone()
+
+    async def test_prompt_rejects_missing_or_doubled_bos_token(self):
+        for mode in ("no-bos", "empty-tokens", "double-bos"):
+            with self.subTest(mode=mode):
+                self.log.write_text("")
+                self.fake(mode)
+                async with llamacpp.worker(dflash=False) as engine:
+                    with self.assertRaisesRegex(InferenceError, "unexpected_template"):
+                        await llamacpp.generate(engine, request())
+                    self.assertTrue(inference.available(engine))
+                self.assertEqual(self.seen("completion"), [])
+                self.assert_gone()
+
+    async def test_startup_failure_reports_its_own_message_unlike_a_runtime_crash(self):
+        # Crash before readiness -> startup_failed
+        self.fake("fail-start")
+        with self.assertRaisesRegex(InferenceError, "startup_failed"):
+            async with llamacpp.worker(dflash=False):
+                self.fail()
+        self.assert_gone()
+        # Timeout before readiness -> startup_failed
+        self.log.write_text("")
+        self.fake("hang-start")
+        with (
+            patch.object(llamacpp, "START_SECONDS", 0.6),
+            self.assertRaisesRegex(InferenceError, "startup_failed"),
+        ):
+            async with llamacpp.worker(dflash=False):
+                self.fail()
+        self.assert_gone()
+        # User-facing message differs between startup failure and runtime crash.
+        self.assertIn("konnte nicht gestartet werden", serve.LLAMA_MESSAGES["startup_failed"])
+        self.assertNotIn("ausgefallen", serve.LLAMA_MESSAGES["startup_failed"])
+        self.assertIn("ausgefallen", serve.MESSAGES["unavailable"])
+        self.assertNotIn("unavailable", serve.LLAMA_MESSAGES)
+        # Runtime crash after service became ready still raises unavailable.
+        self.log.write_text("")
+        self.fake("crash")
+        token, ready = token_hex(24), asyncio.Event()
+
+        def notify(text):
+            if "bereit" in text:
+                ready.set()
+
+        with serve.loopback(0) as listener:
+            url = f"http://127.0.0.1:{listener.getsockname()[1]}"
+            running = asyncio.create_task(
+                serve.serve_bound(
+                    listener, {"jobfainder": token}, 5, False, notify, way="llama", dflash=False
+                )
+            )
+            await asyncio.wait_for(ready.wait(), 10)
+            headers = {
+                "X-Request-ID": str(uuid4()),
+                "X-Project": "jobfainder",
+                "Authorization": "Bearer " + token,
+            }
+            async with ClientSession(url, timeout=ClientTimeout(total=5)) as client:
+                reply = await client.post(CHAT, headers=headers, json=jobfinder_probe())
+                self.assertEqual(reply.status, 503)
+            with self.assertRaisesRegex(InferenceError, "unavailable"):
+                await asyncio.wait_for(running, 5)
+        self.assert_gone()
+
+    async def test_sigterm_during_llama_loading_aborts_promptly_and_stops_engine(self):
+        self.fake("hang-start")
+        token, notice = token_hex(24), []
+        with serve.loopback(0) as listener:
+            running = asyncio.create_task(
+                serve.serve_bound(
+                    listener,
+                    {"jobfainder": token},
+                    5,
+                    False,
+                    notice.append,
+                    way="llama",
+                    dflash=False,
+                )
+            )
+            until = time.monotonic() + 5
+            while not self.seen("start") and time.monotonic() < until:
+                await asyncio.sleep(0.02)
+            self.assertTrue(self.seen("start"))
+            (args,) = self.seen("start")
+            socket_dir = Path(args[args.index("--host") + 1]).parent
+            started = time.monotonic()
+            os.kill(os.getpid(), signal.SIGTERM)
+            await asyncio.wait_for(running, 5)
+            elapsed = time.monotonic() - started
+        self.assertLess(elapsed, 3.0)
+        self.assertFalse(any("bereit" in text for text in notice), notice)
+        self.assertFalse(socket_dir.exists())
+        self.assert_gone()
+
 
 class SetupTest(unittest.TestCase):
     def setUp(self):
@@ -651,6 +905,221 @@ class SetupTest(unittest.TestCase):
         ):
             llamacpp.prepare(download=True)
 
+    def fake_elf_verdef(self, path, names):
+        """Write a minimal ELF64 little-endian shared library with SHT_GNU_verdef."""
+        dynstr = bytearray(b"\x00")
+        offsets = []
+        for name in names:
+            offsets.append(len(dynstr))
+            dynstr.extend(name.encode("ascii") + b"\x00")
+        verdef = bytearray()
+        for idx, name_off in enumerate(offsets):
+            nxt = 28 if idx + 1 < len(offsets) else 0
+            verdef.extend(struct.pack("<HHHHIII", 1, 0, idx + 1, 1, 0, 20, nxt))
+            verdef.extend(struct.pack("<II", name_off, 0))
+        dynstr_off = 64
+        verdef_off = dynstr_off + len(dynstr)
+        shoff = verdef_off + len(verdef)
+        header = (
+            b"\x7fELF\x02\x01\x01"
+            + b"\x00" * 9
+            + struct.pack("<HHIQQQIHHHHHH", 3, 62, 1, 0, 0, shoff, 0, 64, 0, 0, 64, 3, 0)
+        )
+        null_shdr = b"\x00" * 64
+        str_shdr = struct.pack("<IIQQQQIIQQ", 0, 3, 0, 0, dynstr_off, len(dynstr), 0, 0, 1, 0)
+        ver_shdr = struct.pack(
+            "<IIQQQQIIQQ", 0, 0x6FFFFFFD, 0, 0, verdef_off, len(verdef), 1, len(names), 8, 0
+        )
+        path.write_bytes(header + dynstr + verdef + null_shdr + str_shdr + ver_shdr)
+        return path
+
+    def test_system_check_rejects_old_glibc_and_old_libstdcxx_before_download(self):
+        old_so = self.fake_elf_verdef(self.root / "old.so", ["GLIBCXX_3.4.30", "GLIBCXX_3.4.31"])
+        new_so = self.fake_elf_verdef(self.root / "new.so", ["GLIBCXX_3.4.31", "GLIBCXX_3.4.32"])
+        self.assertEqual(llamacpp._verdefs(old_so), {"GLIBCXX_3.4.30", "GLIBCXX_3.4.31"})
+        self.assertIn(llamacpp.GLIBCXX, llamacpp._verdefs(new_so))
+        # glibc too old or unavailable
+        for raw in ("glibc 2.35", "glibc 2.37", "musl 1.2", ""):
+            with (
+                self.subTest(glibc=raw),
+                patch.object(llamacpp.os, "confstr", return_value=raw),
+                patch.object(llamacpp, "_libstdcxx", return_value=new_so),
+                self.assertRaisesRegex(InferenceError, "unsupported_system"),
+            ):
+                llamacpp.check_system()
+        with (
+            patch.object(llamacpp.os, "confstr", side_effect=OSError),
+            patch.object(llamacpp, "_libstdcxx", return_value=new_so),
+            self.assertRaisesRegex(InferenceError, "unsupported_system"),
+        ):
+            llamacpp.check_system()
+        # glibc new enough, but libstdc++ missing or too old
+        for library in (None, old_so):
+            with (
+                self.subTest(library=library),
+                patch.object(llamacpp.os, "confstr", return_value="glibc 2.38"),
+                patch.object(llamacpp, "_libstdcxx", return_value=library),
+                self.assertRaisesRegex(InferenceError, "unsupported_system"),
+            ):
+                llamacpp.check_system()
+        # Both satisfy the minimum -> passes
+        with (
+            patch.object(llamacpp.os, "confstr", return_value="glibc 2.38"),
+            patch.object(llamacpp, "_libstdcxx", return_value=new_so),
+        ):
+            llamacpp.check_system()
+        # End-to-end --check-device reports clear German message and blocks llama hint
+        with (
+            patch.object(llamacpp.os, "confstr", return_value="glibc 2.35"),
+            patch.object(llamacpp, "query", return_value=L4),
+            patch.object(
+                inference, "device_profile", side_effect=InferenceError("unsupported_device")
+            ),
+        ):
+            code, text = self.launch("--check-device", "--engine", "llama")
+            self.assertEqual(code, 1)
+            self.assertIn("glibc 2.38", text)
+            self.assertIn("GLIBCXX_3.4.32", text)
+            self.assertIn("Ubuntu 24.04", text)
+            self.assertNotIn("--engine vllm", text)
+            # vLLM check must not recommend llama.cpp on an incompatible OS
+            code, text = self.launch("--check-device")
+            self.assertEqual(code, 1)
+            self.assertNotIn("--engine llama", text)
+        # On a large Blackwell card with old glibc, llama check still hints at vLLM
+        big_blackwell = ("Blackwell", "580.1", (12, 0), 97887, 97000)
+        with (
+            patch.object(llamacpp.os, "confstr", return_value="glibc 2.35"),
+            patch.object(llamacpp, "query", return_value=big_blackwell),
+        ):
+            code, text = self.launch("--check-device", "--engine", "llama")
+            self.assertEqual(code, 1)
+            self.assertIn("glibc 2.38", text)
+            self.assertIn("--engine vllm", text)
+
+    def test_short_clean_eof_counts_as_a_download_failure_instead_of_looping(self):
+        data = b"0123456789"
+        calls = []
+
+        def short(url, offset):
+            calls.append(offset)
+            self.assertLessEqual(len(calls), llamacpp.RESUMES + 2, "download looped past limit")
+            # Clean EOF after 2 bytes on first try, then 0 bytes on every resume
+            chunk = data[:2] if offset == 0 else b""
+            status = 206 if offset else 200
+            return (
+                self.reply(chunk, status, 0)
+                if status == 200
+                else self._raw_reply(chunk, 206, {"Content-Range": f"bytes {offset}-9/10"})
+            )
+
+        with (
+            patch.object(llamacpp, "open_url", side_effect=short),
+            patch.object(llamacpp.time, "sleep"),
+            self.assertRaisesRegex(ValueError, "Download abgebrochen"),
+        ):
+            llamacpp.fetch("short.gguf", self.pin(data), self.root)
+        self.assertEqual(len(calls), llamacpp.RESUMES + 1)
+        self.assertEqual(calls[0], 0)
+        self.assertTrue(all(offset == 2 for offset in calls[1:]))
+
+    def _raw_reply(self, payload, status, headers):
+        answer = io.BytesIO(payload)
+        answer.status = status
+        answer.headers = headers
+        return nullcontext(answer)
+
+    def test_download_restarts_from_zero_when_resume_lacks_valid_content_range(self):
+        data = b"synthetic weights"
+        for label, bad_reply in (
+            ("status-200", self._raw_reply(data, 200, {})),
+            ("missing-range", self._raw_reply(data[5:], 206, {})),
+            ("wrong-offset", self._raw_reply(data, 206, {"Content-Range": "bytes 0-16/17"})),
+        ):
+            with self.subTest(case=label):
+                target = self.root / f"{label}.bin"
+                partial = self.root / f"{label}.bin.part"
+                partial.write_bytes(data[:5])
+                offsets = []
+
+                def fake_open(url, offset, first=bad_reply, seen=offsets):
+                    seen.append(offset)
+                    if len(seen) == 1:
+                        return first
+                    return self.reply(data, 200, 0)
+
+                with (
+                    patch.object(llamacpp, "open_url", side_effect=fake_open),
+                    patch.object(llamacpp.time, "sleep"),
+                ):
+                    result = llamacpp.fetch(target.name, self.pin(data), self.root)
+                self.assertEqual(result.read_bytes(), data)
+                self.assertEqual(offsets, [5, 0])
+
+    def test_download_stops_at_the_resume_limit_and_on_client_errors(self):
+        data = b"synthetic weights"
+        # Exactly RESUMES transient failures followed by success must succeed.
+        transient = [OSError("drop")] * llamacpp.RESUMES + [self.reply(data)]
+        with (
+            patch.object(llamacpp, "open_url", side_effect=transient) as get,
+            patch.object(llamacpp.time, "sleep"),
+        ):
+            self.assertEqual(llamacpp.fetch("ok.bin", self.pin(data), self.root).read_bytes(), data)
+            self.assertEqual(get.call_count, llamacpp.RESUMES + 1)
+        # RESUMES + 1 transient failures must abort.
+        too_many = [http.client.IncompleteRead(b"")] * (llamacpp.RESUMES + 1)
+        with (
+            patch.object(llamacpp, "open_url", side_effect=too_many) as get,
+            patch.object(llamacpp.time, "sleep"),
+            self.assertRaisesRegex(ValueError, "Download abgebrochen"),
+        ):
+            llamacpp.fetch("fail.bin", self.pin(data), self.root)
+        self.assertEqual(get.call_count, llamacpp.RESUMES + 1)
+        # HTTP 4xx aborts immediately without retrying.
+        not_found = urllib.error.HTTPError(
+            "https://huggingface.co/x/404", 404, "Not Found", {}, None
+        )
+        with (
+            patch.object(llamacpp, "open_url", side_effect=not_found) as get,
+            patch.object(llamacpp.time, "sleep") as pause,
+            self.assertRaisesRegex(ValueError, "Download abgebrochen"),
+        ):
+            llamacpp.fetch("missing.bin", self.pin(data), self.root)
+        self.assertEqual(get.call_count, 1)
+        pause.assert_not_called()
+
+    def test_unpack_rejects_modified_archive_contents_and_keeps_existing_runtime(self):
+        base, _ = self.installed()
+        original_archive = (base / (llamacpp.ARCHIVE + ".tar.gz")).read_bytes()
+        original_cudart = (base / (llamacpp.CUDART + ".tar.gz")).read_bytes()
+        # First unpack a valid runtime into target.
+        runtime = base / "runtime"
+        llamacpp.unpack(base, runtime)
+        valid_digest = llamacpp.fingerprint(runtime)
+        # Tamper with the unpacked content inside the archive (different bytes).
+        tampered = io.BytesIO()
+        with tarfile.open(fileobj=tampered, mode="w:gz") as archive:
+            entry = tarfile.TarInfo(f"llama-{llamacpp.BUILD}/file")
+            entry.size, entry.mode = 1, 0o755
+            archive.addfile(entry, io.BytesIO(b"z"))
+        (base / (llamacpp.ARCHIVE + ".tar.gz")).write_bytes(tampered.getvalue())
+        with self.assertRaisesRegex(ValueError, "entpackte Laufzeit"):
+            llamacpp.unpack(base, runtime)
+        # Existing verified runtime remains intact and no scratch directory is left behind.
+        self.assertEqual(llamacpp.fingerprint(runtime), valid_digest)
+        self.assertEqual(list(base.glob(".runtime-*")), [])
+        # Fresh target is never created when fingerprint fails.
+        fresh_target = base / "fresh-runtime"
+        with self.assertRaisesRegex(ValueError, "entpackte Laufzeit"):
+            llamacpp.unpack(base, fresh_target)
+        self.assertFalse(fresh_target.exists())
+        self.assertEqual(list(base.glob(".runtime-*")), [])
+        # Restore original archives and verify unpack succeeds into fresh target.
+        (base / (llamacpp.ARCHIVE + ".tar.gz")).write_bytes(original_archive)
+        (base / (llamacpp.CUDART + ".tar.gz")).write_bytes(original_cudart)
+        llamacpp.unpack(base, fresh_target)
+        self.assertEqual(llamacpp.fingerprint(fresh_target), valid_digest)
+
     def test_setup_guide_names_the_pinned_files_and_limits(self):
         guide = Path(serve.__file__).with_name("README.md").read_text("utf-8")
         for text in (
@@ -660,6 +1129,8 @@ class SetupTest(unittest.TestCase):
             "prepare.py --engine llama --download",
             "serve.py --engine llama --check-device",
             "--dflash",
+            f"glibc {llamacpp.GLIBC[0]}.{llamacpp.GLIBC[1]}",
+            llamacpp.GLIBCXX,
         ):
             self.assertIn(text, guide)
         size = sum(pin[1] for pin in [*llamacpp.MODELS.values(), *llamacpp.ARCHIVES.values()])
