@@ -192,6 +192,7 @@ fn confirming_a_past_handoff_previews_the_date_and_edits_the_month_before_record
         .1;
     assert_eq!(node.role(), accesskit::Role::TextInput);
     output(&mut app, &ctx, TALL, vec![Input::Text(earlier.to_string())]);
+    app.finish_typing();
     assert_eq!(
         app.db.load(app.id)?.entries[&key].applied_on,
         earlier.to_string()

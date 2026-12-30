@@ -63,6 +63,7 @@ impl App {
                 self.id = 0;
                 self.profiles.clear();
                 self.unsaved.clear();
+                self.typed = Typed::default();
                 self.unsaved_reports.clear();
                 self.profile_unsaved = false;
                 // Both hold text of a CV that may have been deleted.
@@ -86,6 +87,8 @@ impl App {
         + 'static,
     ) -> Result<()> {
         self.settled()?;
+        // The worker takes the workspace along.
+        self.finish_typing();
         let transfer = Transfer::default();
         let mut db = self.db.worker(transfer.clone())?;
         let mut workspace = std::mem::take(&mut self.w);
@@ -199,6 +202,7 @@ impl App {
         if self.data.backup.is_none() {
             return Ok(());
         }
+        self.finish_typing();
         // The inventory cannot reveal a changed note or a replaced attachment.
         // Compare before save_all, which itself writes the current profile.
         let edited = self.data.revision != self.restore_revision();

@@ -403,7 +403,7 @@ impl App {
         });
         if changed {
             self.approved = false;
-            self.save(key)?;
+            self.save_typing(ui.ctx(), Some(key))?;
         }
         Ok(true)
     }
