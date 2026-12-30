@@ -1563,6 +1563,13 @@ pub fn skill_source(cv: &str, skill: &str) -> Option<String> {
     }
 }
 
+/// The spelling of a skill named by hand, across line breaks.
+pub(crate) fn literal_pattern(skill: &str) -> Option<Regex> {
+    let words = skill.split_whitespace().map(regex::escape);
+    let phrase = words.collect::<Vec<_>>().join(r"\s+");
+    Regex::new(&format!("(?i){phrase}")).ok()
+}
+
 fn literal_source(cv: &str, skill: &str, profile: Option<&SkillPassages>) -> Option<LiteralSource> {
     let skill = skill.trim();
     if skill.contains([',', ';', '\n', '\r'])
@@ -1580,12 +1587,7 @@ fn literal_source(cv: &str, skill: &str, profile: Option<&SkillPassages>) -> Opt
     if DENIAL.is_match(skill) {
         return None;
     }
-    let phrase = skill
-        .split_whitespace()
-        .map(regex::escape)
-        .collect::<Vec<_>>()
-        .join(r"\s+");
-    let pattern = Regex::new(&format!("(?i){phrase}")).ok()?;
+    let pattern = literal_pattern(skill)?;
     let word = |c: char| c.is_alphanumeric() || matches!(c, '_' | '#' | '+');
     let mut links = LINKS.find_iter(cv).peekable();
     let in_denial = denied_items(cv);

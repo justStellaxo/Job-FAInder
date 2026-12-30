@@ -113,6 +113,8 @@ pub(super) struct State {
     /// An empty address is permitted in an unsent local draft.
     approved_to: Option<String>,
     review: Option<(u64, Review)>,
+    /// Reused for every posting and keystroke while the CV stays the same.
+    pub(super) facts: Option<documents::CvFacts>,
     tailoring: Option<Box<tailoring::Panel>>,
 }
 
@@ -213,17 +215,14 @@ impl Review {
         today: chrono::NaiveDate,
         original: bool,
         defer_mail: bool,
+        facts: &mut Option<documents::CvFacts>,
     ) -> Self {
         let posting = e.job.with_employer(e.board.as_ref());
         let job = posting.text();
         let draft = if original { "" } else { &e.draft };
         let texts = format!("{}\n\n{draft}", e.letter);
-        let mut evidence = if original || defer_mail {
-            let message = e.mail_draft.as_ref().filter(|_| !defer_mail);
-            documents::evidence_for(e, p, today, draft, message)
-        } else {
-            documents::evidence(e, p, today)
-        };
+        let message = e.mail_draft.as_ref().filter(|_| !defer_mail);
+        let mut evidence = documents::evidence_for(e, p, today, draft, message, facts);
         for statement in &mut evidence.statements {
             compact_notes(&mut statement.notes);
         }
@@ -231,7 +230,7 @@ impl Review {
             evidence,
             unsupported: documents::unsupported(&texts),
             requirements: documents::requirements(&job),
-            questions: documents::questions(&posting, &p.cv, &p.confirmed),
+            questions: documents::questions_for(&posting, &p.cv, &p.confirmed, facts),
         }
     }
     fn ready(&self) -> bool {
@@ -346,6 +345,7 @@ impl App {
         if self.apply.owner.0 != self.id || self.apply.owner.1 != key {
             self.apply = State {
                 owner: (self.id, key.into()),
+                facts: self.apply.facts.take(),
                 ..Default::default()
             };
         }
@@ -990,10 +990,9 @@ impl App {
             self.apply.saved_mail = None;
             self.apply.mail_proof = None;
             self.apply.approved_to = None;
-            self.apply.review = Some((
-                hash,
-                Review::new(e, p, today, self.uses_original(e), self.apply.defer_mail),
-            ));
+            let (original, defer) = (self.uses_original(e), self.apply.defer_mail);
+            let facts = &mut self.apply.facts;
+            self.apply.review = Some((hash, Review::new(e, p, today, original, defer, facts)));
         }
     }
 

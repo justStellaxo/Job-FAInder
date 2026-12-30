@@ -131,15 +131,16 @@ fn terms(text: &str) -> Vec<String> {
 }
 
 /// Known skills the documents mention but the CV does not, even if the posting asks for them.
-fn missing_skills(text: &str, cv: &str) -> Vec<String> {
-    let own = cv::own_skills(cv);
+fn missing_skills(text: &str, own: &[String]) -> Vec<String> {
     let mut skills = cv::skills(&OPEN.replace_all(text, " "));
     skills.retain(|skill| !own.contains(skill));
     skills
 }
 
 mod evidence;
-pub use evidence::{Evidence, evidence, evidence_for};
+#[cfg(test)]
+pub use evidence::evidence;
+pub use evidence::{CvFacts, Evidence, evidence_for};
 pub(crate) use evidence::{PersonalPositions, personal_positions};
 
 /// What the posting asks for, with the passage. Whether it is mandatory is for the reader.
@@ -244,10 +245,20 @@ fn asked(job: &str) -> Vec<&str> {
     out
 }
 
-/// Questions for preparing an interview, built from the texts without any service.
+#[cfg(test)]
 pub fn questions(job: &Job, cv: &str, confirmed: &[String]) -> Vec<String> {
+    questions_for(job, cv, confirmed, &mut None)
+}
+
+/// Questions for preparing an interview, built from the texts without any service.
+pub fn questions_for(
+    job: &Job,
+    cv: &str,
+    confirmed: &[String],
+    facts: &mut Option<CvFacts>,
+) -> Vec<String> {
     let text = job.text();
-    let sources = cv::skill_passages(cv, confirmed);
+    let sources = CvFacts::of(facts, cv, confirmed).passages();
     let mut skills = cv::skills(&text);
     for name in confirmed {
         if !skills.contains(name) && cv::skill_source(&text, name).is_some() {
@@ -408,7 +419,10 @@ mod tests {
 
     #[test]
     fn skills_the_posting_wants_are_no_evidence() {
-        assert_eq!(missing_skills("Rust und Docker [Kafka?]", CV), ["Docker"]);
+        assert_eq!(
+            missing_skills("Rust und Docker [Kafka?]", &cv::own_skills(CV)),
+            ["Docker"]
+        );
     }
 
     #[test]
