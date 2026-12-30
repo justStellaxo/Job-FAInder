@@ -1239,6 +1239,7 @@ impl Connection {
                     #[cfg(unix)]
                     already_received_fds,
                     inner.activity_event.clone(),
+                    self.is_bus(),
                 )
                 .spawn(&inner.executor),
             )

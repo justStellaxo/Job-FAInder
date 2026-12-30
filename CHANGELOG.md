@@ -40,6 +40,9 @@ entsteht deshalb **keine** automatische Sicherung.
   Sie speichert nach einer kurzen Pause, spätestens nach zwei Sekunden, und
   sofort, wenn du etwas anklickst, wechselst oder die App schließt. Stürzt
   die App ab oder beendest du sie gewaltsam, kann die letzte Eingabe fehlen.
+- Unter Linux kann ein anderes Programm auf deinem Rechner die Verbindung zum
+  Bildschirmleser nicht mehr mit den bekannten fehlerhaften Nachrichten beenden.
+  Die App übernimmt dafür [Korrekturen für D-Bus](vendor/zbus/NOTICE).
 
 ## [0.4.0](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.4.0) · Vorabversion vom 28.12.2026
 

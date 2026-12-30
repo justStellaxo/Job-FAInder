@@ -13,7 +13,7 @@
 edition = "2021"
 rust-version = "1.75"
 name = "zbus"
-version = "4.4.0+jobfinder.1"
+version = "4.4.0+jobfinder.2"
 publish = false
 authors = ["Zeeshan Ali Khan <zeeshanak@gnome.org>"]
 description = "API for D-Bus communication"

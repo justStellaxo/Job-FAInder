@@ -2113,6 +2113,7 @@ version = "0.4.1"
 dependencies = [
  "any_ascii",
  "anyhow",
+ "async-io",
  "base64 0.22.1",
  "chrono",
  "directories",
@@ -5420,7 +5421,7 @@ dependencies = [
 
 [[package]]
 name = "zbus"
-version = "4.4.0+jobfinder.1"
+version = "4.4.0+jobfinder.2"
 dependencies = [
  "async-broadcast",
  "async-executor",
@@ -5657,9 +5658,7 @@ dependencies = [
 
 [[package]]
 name = "zvariant"
-version = "4.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2084290ab9a1c471c38fc524945837734fbf124487e105daec2bb57fd48c81fe"
+version = "4.2.0+jobfinder.1"
 dependencies = [
  "endi",
  "enumflags2",
@@ -5670,9 +5669,7 @@ dependencies = [
 
 [[package]]
 name = "zvariant_derive"
-version = "4.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "73e2ba546bda683a90652bac4a279bc146adad1386f25379cf73200d2002c449"
+version = "4.2.0+jobfinder.1"
 dependencies = [
  "proc-macro-crate",
  "proc-macro2",

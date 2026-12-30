@@ -14,8 +14,9 @@ mod field;
 pub(crate) use field::{Field, FieldCode};
 
 mod fields;
-pub(crate) use fields::Fields;
-use fields::QuickFields;
+pub(crate) use fields::{Fields, QuickFields};
+
+pub(crate) mod raw;
 
 mod body;
 pub use body::Body;
@@ -139,11 +140,9 @@ impl Message {
         }
 
         let (primary_header, fields_len) = PrimaryHeader::read_from_data(&bytes)?;
-        let (header, _) = bytes.deserialize()?;
-
+        let quick_fields = QuickFields::read(&bytes, fields_len)?;
         let header_len = MIN_MESSAGE_SIZE + fields_len as usize;
         let body_offset = header_len + padding_for_8_bytes(header_len);
-        let quick_fields = QuickFields::new(&bytes, &header)?;
 
         Ok(Self {
             inner: Arc::new(Inner {

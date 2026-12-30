@@ -1,0 +1,37 @@
+JobFINDER carries a local zvariant 4.2.0 security backport for Linux AccessKit.
+The original MIT license and copyright notice are in LICENSE.
+Upstream source: https://crates.io/crates/zvariant/4.2.0
+Original .crate SHA-256: 2084290ab9a1c471c38fc524945837734fbf124487e105daec2bb57fd48c81fe
+Upstream revision: https://github.com/z-galaxy/zbus/tree/51ed473184e5edb1993940017004fcb8cc02b6c4/zvariant
+Advisory: https://github.com/RustSec/advisory-db/blob/main/crates/zvariant/RUSTSEC-2026-0741.md
+Fix in zvariant 5.15.2: https://github.com/z-galaxy/zbus/pull/2273
+The numbers are the positions of the commits in that pull request. The NOTICE
+of the local zbus has the decision for each of the 34 commits.
+
+Changes on 2026-12-30 for JobFINDER, version 4.2.0+jobfinder.1
+- Copied src, Cargo.toml, Cargo.toml.orig, LICENSE and README.md from the
+  registry archive. Disabled publishing and added the local version suffix.
+- 15: src/structure.rs. A deserialized structure keeps room for its fields
+  only, not for at least 4. Unlike upstream, the same holds for the copies that
+  try_clone and try_to_owned make. Upstream counts the fields beforehand. In
+  4.x that would parse the signature of each nested structure once more, so
+  the unused room is given back afterwards.
+- 16: src/structure.rs. Converting a structure to a tuple with more fields
+  returns Error::IncorrectType instead of panicking.
+- 26: src/value.rs. Deserializing a value checks an object path in it. In 4.x
+  a signature in a value wasn't checked either, so the same holds for that.
+
+Not adapted:
+- 14: The advisory names 5.0.0 to 5.15.1 for the copies of signatures. In
+  4.2.0 the containers already share the bytes of one signature. Measured:
+  long signatures take no additional memory. Nested structures did, through
+  the room for unused fields. 1 MiB of them took about 2.2 GiB before and
+  takes about 0.6 GiB now. A value still takes 144 bytes here, 48 in 5.15.2.
+- Not part of the pull request: Deserializing nested structures parses their
+  signatures again at each level. An independent review measured about 2.2 s
+  for 128 KiB of structures nested 31 deep, before and after these changes.
+- 18, 20, 25: See the NOTICE of the local zbus.
+
+Verify with the JobFINDER Linux tests in native/linux_accessibility.rs. The
+independent audit of the base crate is in packaging/audit_backport.py. Remove
+the local override together with that of zbus.

@@ -140,7 +140,7 @@ prüfen unbekannte Erweiterungen und weiterhin unzulässige Eingaben.
 
 Der [erneute Prüflauf](https://github.com/justStellaxo/Job-FAInder/actions/runs/52174632230/job/161337585726)
 bestand. Eine [zusätzliche Prüfung](../packaging/audit_backport.py)
-vergleicht die beiden lokalen Bibliotheken mit festgehaltenen Prüfsummen
+vergleicht die lokalen Bibliotheken mit festgehaltenen Prüfsummen
 und kontrolliert die ursprünglichen Pakete getrennt auf neue Meldungen.
 Die [Herkunft von zbus](../vendor/zbus/NOTICE) und die
 [Änderung für AccessKit](../vendor/accesskit_atspi_common/NOTICE) sind
@@ -153,6 +153,39 @@ Sieben Hinweise auf nicht mehr gepflegte Bibliotheken bleiben bestehen
 betreffen `quick-xml` beim Übersetzen der Bildschirmleseranbindung.
 Die oben beschriebenen Korrekturen gehören zum Stand 0.3.0. Das bereits
 veröffentlichte Linux-Paket 0.2.0 ist unverändert.
+
+Am 29.12.2026 kamen zwei Meldungen dazu:
+[RUSTSEC-2026-0740](https://rustsec.org/advisories/RUSTSEC-2026-0740) für
+`zbus` und [RUSTSEC-2026-0741](https://rustsec.org/advisories/RUSTSEC-2026-0741)
+für `zvariant`. Ein anderes Programm auf demselben Rechner konnte damit die
+Verbindung zum Bildschirmleser beenden oder viel Speicher belegen. Für die
+Fassungen 4.x gibt es keine Korrektur des Projekts. JobFINDER überträgt sie
+deshalb aus der [Änderung für 5.x](https://github.com/z-galaxy/zbus/pull/2273),
+soweit die Fehler in 4.x vorkommen und die App sie erreichen kann. Zu jedem
+der 34 Teile steht die Entscheidung in der [Herkunft von zbus](../vendor/zbus/NOTICE).
+Die Änderungen an [zvariant](../vendor/zvariant/NOTICE) und
+[zvariant_derive](../vendor/zvariant_derive/NOTICE) sind dort beschrieben.
+Auch hier gibt es keine Ausnahme in der Audit-Konfiguration.
+
+Die [Tests](../native/linux_accessibility.rs) brauchen weder einen Bus noch
+ein Netz. Jede übernommene Korrektur wurde zur Gegenprobe einzeln
+zurückgenommen, dann schlug jeweils ein Test fehl.
+
+Dazu kam am 30.12.2026 ein Versuch von Hand mit einem kleinen Programm am
+echten `dbus-daemon`. Eine einzige Nachricht mit einem unbekannten Merker
+beendete die Verbindung der bisherigen Fassung. Die neue antwortete weiter.
+
+Eine unabhängige Prüfung verglich beide Fassungen mit rund 30.000 erzeugten
+gültigen Nachrichten. Die neue las sie gleich, bis auf eine Regel für
+Empfänger, die jetzt der D-Bus-Spezifikation folgt. Mit dem echten
+Bildschirmleser Orca ist dieser Stand noch nicht geprüft.
+
+Zwei Grenzen bleiben. Verschachtelte Werte belegen beim Lesen weiterhin ein
+Vielfaches ihrer Größe, in den Messungen bis etwa zum 700-fachen statt vorher
+zum 2.320-fachen. Und das Lesen dauert: 128 KiB mit sehr tief verschachtelten
+Werten brauchten vorher wie nachher gut zwei Sekunden. Ein Programm auf
+demselben Rechner kann die App mit solchen Nachrichten also weiterhin
+bremsen. Die Korrektur gehört zum Stand 0.4.1.
 
 ### Speicherbedarf der Plattformprüfung
 
