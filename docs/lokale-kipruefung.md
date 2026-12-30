@@ -1746,7 +1746,9 @@ gültig, ohne DFlash-2.
 | Frage | Geprüft ohne Karte |
 | --- | --- |
 | Erhält das Modell dieselbe Eingabe wie auf der L4? | Ja. Für alle 123 früheren Anfragen erzeugt llama.cpp mit Vorlage und Wortschatz aus Metas Datei Token für Token dieselbe Eingabe, bei gleichem Datum in der Vorlage. |
-| Kann b13743 DFlash-2 für 1.5? | Metas Entwurfsdatei wird geladen und als DFlash-2 erkannt, zusammen mit einem kleinen Zufallsmodell gleicher Bauart. Tempo und Antworten sind damit nicht belegt. |
+| Kann b13743 DFlash-2 für 1.5? | Metas Entwurfsdatei wird geladen und als DFlash-2 erkannt. Zusammen mit einem kleinen Zufallsmodell gleicher Bauart lief der ganze Dienst auf dem Prozessor: gültiges JSON, Abbruch, nächste Antwort, sauberes Ende. Tempo und Qualität sind damit nicht belegt. |
+| Antwortet das echte Modell über den neuen Dienst? | Einmal geprüft, mit der kleineren Fassung `UD-IQ2_XXS` auf dem Prozessor: Die Testanfrage ergab richtig `{"ok": true}`, nach 256 Sekunden. Stellenanzeigen liefen dabei nicht. |
+| Was passiert, wenn der Platz nach einem Abbruch nicht frei wird? | Der Dienst beendet sich. Im selben Versuch rechnete der überlastete Prozessor nach dem Abbruch länger als die dort erlaubten 25 Sekunden weiter. Die nächste Anfrage wurde abgelehnt, und kein Prozess blieb zurück. Auf der L4 war der Platz im Modelltest nach 0,2 Sekunden frei, erlaubt sind 2. |
 | Was passiert, wenn DFlash-2 beim Start ausfällt? | llama.cpp liefe ohne Hinweis weiter. Der Dienst fragt den Zustand ab und startet dann nicht. |
 | Bleibt etwas zurück? | Nach Abbruch, Absturz und Ende sind Prozess und privater Ordner weg, auch wenn der Dienst gewaltsam beendet wird. |
 | Nimmt die App den neuen Weg an? | Nur genau dieses eine zusätzliche Profil. Ein Wechsel des Wegs gilt wie eine neue Sitzung (`a_change_between_the_two_ways_counts_as_another_session`). |
