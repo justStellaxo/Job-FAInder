@@ -643,3 +643,458 @@ fn notes_after_recruiting_never_count_the_work_of_a_named_person() {
         &["DATEV"],
     )]);
 }
+
+/// Each line with the skills that remain the author's own. Every other
+/// recognised name must still be reported as mentioned, not as missing.
+fn departments(cases: &[(&str, &[&str])]) {
+    let mut wrong = Vec::new();
+    for (cv, own) in cases {
+        let mut found = known(cv);
+        let mut expected: Vec<_> = own.iter().map(|s| (*s).to_owned()).collect();
+        found.sort();
+        expected.sort();
+        let passages = skill_passages(cv, &[]);
+        let unnamed: Vec<_> = super::skills(cv)
+            .into_iter()
+            .filter(|s| !found.contains(s) && !passages.mentioned.contains(s))
+            .collect();
+        if found != expected || !unnamed.is_empty() {
+            wrong.push(format!("{cv:?} -> {found:?}, unnamed {unnamed:?}"));
+        }
+        // The check of a new letter must agree with the profile.
+        for skill in super::skills(cv) {
+            let asked = open_checks(cv, &format!("Ich kenne {skill}.")) > 0;
+            if asked == own.contains(&skill.as_str()) {
+                wrong.push(format!("{cv:?}: letter disagrees about {skill}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn a_department_the_author_worked_with_is_only_a_mention() {
+    departments(&[
+        ("Zusammenarbeit mit Vertrieb und Controlling", &[]),
+        ("Abstimmung mit dem Vertrieb", &[]),
+        ("Schnittstelle zwischen Einkauf und Logistik", &[]),
+        ("ZUSAMMENARBEIT MIT VERTRIEB UND CONTROLLING", &[]),
+        ("Enge Zusammenarbeit mit dem Vertrieb.", &[]),
+        ("- Abstimmung mit Einkauf, Logistik und Controlling", &[]),
+        ("Abstimmung mit dem strategischen Einkauf", &[]),
+        ("Zusammenarbeit mit Vertrieb/Controlling", &[]),
+        ("Zusammenarbeit mit Vertrieb & Controlling", &[]),
+        ("Zusammenarbeit mit Einkauf, Vertrieb, Logistik usw.", &[]),
+        ("Zusammenarbeit mit Geschäftsführung sowie Controlling", &[]),
+        ("Zusammenarbeit mit dem Vertrieb und dem Controlling", &[]),
+        (
+            "Zusammenarbeit mit Kunden in Österreich und der Buchhaltung",
+            &[],
+        ),
+        (
+            "Zusammenarbeit mit Vertrieb (Innendienst), Controlling",
+            &[],
+        ),
+        (
+            "Schnittstelle zum Vertrieb, zur Logistik und zur Buchhaltung",
+            &[],
+        ),
+        ("Schnittstelle Vertrieb/Logistik", &[]),
+        ("Schnittstellen: Controlling, Buchhaltung und Vertrieb", &[]),
+        ("Schnittstellenfunktion zwischen Vertrieb und Logistik", &[]),
+        ("Bindeglied zwischen Kundenservice und Vertrieb", &[]),
+        ("Abstimmung der Liefertermine mit dem Vertrieb", &[]),
+        (
+            "Terminabstimmung mit Logistik und externen Dienstleistern",
+            &[],
+        ),
+        ("Regelmäßiger Austausch mit der Buchhaltung", &[]),
+        ("Rücksprache mit der Lohnabrechnung gehalten", &[]),
+        ("Zusammenarbeit mit Kollegen aus dem Vertrieb", &[]),
+        ("Zusammenarbeit mit den Kolleginnen im Controlling", &[]),
+        (
+            "Kommunikation mit Abteilungen wie Vertrieb, Controlling und IT",
+            &[],
+        ),
+        (
+            "Abstimmung mit anderen Abteilungen (Vertrieb, Logistik)",
+            &[],
+        ),
+        ("Abstimmung mit der Abteilung Controlling", &[]),
+        ("Absprachen mit dem Leiter Vertrieb", &[]),
+        ("Abstimmung mit der Projektleitung", &[]),
+        ("Abstimmung mit dem Qualitätsmanagement", &[]),
+        ("Zusammenarbeit mit Vertriebs- und Logistik-Teams", &[]),
+        (
+            "Gemeinsam mit dem Vertrieb Preislisten in Excel erstellt",
+            &["Excel"],
+        ),
+        ("Zusammen mit Vertrieb und Controlling Budgets geplant", &[]),
+        ("Eng mit dem Vertrieb zusammengearbeitet", &[]),
+        (
+            "Mit Vertrieb, Controlling und Einkauf zusammengearbeitet",
+            &[],
+        ),
+        ("Ich arbeite eng mit dem Vertrieb zusammen.", &[]),
+        (
+            "Ich arbeitete eng mit dem Vertrieb an neuen Angeboten.",
+            &[],
+        ),
+        ("Ich stimme mich täglich mit dem Controlling ab.", &[]),
+        ("Preise mit dem Vertrieb abgestimmt", &[]),
+        ("Lagerbestand in Abstimmung mit der Logistik geprüft", &[]),
+        ("Zusammenarbeit mit dem Einkauf in SAP", &["SAP"]),
+        ("Dokumentation in Zusammenarbeit mit der Altenpflege", &[]),
+        ("Worked with accounting and procurement", &[]),
+        ("Worked closely with logistics on delivery dates", &[]),
+        ("Worked with sales, marketing and procurement", &[]),
+        ("Liaised with procurement", &[]),
+        ("Liaised with the procurement department", &[]),
+        ("Collaborated with customer service and logistics", &[]),
+        ("Collaboration with colleagues from accounting", &[]),
+        ("Interface between procurement and logistics", &[]),
+        ("Acted as interface to procurement", &[]),
+        ("Zusammenarbeit mit Vertrieb u. Controlling", &[]),
+        ("Zusammenarbeit: Vertrieb, Controlling", &[]),
+        ("Interdisziplinäre Zusammenarbeit (Vertrieb, Logistik)", &[]),
+        (
+            "Abstimmung mit Fachabteilungen, z. B. Vertrieb, Controlling",
+            &[],
+        ),
+        ("Zusammenarbeit mit Online‑Marketing und E‑Commerce", &[]),
+        (
+            "Kundenservice in Abstimmung mit dem IT-Support",
+            &["Kundenbetreuung"],
+        ),
+        ("Coordinated deliveries with our logistics team", &[]),
+    ]);
+}
+
+#[test]
+fn a_department_stays_a_mention_across_lines_and_bullets() {
+    departments(&[
+        ("Zusammenarbeit mit Vertrieb und\nControlling", &[]),
+        ("Zusammenarbeit mit Vertrieb\nund Controlling", &[]),
+        ("- Zusammenarbeit mit\n  Vertrieb und Controlling", &[]),
+        (
+            "• Enge Zusammenarbeit\r\n  mit dem Vertrieb,\r\n  Controlling und IT",
+            &[],
+        ),
+        (
+            "- Abstimmung mit Einkauf und\n  Logistik\n- Buchhaltung mit DATEV",
+            &["Buchhaltung", "DATEV"],
+        ),
+        (
+            "Zusammenarbeit mit folgenden Abteilungen:\n- Vertrieb\n- Controlling\n- Logistik",
+            &[],
+        ),
+        ("Schnittstellen:\n• Vertrieb\n• Controlling", &[]),
+        // The list ends with its heading, a new entry or a blank line.
+        (
+            "Zusammenarbeit mit:\n- Vertrieb\n\nKenntnisse\n- Controlling",
+            &["Controlling"],
+        ),
+        (
+            "- Zusammenarbeit mit Vertrieb\n- Controlling",
+            &["Controlling"],
+        ),
+        (
+            "- Zusammenarbeit mit Vertrieb,\n- Controlling,",
+            &["Controlling"],
+        ),
+        ("Zusammenarbeit mit Kunden\nVertrieb", &["Vertrieb"]),
+        ("Zusammenarbeit mit Kunden,\n\nVertrieb", &["Vertrieb"]),
+        ("Zusammenarbeit mit Kunden\tVertrieb", &["Vertrieb"]),
+        ("Zusammenarbeit mit Kunden    Logistik", &["Logistik"]),
+        (
+            "Kommunikation | Vertrieb | Controlling",
+            &["Vertrieb", "Controlling"],
+        ),
+        ("Kommunikation\nErfahrung mit Vertrieb", &["Vertrieb"]),
+        (
+            "Teamarbeit, Kommunikation, Vertrieb, Logistik",
+            &["Vertrieb", "Logistik"],
+        ),
+    ]);
+}
+
+#[test]
+fn own_work_in_a_field_is_not_mistaken_for_a_department() {
+    departments(&[
+        ("Mitarbeit im Vertrieb", &["Vertrieb"]),
+        ("Kaufmann im Vertrieb", &["Vertrieb"]),
+        (
+            "Controlling und Zusammenarbeit mit dem Einkauf",
+            &["Controlling"],
+        ),
+        (
+            "Zusammenarbeit mit dem Vertrieb, Controlling der Projektkosten",
+            &["Controlling"],
+        ),
+        (
+            "Zusammenarbeit mit dem Vertrieb,\nControlling der Projektkosten",
+            &["Controlling"],
+        ),
+        (
+            "Zusammenarbeit mit dem Vertrieb und Controlling der Projektkosten",
+            &["Controlling"],
+        ),
+        (
+            "Leitung Vertrieb in Abstimmung mit der Geschäftsführung",
+            &["Vertrieb"],
+        ),
+        ("Vertrieb in enger Zusammenarbeit mit Kunden", &["Vertrieb"]),
+        ("Zusammenarbeit mit Kunden im Vertrieb", &["Vertrieb"]),
+        (
+            "Zusammenarbeit mit Kunden und Vertrieb von Maschinen",
+            &["Vertrieb"],
+        ),
+        (
+            "Zusammenarbeit mit dem Einkauf, Lohnabrechnung mit DATEV",
+            &["Lohnabrechnung", "DATEV"],
+        ),
+        (
+            "Zusammenarbeit mit dem Einkauf und Lohnabrechnung mit DATEV",
+            &["Lohnabrechnung", "DATEV"],
+        ),
+        (
+            "Zusammenarbeit mit dem Vertrieb, Logistik verantwortet",
+            &["Logistik"],
+        ),
+        ("Zusammenarbeit mit dem Einkauf; Logistik", &["Logistik"]),
+        ("Zusammenarbeit mit dem Einkauf. Logistik", &["Logistik"]),
+        (
+            "Zusammenarbeit mit dem Einkauf, Leitung der Logistik",
+            &["Logistik"],
+        ),
+        (
+            "Zusammenarbeit mit dem Einkauf, Mitarbeiter im Vertrieb",
+            &["Vertrieb"],
+        ),
+        (
+            "Gemeinsam mit einem Kollegen den Vertrieb aufgebaut",
+            &["Vertrieb"],
+        ),
+        (
+            "In Abstimmung mit der Geschäftsführung das Controlling aufgebaut",
+            &["Controlling"],
+        ),
+        (
+            "In Zusammenarbeit mit der Geschäftsführung leitete ich den Vertrieb",
+            &["Vertrieb"],
+        ),
+        ("Vertrieb: Zusammenarbeit mit Kunden", &["Vertrieb"]),
+        (
+            "Buchhaltung, Schnittstelle zum Steuerberater",
+            &["Buchhaltung"],
+        ),
+        ("Koordination der Logistik", &["Logistik"]),
+        (
+            "Kommunikation und Erfahrung mit Buchhaltung",
+            &["Buchhaltung"],
+        ),
+        (
+            "Mit Lagerverwaltung und Logistik vertraut",
+            &["Lagerverwaltung", "Logistik"],
+        ),
+        (
+            "Arbeiten mit Lagerverwaltung und SAP",
+            &["Lagerverwaltung", "SAP"],
+        ),
+        (
+            "Zusammenarbeit mit Kunden mit Controlling-Erfahrung",
+            &["Controlling"],
+        ),
+        (
+            "Zusammenarbeit mit Kunden als Leiter Vertrieb",
+            &["Vertrieb"],
+        ),
+        // Tools and methods are never departments.
+        ("Schnittstelle zwischen SAP und Excel", &["SAP", "Excel"]),
+        ("Kommunikation mit Kunden über Salesforce", &["Salesforce"]),
+        ("Worked in procurement", &["Einkauf"]),
+        ("Worked my way up to logistics", &["Logistik"]),
+        ("Umgang mit Kunden und Buchhaltung", &["Buchhaltung"]),
+        (
+            "Zusammenarbeit mit dem Vertrieb und eigenständiges Controlling",
+            &["Controlling"],
+        ),
+        ("Worked with customers in logistics", &["Logistik"]),
+        (
+            "Worked with suppliers and managed procurement",
+            &["Einkauf"],
+        ),
+        ("Worked with payroll software", &["Lohnabrechnung"]),
+        (
+            "Accounting and collaboration with customers",
+            &["Buchhaltung"],
+        ),
+        (
+            "Worked with sales, procurement of raw materials",
+            &["Einkauf"],
+        ),
+        // Another line can still document the field.
+        (
+            "Abstimmung mit dem Vertrieb\n\nFünf Jahre im Vertrieb tätig",
+            &["Vertrieb"],
+        ),
+    ]);
+}
+
+#[test]
+fn a_list_of_replaced_tools_is_replaced_as_a_whole() {
+    departments(&[
+        (
+            "Statt SAP, DATEV und Salesforce nutze ich Excel.",
+            &["Excel"],
+        ),
+        ("Statt SAP, DATEV, Salesforce nutze ich Excel", &["Excel"]),
+        (
+            "Statt mit SAP, DATEV oder Salesforce arbeite ich mit Excel",
+            &["Excel"],
+        ),
+        (
+            "Statt SAP,\nDATEV und Salesforce nutze ich Excel",
+            &["Excel"],
+        ),
+        (
+            "Anstelle von SAP, DATEV und Salesforce kam Excel zum Einsatz",
+            &["Excel"],
+        ),
+        ("Excel statt SAP, DATEV und Salesforce genutzt", &["Excel"]),
+        ("Excel statt SAP, DATEV und Salesforce", &["Excel"]),
+        (
+            "Statt SAP, dem alten DATEV und Salesforce habe ich Excel genutzt",
+            &["Excel"],
+        ),
+        (
+            "Statt SAP S/4HANA, Power BI und DATEV nutze ich Excel",
+            &["Excel"],
+        ),
+        (
+            "Used Excel instead of SAP, DATEV and Salesforce",
+            &["Excel"],
+        ),
+        (
+            "Instead of SAP, DATEV and Salesforce, I used Excel",
+            &["Excel"],
+        ),
+        (
+            "Statt SAP habe ich Excel und DATEV genutzt",
+            &["Excel", "DATEV"],
+        ),
+        (
+            "Statt SAP habe ich Excel, DATEV und Word genutzt",
+            &["Excel", "DATEV"],
+        ),
+        (
+            "Statt SAP nutze ich Excel, DATEV und Salesforce",
+            &["Excel", "DATEV", "Salesforce"],
+        ),
+        (
+            "Excel statt SAP eingeführt, DATEV und Salesforce betreut",
+            &["Excel", "DATEV", "Salesforce"],
+        ),
+        (
+            "Excel statt SAP, Lohnabrechnung mit DATEV",
+            &["Excel", "Lohnabrechnung", "DATEV"],
+        ),
+        (
+            "Excel statt SAP, Buchhaltung und Lohnabrechnung mit DATEV",
+            &["Excel", "Buchhaltung", "Lohnabrechnung", "DATEV"],
+        ),
+        (
+            "Excel statt SAP, Buchhaltung und Controlling",
+            &["Excel", "Buchhaltung", "Controlling"],
+        ),
+        (
+            "- Excel statt SAP,\n- DATEV und Salesforce",
+            &["Excel", "DATEV", "Salesforce"],
+        ),
+        (
+            "SQL statt Excel, Python und Java statt VBA",
+            &["SQL", "Python", "Java"],
+        ),
+    ]);
+}
+
+#[test]
+fn hiring_suppliers_or_working_with_consultants_is_no_own_skill() {
+    departments(&[
+        ("Beauftragung von SAP-Dienstleistern", &[]),
+        ("Beauftragung externer SAP-Berater", &[]),
+        ("Auswahl und Steuerung von SAP-Dienstleistern", &[]),
+        ("Auswahl eines SAP-Partners, Listen in Excel", &["Excel"]),
+        ("Beauftragung von Java-Entwicklern und SAP-Beratern", &[]),
+        ("Vergabe von Aufträgen an SAP-Dienstleister", &[]),
+        ("SAP-Dienstleister beauftragt", &[]),
+        ("Externe SAP-Berater gezielt ausgewählt", &[]),
+        ("Hiring of SAP consultants", &[]),
+        ("Worked as Java developer with SAP consultants", &["Java"]),
+        ("Worked with SAP consultants", &[]),
+        (
+            "Worked as SAP developer with Java consultants and SQL developers",
+            &["SAP"],
+        ),
+        ("Arbeitete als Java-Entwickler mit SAP-Beratern", &["Java"]),
+        ("Arbeitete täglich mit SAP-Administration", &["SAP"]),
+        ("Arbeite mit Excel und SAP-Support", &["Excel", "SAP"]),
+        ("Leitung des SAP-Teams", &["SAP"]),
+        ("Betreuung von SAP-Anwendern", &["SAP"]),
+        ("Als SAP-Berater beauftragt", &["SAP"]),
+        ("Als externer SAP-Berater beauftragt", &["SAP"]),
+        ("SAP-Berater, beauftragt mit der Einführung", &["SAP"]),
+        ("Worked as SAP consultant with customers", &["SAP"]),
+        ("Worked with customers as SAP consultant", &["SAP"]),
+        ("Beauftragung von Dienstleistern in SAP", &["SAP"]),
+        ("Auswahl von Lieferanten mit SAP", &["SAP"]),
+    ]);
+}
+
+#[test]
+fn a_wrapped_department_does_not_lift_a_limitation() {
+    // "Controlling" alone on the second line is no plain source.
+    let basic = "Grundkenntnisse in Controlling";
+    for (other, open) in [
+        ("Zusammenarbeit mit Vertrieb und\nControlling", 1),
+        ("Zusammenarbeit mit:\n- Vertrieb\n- Controlling", 1),
+        ("Berichte für das\nControlling erstellt", 0),
+    ] {
+        let cv = format!("{basic}\n\n{other}");
+        assert_eq!(open_checks(&cv, "Ich kenne Controlling."), open, "{other}");
+    }
+}
+
+#[test]
+fn every_department_can_be_recognised_or_entered_by_hand() {
+    for (cv, own) in [
+        ("Zusammenarbeit mit dem Einkauf", false),
+        ("Mitarbeit im Einkauf", true),
+    ] {
+        let found = skill_passages(cv, &["Einkauf".to_owned()]);
+        assert_eq!(!found.known.is_empty(), own, "{cv}");
+        assert_eq!(!found.mentioned.is_empty(), !own, "{cv}");
+    }
+}
+
+#[test]
+fn a_long_line_about_departments_is_checked_in_reasonable_time() {
+    for line in [
+        "Zusammenarbeit mit Vertrieb und Controlling, ".repeat(2_000),
+        "Statt Logistik, Vertrieb, ".repeat(2_000),
+        "Vertrieb, ".repeat(4_000),
+        "mit Vertrieb ".repeat(4_000),
+    ] {
+        let start = std::time::Instant::now();
+        skill_passages(&line, &[]);
+        assert!(start.elapsed().as_secs() < 20, "{:?}", start.elapsed());
+    }
+    for pad in 0..4 {
+        let line = format!(
+            "{}{}",
+            "x".repeat(pad),
+            "Abstimmung mit Vertrieb ß“🦀ä".repeat(60)
+        );
+        skill_passages(&line, &[]);
+    }
+}

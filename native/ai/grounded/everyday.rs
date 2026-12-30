@@ -374,3 +374,145 @@ fn a_duty_beside_a_wish_in_a_general_list_is_not_called_a_wish() {
         );
     }
 }
+
+#[test]
+fn a_department_is_no_match_for_the_posting() {
+    let job = "Kenntnisse in Controlling sind erforderlich.";
+    for (cv, quote, own) in [
+        (
+            "Zusammenarbeit mit Vertrieb und Controlling",
+            "Zusammenarbeit mit Vertrieb und Controlling",
+            false,
+        ),
+        (
+            "Zusammenarbeit mit Vertrieb und\nControlling",
+            "Controlling",
+            false,
+        ),
+        (
+            "Zusammenarbeit mit:\n- Vertrieb\n- Controlling",
+            "- Controlling",
+            false,
+        ),
+        (
+            "Zusammenarbeit mit dem Vertrieb, Controlling der Projektkosten",
+            "Controlling der Projektkosten",
+            true,
+        ),
+        (
+            "Controlling und Zusammenarbeit mit dem Einkauf",
+            "Controlling",
+            true,
+        ),
+    ] {
+        for task in [&ANALYSIS, &INTERVIEW] {
+            let item = hint(Category::Match, "Controlling", Some(quote));
+            let report = render(task, vec![item], job, Some(cv));
+            assert_eq!(
+                report
+                    .as_ref()
+                    .is_ok_and(|s| s.contains("Beide Textstellen nennen Controlling.")),
+                own,
+                "{cv}: {report:?}"
+            );
+            let gap = hint(Category::Gap, "Controlling", None);
+            assert!(
+                render(task, vec![gap], job, Some(cv)).is_err(),
+                "the word is there, so it is not missing: {cv}"
+            );
+        }
+    }
+}
+
+#[test]
+fn usual_words_for_a_wish_are_recognised() {
+    for item in [
+        "SQL-Kenntnisse sind vorteilhaft",
+        "Vorteilhaft sind Kenntnisse in SQL",
+        "SQL gern gesehen",
+        "Kenntnisse in SQL sind gerne gesehen.",
+        "Kenntnisse in SQL sehen wir gern",
+        "SQL ist von großem Vorteil",
+        "SQL wäre ein Vorteil",
+        "SQL ist ein großes Plus",
+        "Kenntnisse in SQL sind ein Pluspunkt",
+        "Im Idealfall Kenntnisse in SQL",
+        "Bestenfalls mit SQL-Erfahrung",
+        "Hilfreich sind Kenntnisse in SQL",
+        "SQL-Kenntnisse wären schön",
+        "SQL-Kenntnisse sind willkommen",
+        "SQL is a plus",
+        "SQL would be an advantage",
+    ] {
+        for heading in ["", "Voraussetzungen:\n• Freude an der Arbeit\n• "] {
+            let job = format!("{heading}{item}");
+            let report = show(Category::Requirement, &job, item);
+            assert!(
+                report
+                    .as_ref()
+                    .is_ok_and(|s| s.contains("• Wunsch „") && !s.contains("widersprüchlich")),
+                "{job}: {report:?}"
+            );
+            // Nobody lacks something the employer only wishes for.
+            let gap = vec![hint(Category::Gap, "SQL", None)];
+            let report = render(&ANALYSIS, gap, &job, Some("Ich arbeite gern."));
+            assert!(report.is_err(), "{job}: {report:?}");
+        }
+    }
+    for heading in ["Gern gesehen:", "Vorteilhaft sind:", "Von großem Vorteil:"] {
+        let job = format!("{heading}\n• Umgang mit dem Stapler");
+        let report = show(Category::Requirement, &job, "Stapler").unwrap();
+        assert!(report.contains("• Wunsch „"), "{heading}: {report}");
+    }
+}
+
+#[test]
+fn denied_or_mixed_wishes_stay_without_a_label() {
+    for item in [
+        "SQL ist nicht vorteilhaft",
+        "Rauchen ist nicht gern gesehen",
+        "Private Telefonate sind ungern gesehen",
+        "Wir bieten vorteilhafte Konditionen",
+        "Ein Vorteil unserer Firma ist die Lage",
+        "Herzlich willkommen im Team",
+        "Bewerbungen aus aller Welt sind willkommen",
+        "SQL ist erforderlich, Excel vorteilhaft",
+        "Führerschein ist erforderlich, Staplerschein gern gesehen",
+    ] {
+        let report = show(Category::Requirement, item, item).unwrap();
+        assert!(report.contains("• Anzeige „"), "{item}: {report}");
+    }
+    for (item, label) in [
+        (
+            "Führerschein Klasse B, Staplerschein gern gesehen",
+            "Anzeige",
+        ),
+        (
+            "Schichtbereitschaft und im Idealfall ein Staplerschein",
+            "Anzeige",
+        ),
+        ("SAP ist erforderlich, Excel vorteilhaft", "Anzeige"),
+        ("Staplerschein (gern gesehen)", "Wunsch"),
+    ] {
+        let job = format!("Voraussetzungen:\n• Freude an der Arbeit\n• {item}");
+        let report = show(Category::Requirement, &job, item).unwrap();
+        assert!(
+            report.contains(&format!("• {label} „• {item}“")),
+            "{item}: {report}"
+        );
+    }
+    for job in [
+        "Pflicht:\n• SAP ist vorteilhaft",
+        "Erforderlich:\n• SAP ist gern gesehen",
+        "Voraussetzungen:\n• SAP ist nicht erforderlich, aber vorteilhaft",
+        "Voraussetzungen:\n• SAP ist gern gesehen\n• Kenntnisse in SAP",
+    ] {
+        let report = show(Category::Requirement, job, job.lines().nth(1).unwrap());
+        assert!(
+            report
+                .as_ref()
+                .is_err_and(|e| e.contains("widersprüchlich")),
+            "{job}: {report:?}"
+        );
+    }
+}

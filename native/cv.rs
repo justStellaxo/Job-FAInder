@@ -22,6 +22,7 @@ use std::{
 };
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
+mod departments;
 #[cfg(test)]
 mod everyday;
 pub mod profile_text;
@@ -1112,6 +1113,83 @@ pub(crate) fn non_personal_heading(line: &str) -> bool {
             || text.ends_with(':') && personal_skill_context(text) != text)
 }
 
+/// The words close to a hit. An endless line has many hits.
+fn nearby<'a>(text: &'a str, hit: &Range<usize>, reach: usize) -> (&'a str, &'a str) {
+    let mut from = hit.start.saturating_sub(reach);
+    while !text.is_char_boundary(from) {
+        from += 1;
+    }
+    let mut to = text.len().min(hit.end + reach);
+    while !text.is_char_boundary(to) {
+        to -= 1;
+    }
+    (&text[from..hit.start], &text[hit.end..to])
+}
+
+/// "Statt SAP, DATEV und Salesforce nutze ich Excel" replaces all three. The
+/// verb or the end of the statement shows where the list stops. "Excel statt
+/// SAP, Lohnabrechnung mit DATEV" goes on with the next duty.
+fn replaced_list(before: &str, after: &str, field: bool) -> bool {
+    const WORDS: &str = r"(?:(?:mit|in|im|von|über|with|using|the|old|(?-i:\p{Ll}+e[mnrs]?))\s+)*";
+    const NAME: &str = r"(?-i:[\p{Lu}\d.])[\w+#./-]*";
+    const JOIN: &str = r"(?:\s*[,/]\s*(?:(?:und|oder|and|or)\s+)?|\s+(?:und|oder|sowie|and|or)\s+)";
+    static START: LazyLock<Regex> = LazyLock::new(|| {
+        // "MS Access" and "SAP S/4HANA" consist of two words.
+        let item = format!(r"{WORDS}{NAME}(?:\s+(?-i:[\p{{Lu}}\d])[\w+#./-]*)*");
+        Regex::new(&format!(
+            r"(?i)\b(?:(?:an)?statt|an\s?stelle(?:\s+von)?|instead\s+of|rather\s+than)\s+(?:{item}{JOIN})+{WORDS}$"
+        ))
+        .expect("list of replaced tools")
+    });
+    static REST: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(&format!(
+            r"(?i)^[\w+#./-]*(?P<more>(?:{JOIN}{WORDS}{NAME})*)(?P<end>[^\n]*)"
+        ))
+        .expect("rest of the replaced tools")
+    });
+    static VERB: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(&format!(
+            concat!(
+                r"(?i)^[\w+#./-]*(?:{JOIN}{WORDS}{NAME})*?(?:,?\s+(?-i:I|we)\b|\s+(?:\p{{L}}+(?:e|te|en|ten)\s+(?:ich|wir)|",
+                r"haben?|hatten?|wird|werden|wurden?|kommt|kam(?:en)?)\b)"
+            ),
+            JOIN = JOIN,
+            WORDS = WORDS,
+            NAME = NAME
+        ))
+        .expect("verb after the replaced tools")
+    });
+    static DONE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"^\s*(?:$|[.;!?)]|(?:[\p{Lu}][\w+#./-]*\s+)?\p{Ll}+(?:t|en)\b)")
+            .expect("closed list")
+    });
+    if !START.is_match(before) {
+        return false;
+    }
+    let Some(rest) = REST.captures(after) else {
+        return false;
+    };
+    let closing = |text: &str| {
+        let words = text.to_lowercase();
+        ["und", "oder", "sowie", "and", "or"]
+            .iter()
+            .any(|word| words.split_whitespace().any(|w| w == *word))
+    };
+    // In "SQL statt Excel, Python statt VBA" Python is the new tool.
+    if rest["end"]
+        .trim_start()
+        .to_lowercase()
+        .starts_with("statt ")
+    {
+        return false;
+    }
+    VERB.is_match(after)
+        // "Excel statt SAP, Buchhaltung und Controlling" lists fields of work.
+        || !field
+            && DONE.is_match(&rest["end"])
+            && (closing(&rest["more"]) || closing(before.rsplit(',').next().unwrap_or_default()))
+}
+
 /// "Excel statt SAP" and "Zusammenarbeit mit SAP-Beratern" name a skill the
 /// author did not use there. That is no denial either: another line can
 /// still document it. "SAP-Berater" as the author's own job stays evidence.
@@ -1172,26 +1250,57 @@ fn aside(text: &str, hit: &Range<usize>) -> bool {
         ))
         .expect("working together")
     });
+    // "Worked as Java developer with SAP consultants"
+    static WORKED: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(&format!(
+            concat!(
+                r"(?i)\b(?:work(?:ed|ing|s)?|liais(?:e[sd]?|ing)|collaborat(?:e[sd]?|ing)|coordinat(?:e[sd]?|ing)|",
+                r"partner(?:ed|ing)|arbeite(?:te[nt]?|n)?)\b[^,;.!?\n]{{0,80}}\b(?P<with>(?:with|mit)\s+(?P<others>[^,;.!?\n]{{1,60}}\s(?:und|and)\s+)?{between})"
+            ),
+            between = BETWEEN
+        ))
+        .expect("work with colleagues")
+    });
+    static SUPPLIER: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(
+            r"(?i)(?:dienstleister|anbieter|berater|partner|entwickler|programmierer|techniker|spezialist|expert|firm|unternehmen|consultant|developer|specialist)\p{L}*$",
+        )
+        .expect("external specialists")
+    });
+    static HIRING: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(&format!(
+            concat!(
+                r"(?i)\b(?:beauftragung|beauftragen|auswahl|steuerung|vergabe|vermittlung|koordination|koordinierung|",
+                r"hiring|hired|commission(?:ed|ing)|selection|selecting|selected|coordination|coordinating|coordinated|managing|managed)\s+{between}|",
+                r"\b(?:beauftragung|vergabe|verhandlung(?:en)?)\b[^,;.!?\n]{{0,60}}\s(?:an|mit|und|sowie)\s+{between}"
+            ),
+            between = BETWEEN
+        ))
+        .expect("hiring of specialists")
+    });
+    static HIRED: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(
+            r"(?i)^\s+(?:(?-i:\p{Ll}+)\s+){0,3}(?:beauftragt|gesteuert|ausgewählt|koordiniert|engagiert|hinzugezogen|vermittelt)\b",
+        )
+        .expect("specialists who were hired")
+    });
+    static ROLE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)\b(?:als|as)\s+(?:\p{L}+\s+){0,3}$").expect("own role before the skill")
+    });
     static REPLACES: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"(?i)^\s+(?:(?:an)?statt|instead\s+of|rather\s+than)\s").expect("new tool")
     });
     static AS: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"(?i)\b(?:als|as)\s+[^,;.!?]*$").expect("own role"));
-    let (before, after) = (&text[..hit.start], &text[hit.end..]);
-    let mut from = before.len().saturating_sub(200);
-    while !before.is_char_boundary(from) {
-        from += 1;
-    }
-    let before = &before[from..];
-    // Look only at the words close by. An endless line has many hits.
-    let mut to = after.len().min(300);
-    while !after.is_char_boundary(to) {
-        to -= 1;
-    }
-    let after = &after[..to];
+    let (before, after) = nearby(text, hit, 300);
     if REPLACED.is_match(before) {
         // In "SQL statt Excel und Python statt VBA" Python replaces VBA.
         return !TOOK_PLACE.is_match(before) && !REPLACES.is_match(after);
+    }
+    if replaced_list(before, after, departments::department(&text[hit.clone()]))
+        || departments::cooperation(text, hit)
+    {
+        return true;
     }
     let Some(role) = COLLEAGUES.find(after) else {
         return false;
@@ -1206,6 +1315,23 @@ fn aside(text: &str, hit: &Range<usize>) -> bool {
             && role.as_str().to_lowercase().ends_with("administration");
         return !duty && !AS.is_match(&together[0]);
     }
+    // Hiring or choosing a supplier says nothing about using the product.
+    // "Leitung des SAP-Teams" and "Schulung von SAP-Anwendern" do.
+    if SUPPLIER.is_match(role.as_str())
+        && (HIRING.is_match(before)
+            || HIRED.is_match(&after[role.end()..]) && !ROLE.is_match(before))
+    {
+        return true;
+    }
+    // "Arbeite mit SAP-Administration" is a duty. So can be the second half
+    // of "Arbeite mit Excel und SAP-Support".
+    if let Some(worked) = WORKED.captures(before)
+        && !AS.is_match(&worked["with"])
+        && !role.as_str().to_lowercase().ends_with("administration")
+        && (worked.name("others").is_none() || SUPPLIER.is_match(role.as_str()))
+    {
+        return true;
+    }
     WITH.find(before)
         .is_some_and(|with| !AS.is_match(with.as_str()))
         && TOGETHER.is_match(&after[role.end()..])
@@ -1219,6 +1345,16 @@ pub(crate) fn own_skills(text: &str) -> Vec<String> {
         .filter(|(skill, hit)| !aside(text, hit) && seen.insert(*skill))
         .map(|(skill, _)| skill.to_owned())
         .collect()
+}
+
+/// The same decision for one passage, with the text around it. A passage can
+/// start in the middle of "Zusammenarbeit mit Vertrieb und\nControlling".
+pub(crate) fn own_skill_in(text: &str, passage: Range<usize>, skill: &str) -> bool {
+    mentions(&text[passage.clone()])
+        .into_iter()
+        .any(|(name, hit)| {
+            name == skill && !aside(text, &(hit.start + passage.start..hit.end + passage.start))
+        })
 }
 
 /// Only an independent activity can support a new personal skill claim.
@@ -1523,6 +1659,8 @@ pub(crate) struct SkillPassages {
     pub known: Vec<(String, String)>,
     pub conflicting: Vec<String>,
     pub mentioned: Vec<String>,
+    /// Every recognised skill with a personal source, even a disputed one.
+    pub own: Vec<String>,
     denied: HashSet<&'static str>,
     personal: documents::PersonalPositions,
 }
@@ -1567,6 +1705,7 @@ pub(crate) fn skill_passages(cv: &str, confirmed: &[String]) -> SkillPassages {
             .filter(|name| !seen.contains(name))
             .map(str::to_owned)
             .collect(),
+        own: seen.iter().map(|name| (*name).to_owned()).collect(),
         denied: source.denied,
         personal: source.personal,
     };
@@ -1761,6 +1900,12 @@ impl<'a> PersonalSkills<'a> {
 /// Skills with an explicit denial by the applicant, wherever it stands.
 pub(crate) fn denied_skills(cv: &str) -> HashSet<&'static str> {
     PersonalSkills::new(cv).denied
+}
+
+/// Skills with a personal source anywhere in the CV.
+pub(crate) fn personal_skills(cv: &str) -> HashSet<&'static str> {
+    let entries = PersonalSkills::new(cv).entries;
+    entries.into_iter().map(|(name, _)| name).collect()
 }
 
 pub(crate) fn comparison(cv: &str, job: &str) -> Comparison {

@@ -8,7 +8,14 @@
   weiterhin ab.
 - „Statt SAP habe ich Excel genutzt“ und „Zusammenarbeit mit SAP-Beratern“
   gelten nicht mehr als deine eigene SAP-Kenntnis. Die App führt SAP dann
-  nur als erwähnt auf und fragt im Anschreiben nach.
+  nur als erwähnt auf und fragt im Anschreiben nach. Das gilt auch für ganze
+  Aufzählungen wie „Statt SAP, DATEV und Salesforce nutze ich Excel“ und für
+  „Beauftragung von SAP-Dienstleistern“.
+- „Zusammenarbeit mit Vertrieb und Controlling“ zählt nicht mehr als deine
+  eigene Erfahrung in diesen Bereichen, weil hier Abteilungen gemeint sind.
+  „Mitarbeit im Vertrieb“ zählt weiterhin.
+- In Stellenanzeigen erkennt die lokale Auswertung auch „vorteilhaft“, „gern
+  gesehen“ und ähnliche Wendungen als Wunsch.
 - Steht in einer Anzeige unter „Voraussetzungen:“ zum Beispiel „SQL ist von
   Vorteil“, zeigt die lokale Auswertung das jetzt als Wunsch. Bisher meldete
   sie einen Widerspruch. Nennt derselbe Punkt vorher etwas ohne diesen

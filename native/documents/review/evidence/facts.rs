@@ -19,7 +19,6 @@ pub struct CvFacts {
     statements: OnceCell<Vec<Range<usize>>>,
     /// Dictionary skills of each statement.
     named: OnceCell<Vec<Vec<String>>>,
-    own: OnceCell<Vec<String>>,
     passages: OnceCell<cv::SkillPassages>,
     /// Per skill the line from `limited_skills`, or `None` without a limit.
     limits: RefCell<HashMap<String, Option<String>>>,
@@ -43,7 +42,6 @@ impl CvFacts {
             lines: OnceCell::new(),
             statements: OnceCell::new(),
             named: OnceCell::new(),
-            own: OnceCell::new(),
             passages: OnceCell::new(),
             limits: RefCell::default(),
         })
@@ -73,13 +71,10 @@ impl CvFacts {
             .map(|at| &self.cv[at.clone()])
     }
 
-    /// Literal copies are checked against the full CV. Restrict only the
-    /// separate evidence used to validate a new claim or interview example.
+    /// Literal copies are checked against the full CV. A new claim needs a
+    /// personal source. Use the profile's decision, so both always agree.
     pub(super) fn own_skills(&self) -> &[String] {
-        self.own.get_or_init(|| {
-            let experience: Vec<_> = self.statements().collect();
-            cv::own_skills(&experience.join("\n"))
-        })
+        &self.passages().own
     }
 
     /// All statements for which `names` can be true, and some more. Looking
