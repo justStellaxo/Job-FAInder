@@ -521,9 +521,17 @@ fn limited_skills(cv: &str, known: &[(String, String)], used: &str) -> HashMap<S
     for (skill, _) in known.iter().filter(|(skill, _)| names(used, skill)) {
         let mut first = None;
         let mut plain = false;
-        // "Excel statt SAP" is no plain source for SAP.
+        // "Excel statt SAP" is no plain source for SAP. The same applies to
+        // a word entered by hand that is not in the dictionary.
         let documents = |s: &&str| {
-            names(s, skill) && (cv::own_skills(s).contains(skill) || !cv::skills(s).contains(skill))
+            names(s, skill)
+                && if cv::skills(s).contains(skill) {
+                    cv::own_skills(s).contains(skill)
+                } else {
+                    !cv::skill_passages(s, std::slice::from_ref(skill))
+                        .mentioned
+                        .contains(skill)
+                }
         };
         for sentence in personal_statements(cv, |_| {}).filter(documents) {
             if limited(sentence, skill) || under_heading(address(sentence) - address(cv)) {

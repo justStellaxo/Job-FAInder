@@ -506,3 +506,140 @@ fn a_new_letter_accepts_own_work_after_recruiting_but_asks_about_the_recruited_s
     let cv = "Bewerber mit SQL-Erfahrung gesucht, Rust, Python";
     assert_eq!(open_checks(cv, "Ich nutze Rust."), 1);
 }
+
+#[test]
+fn a_replaced_tool_is_only_a_mention_even_with_an_adjective_or_a_genitive() {
+    for (cv, foreign, own) in [
+        (
+            "Lagerbestand in Excel statt im alten SAP geführt",
+            "SAP",
+            &["Excel"][..],
+        ),
+        (
+            "Anstelle des bisherigen SAP-Systems Excel eingeführt",
+            "SAP",
+            &["Excel"],
+        ),
+        ("Anstelle SAP nutzte ich Excel", "SAP", &["Excel"]),
+        (
+            "Zeiterfassung mit SAP statt wie bisher mit Excel",
+            "Excel",
+            &["SAP"],
+        ),
+        (
+            "Roboteranlage statt manuellem Schweißen bedient",
+            "Schweißen",
+            &[],
+        ),
+        (
+            "Used Salesforce instead of the old HubSpot",
+            "HubSpot",
+            &["Salesforce"],
+        ),
+    ] {
+        assert_eq!(known(cv), own, "{cv}");
+        assert_eq!(comparison(cv, foreign).mentioned, [foreign], "{cv}");
+    }
+    all_own(&[
+        ("SQL statt Excel und Python statt VBA", &["SQL", "Python"]),
+        ("Statt nur Excel auch SAP eingesetzt", &["Excel", "SAP"]),
+        ("Anstelle eines Kollegen SAP betreut", &["SAP"]),
+        ("Statt in Teilzeit in Vollzeit SAP betreut", &["SAP"]),
+        ("Schulungen fanden monatlich statt, Übung in SAP", &["SAP"]),
+    ]);
+}
+
+#[test]
+fn working_beside_specialists_is_no_own_skill_in_any_usual_wording() {
+    for (cv, foreign, own) in [
+        (
+            "Gemeinsam mit SAP-Entwicklern Schnittstellen in ABAP programmiert",
+            "SAP",
+            &["ABAP"][..],
+        ),
+        ("Zusammen mit SAP-Beratern Abläufe aufgenommen", "SAP", &[]),
+        ("Mit SAP-Beratern gearbeitet", "SAP", &[]),
+        ("Abstimmung mit Küche, Einkauf und SAP-Team", "SAP", &[]),
+        ("Zusammenarbeit mit 3 SAP-Beratern", "SAP", &[]),
+        ("Zusammenarbeit mit SAP-FI-Beratern", "SAP", &[]),
+        ("Austausch mit SAP MM-Beratern", "SAP", &[]),
+        ("Zusammenarbeit mit dem SAP-Beraterteam", "SAP", &[]),
+        ("Abstimmung mit dem SAP-Expertenteam", "SAP", &[]),
+        ("Absprachen mit der SAP-Teamleitung", "SAP", &[]),
+        ("Rücksprache mit dem DATEV-Support", "DATEV", &[]),
+        ("Kommunikation mit Java/SQL-Entwicklern", "Java", &[]),
+        ("Kommunikation mit Java/SQL-Entwicklern", "SQL", &[]),
+    ] {
+        assert_eq!(known(cv), own, "{cv}");
+        assert_eq!(comparison(cv, foreign).mentioned, [foreign], "{cv}");
+    }
+}
+
+#[test]
+fn work_with_a_tool_is_not_mistaken_for_colleagues() {
+    all_own(&[
+        ("Mit Excel Teampläne für die Station abgestimmt", &["Excel"]),
+        ("Mit Excel Team-Dienstpläne abgestimmt", &["Excel"]),
+        ("Mit SAP Partnerdaten abgestimmt", &["SAP"]),
+        ("Mit SAP im Team gearbeitet", &["SAP"]),
+        ("Kommunikation mit Kunden und SAP-Administration", &["SAP"]),
+        // The next entry or bullet says nothing about the previous one.
+        ("Schnittstelle zu SAP\n\nEntwickler bei Muster", &["SAP"]),
+        ("Schnittstelle zu SAP\nEntwickler bei Muster", &["SAP"]),
+        (
+            "- Projekte mit Java-Entwicklern umgesetzt\n- Termine abgestimmt",
+            &["Java"],
+        ),
+    ]);
+}
+
+#[test]
+fn a_replaced_custom_skill_does_not_lift_a_limitation() {
+    let basic = "Grundkenntnisse in Korbflechten";
+    for (other, open) in [
+        ("Seilerei statt Korbflechten unterrichtet", 1),
+        ("Zusammenarbeit mit Korbflechten-Dienstleistern", 1),
+        ("Korbflechten unterrichtet", 0),
+    ] {
+        let profile = Profile {
+            cv: format!("{basic}\n\n{other}"),
+            confirmed: vec!["Korbflechten".into()],
+            ..Default::default()
+        };
+        let entry = Entry {
+            letter: "Ich nutze Korbflechten.".into(),
+            ..Default::default()
+        };
+        let found = evidence(&entry, &profile, chrono::Local::now().date_naive());
+        let asked: usize = found.statements.iter().map(|s| s.confirmations.len()).sum();
+        assert_eq!(asked, open, "{other}");
+    }
+}
+
+#[test]
+fn a_long_line_about_colleagues_is_checked_in_reasonable_time() {
+    // The search for "zusammen" once read the rest of the line at each hit.
+    let line = "mit SAP-Beratern ".repeat(12_000);
+    let start = std::time::Instant::now();
+    skill_passages(&line, &[]);
+    assert!(start.elapsed().as_secs() < 20, "{:?}", start.elapsed());
+    // Cutting the text must respect multi-byte characters.
+    for pad in 0..4 {
+        let line = format!("{}{}", "x".repeat(pad), "mit SAP-Team ß“🦀ä".repeat(60));
+        skill_passages(&line, &[]);
+    }
+}
+
+#[test]
+fn notes_after_recruiting_never_count_the_work_of_a_named_person() {
+    none_own(&[
+        "Mitarbeiter eingestellt, Steuerbüro Löhne mit DATEV abgerechnet",
+        "Mitarbeiter eingestellt, Frau Öztürk Löhne mit DATEV abgerechnet",
+        "Bewerber interviewt, Rust nutze ich täglich, so seine Worte",
+        "Entwickler gesucht, Rust nutze ich täglich, hieß es",
+    ]);
+    all_own(&[(
+        "Mitarbeiter eingestellt, Löhne mit DATEV abgerechnet",
+        &["DATEV"],
+    )]);
+}

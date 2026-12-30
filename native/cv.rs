@@ -1118,8 +1118,9 @@ pub(crate) fn non_personal_heading(line: &str) -> bool {
 fn aside(text: &str, hit: &Range<usize>) -> bool {
     static REPLACED: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(concat!(
-            r"(?i)\b(?:(?:an)?statt|an\s?stelle\s+von|instead\s+of|rather\s+than)\s+",
-            r"(?:(?:mit|in|von|über|with|in|using|de[mnrs]|die|das|einem|einer|bisher|früher)\s+)*",
+            r"(?i)\b(?:(?:an)?statt|an\s?stelle(?:\s+von)?|instead\s+of|rather\s+than)\s+",
+            // An adjective belongs to the replaced tool: "statt im alten SAP".
+            r"(?:(?:mit|in|im|von|über|with|using|the|old|das|bisher|früher|(?-i:\p{Ll}+e[mnrs]?))\s+){0,5}",
             r"(?:[\w+#./-]+(?:\s*/\s*|\s+(?:und|oder|and|or)\s+)){0,3}$"
         ))
         .expect("replaced tool")
@@ -1129,24 +1130,32 @@ fn aside(text: &str, hit: &Range<usize>) -> bool {
         Regex::new(r"(?i)\b(?:fand|fanden|findet|finden)\b[^,;.!?]*\bstatt\s[^,;.!?]*$")
             .expect("event that took place")
     });
+    // Two independent CV lines do not form one name. Close the nouns too:
+    // "Mit Excel Teampläne abgestimmt" is work with Excel.
     static COLLEAGUES: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(concat!(
-            r"(?i)^(?:[-‐‑–](?:\s*[,/]\s*|\s+(?:und|oder|sowie|and|or)\s+)[\w+#.]+){0,3}[-‐‑–\s]\s*",
-            r"(?:berater|entwickler|programmierer|expert|spezialist|administrator|admin|techniker|ingenieur|architekt|",
-            r"dienstleister|partner|kolleg|anbieter|fachkr[aä]ft|fachleute|verantwortliche|team|abteilung|",
-            r"consultant|developer|specialist|engineer|department)\p{L}*"
+            r"(?i)^(?:(?:[-‐‑–](?:\s*[,/]\s*|\s+(?:und|oder|sowie|and|or)\s+)|/)[\w+#.]+){0,3}",
+            // "SAP-FI-Berater", "SAP MM-Berater", "SAP-Key-User"
+            r"(?:[-‐‑–][\p{L}\d/]+|[^\S\r\n]+(?-i:\p{Lu}{2,4}(?:/\p{Lu}{2,4})?)){0,2}(?:[-‐‑–]\s*|[^\S\r\n]+)",
+            r"(?:berater|entwickler|programmierer|expert|spezialist|administrator|administration|admin|techniker|",
+            r"ingenieur|architekt|dienstleister|partner|kolleg|anbieter|fachkr[aä]ft|fachleute|verantwortliche|",
+            r"team|abteilung|anwender|nutzer|user|betreuer|trainer|support|",
+            r"consultant|developer|specialist|engineer|department)",
+            r"(?:e?[ns]|e|er|in|innen)?(?:(?:team|abteilung|gruppe|leit|mitglied|kolleg|firm|unternehmen)\p{L}*)?\b"
         ))
         .expect("colleagues named after a skill")
     });
     // Only words in lower case or a shared stem ("Java- und") may stand
     // between the cooperation and the colleagues.
-    const BETWEEN: &str = r"(?:(?-i:\p{Ll}[\p{Ll}]*|[\w+#.]+[-‐‑–],?)\s+){0,4}$";
+    const BETWEEN: &str = r"(?:(?:(?-i:\p{Ll}+)|\d+|[\w+#.]+[-‐‑–],?)\s+|[\w+#.]+/){0,4}$";
     static COOPERATION: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(&format!(
             concat!(
                 r"(?i)\b(?:zusammenarbeit|kooperation|abstimmung|absprachen?|rücksprache|austausch|kommunikation|",
-                r"koordination|schnittstelle|cooperation|collaboration|liaison)\s+",
-                r"(?:mit|zu[rm]?|with|between|zwischen(?:\s+[\p{{L}}-]+){{1,3}}\s+und)\s+{between}"
+                r"koordination|schnittstelle|gemeinsam|zusammen|cooperation|collaboration|liaison|together)\s+",
+                r"(?:mit|zu[rm]?|with|between|zwischen(?:\s+[\p{{L}}-]+){{1,3}}\s+und)\s+",
+                // "mit Einkauf, Küche und dem SAP-Team"
+                r"(?P<others>(?:[\p{{L}}-]+,?\s+){{1,6}}(?:und|sowie|oder|and|or)\s+)?{between}"
             ),
             between = BETWEEN
         ))
@@ -1156,8 +1165,15 @@ fn aside(text: &str, hit: &Range<usize>) -> bool {
         Regex::new(&format!(r"(?i)\b(?:mit|with)\s+{BETWEEN}")).expect("with colleagues")
     });
     static TOGETHER: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"(?i)^[^,;.!?]*\b(?:zusammen|zusammengearbeitet|zusammenarbeiten|abgestimmt|abgesprochen|ausgetauscht|kooperiert)\b")
-            .expect("working together")
+        Regex::new(concat!(
+            // A new bullet is a statement of its own.
+            r"(?i)^(?:[^,;.!?\n]|\n[ \t]*\p{L})*\b(?:zusammen|zusammengearbeitet|zusammenarbeiten|gearbeitet|",
+            r"abgestimmt|abgesprochen|ausgetauscht|kooperiert)\b"
+        ))
+        .expect("working together")
+    });
+    static REPLACES: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)^\s+(?:(?:an)?statt|instead\s+of|rather\s+than)\s").expect("new tool")
     });
     static AS: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"(?i)\b(?:als|as)\s+[^,;.!?]*$").expect("own role"));
@@ -1167,14 +1183,28 @@ fn aside(text: &str, hit: &Range<usize>) -> bool {
         from += 1;
     }
     let before = &before[from..];
+    // Look only at the words close by. An endless line has many hits.
+    let mut to = after.len().min(300);
+    while !after.is_char_boundary(to) {
+        to -= 1;
+    }
+    let after = &after[..to];
     if REPLACED.is_match(before) {
-        return !TOOK_PLACE.is_match(before);
+        // In "SQL statt Excel und Python statt VBA" Python replaces VBA.
+        return !TOOK_PLACE.is_match(before) && !REPLACES.is_match(after);
     }
     let Some(role) = COLLEAGUES.find(after) else {
         return false;
     };
-    if let Some(together) = COOPERATION.find(before) {
-        return !AS.is_match(together.as_str());
+    // "Mit Excel Team-Dienstpläne abgestimmt"
+    if role.as_str().starts_with(char::is_whitespace) && after[role.end()..].starts_with('-') {
+        return false;
+    }
+    if let Some(together) = COOPERATION.captures(before) {
+        // "Kommunikation mit Kunden und SAP-Administration" lists two duties.
+        let duty = together.name("others").is_some()
+            && role.as_str().to_lowercase().ends_with("administration");
+        return !duty && !AS.is_match(&together[0]);
     }
     WITH.find(before)
         .is_some_and(|with| !AS.is_match(with.as_str()))

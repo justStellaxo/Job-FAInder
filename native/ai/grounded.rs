@@ -230,6 +230,10 @@ fn listed_condition(text: &str, heading: &'static str) -> &'static str {
             r"(?i)\b(?:voraussetz\w*|vorausgesetzt|setzen wir (?:\w+ )?voraus|zwingend|(?-i:ein Muss)|wir setzen [^.!?]+ voraus|erforderlich|erfordert|nötig|notwendig|wir erwarten|erwarten wir|pflicht|sie benötigen|benötigen sie)\b",
         ]).unwrap()
     });
+    static WISHES: LazyLock<Regex> = LazyLock::new(|| Regex::new(WISH).unwrap());
+    static PART: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)[,;(]|\b(?:und|sowie|aber)\s+(?:idealerweise|optional)\b").unwrap()
+    });
     let labels = [
         "Keine Pflicht",
         "Alternative",
@@ -239,6 +243,21 @@ fn listed_condition(text: &str, heading: &'static str) -> &'static str {
         "Pflicht",
     ];
     let rules = RULES.matches(text);
+    // "Führerschein Klasse B, Staplerschein von Vorteil" starts with a duty.
+    // As with two named skills, do not call the whole item a wish. Only
+    // "Staplerschein (von Vorteil)" is one.
+    if heading == GENERAL_HEADING
+        && rules.matched(4)
+        && !rules.matched(0)
+        && !rules.matched(1)
+        && let Some(end) = PART.find(text)
+        && !WISHES.is_match(&text[..end.start()])
+        && WISHES
+            .replace(&text[end.start()..], "")
+            .contains(char::is_alphabetic)
+    {
+        return "";
+    }
     // "Nicht erforderlich" still contradicts the heading.
     let heading = match heading {
         GENERAL_HEADING if rules.matched(4) && !rules.matched(0) => "",
