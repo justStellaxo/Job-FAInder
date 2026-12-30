@@ -81,11 +81,14 @@ fn keystrokes(app: &mut App, ctx: &egui::Context, section: Section, count: usize
 }
 
 /// Each letter used to read the whole CV again several times. Compare with
-/// that work on the same machine, so a slow or busy one cannot fail.
+/// that work on the same machine, so a slow or busy one cannot fail. Saving
+/// each letter is not part of it: a Windows runner waited up to 290 ms for
+/// the disk, which has nothing to do with reading the CV.
 #[test]
 fn typing_does_not_read_the_unchanged_cv_again() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let (mut app, ctx, key) = posting_with_cv(dir.path(), 300)?;
+    app.db.skip_disk_waits()?;
     for section in [Section::Draft, Section::Letter] {
         let before = app.w.entries[&key].clone();
         let times = keystrokes(&mut app, &ctx, section, 6);

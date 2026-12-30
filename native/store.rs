@@ -179,6 +179,13 @@ fn workspace_connection(path: &Path) -> Result<Connection> {
 }
 
 impl Store {
+    /// For tests that compare computing times. Waiting for the disk after each
+    /// change takes far longer on some machines than the work to compare.
+    #[cfg(test)]
+    pub(crate) fn skip_disk_waits(&self) -> Result<()> {
+        Ok(self.db.pragma_update(None, "synchronous", "OFF")?)
+    }
+
     pub fn open(dir: &Path) -> Result<Self> {
         crate::private_files::create_dir_all(dir).context(NOT_WRITABLE)?;
         let lock = crate::private_files::writable()
