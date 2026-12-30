@@ -6,7 +6,8 @@
 
 - **Eigene Kenntnisse:** „Statt SAP habe ich Excel genutzt“ oder „Zusammenarbeit mit Vertrieb und Controlling“ zählt nicht mehr als deine eigene Erfahrung mit SAP, Vertrieb oder Controlling. Die App führt das als erwähnt auf und fragt im Anschreiben nach.
 - **Stellenanzeigen:** Die lokale Auswertung erkennt mehr Wendungen wie „von Vorteil“, „vorteilhaft“ oder „gern gesehen“ als Wunsch, auch unter „Voraussetzungen:“.
-- **Schreiben:** Neben sehr langen Lebensläufen reagieren Entwurf und Anschreiben deutlich schneller. Die App speichert beim Tippen in kurzen Abständen statt nach jeder Taste.
+- **Schreiben:** Neben sehr langen Lebensläufen reagieren Entwurf und Anschreiben deutlich schneller. Die App speichert kurz nach der letzten Taste statt nach jeder. Nach einem Absturz können deshalb bis zu zwei Sekunden Text fehlen.
+- **Bildschirmleser unter Linux:** Andere Programme auf dem Rechner können die Verbindung zum Bildschirmleser nicht mehr mit den bekannten fehlerhaften Nachrichten beenden.
 - **OpenAI:** Brichst du eine Anfrage ab, trennt die App die Verbindung sofort. Eine schon gesendete Anfrage kann trotzdem Kosten verursachen.
 - **Lokale KI:** Glimmer schlägt für gewöhnliche Stichpunkte etwas häufiger eine brauchbare Änderung vor, im Vergleich mit erfundenen Beispielen in 8 statt 6 von 11 Fällen.
 

@@ -210,6 +210,7 @@ Filterelemente aus. Die Hörprobe bleibt offen.
 | Adzuna (B-10e) | [Beispielantworten, Quellenhinweise und Fehlerfälle](adzunapruefung.md) | Eigener Zugang für eine Live-Abfrage |
 | Vorlesen unter Windows (N-2) | [Namen, Rollen und Zustände über UI Automation, unter Linux zusätzlich Orca](screenreaderpruefung.md) | Windows-Sitzung für eine Hörprobe mit Narrator oder NVDA |
 | E-Mail-Entwürfe | [Thunderbird unter Linux und Windows](dokumentenpruefung.md) sowie lokale Prüfung von Nachricht und Anhang | Outlook und die frühere Windows-Mail-App |
+| Speichern beim Tippen | [Verhalten](rust-desktop.md#daten-und-wechsel) mit automatischen Tests unter Windows, Linux und macOS | Handprobe auf einem echten Windows-Rechner: tippen, sofort minimieren und prüfen, ob der Text gespeichert ist |
 | Herausgebersignaturen | [Signierwege und Paketprüfungen](signierung.md) ohne echte Zugangsdaten | Windows-Zertifikat, Apple Developer ID und Zugang für die Notarisierung |
 
 Für die [Formularprüfung](formularpruefung.md) dienen ausschließlich lokale
