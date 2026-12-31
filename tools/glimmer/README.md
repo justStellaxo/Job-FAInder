@@ -11,18 +11,116 @@ Laufzeit haben eigene Lizenzen.
 
 **Vor dem Herunterladen prüfen:**
 
-- Eine NVIDIA-Karte mit 24 GB oder weniger reicht nicht. Nötig sind
-  mindestens rund 25 GiB und eine unterstützte Kartenfamilie. Die
-  Vorprüfung `--check-device` unten zeigt das vor dem großen Download.
-- Die Gewichte umfassen rund 19,3 GB. Dazu kommen mehrere GB für die
-  Laufzeit. Allein vLLM, Torch und das Paket `flashinfer-cubin` sind
-  komprimiert rund 2,6 GB groß.
+- Es gibt zwei Wege, Glimmer zu betreiben. Welcher passt, hängt von der
+  Karte ab. Die [Vorprüfung](#den-passenden-weg-finden) sagt es dir vor
+  dem großen Download. Der Dienst wechselt nie von selbst.
+
+  | | llama.cpp (`--engine llama`) | vLLM (`--engine vllm`, Vorgabe) |
+  | --- | --- | --- |
+  | Karte | NVIDIA ab Compute Capability 7.5, zum Beispiel L4 | NVIDIA Blackwell (10.x, 12.0 oder 12.1) |
+  | Freier Grafikspeicher | rund 19,8 GiB mit DFlash-2 (Vorgabe), rund 17,2 GiB mit `--no-dflash` (bei einer Karte mit 24 GB) | mindestens rund 25 GiB |
+  | Download | 18,4 GB samt Laufzeit und DFlash-2 (16,5 GB mit `--no-dflash`) | 19,3 GB, dazu mehrere GB für die Laufzeit |
+  | Modell | Muse Glimmer 1.5 INT4 (`Q4_K`) | Muse Glimmer 1.5 NVFP4 |
+  | Langer Kontext | nein | auf Wunsch |
+
+- Den Weg mit llama.cpp gibt es erst nach Version 0.4.1. Auf einer
+  NVIDIA L4 (Treiber 580.82.07) hat der Dienst am 31.12.2026 alle 40
+  festen Testanfragen mit DFlash-2 (15 Entwurfstoken), Antwort- und
+  Prefill-Abbruch sowie das saubere Beenden bestanden. Eine Antwort dauerte
+  im Median 1,75 Sekunden. In einem getrennten Vergleich mit je 60 Fällen
+  sank der Median mit DFlash-2 von 3,98 auf 1,64 Sekunden, die Spitze im
+  Grafikspeicher stieg von 15.126 auf 17.396 MiB
+  ([Messbericht](../../docs/lokale-kipruefung.md#messung-des-dienstes-und-von-dflash-2-auf-einer-l4-am-31122026)).
+  Offen bleiben der vLLM-Weg auf einer Blackwell-Karte und der gemeinsame
+  Mehrprojektbetrieb.
 - Der Dienst läuft nur unter Linux. Das Linux-Paket ab 0.4.0 enthält
   seine Programmdateien im Ordner `tools/glimmer`. Die Laufzeit und das
   Modell sind nicht dabei. Beides lädst du erst mit den Befehlen unter
-  [Einmalige Einrichtung](#einmalige-einrichtung).
+  [Einrichten mit llama.cpp](#einrichten-mit-llamacpp) oder
+  [Einmalige Einrichtung](#einmalige-einrichtung) (vLLM).
 
-## Voraussetzungen
+## Den passenden Weg finden
+
+Beide Wege brauchen Linux x86-64, Python 3.12, `uv` und den
+NVIDIA-Treiber. Öffne ein Terminal im entpackten Ordner `JobFINDER` oder
+im Projektordner. Die ersten Befehle laden nur zwei kleine Pakete.
+
+```sh
+uv venv --seed --python 3.12 .venv
+. .venv/bin/activate
+uv pip install aiohttp==3.14.5 jsonschema==4.26.0
+python tools/glimmer/serve.py --engine llama --check-device
+```
+
+Besteht deine Karte, geht es unter
+[Einrichten mit llama.cpp](#einrichten-mit-llamacpp) weiter. Die Prüfung
+rechnet standardmäßig mit DFlash-2; reicht der freie Speicher nur ohne
+DFlash-2 (zum Beispiel auf einer 20-GB-Karte), nennt die Meldung
+`--no-dflash`. Hast du eine
+Blackwell-Karte mit mehr als 24 GB, nennt die Meldung bei einer Ablehnung
+auch den Weg mit vLLM. Er steht unter
+[Voraussetzungen für vLLM](#voraussetzungen-für-vllm). Umgekehrt nennt die
+Vorprüfung von vLLM bei einer Ablehnung (ohne `--long-context`) den Weg mit
+llama.cpp, sobald System, Karte, Treiber und Speicher dafür passen – etwa
+auch auf einer großen Blackwell-Karte, solange Torch und vLLM dort noch
+nicht eingerichtet sind. Bei mehreren Karten wählst du eine mit
+`CUDA_VISIBLE_DEVICES` und ihrer Nummer aus `nvidia-smi`.
+
+## Einrichten mit llama.cpp
+
+Dieser Weg braucht weder Torch noch vLLM. Nötig sind ein aktuelles Linux
+x86-64 mit mindestens glibc 2.38 und `GLIBCXX_3.4.32` (zum Beispiel ab
+Ubuntu 24.04 oder Debian 13), der NVIDIA-Treiber 570 oder neuer sowie die
+Systembibliotheken OpenSSL 3, zlib, zstd und libgomp. Die Vorprüfung
+(`--check-device`) prüft System, Karte, Treiber und freien Speicher vor dem
+Download. Der folgende Befehl lädt einmalig 18,4 GB (mit `--no-dflash`
+16,5 GB ohne die Entwurfsdatei) und prüft alles.
+
+```sh
+python tools/glimmer/prepare.py --engine llama --download
+python tools/glimmer/serve.py --engine llama --project jobfainder --minutes 15
+```
+
+- Geladen werden `Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf` und die zugehörige
+  DFlash-2-Datei aus
+  [Metas festgelegtem Stand](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-GGUF/tree/916bf4e6737f6e99751310a7d4c569f21da516aa)
+  sowie das fertige Programm
+  [llama.cpp b13743](https://github.com/ggml-org/llama.cpp/releases/tag/b13743)
+  mit den Bibliotheken von CUDA 12.8. Meta hat diese 4-Bit-Fassung vom
+  vollen Modell aus trainiert und
+  [empfiehlt sie für Karten vor Blackwell](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B/blob/main/GETTING_STARTED.md).
+  [Lizenz](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-GGUF/blob/916bf4e6737f6e99751310a7d4c569f21da516aa/LICENSE)
+  und [Nutzungshinweise](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-GGUF/blob/916bf4e6737f6e99751310a7d4c569f21da516aa/USAGE_POLICY.md)
+  beachten. Glimmer ist für Erwachsene vorgesehen. Für die
+  CUDA-Bibliotheken gelten die Bedingungen von NVIDIA.
+- Die Dateien liegen in `~/.cache/jobfinder-glimmer`, mit gesetztem
+  `XDG_CACHE_HOME` dort im Ordner `jobfinder-glimmer`. Zum Entfernen den
+  Ordner löschen. Ein unterbrochener Download geht beim nächsten Aufruf
+  weiter. Ohne `--download` prüft `prepare.py --engine llama` nur die
+  vorhandenen Dateien.
+- Auch bei jedem Start prüft der Dienst Modell und Programm ohne Internet
+  anhand der festen Prüfsummen. Danach müssen alle Schichten auf der Karte
+  liegen und mindestens 10 Prozent des Grafikspeichers, wenigstens 2 GiB,
+  frei bleiben. Sonst startet er nicht.
+- DFlash-2 (15 Entwurfstoken) ist auf dem llama.cpp-Weg standardmäßig an
+  (`--dflash` bleibt kompatibel, `--no-dflash` schaltet es ab). Es schlägt
+  mehrere Token auf einmal vor, das Modell prüft jedes davon. Auf einer
+  NVIDIA L4 verkürzte es die Antworten im Median von 3,98 auf 1,64 Sekunden
+  (73,3 statt 15,7 Token/s) bei 2.270 MiB zusätzlichem Grafikspeicher
+  (17.396 statt 15.126 MiB Spitze). Reicht der freie Speicher nur ohne
+  DFlash-2 (rund 17,2 GiB statt 19,8 GiB), `--no-dflash` beim Prüfen,
+  Laden und Starten angeben.
+- llama.cpp ist nur über eine Datei in einem privaten Ordner erreichbar,
+  nicht über das Netz. Seine Meldungen werden nicht gespeichert. Wird der
+  Dienst beendet oder abgebrochen, endet auch llama.cpp.
+- Der Kontext umfasst immer 32.768 Token. `--long-context` gibt es hier
+  nicht.
+
+Die Bedienung ist auf beiden Wegen gleich, siehe
+[Für eine Sitzung starten](#für-eine-sitzung-starten). Nach einem Wechsel
+des Wegs verlangt die App eine neue Verbindungsprobe.
+
+## Voraussetzungen für vLLM
 
 - Linux x86-64, Python 3.12 und `uv`. Der ausgewählte vLLM-Build verwendet
   Torch 2.14.0 mit CUDA 13.2. Die [NVIDIA-Versionshinweise](https://docs.nvidia.com/cuda/archive/13.2.0/cuda-toolkit-release-notes/)
@@ -50,7 +148,8 @@ Laufzeit haben eigene Lizenzen.
 
 ## Einmalige Einrichtung
 
-App und Dienst müssen aus demselben Stand kommen. Beim Entpacken und
+Dieser Abschnitt richtet den Weg mit vLLM ein. Für llama.cpp genügt
+[Einrichten mit llama.cpp](#einrichten-mit-llamacpp). App und Dienst müssen auf beiden Wegen aus demselben Stand kommen. Beim Entpacken und
 beim Start der App wird der Dienst weder eingerichtet noch gestartet.
 
 **Mit dem Linux-Paket ab 0.4.0.** App und Dienst passen bereits zusammen.
@@ -80,7 +179,7 @@ enthält Anpassungen für Glimmer 1.5. Die Installation verwendet das
 mit fester Prüfsumme. Die Einmalinstallation benötigt Internetzugriff.
 
 ```sh
-uv venv --seed --python 3.12 .venv
+uv venv --seed --python 3.12 --allow-existing .venv
 . .venv/bin/activate
 wheel='https://wheels.vllm.ai/96f243f7f58e699c4436ebfd12fb717364585951/vllm-0.36.0rc1.dev912%2Bg96f243f7f-cp311-abi3-manylinux_2_28_x86_64.whl#sha256=60df92aad21edb530d2a1a37ac36c61cd11e88e0fdf34c526659fcdb7c874dd0'
 uv pip install --torch-backend=cu132 "$wheel" transformers==5.27.0 aiohttp==3.14.5 jsonschema==4.26.0
@@ -126,6 +225,9 @@ Quelltext und ist nicht im Linux-Paket enthalten.
 python tools/glimmer/serve.py --project jobfainder --minutes 15
 ```
 
+Für den Weg mit llama.cpp `--engine llama` ergänzen. Der Dienst nennt den
+aktiven Weg beim Start und in jeder Antwort.
+
 Das zweite Terminal für die Dauer der Sitzung offen lassen.
 Einen zufälligen lokalen Zugang mit 24 bis 512 druckbaren ASCII-Zeichen
 ohne Leerzeichen aus dem Passwortmanager verwenden. Er darf nicht mit
@@ -159,7 +261,8 @@ verwenden. Bei jedem neuen Start erneut eingeben.
   UUID der Version 4 in `X-Request-ID`. Bilder, Werkzeuge, Streaming und
   gespeicherte Dialoge sind in dieser Ausführung deaktiviert.
 - Die erfolgreiche Antwort enthält `X-Glimmer-Profile` mit Modellstand,
-  Assistent, vLLM-Version, Cache und Textformat. `X-Glimmer-Context`
+  Laufzeit, Cache und Textformat. Es gibt genau zwei feste Profile, eines
+  je Weg. Die App nimmt keine anderen an. `X-Glimmer-Context`
   nennt die Gesamtzahl der Token. `X-Glimmer-Session` enthält eine
   zufällige UUID je Projekt und Dienststart. JobFINDER holt sie mit
   der Probe und sendet sie bei jedem weiteren Textauftrag mit.
@@ -195,7 +298,8 @@ verwenden. Bei jedem neuen Start erneut eingeben.
 - `GET /v1/capabilities` gibt unter anderem die restlichen vollen
   Sekunden (`remaining_seconds`), die erforderliche Restzeit
   (`minimum_remaining_seconds`), die Pflicht zur Sitzungskennung
-  (`session_required`) und die verfügbaren Einstellungen (`sampling`)
+  (`session_required`), die Zahl der von DFlash-2 vorgeschlagenen Token
+  (`speculative_tokens`, 0 bei abgeschaltetem DFlash-2) und die verfügbaren Einstellungen (`sampling`)
   zurück. `temperature` darf nur 0 sein, `top_p` nur 1. Beide können
   entfallen. `seed` und andere Werte lehnt die Schnittstelle mit HTTP
   422 ab. Der Betreiber sollte die unterstützten Funktionen vor dem
@@ -210,7 +314,7 @@ verwenden. Bei jedem neuen Start erneut eingeben.
 - Das Standardprofil umfasst 32.768 Token einschließlich Vorlage und
   Antwort. Die App reserviert 4.096 für Text und 64 für die Probe.
   Für einen gesonderten Versuch auf geeigneter Hardware steht die
-  Startoption `--long-context` mit 524.288 Token für ein einzelnes Projekt
+  Startoption `--long-context` (nur mit vLLM) mit 524.288 Token für ein einzelnes Projekt
   bereit. Der Start prüft die freie Kapazität für Gewichte, Assistent und
   Cache. Als freie Reserve sind mindestens 10 Prozent des Grafikspeichers
   und mindestens 2 GiB vorgesehen. Nach dem Laden prüft der Dienst die von
@@ -220,7 +324,8 @@ verwenden. Bei jedem neuen Start erneut eingeben.
   Die Grenze von 60.000 Zeichen pro Eingabetext in JobFINDER bleibt bestehen.
 - Bei Überlast, Speicherfehler, fehlendem Schema oder Abbruch wird keine
   Ersatzanfrage versendet. Nach Abbruch wird die laufende Erzeugung
-  beendet und der Cache geleert. Fehlt die Bestätigung, sperrt sich der
+  beendet. vLLM leert dann den Cache, bei llama.cpp muss der einzige Platz
+  nachweislich frei sein. Fehlt die Bestätigung, sperrt sich der
   Dienst für weitere Anfragen. Beim Beenden wartet er bis zu eine
   Sekunde auf die letzte Antwort. Anschließend fordert er den Abbruch
   an und wartet begrenzte Zeit auf die Bereinigung, bevor er die

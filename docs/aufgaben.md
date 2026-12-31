@@ -35,18 +35,20 @@ automatisierte Prüfungen und tatsächliche Modellantworten.
   Nachweise fortschreiben. Modell, Hardware, Zeit, Speicher und Freigabe
   getrennt vom Funktionstest dokumentieren.
 
-### Stand der vier Aufgaben am 29.12.2026
+### Stand der vier Aufgaben am 31.12.2026
 
-**Offen bleibt die Abnahme auf dem Zielgerät.** Bei allen drei
-[Geräteversuchen](lokale-kipruefung.md#dritter-geräteversuch-am-28122026)
+**Für den 24-GB-Weg mit llama.cpp, INT4 `Q4_K` und DFlash-2 (15 Entwurfstoken,
+Standard ab der Version nach 0.4.1) liegt die vollständige
+[L4-Messung mit dem echten Dienst](lokale-kipruefung.md#messung-des-dienstes-und-von-dflash-2-auf-einer-l4-am-31122026)
+vor** (40 von 40 festen Fällen gültig, Probe 0,62 s, Median 1,75 s,
+Spitze 17.396 MiB, Antwort- und Prefill-Abbruch unter 0,9 s,
+sauberes Ende mit 0 MiB und 0 Restprozessen). **Offen bleiben** die
+Geräteabnahme für NVFP4 mit vLLM auf einer Blackwell-Karte (>24 GB) — bei
+allen drei [Geräteversuchen](lokale-kipruefung.md#dritter-geräteversuch-am-28122026)
 und zwei Versuchen mit einer A100 endete die Zuweisung vor dem Start des
-Modells. Auf einer kleineren Tesla T4 lieferte eine andere Fassung des Modells
-[46 von 46 gültige Antworten](lokale-kipruefung.md#erste-antworten-auf-einer-grafikkarte-am-28122026),
-auf einer NVIDIA L4 [ebenso und viermal so schnell](lokale-kipruefung.md#wiederholung-auf-einer-größeren-karte-am-29122026).
-Eine [neue Anweisung für Stichpunkte](lokale-kipruefung.md#vergleich-der-anweisungen-für-stichpunkte-am-29122026)
-half dort in 8 statt 6 von 11 Fällen.
-Die ergänzende CPU-Diagnose verwendet ebenfalls andere Gewichte. Alle
-Beispiele sind erfunden.
+Modells —, der gemeinsame Mehrprojekt-Textbetrieb mit den Partneranwendungen
+sowie die fünf bekannten Formulierungsschwächen bei gewöhnlichen Stichpunkten
+(S02, S04, S09, S10, S20). Alle Beispiele sind erfunden.
 
 Die [Fensterprüfung aller Fälle](lokale-kipruefung.md#fensterprüfung-aller-fälle-am-28122026)
 umfasst 40 gespeicherte Modellantworten, Ausfall und Abbruch. Hinzu
@@ -56,10 +58,10 @@ abgewiesenen Analyseversuchen blieb der vorige Bericht erhalten.
 
 | Aufgabe | Geprüft | Nächster Nachweis |
 | --- | --- | --- |
-| KI-01 | [Einrichtung](../tools/glimmer/README.md), Sitzungsbindung und [drei getrennte Zugänge](lokale-kipruefung.md#drei-getrennte-zugänge-am-28122026) mit einer simulierten Modellinstanz | Gemeinsamer Textbetrieb mit den vorgesehenen Gewichten und den Partneranwendungen |
-| KI-02 | 30 positive Musterfälle und zwölf Schutzfälle. Der [manuelle Vergleich](lokale-kipruefung.md#manueller-lebenslaufvergleich-am-28122026) unterscheidet eigene Angaben, bloße Erwähnungen und Widersprüche. [Sammelauswahl und Einzelbestätigung](lokale-kipruefung.md#widersprüche-bei-auswahl-und-freigabe-am-28122026) sind geprüft. Die CPU-Antworten sind unten getrennt ausgewertet. | Analyse, Gespräch und Lebenslauf auf dem Zielgerät fachlich bewerten |
-| KI-03 | Zustimmung, Entwurf, Abbruch, Ausfall und Neustart im [Linux-Fenster](lokale-kipruefung.md#glimmer-im-linux-fenster-am-28122026). Für 524.288 Token sind nur die Schutzprüfungen mit simulierter Kapazität belegt. | Tatsächlichen Speicherbedarf, Laufzeiten und Abbruch auf dem Zielgerät messen |
-| KI-04 | [Sieben Antwortformate](../tools/glimmer/GRAMMAR.md) mit echtem Tokenizer, 145 Python-Prüfungen und 40 Anfragen über den [lokalen Testdienst](../tools/glimmer/REVIEW.md#über-die-lokale-verbindung-nachprüfen) mit vorgegebenen Antworten | Gerätebetrieb und fachliche Qualität für alle Gruppen belegen. K11 und K12 bleiben reine Bedienprüfungen. |
+| KI-01 | [Einrichtung](../tools/glimmer/README.md), Sitzungsbindung, [drei getrennte Zugänge](lokale-kipruefung.md#drei-getrennte-zugänge-am-28122026) (simuliert) und [echter Dienstbetrieb auf einer NVIDIA L4](lokale-kipruefung.md#messung-des-dienstes-und-von-dflash-2-auf-einer-l4-am-31122026) mit llama.cpp und DFlash-2 | Gemeinsamer Mehrprojekt-Textbetrieb mit den Partneranwendungen und NVFP4-Lauf mit vLLM auf einer Blackwell-Karte |
+| KI-02 | 30 positive Musterfälle, zwölf Schutzfälle, 60 L4-Antworten mit DFlash-2 (15) und [manueller Vergleich](lokale-kipruefung.md#manueller-lebenslaufvergleich-am-28122026). [Sammelauswahl und Einzelbestätigung](lokale-kipruefung.md#widersprüche-bei-auswahl-und-freigabe-am-28122026) sind geprüft. Fünf bekannte Stichpunkt-Schwächen (S02, S04, S09, S10, S20) werden sicher abgefangen. | Analyse, Gespräch und Lebenslauf für NVFP4/vLLM auf einer Blackwell-Karte fachlich bewerten |
+| KI-03 | Zustimmung, Entwurf, Abbruch, Ausfall und Neustart im [Linux-Fenster](lokale-kipruefung.md#glimmer-im-linux-fenster-am-28122026); Speicherbedarf (17.396 MiB), Antwort-Abbruch (0,21 s), Prefill-Abbruch (0,898 s) und Freigabe (0 MiB) auf einer [NVIDIA L4](lokale-kipruefung.md#messung-des-dienstes-und-von-dflash-2-auf-einer-l4-am-31122026). Für 524.288 Token sind nur die Schutzprüfungen mit simulierter Kapazität belegt. | Speicherbedarf, Laufzeiten und Abbruch für NVFP4/vLLM (inkl. Langkontext) auf einer Blackwell-Karte messen |
+| KI-04 | [Sieben Antwortformate](../tools/glimmer/GRAMMAR.md) mit echtem Tokenizer, 183 Python-Prüfungen, [L4-Messung des 24-GB-Dienstes](lokale-kipruefung.md#messung-des-dienstes-und-von-dflash-2-auf-einer-l4-am-31122026) und 40 Anfragen über den [lokalen Testdienst](../tools/glimmer/REVIEW.md#über-die-lokale-verbindung-nachprüfen) | Gerätebetrieb und fachliche Qualität für NVFP4/vLLM auf einer Blackwell-Karte belegen. K11 und K12 bleiben reine Bedienprüfungen. |
 
 **[Ergebnisse der CPU-Diagnose](lokale-kipruefung.md#vierzig-cpu-antworten-am-28122026)**
 

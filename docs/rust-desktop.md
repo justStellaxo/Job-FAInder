@@ -245,11 +245,17 @@ die letzte Entscheidung zurück. Wischen verschickt keine Bewerbung.
 
 Ab 0.4.0 kannst du eine lokale KI wählen. Sie ist freiwillig und für
 Menschen mit einem Linux-Rechner und einer starken NVIDIA-Grafikkarte
-gedacht. Karten mit 24 GB Speicher oder weniger reichen nicht. Unter Windows
-und macOS siehst du die Auswahl ebenfalls, der Dienst läuft dort aber nicht.
-Auf dem vorgesehenen Gerät ist das Modell [noch nicht geprüft](lokale-kipruefung.md).
-Eine andere Fassung beantwortete auf einer kleineren Karte alle 46 erfundenen
-Beispiele. Schlägt die erste Probe direkt nach dem Start fehl, versuche es noch einmal.
+gedacht. In Versionen bis 0.4.1 reichen Karten mit 24 GB Speicher oder weniger
+nicht. Nach 0.4.1 gibt es für Karten mit 24 GB, zum Beispiel eine NVIDIA L4, einen
+[eigenen Weg](../tools/glimmer/README.md#einrichten-mit-llamacpp) mit
+llama.cpp und DFlash-2 (standardmäßig an, abschaltbar mit `--no-dflash`).
+Auf einer NVIDIA L4 hat dieser Dienst alle 40 festen Testanfragen samt
+Abbruch und sauberem Beenden bestanden, im Median in 1,75 Sekunden je Antwort
+([Messbericht](lokale-kipruefung.md#messung-des-dienstes-und-von-dflash-2-auf-einer-l4-am-31122026)).
+Der vLLM-Weg für Blackwell-Karten ist [noch nicht auf einem Gerät geprüft](lokale-kipruefung.md).
+Unter Windows und macOS siehst du die Auswahl ebenfalls, der Dienst läuft
+dort aber nicht. Schlägt die erste Probe direkt nach dem Start fehl,
+versuche es noch einmal.
 
 Die App startet kein Modell. Für Glimmer brauchst du einen
 [separat eingerichteten Dienst](../tools/glimmer/README.md) auf deinem Rechner
@@ -258,7 +264,9 @@ Das Linux-Paket enthält die Programmdateien des Dienstes im Ordner
 `tools/glimmer`. Sie passen zur App im selben Paket. Das Modell und
 seine Laufzeit sind in keinem Download enthalten.
 Prüfe vor dem Herunterladen des Modells die Grafikkarte mit
-`--check-device` aus der [Einrichtung](../tools/glimmer/README.md#einmalige-einrichtung).
+`--check-device`. Die Anleitung zeigt, wie du damit
+[den passenden Weg findest](../tools/glimmer/README.md#den-passenden-weg-finden).
+Nach einem Wechsel des Wegs wählst du erneut **Glimmer testen**.
 Lass das Terminal des gestarteten Dienstes während der Sitzung offen.
 
 1. Wähle **Einstellungen** → **KI** → **Glimmer auf diesem Rechner**.

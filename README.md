@@ -48,9 +48,12 @@ Diese Version enthält auch alles aus dem nie veröffentlichten Entwurf 0.3.0.
   kostenpflichtigem Schlüssel und [Glimmer auf deinem Rechner](docs/rust-desktop.md#glimmer-auf-diesem-rechner).
 
 Glimmer braucht Linux, eine starke NVIDIA-Grafikkarte und eine
-[getrennte Einrichtung](tools/glimmer/README.md). Auf dem vorgesehenen Gerät
-ist das Modell [noch nicht geprüft](docs/lokale-kipruefung.md), nur eine andere
-Fassung auf einer kleineren Karte. Alles andere funktioniert auch ohne KI.
+[getrennte Einrichtung](tools/glimmer/README.md). Nach 0.4.1 gibt es einen
+auf einer NVIDIA L4 geprüften Weg für
+[Karten mit 24 GB](tools/glimmer/README.md#den-passenden-weg-finden)
+(llama.cpp mit DFlash-2 als Standard). Der vLLM-Weg für Blackwell-Karten
+ist [noch nicht auf einem Gerät geprüft](docs/lokale-kipruefung.md). Alles
+andere funktioniert auch ohne KI.
 Die [Änderungsliste](CHANGELOG.md) nennt alle Neuerungen.
 
 ## Neu in 0.2.0
@@ -124,7 +127,7 @@ python packaging/bundle.py
 ```
 
 Archiv und Prüfsumme liegen danach unter `dist/`. Python ist nur zum Bauen
-nötig, nicht zum Starten. Das Linux-Paket enthält zusätzlich vier lesbare
+nötig, nicht zum Starten. Das Linux-Paket enthält zusätzlich fünf lesbare
 Python-Dateien des optionalen [Glimmer-Dienstes](tools/glimmer/README.md).
 Modell und Laufzeit gehören nicht dazu.
 

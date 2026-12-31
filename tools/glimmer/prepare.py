@@ -70,12 +70,64 @@ def prepare(*, download=False):
     return tuple(directories)
 
 
-if __name__ == "__main__":
+def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--download",
         action="store_true",
-        help="Modell und Assistent einmalig abrufen, ca. 19,3 GB.",
+        help=(
+            "Modell und Assistent einmalig abrufen, ca. 19,3 GB. "
+            "Mit --engine llama rund 18,4 GB (ohne DFlash-2 rund 16,5 GB)."
+        ),
     )
-    prepare(download=parser.parse_args().download)
-    print("Glimmer, Tokenizer und Assistent sind vor Ort geprüft.")
+    parser.add_argument(
+        "--engine",
+        choices=("vllm", "llama"),
+        default="vllm",
+        help="Betriebsweg, für den geladen und geprüft wird (Vorgabe vllm).",
+    )
+    parser.add_argument(
+        "--dflash",
+        action=argparse.BooleanOptionalAction,
+        help="Nur mit --engine llama. DFlash-2 mitladen und prüfen (Vorgabe an).",
+    )
+    options = parser.parse_args()
+    if options.engine != "llama" and options.dflash is not None:
+        parser.error("--dflash gilt nur mit --engine llama. Mit vLLM ist DFlash-2 immer dabei.")
+    if options.engine == "llama":
+        import llamacpp
+
+        dflash = llamacpp.DFLASH if options.dflash is None else options.dflash
+        try:
+            if options.download:
+                llamacpp.check_system()
+            llamacpp.prepare(
+                download=options.download,
+                dflash=dflash,
+                say=lambda text: print(text, flush=True),
+            )
+        except llamacpp.InferenceError:
+            raise SystemExit(
+                "Das System ist zu alt für die feste llama.cpp-Laufzeit. "
+                f"Nötig sind mindestens glibc {llamacpp.GLIBC[0]}.{llamacpp.GLIBC[1]} "
+                f"und {llamacpp.GLIBCXX} (zum Beispiel ab Ubuntu 24.04 oder Debian 13)."
+            ) from None
+        except ValueError as error:
+            raise SystemExit(str(error)) from None
+        except OSError:
+            raise SystemExit(
+                "Dateien fehlen oder sind nicht lesbar. Einmalig mit --download abrufen."
+            ) from None
+        if dflash:
+            print(f"Glimmer INT4, DFlash-2 und llama.cpp {llamacpp.BUILD} sind vor Ort geprüft.")
+        else:
+            print(
+                f"Glimmer INT4 (ohne DFlash-2) und llama.cpp {llamacpp.BUILD} sind vor Ort geprüft."
+            )
+    else:
+        prepare(download=options.download)
+        print("Glimmer, Tokenizer und Assistent sind vor Ort geprüft.")
+
+
+if __name__ == "__main__":
+    main()

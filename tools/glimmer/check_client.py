@@ -1,10 +1,14 @@
-"""Run one Rust client test against the real loopback service and a fake engine."""
+"""Run one Rust client test against the real loopback service and a fake engine.
+
+Both fixed profiles, vLLM and llama.cpp, go through the same client.
+"""
 
 import asyncio
 import json
 import os
 from pathlib import Path
 
+import llamacpp
 import service
 from aiohttp.test_utils import TestServer
 
@@ -12,7 +16,7 @@ CV = "Ich habe mit Rust Tests automatisiert."
 ROOT = Path(__file__).resolve().parents[2]
 
 
-async def main():
+async def check(identity):
     seen = []
     stopping = asyncio.Event()
 
@@ -56,6 +60,7 @@ async def main():
         fictional,
         deadline=asyncio.get_running_loop().time() + 900,
         stop=stopping,
+        **identity,
     )
     async with TestServer(app, host="127.0.0.1") as server:
         process = await asyncio.create_subprocess_exec(
@@ -71,6 +76,17 @@ async def main():
         )
         if await process.wait() or seen != ["probe", "tailored_cv", "job_hints"]:
             raise SystemExit("Fehler beim Abgleich von Rust-Client und lokalem Dienst.")
+
+
+async def main():
+    await check({})
+    await check(
+        {
+            "checkpoint": llamacpp.MODEL,
+            "profile": llamacpp.PROFILE,
+            "speculative": llamacpp.SPECULATIVE if llamacpp.DFLASH else 0,
+        }
+    )
 
 
 if __name__ == "__main__":

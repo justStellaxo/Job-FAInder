@@ -27,15 +27,25 @@ const CLOSING: &str = "X-Glimmer-Closing";
 const CLEANUP_SECONDS: u64 = 3;
 const TEXT_WINDOW: u64 = ANALYZE_TIMEOUT.as_secs() + CLEANUP_SECONDS;
 const PROBE_WINDOW: u64 = PROBE_TIMEOUT.as_secs() + TEXT_WINDOW;
-const EXPECTED_PROFILE: &str = concat!(
-    "meta-models/Muse-Glimmer-1.5-30B-NVFP4@10be8b0abc62ea899ac715f7d9ad29517b203604",
-    ";assistant=29586efd3008f8df8f0c6fd573ec283e3cd85e43",
-    ";vllm=0.36.0rc1.dev912+g96f243f7f;kv=nvfp4_swa_fp8;dflash=15;text-json=1"
-);
+/// The two ways to run the bundled service, vLLM and llama.cpp. Nothing else is accepted.
+const PROFILES: [&str; 2] = [
+    concat!(
+        "meta-models/Muse-Glimmer-1.5-30B-NVFP4@10be8b0abc62ea899ac715f7d9ad29517b203604",
+        ";assistant=29586efd3008f8df8f0c6fd573ec283e3cd85e43",
+        ";vllm=0.36.0rc1.dev912+g96f243f7f;kv=nvfp4_swa_fp8;dflash=15;text-json=1"
+    ),
+    concat!(
+        "meta-models/Muse-Glimmer-1.5-30B-GGUF@916bf4e6737f6e99751310a7d4c569f21da516aa",
+        ";file=Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf",
+        ";llama.cpp=b13743;kv=f16;dflash=optional;text-json=1"
+    ),
+];
 
 #[derive(Clone)]
 pub(crate) struct Session {
     id: String,
+    /// One of `PROFILES`. A reply from the other way never continues this session.
+    profile: &'static str,
     context: u32,
     /// Last possible start of a new text request. Retain the binding for
     /// already admitted work, including a preview the applicant is editing.
@@ -47,6 +57,7 @@ pub(crate) struct Session {
 impl PartialEq for Session {
     fn eq(&self, other: &Self) -> bool {
         self.id == other.id
+            && self.profile == other.profile
             && self.context == other.context
             && Arc::ptr_eq(&self.accept_until, &other.accept_until)
     }
@@ -90,9 +101,9 @@ fn session(headers: &reqwest::header::HeaderMap, sent: Instant, probe: bool) -> 
     let id = single_header(headers, SESSION)
         .filter(|s| UUID.is_match(s))
         .ok_or(AccessRejected::Profile)?;
-    if single_header(headers, "X-Glimmer-Profile") != Some(EXPECTED_PROFILE) {
-        return Err(AccessRejected::Profile.into());
-    }
+    let profile = single_header(headers, "X-Glimmer-Profile")
+        .and_then(|name| PROFILES.into_iter().find(|known| *known == name))
+        .ok_or(AccessRejected::Profile)?;
     // The server reports whole seconds at admission. Count them from
     // before transmission to avoid extending the window by network latency.
     let remaining = single_header(headers, "X-Glimmer-Remaining")
@@ -108,6 +119,7 @@ fn session(headers: &reqwest::header::HeaderMap, sent: Instant, probe: bool) -> 
     }
     Ok(Session {
         id: id.into(),
+        profile,
         context,
         accept_until: Arc::new(Mutex::new(accept_until)),
     })
@@ -330,7 +342,10 @@ impl Glimmer {
         let received = if status == StatusCode::OK {
             let session = session(response.headers(), sent, self.session.is_none())?;
             if let Some(active) = &self.session {
-                if active.id != session.id || active.context != session.context {
+                if active.id != session.id
+                    || active.profile != session.profile
+                    || active.context != session.context
+                {
                     return Err(AccessRejected::Restarted.into());
                 }
                 // A reply cannot renew access, even if it is the last
