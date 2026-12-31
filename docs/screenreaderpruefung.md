@@ -1,5 +1,16 @@
 # JobFINDER mit Bildschirmlesern prüfen
 
+## Paketprüfung 0.5.0 am 31.12.2026
+
+Im [Linux-Paket aus `8a909d7`](https://github.com/justStellaxo/Job-FAInder/actions/runs/52900844829)
+bestanden sowohl der [Tastaturtest mit Orca](../packaging/linux/reader.py) (alle
+49 erwarteten Ansagen einschließlich zweimaliger Rückkehr zur Suche, Merken,
+Rückgängig und Notizen, mit 2,5-facher Pause unter Last) als auch die
+[Prüfung gesperrter Schaltflächen](../packaging/linux/availability.py) in einer
+vom Netzwerk getrennten X11-Sitzung ohne Ton. Die SHA-256-Prüfsumme der
+entpackten Programmdatei war
+`6ad027a7c9d712b700ec079ebcfeed82a0e055115b8ece88f756d762f58ad51d`.
+
 ## Rückkehr zur Suche am 31.12.2026
 
 Nach der ersten Offline-Demo waren die Suchfelder beim Wechsel mit Strg+1

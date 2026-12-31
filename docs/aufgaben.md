@@ -292,13 +292,15 @@ noch E-Mails verschickt.
 
 ## Veröffentlichung
 
-**Der Entwurf 0.5.0 wird vorbereitet.** Er enthält die überarbeitete Oberfläche,
-das neue Programmsymbol, die Orca-Korrektur für zurückkehrende Suchfelder und
-den 24-GB-Weg für Glimmer unter Linux (llama.cpp mit DFlash-2 als Standard).
-Die [Änderungen](../CHANGELOG.md#050--entwurf-vom-31122026), die
+**Der unveröffentlichte [Entwurf 0.5.0](rust-abnahme.md#050-als-entwurf) liegt auf GitHub bereit.**
+Er enthält alle drei geprüften Pakete (Windows x64, Linux x86-64 und macOS mit
+Apple Silicon), die überarbeitete Oberfläche, das neue Programmsymbol, die
+Orca-Korrektur für zurückkehrende Suchfelder und den 24-GB-Weg für Glimmer
+unter Linux (llama.cpp mit DFlash-2 als Standard). Die
+[Änderungen](../CHANGELOG.md#050--entwurf-vom-31122026), die
 [Versionshinweise](versionshinweise-0.5.0.md) und der
-[Umstieg](rust-desktop.md#wechsel-auf-050) sind beschrieben. Eine Veröffentlichung
-erfolgt erst nach Prüfung aller drei Pakete und Freigabe durch den Nutzer.
+[Umstieg](rust-desktop.md#wechsel-auf-050) sind beschrieben. Die Veröffentlichung
+erfolgt erst nach Freigabe durch den Nutzer.
 
 **Die [Vorabversion 0.4.1](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.4.1) ist seit dem 31.12.2026 öffentlich.** Die [Änderungen](../CHANGELOG.md), die
 [Versionshinweise](versionshinweise-0.4.1.md) und der

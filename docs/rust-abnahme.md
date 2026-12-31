@@ -672,6 +672,36 @@ beendet sich nach drei Bildern.
 
 ## Paketprüfung und Freigabe
 
+### 0.5.0 als Entwurf
+
+Der unveröffentlichte GitHub-Entwurf `v0.5.0` liegt seit dem 31.12.2026 bereit
+und wartet auf die Freigabe des Nutzers. Alle drei Pakete stammen vom
+[Quellstand `8a909d7`](https://github.com/justStellaxo/Job-FAInder/tree/8a909d776d20dfd9e2cd818ddcf4dbd8568a4840).
+Der [Lauf für Windows und Linux](https://github.com/justStellaxo/Job-FAInder/actions/runs/52900844829),
+der [Lauf für macOS](https://github.com/justStellaxo/Job-FAInder/actions/runs/52900849030)
+und die [Prüfung der Abhängigkeiten](https://github.com/justStellaxo/Job-FAInder/actions/runs/52900845042)
+sind bestanden, einschließlich des Starts der entpackten Pakete.
+
+| Archiv | Größe in Byte | SHA-256 |
+| --- | ---: | --- |
+| `JobFINDER-0.5.0-Windows-AMD64.zip` | 64.332.074 | `3b7da74fdbca829e7bb23b3997d201fb118b176f84f21d2677fa3cee8ec466ac` |
+| `JobFINDER-0.5.0-Linux-x86_64.tar.gz` | 91.807.837 | `ed49a264913d11494f1942e0f9d6819710e4f524d9e2983b43ad1f6dafbe2dc9` |
+| `JobFINDER-0.5.0-Darwin-arm64.tar.gz` | 62.280.112 | `80c4cbce1b66921b7b4ff16ebecc83aa126240cd39152a7a0a94fdde2186a722` |
+
+Nach dem Hochladen und erneutem Abruf aus dem Entwurf stimmten alle drei
+Archive, Größen und Prüfsummen. Programmversionen (`0.5.0`) und
+Prozessorarchitekturen passen, alle fünf Python-Dateien des Glimmer-Dienstes im
+Linux-Paket sind mit dem Quellstand identisch und die Herkunftshinweise der
+vier angepassten Bibliotheken (`zbus`, `zvariant`, `zvariant_derive`,
+`accesskit_atspi_common`) sind enthalten. Die Pakete haben keine
+Herausgebersignatur.
+
+Der [Wechsel](#versionswechsel-unter-linux) von 0.1.2, 0.2.0 und 0.4.1 auf das
+Linux-Paket 0.5.0 erhielt alle Testdaten (mit Sicherung und Sperre gegenüber
+0.1.2 und 0.2.0 sowie ohne Formatänderung ab 0.4.1), ebenso der Rückweg von
+0.5.0 zu 0.4.1. Der [Test mit Orca](screenreaderpruefung.md#paketprüfung-050-am-31122026)
+und die Prüfung gesperrter Schaltflächen bestanden.
+
 ### 0.4.1 als öffentliche Vorabversion
 
 Nach Freigabe durch den Nutzer ist [v0.4.1](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.4.1)
