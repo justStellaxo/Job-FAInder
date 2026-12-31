@@ -40,8 +40,8 @@ automatisierte Prüfungen und tatsächliche Modellantworten.
 **Für den 24-GB-Weg mit llama.cpp, INT4 `Q4_K` und DFlash-2 (15 Entwurfstoken,
 Standard ab der Version nach 0.4.1) liegt die vollständige
 [L4-Messung mit dem echten Dienst](lokale-kipruefung.md#messung-des-dienstes-und-von-dflash-2-auf-einer-l4-am-31122026)
-vor** (40 von 40 festen Fällen gültig, Probe 0,62 s, Median 1,64 s bei
-73,3 Token/s, Spitze 17.396 MiB, Antwort- und Prefill-Abbruch unter 0,9 s,
+vor** (40 von 40 festen Fällen gültig, Probe 0,62 s, Median 1,75 s,
+Spitze 17.396 MiB, Antwort- und Prefill-Abbruch unter 0,9 s,
 sauberes Ende mit 0 MiB und 0 Restprozessen). **Offen bleiben** die
 Geräteabnahme für NVFP4 mit vLLM auf einer Blackwell-Karte (>24 GB) — bei
 allen drei [Geräteversuchen](lokale-kipruefung.md#dritter-geräteversuch-am-28122026)

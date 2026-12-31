@@ -250,7 +250,7 @@ nicht. Nach 0.4.1 gibt es für Karten mit 24 GB, zum Beispiel eine NVIDIA L4, ei
 [eigenen Weg](../tools/glimmer/README.md#einrichten-mit-llamacpp) mit
 llama.cpp und DFlash-2 (standardmäßig an, abschaltbar mit `--no-dflash`).
 Auf einer NVIDIA L4 hat dieser Dienst alle 40 festen Testanfragen samt
-Abbruch und sauberem Beenden bestanden, im Median in 1,64 Sekunden je Antwort
+Abbruch und sauberem Beenden bestanden, im Median in 1,75 Sekunden je Antwort
 ([Messbericht](lokale-kipruefung.md#messung-des-dienstes-und-von-dflash-2-auf-einer-l4-am-31122026)).
 Der vLLM-Weg für Blackwell-Karten ist [noch nicht auf einem Gerät geprüft](lokale-kipruefung.md).
 Unter Windows und macOS siehst du die Auswahl ebenfalls, der Dienst läuft

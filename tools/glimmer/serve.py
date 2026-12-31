@@ -76,14 +76,15 @@ ENGINES = {
     "vllm": "vLLM mit der NVFP4-Fassung",
     "llama": "llama.cpp mit der INT4-Fassung",
 }
-LLAMA_SETUP = (
-    "Einrichten mit „python tools/glimmer/prepare.py --engine llama --download“, "
-    "starten mit „python tools/glimmer/serve.py --engine llama“."
-)
-LLAMA_SETUP_NO_DFLASH = (
-    "Einrichten mit „python tools/glimmer/prepare.py --engine llama --no-dflash --download“, "
-    "starten mit „python tools/glimmer/serve.py --engine llama --no-dflash“."
-)
+
+
+def llama_setup(dflash):
+    """Use one selection for both commands, including repairs of a partial download."""
+    flags = "--engine llama" if dflash else "--engine llama --no-dflash"
+    return (
+        f"Einrichten mit „python tools/glimmer/prepare.py {flags} --download“, "
+        f"starten mit „python tools/glimmer/serve.py {flags}“."
+    )
 
 
 async def handle(engine, body, generate=None):
@@ -290,7 +291,7 @@ def alternative(options, code):
             return f" Nach Kartenfamilie und Speicher kommt der Weg {ENGINES['vllm']} infrage (--engine vllm)."
         try:
             name, _, _ = llamacpp.device_profile(llamacpp.DFLASH)
-            return f" Zu dieser Karte ({name}) passt der Weg {ENGINES['llama']}. {LLAMA_SETUP}"
+            return f" Zu dieser Karte ({name}) passt der Weg {ENGINES['llama']}. {llama_setup(llamacpp.DFLASH)}"
         except inference.InferenceError as error:
             if str(error) != "insufficient_vram" or not llamacpp.DFLASH:
                 return ""
@@ -299,7 +300,7 @@ def alternative(options, code):
         return ""
     return (
         f" Zu dieser Karte ({name}) passt der Weg {ENGINES['llama']} ohne DFlash-2. "
-        f"{LLAMA_SETUP_NO_DFLASH}"
+        f"{llama_setup(False)}"
     )
 
 
@@ -346,7 +347,7 @@ LLAMA_MESSAGES = {
     "unsupported_driver": f"Der NVIDIA-Treiber ist zu alt. Nötig ist Version {llamacpp.DRIVER} oder neuer.",
     "multiple_devices": "Mehrere Grafikkarten gefunden. Bitte eine mit CUDA_VISIBLE_DEVICES und ihrer Nummer aus nvidia-smi auswählen.",
     "unsupported_profile": "Modell oder DFlash-2 ließ sich nicht wie vorgesehen laden. Ist DFlash-2 an, versuch es mit „--no-dflash“.",
-    "missing_model": "Modell oder Laufzeit fehlt oder ist verändert. Bitte „python tools/glimmer/prepare.py --engine llama --download“ ausführen.",
+    "missing_model": "Modell oder Laufzeit fehlt oder ist verändert.",
     "startup_failed": (
         "llama-server konnte nicht gestartet werden. "
         "Bitte Systembibliotheken (glibc, libstdc++, OpenSSL 3, zlib, zstd, libgomp) "
@@ -425,10 +426,13 @@ def main():
                 return 130
         except inference.InferenceError as error:
             messages = MESSAGES | (LLAMA_MESSAGES if options.engine == "llama" else {})
-            notify(
-                messages.get(str(error), "Glimmer konnte nicht geladen werden.")
-                + alternative(options, str(error))
+            code = str(error)
+            tip = (
+                " " + llama_setup(options.dflash)
+                if options.engine == "llama" and code == "missing_model"
+                else alternative(options, code)
             )
+            notify(messages.get(code, "Glimmer konnte nicht geladen werden.") + tip)
             return 1
         except Exception:  # noqa: BLE001 - prevent tracebacks containing user text or credentials
             notify(

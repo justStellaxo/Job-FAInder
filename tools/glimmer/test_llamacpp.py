@@ -834,6 +834,21 @@ class SetupTest(unittest.TestCase):
                 self.assertEqual(serve.main(), 0)
             self.assertEqual(start.call_args.kwargs, {"way": way, "dflash": dflash})
 
+    def test_missing_model_repair_respects_the_selected_download(self):
+        for args, option in (([], ""), (["--dflash"], ""), (["--no-dflash"], " --no-dflash")):
+            output = []
+            with (
+                self.subTest(args=args),
+                patch.object(sys, "argv", ["serve.py", "--engine", "llama", *args]),
+                patch.object(serve, "credentials", return_value={}),
+                patch.object(serve, "private_output", return_value=nullcontext(output.append)),
+                patch.object(serve, "serve", side_effect=InferenceError("missing_model")),
+            ):
+                self.assertEqual(serve.main(), 1)
+                (text,) = output
+                self.assertIn(f"prepare.py --engine llama{option} --download", text)
+                self.assertEqual(text.count("--download"), 1)
+
     def test_prepare_cli_downloads_and_verifies_dflash_by_default_unless_disabled(self):
         for args, expected_download, expected_dflash, marker in (
             (["--engine", "llama"], False, True, "DFlash-2 und"),

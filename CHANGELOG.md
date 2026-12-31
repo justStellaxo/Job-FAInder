@@ -10,7 +10,7 @@
   `--no-dflash`). Eine Vorprüfung sagt dir vor dem großen Download, welcher
   Weg zu deiner Karte passt. Auf einer NVIDIA L4 hat der neue Dienst alle 40
   festen Testanfragen samt Abbruch und sauberem Beenden bestanden, im Median
-  in 1,64 Sekunden je Antwort
+  in 1,75 Sekunden je Antwort
   ([Messbericht](docs/lokale-kipruefung.md#messung-des-dienstes-und-von-dflash-2-auf-einer-l4-am-31122026)).
 - Wechselst du zwischen den beiden Wegen, verlangt die App eine neue
   Verbindungsprobe. Gespeicherte Auswertungen bleiben erhalten.

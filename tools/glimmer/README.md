@@ -26,9 +26,10 @@ Laufzeit haben eigene Lizenzen.
 - Den Weg mit llama.cpp gibt es erst nach Version 0.4.1. Auf einer
   NVIDIA L4 (Treiber 580.82.07) hat der Dienst am 31.12.2026 alle 40
   festen Testanfragen mit DFlash-2 (15 Entwurfstoken), Antwort- und
-  Prefill-Abbruch sowie das saubere Beenden bestanden: 17.396 MiB Spitze im
-  Grafikspeicher (15.126 MiB ohne DFlash-2), Median 1,64 Sekunden je Antwort
-  und 73,3 Token/s statt 3,98 Sekunden ohne DFlash-2
+  Prefill-Abbruch sowie das saubere Beenden bestanden. Eine Antwort dauerte
+  im Median 1,75 Sekunden. In einem getrennten Vergleich mit je 60 Fällen
+  sank der Median mit DFlash-2 von 3,98 auf 1,64 Sekunden, die Spitze im
+  Grafikspeicher stieg von 15.126 auf 17.396 MiB
   ([Messbericht](../../docs/lokale-kipruefung.md#messung-des-dienstes-und-von-dflash-2-auf-einer-l4-am-31122026)).
   Offen bleiben der vLLM-Weg auf einer Blackwell-Karte und der gemeinsame
   Mehrprojektbetrieb.
