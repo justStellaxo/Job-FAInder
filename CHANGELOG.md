@@ -1,13 +1,13 @@
 # Änderungen
 
-## 0.5.0 · Entwurf vom 31.12.2026
+## [0.5.0](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.5.0) · Vorabversion vom 31.12.2026
 
-Diese Version ist noch nicht veröffentlicht. Sie bringt die überarbeitete
-Oberfläche für alle sieben Bereiche, das neue Programmsymbol und den neuen
-24-GB-Weg für die lokale KI unter Linux (mit llama.cpp und DFlash-2 als
-Standard). Das Datenformat bleibt wie in 0.4.0 und 0.4.1. Beim
-[Wechsel](docs/rust-desktop.md#wechsel-auf-050) entsteht deshalb **keine**
-automatische Sicherung.
+Pakete gibt es für Windows, Linux und macOS mit Apple Silicon. Diese Version
+bringt die überarbeitete Oberfläche für alle sieben Bereiche, das neue
+Programmsymbol und den neuen 24-GB-Weg für die lokale KI unter Linux (mit
+llama.cpp und DFlash-2 als Standard). Das Datenformat bleibt wie in 0.4.0 und
+0.4.1. Beim [Wechsel](docs/rust-desktop.md#wechsel-auf-050) entsteht deshalb
+**keine** automatische Sicherung.
 
 - Die sieben Seiten haben eine gemeinsame Navigation und ein neues
   Programmsymbol. Im kleinen Fenster wechselt die Seitenleiste zu einem

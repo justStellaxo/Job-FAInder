@@ -3,10 +3,9 @@
 Lea sucht eine Stelle im Produktdesign in Hamburg. Hier siehst du, wie sie
 Angebote vergleicht, ihre Unterlagen vorbereitet und ihre Termine im Blick behält.
 
-Alle Aufnahmen stammen aus der Linux-App auf `master`. Das Profil,
-die Firmen, Stellen und Termine sind erfunden. Die [Vorabversion 0.4.1](../README.md#download)
-hat noch die bisherige Oberfläche. Zum Ausprobieren enthält sie eine eigene
-Offline-Demo mit drei Beispielstellen.
+Alle Aufnahmen stammen aus der Linux-App von [JobFINDER 0.5.0](../README.md#download).
+Das Profil, die Firmen, Stellen und Termine sind erfunden. Zum Ausprobieren
+enthält die App eine eigene Offline-Demo mit drei Beispielstellen.
 
 [Suche](#stellen-suchen) · [Lebenslauf](#kenntnisse-auswählen) · [Entwurf](#die-mappe-vorbereiten) · [Termine](#nichts-verpassen) · [Nachweis](#den-monat-abschließen) · [Sicherung](#das-profil-sichern)
 

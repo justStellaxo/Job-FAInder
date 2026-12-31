@@ -7,7 +7,7 @@
   Für Windows, Linux und macOS. JobFINDER speichert deine Profile lokal.
 </p>
 <p align="center">
-  <a href="#download"><strong>Download 0.4.1</strong></a> ·
+  <a href="#download"><strong>Download 0.5.0</strong></a> ·
   <a href="#einblicke">Bilder</a> ·
   <a href="docs/rundgang.md">Rundgang</a> ·
   <a href="docs/rust-desktop.md">Anleitung</a> ·
@@ -16,24 +16,22 @@
 
 [![Bewerbungen in JobFINDER mit Bearbeitungsstand, Wiedervorlagen und dem nächsten Gespräch](docs/bilder/bewerbungen.png)](docs/bilder/bewerbungen.png)
 
-Die Bilder zeigen die **neue Oberfläche** auf `master` mit erfundenen Daten.
-Du kannst sie [aus dem Quellcode starten](#entwickeln). Die Downloads der
-Vorabversion 0.4.1 enthalten noch die bisherige Oberfläche.
+Die Bilder zeigen **JobFINDER 0.5.0** mit erfundenen Daten.
 
 ## Download
 
-**Vor dem Update** die App schließen und den [gesamten Datenordner sichern](docs/rust-desktop.md#wechsel-auf-041).
-Beim Wechsel von 0.4.0 entsteht keine automatische Sicherung.
+**Vor dem Update** die App schließen und den [gesamten Datenordner sichern](docs/rust-desktop.md#wechsel-auf-050).
+Beim Wechsel von 0.4.0 oder 0.4.1 entsteht keine automatische Sicherung.
 Von 0.2.0 oder 0.1.x aus wird die Datenbank beim ersten Start umgestellt.
 Danach können diese älteren Versionen den Arbeitsbereich nicht mehr öffnen.
 
-| System | Paket 0.4.1 | Start nach dem vollständigen Entpacken |
+| System | Paket 0.5.0 | Start nach dem vollständigen Entpacken |
 | --- | --- | --- |
-| Windows x64 | [ZIP](https://github.com/justStellaxo/Job-FAInder/releases/download/v0.4.1/JobFINDER-0.4.1-Windows-AMD64.zip) | `JobFINDER\jobfinder.exe` |
-| Linux x86_64 | [TAR.GZ](https://github.com/justStellaxo/Job-FAInder/releases/download/v0.4.1/JobFINDER-0.4.1-Linux-x86_64.tar.gz) | `./JobFINDER/jobfinder` |
-| macOS mit Apple Silicon | [TAR.GZ](https://github.com/justStellaxo/Job-FAInder/releases/download/v0.4.1/JobFINDER-0.4.1-Darwin-arm64.tar.gz) | `JobFINDER.app` |
+| Windows x64 | [ZIP](https://github.com/justStellaxo/Job-FAInder/releases/download/v0.5.0/JobFINDER-0.5.0-Windows-AMD64.zip) | `JobFINDER\jobfinder.exe` |
+| Linux x86_64 | [TAR.GZ](https://github.com/justStellaxo/Job-FAInder/releases/download/v0.5.0/JobFINDER-0.5.0-Linux-x86_64.tar.gz) | `./JobFINDER/jobfinder` |
+| macOS mit Apple Silicon | [TAR.GZ](https://github.com/justStellaxo/Job-FAInder/releases/download/v0.5.0/JobFINDER-0.5.0-Darwin-arm64.tar.gz) | `JobFINDER.app` |
 
-Die [Vorabversion 0.4.1](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.4.1)
+Die [Vorabversion 0.5.0](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.5.0)
 enthält zu jedem Archiv eine SHA-256-Prüfsumme. Die Pakete haben keine
 Herausgebersignatur. Windows kann beim ersten Start warnen, macOS kann
 den Start wegen fehlender Notarisierung blockieren.
@@ -122,8 +120,8 @@ Konto und ohne Internet testen.
 <summary>Glimmer unter Linux einrichten</summary>
 
 Glimmer benötigt eine NVIDIA-Grafikkarte, eine separate Laufzeit und
-Modellgewichte. Nach 0.4.1 ist der [Weg für Karten mit 24 GB](tools/glimmer/README.md#den-passenden-weg-finden)
-hinzugekommen. Er wurde auf einer NVIDIA L4 geprüft und verwendet llama.cpp
+Modellgewichte. Ab 0.5.0 ist der [Weg für Karten mit 24 GB](tools/glimmer/README.md#den-passenden-weg-finden)
+enthalten. Er wurde auf einer NVIDIA L4 geprüft und verwendet llama.cpp
 mit DFlash-2 als Standard. Der Weg über vLLM für Blackwell-Karten
 [wartet noch auf den Gerätetest](docs/lokale-kipruefung.md).
 

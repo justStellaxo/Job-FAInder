@@ -10,13 +10,14 @@ die zusätzlich geprüften Abläufe und die Ziele für die Oberfläche.
 
 ## Oberfläche und 0.5.0
 
-Die neue Navigation, der Einstieg und die sieben Hauptseiten gehören zum
-Entwurf 0.5.0. Der [Rundgang mit Bildern](rundgang.md) führt vom
-ersten Profil zur fertigen Bewerbung und zum Monatsnachweis. Die
-[Änderungsliste](../CHANGELOG.md#050--entwurf-vom-31122026) fasst die Neuerungen
+Die neue Navigation, der Einstieg und die sieben Hauptseiten gehören zur
+[Vorabversion 0.5.0](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.5.0).
+Der [Rundgang mit Bildern](rundgang.md) führt vom ersten Profil zur fertigen
+Bewerbung und zum Monatsnachweis. Die
+[Änderungsliste](../CHANGELOG.md#050--vorabversion-vom-31122026) fasst die Neuerungen
 zusammen. Die [Prüfung der Oberfläche](rust-abnahme.md#oberfläche-nach-041-am-31122026)
-und der [Tastaturtest mit Orca](screenreaderpruefung.md#rückkehr-zur-suche-am-31122026)
-dokumentieren die Ergebnisse. Die Pakete der Vorabversion 0.4.1 bleiben
+und der [Tastaturtest mit Orca](screenreaderpruefung.md#paketprüfung-050-am-31122026)
+dokumentieren die Ergebnisse. Die Pakete der früheren Vorabversion 0.4.1 bleiben
 unverändert.
 
 ## Lokale KI mit Glimmer
@@ -292,15 +293,16 @@ noch E-Mails verschickt.
 
 ## Veröffentlichung
 
-**Der unveröffentlichte [Entwurf 0.5.0](rust-abnahme.md#050-als-entwurf) liegt auf GitHub bereit.**
-Er enthält alle drei geprüften Pakete (Windows x64, Linux x86-64 und macOS mit
-Apple Silicon), die überarbeitete Oberfläche, das neue Programmsymbol, die
+**Die [Vorabversion 0.5.0](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.5.0) ist seit dem 31.12.2026 öffentlich.**
+Sie enthält die überarbeitete Oberfläche, das neue Programmsymbol, die
 Orca-Korrektur für zurückkehrende Suchfelder und den 24-GB-Weg für Glimmer
 unter Linux (llama.cpp mit DFlash-2 als Standard). Die
-[Änderungen](../CHANGELOG.md#050--entwurf-vom-31122026), die
+[Änderungen](../CHANGELOG.md#050--vorabversion-vom-31122026), die
 [Versionshinweise](versionshinweise-0.5.0.md) und der
-[Umstieg](rust-desktop.md#wechsel-auf-050) sind beschrieben. Die Veröffentlichung
-erfolgt erst nach Freigabe durch den Nutzer.
+[Umstieg](rust-desktop.md#wechsel-auf-050) sind beschrieben. Die
+[Downloadprüfung](rust-abnahme.md#050-als-öffentliche-vorabversion) bestätigte
+alle drei Pakete (Windows x64, Linux x86-64 und macOS mit Apple Silicon) und
+ihre Prüfsummen ohne Anmeldung.
 
 **Die [Vorabversion 0.4.1](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.4.1) ist seit dem 31.12.2026 öffentlich.** Die [Änderungen](../CHANGELOG.md), die
 [Versionshinweise](versionshinweise-0.4.1.md) und der
