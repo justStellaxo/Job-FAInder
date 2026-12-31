@@ -1,81 +1,46 @@
-# JobFINDER
+<p align="center">
+  <img src="packaging/windows/jobfinder.png" width="64" height="64" alt="">
+</p>
+<h1 align="center">JobFINDER</h1>
+<p align="center">
+  Finde passende Stellen, bereite Bewerbungen vor und behalte deine Termine im Blick.<br>
+  Für Windows, Linux und macOS. JobFINDER speichert deine Profile lokal.
+</p>
+<p align="center">
+  <a href="#download"><strong>Download 0.4.1</strong></a> ·
+  <a href="#einblicke">Bilder</a> ·
+  <a href="docs/rundgang.md">Rundgang</a> ·
+  <a href="docs/rust-desktop.md">Anleitung</a> ·
+  <a href="CHANGELOG.md">Änderungen</a>
+</p>
 
-Mit JobFINDER suchst du Stellen, vergleichst Angebote, bereitest Unterlagen
-vor und behältst Bewerbungen und Termine im Blick. Die Desktop-App speichert
-deine Profile lokal. Sie ist in Rust mit egui und SQLite geschrieben.
+[![Bewerbungen in JobFINDER mit Bearbeitungsstand, Wiedervorlagen und dem nächsten Gespräch](docs/bilder/bewerbungen.png)](docs/bilder/bewerbungen.png)
 
-## Vorabversion 0.4.1 herunterladen
+Die Bilder zeigen die **neue Oberfläche** auf `master` mit erfundenen Daten.
+Du kannst sie [aus dem Quellcode starten](#entwickeln). Die Downloads der
+Vorabversion 0.4.1 enthalten noch die bisherige Oberfläche.
 
-**Vor dem Wechsel** die bisherige App schließen und den
-[gesamten Datenordner sichern](docs/rust-desktop.md#wechsel-auf-041).
-Beim Wechsel von 0.4.0 bleibt das Datenformat gleich, deshalb entsteht
-**keine** automatische Sicherung. Beim Wechsel von 0.2.0 oder 0.1.x
-aktualisiert die neue Version die Datenbank beim ersten Start; danach
-kann die ältere App diesen Arbeitsbereich nicht mehr öffnen.
+## Download
 
-| System | Paket | Start nach dem vollständigen Entpacken |
+**Vor dem Update** die App schließen und den [gesamten Datenordner sichern](docs/rust-desktop.md#wechsel-auf-041).
+Beim Wechsel von 0.4.0 entsteht keine automatische Sicherung.
+Von 0.2.0 oder 0.1.x aus wird die Datenbank beim ersten Start umgestellt.
+Danach können diese älteren Versionen den Arbeitsbereich nicht mehr öffnen.
+
+| System | Paket 0.4.1 | Start nach dem vollständigen Entpacken |
 | --- | --- | --- |
 | Windows x64 | [ZIP](https://github.com/justStellaxo/Job-FAInder/releases/download/v0.4.1/JobFINDER-0.4.1-Windows-AMD64.zip) | `JobFINDER\jobfinder.exe` |
 | Linux x86_64 | [TAR.GZ](https://github.com/justStellaxo/Job-FAInder/releases/download/v0.4.1/JobFINDER-0.4.1-Linux-x86_64.tar.gz) | `./JobFINDER/jobfinder` |
 | macOS mit Apple Silicon | [TAR.GZ](https://github.com/justStellaxo/Job-FAInder/releases/download/v0.4.1/JobFINDER-0.4.1-Darwin-arm64.tar.gz) | `JobFINDER.app` |
 
-Auf der [Release-Seite](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.4.1)
-findest du alle drei Pakete und ihre SHA-256-Prüfsummen. Die Pakete haben
-keine Herausgebersignatur. Windows kann beim ersten Start warnen, macOS kann
+Die [Vorabversion 0.4.1](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.4.1)
+enthält zu jedem Archiv eine SHA-256-Prüfsumme. Die Pakete haben keine
+Herausgebersignatur. Windows kann beim ersten Start warnen, macOS kann
 den Start wegen fehlender Notarisierung blockieren.
 
-## Neu in 0.4.1
-
-Version 0.4.1 unterscheidet im Lebenslauf besser zwischen eigenen Kenntnissen
-und bloßen Erwähnungen, erkennt mehr Wünsche in Stellenanzeigen, bricht
-Anfragen an OpenAI sofort ab, reagiert beim Schreiben schneller und schließt
-zwei bekannte D-Bus-Fehler unter Linux. Die [Änderungsliste](CHANGELOG.md)
-nennt alle Einzelheiten.
-
-## Neu in 0.4.0
-
-Diese Version enthält auch alles aus dem nie veröffentlichten Entwurf 0.3.0.
-
-- **Suche.** Sie beginnt mit Rolle und Ort. Enter oder Komma legt einzelne
-  Begriffe an, das × entfernt sie. Die Zielregion gilt auch für Remote-Stellen.
-  Die Websuche filtert erkannte Trefferlisten und Indeed-Links aus.
-- **Profil und Lebenslauf.** Du kannst dein [eigenes Profil einfügen](docs/rust-desktop.md#eigenes-profil-einfügen).
-  Der Vergleich mit der Anzeige unterscheidet genauer, was du kannst, was
-  du nur erwähnst und was sich widerspricht.
-- **KI auf Wunsch.** Sie hilft bei der Stellenanalyse, bei Gesprächsfragen und
-  bei [Änderungen am Lebenslauf](docs/rust-desktop.md#lebenslauf-mit-ki-anpassen).
-  Jede Änderung prüfst du einzeln. Du wählst zwischen OpenAI mit eigenem,
-  kostenpflichtigem Schlüssel und [Glimmer auf deinem Rechner](docs/rust-desktop.md#glimmer-auf-diesem-rechner).
-
-Glimmer braucht Linux, eine starke NVIDIA-Grafikkarte und eine
-[getrennte Einrichtung](tools/glimmer/README.md). Nach 0.4.1 gibt es einen
-auf einer NVIDIA L4 geprüften Weg für
-[Karten mit 24 GB](tools/glimmer/README.md#den-passenden-weg-finden)
-(llama.cpp mit DFlash-2 als Standard). Der vLLM-Weg für Blackwell-Karten
-ist [noch nicht auf einem Gerät geprüft](docs/lokale-kipruefung.md). Alles
-andere funktioniert auch ohne KI.
-Die [Änderungsliste](CHANGELOG.md) nennt alle Neuerungen.
-
-## Neu in 0.2.0
-
-Die weiße Oberfläche ordnet die Suche, die Anzeige und die nächsten Schritte
-neu. Du kannst mehrere Suchen je Profil speichern, direkt zu einem Entwurf
-zurückkehren und fehlende Angaben aus dem Monatsnachweis ergänzen.
-Zur Auswahl stehen [88 Arbeitgeber](docs/arbeitgeber.md),
-[zehn öffentliche Stellenlisten](docs/feeds.md) und
-[116 Portale für den Browser](docs/portale.md).
-
-![Bewerbungen unter Linux mit drei fiktiven Stellen, einer offenen Aufgabe, einem Gespräch und einem ungeklärten Versand](docs/bilder/bewerbungen-0.2.0.png)
-
-Zum Ausprobieren reicht ein Profil und **Offline-Demo starten**. Für die App
-brauchst du keinen Webserver, kein Docker und keinen Zugangsschlüssel.
-Für die Websuche liegt SearXNG mit eigener Python-Laufzeit im Paket.
-Der Dienst startet bei Bedarf auf `127.0.0.1`. Die [Anleitung](docs/rust-desktop.md)
-erklärt, welche Suchangaben an welche Dienste gehen.
-
-Der [Ablauf vom Einstieg zum Nachweis](docs/weiterentwicklung.md) und
-die [Einzelprüfung aller 172 Anforderungen](docs/abnahme-kriterien.md)
-dokumentieren die Ziele und Tests.
+**Offline ausprobieren** · Lege nach dem Start ein Suchprofil an und wähle
+**Offline-Demo starten**. An drei Beispielstellen kannst du die App ohne
+Konto und ohne Internet testen.
 
 <details>
 <summary>Hinweise, falls du noch 0.1.2 verwendest</summary>
@@ -97,15 +62,88 @@ dokumentieren die Ziele und Tests.
 
 </details>
 
+## Einblicke
+
+Öffne ein Bild in voller Größe oder begleite Lea bei ihrer
+[Stellensuche in Hamburg](docs/rundgang.md).
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>Rollen und Umkreis festlegen</strong><br>
+      <a href="docs/bilder/suche.png"><img src="docs/bilder/suche.png" alt="Zwei Rollen und ein Umkreis von 25 km um Hamburg"></a>
+    </td>
+    <td width="50%" valign="top">
+      <strong>Treffer vergleichen</strong><br>
+      <a href="docs/bilder/treffer.png"><img src="docs/bilder/treffer.png" alt="Treffer mit Filtern, Arbeitsmodell und Passung zum Profil"></a>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>Eine Stelle prüfen</strong><br>
+      <a href="docs/bilder/stelle.png"><img src="docs/bilder/stelle.png" alt="Stellenbeschreibung mit Status, Passung und Notizen"></a>
+    </td>
+    <td width="50%" valign="top">
+      <strong>Kenntnisse auswählen</strong><br>
+      <a href="docs/bilder/lebenslauf.png"><img src="docs/bilder/lebenslauf.png" alt="Kenntnisse aus dem Lebenslauf mit ihren Textstellen"></a>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>Aufgaben und Termine planen</strong><br>
+      <a href="docs/bilder/termine.png"><img src="docs/bilder/termine.png" alt="Ein Gespräch und drei Aufgaben nach Datum sortiert"></a>
+    </td>
+    <td width="50%" valign="top">
+      <strong>Monatsnachweis erstellen</strong><br>
+      <a href="docs/bilder/nachweis.png"><img src="docs/bilder/nachweis.png" alt="Bestätigte Bewerbungen mit ihren Ergebnissen und Export als CSV, PDF oder Word"></a>
+    </td>
+  </tr>
+</table>
+
+## Daten und Dienste
+
+- **Lokal arbeiten.** Stellen, Notizen und Unterlagen liegen in deinem Profil.
+  Sichere den Datenordner und bewahre Exporte und Sicherungen geschützt auf.
+  Du entscheidest, wann du eine Bewerbung abschickst.
+- **Online suchen.** Wähle [öffentliche Stellenlisten](docs/feeds.md),
+  [Arbeitgeber](docs/arbeitgeber.md) oder [Portale im Browser](docs/portale.md).
+  Für die Websuche ist SearXNG im Paket enthalten. Der lokale Dienst auf
+  `127.0.0.1` gibt Suchbegriffe an Suchmaschinen weiter. Die
+  [Anleitung zur Suche](docs/rust-desktop.md#stellen-finden) beschreibt den Datenfluss.
+- **KI ist optional.** Für Stellenanalyse, Gesprächsfragen und
+  [Änderungsvorschläge am Lebenslauf](docs/rust-desktop.md#lebenslauf-mit-ki-anpassen)
+  kannst du [Glimmer auf deinem Rechner](tools/glimmer/README.md) oder
+  OpenAI mit eigenem, kostenpflichtigem API-Schlüssel nutzen. Bei einer
+  Anfrage an OpenAI erhält der Dienst die Stellenanzeige und nur mit deiner
+  Zustimmung auch den vollständigen Lebenslauftext samt darin enthaltenen
+  Kontaktdaten. Vorschläge für den Lebenslauf prüfst du einzeln.
+
+<details>
+<summary>Glimmer unter Linux einrichten</summary>
+
+Glimmer benötigt eine NVIDIA-Grafikkarte, eine separate Laufzeit und
+Modellgewichte. Nach 0.4.1 ist der [Weg für Karten mit 24 GB](tools/glimmer/README.md#den-passenden-weg-finden)
+hinzugekommen. Er wurde auf einer NVIDIA L4 geprüft und verwendet llama.cpp
+mit DFlash-2 als Standard. Der Weg über vLLM für Blackwell-Karten
+[wartet noch auf den Gerätetest](docs/lokale-kipruefung.md).
+
+</details>
+
 ## Entwickeln
 
+JobFINDER ist eine Desktop-App in Rust mit egui und SQLite. Mit
+`cargo run --locked` startest du den abgebildeten Stand aus dem Quellcode.
+
+<details>
+<summary>Entwicklungsumgebung, Tests und Paketbau</summary>
+
 ```sh
-cargo run --locked
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
-cargo build --locked --release
 ```
 
-**RustRover:** Das Projektverzeichnis öffnen und **JobFINDER (Debug)** auswählen.
+Öffne in RustRover das Projektverzeichnis und wähle **JobFINDER (Debug)**.
 Die geteilte [Run-Konfiguration](.run/JobFINDER.run.xml) startet
 `cargo run --locked --bin jobfinder`.
 
@@ -114,10 +152,10 @@ Der Cargo-Build allein enthält die App. Für die Websuche in der Entwicklung
 unter `dist/searxng/`. Alternativ in den Einstellungen eine eigene lokale
 SearXNG-Adresse mit JSON-Unterstützung eintragen.
 
-## Paket bauen
+### Paket bauen
 
-Auf dem jeweiligen Zielsystem mit CPython 3.12 (unter Windows ggf. `py -3.12`
-statt `python`):
+Die folgenden Schritte laufen auf dem jeweiligen Zielsystem mit CPython 3.12.
+Unter Windows kannst du `python` durch `py -3.12` ersetzen.
 
 ```sh
 cargo build --locked --release
@@ -142,11 +180,14 @@ Die Veröffentlichung bleibt manuell. Für den lokalen Paketbau gibt es eine
 Laufen auf einem Windows-Rechner noch andere Programme mit Vorrang, baut
 [`quiet.ps1`](packaging/windows/quiet.ps1) mit niedrigster Priorität und zwei Jobs.
 
-## Aufbau
+</details>
+
+<details>
+<summary>Projektstruktur, Prüfberichte und frühere Versionen</summary>
 
 | Ordner | Inhalt |
 | --- | --- |
-| `native/` | Die App: Oberfläche, Suche, Bewertung, Speicher, Lebenslauf, KI, Browser |
+| `native/` | Oberfläche, Suche, Bewertung, Speicher, Lebenslauf, KI und Browser |
 | `packaging/` | Paketbau und SearXNG-Dienst |
 | `tools/glimmer/` | Optionaler lokaler KI-Dienst für Linux und seine Prüfungen |
 | `docs/` | Bedienung, Abnahme, Prüfberichte |
@@ -160,6 +201,17 @@ Laufen auf einem Windows-Rechner noch andere Programme mit Vorrang, baut
 - [Funktionsstand und Prüfungen](docs/rust-abnahme.md)
 - [Aufgabenliste](docs/aufgaben.md) und [Änderungen](CHANGELOG.md)
 - [Anforderungen und Marktvergleich](docs/anforderungsabgleich.md)
+- [Ablauf vom Einstieg zum Nachweis](docs/weiterentwicklung.md) und [Prüfung der 172 Kriterien](docs/abnahme-kriterien.md)
+
+### Frühere Python-Version
+
+Die früheren Web- und Qt-Anwendungen wurden entfernt. Ihr letzter Stand ist Commit `0267f08`.
+Ihre Unterlagen liegen unter [`docs/archiv/`](docs/archiv/), die Prüfberichte zu
+[UI](docs/audit-ui.md) und [Standalone](docs/audit-standalone.md) beschreiben
+ebenfalls diesen alten Stand. Eine alte Datenbank lässt sich in den
+Einstellungen teilweise importieren.
+
+</details>
 
 ## Lizenz
 
@@ -175,11 +227,3 @@ eigenen Lizenzen. Für die bisherigen Pakete der Reihe 0.1.x gibt es zwei
 Bei neu gebauten Paketen stehen sie in `licenses/rust-crates.txt`. Die Ortsdaten in
 `native/data/places.zip` stammen von [GeoNames](https://www.geonames.org)
 ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)) und wurden gekürzt.
-
-## Frühere Python-Version
-
-Die Web- und Qt-App wurde entfernt. Ihr letzter Stand ist Commit `0267f08`.
-Ihre Unterlagen liegen unter [`docs/archiv/`](docs/archiv/), die Prüfberichte zu
-[UI](docs/audit-ui.md) und [Standalone](docs/audit-standalone.md) beschreiben
-ebenfalls diesen alten Stand. Eine alte Datenbank lässt sich in den
-Einstellungen teilweise importieren.

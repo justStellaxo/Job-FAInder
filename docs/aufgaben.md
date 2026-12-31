@@ -11,8 +11,10 @@ die zusätzlich geprüften Abläufe und die Ziele für die Oberfläche.
 ## Oberfläche nach 0.4.1
 
 Die neue Navigation, der Einstieg und die sieben Hauptseiten gehören zum
-Entwicklungsstand. Die [Änderungsliste](../CHANGELOG.md#unveröffentlicht)
-beschreibt die Bedienung. Die Pakete der Vorabversion 0.4.1 bleiben unverändert.
+Entwicklungsstand. Der [Rundgang mit Bildern](rundgang.md) führt vom
+ersten Profil zur fertigen Bewerbung und zum Monatsnachweis. Die
+[Änderungsliste](../CHANGELOG.md#unveröffentlicht) fasst die Neuerungen
+zusammen. Die Pakete der Vorabversion 0.4.1 bleiben unverändert.
 
 ## Lokale KI mit Glimmer
 
