@@ -36,7 +36,7 @@ pub(super) struct State {
 impl State {
     fn section_link(&self, ui: &mut Ui, panel: Panel, label: &str) -> bool {
         let active = self.panel == Some(panel);
-        let button = ui.add(egui::Button::new(label).selected(active));
+        let button = design::panel_button(ui, label, active);
         ui.ctx()
             .accesskit_node_builder(button.id, |node| node.set_expanded(active));
         button.clicked()

@@ -202,3 +202,31 @@ fn status_labels_and_secondary_text_keep_contrast_on_both_surfaces() {
         assert!(contrast(paper, OUTLINE) >= 3.);
     }
 }
+
+#[test]
+fn checkboxes_have_flat_sides_and_disclosures_keep_their_shape_when_open() {
+    let ctx = context();
+    let mut icon = Rect::NOTHING;
+    let mut switches = [Rect::NOTHING; 2];
+    let out = ctx.run(egui::RawInput::default(), |ctx| {
+        egui::CentralPanel::default().show(ctx, |ui| {
+            let check = ui.checkbox(&mut false, "Mehrfachauswahl");
+            icon = ui.spacing().icon_rectangles(check.rect).1;
+            switches[0] = toggle(ui, "Weitere Filter", &mut false).rect;
+            switches[1] = toggle(ui, "Weitere Filter", &mut true).rect;
+        });
+    });
+    let corners = |rect| {
+        out.shapes
+            .iter()
+            .find_map(|s| match &s.shape {
+                Shape::Rect(r) if r.rect == rect => Some(r.corner_radius),
+                _ => None,
+            })
+            .expect("control was not drawn")
+    };
+    // At least a quarter of the edge remains straight to distinguish the
+    // empty checkbox from the radio button beside it in the filters.
+    assert!(f32::from(corners(icon).nw) * 2. <= icon.width() * 0.75);
+    assert_eq!(corners(switches[0]), corners(switches[1]));
+}

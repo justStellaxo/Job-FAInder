@@ -15,6 +15,9 @@ const SELECTED: Color32 = Color32::from_rgb(234, 236, 255);
 const HOVER: Color32 = Color32::from_rgb(238, 241, 249);
 const PRIMARY_HOVER: Color32 = Color32::from_rgb(53, 61, 170);
 const PRIMARY_ACTIVE: Color32 = Color32::from_rgb(40, 46, 135);
+// egui uses the same corner radius for buttons and 16-point checkboxes.
+// Leave a straight edge on checkboxes so they differ from radio buttons.
+const CONTROL_RADIUS: CornerRadius = CornerRadius::same(5);
 const BOLD: &str = "Carlito Bold";
 
 #[derive(Clone, Copy)]
@@ -88,7 +91,7 @@ pub fn style(ctx: &egui::Context) {
         (&mut v.widgets.active, SELECTED, ACCENT),
         (&mut v.widgets.open, HOVER, ACCENT),
     ] {
-        state.corner_radius = CornerRadius::same(8);
+        state.corner_radius = CONTROL_RADIUS;
         state.expansion = 0.;
         state.bg_fill = fill;
         state.weak_bg_fill = fill;
@@ -196,6 +199,12 @@ pub(super) fn hint(ui: &mut Ui, text: impl Into<String>) {
     ui.label(RichText::new(text).small().color(MUTED));
 }
 
+/// Keep a short caption beside its heading or move the entire caption down.
+pub(super) fn inline_hint(ui: &mut Ui, text: impl Into<String>) {
+    let caption = RichText::new(text).small().color(MUTED);
+    row_item(ui, caption.into(), |ui, text| ui.label(text));
+}
+
 /// Keep long paragraphs readable without narrowing the form or its controls.
 pub(super) fn paragraph(ui: &mut Ui, text: impl Into<RichText>) {
     let text: RichText = text.into();
@@ -209,10 +218,10 @@ pub(super) fn explanation(ui: &mut Ui, text: impl Into<String>) {
     paragraph(ui, RichText::new(text).small().color(MUTED));
 }
 
-/// A label that wraps inside a horizontal layout gets a separate hit
-/// target per line in egui. Start a fresh row for a short link, and use
-/// vertical layout for a multiline one so it has just one named tab stop.
-fn link_target(
+/// Start a fresh row if needed. A label that wraps inside a horizontal
+/// layout gets a separate hit target per line in egui. Keep multiline
+/// links in a vertical layout so each has just one named tab stop.
+fn row_item(
     ui: &mut Ui,
     caption: egui::WidgetText,
     render: impl FnOnce(&mut Ui, egui::WidgetText) -> Response,
@@ -230,10 +239,10 @@ fn link_target(
             ui.end_row();
         }
         if width > ui.max_rect().width() || size.rows.len() > 1 {
-            return super::as_link(ui.vertical(|ui| render(ui, caption)).inner);
+            return ui.vertical(|ui| render(ui, caption)).inner;
         }
     }
-    super::as_link(render(ui, caption))
+    render(ui, caption)
 }
 
 pub(super) fn rich_link(
@@ -241,9 +250,9 @@ pub(super) fn rich_link(
     label: impl Into<egui::WidgetText>,
     enabled: bool,
 ) -> Response {
-    link_target(ui, label.into(), |ui, text| {
+    super::as_link(row_item(ui, label.into(), |ui, text| {
         ui.add_enabled(enabled, egui::Link::new(text))
-    })
+    }))
 }
 
 pub(super) fn link(ui: &mut Ui, title: &str) -> Response {
@@ -252,7 +261,9 @@ pub(super) fn link(ui: &mut Ui, title: &str) -> Response {
 
 pub(super) fn external(ui: &mut Ui, title: &str, url: impl ToString) -> Response {
     let caption = RichText::new(title).color(ACCENT).underline();
-    link_target(ui, caption.into(), |ui, text| ui.hyperlink_to(text, url))
+    super::as_link(row_item(ui, caption.into(), |ui, text| {
+        ui.hyperlink_to(text, url)
+    }))
 }
 
 pub(super) fn fields(ui: &mut Ui, a: (&str, &mut String), b: (&str, &mut String)) -> bool {
@@ -266,9 +277,18 @@ pub(super) fn fields(ui: &mut Ui, a: (&str, &mut String), b: (&str, &mut String)
     })
 }
 
+/// Selected buttons otherwise revert to square corners in egui.
+pub(super) fn panel_button(ui: &mut Ui, label: &str, active: bool) -> Response {
+    ui.add(
+        egui::Button::new(label)
+            .selected(active)
+            .corner_radius(CONTROL_RADIUS),
+    )
+}
+
 /// An action that reveals additional controls without navigating or fetching.
 pub(super) fn toggle(ui: &mut Ui, label: &str, open: &mut bool) -> Response {
-    let r = ui.add(egui::Button::new(label).selected(*open));
+    let r = panel_button(ui, label, *open);
     if r.clicked() {
         *open = !*open;
     }
@@ -295,6 +315,7 @@ pub(super) fn primary_response(ui: &mut Ui, label: &str) -> Response {
     widgets.active.weak_bg_fill = PRIMARY_ACTIVE;
     let button = ui.add(
         egui::Button::new(caption)
+            .corner_radius(8.)
             .stroke(Stroke::NONE)
             .min_size(vec2(0., 38.)),
     );

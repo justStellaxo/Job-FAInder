@@ -82,7 +82,7 @@ pub(super) fn radius(ui: &mut Ui, region: &mut String, km: &mut u32) -> bool {
             reveal_focus(ui);
         });
         describe_combo(&combo.response, "Umkreis", &radius_label(*km));
-        design::hint(ui, "Ortsdaten: GeoNames (CC BY 4.0)");
+        design::inline_hint(ui, "Ortsdaten: GeoNames (CC BY 4.0)");
     });
     let targets = geo::targets(region);
     if *km > 0 && targets.is_empty() {

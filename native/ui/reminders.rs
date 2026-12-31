@@ -301,7 +301,7 @@ impl App {
         }
         ui.horizontal_wrapped(|ui| {
             design::title(ui, "Aufgaben und Termine");
-            design::hint(
+            design::inline_hint(
                 ui,
                 format!(
                     "Profil „{}“ · unabhängig von den Listenfiltern",

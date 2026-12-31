@@ -262,10 +262,7 @@ impl App {
     pub(super) fn search_page(&mut self, ui: &mut Ui) -> Result<()> {
         ui.horizontal_wrapped(|ui| {
             design::title(ui, "Stellen suchen");
-            if ui.available_size_before_wrap().x < 315. {
-                ui.end_row();
-            }
-            design::hint(ui, "Mehrere Rollen oder Orte mit Kommas trennen.");
+            design::inline_hint(ui, "Mehrere Rollen oder Orte mit Kommas trennen.");
         });
         if let Some(selected) = design::surface(ui, |ui| self.search_form(ui))? {
             return self.search(selected);

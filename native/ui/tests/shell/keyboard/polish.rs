@@ -559,3 +559,28 @@ fn live_source_focus_follows_the_feed_through_a_resize() -> Result<()> {
     assert!(app.live.is_none());
     Ok(())
 }
+
+#[test]
+fn short_hints_move_to_a_fresh_line_together_in_a_narrow_window() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    let narrow = egui::vec2(ZOOMED.x, 1000.);
+    app.open_page(Page::Search);
+    app.w.profile.region = "Hamburg".into();
+    app.w.profile.radius = 25;
+    let search = settled(&mut app, &ctx, narrow);
+    let credit = painted(&search, "Ortsdaten: GeoNames");
+    assert_eq!(credit.galley.rows.len(), 1);
+    app.open_page(Page::Applications);
+    app.reminders.agenda = true;
+    let agenda = settled(&mut app, &ctx, narrow);
+    let profile = painted(&agenda, "Profil „");
+    assert_eq!(profile.galley.rows.len(), 1);
+    assert!(
+        profile.pos.y
+            > painted(&agenda, "Aufgaben und Termine")
+                .visual_bounding_rect()
+                .bottom()
+    );
+    Ok(())
+}
