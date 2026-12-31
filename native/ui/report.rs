@@ -363,6 +363,44 @@ pub(super) fn application_fields(
     changed
 }
 
+/// Keep the same fields as the export. Put the result beside the link
+/// and keep long source credits and URLs in the wrapping description.
+fn report_row(ui: &mut Ui, entry: &Entry) -> bool {
+    let mut open = false;
+    results::posting_row(ui, company(entry), |ui| {
+        let [date, company, title, rest @ ..] = cells(entry);
+        let date = if date.is_empty() { "Ohne Datum" } else { &date };
+        ui.horizontal_wrapped(|ui| {
+            open = design::link(ui, &format!("{date} · {title} · {company}")).clicked();
+            let tone = if matches!(entry.status.as_str(), "Angebot" | "Gespräch") {
+                design::Tone::Success
+            } else {
+                design::Tone::Neutral
+            };
+            design::badge(ui, format!("Ergebnis: {}", result(entry)), tone);
+        });
+        let info: Vec<_> = HEADER[3..]
+            .iter()
+            .zip(&rest)
+            // The source is already displayed under “Fundort” when both
+            // values match. Keep the two original columns in every export.
+            .filter(|(label, value)| {
+                **label != "Ergebnis"
+                    && !value.trim().is_empty()
+                    && !(**label == "Quelle" && value.as_str() == origin(entry))
+            })
+            .map(|(label, value)| format!("{label}: {value}"))
+            .collect();
+        if !info.is_empty() {
+            design::explanation(ui, info.join("  ·  "));
+        }
+        if !entry.proof_title.trim().is_empty() || !entry.proof_company.trim().is_empty() {
+            design::hint(ui, "Enthält eigene Ergänzungen für den Nachweis.");
+        }
+    });
+    open
+}
+
 impl App {
     /// Called only on the exact application opened from the monthly proof.
     pub(super) fn proof_fields(&mut self, ui: &mut Ui, key: &str) -> Result<bool> {
@@ -371,7 +409,7 @@ impl App {
         }
         let e = self.w.entries.get_mut(key).unwrap();
         if e.status == "Versand prüfen" {
-            ui.label(design::bold(ui, "Versand ungeklärt", 18.).color(ui.visuals().warn_fg_color));
+            design::badge(ui, "Versand ungeklärt", design::Tone::Warning);
             ui.label("Prüfe den Eingang im Postfach oder im Bewerbungsportal. Ändere den Status erst, wenn du sicher bist. Sende die Bewerbung nicht erneut.");
         }
         if !counts(e) {
@@ -384,7 +422,7 @@ impl App {
         let mut changed = false;
         ui.push_id(("proof", self.id, key), |ui| {
             ui.separator();
-            ui.label(design::bold(ui, "Angaben für den Nachweis", 20.));
+            design::section(ui, "Angaben für den Nachweis");
             if employer || role {
                 design::hint(ui, "Ergänzungen zu Firma und Stelle werden im Verlauf gespeichert. Die ursprüngliche Anzeige bleibt unverändert.");
             }
@@ -409,8 +447,13 @@ impl App {
     }
 
     pub(super) fn report(&mut self, ui: &mut Ui) -> Result<()> {
-        const DISCLAIMER: &str = "Eigene Übersicht aus den Einträgen dieses Profils. Welche Form eine Behörde verlangt, bitte dort erfragen.";
         design::title(ui, "Nachweis der Bewerbungen");
+        design::surface(ui, |ui| self.report_contents(ui))
+    }
+
+    fn report_contents(&mut self, ui: &mut Ui) -> Result<()> {
+        const DISCLAIMER: &str = "Eigene Übersicht aus den Einträgen dieses Profils. Welche Form eine Behörde verlangt, bitte dort erfragen.";
+        ui.spacing_mut().item_spacing.y = 6.;
         let mut months: Vec<_> = self
             .w
             .entries
@@ -438,7 +481,7 @@ impl App {
                 .any(|e| sent(&e.status) && posting(e).source != "Demo");
         if empty {
             self.report.month.clear();
-            ui.heading("Noch keine bestätigte Bewerbung");
+            design::section(ui, "Noch keine bestätigte Bewerbung");
             design::paragraph(
                 ui,
                 "Markiere eine versandte Bewerbung als „Beworben“. Dann erscheint sie hier.",
@@ -503,6 +546,23 @@ impl App {
                 "Bewerbungen ohne gültiges Datum erscheinen nur unter „Alle Monate“. Unten kannst du das Datum ergänzen.",
             );
         }
+        let unclear: Vec<_> = self
+            .w
+            .entries
+            .iter()
+            .filter(|(_, e)| e.status == "Versand prüfen" && posting(e).source != "Demo")
+            .collect();
+        if !unclear.is_empty() {
+            let count = unclear.len();
+            ui.colored_label(
+                ui.visuals().warn_fg_color,
+                format!(
+                    "{} mit ungeklärtem Versand {} nicht enthalten.",
+                    counted(count, "Bewerbung", "Bewerbungen"),
+                    if count == 1 { "ist" } else { "sind" }
+                ),
+            );
+        }
         let mut message = None;
         if !list.is_empty() {
             let file = format!("Bewerbungen-{}", wanted.replace('/', "-"));
@@ -565,19 +625,8 @@ impl App {
             }
             return Ok(());
         }
-        let unclear: Vec<_> = self
-            .w
-            .entries
-            .iter()
-            .filter(|(_, e)| e.status == "Versand prüfen" && posting(e).source != "Demo")
-            .collect();
         if !unclear.is_empty() {
-            let count = unclear.len();
-            ui.label(format!(
-                "{} mit ungeklärtem Versand {} nicht enthalten.",
-                counted(count, "Bewerbung", "Bewerbungen"),
-                if count == 1 { "ist" } else { "sind" }
-            ));
+            ui.separator();
             // These have no confirmed month. Open the exact entry even when
             // another application to the same job has already been confirmed.
             let mut links = |ui: &mut Ui| {
@@ -593,7 +642,7 @@ impl App {
                     }
                 }
             };
-            if count == 1 {
+            if unclear.len() == 1 {
                 links(ui);
             } else {
                 egui::CollapsingHeader::new("Versand prüfen")
@@ -606,12 +655,9 @@ impl App {
         let page = &mut self.report.gap_page;
         *page = (*page).min(pages.saturating_sub(1));
         if !gaps.is_empty() {
-            ui.group(|ui| {
-                ui.label(design::bold(
-                    ui,
-                    format!("Angaben fehlen bei {}", gaps.len()),
-                    18.,
-                ));
+            ui.separator();
+            ui.vertical(|ui| {
+                design::section(ui, format!("Angaben fehlen bei {}", gaps.len()));
                 design::hint(
                     ui,
                     "Wähle eine Bewerbung, um die erste fehlende Angabe zu ergänzen.",
@@ -644,13 +690,13 @@ impl App {
         if list.is_empty() && gaps.is_empty() && open.is_none() {
             ui.add_space(16.);
             if wanted.is_empty() {
-                ui.heading("Noch keine bestätigte Bewerbung");
+                design::section(ui, "Noch keine bestätigte Bewerbung");
                 design::paragraph(
                     ui,
                     "Sobald du eine versandte Bewerbung als „Beworben“ markierst, erscheint sie hier. Für den Nachweis kannst du dann einen Monat wählen und die Übersicht speichern.",
                 );
             } else {
-                ui.heading("In diesem Monat liegt keine bestätigte Bewerbung vor.");
+                design::section(ui, "In diesem Monat liegt keine bestätigte Bewerbung vor.");
                 design::hint(ui, "Wähle einen anderen Monat oder „Alle Monate“.");
             }
             if design::primary(ui, "Bewerbungen ansehen") {
@@ -658,29 +704,26 @@ impl App {
             }
             return Ok(());
         }
+        if !list.is_empty() && (!gaps.is_empty() || !unclear.is_empty()) {
+            ui.add_space(6.);
+            design::section(ui, "Enthaltene Bewerbungen");
+        }
         for (key, e) in &list {
-            ui.separator();
-            let [date, company, title, rest @ ..] = cells(e);
-            let date = if date.is_empty() { "Ohne Datum" } else { &date };
-            if design::link(ui, &format!("{date} · {title} · {company}")).clicked() {
+            if report_row(ui, e) {
                 open = Some((*key).clone());
-            }
-            let rest: Vec<_> = HEADER[3..]
-                .iter()
-                .zip(&rest)
-                .filter(|(_, value)| !value.trim().is_empty())
-                .map(|(label, value)| format!("{label}: {value}"))
-                .collect();
-            design::explanation(ui, rest.join("  ·  "));
-            if !e.proof_title.trim().is_empty() || !e.proof_company.trim().is_empty() {
-                design::hint(ui, "Enthält eigene Ergänzungen für den Nachweis.");
             }
         }
         let all = chosen(&self.w, "");
         if !all.is_empty() {
             ui.separator();
-            ui.heading("Zahlen");
-            design::paragraph(ui, RichText::new("Aus Status und Verlauf gezählt. Antworten sind Gespräch, Angebot oder Absage. Die Zahlen sagen nichts über künftige Bewerbungen aus.").small());
+            ui.horizontal_wrapped(|ui| {
+                design::section(ui, "Zahlen");
+                design::hint(ui, "Alle Monate");
+            });
+            design::explanation(
+                ui,
+                "Aus Status und Verlauf gezählt. Antworten sind Gespräch, Angebot oder Absage. Die Zahlen sagen nichts über künftige Bewerbungen aus.",
+            );
             let months = figures(all.iter().map(|(_, e)| {
                 let day = details::date(&e.applied_on);
                 (
@@ -700,17 +743,24 @@ impl App {
                     *e,
                 )
             }));
-            for (title, groups) in [("Je Monat", months), ("Je Fundort", sources)] {
-                ui.strong(title);
-                for (group, f) in groups {
-                    ui.label(format!(
-                        "{group}: {} · {} · {}",
-                        counted(f.applications, "Bewerbung", "Bewerbungen"),
-                        counted(f.answers, "Antwort", "Antworten"),
-                        counted(f.interviews, "Gespräch", "Gespräche")
-                    ));
+            let columns = if ui.available_width() >= 820. { 2 } else { 1 };
+            ui.columns(columns, |cols| {
+                for (column, title, groups) in [
+                    (0, "Je Monat", months),
+                    (columns - 1, "Je Fundort", sources),
+                ] {
+                    let ui = &mut cols[column];
+                    ui.label(design::bold(ui, title, 17.));
+                    for (group, f) in groups {
+                        ui.label(format!(
+                            "{group}: {} · {} · {}",
+                            counted(f.applications, "Bewerbung", "Bewerbungen"),
+                            counted(f.answers, "Antwort", "Antworten"),
+                            counted(f.interviews, "Gespräch", "Gespräche")
+                        ));
+                    }
                 }
-            }
+            });
         }
         if let Some(message) = message {
             self.saved(message);

@@ -24,11 +24,7 @@ pub(super) fn heading(ui: &mut Ui, e: &Entry, original: &Job, board: Option<&Sou
             original.location.as_str()
         };
         design::hint(ui, "Bei der Bewerbung");
-        ui.label(design::bold(
-            ui,
-            format!("{role} · {employer} · {place}"),
-            20.,
-        ));
+        design::section(ui, format!("{role} · {employer} · {place}"));
         ui.add_space(5.);
         design::hint(ui, "Aktuelle Anzeige");
     }
@@ -45,16 +41,14 @@ pub(super) fn heading(ui: &mut Ui, e: &Entry, original: &Job, board: Option<&Sou
     } else {
         &e.job.location
     };
-    ui.label(design::bold(
-        ui,
-        format!(
-            "{}  ·  {place}  ·  {}  ·  {}",
-            e.employer_label(),
-            e.job.mode().label(),
-            e.job.source
-        ),
-        18.,
-    ));
+    ui.horizontal_wrapped(|ui| {
+        ui.label(design::bold(
+            ui,
+            format!("{}  ·  {place}", e.employer_label()),
+            18.,
+        ));
+        design::hint(ui, format!("{}  ·  {}", e.job.mode().label(), e.job.source));
+    });
     if let Some(day) = parse_date(&e.job.details.expires) {
         let today = Local::now().date_naive();
         let date = day.format("%d.%m.%Y");
@@ -67,12 +61,12 @@ pub(super) fn heading(ui: &mut Ui, e: &Entry, original: &Job, board: Option<&Sou
         } else {
             format!("Bewerbungsfrist {date}")
         };
-        let color = if day <= today {
-            ui.visuals().warn_fg_color
+        let tone = if day <= today {
+            design::Tone::Warning
         } else {
-            NAVY
+            design::Tone::Neutral
         };
-        ui.label(design::bold(ui, text, 16.).color(color));
+        design::badge(ui, text, tone);
     }
     if let Some(reference) = e.job.page_reference() {
         design::hint(ui, format!("Stellenkennung: {reference}"));
@@ -105,7 +99,6 @@ pub(super) fn description(ui: &mut Ui, key: &str, e: &Entry, region: &mut Option
     if e.job.mail_notice() {
         ui.small(&e.job.description);
     } else if e.job.has_description() {
-        ui.add_space(3.);
         if let Some(short) = preview(&e.job.description) {
             let disclosure = egui::CollapsingHeader::new(design::bold(
                 ui,
@@ -118,7 +111,7 @@ pub(super) fn description(ui: &mut Ui, key: &str, e: &Entry, region: &mut Option
                 design::paragraph(ui, short);
             }
         } else {
-            ui.label(design::bold(ui, "Stellenbeschreibung", 18.));
+            design::section(ui, "Stellenbeschreibung");
             design::paragraph(ui, &e.job.description);
         }
     }
@@ -136,12 +129,42 @@ pub(super) fn description(ui: &mut Ui, key: &str, e: &Entry, region: &mut Option
     if !summary.is_empty() {
         design::explanation(ui, summary);
     }
-    let mut score = format!("Passung zum Profil: {} %", e.score);
-    if !e.reasons.is_empty() {
-        score.push_str("  ·  ");
-        score.push_str(&e.reasons.join("  ·  "));
-    }
-    design::paragraph(ui, RichText::new(score).color(ACCENT).size(16.));
+    ui.horizontal_wrapped(|ui| {
+        design::badge(
+            ui,
+            format!("Passung zum Profil: {} %", e.score),
+            design::Tone::Accent,
+        );
+        if !e.reasons.is_empty() {
+            let title = "Wie wird die Passung berechnet?";
+            // A collapsing header takes its full width even in a wrapping
+            // layout. Move it below the score when space is tight.
+            let size = ui
+                .painter()
+                .layout_no_wrap(
+                    title.into(),
+                    egui::TextStyle::Button.resolve(ui.style()),
+                    NAVY,
+                )
+                .size();
+            if ui.available_size_before_wrap().x
+                < size.x.ceil() + ui.spacing().indent + ui.spacing().button_padding.x
+            {
+                ui.end_row();
+            }
+            let explanation = egui::CollapsingHeader::new(title)
+                .id_salt(("score", key))
+                .show(ui, |ui| {
+                    for reason in &e.reasons {
+                        design::paragraph(ui, reason);
+                    }
+                });
+            ui.ctx()
+                .accesskit_node_builder(explanation.header_response.id, |node| {
+                    node.set_expanded(explanation.body_returned.is_some());
+                });
+        }
+    });
     let known: Vec<_> = [
         ("Erfasst am", &e.first_seen),
         ("Zuletzt geladen", &e.last_seen),

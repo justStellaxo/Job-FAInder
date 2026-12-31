@@ -246,7 +246,7 @@ impl Review {
     /// Research stays on this device. Read it live so even a saved AI answer uses current sources.
     fn preparation(&self, ui: &mut Ui, research: &[Reference]) {
         for question in &self.questions {
-            ui.label(format!("• {question}"));
+            design::paragraph(ui, format!("• {question}"));
         }
         let mut copy = self.questions.join("\n");
         let mut sources = research
@@ -362,15 +362,20 @@ impl App {
         {
             self.apply.glimmer_focus = None;
         }
-        details::Section::Documents.show(ui, request, |ui| self.compare(ui, key, request))?;
+        design::surface(ui, |ui| {
+            Section::Documents.show(ui, request, |ui| self.compare(ui, key, request))?;
+            if self.selected.is_none() {
+                return Ok(());
+            }
+            self.letter(ui, key, request)?;
+            self.refresh_review(key);
+            self.checklist(ui, key)?;
+            self.analysis(ui, key)?;
+            self.interview(ui, key)
+        })?;
         if self.selected.is_none() {
             return Ok(());
         }
-        self.letter(ui, key, request)?;
-        self.refresh_review(key);
-        self.analysis(ui, key)?;
-        self.checklist(ui, key)?;
-        self.interview(ui, key)?;
         let e = &self.w.entries[key];
         let draft = !e.draft.trim().is_empty();
         if !self.has_documents(e) {
@@ -379,14 +384,19 @@ impl App {
             self.apply.saved_mail = None;
             self.apply.mail_proof = None;
             if e.mail_draft.is_some() {
-                return details::Section::Review.show(ui, request, |ui| {
-                    ui.separator();
-                    ui.heading("E-Mail-Entwurf");
-                    if self.w.profile.cv_file.is_some() {
-                        self.missing_cv(ui);
-                    }
-                    design::hint(ui, "Der Entwurf bleibt hier gespeichert. Für eine E-Mail-Datei fehlt die PDF-Mappe. Ergänze oben einen Lebenslauf oder ein Anschreiben und prüfe die Unterlagen. JobFINDER versendet keine E-Mail.");
-                    self.mail_editor(ui, key, false, request)
+                return design::surface(ui, |ui| {
+                    Section::Review.show(ui, request, |ui| {
+                        design::section(ui, "E-Mail-Entwurf");
+                        if self.w.profile.cv_file.is_some() {
+                            self.missing_cv(ui);
+                        }
+                        design::explanation(ui, concat!(
+                            "Der Entwurf bleibt hier gespeichert. Für eine E-Mail-Datei fehlt die PDF-Mappe. ",
+                            "Ergänze oben einen Lebenslauf oder ein Anschreiben und prüfe die Unterlagen. ",
+                            "JobFINDER versendet keine E-Mail.",
+                        ));
+                        self.mail_editor(ui, key, false, request)
+                    })
                 });
             }
             if self.w.profile.cv_file.is_some() {
@@ -394,8 +404,10 @@ impl App {
             }
             return Ok(());
         }
-        details::Section::Review.show(ui, request, |ui| {
-            self.review_outputs(ui, key, draft, request)
+        design::surface(ui, |ui| {
+            Section::Review.show(ui, request, |ui| {
+                self.review_outputs(ui, key, draft, request)
+            })
         })
     }
 
@@ -411,9 +423,7 @@ impl App {
         draft: bool,
         request: Option<Section>,
     ) -> Result<()> {
-        ui.add_space(6.);
-        ui.separator();
-        ui.heading("Prüfen und ausgeben");
+        design::section(ui, "Prüfen und ausgeben");
         let jump = request == Some(Section::Review);
         let mut changed = false;
         if draft && self.original_pdf().is_some() {
@@ -493,14 +503,14 @@ impl App {
         } else if show_provider {
             ui.separator();
             if local {
-                ui.strong("Glimmer · Auf diesem Rechner");
+                design::section(ui, "Glimmer · Auf diesem Rechner");
                 if ready {
                     ui.label("Glimmer erhält die Anzeige. Der Bericht mit den ausgewählten Zitaten wird bei dieser Stelle gespeichert.");
                 } else {
                     self.reconnect_glimmer(ui);
                 }
             } else {
-                ui.strong("Einzelanalyse · OpenAI");
+                design::section(ui, "Einzelanalyse · OpenAI");
                 ui.label("Sendet die Stellenanzeige an api.openai.com. Die Antwort ist eine ungeprüfte Einschätzung und wird bei dieser Stelle gespeichert.");
                 ui.small("Bestätigungen und Firmenrecherche bleiben lokal. Ohne Anfrage kannst du unten „Gespräch vorbereiten“ verwenden.");
             }
@@ -541,9 +551,7 @@ impl App {
             }
         }
         if !self.answer.is_empty() {
-            ui.group(|ui| {
-                ui.label(&self.answer);
-            });
+            design::paragraph(ui, self.answer.as_str());
         }
         self.waiting_reports(ui, key);
         let e = &self.w.entries[key];
@@ -580,9 +588,9 @@ impl App {
                         current.as_deref().unwrap_or_default(),
                         &self.w.profile.cv,
                     );
-                    ui.strong(&origin);
-                    ui.small("Ungeprüfte KI-Antwort. Die Passung zum Profil wird unabhängig davon nach festen Regeln berechnet.");
-                    ui.label(text.as_str());
+                    ui.label(design::bold(ui, origin.as_str(), 17.));
+                    design::explanation(ui, "Ungeprüfte KI-Antwort. Die Passung zum Profil wird unabhängig davon nach festen Regeln berechnet.");
+                    design::paragraph(ui, text.as_str());
                     if interview && let Some((_, review)) = &self.apply.review {
                         ui.strong("Aktueller Abgleich vor Ort · getrennt von der KI-Antwort");
                         review.preparation(ui, &e.research);
@@ -740,11 +748,11 @@ impl App {
                 continue;
             };
             let name = report_name(interview);
-            ui.group(|ui| {
+            ui.scope(|ui| {
                 let title = format!("Neue {name} · noch nicht gespeichert");
-                ui.label(design::bold(ui, title, 17.));
-                ui.small("Ungeprüfte KI-Antwort. Mit „Erneut speichern“ ersetzt sie die bisherige Fassung.");
-                ui.label(&report.text);
+                design::badge(ui, title, design::Tone::Warning);
+                design::explanation(ui, "Ungeprüfte KI-Antwort. Mit „Erneut speichern“ ersetzt sie die bisherige Fassung.");
+                design::paragraph(ui, report.text.as_str());
                 ui.push_id(("waiting", key, interview, &report.text), |ui| {
                     ui.horizontal_wrapped(|ui| {
                         if ui.button(format!("Neue {name} kopieren")).clicked() {
@@ -764,11 +772,10 @@ impl App {
     }
 
     fn compare(&mut self, ui: &mut Ui, key: &str, request: Option<Section>) -> Result<()> {
-        ui.separator();
-        ui.heading("Lebenslauf abgleichen");
+        design::section(ui, "Lebenslauf abgleichen");
         if self.w.profile.cv.is_empty() {
             self.apply.tailoring = None;
-            if ui.button("Lebenslauf importieren").clicked() {
+            if primary(ui, "Lebenslauf importieren") {
                 self.resume_from_posting(key);
                 return Ok(());
             }
@@ -784,11 +791,10 @@ impl App {
         ui.horizontal_wrapped(|ui| {
             if self.w.entries[key].draft.is_empty()
                 && ui
-                    .add_enabled(
-                        !locked,
-                        egui::Button::new("Vollständigen CV als Entwurf übernehmen"),
-                    )
-                    .clicked()
+                    .add_enabled_ui(!locked, |ui| {
+                        primary(ui, "Vollständigen CV als Entwurf übernehmen")
+                    })
+                    .inner
             {
                 copied = true;
             }
@@ -833,8 +839,10 @@ impl App {
             ("Im Lebenslauf nicht erkannt", &comparison.missing),
         ] {
             if !skills.is_empty() {
-                ui.label(design::bold(ui, label, 17.));
-                ui.label(skills.join(", "));
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(design::bold(ui, label, 17.));
+                    ui.label(skills.join(", "));
+                });
             }
         }
         design::hint(
@@ -1131,12 +1139,14 @@ impl App {
             // Isolate the conditional hint from the IDs of all checkboxes.
             // Removing the last warning must keep the focus on that claim.
             ui.scope(|ui| {
-                ui.label(design::bold(ui, title, 18.));
                 if pending > 0 {
+                    design::badge(ui, title, design::Tone::Warning);
                     design::hint(
                         ui,
                         "Prüfe jede neue Angabe einzeln. Eine Anforderung der Firma belegt keine eigene Erfahrung.",
                     );
+                } else {
+                    ui.label(design::bold(ui, title, 18.));
                 }
             });
             let mut index = 0;
@@ -1145,7 +1155,7 @@ impl App {
                 ui.push_id(("claim", *revision, position), |ui| {
                     ui.spacing_mut().item_spacing.y = 4.;
                     ui.label(design::bold(ui, statement.document, 16.).color(ACCENT));
-                    ui.label(&statement.text);
+                    design::paragraph(ui, &statement.text);
                     for note in &statement.notes {
                         design::hint(ui, note.as_str());
                     }

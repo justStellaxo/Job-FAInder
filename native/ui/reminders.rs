@@ -299,30 +299,34 @@ impl App {
             self.focus_content = Some(PageFocus::AgendaButton);
             return Ok(());
         }
-        design::title(ui, "Aufgaben und Termine");
-        design::hint(
-            ui,
-            format!(
-                "Profil „{}“ · unabhängig von den Listenfiltern",
-                self.w.profile.name
-            ),
-        );
         ui.horizontal_wrapped(|ui| {
-            for (category, label) in [
-                (Category::All, "Alle"),
-                (Category::Tasks, "Aufgaben"),
-                (Category::Appointments, "Termine"),
-                (Category::Deadlines, "Fristen"),
-            ] {
-                if ui
-                    .selectable_value(&mut self.reminders.category, category, label)
-                    .changed()
-                {
-                    self.reminders.agenda_page = 0;
-                }
-            }
+            design::title(ui, "Aufgaben und Termine");
+            design::hint(
+                ui,
+                format!(
+                    "Profil „{}“ · unabhängig von den Listenfiltern",
+                    self.w.profile.name
+                ),
+            );
         });
-        self.due(ui)?;
+        design::surface(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                for (category, label) in [
+                    (Category::All, "Alle"),
+                    (Category::Tasks, "Aufgaben"),
+                    (Category::Appointments, "Termine"),
+                    (Category::Deadlines, "Fristen"),
+                ] {
+                    if ui
+                        .selectable_value(&mut self.reminders.category, category, label)
+                        .changed()
+                    {
+                        self.reminders.agenda_page = 0;
+                    }
+                }
+            });
+            self.due(ui)
+        })?;
         Ok(())
     }
 
@@ -396,13 +400,16 @@ impl App {
             *page = 0;
             if agenda {
                 ui.separator();
-                ui.heading(match state.category {
-                    Category::All => "Keine offenen Aufgaben, Termine oder Fristen",
-                    Category::Tasks => "Keine offenen Aufgaben",
-                    Category::Appointments => "Keine anstehenden Termine",
-                    Category::Deadlines => "Keine anstehenden Bewerbungsfristen",
-                });
-                design::hint(
+                design::section(
+                    ui,
+                    match state.category {
+                        Category::All => "Keine offenen Aufgaben, Termine oder Fristen",
+                        Category::Tasks => "Keine offenen Aufgaben",
+                        Category::Appointments => "Keine anstehenden Termine",
+                        Category::Deadlines => "Keine anstehenden Bewerbungsfristen",
+                    },
+                );
+                design::explanation(
                     ui,
                     "Unter „Notizen und Termine“ kannst du Aufgaben und Termine ergänzen. Fristen stammen aus offenen Anzeigen mit dem Status „Merkliste“ oder „In Arbeit“.",
                 );
@@ -434,27 +441,25 @@ impl App {
         let pages = due.len().div_ceil(PER_PAGE);
         *page = (*page).min(pages - 1);
         let mut selected = None;
-        let frame = if agenda {
-            egui::Frame::NONE
-        } else {
-            egui::Frame::group(ui.style()).fill(Color32::WHITE)
-        };
-        frame.show(ui, |ui| {
-            ui.set_width(ui.available_width());
+        let mut rows = |ui: &mut Ui| {
+            ui.spacing_mut().item_spacing.y = 5.;
             if !agenda {
                 let title = if due.iter().any(|r| r.kind == Kind::Deadline) {
                     "Aufgaben, Termine und Bewerbungsfristen"
                 } else {
                     "Fällige Wiedervorlagen und Termine"
                 };
-                ui.strong(format!("{title}: {}", due.len()));
+                design::section(ui, format!("{title}: {}", due.len()));
                 if pages > 1 {
                     let profiles = due.iter().map(|r| r.posting.name).collect::<BTreeSet<_>>();
                     if profiles.len() > 1 {
-                        ui.small(format!(
-                            "Profile mit Aufgaben oder Terminen: {}",
-                            profiles.into_iter().collect::<Vec<_>>().join(", ")
-                        ));
+                        design::hint(
+                            ui,
+                            format!(
+                                "Profile mit Aufgaben oder Terminen: {}",
+                                profiles.into_iter().collect::<Vec<_>>().join(", ")
+                            ),
+                        );
                     }
                 }
             }
@@ -474,6 +479,7 @@ impl App {
                 }
             }
             for (index, r) in due.iter().enumerate().skip(*page * PER_PAGE).take(PER_PAGE) {
+                ui.separator();
                 let entry = agenda.then(|| &self.w.entries[r.posting.key]);
                 let restore = focus == Some(index);
                 if restore && (r.posting.profile == self.id || !busy) {
@@ -489,7 +495,14 @@ impl App {
                     selected = Some((anchor, action));
                 }
             }
-        });
+        };
+        // The agenda already shares a surface with its category switches.
+        // On the search page only allocate one when reminders are present.
+        if agenda {
+            rows(ui);
+        } else {
+            design::surface(ui, rows);
+        }
         let Some((row, action)) = selected else {
             return Ok(false);
         };
@@ -581,16 +594,19 @@ impl Due<'_> {
         let p = self.posting;
         let local = p.profile == current;
         let enabled = local || !busy;
-        let (text, label) = if let Some(entry) = entry {
+        let (text, label): (egui::WidgetText, String) = if let Some(entry) = entry {
             self.agenda_label(ui, today, entry)
         } else {
             let label = self.search_label();
-            (RichText::new(&label).color(ACCENT).underline(), label)
+            (
+                RichText::new(&label).color(ACCENT).underline().into(),
+                label,
+            )
         };
         let mut action = None;
         ui.push_id((p.profile, p.key, self.kind), |ui| {
             ui.horizontal_wrapped(|ui| {
-                let link = as_link(ui.add_enabled(enabled, egui::Link::new(text)));
+                let link = design::rich_link(ui, text, enabled);
                 ui.ctx()
                     .accesskit_node_builder(link.id, |node| node.set_label(label.clone()));
                 if restore && enabled {
@@ -641,9 +657,13 @@ impl Due<'_> {
         )
     }
 
-    fn agenda_label(&self, ui: &mut Ui, today: NaiveDate, entry: &Entry) -> (RichText, String) {
+    fn agenda_label(
+        &self,
+        ui: &mut Ui,
+        today: NaiveDate,
+        entry: &Entry,
+    ) -> (egui::WidgetText, String) {
         let p = self.posting;
-        ui.separator();
         let date = self
             .day
             .map(|day| {
@@ -666,10 +686,12 @@ impl Due<'_> {
             Kind::Undated => "Aufgabe · ohne Datum".into(),
             Kind::Invalid => "Aufgabe · Datum prüfen".into(),
         };
-        let color = if self.kind == Kind::Invalid || self.day.is_some_and(|day| day < today) {
-            ui.visuals().warn_fg_color
+        let tone = if self.kind == Kind::Invalid || self.day.is_some_and(|day| day < today) {
+            design::Tone::Warning
+        } else if self.day == Some(today) {
+            design::Tone::Accent
         } else {
-            ACCENT
+            design::Tone::Neutral
         };
         let status = if entry.job.source.is_empty() {
             p.status.to_owned()
@@ -677,7 +699,7 @@ impl Due<'_> {
             format!("{} · {}", p.status, entry.job.source)
         };
         ui.horizontal_wrapped(|ui| {
-            ui.label(design::bold(ui, &when, 16.).color(color));
+            design::badge(ui, &when, tone);
             design::hint(ui, &status);
         });
         let title = match p.title.trim() {
@@ -685,10 +707,18 @@ impl Due<'_> {
             "" => "Stelle ohne Titel",
             title => title,
         };
-        let label = format!("{} · {title} · {}", self.what, p.company);
-        (
-            design::bold(ui, &label, 19.).color(NAVY),
-            format!("{label} · {when} · {status}"),
-        )
+        let mut text = egui::text::LayoutJob::default();
+        text.append(
+            self.what,
+            0.,
+            egui::TextFormat::simple(design::weight(ui, 19.), ACCENT),
+        );
+        text.append(
+            &format!(" · {title} · {}", p.company),
+            0.,
+            egui::TextFormat::simple(egui::FontId::proportional(17.), NAVY),
+        );
+        let label = format!("{} · {when} · {status}", text.text);
+        (text.into(), label)
     }
 }

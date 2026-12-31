@@ -44,8 +44,8 @@ use std::{
     time::Duration,
 };
 
-const ACCENT: Color32 = Color32::from_rgb(16, 106, 91);
-const NAVY: Color32 = Color32::from_rgb(20, 42, 58);
+const ACCENT: Color32 = Color32::from_rgb(65, 73, 193);
+const NAVY: Color32 = Color32::from_rgb(26, 36, 61);
 
 fn counted(n: usize, one: &str, many: &str) -> String {
     format!("{n} {}", if n == 1 { one } else { many })
@@ -1304,11 +1304,11 @@ impl App {
     }
 
     fn navigation(&mut self, ui: &mut Ui) -> Result<()> {
-        ui.add_space(6.);
+        ui.add_space(7.);
         design::brand(ui);
-        ui.add_space(14.);
+        ui.add_space(18.);
         if self.id != 0 {
-            design::hint(ui, "Suchprofil");
+            ui.label(design::bold(ui, "Suchprofil", 15.).color(design::MUTED));
             self.profile_chooser(ui)?;
             ui.add_space(10.);
         }
@@ -1492,68 +1492,81 @@ impl App {
     }
 
     fn welcome(&mut self, ui: &mut Ui) -> Result<()> {
-        let space = ui.available_width();
-        let width = space.min(500.);
-        ui.add_space(((ui.clip_rect().height() - 490.) * 0.32).max(0.));
+        let width = ui.available_width().min(610.);
+        let offset = (ui.available_width() - width) / 2.;
+        ui.add_space(((ui.clip_rect().height() - 490.) * 0.38).max(0.));
         ui.horizontal_top(|ui| {
-            if space > width + 24. {
-                ui.add_space((space - width) / 2. - ui.spacing().item_spacing.x);
-            }
-            ui.vertical(|ui| -> Result<()> {
+            ui.add_space(offset);
+            ui.vertical(|ui| {
                 ui.set_width(width);
-                design::title(ui, "Erstes Suchprofil einrichten");
-                ui.label(
-                    "Dein Profil speichert Stellen, Bewerbungen und Unterlagen auf diesem Rechner.",
-                );
-                ui.add_space(8.);
-                let label = ui.label(design::bold(ui, "Profilname", 16.)).id;
-                let name = ui
-                    .add(
-                        egui::TextEdit::singleline(&mut self.new_name)
-                            .id_salt("first-profile")
-                            .hint_text(
-                                RichText::new("z. B. Berufseinstieg Köln").color(design::MUTED),
-                            )
-                            .margin(egui::Margin::symmetric(10, 7))
-                            .desired_width(width),
-                    )
-                    .labelled_by(label);
-                if primary(ui, "Profil anlegen")
-                    || (name.lost_focus() && pressed_once(ui.ctx(), Modifiers::NONE, Key::Enter))
-                {
-                    return self.create();
-                }
-                design::hint(
-                    ui,
-                    "Kein Konto nötig. Nach dem Anlegen kannst du die Offline-Demo starten.",
-                );
-                ui.add_space(6.);
-                if self.profile_text_button(ui) {
-                    return Ok(());
-                }
-                design::hint(
-                    ui,
-                    "Eigenen Text von LinkedIn, XING oder Greenhouse kopieren.",
-                );
-                ui.add_space(10.);
-                ui.separator();
-                ui.add_space(6.);
-                ui.label(design::bold(ui, "Vorhandene Daten verwenden", 18.));
-                ui.horizontal_wrapped(|ui| -> Result<()> {
-                    self.choose_backup(ui)?;
-                    self.choose_legacy(ui)?;
-                    Ok(())
+                design::surface(ui, |ui| {
+                    let padding = if width >= 535. { 14 } else { 2 };
+                    egui::Frame::NONE
+                        .inner_margin(padding)
+                        .show(ui, |ui| self.first_profile(ui))
+                        .inner
                 })
-                .inner?;
-                design::hint(
-                    ui,
-                    "Beende die alte Version und wähle eine Kopie ihrer Datenbank.",
-                );
-                Ok(())
             })
             .inner
         })
         .inner
+    }
+
+    fn first_profile(&mut self, ui: &mut Ui) -> Result<()> {
+        design::welcome_header(ui);
+        ui.add_space(10.);
+        let label = ui.label(design::bold(ui, "Profilname", 16.)).id;
+        let name = ui
+            .add(
+                egui::TextEdit::singleline(&mut self.new_name)
+                    .id_salt("first-profile")
+                    .hint_text(RichText::new("z. B. Berufseinstieg Köln").color(design::MUTED))
+                    .margin(egui::Margin::symmetric(12, 9))
+                    .desired_width(f32::INFINITY),
+            )
+            .labelled_by(label);
+        let create = ui
+            .horizontal_wrapped(|ui| {
+                let create = primary(ui, "Profil anlegen");
+                design::hint(
+                    ui,
+                    "Kein Konto nötig. Die Offline-Demo findest du in der Suche.",
+                );
+                create
+            })
+            .inner;
+        if create || (name.lost_focus() && pressed_once(ui.ctx(), Modifiers::NONE, Key::Enter)) {
+            return self.create();
+        }
+        ui.add_space(8.);
+        ui.separator();
+        ui.add_space(4.);
+        design::section(ui, "Vorhandene Daten verwenden");
+        let paste = ui
+            .horizontal_wrapped(|ui| {
+                let paste = self.profile_text_button(ui);
+                design::hint(
+                    ui,
+                    "Eigenen Text von LinkedIn, XING oder Greenhouse kopieren.",
+                );
+                paste
+            })
+            .inner;
+        if paste {
+            return Ok(());
+        }
+        ui.add_space(5.);
+        ui.horizontal_wrapped(|ui| -> Result<()> {
+            self.choose_backup(ui)?;
+            self.choose_legacy(ui)?;
+            Ok(())
+        })
+        .inner?;
+        design::hint(
+            ui,
+            "Beende die alte Version und wähle eine Kopie ihrer Datenbank.",
+        );
+        Ok(())
     }
 
     fn content(&mut self, ui: &mut Ui) -> Result<()> {
@@ -1728,7 +1741,11 @@ impl App {
                         .fill(design::RAIL)
                         .inner_margin(egui::Margin::symmetric(14, 14)),
                 )
-                .exact_width(210.)
+                .exact_width(if ctx.screen_rect().width() >= 1120. {
+                    226.
+                } else {
+                    210.
+                })
                 .resizable(false)
                 .show(ctx, |ui| {
                     let nav = egui::ScrollArea::vertical().show(ui, |ui| {
@@ -1752,7 +1769,7 @@ impl App {
             self.check_run();
         }
         egui::CentralPanel::default()
-            .frame(egui::Frame::NONE.fill(Color32::WHITE))
+            .frame(egui::Frame::NONE.fill(design::CANVAS))
             .show(ctx, |ui| {
                 let page = if self.page == Page::History {
                     0
@@ -1800,36 +1817,54 @@ impl App {
                     .drag_to_scroll(touch)
                     .id_salt(id)
                     .show(ui, |ui| {
+                        // Cap the line length on large displays while retaining the
+                        // same editor scope at every window size and zoom level.
                         let margin = if compact {
-                            14
-                        } else if ui.available_width() < 760. {
-                            18
+                            12
+                        } else if ui.available_width() < 850. {
+                            16
                         } else {
-                            28
+                            26
                         };
-                        egui::Frame::NONE.inner_margin(margin).show(ui, |ui| {
-                            ui.set_width(ui.available_width());
-                            let start = self.focus_content.as_ref().map(|_| {
-                                let layer = ui.layer_id();
-                                ctx.viewport(|v| v.this_pass.widgets.get_layer(layer).count())
+                        let top = if compact {
+                            8
+                        } else if ui.clip_rect().height() < 720. {
+                            14
+                        } else {
+                            24
+                        };
+                        let width = ui.available_width().min(1180.);
+                        let inset = (ui.available_width() - width) / 2.;
+                        let frame =
+                            egui::Frame::NONE.inner_margin(egui::Margin::symmetric(margin, top));
+                        let mut bounds = ui.available_rect_before_wrap();
+                        bounds.min.x += inset;
+                        bounds.max.x -= inset;
+                        ui.scope_builder(egui::UiBuilder::new().max_rect(bounds), |ui| {
+                            frame.show(ui, |ui| {
+                                ui.set_width(ui.available_width());
+                                let start = self.focus_content.as_ref().map(|_| {
+                                    let layer = ui.layer_id();
+                                    ctx.viewport(|v| v.this_pass.widgets.get_layer(layer).count())
+                                });
+                                // ScrollArea only scopes scroll position. Editors also
+                                // need their own IDs for cursor and undo history.
+                                let scope = (
+                                    self.id,
+                                    self.page,
+                                    self.selected.clone(),
+                                    self.reminders.agenda,
+                                );
+                                if let Err(err) = ui.push_id(scope, |ui| self.content(ui)).inner {
+                                    self.error = err.to_string();
+                                }
+                                // The list consumes the request if it can restore a matching link.
+                                if let Some(start) = start
+                                    && self.focus_content.take().is_some()
+                                {
+                                    focus_first(ui, start);
+                                }
                             });
-                            // ScrollArea only scopes scroll position. Editors also
-                            // need their own IDs for cursor and undo history.
-                            let scope = (
-                                self.id,
-                                self.page,
-                                self.selected.clone(),
-                                self.reminders.agenda,
-                            );
-                            if let Err(err) = ui.push_id(scope, |ui| self.content(ui)).inner {
-                                self.error = err.to_string();
-                            }
-                            // The list consumes the request if it can restore a matching link.
-                            if let Some(start) = start
-                                && self.focus_content.take().is_some()
-                            {
-                                focus_first(ui, start);
-                            }
                         });
                         if !returning {
                             reveal_page_focus(ui, page);
@@ -1936,11 +1971,20 @@ impl App {
             let notice_here = self.schedule.has_notice()
                 && (self.page != Page::Search || self.selected.is_some());
             if !self.status.is_empty() || idle && !notice_here {
-                let label = ui.label(if self.status.is_empty() {
-                    "Bereit"
+                let label = if self.status.is_empty() {
+                    // A decorative widget would consume the live region's
+                    // ID and silence Orca when the message returns to ready.
+                    ui.add_space(18.);
+                    let label = ui.label(RichText::new("Bereit").color(design::MUTED));
+                    ui.painter().circle_filled(
+                        label.rect.left_center() - egui::vec2(14., 0.),
+                        3.5,
+                        design::Tone::Success.colors().1,
+                    );
+                    label
                 } else {
-                    &self.status
-                });
+                    ui.label(&self.status)
+                };
                 announce(&label, accesskit::Live::Polite);
             }
         } else {

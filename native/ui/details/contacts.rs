@@ -93,7 +93,7 @@ impl App {
         let mut changed = false;
         let mut save = None;
         let jump = matches!(request, Some(Section::Appointment(_)));
-        let panel = egui::CollapsingHeader::new(format!("Kontakte und Termine · {count}"))
+        let panel = egui::CollapsingHeader::new(design::bold(ui, format!("Kontakte und Termine · {count}"), 18.))
             .id_salt("contacts")
             .open(jump.then_some(true))
             .show(ui, |ui| {
@@ -101,13 +101,8 @@ impl App {
                 e.people.retain_mut(|p| {
                     index += 1;
                     ui.push_id(("person", index), |ui| {
-                        ui.columns(columns, |cols| {
-                            let last = columns - 1;
-                            changed |= field(&mut cols[0], "Name", &mut p.name);
-                            changed |= field(&mut cols[last], "Funktion", &mut p.role);
-                            changed |= field(&mut cols[0], "E-Mail", &mut p.email);
-                            changed |= field(&mut cols[last], "Telefon", &mut p.phone);
-                        });
+                        changed |= design::fields(ui, ("Name", &mut p.name), ("Funktion", &mut p.role));
+                        changed |= design::fields(ui, ("E-Mail", &mut p.email), ("Telefon", &mut p.phone));
                         let remove = ui.button("Kontakt entfernen").clicked();
                         self.forget_editors |= remove;
                         changed |= remove;
@@ -143,7 +138,7 @@ impl App {
                         let time = a.starts_at();
                         if time.is_none() && !a.time.trim().is_empty() {
                             ui.colored_label(
-                                Color32::DARK_RED,
+                                ui.visuals().error_fg_color,
                                 "Termin: Datum und Uhrzeit prüfen, z. B. 2027-01-15 10:30.",
                             );
                         }

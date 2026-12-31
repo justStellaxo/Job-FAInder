@@ -49,11 +49,14 @@ pub(super) fn filters(
 ) -> Toolbar {
     let mut count_area = None;
     let term = ui.horizontal_wrapped(|ui| {
+        if narrow {
+            ui.spacing_mut().item_spacing.x = 7.;
+        }
         let label = ui.label(design::bold(ui, "Filtern nach", 16.)).id;
         let width = if narrow {
             // The status fits beside the term at 200 %. The second row
             // then has space for both the number of jobs and their origin.
-            (ui.max_rect().width() - 260.).max(125.)
+            (ui.max_rect().width() - 252.).max(120.)
         } else {
             // Reserve room for the label, status and disclosure on the same row.
             (ui.max_rect().width() - 416.).clamp(160., 390.)
@@ -85,7 +88,7 @@ pub(super) fn filters(
             .on_hover_text("Passung, Arbeitsmodell, Sortierung, Quelle, Datum, Vertrag, Sprache, Stufe und Gehalt");
         // The count is only known after applying any edits made this frame.
         // Leave the rest of this line free, avoiding a third row when zoomed.
-        if narrow && !expanded {
+        if (narrow || applications) && !expanded {
             let from = more.rect.right_top() + egui::vec2(ui.spacing().item_spacing.x, 0.);
             let to = egui::pos2(ui.max_rect().right(), more.rect.bottom());
             count_area = Some(egui::Rect::from_min_max(from, to));
@@ -93,6 +96,7 @@ pub(super) fn filters(
         term
     }).inner;
     if expanded {
+        ui.separator();
         ui.horizontal_wrapped(|ui| {
             remote(ui, &mut f.criteria);
             minimum(ui, &mut f.criteria);

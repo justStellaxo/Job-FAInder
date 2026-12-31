@@ -252,10 +252,19 @@ fn accesskit_tree_names_every_control() -> Result<()> {
     }
     app.status = "Gespeichert".into();
     let tree = nodes(&screen(&mut app, &ctx));
-    assert!(
-        tree.values()
-            .any(|n| n.value() == Some("Gespeichert") && n.live() == Some(accesskit::Live::Polite))
-    );
+    // The inline text run also contains "Gespeichert". Track the live
+    // label itself so the check does not depend on map iteration order.
+    let status_id = tree
+        .iter()
+        .find(|(_, n)| {
+            n.value() == Some("Gespeichert") && n.live() == Some(accesskit::Live::Polite)
+        })
+        .expect("Status mit aktiver Sprachausgabe")
+        .0;
+    app.status.clear();
+    let ready = nodes(&screen(&mut app, &ctx));
+    assert_eq!(ready[status_id].value(), Some("Bereit"));
+    assert_eq!(ready[status_id].live(), Some(accesskit::Live::Polite));
     app.error = "Test".into();
     let tree = nodes(&screen(&mut app, &ctx));
     assert!(

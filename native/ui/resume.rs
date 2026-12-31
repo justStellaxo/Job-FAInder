@@ -181,6 +181,9 @@ impl App {
             } else if !self.apply.resume.replace && primary(ui, "Lebenslauf ersetzen") {
                 action = Action::Replace;
             }
+        });
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 8.;
             if self
                 .apply
                 .resume
@@ -217,18 +220,22 @@ impl App {
                 _ => {}
             }
         }
-        self.cv_section(ui, action)?;
+        design::surface(ui, |ui| self.cv_section(ui, action))?;
         let requested = matches!(action, Action::Open(_));
         match self.apply.resume.panel {
-            Some(Panel::Contact) => {
-                ui.separator();
-                self.contact_section(ui, requested)
-            }
+            Some(Panel::Contact) => design::surface(ui, |ui| self.contact_section(ui, requested)),
             Some(Panel::Documents) => {
-                ui.separator();
-                self.documents_section(ui, requested)
+                design::surface(ui, |ui| self.documents_section(ui, requested))
             }
-            _ => Ok(()),
+            Some(Panel::Skills) => design::surface(ui, |ui| {
+                let top = ui.cursor().top();
+                ui.horizontal_wrapped(|ui| {
+                    design::section(ui, "Kenntnisse für die Stellensuche");
+                    self.resume_top(ui);
+                });
+                focus_group(ui, requested, top, |ui| self.skills_section(ui))
+            }),
+            None => Ok(()),
         }
     }
 
@@ -253,9 +260,23 @@ impl App {
         let known = !self.w.profile.cv.is_empty();
         let state = &mut self.apply.resume;
         if !known || state.replace {
-            design::hint(
+            design::section(
                 ui,
-                "TXT, Markdown, DOCX oder PDF wählen. Der Text wird lokal gespeichert, bei PDF und DOCX bis 10 MB auch das Original.",
+                if known {
+                    "Neue Datei"
+                } else {
+                    "Datei oder Profiltext"
+                },
+            );
+            if !known {
+                design::paragraph(
+                    ui,
+                    "Lade eine Datei oder füge den Text aus deinem Profil ein.",
+                );
+            }
+            design::explanation(
+                ui,
+                "TXT, Markdown, DOCX oder PDF. Der Text wird lokal gespeichert, bei PDF und DOCX bis 10 MB auch das Original.",
             );
         }
         if state.replace {
@@ -302,10 +323,10 @@ impl App {
         }
         if let Some(file) = self.w.profile.cv_file.clone() {
             ui.horizontal_wrapped(|ui| -> Result<()> {
-                ui.label(format!(
-                    "{} · {}",
-                    file.name,
-                    documents::size(file.bytes as usize)
+                ui.label(design::bold(
+                    ui,
+                    format!("{} · {}", file.name, documents::size(file.bytes as usize)),
+                    18.,
                 ));
                 let extension = match file
                     .name
@@ -332,26 +353,26 @@ impl App {
                 Ok(())
             })
             .inner?;
-        } else if !state.replace {
-            design::hint(
+        }
+        egui::CollapsingHeader::new(design::bold(ui, "Ausgelesener Text", 18.))
+            .id_salt(("cv_text", self.id))
+            .show(ui, |ui| design::paragraph(ui, &self.w.profile.cv));
+        ui.horizontal_wrapped(|ui| {
+            let n = self.w.profile.confirmed.len();
+            if n > 0 {
+                design::badge(
+                    ui,
+                    counted(n, "Kenntnis", "Kenntnisse"),
+                    design::Tone::Success,
+                );
+            }
+            ui.label("Der Lebenslauftext ist bereits bestätigt.");
+        });
+        if self.w.profile.cv_file.is_none() && !self.apply.resume.replace {
+            design::explanation(
                 ui,
                 "Keine Originaldatei gespeichert. Für eine unveränderte Weitergabe PDF oder DOCX bis 10 MB wählen.",
             );
-        }
-        egui::CollapsingHeader::new(design::bold(ui, "Ausgelesener Text", 17.))
-            .id_salt(("cv_text", self.id))
-            .show(ui, |ui| design::paragraph(ui, &self.w.profile.cv));
-        design::hint(ui, "Der Lebenslauftext ist bereits bestätigt.");
-        if self.apply.resume.panel == Some(Panel::Skills) {
-            ui.separator();
-            let top = ui.cursor().top();
-            ui.horizontal_wrapped(|ui| {
-                ui.heading("Kenntnisse für die Stellensuche");
-                self.resume_top(ui);
-            });
-            focus_group(ui, action == Action::Open(Panel::Skills), top, |ui| {
-                self.skills_section(ui)
-            })?;
         }
         ui.separator();
         self.remove_cv_section(ui)
@@ -648,7 +669,7 @@ impl App {
     fn contact_section(&mut self, ui: &mut Ui, requested: bool) -> Result<()> {
         let top = ui.cursor().top();
         ui.horizontal_wrapped(|ui| {
-            ui.heading("Kontaktdaten");
+            design::section(ui, "Kontaktdaten");
             self.resume_top(ui);
         });
         design::explanation(
@@ -677,16 +698,16 @@ impl App {
     fn documents_section(&mut self, ui: &mut Ui, requested: bool) -> Result<()> {
         let add = ui
             .horizontal_wrapped(|ui| {
-                ui.heading("Anlagen");
+                design::section(ui, "Anlagen");
                 self.resume_top(ui);
-                ui.button("Anlage hinzufügen")
+                design::primary_response(ui, "Anlage hinzufügen")
             })
             .inner;
         if requested {
             add.request_focus();
             add.scroll_to_me(Some(egui::Align::TOP));
         }
-        design::hint(
+        design::explanation(
             ui,
             "Zeugnisse, Fotos und Scans als PDF bis 10 MB je Datei. Die Reihenfolge gilt für jede Bewerbung.",
         );
@@ -700,33 +721,44 @@ impl App {
         let count = list.len();
         let (mut changed, mut swap, mut delete) = (false, None, None);
         for (i, file) in list.iter_mut().enumerate() {
-            let name = file.name.clone();
-            changed |= keyed_field(
-                ui,
-                ("attachment", file.id),
-                &format!("Anlage {}", i + 1),
-                &mut file.name,
-            );
-            ui.horizontal_wrapped(|ui| {
-                ui.small(documents::size(file.bytes as usize));
-                if row_button(ui, i > 0, "Nach oben", &name) {
-                    swap = Some((i, i - 1));
+            if i > 0 {
+                ui.add_space(6.);
+            }
+            let columns = if ui.available_width() >= 840. { 2 } else { 1 };
+            ui.columns(columns, |cols| {
+                let name = file.name.clone();
+                changed |= keyed_field(
+                    &mut cols[0],
+                    ("attachment", file.id),
+                    &format!("Anlage {}", i + 1),
+                    &mut file.name,
+                );
+                let actions = &mut cols[columns - 1];
+                if columns == 2 {
+                    actions.add_space(actions.text_style_height(&egui::TextStyle::Body) + 4.);
                 }
-                if row_button(ui, i + 1 < count, "Nach unten", &name) {
-                    swap = Some((i, i + 1));
-                }
-                if self.apply.resume.remove == Some(file.id) {
-                    if row_button(ui, true, "Endgültig löschen", &name) {
-                        delete = Some(i);
+                actions.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = 6.;
+                    design::hint(ui, documents::size(file.bytes as usize));
+                    if row_button(ui, i > 0, "Nach oben", &name) {
+                        swap = Some((i, i - 1));
                     }
-                    if row_button(ui, true, "Behalten", &name) {
-                        self.apply.resume.remove = None;
+                    if row_button(ui, i + 1 < count, "Nach unten", &name) {
+                        swap = Some((i, i + 1));
                     }
-                } else if row_button(ui, true, "Löschen", &name) {
-                    self.confirm_delete = false;
-                    self.erase = Erase::default();
-                    self.apply.resume.remove = Some(file.id);
-                }
+                    if self.apply.resume.remove == Some(file.id) {
+                        if row_button(ui, true, "Endgültig löschen", &name) {
+                            delete = Some(i);
+                        }
+                        if row_button(ui, true, "Behalten", &name) {
+                            self.apply.resume.remove = None;
+                        }
+                    } else if row_button(ui, true, "Löschen", &name) {
+                        self.confirm_delete = false;
+                        self.erase = Erase::default();
+                        self.apply.resume.remove = Some(file.id);
+                    }
+                });
             });
         }
         if let Some((a, b)) = swap {

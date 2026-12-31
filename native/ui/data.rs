@@ -511,12 +511,14 @@ impl App {
         design::title(ui, "Profil öffnen");
         Anchor::Paused.notice(&mut self.focus_content, ui, "Geplante Suchen bleiben aus, bis du ein Profil öffnest. Dann können fällige Suchen sofort online starten.");
         ui.add_space(8.);
-        if self.backup_options(ui)? {
+        if design::surface(ui, |ui| self.backup_options(ui))? {
             return Ok(());
         }
-        ui.add_space(8.);
-        ui.separator();
-        ui.label(design::bold(ui, "Vorhandene Profile", 18.));
+        design::surface(ui, |ui| self.existing_profiles(ui))
+    }
+
+    fn existing_profiles(&mut self, ui: &mut Ui) -> Result<()> {
+        design::section(ui, "Vorhandene Profile");
         design::hint(
             ui,
             "Beim Öffnen eines Profils bleiben alle anderen Profile unverändert.",
@@ -535,7 +537,7 @@ impl App {
         if self.data.backup.is_none() {
             let compact = self.settings_in_bar(ui.ctx());
             if !compact {
-                ui.heading("Sicherung und Wiederherstellung");
+                design::section(ui, "Sicherung und Wiederherstellung");
             }
             if !recovery {
                 let details = if compact {
@@ -547,11 +549,14 @@ impl App {
                     "JobFINDER sichert alle Profile mit Stellen, Bewerbungen, Entwürfen, {details}. API-Schlüssel und unfertige Eingaben beim Import sind ausgenommen."
                 ));
                 ui.label(if compact { scope.small() } else { scope });
-                ui.label(design::bold(
-                    ui,
-                    "Die Datei ist unverschlüsselt. Speichere sie geschützt.",
-                    17.,
-                ));
+                ui.label(
+                    design::bold(
+                        ui,
+                        "Die Datei ist unverschlüsselt. Speichere sie geschützt.",
+                        17.,
+                    )
+                    .color(ui.visuals().warn_fg_color),
+                );
             }
             design::hint(
                 ui,
@@ -702,12 +707,15 @@ impl App {
 
     /// True after the workspace was replaced or extended: the caller must not go on drawing.
     pub(super) fn data(&mut self, ui: &mut Ui) -> Result<bool> {
-        if self.backup_options(ui)? {
+        if design::surface(ui, |ui| self.backup_options(ui))? {
             return Ok(true);
         }
+        design::surface(ui, |ui| self.import_and_export(ui))
+    }
+
+    fn import_and_export(&mut self, ui: &mut Ui) -> Result<bool> {
         if self.id != 0 {
-            ui.add_space(12.);
-            ui.heading("Tabellen für dieses Profil");
+            design::section(ui, "Tabellen für dieses Profil");
             design::hint(
                 ui,
                 "Exporte enthalten auch Notizen und Bewerbungsstatus. Beim Import prüfst du die Vorschau. Vorhandene Stellen bleiben erhalten.",
@@ -761,9 +769,9 @@ impl App {
             if self.data.transfer.is_some() {
                 return Ok(true);
             }
+            ui.separator();
         }
-        ui.add_space(12.);
-        ui.heading("Daten aus der früheren Version");
+        design::section(ui, "Daten aus der früheren Version");
         design::hint(
             ui,
             "Beende die alte Version und wähle eine Kopie der SQLite-Datenbank (Stand 0008). Die Kopie bleibt unverändert. Alte Profile kommen als neue Profile hinzu.",

@@ -45,8 +45,13 @@ impl App {
                     .iter()
                     .find(|(id, _)| *id == profile)
                     .map_or("anderem Profil", |(_, name)| name.as_str());
-                ui.label(design::bold(ui, "Formular bereits verwendet", 18.));
-                ui.label(format!("Die Versandsperre gehört zu einer anderen Bewerbung im Profil „{name}“. Prüfe dort den Versand. Diese Stelle bleibt unverändert."));
+                design::badge(ui, "Formular bereits verwendet", design::Tone::Warning);
+                design::paragraph(
+                    ui,
+                    format!(
+                        "Die Versandsperre gehört zu einer anderen Bewerbung im Profil „{name}“. Prüfe dort den Versand. Diese Stelle bleibt unverändert."
+                    ),
+                );
                 if ui
                     .add_enabled(
                         !self.busy(),
@@ -69,15 +74,21 @@ impl App {
                 }
             }
             FormOwner::Ambiguous => {
-                ui.label("Mehrere Bewerbungen verweisen auf dasselbe Formular. Die Sperre bleibt bestehen. Prüfe den Eingang im Portal und die Bewerbungen in allen Profilen.");
+                design::paragraph(
+                    ui,
+                    "Mehrere Bewerbungen verweisen auf dasselbe Formular. Die Sperre bleibt bestehen. Prüfe den Eingang im Portal und die Bewerbungen in allen Profilen.",
+                );
             }
             FormOwner::Missing => {
                 check_delivery(ui, false);
                 return Ok(false);
             }
             FormOwner::Unassigned => {
-                ui.label(design::bold(ui, "Versandsperre ohne Zuordnung", 18.));
-                ui.label("Die Sperre gilt für alle Profile. Nach einem Import, einer Wiederherstellung oder einer Profillöschung kann die ursprüngliche Bewerbung fehlen. Prüfe alle Profile, das Postfach und das Portal. Bei Unsicherheit die Sperre beibehalten.");
+                design::badge(ui, "Versandsperre ohne Zuordnung", design::Tone::Warning);
+                design::paragraph(
+                    ui,
+                    "Die Sperre gilt für alle Profile. Nach einem Import, einer Wiederherstellung oder einer Profillöschung kann die ursprüngliche Bewerbung fehlen. Prüfe alle Profile, das Postfach und das Portal. Bei Unsicherheit die Sperre beibehalten.",
+                );
                 design::hint(ui, address);
                 ui.checkbox(
                     &mut self.assist.unsent,

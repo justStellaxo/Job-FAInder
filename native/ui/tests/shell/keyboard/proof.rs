@@ -258,3 +258,47 @@ fn resolving_an_uncertain_status_from_the_report_shows_and_corrects_the_proposed
     );
     Ok(())
 }
+
+#[test]
+fn a_wrapped_proof_link_has_one_named_tab_stop_and_a_visible_export_warning() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    ctx.style_mut(|s| s.animation_time = 0.);
+    let title = "Produktentwicklung und Nutzungsforschung für barrierefreie Fahrkartenautomaten";
+    let mut entry = application(title, "Beworben", "2026-12-03");
+    entry.job.company = "Beispiel für einen besonders langen Arbeitgebernamen".into();
+    entry.channel = "E-Mail".into();
+    entry.origin = "Aushang".into();
+    app.w.entries.insert("doc".into(), entry);
+    app.w.entries.insert(
+        "pending".into(),
+        application("Zweite Stelle", "Versand prüfen", ""),
+    );
+    app.open_page(Page::Report);
+    let size = egui::vec2(425., 2200.);
+    let out = settled(&mut app, &ctx, size);
+    let link = find(&out, "03.12.2026 · Produktentwicklung").unwrap();
+    let bounds = link.bounds().unwrap();
+    assert!(
+        bounds.height() > 38.,
+        "link only covers one line: {bounds:?}"
+    );
+    assert!(
+        focusable(&out)
+            .iter()
+            .all(|(_, name)| !name.trim().is_empty())
+    );
+    let at = |s: &str| {
+        out.shapes
+            .iter()
+            .find_map(|shape| match &shape.shape {
+                Shape::Text(t) if t.galley.text().contains(s) => Some(t.pos.y),
+                _ => None,
+            })
+            .unwrap()
+    };
+    assert!(at("mit ungeklärtem Versand") < at("Als PDF speichern"));
+    press_at(&mut app, &ctx, size, "03.12.2026 · Produktentwicklung");
+    assert_eq!(app.selected.as_deref(), Some("doc"));
+    Ok(())
+}

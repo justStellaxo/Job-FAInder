@@ -121,7 +121,7 @@ pub(super) fn log(e: &mut Entry, text: String) {
 fn notes(ui: &mut Ui, e: &mut Entry, editing: &mut bool, owner: (i64, &str)) -> bool {
     // Keep the text available for the history without copying it on every redraw.
     let mut text = std::borrow::Cow::Borrowed(e.notes.as_str());
-    let label = ui.label("Notizen").id;
+    let label = ui.label(design::bold(ui, "Notizen", 16.)).id;
     let response = ui
         .add(
             egui::TextEdit::multiline(&mut text)
@@ -464,23 +464,27 @@ impl App {
             ),
         ] {
             if !day.is_empty() {
-                ui.colored_label(Color32::DARK_RED, format!("{text}: {day}"));
+                ui.colored_label(ui.visuals().error_fg_color, format!("{text}: {day}"));
             }
         }
         if e.closed && !e.job.details.expired() {
             ui.colored_label(
-                Color32::DARK_RED,
+                ui.visuals().error_fg_color,
                 "Der Arbeitgeber hat die Anzeige geschlossen.",
             );
         }
         let mut open = None;
         if !self.detail.prior.is_empty() {
-            ui.group(|ui| {
-                ui.strong(if self.detail.applied_before() {
-                    "Für diese Stelle gibt es schon eine Bewerbung"
-                } else {
-                    "Ähnliche Bewerbung bei diesem Arbeitgeber"
-                });
+            ui.scope(|ui| {
+                design::badge(
+                    ui,
+                    if self.detail.applied_before() {
+                        "Für diese Stelle gibt es schon eine Bewerbung"
+                    } else {
+                        "Ähnliche Bewerbung bei diesem Arbeitgeber"
+                    },
+                    design::Tone::Warning,
+                );
                 for p in self.detail.prior.iter().take(5) {
                     if let Some(k) = &p.key {
                         if design::link(ui, &p.text).clicked() {
@@ -521,13 +525,13 @@ impl App {
             });
         }
         if !self.detail.cautions.is_empty() {
-            ui.group(|ui| {
-                ui.strong("Vor der Bewerbung genauer prüfen");
+            ui.scope(|ui| {
+                design::badge(ui, "Vor der Bewerbung genauer prüfen", design::Tone::Warning);
                 for hint in &self.detail.cautions {
-                    ui.label(format!("{}:", hint.label));
+                    ui.label(design::bold(ui, hint.label, 17.));
                     design::explanation(ui, format!("„{}“", hint.passage));
                 }
-                ui.small("Automatische Textsuche. Ein Treffer beweist nichts, und ohne Treffer ist eine Anzeige nicht geprüft.");
+                design::explanation(ui, "Automatische Textsuche. Ein Treffer beweist nichts, und ohne Treffer ist eine Anzeige nicht geprüft.");
             });
         }
         if let Some(other) = separate {
@@ -559,7 +563,6 @@ impl App {
             return Ok(());
         }
         let owner = self.w.status_key(key);
-        let tracker = self.w.tracker(key);
         let e = &self.w.entries[&owner];
         let independent = self.w.separate_applications(key);
         let ambiguous = independent && owner != key;
@@ -587,10 +590,80 @@ impl App {
                 ));
             }
         }
+        let (decision, advance, request) = design::surface(ui, |ui| {
+            let actions = self.posting_actions(ui, key, &owner, ambiguous);
+            ui.add_space(5.);
+            overview::description(ui, key, &self.w.entries[key], &mut self.detail.pay_region);
+            actions
+        });
+        let application = if ambiguous { key } else { &owner };
+        ui.spacing_mut().item_spacing.y = 8.;
+        let (export_follow_up, appointment) = design::surface(ui, |ui| {
+            self.tracking(ui, key, application, independent, proof_at_top, request)
+        })?;
+        if let Some(status) = decision
+            && self.correction.take().is_none_or(|c| c.valid(&self.w, key))
+        {
+            self.decide(key, &status)?;
+        }
+        if let Some(day) = export_follow_up {
+            let text = self.follow_up_calendar(key, day)?;
+            self.save_calendar("Wiedervorlage.ics", &text)?;
+        }
+        if let Some(text) = appointment {
+            self.save_calendar("Termin.ics", &text)?;
+        }
+        if advance && self.reminders.origin.is_none() && !self.report.opened {
+            if let Some(next) = self.next_new(key) {
+                self.select_row(next);
+            } else {
+                self.navigate(self.page, true);
+            }
+            return Ok(());
+        }
+        let e = self.w.entries.get_mut(key).unwrap();
+        if e.job.source != "Demo"
+            && let Some(company) = e.employer()
+        {
+            if ui.button("Firmennamen mit SearXNG recherchieren").clicked() {
+                let (url, company) = (self.local_url.clone(), company.to_owned());
+                self.launch_cancellable("Firmenrecherche …", move |cancel| {
+                    Event::Research(crate::search::research(&url, &company, cancel))
+                });
+                return Ok(());
+            }
+            for item in &e.research {
+                if web_url(&item.url).is_some() {
+                    let title = if item.title.trim().is_empty() {
+                        &item.url
+                    } else {
+                        &item.title
+                    };
+                    design::external(ui, title, &item.url);
+                    design::explanation(ui, &item.snippet);
+                }
+            }
+        }
+        self.application(ui, key, request)?;
+        if self.selected.as_deref() == Some(key) {
+            Section::Form.show(ui, request, |ui| self.assist(ui, key))?;
+        }
+        Ok(())
+    }
+
+    fn posting_actions(
+        &mut self,
+        ui: &mut Ui,
+        key: &str,
+        owner: &str,
+        ambiguous: bool,
+    ) -> (Option<String>, bool, Option<Section>) {
+        let e = &self.w.entries[owner];
         let mut decision = None;
         let mut advance = false;
-        let handing_over = self.handing_over(&owner);
-        ui.separator();
+        let mut request = self.detail.request.take();
+        let start = self.jump_links(ui, key, &e.status, &mut request);
+        let handing_over = self.handing_over(owner);
         if handing_over {
             ui.label("Die Browserassistenz läuft. Danach kannst du den Status ändern.");
         }
@@ -603,6 +676,7 @@ impl App {
             self.status = "Die Bewerbung hat sich geändert. Bitte den Status erneut prüfen.".into();
         }
         ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 8.;
             if ambiguous {
                 return;
             }
@@ -632,7 +706,8 @@ impl App {
             if e.status == "Neu" {
                 let zone = ui.add_sized(
                     [180., 32.],
-                    egui::Label::new("← Hier wischen →").sense(egui::Sense::DRAG),
+                    egui::Label::new(RichText::new("← Hier wischen →").color(design::MUTED))
+                        .sense(egui::Sense::DRAG),
                 );
                 if zone.drag_started()
                     && let Some(start) = ui.input(|i| i.pointer.press_origin())
@@ -680,7 +755,6 @@ impl App {
                 format!("Alt+I ignorieren  ·  Alt+M merken  ·  {UNDO_KEY} rückgängig"),
             );
         }
-        let mut request = self.detail.request.take();
         if !ambiguous
             && !handing_over
             && e.status == "Versand prüfen"
@@ -693,12 +767,15 @@ impl App {
                 }
             });
         }
-        if self.jump_links(ui, key, &e.status, &mut request) {
+        if start {
             decision = Some("In Arbeit".into());
         }
         if let Some(stage) = self.correction.as_ref().map(|c| c.stage.clone()) {
-            ui.strong(format!("Status auf „{stage}“ korrigieren?"));
-            ui.label("Das zieht keine versandte Bewerbung zurück. Eine Sperre der Browserassistenz bleibt bestehen. Bisherige Angaben zu Datum und Bewerbungsweg werden in den Verlauf verschoben.");
+            design::section(ui, format!("Status auf „{stage}“ korrigieren?"));
+            design::paragraph(
+                ui,
+                "Das zieht keine versandte Bewerbung zurück. Eine Sperre der Browserassistenz bleibt bestehen. Bisherige Angaben zu Datum und Bewerbungsweg werden in den Verlauf verschoben.",
+            );
             ui.horizontal_wrapped(|ui| {
                 if ui.button("Status korrigieren").clicked() {
                     decision = Some(stage);
@@ -708,9 +785,19 @@ impl App {
                 }
             });
         }
-        overview::description(ui, key, &self.w.entries[key], &mut self.detail.pay_region);
-        ui.add_space(6.);
-        ui.separator();
+        (decision, advance, request)
+    }
+
+    fn tracking(
+        &mut self,
+        ui: &mut Ui,
+        key: &str,
+        application: &str,
+        independent: bool,
+        proof_at_top: bool,
+        request: Option<Section>,
+    ) -> Result<(Option<NaiveDate>, Option<String>)> {
+        let tracker = self.w.tracker(key);
         // A newly discovered duplicate may already have its own task. Preserve
         // both until the person edits the shared task, even if they edit notes.
         for other in self
@@ -736,35 +823,48 @@ impl App {
             }
         }
         let e = self.w.entries.get_mut(&tracker).unwrap();
-        let note_changed = Section::Tracking.show(ui, request, |ui| {
-            ui.heading("Notizen und Termine");
-            notes(ui, e, &mut self.detail.editing_notes, (self.id, &tracker))
-        });
+        let split = if ui.available_width() >= 840. { 2 } else { 1 };
         let mut task_changed = false;
-        let columns = if ui.available_width() < 420. { 1 } else { 2 };
-        ui.columns(columns, |cols| {
-            task_changed |= keyed_field(
-                &mut cols[0],
-                ("follow-up", &tracker),
-                "Wiedervorlage (JJJJ-MM-TT)",
-                &mut e.follow_up,
-            );
-            task_changed |= keyed_field(
-                &mut cols[columns - 1],
-                ("task", &tracker),
-                "Nächste Aufgabe",
-                &mut e.next_task,
-            );
+        let note_changed = Section::Tracking.show(ui, request, |ui| {
+            design::section(ui, "Notizen und Termine");
+            ui.columns(split, |cols| {
+                let changed = notes(
+                    &mut cols[0],
+                    e,
+                    &mut self.detail.editing_notes,
+                    (self.id, &tracker),
+                );
+                let ui = &mut cols[split - 1];
+                let fields = if ui.available_width() < 410. { 1 } else { 2 };
+                ui.columns(fields, |cols| {
+                    task_changed |= keyed_field(
+                        &mut cols[0],
+                        ("follow-up", &tracker),
+                        "Wiedervorlage (JJJJ-MM-TT)",
+                        &mut e.follow_up,
+                    );
+                    task_changed |= keyed_field(
+                        &mut cols[fields - 1],
+                        ("task", &tracker),
+                        "Nächste Aufgabe",
+                        &mut e.next_task,
+                    );
+                });
+                changed
+            })
         });
         let follow_up = date(&e.follow_up);
         if follow_up.is_some() {
-            ui.small("Die Kalenderdatei enthält die Aufgabe mit Datum, Stelle, Arbeitgeber, Status und vollständigem Stellenlink.");
+            design::explanation(
+                ui,
+                "Die Kalenderdatei enthält die Aufgabe mit Datum, Stelle, Arbeitgeber, Status und vollständigem Stellenlink.",
+            );
         }
         let export_follow_up =
             follow_up.filter(|_| ui.button("Wiedervorlage als Kalenderdatei (ICS)").clicked());
         if !e.follow_up.is_empty() && follow_up.is_none() {
             ui.colored_label(
-                Color32::DARK_RED,
+                ui.visuals().error_fg_color,
                 "Wiedervorlage: Datum prüfen, z. B. 2027-01-15.",
             );
         }
@@ -777,7 +877,6 @@ impl App {
             self.approved = false;
             self.save_typing(ui.ctx(), Some(&tracker))?;
         }
-        let application = if ambiguous { key } else { &owner };
         let e = self.w.entries.get_mut(application).unwrap();
         let application_changed = !proof_at_top
             && report::application_fields(ui, e, request, application, &mut self.undo);
@@ -806,7 +905,7 @@ impl App {
                     ui.label(old.details.summary());
                     attribution(ui, &old, e.board.as_ref());
                     if old.has_description() {
-                        ui.label(&old.description);
+                        design::paragraph(ui, &old.description);
                     } else {
                         ui.label("Kein Anzeigentext gespeichert.");
                     }
@@ -852,7 +951,7 @@ impl App {
                                 if ui.button("Text kopieren").clicked() {
                                     ui.ctx().copy_text(item.text.clone());
                                 }
-                                ui.label(&item.text);
+                                design::paragraph(ui, &item.text);
                             });
                     }
                 });
@@ -886,55 +985,7 @@ impl App {
                 self.saved("Unveränderte Fassung gespeichert");
             }
         }
-        if let Some(status) = decision
-            && self.correction.take().is_none_or(|c| c.valid(&self.w, key))
-        {
-            self.decide(key, &status)?;
-        }
-        if let Some(day) = export_follow_up {
-            let text = self.follow_up_calendar(key, day)?;
-            self.save_calendar("Wiedervorlage.ics", &text)?;
-        }
-        if let Some(text) = appointment {
-            self.save_calendar("Termin.ics", &text)?;
-        }
-        if advance && self.reminders.origin.is_none() && !self.report.opened {
-            if let Some(next) = self.next_new(key) {
-                self.select_row(next);
-            } else {
-                self.navigate(self.page, true);
-            }
-            return Ok(());
-        }
-        let e = self.w.entries.get_mut(key).unwrap();
-        if e.job.source != "Demo"
-            && let Some(company) = e.employer()
-        {
-            if ui.button("Firmennamen mit SearXNG recherchieren").clicked() {
-                let (url, company) = (self.local_url.clone(), company.to_owned());
-                self.launch_cancellable("Firmenrecherche …", move |cancel| {
-                    Event::Research(crate::search::research(&url, &company, cancel))
-                });
-                return Ok(());
-            }
-            for item in &e.research {
-                if web_url(&item.url).is_some() {
-                    let title = if item.title.trim().is_empty() {
-                        &item.url
-                    } else {
-                        &item.title
-                    };
-                    design::external(ui, title, &item.url);
-                    design::explanation(ui, &item.snippet);
-                }
-            }
-        }
-        ui.spacing_mut().item_spacing.y = 8.;
-        self.application(ui, key, request)?;
-        if self.selected.as_deref() == Some(key) {
-            Section::Form.show(ui, request, |ui| self.assist(ui, key))?;
-        }
-        Ok(())
+        Ok((export_follow_up, appointment))
     }
 }
 

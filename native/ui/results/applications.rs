@@ -164,132 +164,139 @@ impl App {
             };
             let tracker = self.w.tracker(key);
             let task = &self.w.entries[&tracker];
-            ui.separator();
-            ui.add_space(3.);
-            ui.horizontal_wrapped(|ui| {
-                let title = if job.title.trim().is_empty() {
-                    if e.initiative {
-                        "Initiativbewerbung"
-                    } else {
-                        "Stelle ohne Titel"
+            let employer = job.employer_name(e.board.as_ref());
+            posting_row(ui, employer, |ui| {
+                // Keep the title and source together. On wide screens
+                // align dates and next steps across the whole work list.
+                let columns = if ui.available_width() >= 710. { 2 } else { 1 };
+                ui.columns(columns, |cols| {
+                    let ui = &mut cols[0];
+                    ui.horizontal_wrapped(|ui| {
+                        let title = posting_title(job, e.initiative);
+                        let link = design::rich_link(ui, design::bold(ui, title, 21.).color(NAVY), true);
+                        if matches!(&self.focus_content, Some(PageFocus::Posting(old)) if old == key) {
+                            link.request_focus();
+                            link.scroll_to_me(None);
+                            self.focus_content = None;
+                        }
+                        if link.clicked() {
+                            open = Some(key.clone());
+                        }
+                        status_badge(ui, label);
+                        if !details::sent(status)
+                            && let Some(text) = prepared
+                            && label != text
+                        {
+                            design::hint(ui, text);
+                        }
+                    });
+                    ui.horizontal_wrapped(|ui| {
+                        let company = employer.unwrap_or("Arbeitgeber nicht angegeben");
+                        let location = if job.location.is_empty() {
+                            "Ort nicht angegeben"
+                        } else {
+                            &job.location
+                        };
+                        if employer_line(
+                            ui,
+                            company,
+                            &format!("  ·  {location}  ·  {}", job.source),
+                        ) {
+                            open = Some(key.clone());
+                        }
+                    });
+                    if !details::sent(status) && details::sent(&owner.status) {
+                        if self.w.separate_applications(key) {
+                            design::hint(
+                                ui,
+                                "Zu dieser Stelle gibt es bereits mehrere Bewerbungen.",
+                            );
+                        } else {
+                            design::hint(
+                                ui,
+                                format!("Anderer Fundort: {} · {}", owner.job.source, owner.status),
+                            );
+                        }
                     }
-                } else {
-                    &job.title
-                };
-                let link = as_link(ui.link(design::bold(ui, title, 21.).color(NAVY)));
-                if matches!(&self.focus_content, Some(PageFocus::Posting(old)) if old == key) {
-                    link.request_focus();
-                    link.scroll_to_me(None);
-                    self.focus_content = None;
-                }
-                if link.clicked() {
-                    open = Some(key.clone());
-                }
-                let color = if status == "Versand prüfen" {
-                    ui.visuals().warn_fg_color
-                } else {
-                    ACCENT
-                };
-                ui.label(design::bold(ui, label, 16.).color(color));
-                if !details::sent(status)
-                    && let Some(text) = prepared
-                    && label != text
-                {
-                    design::hint(ui, text);
-                }
-            });
-            ui.horizontal_wrapped(|ui| {
-                let company = job
-                    .employer_name(e.board.as_ref())
-                    .unwrap_or("Arbeitgeber nicht angegeben");
-                let location = if job.location.is_empty() {
-                    "Ort nicht angegeben"
-                } else {
-                    &job.location
-                };
-                if employer_line(ui, format!("{company}  ·  {location}  ·  {}", job.source)) {
-                    open = Some(key.clone());
-                }
-                if details::sent(status) && status != "Versand prüfen" {
-                    if let Some(day) = details::date(&e.applied_on) {
-                        design::hint(ui, format!("Beworben am {}", day.format("%d.%m.%Y")));
-                    } else {
-                        ui.colored_label(ui.visuals().warn_fg_color, "Bewerbungsdatum prüfen");
+                    if status == "Versand prüfen" {
+                        ui.colored_label(
+                            ui.visuals().warn_fg_color,
+                            "Eingang klären, bevor du dich erneut bewirbst.",
+                        );
+                    } else if job != &e.job
+                        && details::differs(
+                            &job.with_employer(e.board.as_ref()),
+                            &e.job.with_employer(e.board.as_ref()),
+                        )
+                    {
+                        design::hint(ui, "Die Anzeige hat sich seit der Bewerbung geändert.");
                     }
-                }
+                    if !details::sent(status) {
+                        if e.closed || job.details.expired() || !e.missing_since.is_empty() {
+                            ui.colored_label(
+                                ui.visuals().warn_fg_color,
+                                "Verfügbarkeit der Stelle prüfen",
+                            );
+                        } else if let Some(day) = parse_date(&job.details.expires) {
+                            design::hint(
+                                ui,
+                                format!("Bewerbungsfrist: {}", day.format("%d.%m.%Y")),
+                            );
+                        }
+                    }
+                    if columns == 2 {
+                        attribution(ui, job, e.board.as_ref());
+                    }
+                    let ui = &mut cols[columns - 1];
+                    if !matches!(status, "Absage" | "Zurückgezogen")
+                        && let Some((when, title)) = e
+                            .appointments
+                            .iter()
+                            .filter_map(|a| Some((a.starts_at()?, a.title.trim())))
+                            .filter(|(at, _)| *at > now - chrono::Duration::minutes(1))
+                            .min()
+                    {
+                        let name = if title.is_empty() {
+                            String::new()
+                        } else {
+                            format!(" · {title}")
+                        };
+                        ui.label(design::bold(
+                            ui,
+                            format!("Nächster Termin: {}{name}", when.format("%d.%m.%Y %H:%M")),
+                            16.,
+                        ));
+                    }
+                    if self.w.follow_up_visible(&tracker) {
+                        if let Some(day) = details::date(&task.follow_up) {
+                            ui.label(design::bold(
+                                ui,
+                                format!("Wiedervorlage: {}", day.format("%d.%m.%Y")),
+                                16.,
+                            ));
+                        } else {
+                            ui.colored_label(
+                                ui.visuals().warn_fg_color,
+                                format!("Wiedervorlage prüfen: {}", task.follow_up),
+                            );
+                        }
+                    }
+                    if !task.next_task.trim().is_empty() {
+                        ui.label(format!("Nächste Aufgabe: {}", task.next_task));
+                    }
+                    note_preview(ui, &task.notes);
+                    if details::sent(status) && status != "Versand prüfen" {
+                        if let Some(day) = details::date(&e.applied_on) {
+                            design::hint(ui, format!("Beworben am {}", day.format("%d.%m.%Y")));
+                        } else {
+                            ui.colored_label(ui.visuals().warn_fg_color, "Bewerbungsdatum prüfen");
+                        }
+                    }
+                    if columns == 1 {
+                        attribution(ui, job, e.board.as_ref());
+                    }
+                });
             });
-            if !details::sent(status) && details::sent(&owner.status) {
-                if self.w.separate_applications(key) {
-                    design::hint(ui, "Zu dieser Stelle gibt es bereits mehrere Bewerbungen.");
-                } else {
-                    design::hint(
-                        ui,
-                        format!("Anderer Fundort: {} · {}", owner.job.source, owner.status),
-                    );
-                }
-            }
-            if status == "Versand prüfen" {
-                ui.colored_label(
-                    ui.visuals().warn_fg_color,
-                    "Eingang klären, bevor du dich erneut bewirbst.",
-                );
-            } else if job != &e.job
-                && details::differs(
-                    &job.with_employer(e.board.as_ref()),
-                    &e.job.with_employer(e.board.as_ref()),
-                )
-            {
-                design::hint(ui, "Die Anzeige hat sich seit der Bewerbung geändert.");
-            }
-            if !matches!(status, "Absage" | "Zurückgezogen")
-                && let Some((when, title)) = e
-                    .appointments
-                    .iter()
-                    .filter_map(|a| Some((a.starts_at()?, a.title.trim())))
-                    .filter(|(at, _)| *at > now - chrono::Duration::minutes(1))
-                    .min()
-            {
-                let name = if title.is_empty() {
-                    String::new()
-                } else {
-                    format!(" · {title}")
-                };
-                ui.label(design::bold(
-                    ui,
-                    format!("Nächster Termin: {}{name}", when.format("%d.%m.%Y %H:%M")),
-                    16.,
-                ));
-            }
-            if self.w.follow_up_visible(&tracker) {
-                if let Some(day) = details::date(&task.follow_up) {
-                    ui.label(design::bold(
-                        ui,
-                        format!("Wiedervorlage: {}", day.format("%d.%m.%Y")),
-                        16.,
-                    ));
-                } else {
-                    ui.colored_label(
-                        ui.visuals().warn_fg_color,
-                        format!("Wiedervorlage prüfen: {}", task.follow_up),
-                    );
-                }
-            }
-            if !task.next_task.trim().is_empty() {
-                ui.label(format!("Nächste Aufgabe: {}", task.next_task));
-            }
-            note_preview(ui, &task.notes);
-            if !details::sent(status) {
-                if e.closed || job.details.expired() || !e.missing_since.is_empty() {
-                    ui.colored_label(
-                        ui.visuals().warn_fg_color,
-                        "Verfügbarkeit der Stelle prüfen",
-                    );
-                } else if let Some(day) = parse_date(&job.details.expires) {
-                    design::hint(ui, format!("Bewerbungsfrist: {}", day.format("%d.%m.%Y")));
-                }
-            }
-            attribution(ui, job, e.board.as_ref());
-            ui.add_space(3.);
         }
         open
     }

@@ -1,12 +1,18 @@
 # Aufgaben und noch offene Prüfungen
 
-Stand 28.12.2026. Die [Einzelprüfung der bisherigen 172 Kriterien](abnahme-kriterien.md)
+Stand 31.12.2026. Die [Einzelprüfung der bisherigen 172 Kriterien](abnahme-kriterien.md)
 nennt zu jedem Punkt die Anforderung, den Stand und den Beleg. Zum Nachlesen
 gibt es die [Bedienungsanleitung](rust-desktop.md), die
 [Prüfprotokolle](rust-abnahme.md) und den [Vergleich der 19 früheren Funktionsbereiche](funktionsvergleich.md).
 
 Der [Arbeitsplan für 0.2.0](weiterentwicklung.md) beschreibt
 die zusätzlich geprüften Abläufe und die Ziele für die Oberfläche.
+
+## Oberfläche nach 0.4.1
+
+Die neue Navigation, der Einstieg und die sieben Hauptseiten gehören zum
+Entwicklungsstand. Die [Änderungsliste](../CHANGELOG.md#unveröffentlicht)
+beschreibt die Bedienung. Die Pakete der Vorabversion 0.4.1 bleiben unverändert.
 
 ## Lokale KI mit Glimmer
 

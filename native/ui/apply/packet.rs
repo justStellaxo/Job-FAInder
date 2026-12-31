@@ -98,11 +98,14 @@ impl App {
 
     pub(super) fn packet_summary(&self, ui: &mut Ui, e: &Entry) {
         let (names, bytes) = self.contents(e);
-        ui.add_space(4.);
         ui.separator();
-        ui.scope(|ui| {
+        design::section(ui, format!("{} · {}", e.job.title, e.employer_label()));
+        // Read the file list and its recipient together. The approval below
+        // covers both columns, including any warnings on either side.
+        let columns = if ui.available_width() >= 760. { 2 } else { 1 };
+        ui.columns(columns, |cols| {
+            let ui = &mut cols[0];
             ui.spacing_mut().item_spacing.y = 5.;
-            ui.label(design::bold(ui, format!("{} · {}", e.job.title, e.employer_label()), 19.));
             let file = self.output_name(e, &Export::Bundle);
             ui.label(design::bold(ui, format!("PDF-Mappe · {file}"), 17.).color(ACCENT));
             for (i, name) in names.iter().enumerate() {
@@ -120,21 +123,80 @@ impl App {
             if bytes > documents::LARGE {
                 ui.colored_label(ui.visuals().warn_fg_color, format!("Die ausgewählten PDF-Dateien haben bereits {}. Manche Postfächer und Portale erlauben höchstens 5 MB.", documents::size(bytes)));
             }
-            ui.add_space(3.);
+            let ui = &mut cols[columns - 1];
+            ui.spacing_mut().item_spacing.y = 5.;
             let to = documents::recipient(e);
             if self.apply.defer_mail {
                 design::hint(ui, "Die E-Mail bleibt als Entwurf gespeichert. Die Freigabe gilt nur für die ausgewählten Unterlagen.");
             } else if !to.is_empty() {
-                ui.label(format!("E-Mail an {to}"));
+                ui.label(design::bold(ui, format!("E-Mail an {to}"), 17.));
             } else if e.mail_draft.as_ref().is_some_and(|mail| !mail.to.trim().is_empty()) {
                 ui.colored_label(ui.visuals().error_fg_color, "Bitte eine einzelne gültige E-Mail-Adresse eintragen oder das Feld leer lassen.");
             } else {
-                ui.label("Keine E-Mail-Adresse gewählt");
+                ui.label(design::bold(ui, "Keine E-Mail-Adresse gewählt", 17.));
             }
             if e.mail_draft.is_some() && !self.apply.defer_mail {
                 design::hint(ui, format!("{} · Entwurf mit PDF-Mappe als Anhang", self.output_name(e, &Export::Mail)));
             }
-            design::hint(ui, "Die Freigabe erlaubt das Speichern auf diesem Gerät. JobFINDER versendet keine E-Mail.");
         });
+        design::paragraph(
+            ui,
+            "Die Freigabe erlaubt das Speichern auf diesem Gerät. JobFINDER versendet keine E-Mail.",
+        );
     }
+}
+
+#[test]
+fn packet_and_recipient_fit_together_before_the_local_approval_notice() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let app = App::new(Store::open(dir.path())?, false)?;
+    let mut entry = Entry {
+        letter: "Guten Tag".into(),
+        draft: "Erfahrung im Verkauf".into(),
+        ..Default::default()
+    };
+    entry.job.company = "Beispiel".into();
+    entry.job.title = "Verkauf".into();
+    entry.job.details.email = "jobs@example.invalid".into();
+    let ctx = egui::Context::default();
+    style(&ctx);
+    for width in [425., 1180.] {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(width, 590.),
+            )),
+            ..Default::default()
+        };
+        let out = ctx.run(input, |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                design::surface(ui, |ui| app.packet_summary(ui, &entry));
+            });
+        });
+        let bounds = |prefix: &str| {
+            out.shapes
+                .iter()
+                .find_map(|s| match &s.shape {
+                    egui::Shape::Text(t) if t.galley.text().starts_with(prefix) => {
+                        let rect = t.visual_bounding_rect();
+                        assert!(s.clip_rect.contains_rect(rect), "{prefix} · {width}");
+                        Some(rect)
+                    }
+                    _ => None,
+                })
+                .unwrap_or_else(|| panic!("{prefix} · {width}"))
+        };
+        let packet = bounds("PDF-Mappe");
+        let last = bounds("2. Lebenslauf (Entwurf)");
+        let recipient = bounds("E-Mail an jobs@example.invalid");
+        let permission = bounds("Die Freigabe erlaubt das Speichern auf diesem Gerät.");
+        assert!(last.bottom().max(recipient.bottom()) < permission.top());
+        if width == 425. {
+            assert!(last.bottom() < recipient.top());
+        } else {
+            assert!(packet.right() < recipient.left());
+            assert!(packet.y_range().intersects(recipient.y_range()));
+        }
+    }
+    Ok(())
 }

@@ -75,19 +75,26 @@ impl Editor {
             self.confirm = None;
         }
         let mut action = None;
+        if !saved.is_empty() {
+            action = self.existing(ui, profile);
+            ui.separator();
+        }
+        field(ui, "Name der neuen Suche", &mut self.name);
         design::hint(
             ui,
-            "Suchfelder, Quellen und Trefferfilter werden in diesem Profil gespeichert.",
+            "Du speicherst Suchfelder, Quellen und Trefferfilter in diesem Profil.",
         );
-        field(ui, "Name der neuen Suche", &mut self.name);
-        if ui.button("Als neue Suche speichern").clicked() {
-            action = Some(Action::Create);
-        }
-        if saved.is_empty() {
-            return action;
-        }
+        let create = if saved.is_empty() {
+            primary(ui, "Als neue Suche speichern")
+        } else {
+            ui.button("Als neue Suche speichern").clicked()
+        };
+        if create { Some(Action::Create) } else { action }
+    }
 
-        ui.separator();
+    fn existing(&mut self, ui: &mut Ui, profile: &Profile) -> Option<Action> {
+        let saved = &profile.saved_searches;
+        let mut action = None;
         let combo = egui::ComboBox::from_id_salt("saved_search")
             .selected_text(&self.selected)
             .width(ui.available_width().min(360.))
@@ -115,9 +122,12 @@ impl Editor {
         }
         summary.push(counted(search.sources.len(), "Quelle", "Quellen"));
         ui.label(design::bold(ui, summary.join(" · "), 17.));
-        ui.small("Laden ersetzt die aktuellen Suchfelder, Quellen und Trefferfilter. Es startet keine Suche.");
+        design::hint(
+            ui,
+            "Laden ersetzt die aktuellen Suchfelder, Quellen und Trefferfilter. Es startet keine Suche.",
+        );
         ui.horizontal_wrapped(|ui| {
-            if ui.button("Suche laden").clicked() {
+            if primary(ui, "Suche laden") {
                 if profile.schedule.hours > 0 {
                     self.confirm = Some(Confirm::Schedule);
                 } else {
@@ -137,6 +147,7 @@ impl Editor {
         let Some(confirm) = &mut self.confirm else {
             return action;
         };
+        ui.add_space(4.);
         let (button, choice) = match confirm {
             Confirm::Rename(new_name) => {
                 field(ui, "Neuer Name der Suche", new_name);
@@ -156,7 +167,14 @@ impl Editor {
             }
             Confirm::Schedule if profile.schedule.hours > 0 => {
                 let schedule = &profile.schedule;
-                ui.label(format!("Die geplante Suche würde künftig alle {} Stunden die Vorgaben von „{name}“ verwenden.", schedule.hours));
+                ui.label(design::bold(
+                    ui,
+                    format!(
+                        "„{name}“ für die geplante Suche alle {} Stunden übernehmen?",
+                        schedule.hours
+                    ),
+                    17.,
+                ));
                 if schedule::due(schedule, Utc::now().timestamp()) {
                     ui.label("Der nächste Lauf beginnt erst nach einem vollen Intervall.");
                 }
@@ -171,7 +189,10 @@ impl Editor {
                     .iter()
                     .any(|s| matches!(s.name.as_str(), "SearXNG" | "Adzuna"))
                 {
-                    ui.label("Websuche und Adzuna erhalten bei Auswahl Suchbegriffe und Ort. Die Websuche leitet beides an Suchmaschinen weiter.");
+                    design::explanation(
+                        ui,
+                        "Websuche und Adzuna erhalten bei Auswahl Suchbegriffe und Ort. Die Websuche leitet beides an Suchmaschinen weiter.",
+                    );
                 }
                 (
                     "Laden und für geplante Suche übernehmen",
@@ -208,6 +229,10 @@ impl App {
                     self.finder.saved.controls(ui, &self.w.profile)
                 })
                 .inner
+            });
+        ui.ctx()
+            .accesskit_node_builder(section.header_response.id, |node| {
+                node.set_expanded(section.body_returned.is_some());
             });
         if let Some(action) = section.body_returned.flatten() {
             self.edit_search(action)?;

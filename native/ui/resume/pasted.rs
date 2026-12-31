@@ -149,8 +149,7 @@ fn editor(ui: &mut Ui, label: &str, text: &mut String, focus: &mut bool) -> egui
 
 impl Paste {
     fn input(&mut self, ui: &mut Ui) -> Step {
-        design::title(ui, "Profil einfügen");
-        design::hint(
+        design::explanation(
             ui,
             if cfg!(target_os = "macos") {
                 "Öffne dein Profil bei LinkedIn, XING oder Greenhouse. Blende alle Abschnitte ein. Mit ⌘A und ⌘C kopierst du die Seite, hier fügst du sie mit ⌘V ein."
@@ -221,8 +220,7 @@ impl Paste {
         let review = self.review.as_mut().expect("prepared preview");
         let first = self.owner == 0;
         let p = &mut review.preview;
-        design::title(ui, &format!("{} · Vorschau", p.source));
-        design::hint(
+        design::explanation(
             ui,
             format!(
                 "{} Zeilen ausgelassen. Entferne fremde oder falsche Angaben. Der übernommene Lebenslauf gilt als von dir bestätigt.",
@@ -355,7 +353,14 @@ impl App {
             input.owner == self.id,
             "Die Vorschau gehört zu einem anderen Profil."
         );
-        let step = input.render(ui, &self.w.profile, self.busy());
+        if !input.editing_raw
+            && let Some(review) = &input.review
+        {
+            design::title(ui, &format!("{} · Vorschau", review.preview.source));
+        } else {
+            design::title(ui, "Profil einfügen");
+        }
+        let step = design::surface(ui, |ui| input.render(ui, &self.w.profile, self.busy()));
         let result = match step {
             Step::Wait => Ok(()),
             Step::Edit => {

@@ -47,6 +47,25 @@ pub(super) struct State {
 
 mod retry;
 
+/// The latest result stands on its own. Older searches share one list,
+/// with a stable parent ID when a new run moves the previous one down.
+fn run_list(ui: &mut Ui, runs: &[Run], mut row: impl FnMut(&mut Ui, usize, &Run)) {
+    let Some((latest, earlier)) = runs.split_first() else {
+        return;
+    };
+    design::surface(ui, |ui| row(ui, 0, latest));
+    if !earlier.is_empty() {
+        design::surface(ui, |ui| {
+            for (index, run) in earlier.iter().enumerate() {
+                if index > 0 {
+                    ui.separator();
+                }
+                row(ui, index + 1, run);
+            }
+        });
+    }
+}
+
 impl App {
     pub(super) fn show_run(&mut self, n: usize, fresh: bool) {
         if n >= self.w.runs.len() {
@@ -121,31 +140,32 @@ impl App {
         let mut open = None;
         let mut adjust = false;
         if runs.is_empty() {
-            ui.add_space(16.);
-            if idle {
-                ui.heading("Noch keine Suche ausgeführt.");
-                ui.label(
-                    "Hier kannst du frühere Treffer öffnen und fehlende Quellen erneut abfragen.",
-                );
-                adjust = primary(ui, "Zur Suche");
-            } else if self.live.is_none() {
-                ui.heading("Die erste Suche ist noch nicht gespeichert");
-                design::hint(
-                    ui,
-                    "Wähle unten „Erneut speichern“, um sie in den Verlauf zu übernehmen.",
-                );
-            } else {
-                ui.heading("Die erste Suche läuft noch");
-                design::hint(
-                    ui,
-                    "Nach dem Speichern erscheint hier das Ergebnis jeder Quelle.",
-                );
-            }
-            again = self.employers(ui, idle);
+            design::surface(ui, |ui| {
+                if idle {
+                    design::section(ui, "Noch keine Suche ausgeführt.");
+                    design::hint(
+                        ui,
+                        "Nach deiner ersten Suche kannst du hier Treffer öffnen und fehlende Quellen erneut abfragen.",
+                    );
+                    adjust = primary(ui, "Zur Suche");
+                } else if self.live.is_none() {
+                    design::section(ui, "Die erste Suche ist noch nicht gespeichert");
+                    design::hint(
+                        ui,
+                        "Wähle unten „Erneut speichern“, um sie in den Verlauf zu übernehmen.",
+                    );
+                } else {
+                    design::section(ui, "Die erste Suche läuft noch");
+                    design::hint(
+                        ui,
+                        "Nach dem Speichern erscheint hier das Ergebnis jeder Quelle.",
+                    );
+                }
+            });
+            again = Self::employers(ui, self.id, &self.w, idle);
         }
-        let shown = PER_PAGE + self.history.more;
-        for (index, run) in runs.iter().enumerate().take(shown) {
-            ui.separator();
+        let shown = (PER_PAGE + self.history.more).min(runs.len());
+        run_list(ui, &runs[..shown], |ui, index, run| {
             // The newest run is prepended. Anchor toggles to the same run
             // when a scheduled search finishes while its report is open.
             ui.push_id(("history", self.id, runs.len() - index), |ui| {
@@ -154,7 +174,7 @@ impl App {
                 let empty = index == 0 && run.keys.is_empty();
                 if empty {
                     let reason = empty_hint(run);
-                    design::hint(ui, &reason);
+                    design::paragraph(ui, &reason);
                     context.push_str(" · ");
                     context.push_str(&reason);
                 }
@@ -205,11 +225,11 @@ impl App {
                 }
             });
             if index == 0
-                && let Some(sources) = self.employers(ui, idle)
+                && let Some(sources) = Self::employers(ui, self.id, &self.w, idle)
             {
                 again = Some(sources);
             }
-        }
+        });
         if target.is_some() {
             self.focus_content = None;
         }
@@ -228,8 +248,8 @@ impl App {
     }
 
     /// Boards of the profile with the state of their last run; returns one to read again.
-    fn employers(&self, ui: &mut Ui, idle: bool) -> Option<Vec<Source>> {
-        let p = &self.w.profile;
+    fn employers(ui: &mut Ui, id: i64, w: &Workspace, idle: bool) -> Option<Vec<Source>> {
+        let p = &w.profile;
         // Adzuna stores a country code in the board field.
         let boards: Vec<_> = p
             .sources
@@ -240,21 +260,25 @@ impl App {
             return None;
         }
         let mut again = None;
-        ui.separator();
         let title = format!("Beobachtete Firmen · {}", boards.len());
         egui::CollapsingHeader::new(design::bold(ui, title, 17.))
-            .id_salt(("employers", self.id))
+            .id_salt(("employers", id))
             .show(ui, |ui| {
-                again = self.employer_list(ui, &boards, idle);
+                again = Self::employer_list(ui, w, &boards, idle);
             });
         again
     }
 
-    fn employer_list(&self, ui: &mut Ui, boards: &[&Source], idle: bool) -> Option<Vec<Source>> {
-        let p = &self.w.profile;
+    fn employer_list(
+        ui: &mut Ui,
+        w: &Workspace,
+        boards: &[&Source],
+        idle: bool,
+    ) -> Option<Vec<Source>> {
+        let p = &w.profile;
         let mut again = None;
         let mut jobs: HashMap<(&str, &str), (usize, usize)> = HashMap::new();
-        for e in self.w.entries.values() {
+        for e in w.entries.values() {
             if let Some(s) = &e.board {
                 let count = jobs.entry((&s.name, &s.board)).or_default();
                 if e.missing_since.is_empty() {
@@ -280,8 +304,7 @@ impl App {
                 name.map_or_else(|| label.clone(), |s| format!("{s} · {label}")),
                 17.,
             ));
-            let last = self
-                .w
+            let last = w
                 .runs
                 .iter()
                 .find(|run| run.ok.contains(source) || run.failed.contains(source));
@@ -292,7 +315,7 @@ impl App {
             let fresh = run
                 .fresh
                 .iter()
-                .filter_map(|k| self.w.entries.get(k))
+                .filter_map(|k| w.entries.get(k))
                 .filter(|e| e.board.as_ref() == Some(source))
                 .count();
             let (open, missing) = jobs
@@ -394,30 +417,28 @@ fn summary(ui: &mut Ui, w: &Workspace, run: &Run, excluded: usize) -> String {
         when.push_str(" · geplante Suche");
     }
     ui.horizontal_wrapped(|ui| {
-        ui.label(design::bold(ui, title, 21.));
+        design::section(ui, title);
         design::hint(ui, &when);
     });
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().interact_size.y = 22.;
         let hits = w.represented(&run.keys).count();
         let fresh = w.represented(&run.fresh).count();
-        ui.label(design::bold(
-            ui,
-            format!("{hits} Treffer · {fresh} neu"),
-            17.,
-        ));
-        design::hint(ui, format!("{excluded} ausgeschlossen"));
-        let failed = run.failed.len();
-        if failed == 0 {
-            design::hint(ui, "0 Quellenfehler");
+        let count = format!("{hits} Treffer · {fresh} neu");
+        if fresh > 0 {
+            design::badge(ui, count, design::Tone::Success);
         } else {
-            ui.label(
-                design::bold(ui, format!("{failed} Quellenfehler"), 16.)
-                    .color(ui.visuals().error_fg_color),
-            );
+            ui.label(design::bold(ui, count, 17.));
+        }
+        let failed = run.failed.len();
+        if failed > 0 {
+            design::hint(ui, format!("{excluded} ausgeschlossen"));
+            design::badge(ui, format!("{failed} Quellenfehler"), design::Tone::Warning);
+        } else {
+            design::hint(ui, format!("{excluded} ausgeschlossen · 0 Quellenfehler"));
         }
         if run.logs.last().is_some_and(|s| s == "Suche abgebrochen") {
-            ui.label(design::bold(ui, "Suche abgebrochen", 16.).color(ui.visuals().warn_fg_color));
+            design::badge(ui, "Suche abgebrochen", design::Tone::Warning);
         }
     });
     format!("{title} · {when}")

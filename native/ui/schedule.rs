@@ -314,8 +314,11 @@ impl App {
     }
 
     pub(super) fn schedule_settings(&mut self, ui: &mut Ui) -> Result<()> {
-        ui.heading("Geplante Suche");
-        ui.label("Wiederholt die Suche dieses Profils, solange JobFINDER geöffnet und dieses Profil gewählt ist. War die App geschlossen, wird höchstens eine Suche nachgeholt. Es wird nie automatisch beworben.");
+        design::section(ui, "Geplante Suche");
+        design::explanation(
+            ui,
+            "Die Suche läuft, solange JobFINDER geöffnet und dieses Profil gewählt ist. War die App geschlossen, wird höchstens eine Suche nachgeholt. Es wird nie automatisch beworben.",
+        );
         let s = &mut self.w.profile.schedule;
         let before = s.clone();
         ui.horizontal_wrapped(|ui| {
@@ -370,11 +373,11 @@ impl App {
                     return Ok(());
                 }
             }
-            ui.label(if p.sources.is_empty() || !p.has_query() {
-                "Es fehlen noch Suchbegriff oder Quellen auf der Seite „Suche“.".into()
+            if p.sources.is_empty() || !p.has_query() {
+                ui.label("Ergänze unter „Suche“ die fehlenden Suchbegriffe oder Quellen.");
             } else {
-                format!("Nächste Suche ab {time}")
-            });
+                design::badge(ui, format!("Nächste Suche ab {time}"), design::Tone::Accent);
+            }
         }
         Ok(())
     }

@@ -188,3 +188,17 @@ fn current_page_hover_and_press_keep_text_marker_and_outline_legible() {
             if r.rect.left() == row.left() && r.rect.size() == vec2(3., 20.) && r.fill == ACCENT)));
     }
 }
+
+#[test]
+fn status_labels_and_secondary_text_keep_contrast_on_both_surfaces() {
+    for tone in [Tone::Neutral, Tone::Accent, Tone::Success, Tone::Warning] {
+        let (paper, ink) = tone.colors();
+        assert!(contrast(paper, ink) >= 4.5);
+    }
+    for paper in [Color32::WHITE, CANVAS] {
+        for ink in [NAVY, MUTED, ACCENT, Tone::Warning.colors().1] {
+            assert!(contrast(paper, ink) >= 4.5);
+        }
+        assert!(contrast(paper, OUTLINE) >= 3.);
+    }
+}

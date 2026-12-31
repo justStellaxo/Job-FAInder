@@ -300,3 +300,50 @@ fn shortcuts_and_browser_links_are_recognisable_before_hovering() -> Result<()> 
     }
     Ok(())
 }
+
+#[test]
+fn web_queries_and_local_lists_remain_distinct_when_the_window_narrows() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = start(dir.path())?;
+    click(&mut app, &ctx, "Live-Quellen wählen");
+    for width in [1400., 425.] {
+        let size = egui::vec2(width, 3000.);
+        frame(&mut app, &ctx, size, vec![]);
+        let items = frame(&mut app, &ctx, size, vec![]);
+        let bounds = |name: &str| {
+            let (_, rect, clip) = items.iter().find(|(s, ..)| s == name).unwrap();
+            assert!(clip.contains_rect(*rect), "{name} · {rect:?} · {clip:?}");
+            *rect
+        };
+        let web = bounds("SearXNG");
+        let first = bounds(sources::FEEDS[0]);
+        let second = bounds(sources::FEEDS[1]);
+        assert!(web.bottom() < first.top());
+        if width > 1000. {
+            assert!(first.right() < second.left());
+        } else {
+            assert!(first.bottom() < second.top());
+        }
+    }
+    assert!(app.w.profile.sources.is_empty() && !app.busy());
+    Ok(())
+}
+
+#[test]
+fn clearing_the_portal_filter_keeps_the_editor_ready_for_typing() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = start(dir.path())?;
+    app.finder.portal_filter = "Wien".into();
+    click(&mut app, &ctx, ALL[2]);
+    click(&mut app, &ctx, "Portalfilter zurücksetzen");
+    frame(&mut app, &ctx, TALL, vec![]);
+    frame(
+        &mut app,
+        &ctx,
+        TALL,
+        vec![egui::Event::Text("Pflege".into())],
+    );
+    assert_eq!(app.finder.portal_filter, "Pflege");
+    assert!(app.w.profile.query.is_empty() && !app.busy());
+    Ok(())
+}

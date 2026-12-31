@@ -135,7 +135,7 @@ impl Panel {
     fn draw(&mut self, app: &mut App, ui: &mut Ui, initial: bool) -> Result<bool> {
         match &mut self.phase {
             Phase::Ask { allow, enter_key } => {
-                ui.label(design::bold(ui, "Lebenslauf für diese Stelle", 18.));
+                design::section(ui, "Lebenslauf für diese Stelle");
                 let local = self.source.glimmer.is_some();
                 if local {
                     ui.label("Glimmer verarbeitet die Stellenanzeige und den vollständigen Lebenslauf mit Kontaktdaten auf diesem Rechner.");
@@ -374,7 +374,9 @@ impl App {
                 "Stelle, Profil oder Entwurf geändert. Bitte den Vorschlag neu anfordern.".into();
             return Ok(());
         }
-        let result = ui.group(|ui| panel.draw(self, ui, false)).inner;
+        ui.separator();
+        let result = ui.scope(|ui| panel.draw(self, ui, false)).inner;
+        ui.separator();
         if !matches!(result, Ok(true)) {
             self.apply.tailoring = Some(panel);
         }
@@ -396,7 +398,7 @@ impl App {
         let result = egui::CentralPanel::default()
             .frame(
                 egui::Frame::NONE
-                    .fill(Color32::WHITE)
+                    .fill(design::CANVAS)
                     .inner_margin(egui::Margin::symmetric(margin as i8, 14)),
             )
             .show(ctx, |ui| {
@@ -434,7 +436,7 @@ impl App {
                     let out = ui
                         .push_id(
                             ("proposal", self.id, self.selected.clone(), editing),
-                            |ui| panel.draw(self, ui, initial),
+                            |ui| design::surface(ui, |ui| panel.draw(self, ui, initial)),
                         )
                         .inner;
                     reveal_focus(ui);

@@ -4,22 +4,31 @@ import struct
 import zlib
 from pathlib import Path
 
-ACCENT, WHITE = (16, 106, 91), (255, 255, 255)
+ACCENT, WHITE, MINT = (65, 73, 193), (255, 255, 255), (151, 252, 219)
 SAMPLES = 4
 
 
+def on_segment(x, y, start, end, width):
+    """Round caps keep the check legible at the smallest taskbar sizes."""
+    dx, dy = end[0] - start[0], end[1] - start[1]
+    px, py = x - start[0], y - start[1]
+    t = min(1, max(0, (px * dx + py * dy) / (dx * dx + dy * dy)))
+    return (px - t * dx) ** 2 + (py - t * dy) ** 2 <= (width / 2) ** 2
+
+
 def inside(x: float, y: float) -> tuple[int, int, int] | None:
-    """Colour of a point in the unit square: a magnifying glass on a rounded tile."""
-    radius = 0.22
+    """The same 34-point grid as the in-app wordmark in native/ui/design.rs."""
+    radius = 10 / 34
     dx, dy = max(radius - x, x - 1 + radius, 0), max(radius - y, y - 1 + radius, 0)
     if dx * dx + dy * dy > radius * radius:
         return None
-    ring = ((x - 0.44) ** 2 + (y - 0.42) ** 2) ** 0.5
-    if 0.17 <= ring <= 0.26:
+    x, y = 34 * x - 15, 34 * y - 15
+    ring = (x * x + y * y) ** 0.5
+    if 7 <= ring <= 9.6 or on_segment(x, y, (6, 6), (11, 11), 2.6):
         return WHITE
-    along, across = (x + y - 0.86) / 2**0.5, (x - y - 0.02) / 2**0.5
-    if 0.24 <= along <= 0.52 and abs(across) <= 0.055:
-        return WHITE
+    if ring < 7 and (on_segment(x, y, (-4, 0), (-1, 2.8), 1.88)
+                     or on_segment(x, y, (-1, 2.8), (4, -3), 1.88)):
+        return MINT
     return ACCENT
 
 

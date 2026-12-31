@@ -32,7 +32,7 @@ impl Checked {
         if self.status == Listing::Open && !self.changed && !self.text_missing {
             ui.label(&self.message);
         } else {
-            ui.colored_label(Color32::DARK_RED, &self.message);
+            ui.colored_label(ui.visuals().error_fg_color, &self.message);
             ui.label("Bitte die Anzeige prüfen. Diese Prüfung überträgt keine Bewerbungsdaten.");
         }
     }

@@ -1,11 +1,5 @@
 use super::*;
 
-fn section(ui: &mut Ui) {
-    ui.add_space(12.);
-    ui.separator();
-    ui.add_space(6.);
-}
-
 impl App {
     pub(super) fn settings(&mut self, ui: &mut Ui) -> Result<()> {
         if !self.settings_in_bar(ui.ctx()) {
@@ -32,43 +26,58 @@ impl App {
         if ui.add_enabled_ui(profiles_free, |ui| self.data(ui)).inner? {
             return Ok(());
         }
-        section(ui);
-        ui.heading("Suchprofile");
-        design::hint(
-            ui,
-            "Ein neues Profil hat eigene Stellen, Bewerbungen und Unterlagen. Deine anderen Profile bleiben erhalten.",
-        );
-        let create = ui
-            .add_enabled_ui(profiles_free, |ui| {
+        let create = design::surface(ui, |ui| {
+            design::section(ui, "Suchprofile");
+            design::hint(
+                ui,
+                "Jedes Profil hat eigene Stellen, Bewerbungen und Unterlagen. Deine anderen Profile bleiben erhalten.",
+            );
+            ui.add_enabled_ui(profiles_free, |ui| {
+                ui.set_max_width(ui.available_width().min(540.));
                 field(ui, "Neuer Profilname", &mut self.new_name);
                 ui.button("Profil anlegen").clicked()
             })
-            .inner;
+            .inner
+        });
         if create {
             self.create()?;
             return Ok(());
         }
         if self.id != 0 {
-            ui.add_space(12.);
-            self.schedule_settings(ui)?;
-            section(ui);
-            if ui.add_enabled_ui(free, |ui| self.profile_removal(ui)).inner {
-                self.delete_profile()?;
-                return Ok(());
-            }
+            design::surface(ui, |ui| self.schedule_settings(ui))?;
         }
-        section(ui);
         // Keep the tested values fixed until a pending test returns or is cancelled.
-        ui.add_enabled_ui(self.pending.is_none(), |ui| self.connections(ui));
-        section(ui);
-        ui.heading("Schriftgröße");
-        ui.label(if cfg!(target_os = "macos") {
-            "Mit ⌘ und + oder − vergrößern oder verkleinern. Mit ⌘ und 0 zurücksetzen."
-        } else {
-            "Mit Strg und + oder − vergrößern oder verkleinern. Mit Strg und 0 zurücksetzen."
+        ui.add_enabled_ui(self.pending.is_none(), |ui| {
+            design::surface(ui, |ui| self.search_connection(ui));
+            design::surface(ui, |ui| self.ai_connection(ui));
         });
-        section(ui);
-        ui.heading("Lokale Daten");
+        design::surface(ui, |ui| {
+            design::section(ui, "Schriftgröße");
+            design::hint(
+                ui,
+                if cfg!(target_os = "macos") {
+                    "Mit ⌘ und + oder − vergrößern oder verkleinern. Mit ⌘ und 0 zurücksetzen."
+                } else {
+                    "Mit Strg und + oder − vergrößern oder verkleinern. Mit Strg und 0 zurücksetzen."
+                },
+            );
+            ui.separator();
+            self.local_data(ui);
+        });
+        design::surface(ui, |ui| self.about(ui))?;
+        // Separate irreversible actions from setup and ordinary profile changes.
+        if self.id != 0
+            && design::surface(ui, |ui| {
+                ui.add_enabled_ui(free, |ui| self.profile_removal(ui)).inner
+            })
+        {
+            self.delete_profile()?;
+        }
+        Ok(())
+    }
+
+    fn local_data(&self, ui: &mut Ui) {
+        design::section(ui, "Lokale Daten");
         let backups = self.db.backups();
         if let Some(dir) = backups.parent() {
             ui.label(format!(
@@ -81,12 +90,10 @@ impl App {
             ui,
             "Die Dateien sind unverschlüsselt. Ältere Sicherungen können auch später gelöschte Daten enthalten.",
         );
-        ui.add_space(12.);
-        self.about(ui)
     }
 
-    fn connections(&mut self, ui: &mut Ui) {
-        ui.heading("Websuche mit SearXNG");
+    fn search_connection(&mut self, ui: &mut Ui) {
+        design::section(ui, "Websuche mit SearXNG");
         design::hint(
             ui,
             "Für die mitgelieferte Suche das Feld leer lassen. Die Adresse gilt nur für diese Sitzung. SearXNG leitet Suchbegriffe an Suchmaschinen weiter.",
@@ -104,8 +111,10 @@ impl App {
                 Event::Message(crate::search::probe(&local_url, cancel))
             });
         }
-        ui.add_space(12.);
-        ui.heading("KI · optional");
+    }
+
+    fn ai_connection(&mut self, ui: &mut Ui) {
+        design::section(ui, "KI · optional");
         let mut local = self.glimmer.is_some();
         ui.horizontal_wrapped(|ui| {
             ui.radio_value(&mut local, true, "Glimmer auf diesem Rechner");
@@ -307,7 +316,7 @@ impl App {
 
     fn profile_removal(&mut self, ui: &mut Ui) -> bool {
         ui.heading(
-            design::bold(ui, "Aktuelles Profil löschen", 22.).color(ui.visuals().error_fg_color),
+            design::bold(ui, "Aktuelles Profil löschen", 20.).color(ui.visuals().error_fg_color),
         );
         ui.label("Damit entfernst du auch die Bewerbungen, Suchläufe und Unterlagen dieses Profils. Andere Profile und Versandsperren bleiben erhalten.");
         design::hint(

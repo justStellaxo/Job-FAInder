@@ -71,11 +71,11 @@ fn chips(ui: &mut Ui, terms: &[String]) -> Option<usize> {
         ui.spacing_mut().item_spacing = egui::vec2(7., 5.);
         ui.spacing_mut().button_padding = egui::vec2(11., 4.);
         ui.spacing_mut().interact_size.y = 28.;
+        let fill = ui.visuals().faint_bg_color;
         let widgets = &mut ui.visuals_mut().widgets;
-        widgets.inactive.weak_bg_fill = Color32::from_rgb(227, 242, 237);
-        widgets.inactive.bg_stroke = egui::Stroke::new(1_f32, Color32::from_rgb(173, 209, 196));
-        widgets.hovered.weak_bg_fill = Color32::from_rgb(206, 231, 222);
-        widgets.hovered.bg_stroke = egui::Stroke::new(1_f32, ACCENT);
+        widgets.inactive.weak_bg_fill = fill;
+        widgets.inactive.bg_stroke = egui::Stroke::new(1.0_f32, design::LINE);
+        widgets.hovered.bg_stroke = egui::Stroke::new(1.0_f32, ACCENT);
         for (index, word) in terms.iter().enumerate() {
             let mut chars = word.chars();
             let mut caption: String = chars.by_ref().take(38).collect();
@@ -103,7 +103,13 @@ fn chips(ui: &mut Ui, terms: &[String]) -> Option<usize> {
 }
 
 impl Editor {
-    pub(super) fn fields(&mut self, ui: &mut Ui, query: &mut String, region: &mut String) -> bool {
+    pub(super) fn fields(
+        &mut self,
+        ui: &mut Ui,
+        query: &mut String,
+        region: &mut String,
+        radius: &mut u32,
+    ) -> (bool, bool) {
         let loaded = self.last != *query;
         if loaded {
             self.last.clone_from(query);
@@ -157,7 +163,22 @@ impl Editor {
         if enter {
             r.request_focus();
         }
-        if let Some(index) = chips(ui, &self.terms) {
+        // Below the two inputs, keep role tags on the left and distance
+        // controls under the place. Long terms and ambiguous towns can wrap.
+        // A distance change only affects the local filter, whereas changing
+        // the place also changes what the scheduled sources will receive.
+        let show_radius = *radius > 0 || !region.trim().is_empty();
+        let columns = if ui.available_width() >= 750. && show_radius {
+            2
+        } else {
+            1
+        };
+        let (remove, radius_changed) = ui.columns(columns, |cols| {
+            let remove = chips(&mut cols[0], &self.terms);
+            let changed = show_radius && filter::radius(&mut cols[columns - 1], region, radius);
+            (remove, changed)
+        });
+        if let Some(index) = remove {
             self.terms.remove(index);
             edited = true;
             reset = true;
@@ -179,6 +200,6 @@ impl Editor {
         if changed {
             query.clone_from(&self.last);
         }
-        changed || place_changed
+        (changed || place_changed, radius_changed)
     }
 }

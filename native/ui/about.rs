@@ -70,13 +70,8 @@ impl App {
     }
 
     pub(super) fn about(&mut self, ui: &mut Ui) -> Result<()> {
-        ui.heading("Über JobFINDER");
-        egui::Frame::group(ui.style())
-            .fill(Color32::WHITE)
-            .stroke(egui::Stroke::new(1_f32, design::LINE))
-            .corner_radius(8)
-            .inner_margin(16)
-            .show(ui, |ui| self.versions(ui));
+        design::section(ui, "Über JobFINDER");
+        self.versions(ui);
         ui.horizontal_wrapped(|ui| {
             design::external(ui, "Quelltext", REPOSITORY);
             design::external(

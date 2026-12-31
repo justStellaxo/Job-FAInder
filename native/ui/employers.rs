@@ -28,12 +28,12 @@ fn directory(
     more: &mut usize,
 ) -> Option<Source> {
     let mut selected = None;
-    design::hint(
-        ui,
-        "Der Filter bleibt lokal. Ein Klick ruft die Stellenliste ohne deine Suchbegriffe ab und fügt sie bei Erfolg als Live-Quelle hinzu. Die Listen können internationale Stellen und Anzeigen ohne Volltext enthalten.",
-    );
     const FILTER: &str = "Arbeitgeber nach Name oder Branche filtern";
     let search = field_response(ui, FILTER, FILTER, filter);
+    design::explanation(
+        ui,
+        "Der Filter bleibt lokal. Mit einem Klick rufst du die Stellenliste ohne Suchbegriffe ab. Bei Erfolg kommt sie als Live-Quelle hinzu. Listen können internationale Stellen und Anzeigen ohne Volltext enthalten.",
+    );
     if search.changed() {
         *more = 0;
     }
@@ -47,10 +47,12 @@ fn directory(
     let limit = matches.len().min(batch + *more);
     ui.horizontal_wrapped(|ui| {
         let count = matches.len();
-        design::hint(
+        let count = ui.label(design::bold(
             ui,
             format!("{count} von {COUNT} Arbeitgebern · {limit} angezeigt"),
-        );
+            16.,
+        ));
+        announce(&count, accesskit::Live::Polite);
         if !filter.is_empty() && ui.small_button("Auswahl zurücksetzen").clicked() {
             filter.clear();
             *more = 0;
@@ -60,7 +62,7 @@ fn directory(
     });
     if matches.is_empty() {
         ui.label(
-            "Keine Firma gefunden. Ändere den Filter oder füge oben eine Karriereadresse ein.",
+            "Keine Firma gefunden. Ändere den Filter oder nutze „Arbeitgeber hinzufügen“ für eine Karriereadresse.",
         );
     }
     // A request to reveal more belongs only to the next pass of this directory.
@@ -81,7 +83,7 @@ fn directory(
                 for text in [
                     design::bold(col, name, 17.),
                     RichText::new(format!(" · {sector}{mark}"))
-                        .size(15.)
+                        .small()
                         .color(design::MUTED),
                 ] {
                     text.append_to(
@@ -91,6 +93,11 @@ fn directory(
                         egui::Align::Center,
                     );
                 }
+                // Keep the focus outline while removing the grid of idle borders.
+                let fill = col.visuals().faint_bg_color;
+                let inactive = &mut col.visuals_mut().widgets.inactive;
+                inactive.weak_bg_fill = fill;
+                inactive.bg_stroke = egui::Stroke::NONE;
                 let button = egui::Button::new(job)
                     .wrap()
                     .min_size(egui::vec2(col.available_width(), 36.));
@@ -102,6 +109,11 @@ fn directory(
                 let response = col
                     .add_enabled(!known, button)
                     .on_hover_text(source.label());
+                if !known {
+                    col.ctx().accesskit_node_builder(response.id, |node| {
+                        node.set_description("Stellenliste ohne Suchbegriffe abrufen und bei Erfolg als Live-Quelle hinzufügen");
+                    });
+                }
                 if !known && focus.is_some_and(|start| index >= start) {
                     focus = None;
                     response.request_focus();

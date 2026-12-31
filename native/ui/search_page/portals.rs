@@ -47,12 +47,13 @@ impl App {
                 state.portal_title.clear();
                 state.portal_place.clear();
             }
-            ui.label("Der Filter bleibt lokal. Beim Öffnen eines Links erhält das Portal je nach Anbieter Titel und/oder Ort. Links mit * senden keine Suchbegriffe. Suche dort von Hand.");
+            design::explanation(ui, "Der Filter bleibt lokal. Erst beim Öffnen erhält das Portal je nach Anbieter Titel, Ort oder beides. Links mit * senden keine Suchbegriffe. Suche dort von Hand.");
             let profile = &self.w.profile;
             portal_choice(ui, "Titel für Portale", sources::terms(&profile.query), &mut state.portal_title);
             portal_choice(ui, "Ort für Portale", sources::places(&profile.region), &mut state.portal_place);
             let filter = &mut state.portal_filter;
-            field(ui, "Portale nach Name oder Gruppe filtern", filter);
+            const FILTER: &str = "Portale nach Name oder Gruppe filtern";
+            let search = field_response(ui, FILTER, FILTER, filter);
             let query = fold(filter);
             let title = &state.portal_title;
             let place = &state.portal_place;
@@ -67,6 +68,8 @@ impl App {
                 announce(&count, accesskit::Live::Polite);
                 if !filter.is_empty() && ui.small_button("Portalfilter zurücksetzen").clicked() {
                     filter.clear();
+                    search.request_focus();
+                    search.scroll_to_me(None);
                 }
             });
             let capture = design::link(ui, "Gefundene Stelle von Hand erfassen").clicked();
@@ -80,7 +83,8 @@ impl App {
             let no_title = (!title.is_empty()).then(|| sources::portals("", place));
             let no_place = (!place.is_empty()).then(|| sources::portals(title, ""));
             for group in matching.chunk_by(|a, b| a.1.group == b.1.group) {
-                ui.strong(format!("{} · {}", group[0].1.group, group.len()));
+                ui.add_space(4.);
+                ui.label(design::bold(ui, format!("{} · {}", group[0].1.group, group.len()), 17.));
                 ui.horizontal_wrapped(|ui| {
                     for &(i, portal) in group {
                         let description = match (

@@ -529,3 +529,33 @@ fn select_all_replaces_roles_and_the_unfinished_term_even_in_one_frame() -> Resu
     }
     Ok(())
 }
+
+#[test]
+fn live_source_focus_follows_the_feed_through_a_resize() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    ctx.style_mut(|s| s.scroll_animation = egui::style::ScrollAnimation::none());
+    app.open_page(Page::Search);
+    let wide = egui::vec2(1180., 1250.);
+    press_at(&mut app, &ctx, wide, "Live-Quellen wählen");
+    let feed = "Euro Remote Talent";
+    let target = tab_to(&mut app, &ctx, wide, feed);
+    for width in [850., 425., 1180., 850.] {
+        let size = egui::vec2(width, wide.y);
+        let (id, _, name) = focused(&ctx, &settled(&mut app, &ctx, size));
+        assert_eq!(name, feed, "width {width}");
+        assert_eq!(id, target);
+    }
+    press(
+        &mut app,
+        &ctx,
+        egui::vec2(850., wide.y),
+        Modifiers::NONE,
+        Key::Space,
+    );
+    let saved = app.db.load(app.id)?;
+    assert!(saved.profile.sources.contains(&Source::new(feed, "")));
+    assert!(!saved.profile.sources.contains(&Source::new("Nomado24", "")));
+    assert!(app.live.is_none());
+    Ok(())
+}

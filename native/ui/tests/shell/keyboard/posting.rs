@@ -262,3 +262,30 @@ fn opening_a_recognisable_posting_link_by_mouse_and_keyboard_returns_to_it() -> 
     }
     Ok(())
 }
+
+#[test]
+fn score_explanation_wraps_and_announces_its_state_without_losing_any_reason() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    ctx.style_mut(|s| s.animation_time = 0.);
+    let key = current(&app);
+    app.w.profile.skills = "Rust, SQL, Linux, Git".into();
+    app.update_scores()?;
+    let reasons = app.w.entries[&key].reasons.clone();
+    assert!(reasons.len() >= 2);
+    app.select(Some(key));
+    let size = egui::vec2(425., 1800.);
+    let label = "Wie wird die Passung berechnet?";
+    let out = settled(&mut app, &ctx, size);
+    drawn(&out, label);
+    assert_eq!(find(&out, label).unwrap().is_expanded(), Some(false));
+    press_at(&mut app, &ctx, size, label);
+    for width in [425., 1180., 700.] {
+        let out = settled(&mut app, &ctx, egui::vec2(width, size.y));
+        assert_eq!(find(&out, label).unwrap().is_expanded(), Some(true));
+        for reason in &reasons {
+            drawn(&out, reason);
+        }
+    }
+    Ok(())
+}

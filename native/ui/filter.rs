@@ -1,4 +1,4 @@
-use super::{RichText, Ui, describe_combo, reveal_focus, row_combo};
+use super::{RichText, Ui, describe_combo, design, reveal_focus, row_combo};
 #[cfg(test)]
 use crate::model::Job;
 use crate::model::{
@@ -82,7 +82,7 @@ pub(super) fn radius(ui: &mut Ui, region: &mut String, km: &mut u32) -> bool {
             reveal_focus(ui);
         });
         describe_combo(&combo.response, "Umkreis", &radius_label(*km));
-        ui.small("Ortsdaten: GeoNames (CC BY 4.0)");
+        design::hint(ui, "Ortsdaten: GeoNames (CC BY 4.0)");
     });
     let targets = geo::targets(region);
     if *km > 0 && targets.is_empty() {
@@ -107,7 +107,7 @@ pub(super) fn radius(ui: &mut Ui, region: &mut String, km: &mut u32) -> bool {
                 ));
             }
             [p] => {
-                ui.small(format!("{km} km Luftlinie um {}", t.describe(p)));
+                design::hint(ui, format!("{km} km Luftlinie um {}", t.describe(p)));
             }
             _ => {
                 ui.horizontal_wrapped(|ui| {

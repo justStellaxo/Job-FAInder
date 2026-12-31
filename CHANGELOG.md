@@ -2,6 +2,17 @@
 
 ## Unveröffentlicht
 
+- Die sieben Seiten haben eine gemeinsame Navigation und ein neues
+  Programmsymbol. Im kleinen Fenster wechselt die Seitenleiste zu einem
+  Menü. Der Einstieg führt direkt zum Anlegen oder Importieren eines Profils.
+- In der Suche stehen Rollen und Umkreis bei ihren Eingabefeldern. Treffer
+  und Bewerbungen zeigen Status und Arbeitgeber zusammen. Auf breiten
+  Fenstern stehen Termine und nächste Schritte daneben.
+- Die Stellenansicht zeigt die Beschreibung vor den eigenen Notizen.
+  Die Berechnung der Passung lässt sich aufklappen. Lebenslauf, Entwurf,
+  Ausgabe und Formularhilfe sind in einzelne Arbeitsschritte gegliedert.
+- In den Einstellungen steht die Sicherung an erster Stelle. Das Löschen
+  eines Profils steht getrennt am Ende der Seite.
 - Glimmer lässt sich jetzt auch für NVIDIA-Karten mit 24 GB einrichten, zum
   Beispiel für eine L4. Bisher ging das nur mit den neuesten Karten und mehr
   Speicher. Der [neue Weg](tools/glimmer/README.md#einrichten-mit-llamacpp)
