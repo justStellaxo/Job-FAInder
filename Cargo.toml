@@ -42,6 +42,8 @@ url = "2"
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
+# Exercise the same AT-SPI adapter that eframe uses when a page returns.
+accesskit_atspi_common = "0.10.1"
 # Verify the D-Bus code used by AccessKit, without connecting to a bus. zbus also uses async-io.
 async-io = "2"
 zbus = { version = "4.4", default-features = false }
@@ -57,7 +59,7 @@ winresource = "0.1"
 zbus = { path = "vendor/zbus" }
 zvariant = { path = "vendor/zvariant" }
 zvariant_derive = { path = "vendor/zvariant_derive" }
-# Keep disabled controls unavailable in the Linux accessibility tree (AccessKit #788).
+# Keep disabled controls unavailable (#788) and restore returning nodes for AT-SPI.
 accesskit_atspi_common = { path = "vendor/accesskit_atspi_common" }
 
 [profile.dev.package."*"]

@@ -13,7 +13,7 @@
 edition = "2021"
 rust-version = "1.75"
 name = "accesskit_atspi_common"
-version = "0.10.1+jobfinder.1"
+version = "0.10.1+jobfinder.2"
 publish = false
 authors = ["The AccessKit contributors"]
 build = false

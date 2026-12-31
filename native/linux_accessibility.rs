@@ -1,7 +1,9 @@
-//! Test the D-Bus code used by the Linux accessibility bridge within this process.
+//! Test the Linux accessibility bridge within this process.
 //!
 //! `Wire` and `Bus` stand in for the bus, so no test needs a bus or a network. What each fix is
-//! about is in `vendor/zbus/NOTICE` and `vendor/zvariant/NOTICE`.
+//! about is in the corresponding NOTICE file under vendor.
+mod return_focus;
+
 use async_io::Async;
 use std::{
     collections::{HashMap, VecDeque},

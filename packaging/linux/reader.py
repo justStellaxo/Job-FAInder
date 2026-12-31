@@ -1,15 +1,15 @@
 """Check keyboard navigation and Orca speech in a disposable X11 session."""
 
-from contextlib import contextmanager
 import os
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import time
+from contextlib import contextmanager
+from pathlib import Path
 
-from Xlib import display
 from smoke import window
+from Xlib import display
 
 # A busy machine presses the next key before Orca has spoken. Longer pauses
 # help there, the expected speech stays the same.
@@ -152,11 +152,15 @@ def session(exe):
         "JobFINDER", "Suche", "toggle button pressed.", "Profilname", "entry.",
         "Profil anlegen", "button.",
         "Fehler: Profilname fehlt.", "Schließen", "Bereit", "Suchprofil", "combo box.",
-        "test.", "Seiteninhalt", "Offline-Demo starten", "3 Treffer · 3 neu · 0 Quellenfehler · 0 gekürzt",
-        "Statusfilter", "Rolle oder Stichwörter", "Ort oder Region", "Nur Ortsname.",
+        "test.", "Seiteninhalt", "Rolle oder Stichwörter", "Ort oder Region",
+        "Offline-Demo starten", "3 Treffer · 3 neu · 0 Quellenfehler · 0 gekürzt",
+        # Require both visits. Shift+Tab and typing must not mask a silent return.
+        "Statusfilter", "Rolle oder Stichwörter", "Ort oder Region",
+        "Rolle oder Stichwörter", "Ort oder Region", "Nur Ortsname.", "Offline-Demo starten",
         "Suchoptionen", "Alle Suchwörter im Titel", "check box not checked.",
         "Zielregion erforderlich", "check box checked.", "Arbeitgeber hinzufügen", "Greenhouse.",
-        "Offline-Demo starten", "1 Treffer · 0 neu · 0 Quellenfehler · 0 gekürzt",
+        "Rolle oder Stichwörter", "Ort oder Region", "Offline-Demo starten",
+        "1 Treffer · 0 neu · 0 Quellenfehler · 0 gekürzt",
         "Treffer", "toggle button pressed.", "Statusfilter", "combo box.", "Alle Status.",
         "Rust Developer", "link.", "Status", "Neu.", "Rust Developer: Merkliste",
         "Zurückgenommen: Rust Developer ist wieder „Neu“", "Notizen", "entry.",
@@ -180,6 +184,6 @@ if __name__ == "__main__":
                        GSETTINGS_BACKEND="memory", LANG="C.UTF-8")
             command = ["xvfb-run", "-a", "dbus-run-session", "--", sys.executable,
                        Path(__file__).resolve(), "--session", Path(sys.argv[1]).resolve()]
-            sys.exit(subprocess.run(command, cwd=tmp, env=env).returncode)
+            sys.exit(subprocess.run(command, check=False, cwd=tmp, env=env).returncode)
     else:
         sys.exit("Usage: reader.py path/to/jobfinder")

@@ -56,6 +56,10 @@ impl<'a> AdapterChangeHandler<'a> {
         let node = NodeWrapper(node);
         let interfaces = node.interfaces();
         self.adapter.register_interfaces(node.id(), interfaces);
+        // A widget can return with the same AT-SPI path after a page change.
+        // Clear any cached defunct state before announcing or focusing it.
+        self.adapter
+            .emit_object_event(node.id(), ObjectEvent::StateChanged(State::Defunct, false));
         if is_root && role == Role::Window {
             let adapter_index = self
                 .adapter

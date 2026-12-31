@@ -19,6 +19,14 @@ Changes on 2026-12-27 for JobFINDER, version 0.10.1+jobfinder.1
 - Spelled out the inferred lifetime on the root_window return type in
   src/adapter.rs to keep diagnostics clean with recent Rust compilers.
 
-Remove the override and separate audit when the window toolkit supports a
-fixed upstream version. Keep running packaging/linux/availability.py on
-the actual Linux archive to verify the states of the controls.
+Changes on 2026-12-31 for JobFINDER, version 0.10.1+jobfinder.2
+- Local change in src/adapter.rs. A page can restore a widget under the
+  same object path. On adding a node, report Defunct=false after registering
+  its interfaces and before focus or live announcements. Otherwise Orca
+  can still treat the restored editor as removed. Ordinary updates of a
+  visible node do not go through add_node.
+
+Remove the override and separate audit when the window toolkit supports an
+upstream version that handles both cases. Run packaging/linux/availability.py
+and packaging/linux/reader.py on the Linux package to verify the disabled
+controls and the spoken output on returning to search.

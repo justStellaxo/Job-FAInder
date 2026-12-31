@@ -26,7 +26,7 @@ checksum = "d3d3b8f9bae46a948369bc4a03e815d4ed6d616bd00de4051133a5019dc31c5a"
 
 [[package]]
 name = "accesskit_atspi_common"
-version = "0.10.1+jobfinder.1"
+version = "0.10.1+jobfinder.2"
 dependencies = [
  "accesskit",
  "accesskit_consumer",
@@ -2111,6 +2111,7 @@ dependencies = [
 name = "jobfinder"
 version = "0.4.1"
 dependencies = [
+ "accesskit_atspi_common",
  "any_ascii",
  "anyhow",
  "async-io",

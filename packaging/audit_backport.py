@@ -15,8 +15,8 @@ ROOT = Path(__file__).resolve().parents[1]
 # The local version and the hash of the source of each package in vendor.
 REVIEWED = {
     "accesskit_atspi_common": (
-        "0.10.1+jobfinder.1",
-        "cf82405e8c912bd78f269bde5ddea457c20a052c6c2f8ded5a72828f59619160",
+        "0.10.1+jobfinder.2",
+        "3da1d9252740ca3c61b2e69e9a7ebc40ff1e5034b5931925b6f64b6332c2419f",
     ),
     "zbus": ("4.4.0+jobfinder.2", "61ace0e80aedbb1c5cc1c7a6e044ed217d7bd18c154d506c24f1d96280a3fa90"),
     "zvariant": ("4.2.0+jobfinder.1", "1cc860e32bcf677ba57e15da6f1329471e8b41118e68870255139a436b19d8c4"),

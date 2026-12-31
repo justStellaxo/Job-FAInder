@@ -13,6 +13,8 @@
   Ausgabe und Formularhilfe sind in einzelne Arbeitsschritte gegliedert.
 - In den Einstellungen steht die Sicherung an erster Stelle. Das Löschen
   eines Profils steht getrennt am Ende der Seite.
+- Unter Linux liest Orca nach der Rückkehr zur Suche die Felder für Rolle
+  und Ort sowie die Schaltfläche für die Offline-Demo wieder vor.
 - Glimmer lässt sich jetzt auch für NVIDIA-Karten mit 24 GB einrichten, zum
   Beispiel für eine L4. Bisher ging das nur mit den neuesten Karten und mehr
   Speicher. Der [neue Weg](tools/glimmer/README.md#einrichten-mit-llamacpp)
