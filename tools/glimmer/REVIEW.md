@@ -10,8 +10,14 @@ erfundenen Beispiele verwenden.
 
 ## Einmal auf dem eigenen Gerät messen
 
-Dieser optionale Schritt benötigt die vollständige [Einrichtung mit vLLM](README.md#einmalige-einrichtung),
+Dieser optionale Schritt misst den vLLM-Weg mit NVFP4 (auf einer
+Blackwell-Karte weiterhin offen) und benötigt die vollständige
+[Einrichtung mit vLLM](README.md#einmalige-einrichtung),
 die vorhandenen Glimmer-Gewichte und die lokal verfügbaren Rust-Abhängigkeiten.
+Für den 24-GB-Weg mit llama.cpp, INT4 `Q4_K` und DFlash-2 (15 Entwurfstoken,
+Vorgabe; abschaltbar mit `--no-dflash`) liegt bereits die
+[L4-Messung vom 31.12.2026](../../docs/lokale-kipruefung.md#messung-des-dienstes-und-von-dflash-2-auf-einer-l4-am-31122026)
+vor.
 Er ist für einen eigenen Linux-Rechner mit geeigneter NVIDIA-Grafikkarte
 gedacht. Den regulären Textdienst vorher beenden. Im Projektordner
 die eingerichtete Python-Umgebung aktivieren und ein neues Ziel wählen.

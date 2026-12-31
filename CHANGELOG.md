@@ -5,10 +5,13 @@
 - Glimmer lässt sich jetzt auch für NVIDIA-Karten mit 24 GB einrichten, zum
   Beispiel für eine L4. Bisher ging das nur mit den neuesten Karten und mehr
   Speicher. Der [neue Weg](tools/glimmer/README.md#einrichten-mit-llamacpp)
-  nutzt eine kleinere Fassung des Modells, die Meta selbst dafür anbietet.
-  Eine Vorprüfung sagt dir vor dem großen Download, welcher Weg zu deiner
-  Karte passt. Modell und Programm haben auf einer L4 alle Testanfragen gültig
-  beantwortet, der neue Dienst selbst lief dort [noch nicht](docs/lokale-kipruefung.md#zweiter-betriebsweg-mit-llamacpp-am-30122026).
+  nutzt eine kleinere Fassung des Modells, die Meta selbst dafür anbietet,
+  und beschleunigt die Antworten standardmäßig mit DFlash-2 (abschaltbar mit
+  `--no-dflash`). Eine Vorprüfung sagt dir vor dem großen Download, welcher
+  Weg zu deiner Karte passt. Auf einer NVIDIA L4 hat der neue Dienst alle 40
+  festen Testanfragen samt Abbruch und sauberem Beenden bestanden, im Median
+  in 1,64 Sekunden je Antwort
+  ([Messbericht](docs/lokale-kipruefung.md#messung-des-dienstes-und-von-dflash-2-auf-einer-l4-am-31122026)).
 - Wechselst du zwischen den beiden Wegen, verlangt die App eine neue
   Verbindungsprobe. Gespeicherte Auswertungen bleiben erhalten.
 

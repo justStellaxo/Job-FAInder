@@ -80,7 +80,13 @@ async def check(identity):
 
 async def main():
     await check({})
-    await check({"checkpoint": llamacpp.MODEL, "profile": llamacpp.PROFILE, "speculative": 0})
+    await check(
+        {
+            "checkpoint": llamacpp.MODEL,
+            "profile": llamacpp.PROFILE,
+            "speculative": llamacpp.SPECULATIVE if llamacpp.DFLASH else 0,
+        }
+    )
 
 
 if __name__ == "__main__":

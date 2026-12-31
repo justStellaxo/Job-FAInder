@@ -80,6 +80,10 @@ LLAMA_SETUP = (
     "Einrichten mit „python tools/glimmer/prepare.py --engine llama --download“, "
     "starten mit „python tools/glimmer/serve.py --engine llama“."
 )
+LLAMA_SETUP_NO_DFLASH = (
+    "Einrichten mit „python tools/glimmer/prepare.py --engine llama --no-dflash --download“, "
+    "starten mit „python tools/glimmer/serve.py --engine llama --no-dflash“."
+)
 
 
 async def handle(engine, body, generate=None):
@@ -160,14 +164,16 @@ def loopback(port=8000):
         yield listener
 
 
-async def serve(tokens, minutes, long_context, notify, *, way="vllm", dflash=False):
+async def serve(tokens, minutes, long_context, notify, *, way="vllm", dflash=llamacpp.DFLASH):
     if "GPU_GLIMMER_CONFIG" in os.environ:
         raise inference.InferenceError("local_only")
     with loopback() as listener:
         await serve_bound(listener, tokens, minutes, long_context, notify, way=way, dflash=dflash)
 
 
-async def serve_bound(listener, tokens, minutes, long_context, notify, *, way="vllm", dflash=False):
+async def serve_bound(
+    listener, tokens, minutes, long_context, notify, *, way="vllm", dflash=llamacpp.DFLASH
+):
     if service.CHECKPOINT != inference.MODEL or (long_context and len(tokens) != 1):
         raise inference.InferenceError("unsupported_profile")
     stop = asyncio.Event()
@@ -267,6 +273,14 @@ def alternative(options, code):
         return ""
     try:
         if options.engine == "llama":
+            if code == "insufficient_vram" and options.dflash:
+                try:
+                    llamacpp.device_profile(False)
+                    return (
+                        " Ohne DFlash-2 reicht der freie Speicher auf dieser Karte (--no-dflash)."
+                    )
+                except inference.InferenceError:
+                    pass
             _, _, capability, total, free = llamacpp.query()
             total, free = total * llamacpp.MIB, free * llamacpp.MIB
             if not inference.supported(capability):
@@ -274,10 +288,19 @@ def alternative(options, code):
             budget = min(30 * inference.GIB, free - inference.memory_reserve(total))
             inference.memory_guard(free, total, budget / total, inference.STANDARD)
             return f" Nach Kartenfamilie und Speicher kommt der Weg {ENGINES['vllm']} infrage (--engine vllm)."
+        try:
+            name, _, _ = llamacpp.device_profile(llamacpp.DFLASH)
+            return f" Zu dieser Karte ({name}) passt der Weg {ENGINES['llama']}. {LLAMA_SETUP}"
+        except inference.InferenceError as error:
+            if str(error) != "insufficient_vram" or not llamacpp.DFLASH:
+                return ""
         name, _, _ = llamacpp.device_profile(False)
     except inference.InferenceError:
         return ""
-    return f" Zu dieser Karte ({name}) passt der Weg {ENGINES['llama']}. {LLAMA_SETUP}"
+    return (
+        f" Zu dieser Karte ({name}) passt der Weg {ENGINES['llama']} ohne DFlash-2. "
+        f"{LLAMA_SETUP_NO_DFLASH}"
+    )
 
 
 def check_device(options, notify):
@@ -366,7 +389,7 @@ def main():
     parser.add_argument(
         "--dflash",
         action=argparse.BooleanOptionalAction,
-        help="Nur mit --engine llama. DFlash-2 zum Beschleunigen an- oder abschalten (Vorgabe aus).",
+        help="Nur mit --engine llama. DFlash-2 zum Beschleunigen an- oder abschalten (Vorgabe an).",
     )
     options = parser.parse_args()
     if options.engine == "llama" and options.long_context:
@@ -374,7 +397,7 @@ def main():
     if options.engine != "llama" and options.dflash is not None:
         parser.error("--dflash gilt nur mit --engine llama. Mit vLLM ist DFlash-2 immer an.")
     if options.dflash is None:
-        options.dflash = llamacpp.DFLASH
+        options.dflash = llamacpp.DFLASH if options.engine == "llama" else False
     projects = dict.fromkeys(options.project or ["jobfainder"])
     if options.long_context and len(projects) != 1:
         parser.error("Für den Langkontext genau ein Projekt auswählen.")

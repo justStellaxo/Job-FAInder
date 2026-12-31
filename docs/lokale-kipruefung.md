@@ -3,24 +3,23 @@
 Zum [Aufgabenstand](aufgaben.md#lokale-ki-mit-glimmer) und zu den
 [Abnahmekriterien KI-01 bis KI-04](abnahme-kriterien.md#lokale-ki-mit-glimmer).
 
-## Stand am 29.12.2026
+## Stand am 31.12.2026
 
-**Die Geräteabnahme bleibt offen.** Die App verarbeitet gespeicherte
-Antworten korrekt in den unten geprüften Fällen. Auf zwei anderen
-Grafikkarten beantwortete eine andere Fassung des Modells [alle 46 Beispiele](#erste-antworten-auf-einer-grafikkarte-am-28122026)
-in höchstens 33 und [höchstens 8 Sekunden](#wiederholung-auf-einer-größeren-karte-am-29122026). Wie zuverlässig und schnell die vorgesehene
-Fassung auf der vorgesehenen Grafikkarte arbeitet, ließ sich bisher
-nicht messen.
+**Der 24-GB-Weg mit llama.cpp, INT4 `Q4_K` und DFlash-2 (15 Entwurfstoken)
+hat die [L4-Messung mit dem echten Dienst](#messung-des-dienstes-und-von-dflash-2-auf-einer-l4-am-31122026)
+bestanden.** Offen bleiben die Geräteabnahme für NVFP4 mit vLLM auf einer
+Blackwell-Karte (>24 GB) und der gemeinsame Mehrprojekt-Textbetrieb mit den
+Partneranwendungen.
 
 | Frage | Ergebnis |
 | --- | --- |
-| Stimmen die Fundstellen? | In der [CPU-Diagnose](#vierzig-cpu-antworten-am-28122026) stehen alle 49 Anzeigenzitate und 15 Lebenslaufzitate wörtlich in der jeweils richtigen Quelle. |
-| Läuft es auf einer Grafikkarte? | Mit einer anderen Modellfassung ja: 46 von 46 gültige Antworten, alle Zitate wörtlich. Auf einer [Tesla T4](#erste-antworten-auf-einer-grafikkarte-am-28122026) dauerte eine Antwort im Median 17 Sekunden, auf einer [NVIDIA L4](#wiederholung-auf-einer-größeren-karte-am-29122026) 4 Sekunden. |
+| Stimmen die Fundstellen? | In der [CPU-Diagnose](#vierzig-cpu-antworten-am-28122026) stehen alle 49 Anzeigenzitate und 15 Lebenslaufzitate wörtlich in der jeweils richtigen Quelle; auf der L4 ebenso. |
+| Läuft der Dienst auf einer Grafikkarte? | Ja auf einer [NVIDIA L4](#messung-des-dienstes-und-von-dflash-2-auf-einer-l4-am-31122026) mit llama.cpp, INT4 `Q4_K` und DFlash-2 (15): 40 von 40 festen Fällen über den echten Dienst, Probe 0,62 s, Median 1,64 s (60 Fälle mit DFlash-2), Abbruch und Prefill-Abbruch unter 0,9 s, danach 0 MiB und 0 Restprozesse. Auf einer [Tesla T4](#erste-antworten-auf-einer-grafikkarte-am-28122026) dauerte eine Antwort ohne DFlash-2 im Median 17,3 s. |
 | Sind die Antworten brauchbar? | Nach den Korrekturen waren die zehn sichtbaren Analysen, zehn Gesprächsvorbereitungen und zehn Vorschauen im fachlichen Vergleich brauchbar. [Beispiele und Grenzen](#belege-für-praxis-und-dauer-am-28122026) |
-| Verbessert Glimmer gewöhnliche Stichpunkte? | Mit der neuen Anweisung in [8 von 11 sinnvollen Fällen](#vergleich-der-anweisungen-für-stichpunkte-am-29122026), vorher in 6. Falsche Vorschläge hat die App abgelehnt. |
+| Verbessert Glimmer gewöhnliche Stichpunkte? | Mit der neuen Anweisung in [8 von 11 sinnvollen Fällen](#vergleich-der-anweisungen-für-stichpunkte-am-29122026), vorher in 6. Fünf bekannte Formulierungsschwächen (S02, S04, S09, S10, S20) bleiben; falsche Vorschläge lehnt die App ab. |
 | Kann ich diese CPU-Variante direkt nutzen? | Bei allen 40 Fällen überschritt schon die zugehörige Verbindungsprobe die Zeitgrenze. Die Diagnose verwendete eine andere Modellvariante. |
 | Was wurde in der App geprüft? | [Fensterprüfung mit gespeicherten und absichtlich falschen Antworten](#fensterprüfung-aller-fälle-am-28122026), getrennte Zustimmung, Vorschau, Abbruch, Ausfall und Profilwechsel. |
-| Was fehlt zum Abschluss? | Auf geeigneter Hardware [einmal mit den Zielgewichten messen](../tools/glimmer/REVIEW.md#einmal-auf-dem-eigenen-gerät-messen), die dann erzeugten Berichte prüfen sowie den gemeinsamen Betrieb mit den Partneranwendungen nachweisen. |
+| Was fehlt zum Abschluss? | NVFP4 mit vLLM auf einer Blackwell-Karte [einmal messen](../tools/glimmer/REVIEW.md#einmal-auf-dem-eigenen-gerät-messen) sowie den gemeinsamen Mehrprojekt-Textbetrieb mit den Partneranwendungen nachweisen. |
 
 ## Prüfstand am 27.12.2026
 
@@ -1761,7 +1760,73 @@ Startmeldung und `GET /v1/capabilities`.
 Offen sind auf einer L4: der Start des Dienstes, Abbruch (auch beim
 Einlesen langer Texte) und Ende, der Speicherbedarf mit DFlash-2 (bisher auf
 2,5 GiB geschätzt) und der Vergleich von Tempo und Antworten mit und ohne
-DFlash-2.
+DFlash-2. Diese Messungen liegen seit dem 31.12.2026 [unten](#messung-des-dienstes-und-von-dflash-2-auf-einer-l4-am-31122026) vor.
+
+### Messung des Dienstes und von DFlash-2 auf einer L4 am 31.12.2026
+
+Der Nutzer hat am 31.12.2026 den neuen Dienst auf einer gemieteten
+**NVIDIA L4** (Treiber `580.82.07`, 22.564 MiB frei vor dem Start) geprüft.
+Verwendet wurden die festgelegten Dateien des 24-GB-Wegs:
+`Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf`, die zugehörige DFlash-2-Datei und
+`llama.cpp b13743` mit 32.768 Token Kontext, F16-KV-Speicher und allen
+53 von 53 Schichten auf der Karte (mit DFlash-2 zusätzlich alle 6 von 6
+Entwurfsschichten). Alle 60 Beispiele (die 40 festen Fälle und die 20
+Stichpunkte S01 bis S20) sind erfunden.
+
+**Vergleich mit und ohne DFlash-2 (alle 60 Fälle):**
+
+| Messung | Ohne DFlash-2 | DFlash-2 (15) | DFlash-2 (7) |
+| --- | --- | --- | --- |
+| Gültige Antworten | 60 von 60 | 60 von 60 | 60 von 60 |
+| Bereit nach | 6,0 s | 6,5 s | 6,4 s |
+| Grafikspeicher geladen / Spitze | 15.112 / 15.126 MiB | 17.328 / 17.396 MiB (+2.270 MiB) | 17.328 / 17.396 MiB (+2.270 MiB) |
+| Gesamtzeit (60 Fälle) | 253,2 s | 105,3 s (0,42×) | 108,6 s (0,43×) |
+| Median je Fall | 3,98 s | 1,64 s (0,41×) | 1,75 s (0,44×) |
+| Geschwindigkeit | 15,7 Token/s | 73,3 Token/s | 65,0 Token/s |
+| Annahmequote DFlash-2 | – | 37 % | 60 % |
+| Von der App übernommen | 47 von 47 | 47 von 47 | 47 von 47 |
+| Wortgleich zu ohne DFlash-2 | 60 von 60 (auch 60 von 60 zu den L4-Läufen vom 29.12.2026) | 58 von 60 | 58 von 60 |
+
+Die im Dienst hinterlegten Speicherbudgets passen mit Puffer:
+`MODEL_MIB = 15360` gegenüber 15.126 MiB Spitze ohne DFlash-2 und
+`DRAFT_MIB = 2560` gegenüber +2.270 MiB zusätzlichem Spitzenbedarf mit
+DFlash-2 (+2.216 MiB im geladenen Zustand).
+
+**Entscheidung für DFlash-2 mit 15 Entwurfstoken als Standard:**
+
+- Mit **15 Entwurfstoken** wichen genau zwei der 60 Antworten von dem
+  Durchgang ohne DFlash-2 ab:
+  - `G05`: Das Modell ergänzte das Wort „konkret“ („Wie ist die
+    Einarbeitung für neue Mitarbeitende konkret vorgesehen?“), die App
+    übernimmt den Hinweis unverändert.
+  - `U09` (Stichpunkt S09): Das Modell schlug „Verträge verwalten“ statt
+    einer leeren Liste vor; die App lehnt diesen Vorschlag wegen des
+    fehlenden abgelaufenen Zeitraums wie zuvor ab.
+- Mit **7 Entwurfstoken** wichen ebenfalls zwei Antworten ab, allerdings
+  verlor `G08` dabei den zweiten Hinweis (`gap`) und `K10` ergänzte eine
+  `cv_quote` am `task`-Hinweis.
+- Nach dem Lesen der beiden einzigen geänderten Texte (`G05` und `U09`) hat
+  der Nutzer am 31.12.2026 entschieden, **DFlash-2 mit 15 Entwurfstoken als
+  Standard** für `--engine llama` einzuschalten (abschaltbar mit
+  `--no-dflash`).
+
+**Prüfung des echten App-Dienstes (`serve.py --engine llama` mit DFlash-2 = 15):**
+
+| Prüfung | Ergebnis |
+| --- | --- |
+| Start und Bereitschaft | Bereit nach 61,1 s (einschließlich Prüfsummenprüfung und Laden), Verbindungsprobe ok in 0,62 s |
+| 40 feste Fälle über den Dienst | 40 von 40 gültig (35 von 40 wortgleich zum Durchgang ohne DFlash-2; der Dienst nennt dem Modell das laufende Tagesdatum, alle fünf Abweichungen A06, G07, G08, K05 und K10 blieben fachlich intakt und wurden übernommen) |
+| Antwort-Abbruch (`K10`) | Nach 1,02 s abgebrochen, Platz frei in 0,21 s, Folgeprobe ok in 0,52 s, Wiederholung von `K10` ok und wortgleich |
+| Prefill-Abbruch (langer Text) | 54.170 Zeichen (57.001 Byte), nach 0,35 s abgebrochen, Platz frei in 0,898 s (unter der 3-s-Grenze), Folgeprobe ok in 0,50 s |
+| Speicher und Beenden | Geladen 17.328 MiB, Spitze 17.396 MiB; sauberes Ende mit Status 0, 0 übrige Prozesse, Grafikspeicher danach 0 MiB |
+
+**Weiterhin offen:**
+
+- Die Geräteabnahme für **NVFP4 mit vLLM** auf einer Blackwell-Karte (>24 GB)
+  einschließlich Langkontext.
+- Der **gemeinsame Mehrprojekt-Textbetrieb** mit den Partneranwendungen.
+- Die fünf bekannten **Formulierungsschwächen bei gewöhnlichen Stichpunkten**
+  (S02, S04, S09, S10, S20); falsche Vorschläge lehnt die App weiterhin ab.
 
 ### Zweitprüfung des lokalen Dienstes am 28.12.2026
 

@@ -80,11 +80,10 @@ CONTEXT = inference.STANDARD
 LAYERS = 53  # 52 blocks and the output layer
 DRAFT_LAYERS = 6  # five blocks and the output layer
 SPECULATIVE = 15
-DFLASH = False  # Until a card has shown that it is faster and answers alike.
+DFLASH = True  # Measured on an L4: 0.41x median time, 58/60 identical, +2,270 MiB peak VRAM.
 SEED = 3615
 MIB = 1024**2
-# The model alone peaked at 15,126 MiB on an L4. The share of DFlash-2 (weights,
-# its small window cache and work buffers) is an estimate, not yet a measurement.
+# Measured on an L4: 15,126 MiB peak without DFlash-2, 17,396 MiB (+2,270 MiB) with it.
 MODEL_MIB = 15360
 DRAFT_MIB = 2560
 DRIVER = 570  # first driver branch for CUDA 12.8
@@ -214,22 +213,23 @@ def unpack(folder, target):
         os.replace(fresh, target)
 
 
-def prepare(*, download=False, dflash=True, say=lambda text: None):
+def prepare(*, download=False, dflash=DFLASH, say=lambda text: None):
     """Verify the pinned runtime and models. Only an explicit download uses the network."""
     base = root()
     models, runtime = base / REVISION, base / f"{BUILD}-cuda-12.8"
+    needed = {name: pin for name, pin in MODELS.items() if dflash or name != DRAFT}
     if download:
         models.mkdir(parents=True, exist_ok=True)
         missing = sum(
             size
-            for name, (_, size, _) in MODELS.items()
+            for name, (_, size, _) in needed.items()
             if not (models / name).exists() and not (models / (name + ".part")).exists()
         )
         if not runtime.is_dir():
             missing += RUNTIME_BYTES
         if shutil.disk_usage(base).free < missing:
             raise ValueError(f"Zu wenig Speicherplatz, nötig sind {missing / 1e9:.1f} GB.")
-        for name, pin in MODELS.items():
+        for name, pin in needed.items():
             say(f"{name} wird geprüft oder geladen.")
             fetch(name, pin, models, say)
         if not runtime.is_dir() or fingerprint(runtime) != RUNTIME:
@@ -240,10 +240,8 @@ def prepare(*, download=False, dflash=True, say=lambda text: None):
             for name in ARCHIVES:
                 (base / name).unlink()
     else:
-        for name, (_, size, digest) in MODELS.items():
+        for name, (_, size, digest) in needed.items():
             path = models / name
-            if name == DRAFT and not dflash:
-                continue
             if path.stat().st_size != size or sha256(path) != digest:
                 raise ValueError(f"Prüfsumme stimmt nicht für {name}.")
         if not runtime.is_dir():

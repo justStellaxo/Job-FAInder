@@ -245,9 +245,10 @@ class LlamaTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("--no-cache-prompt", args)
         self.assertFalse({"--log-file", "--api-key", "--model-draft", "--mmproj"} & set(args))
 
-    async def test_dflash_is_optional_and_must_really_be_active(self):
+    async def test_dflash_is_default_and_must_really_be_active(self):
+        self.assertIs(llamacpp.DFLASH, True)
         self.fake()
-        async with llamacpp.worker(dflash=True):
+        async with llamacpp.worker():
             (args,) = self.seen("start")
         for option, value in {
             "--spec-type": "draft-dflash",
@@ -260,7 +261,7 @@ class LlamaTest(unittest.IsolatedAsyncioTestCase):
         self.log.write_text("")
         self.fake("no-draft")
         with self.assertRaisesRegex(InferenceError, "unsupported_profile"):
-            async with llamacpp.worker(dflash=True):
+            async with llamacpp.worker():
                 self.fail()
         self.assert_gone()
 
@@ -385,7 +386,11 @@ class LlamaTest(unittest.IsolatedAsyncioTestCase):
             if "bereit" in text:
                 ready.set()
 
-        for dflash in (False, True):
+        for kwargs, expected_dflash in (
+            ({}, True),
+            ({"dflash": True}, True),
+            ({"dflash": False}, False),
+        ):
             self.log.write_text("")
             ready.clear()
             notice.clear()
@@ -399,7 +404,7 @@ class LlamaTest(unittest.IsolatedAsyncioTestCase):
                         False,
                         notify,
                         way="llama",
-                        dflash=dflash,
+                        **kwargs,
                     )
                 )
                 await asyncio.wait_for(ready.wait(), 10)
@@ -420,10 +425,10 @@ class LlamaTest(unittest.IsolatedAsyncioTestCase):
                     await running
             self.assertEqual(info["profile"], llamacpp.PROFILE)
             self.assertEqual(info["model_id"], llamacpp.MODEL)
-            self.assertEqual(info["speculative_tokens"], 15 if dflash else 0)
+            self.assertEqual(info["speculative_tokens"], 15 if expected_dflash else 0)
             self.assertEqual(models["data"][0]["root"], llamacpp.MODEL)
             self.assertTrue(all("llama.cpp" in text for text in notice), notice)
-            self.assertIn(f"DFlash-2 {'an' if dflash else 'aus'}", notice[-1])
+            self.assertIn(f"DFlash-2 {'an' if expected_dflash else 'aus'}", notice[-1])
             self.assertFalse(any(token in text for text in notice))
             self.assert_gone()
 
@@ -747,17 +752,44 @@ class SetupTest(unittest.TestCase):
                 self.assertEqual(code, 1)
                 self.assertIn("NVIDIA L4", text)
                 self.assertIn("--engine llama", text)
+                self.assertNotIn("--no-dflash", text)
+                code, text = self.launch("--check-device", "--engine", "llama")
+                self.assertEqual(code, 0)
+                self.assertIn("llama.cpp", text)
+                self.assertIn("DFlash-2 an", text)
                 code, text = self.launch("--check-device", "--engine", "llama", "--dflash")
                 self.assertEqual(code, 0)
                 self.assertIn("llama.cpp", text)
                 self.assertIn("DFlash-2 an", text)
+                code, text = self.launch("--check-device", "--engine", "llama", "--no-dflash")
+                self.assertEqual(code, 0)
+                self.assertIn("llama.cpp", text)
+                self.assertIn("DFlash-2 aus", text)
                 code, text = self.launch("--check-device", "--long-context")
                 self.assertNotIn("--engine llama", text)
+            # A 20 GB card (or 24 GB card with ~19 GiB free) fits only without DFlash-2.
+            tight = ("NVIDIA RTX 4000 Ada", "580.1", (8, 9), 20480, 19000)
+            with patch.object(llamacpp, "query", return_value=tight):
+                code, text = self.launch("--check-device")
+                self.assertEqual(code, 1)
+                self.assertIn("NVIDIA RTX 4000 Ada", text)
+                self.assertIn("--engine llama --no-dflash", text)
+                self.assertIn("prepare.py --engine llama --no-dflash --download", text)
+                code, text = self.launch("--check-device", "--engine", "llama")
+                self.assertEqual(code, 1)
+                self.assertIn("Grafikspeicher", text)
+                self.assertIn("--no-dflash", text)
+                code, text = self.launch("--check-device", "--engine", "llama", "--no-dflash")
+                self.assertEqual(code, 0)
+                self.assertIn("DFlash-2 aus", text)
             small = (*L4[:3], 16384, 16000)
             with patch.object(llamacpp, "query", return_value=small):
                 code, text = self.launch("--check-device")
                 self.assertEqual(code, 1)
                 self.assertNotIn("--engine llama", text)
+                code, text = self.launch("--check-device", "--engine", "llama")
+                self.assertEqual(code, 1)
+                self.assertNotIn("--no-dflash", text)
             new = ("Neue Karte", "550.1", (12, 0), 97887, 97000)
             with patch.object(llamacpp, "query", return_value=new):
                 code, text = self.launch("--check-device", "--engine", "llama")
@@ -787,7 +819,7 @@ class SetupTest(unittest.TestCase):
     def test_the_chosen_way_reaches_the_service(self):
         for args, way, dflash in (
             ([], "vllm", False),
-            (["--engine", "llama"], "llama", False),
+            (["--engine", "llama"], "llama", True),
             (["--engine", "llama", "--dflash"], "llama", True),
             (["--engine", "llama", "--no-dflash"], "llama", False),
         ):
@@ -801,6 +833,36 @@ class SetupTest(unittest.TestCase):
             ):
                 self.assertEqual(serve.main(), 0)
             self.assertEqual(start.call_args.kwargs, {"way": way, "dflash": dflash})
+
+    def test_prepare_cli_downloads_and_verifies_dflash_by_default_unless_disabled(self):
+        for args, expected_download, expected_dflash, marker in (
+            (["--engine", "llama"], False, True, "DFlash-2 und"),
+            (["--engine", "llama", "--download"], True, True, "DFlash-2 und"),
+            (["--engine", "llama", "--dflash"], False, True, "DFlash-2 und"),
+            (["--engine", "llama", "--no-dflash"], False, False, "ohne DFlash-2"),
+            (["--engine", "llama", "--no-dflash", "--download"], True, False, "ohne DFlash-2"),
+        ):
+            with (
+                self.subTest(args=args),
+                patch.object(sys, "argv", ["prepare.py", *args]),
+                patch.object(llamacpp, "check_system") as check_sys,
+                patch.object(llamacpp, "prepare") as run_prepare,
+                patch.object(sys, "stdout", new_callable=io.StringIO) as out,
+            ):
+                prepare.main()
+            self.assertEqual(run_prepare.call_args.kwargs["download"], expected_download)
+            self.assertEqual(run_prepare.call_args.kwargs["dflash"], expected_dflash)
+            self.assertEqual(check_sys.call_count, int(expected_download))
+            self.assertIn(marker, out.getvalue())
+        for bad in (["--dflash"], ["--no-dflash"]):
+            with (
+                self.subTest(args=bad),
+                patch.object(sys, "argv", ["prepare.py", *bad]),
+                patch.object(sys, "stderr", new_callable=io.StringIO),
+                self.assertRaises(SystemExit) as failure,
+            ):
+                prepare.main()
+            self.assertEqual(failure.exception.code, 2)
 
     def pin(self, data):
         return ("https://huggingface.co/x/", len(data), hashlib.sha256(data).hexdigest())
@@ -904,6 +966,23 @@ class SetupTest(unittest.TestCase):
             self.assertRaisesRegex(ValueError, "Speicherplatz"),
         ):
             llamacpp.prepare(download=True)
+        with (
+            patch.object(llamacpp.shutil, "disk_usage", return_value=Mock(free=17_000_000_000)),
+            patch.object(llamacpp, "open_url", side_effect=AssertionError),
+            self.assertRaisesRegex(ValueError, "Speicherplatz"),
+        ):
+            llamacpp.prepare(download=True, dflash=False)
+
+    def test_download_without_dflash_skips_draft_and_needs_less_space(self):
+        _, models = self.installed()
+        (models / llamacpp.DRAFT).unlink()
+        with (
+            patch.object(llamacpp.shutil, "disk_usage", return_value=Mock(free=18_000_000_000)),
+            patch.object(llamacpp, "open_url", side_effect=AssertionError),
+        ):
+            files = llamacpp.prepare(download=True, dflash=False)
+        self.assertIsNone(files[3])
+        self.assertFalse((models / llamacpp.DRAFT).exists())
 
     def fake_elf_verdef(self, path, names):
         """Write a minimal ELF64 little-endian shared library with SHT_GNU_verdef."""
@@ -1129,12 +1208,15 @@ class SetupTest(unittest.TestCase):
             "prepare.py --engine llama --download",
             "serve.py --engine llama --check-device",
             "--dflash",
+            "--no-dflash",
             f"glibc {llamacpp.GLIBC[0]}.{llamacpp.GLIBC[1]}",
             llamacpp.GLIBCXX,
         ):
             self.assertIn(text, guide)
         size = sum(pin[1] for pin in [*llamacpp.MODELS.values(), *llamacpp.ARCHIVES.values()])
         self.assertIn(f"{size / 1e9:.1f}".replace(".", ",") + " GB", guide)
+        size_no_draft = size - llamacpp.MODELS[llamacpp.DRAFT][1]
+        self.assertIn(f"{size_no_draft / 1e9:.1f}".replace(".", ",") + " GB", guide)
         for dflash in (False, True):
             need = llamacpp.required(L4[3], dflash) / 1024
             self.assertIn(f"{need:.1f}".replace(".", ",") + " GiB", guide)

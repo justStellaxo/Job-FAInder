@@ -18,15 +18,20 @@ Laufzeit haben eigene Lizenzen.
   | | llama.cpp (`--engine llama`) | vLLM (`--engine vllm`, Vorgabe) |
   | --- | --- | --- |
   | Karte | NVIDIA ab Compute Capability 7.5, zum Beispiel L4 | NVIDIA Blackwell (10.x, 12.0 oder 12.1) |
-  | Freier Grafikspeicher | rund 17,2 GiB, mit DFlash-2 rund 19,8 GiB (bei einer Karte mit 24 GB) | mindestens rund 25 GiB |
-  | Download | 18,4 GB samt Laufzeit | 19,3 GB, dazu mehrere GB für die Laufzeit |
+  | Freier Grafikspeicher | rund 19,8 GiB mit DFlash-2 (Vorgabe), rund 17,2 GiB mit `--no-dflash` (bei einer Karte mit 24 GB) | mindestens rund 25 GiB |
+  | Download | 18,4 GB samt Laufzeit und DFlash-2 (16,5 GB mit `--no-dflash`) | 19,3 GB, dazu mehrere GB für die Laufzeit |
   | Modell | Muse Glimmer 1.5 INT4 (`Q4_K`) | Muse Glimmer 1.5 NVFP4 |
   | Langer Kontext | nein | auf Wunsch |
 
-- Den Weg mit llama.cpp gibt es erst nach Version 0.4.1. Das Modell und
-  llama.cpp haben auf einer L4 alle Testanfragen gültig beantwortet, ohne
-  DFlash-2. **Der Dienst selbst lief auf diesem Weg noch nicht auf einer
-  Karte**, und der Bedarf mit DFlash-2 ist geschätzt.
+- Den Weg mit llama.cpp gibt es erst nach Version 0.4.1. Auf einer
+  NVIDIA L4 (Treiber 580.82.07) hat der Dienst am 31.12.2026 alle 40
+  festen Testanfragen mit DFlash-2 (15 Entwurfstoken), Antwort- und
+  Prefill-Abbruch sowie das saubere Beenden bestanden: 17.396 MiB Spitze im
+  Grafikspeicher (15.126 MiB ohne DFlash-2), Median 1,64 Sekunden je Antwort
+  und 73,3 Token/s statt 3,98 Sekunden ohne DFlash-2
+  ([Messbericht](../../docs/lokale-kipruefung.md#messung-des-dienstes-und-von-dflash-2-auf-einer-l4-am-31122026)).
+  Offen bleiben der vLLM-Weg auf einer Blackwell-Karte und der gemeinsame
+  Mehrprojektbetrieb.
 - Der Dienst läuft nur unter Linux. Das Linux-Paket ab 0.4.0 enthält
   seine Programmdateien im Ordner `tools/glimmer`. Die Laufzeit und das
   Modell sind nicht dabei. Beides lädst du erst mit den Befehlen unter
@@ -47,7 +52,10 @@ python tools/glimmer/serve.py --engine llama --check-device
 ```
 
 Besteht deine Karte, geht es unter
-[Einrichten mit llama.cpp](#einrichten-mit-llamacpp) weiter. Hast du eine
+[Einrichten mit llama.cpp](#einrichten-mit-llamacpp) weiter. Die Prüfung
+rechnet standardmäßig mit DFlash-2; reicht der freie Speicher nur ohne
+DFlash-2 (zum Beispiel auf einer 20-GB-Karte), nennt die Meldung
+`--no-dflash`. Hast du eine
 Blackwell-Karte mit mehr als 24 GB, nennt die Meldung bei einer Ablehnung
 auch den Weg mit vLLM. Er steht unter
 [Voraussetzungen für vLLM](#voraussetzungen-für-vllm). Umgekehrt nennt die
@@ -64,7 +72,8 @@ x86-64 mit mindestens glibc 2.38 und `GLIBCXX_3.4.32` (zum Beispiel ab
 Ubuntu 24.04 oder Debian 13), der NVIDIA-Treiber 570 oder neuer sowie die
 Systembibliotheken OpenSSL 3, zlib, zstd und libgomp. Die Vorprüfung
 (`--check-device`) prüft System, Karte, Treiber und freien Speicher vor dem
-Download. Der folgende Befehl lädt einmalig 18,4 GB und prüft alles.
+Download. Der folgende Befehl lädt einmalig 18,4 GB (mit `--no-dflash`
+16,5 GB ohne die Entwurfsdatei) und prüft alles.
 
 ```sh
 python tools/glimmer/prepare.py --engine llama --download
@@ -92,10 +101,14 @@ python tools/glimmer/serve.py --engine llama --project jobfainder --minutes 15
   anhand der festen Prüfsummen. Danach müssen alle Schichten auf der Karte
   liegen und mindestens 10 Prozent des Grafikspeichers, wenigstens 2 GiB,
   frei bleiben. Sonst startet er nicht.
-- `--dflash` schaltet DFlash-2 an, `--no-dflash` aus. Es schlägt mehrere
-  Wörter auf einmal vor, das Modell prüft jedes davon. Ob das auf einer L4
-  schneller ist und dieselben Antworten gibt, ist noch nicht gemessen.
-  Deshalb ist es vorerst aus.
+- DFlash-2 (15 Entwurfstoken) ist auf dem llama.cpp-Weg standardmäßig an
+  (`--dflash` bleibt kompatibel, `--no-dflash` schaltet es ab). Es schlägt
+  mehrere Token auf einmal vor, das Modell prüft jedes davon. Auf einer
+  NVIDIA L4 verkürzte es die Antworten im Median von 3,98 auf 1,64 Sekunden
+  (73,3 statt 15,7 Token/s) bei 2.270 MiB zusätzlichem Grafikspeicher
+  (17.396 statt 15.126 MiB Spitze). Reicht der freie Speicher nur ohne
+  DFlash-2 (rund 17,2 GiB statt 19,8 GiB), `--no-dflash` beim Prüfen,
+  Laden und Starten angeben.
 - llama.cpp ist nur über eine Datei in einem privaten Ordner erreichbar,
   nicht über das Netz. Seine Meldungen werden nicht gespeichert. Wird der
   Dienst beendet oder abgebrochen, endet auch llama.cpp.
