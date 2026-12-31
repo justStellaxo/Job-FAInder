@@ -1,4 +1,4 @@
-# JobFINDER Desktop · 0.4.1
+# JobFINDER Desktop · 0.5.0
 
 ## Start
 
@@ -10,7 +10,7 @@ D-Bus-Bibliothek (`libdbus-1.so.3`) oder Zenity. Die Vorabversion
 hat keine Herausgebersignatur. macOS kann die App beim ersten Start
 blockieren, weil sie nicht notarisiert ist. Die Lizenzen liegen in `licenses`.
 
-**Beim [Wechsel von einer älteren Version](#wechsel-auf-041)** sichere zuerst
+**Beim [Wechsel von einer älteren Version](#wechsel-auf-050)** sichere zuerst
 deine Daten. Nach dem ersten Start ab 0.4.0 kann 0.2.0 oder 0.1.x den
 Arbeitsbereich nicht mehr öffnen.
 
@@ -246,7 +246,7 @@ die letzte Entscheidung zurück. Wischen verschickt keine Bewerbung.
 Ab 0.4.0 kannst du eine lokale KI wählen. Sie ist freiwillig und für
 Menschen mit einem Linux-Rechner und einer starken NVIDIA-Grafikkarte
 gedacht. In Versionen bis 0.4.1 reichen Karten mit 24 GB Speicher oder weniger
-nicht. Nach 0.4.1 gibt es für Karten mit 24 GB, zum Beispiel eine NVIDIA L4, einen
+nicht. Ab 0.5.0 gibt es für Karten mit 24 GB, zum Beispiel eine NVIDIA L4, einen
 [eigenen Weg](../tools/glimmer/README.md#einrichten-mit-llamacpp) mit
 llama.cpp und DFlash-2 (standardmäßig an, abschaltbar mit `--no-dflash`).
 Auf einer NVIDIA L4 hat dieser Dienst alle 40 festen Testanfragen samt
@@ -538,6 +538,19 @@ gesamten oben genannten Datenordner samt Unterordnern an einen sicheren,
 privaten Ort und hole fachkundige Hilfe zur Wiederherstellung. Lass die
 Originaldateien unverändert. Auch eine beschädigte Datenbank kann noch
 Einträge und Versandsperren enthalten, die in älteren Sicherungen fehlen.
+
+### Wechsel auf 0.5.0
+
+**Von 0.4.0 oder 0.4.1.** Schließe die App, kopiere den gesamten [Datenordner](#daten-und-wechsel)
+an einen sicheren, privaten Ort und entpacke 0.5.0 in einen neuen Ordner.
+Das Datenformat ist dasselbe. Es entsteht **keine** automatische Sicherung,
+und du kannst weiterhin zu 0.4.1 oder 0.4.0 zurück. Alle Profile, Stellen,
+Notizen, Entwürfe, Anlagen, Termine und gespeicherten Suchen bleiben erhalten.
+Wenn du Glimmer unter Linux nutzt und zwischen vLLM und llama.cpp wechselst,
+wähle einmal erneut **Glimmer testen**.
+
+**Von 0.2.0, 0.1.x oder dem Entwurf 0.3.0.** Es gilt alles aus dem Abschnitt
+[Wechsel auf 0.4.0](#wechsel-auf-040) auch für 0.5.0.
 
 ### Wechsel auf 0.4.1
 

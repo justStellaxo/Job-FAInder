@@ -23,7 +23,7 @@ Laufzeit haben eigene Lizenzen.
   | Modell | Muse Glimmer 1.5 INT4 (`Q4_K`) | Muse Glimmer 1.5 NVFP4 |
   | Langer Kontext | nein | auf Wunsch |
 
-- Den Weg mit llama.cpp gibt es erst nach Version 0.4.1. Auf einer
+- Den Weg mit llama.cpp gibt es ab Version 0.5.0. Auf einer
   NVIDIA L4 (Treiber 580.82.07) hat der Dienst am 31.12.2026 alle 40
   festen Testanfragen mit DFlash-2 (15 Entwurfstoken), Antwort- und
   Prefill-Abbruch sowie das saubere Beenden bestanden. Eine Antwort dauerte

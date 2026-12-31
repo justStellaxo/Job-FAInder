@@ -8,12 +8,12 @@ gibt es die [Bedienungsanleitung](rust-desktop.md), die
 Der [Arbeitsplan für 0.2.0](weiterentwicklung.md) beschreibt
 die zusätzlich geprüften Abläufe und die Ziele für die Oberfläche.
 
-## Oberfläche nach 0.4.1
+## Oberfläche und 0.5.0
 
 Die neue Navigation, der Einstieg und die sieben Hauptseiten gehören zum
-Entwicklungsstand. Der [Rundgang mit Bildern](rundgang.md) führt vom
+Entwurf 0.5.0. Der [Rundgang mit Bildern](rundgang.md) führt vom
 ersten Profil zur fertigen Bewerbung und zum Monatsnachweis. Die
-[Änderungsliste](../CHANGELOG.md#unveröffentlicht) fasst die Neuerungen
+[Änderungsliste](../CHANGELOG.md#050--entwurf-vom-31122026) fasst die Neuerungen
 zusammen. Die [Prüfung der Oberfläche](rust-abnahme.md#oberfläche-nach-041-am-31122026)
 und der [Tastaturtest mit Orca](screenreaderpruefung.md#rückkehr-zur-suche-am-31122026)
 dokumentieren die Ergebnisse. Die Pakete der Vorabversion 0.4.1 bleiben
@@ -49,7 +49,7 @@ automatisierte Prüfungen und tatsächliche Modellantworten.
 ### Stand der vier Aufgaben am 31.12.2026
 
 **Für den 24-GB-Weg mit llama.cpp, INT4 `Q4_K` und DFlash-2 (15 Entwurfstoken,
-Standard ab der Version nach 0.4.1) liegt die vollständige
+Standard ab 0.5.0) liegt die vollständige
 [L4-Messung mit dem echten Dienst](lokale-kipruefung.md#messung-des-dienstes-und-von-dflash-2-auf-einer-l4-am-31122026)
 vor** (40 von 40 festen Fällen gültig, Probe 0,62 s, Median 1,75 s,
 Spitze 17.396 MiB, Antwort- und Prefill-Abbruch unter 0,9 s,
@@ -291,6 +291,14 @@ noch E-Mails verschickt.
   nichts den Ordner benutzt. Belege, Modelle, Bilder und fertige Pakete bleiben.
 
 ## Veröffentlichung
+
+**Der Entwurf 0.5.0 wird vorbereitet.** Er enthält die überarbeitete Oberfläche,
+das neue Programmsymbol, die Orca-Korrektur für zurückkehrende Suchfelder und
+den 24-GB-Weg für Glimmer unter Linux (llama.cpp mit DFlash-2 als Standard).
+Die [Änderungen](../CHANGELOG.md#050--entwurf-vom-31122026), die
+[Versionshinweise](versionshinweise-0.5.0.md) und der
+[Umstieg](rust-desktop.md#wechsel-auf-050) sind beschrieben. Eine Veröffentlichung
+erfolgt erst nach Prüfung aller drei Pakete und Freigabe durch den Nutzer.
 
 **Die [Vorabversion 0.4.1](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.4.1) ist seit dem 31.12.2026 öffentlich.** Die [Änderungen](../CHANGELOG.md), die
 [Versionshinweise](versionshinweise-0.4.1.md) und der
