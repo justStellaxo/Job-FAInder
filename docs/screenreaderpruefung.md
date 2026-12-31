@@ -1,5 +1,42 @@
 # JobFINDER mit Bildschirmlesern prüfen
 
+## Rückkehr zur Suche am 31.12.2026
+
+Nach der ersten Offline-Demo waren die Suchfelder beim Wechsel mit Strg+1
+wieder per Tastatur erreichbar. Orca behandelte die Felder unter Linux
+weiterhin als entfernt. Im [Paket aus `0a982ff`](https://github.com/justStellaxo/Job-FAInder/actions/runs/52878234268)
+fehlten daher die Ansagen für Rolle, Ort und Offline-Demo beim zweiten
+Besuch. In der Kontrollprobe mit dem [Stand vor der Korrektur](https://github.com/justStellaxo/Job-FAInder/actions/runs/52879582686)
+trat das Problem auch mit vollständig eingerichteter Sprachausgabe auf.
+
+Die [Linux-Anbindung](../vendor/accesskit_atspi_common/NOTICE) meldet vor der
+Fokusübergabe, dass ein zuvor entferntes Element wieder zum Fenster gehört.
+Die Kennungen der Eingabefelder bleiben erhalten. Ein [automatischer Test](../native/linux_accessibility/return_focus.rs)
+prüft zweimal das Entfernen und Wiedereinblenden desselben Feldes.
+Beim erneuten Zeichnen des offenen Formulars darf keine weitere Ansage entstehen.
+
+Im [Linux-Paket aus `0f0f9df`](https://github.com/justStellaxo/Job-FAInder/actions/runs/52882198292)
+bestand der [Tastaturtest mit Orca](../packaging/linux/reader.py).
+Alle 49 erwarteten Ansagen kamen in der richtigen Reihenfolge. Orca las
+bei der Rückkehr zur Suche „Rolle oder Stichwörter“ und „Ort oder Region“
+vor. In der Plattformauswahl folgte „Greenhouse“. Zurück im Suchformular
+kündigte Orca „Offline-Demo starten“ erneut an. Der Test
+öffnete den einzigen passenden Treffer, merkte ihn, nahm die Änderung mit
+Strg+Z zurück und erreichte das Notizfeld.
+
+In einer zweiten Prüfung blieben die Feldkennungen nach dem Seitenwechsel
+gleich. Die eingegebene Rolle ließ sich mit der Rücktaste wieder zum
+Bearbeiten öffnen. Beim Ort ließ sich die Eingabe aus dem ersten Besuch
+zurücknehmen und wiederholen. Auch die [Prüfung gesperrter Schaltflächen](../packaging/linux/availability.py)
+bestand.
+
+Die X11-Sitzung lief ohne Netzwerk mit erfundenen Daten. Geprüft wurden
+Tastaturfokus und die Reihenfolge der von Orca zur Ausgabe bestimmten
+Texte. Der Ton war abgeschaltet. Unter Last waren die Pausen zwischen den
+Eingaben 2,5-mal so lang. Die bekannte Cache-Warnung trat wieder auf.
+Die entpackte Programmdatei hatte die SHA-256-Prüfsumme
+`63e503a6834d77ed77e09872fa9504d91b68660eb966e115b668b1588639f88d`.
+
 ## Paketprüfung 0.4.1 am 30.12.2026
 
 Das [Linux-Paket aus `6eaf65e`](https://github.com/justStellaxo/Job-FAInder/actions/runs/52844290456)
@@ -172,8 +209,12 @@ dass Orca „Alle Status“ als Wiederholung des Namens „Status“ auslässt.
 
 ## Wiederholen
 
-Für die Prüfung unter Ubuntu reichen `orca`, `speech-dispatcher` mit `sd_dummy`, `at-spi2-core`, `gir1.2-atspi-2.0`, `python3-gi`, `python3-xlib`,
-`dbus-daemon`, `xvfb`, `xauth`, `xdotool` und die Grafikbibliotheken der App.
+Unter Ubuntu umfasst die Testumgebung `orca`, `speech-dispatcher` mit
+`sd_dummy`, `speech-dispatcher-espeak-ng`, `at-spi2-core`, `gir1.2-atspi-2.0`,
+`python3-gi`, `python3-xlib`, `dbus-daemon`, `xvfb`, `xauth`, `xdotool` und die
+Grafikbibliotheken der App. Speech Dispatcher 0.12.1 lädt eSpeak NG beim
+Start als Ersatzmodul, auch bei abgeschaltetem Ton. Ohne dieses Paket
+brach der Dienst in unserer Testumgebung gelegentlich mit `SIGPIPE` ab.
 
 Beide Helfer im Projektordner mit dem Pfad zur gebauten App starten.
 

@@ -14,7 +14,10 @@ Die neue Navigation, der Einstieg und die sieben Hauptseiten gehören zum
 Entwicklungsstand. Der [Rundgang mit Bildern](rundgang.md) führt vom
 ersten Profil zur fertigen Bewerbung und zum Monatsnachweis. Die
 [Änderungsliste](../CHANGELOG.md#unveröffentlicht) fasst die Neuerungen
-zusammen. Die Pakete der Vorabversion 0.4.1 bleiben unverändert.
+zusammen. Die [Prüfung der Oberfläche](rust-abnahme.md#oberfläche-nach-041-am-31122026)
+und der [Tastaturtest mit Orca](screenreaderpruefung.md#rückkehr-zur-suche-am-31122026)
+dokumentieren die Ergebnisse. Die Pakete der Vorabversion 0.4.1 bleiben
+unverändert.
 
 ## Lokale KI mit Glimmer
 

@@ -1,13 +1,14 @@
 # Funktionsstand und Abnahme der Rust-App
 
-Stand 27.12.2026. Die
-Rust-App ersetzt die frühere Python-Version (Commit `0267f08`), deren Code entfernt wurde. Die Kriterien
-stehen im [Anforderungsabgleich](anforderungsabgleich.md). Die Prüfberichte zu
+Stand 31.12.2026. Die Rust-App ersetzt die frühere Python-Version.
+Ihr letzter Stand ist in Commit `0267f08` zu finden. Die Kriterien stehen
+im [Anforderungsabgleich](anforderungsabgleich.md). Die Prüfberichte zu
 [UI](audit-ui.md) und [Standalone](audit-standalone.md) betreffen den alten Stand.
 
-**Einordnung:** Vorabversion für einen Einzelplatz. Einzige Komponente mit
-Python ist der mitgelieferte, getrennt laufende SearXNG-Dienst. Für die
-Formularassistenz wird ein installierter Chrome oder Chromium benötigt.
+JobFINDER ist eine Vorabversion für einen Einzelplatz. Der mitgelieferte
+SearXNG-Dienst läuft getrennt von der App. Er und die optionalen
+[Hilfsprogramme für Glimmer unter Linux](../tools/glimmer/README.md)
+verwenden Python. Die Formularassistenz benötigt Chrome oder Chromium.
 
 ## Funktionen und Grenzen
 
@@ -51,6 +52,58 @@ der allgemeinen Freigabe eine Einzelbestätigung. Das gilt auch für geänderte
 E-Mail-Entwürfe.
 
 ## Prüfungen
+
+### Oberfläche nach 0.4.1 am 31.12.2026
+
+Der [Rundgang](rundgang.md) zeigt den Einstieg, alle sieben Seiten,
+die Stellenansicht, die Berechnung der Passung, eine Bewerbungsmappe und
+die Terminliste. Die 13 Aufnahmen stammen aus echten Fenstern der Linux-App
+mit erfundenen Daten. Es gab dabei keine externen Suchanfragen und keinen
+Versand. Die veröffentlichten Pakete 0.4.1 bleiben unverändert.
+
+Für die Gegenprobe wurde die Programmdatei aus dem Linux-Testpaket
+`0f0f9df` entpackt. Mit demselben Beispielprofil und denselben
+Fenstergrößen entstanden 13 neue PNG-Dateien. Alle stimmten Byte für Byte
+mit den Bildern im Rundgang überein.
+
+Im [schmalen Fenster](bilder/schmal.png) mit 650 × 1.080 Bildpunkten
+ersetzt ein Menü die Seitenleiste. Die nächsten Schritte stehen dann unter
+der jeweiligen Stelle. Die Aufnahmen aus der [Windows-Paketprüfung](https://github.com/justStellaxo/Job-FAInder/actions/runs/52882198292/job/163713402956)
+zeigen den Einstieg, eine geplante Suche und die erweiterten Filter
+bei 1.024 × 697 Bildpunkten. Die Prüfung unter Linux umfasste auch
+1.180 × 800 und 850 × 590 Bildpunkte sowie die Bedienung bei doppelter
+Textgröße. Bei einer Breite von 425 Punkten rücken die Hinweise zur
+Quelle der Ortsdaten und zum Profil in eine eigene Zeile. Kontrollkästchen
+haben gerade Seiten, Optionsfelder sind rund.
+
+- Beim Verkleinern der [Quellenliste](../native/ui/tests/shell/keyboard/polish.rs)
+  behält die gewählte Quelle den Tastaturfokus. Die Leertaste ändert nur diese
+  Auswahl. In den Suchfeldern bleiben die Eingaben erhalten und lassen
+  sich auch nach dem Verkleinern mit Strg+Z zurücknehmen.
+- Die [Erklärung zur Passung](../native/ui/tests/shell/keyboard/posting.rs)
+  bleibt in schmalen Fenstern lesbar und meldet, ob sie geöffnet ist.
+- Bei [mehrzeiligen Links im Nachweis](../native/ui/tests/shell/keyboard/proof.rs)
+  genügt ein Tabstopp. Der Hinweis zu ungeklärtem Versand geht den Exporten voraus.
+- Die [Kontrastprüfung](../native/ui/design/tests.rs) umfasst die Statusfarben,
+  die Beschriftung und die Umrandung der Eingabefelder. Der [Statusbereich](../native/ui/tests/shell.rs)
+  behält beim Schließen eines Fehlers seine Kennung.
+
+Auf Linux bestanden mit `0f0f9df` alle 1.294 regulären Rust-Tests, die
+Formatprüfung und Clippy. 19 gesonderte Tests waren in diesem lokalen
+Lauf ausgenommen. Die Paketprüfungen für [Windows und Linux](https://github.com/justStellaxo/Job-FAInder/actions/runs/52882198292)
+sowie [macOS](https://github.com/justStellaxo/Job-FAInder/actions/runs/52882221448)
+bestanden ebenfalls. Dazu gehörten je vier Tests mit lokalen
+Bewerbungsformularen. Die Linux-Prüfung umfasste außerdem die Filter für
+5.000 gespeicherte Stellen und den Fensterstart unter X11 und Wayland.
+Beim Test des entpackten Programms blieben alle drei Stellen aus der
+geplanten Demo nach dem Neustart erhalten. Lebenslauf, Rolle, Ort und
+Kontakt ließen sich aus der Zwischenablage übernehmen und speichern.
+
+Auch die [Prüfung der Abhängigkeiten](https://github.com/justStellaxo/Job-FAInder/actions/runs/52882198356)
+einschließlich der vier angepassten Linux-Bibliotheken bestand. Im
+regulären Prüflauf blieben fünf Hinweise auf nicht mehr gepflegte Pakete.
+Der [Bericht zum Bildschirmleser](screenreaderpruefung.md) beschreibt die
+getrennte Prüfung mit Orca.
 
 ### Unabhängige Stichprobe am 28.12.2026
 
