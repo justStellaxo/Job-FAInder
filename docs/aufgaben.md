@@ -210,7 +210,7 @@ Filterelemente aus. Die Hörprobe bleibt offen.
 | Adzuna (B-10e) | [Beispielantworten, Quellenhinweise und Fehlerfälle](adzunapruefung.md) | Eigener Zugang für eine Live-Abfrage |
 | Vorlesen unter Windows (N-2) | [Namen, Rollen und Zustände über UI Automation, unter Linux zusätzlich Orca](screenreaderpruefung.md) | Windows-Sitzung für eine Hörprobe mit Narrator oder NVDA |
 | E-Mail-Entwürfe | [Thunderbird unter Linux und Windows](dokumentenpruefung.md) sowie lokale Prüfung von Nachricht und Anhang | Outlook und die frühere Windows-Mail-App |
-| Speichern beim Tippen | [Verhalten](rust-desktop.md#daten-und-wechsel) mit automatischen Tests unter Windows, Linux und macOS | Handprobe auf einem echten Windows-Rechner: tippen, sofort minimieren und prüfen, ob der Text gespeichert ist |
+| Speichern beim Tippen | [Verhalten](rust-desktop.md#daten-und-wechsel) mit automatischen Tests unter Windows, Linux und macOS sowie Hintergrundprobe auf Windows 11 ([Paketprüfung 0.4.1](rust-abnahme.md#041-als-öffentliche-vorabversion)) | Sichtbare Handprobe mit dem fertigen Windows-Paket, echten Tastendrücken und 250-%-Skalierung |
 | Herausgebersignaturen | [Signierwege und Paketprüfungen](signierung.md) ohne echte Zugangsdaten | Windows-Zertifikat, Apple Developer ID und Zugang für die Notarisierung |
 
 Für die [Formularprüfung](formularpruefung.md) dienen ausschließlich lokale
@@ -279,12 +279,12 @@ noch E-Mails verschickt.
 
 ## Veröffentlichung
 
-**0.4.1 liegt als unveröffentlichter Entwurf bereit.** Die [Änderungen](../CHANGELOG.md), die
+**Die [Vorabversion 0.4.1](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.4.1) ist seit dem 31.12.2026 öffentlich.** Die [Änderungen](../CHANGELOG.md), die
 [Versionshinweise](versionshinweise-0.4.1.md) und der
-[Umstieg](rust-desktop.md#wechsel-auf-041) sind beschrieben. Zum Entwurf gehören
-Pakete für Windows, Linux und erstmals seit 0.2.0 wieder für macOS. Ihre Größen
-und Prüfsummen stehen in der [Paketprüfung](rust-abnahme.md#041-in-vorbereitung).
-Über die Veröffentlichung entscheidet der Nutzer.
+[Umstieg](rust-desktop.md#wechsel-auf-041) sind beschrieben. Die
+[Downloadprüfung](rust-abnahme.md#041-als-öffentliche-vorabversion) bestätigte
+alle drei Pakete (Windows, Linux und erstmals seit 0.2.0 wieder macOS mit Apple Silicon)
+und ihre Prüfsummen ohne Anmeldung.
 
 **Die [Vorabversion 0.4.0](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.4.0) ist seit dem 28.12.2026
 öffentlich.** Die [Änderungen](../CHANGELOG.md), die

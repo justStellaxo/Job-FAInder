@@ -1,10 +1,10 @@
 # Änderungen
 
-## 0.4.1 · Entwurf vom 30.12.2026
+## [0.4.1](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.4.1) · Vorabversion vom 31.12.2026
 
-Diese Version ist noch nicht veröffentlicht. Sie verbessert vor allem, wie
-die App deine Angaben im Lebenslauf versteht, und reagiert beim Schreiben
-schneller. Das Datenformat bleibt wie in 0.4.0. Beim [Wechsel](docs/rust-desktop.md#wechsel-auf-041)
+Pakete gibt es für Windows, Linux und macOS mit Apple Silicon. Diese Version
+verbessert vor allem, wie die App deine Angaben im Lebenslauf versteht, und
+reagiert beim Schreiben schneller. Das Datenformat bleibt wie in 0.4.0. Beim [Wechsel](docs/rust-desktop.md#wechsel-auf-041)
 entsteht deshalb **keine** automatische Sicherung.
 
 - Glimmer schlägt für gewöhnliche Stichpunkte im Lebenslauf etwas häufiger

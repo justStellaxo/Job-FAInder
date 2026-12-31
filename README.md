@@ -4,33 +4,33 @@ Mit JobFINDER suchst du Stellen, vergleichst Angebote, bereitest Unterlagen
 vor und behältst Bewerbungen und Termine im Blick. Die Desktop-App speichert
 deine Profile lokal. Sie ist in Rust mit egui und SQLite geschrieben.
 
-## Vorabversion 0.4.0 herunterladen
+## Vorabversion 0.4.1 herunterladen
 
-**Beim Wechsel von 0.2.0 oder 0.1.x** die bisherige App schließen und den
-[gesamten Datenordner sichern](docs/rust-desktop.md#wechsel-auf-040).
-Die neue Version aktualisiert die Datenbank beim ersten Start. Danach
+**Vor dem Wechsel** die bisherige App schließen und den
+[gesamten Datenordner sichern](docs/rust-desktop.md#wechsel-auf-041).
+Beim Wechsel von 0.4.0 bleibt das Datenformat gleich, deshalb entsteht
+**keine** automatische Sicherung. Beim Wechsel von 0.2.0 oder 0.1.x
+aktualisiert die neue Version die Datenbank beim ersten Start; danach
 kann die ältere App diesen Arbeitsbereich nicht mehr öffnen.
 
 | System | Paket | Start nach dem vollständigen Entpacken |
 | --- | --- | --- |
-| Windows x64 | [ZIP](https://github.com/justStellaxo/Job-FAInder/releases/download/v0.4.0/JobFINDER-0.4.0-Windows-AMD64.zip) | `JobFINDER\jobfinder.exe` |
-| Linux x86_64 | [TAR.GZ](https://github.com/justStellaxo/Job-FAInder/releases/download/v0.4.0/JobFINDER-0.4.0-Linux-x86_64.tar.gz) | `./JobFINDER/jobfinder` |
-| macOS mit Apple Silicon, **noch 0.2.0** | [TAR.GZ](https://github.com/justStellaxo/Job-FAInder/releases/download/v0.2.0/JobFINDER-0.2.0-Darwin-arm64.tar.gz) | `JobFINDER.app` |
+| Windows x64 | [ZIP](https://github.com/justStellaxo/Job-FAInder/releases/download/v0.4.1/JobFINDER-0.4.1-Windows-AMD64.zip) | `JobFINDER\jobfinder.exe` |
+| Linux x86_64 | [TAR.GZ](https://github.com/justStellaxo/Job-FAInder/releases/download/v0.4.1/JobFINDER-0.4.1-Linux-x86_64.tar.gz) | `./JobFINDER/jobfinder` |
+| macOS mit Apple Silicon | [TAR.GZ](https://github.com/justStellaxo/Job-FAInder/releases/download/v0.4.1/JobFINDER-0.4.1-Darwin-arm64.tar.gz) | `JobFINDER.app` |
 
-Auf der [Release-Seite](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.4.0)
-findest du die Pakete für Windows und Linux und ihre SHA-256-Prüfsummen.
-Für macOS gibt es 0.4.0 noch nicht, dort bleibt es bei
-[0.2.0](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.2.0). Die Pakete haben keine Herausgebersignatur.
-Windows kann beim ersten Start warnen, macOS kann den Start wegen fehlender
-Notarisierung blockieren.
+Auf der [Release-Seite](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.4.1)
+findest du alle drei Pakete und ihre SHA-256-Prüfsummen. Die Pakete haben
+keine Herausgebersignatur. Windows kann beim ersten Start warnen, macOS kann
+den Start wegen fehlender Notarisierung blockieren.
 
-## In Vorbereitung: 0.4.1
+## Neu in 0.4.1
 
-Die Downloads oben enthalten 0.4.0. Version 0.4.1 ist noch nicht öffentlich.
-Sie unterscheidet im Lebenslauf besser zwischen eigenen Kenntnissen und bloßen
-Erwähnungen, erkennt mehr Wünsche in Stellenanzeigen, bricht Anfragen an
-OpenAI sofort ab und reagiert beim Schreiben schneller. Die
-[Änderungsliste](CHANGELOG.md) nennt alle Einzelheiten.
+Version 0.4.1 unterscheidet im Lebenslauf besser zwischen eigenen Kenntnissen
+und bloßen Erwähnungen, erkennt mehr Wünsche in Stellenanzeigen, bricht
+Anfragen an OpenAI sofort ab, reagiert beim Schreiben schneller und schließt
+zwei bekannte D-Bus-Fehler unter Linux. Die [Änderungsliste](CHANGELOG.md)
+nennt alle Einzelheiten.
 
 ## Neu in 0.4.0
 
