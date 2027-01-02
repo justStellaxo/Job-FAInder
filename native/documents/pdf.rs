@@ -186,11 +186,18 @@ pub fn pdf_blocks(title: &str, blocks: &[cv::Block]) -> Result<Vec<u8>> {
     let missing = missing_characters(blocks);
     ensure!(
         missing.is_empty(),
-        "Diese Zeichen kann das PDF nicht darstellen: {}. Bitte ersetzen oder Word verwenden.",
-        list(&missing)
+        "{}",
+        tr_format!(
+            "PDF cannot display these characters: {}. Replace them or use Word.",
+            "Diese Zeichen kann das PDF nicht darstellen: {}. Bitte ersetzen oder Word verwenden.",
+            list(&missing)
+        )
     );
     let mut fonts = Fonts::default();
-    ensure!(!blocks.is_empty(), "Der Text ist leer.");
+    ensure!(
+        !blocks.is_empty(),
+        tr!("Text is empty.", "Der Text ist leer.")
+    );
     let start = PAGE.1 - TOP;
     let mut done: Vec<Page> = Vec::new();
     let mut page = Page::new();

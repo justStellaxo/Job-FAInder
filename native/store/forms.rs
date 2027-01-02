@@ -88,7 +88,8 @@ fn legacy_claim(e: &Entry) -> bool {
 
 pub(super) fn require_owner(db: &Connection, id: i64, key: &str, address: &str) -> Result<()> {
     ensure!(
-        owner(db, id, key, address).context(UNREADABLE_LOCK)? == FormOwner::Here,
+        owner(db, id, key, address).context(crate::language::label(UNREADABLE_LOCK))?
+            == FormOwner::Here,
         CHANGED
     );
     Ok(())
@@ -96,7 +97,7 @@ pub(super) fn require_owner(db: &Connection, id: i64, key: &str, address: &str) 
 
 impl Store {
     pub(crate) fn form_owner(&self, id: i64, key: &str, address: &str) -> Result<FormOwner> {
-        owner(&self.db, id, key, address).context(UNREADABLE_LOCK)
+        owner(&self.db, id, key, address).context(crate::language::label(UNREADABLE_LOCK))
     }
 
     pub(crate) fn confirm_form(
@@ -118,7 +119,8 @@ impl Store {
     pub(crate) fn clear_unassigned_form(&mut self, address: &str) -> Result<()> {
         let tx = self.db.transaction()?;
         ensure!(
-            owner(&tx, 0, "", address).context(UNREADABLE_LOCK)? == FormOwner::Unassigned,
+            owner(&tx, 0, "", address).context(crate::language::label(UNREADABLE_LOCK))?
+                == FormOwner::Unassigned,
             CHANGED
         );
         tx.execute("DELETE FROM attempts WHERE target=?", [target(address)])?;

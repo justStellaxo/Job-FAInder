@@ -61,9 +61,17 @@ impl Proposal {
     /// Apply only selected lines to the unchanged source. Leave indentation,
     /// bullets and the exact line endings intact, including a final empty line.
     pub fn selected(&self, cv: &str, include: &[bool]) -> Result<String> {
-        let stale = || anyhow!("Der Lebenslauf hat sich seit der Anfrage geändert.");
+        let stale = || {
+            anyhow!(tr!(
+                "Resume changed since the request.",
+                "Der Lebenslauf hat sich seit der Anfrage geändert."
+            ))
+        };
         if self.changes.len() != include.len() || !include.iter().any(|b| *b) {
-            bail!("Bitte mindestens eine Änderung auswählen.");
+            bail!(tr!(
+                "Select at least one change.",
+                "Bitte mindestens eine Änderung auswählen."
+            ));
         }
         let mut draft = String::with_capacity(self.draft.len());
         let mut edits = self.changes.iter().zip(include).peekable();
@@ -141,7 +149,10 @@ pub(super) fn body(model: &str, job: &str, cv: &str) -> Result<Value> {
     // The request is bounded and trimmed. Apply edits to the exact local copy.
     let request_cv = check_text(cv, "Der Lebenslauf")?;
     if !job.chars().any(char::is_alphabetic) || !cv.chars().any(char::is_alphabetic) {
-        bail!("Bitte eine lesbare Stellenanzeige und einen Lebenslauf auswählen.");
+        bail!(tr!(
+            "Select a readable listing and resume.",
+            "Bitte eine lesbare Stellenanzeige und einen Lebenslauf auswählen."
+        ));
     }
     Ok(json!({
         "model": model,
@@ -187,8 +198,12 @@ fn checked_plan(
     local: bool,
 ) -> Result<Proposal> {
     crate::sources::check(cancel)?;
-    let mut plan: Plan = serde_json::from_str(text)
-        .map_err(|_| anyhow!("Die KI-Antwort hat nicht das erwartete Format."))?;
+    let mut plan: Plan = serde_json::from_str(text).map_err(|_| {
+        anyhow!(tr!(
+            "Unexpected AI response format.",
+            "Die KI-Antwort hat nicht das erwartete Format."
+        ))
+    })?;
     let proposed = plan.edits.len();
     if local && proposed <= MAX_EDITS {
         let evidence = grounded::edit_evidence(job);
@@ -213,9 +228,10 @@ fn checked_plan(
             edit.same_activity(cv, today)
         });
         if plan.edits.is_empty() && ambiguous_line {
-            bail!(
+            bail!(tr!(
+                "The quoted line appears multiple times in the resume. No lines changed.",
                 "Die zitierte Zeile steht mehrfach im Lebenslauf. Es wurde keine Zeile geändert."
-            );
+            ));
         }
     }
     let mut proposal = if local {
@@ -777,7 +793,10 @@ fn apply(plan: Plan, job: &str, cv: &str) -> Result<Proposal> {
 
 fn apply_normalized(plan: Plan, job: &str, cv: &str) -> Result<Proposal> {
     if plan.edits.len() > MAX_EDITS {
-        bail!("Die KI hat zu viele Änderungen vorgeschlagen.");
+        bail!(tr!(
+            "The AI suggested too many changes.",
+            "Die KI hat zu viele Änderungen vorgeschlagen."
+        ));
     }
     // Review recognises both literal lines and individual sentences. A rewrite
     // must not assemble approved statements from unrelated positions in the CV.
@@ -800,7 +819,10 @@ fn apply_normalized(plan: Plan, job: &str, cv: &str) -> Result<Proposal> {
         .collect::<Vec<_>>();
     edits.sort_unstable_by_key(|(range, _)| range.start);
     if edits.windows(2).any(|pair| pair[0].0 == pair[1].0) {
-        bail!("Die vorgeschlagenen Änderungen sind nicht eindeutig zuzuordnen.");
+        bail!(tr!(
+            "Cannot clearly match the suggested changes.",
+            "Die vorgeschlagenen Änderungen sind nicht eindeutig zuzuordnen."
+        ));
     }
     let mut changes = Vec::new();
     let mut draft = String::with_capacity(cv.len());
@@ -821,9 +843,10 @@ fn apply_normalized(plan: Plan, job: &str, cv: &str) -> Result<Proposal> {
         changes.push(change);
     }
     if changes.is_empty() {
-        bail!(
+        bail!(tr!(
+            "No matching change with verifiable excerpts. You can edit your resume manually.",
             "Keine passende Änderung mit überprüfbaren Textstellen gefunden. Du kannst den Lebenslauf von Hand anpassen."
-        );
+        ));
     }
     draft.push_str(&cv[cursor..]);
     check_text(&draft, "Der vorgeschlagene Lebenslauf")?;

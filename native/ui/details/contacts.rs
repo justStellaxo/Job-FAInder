@@ -26,10 +26,10 @@ impl App {
             self.save(&tracker)?;
         }
         let entry = &self.w.entries[&tracker];
-        let status = self.w.task_status(key);
+        let status = crate::language::label(self.w.task_status(key));
         let (job, board) = self.w.task_posting(&tracker);
         let task = match entry.next_task.trim() {
-            "" => "Wiedervorlage",
+            "" => tr!("Follow-up", "Wiedervorlage"),
             text => text,
         };
         Ok(ics(&Meeting {
@@ -55,7 +55,7 @@ impl Appointment {
 
     pub(in crate::ui) fn calendar(&self, job: &Job, people: &[Person]) -> Option<String> {
         let what = match self.title.trim() {
-            "" => "Termin",
+            "" => tr!("Appointment", "Termin"),
             text => text,
         };
         let mut text = job.url.clone();
@@ -93,7 +93,7 @@ impl App {
         let mut changed = false;
         let mut save = None;
         let jump = matches!(request, Some(Section::Appointment(_)));
-        let panel = egui::CollapsingHeader::new(design::bold(ui, format!("Kontakte und Termine · {count}"), 18.))
+        let panel = egui::CollapsingHeader::new(design::bold(ui, tr_format!("Contacts and appointments · {count}", "Kontakte und Termine · {count}"), 18.))
             .id_salt("contacts")
             .open(jump.then_some(true))
             .show(ui, |ui| {
@@ -101,9 +101,9 @@ impl App {
                 e.people.retain_mut(|p| {
                     index += 1;
                     ui.push_id(("person", index), |ui| {
-                        changed |= design::fields(ui, ("Name", &mut p.name), ("Funktion", &mut p.role));
-                        changed |= design::fields(ui, ("E-Mail", &mut p.email), ("Telefon", &mut p.phone));
-                        let remove = ui.button("Kontakt entfernen").clicked();
+                        changed |= design::fields(ui, ("Name", &mut p.name), (tr!("Role", "Funktion"), &mut p.role));
+                        changed |= design::fields(ui, (tr!("Email", "E-Mail"), &mut p.email), (tr!("Phone", "Telefon"), &mut p.phone));
+                        let remove = ui.button(tr!("Remove contact", "Kontakt entfernen")).clicked();
                         self.forget_editors |= remove;
                         changed |= remove;
                         ui.separator();
@@ -111,7 +111,7 @@ impl App {
                     })
                     .inner
                 });
-                if ui.button("Kontakt hinzufügen").clicked() {
+                if ui.button(tr!("Add contact", "Kontakt hinzufügen")).clicked() {
                     e.people.push(Person::default());
                     changed = true;
                 }
@@ -122,33 +122,33 @@ impl App {
                     a.uid = Some(a.calendar_id(key, index));
                 }
                 if !e.appointments.is_empty() {
-                    ui.small("Die Kalenderdatei enthält Anlass, Zeit, Ort, Stelle, Arbeitgeber, vollständigen Stellenlink und alle hier eingetragenen Kontakte einschließlich Telefon und E-Mail.");
+                    ui.small(tr!("The calendar file includes reason, time, place, job, employer, full job link and all contacts entered here, including phone and email.", "Die Kalenderdatei enthält Anlass, Zeit, Ort, Stelle, Arbeitgeber, vollständigen Stellenlink und alle hier eingetragenen Kontakte einschließlich Telefon und E-Mail."));
                 }
                 e.appointments.retain_mut(|a| {
                     ui.push_id(("appointment", a.uid), |ui| {
                         ui.columns(columns, |cols| {
                             let target = Section::Appointment(a.uid.unwrap());
                             changed |= target.show(&mut cols[0], request, |ui| {
-                                field(ui, "Termin (JJJJ-MM-TT HH:MM)", &mut a.time)
+                                field(ui, tr!("Appointment (YYYY-MM-DD HH:MM)", "Termin (JJJJ-MM-TT HH:MM)"), &mut a.time)
                             });
                             changed |=
-                                field(&mut cols[columns - 1], "Anlass", &mut a.title);
+                                field(&mut cols[columns - 1], tr!("Reason", "Anlass"), &mut a.title);
                         });
-                        changed |= field(ui, "Ort, Telefon oder Link", &mut a.place);
+                        changed |= field(ui, tr!("City, phone or link", "Ort, Telefon oder Link"), &mut a.place);
                         let time = a.starts_at();
                         if time.is_none() && !a.time.trim().is_empty() {
                             ui.colored_label(
                                 ui.visuals().error_fg_color,
-                                "Termin: Datum und Uhrzeit prüfen, z. B. 2027-01-15 10:30.",
+                                tr!("Check date and time, e.g. 2027-01-15 10:30.", "Termin: Datum und Uhrzeit prüfen, z. B. 2027-01-15 10:30."),
                             );
                         }
                         ui.horizontal_wrapped(|ui| {
                             if time.is_some()
-                                && ui.button("Termin als Kalenderdatei (ICS)").clicked()
+                                && ui.button(tr!("Appointment as calendar file (ICS)", "Termin als Kalenderdatei (ICS)")).clicked()
                             {
                                 save = Some(a.clone());
                             }
-                            let remove = ui.button("Termin entfernen").clicked();
+                            let remove = ui.button(tr!("Remove appointment", "Termin entfernen")).clicked();
                             self.forget_editors |= remove;
                             changed |= remove;
                             !remove
@@ -157,14 +157,14 @@ impl App {
                     })
                     .inner
                 });
-                if ui.button("Termin hinzufügen").clicked() {
+                if ui.button(tr!("Add appointment", "Termin hinzufügen")).clicked() {
                     // Even removing the last appointment and adding another must not reuse its ID.
                     let uid = RandomState::new().hash_one((key, Utc::now().timestamp_nanos_opt()));
                     e.appointments.push(Appointment { uid: Some(uid), ..Default::default() });
                     changed = true;
                 }
                 if !e.appointments.is_empty() {
-                    ui.small("Zeiten gelten für Deutschland, Österreich und die Schweiz. Der Kalendereintrag dauert eine Stunde.");
+                    ui.small(tr!("Times use the time zone of Germany, Austria and Switzerland. Calendar events last one hour.", "Zeiten gelten für Deutschland, Österreich und die Schweiz. Der Kalendereintrag dauert eine Stunde."));
                 }
             });
         // The first animation frame clips the expanded fields. Repeat the
@@ -184,12 +184,12 @@ impl App {
         if let Some(path) = self
             .dialog
             .clone()
-            .add_filter("Kalenderdatei", &["ics"])
+            .add_filter(tr!("Calendar file", "Kalenderdatei"), &["ics"])
             .set_file_name(name)
             .save_file()
         {
             Self::write_calendar(&path, text)?;
-            self.saved("Kalenderdatei gespeichert");
+            self.saved(tr!("Calendar file saved", "Kalenderdatei gespeichert"));
         }
         Ok(())
     }
@@ -197,7 +197,7 @@ impl App {
     pub(in crate::ui) fn write_calendar(path: &std::path::Path, text: &str) -> Result<()> {
         let output = documents::Output::for_format(path, "ics")?;
         output.write(text.as_bytes()).context(
-            "Die Kalenderdatei konnte nicht geschrieben werden. Schließe eine geöffnete Datei oder wähle einen anderen Ordner mit Schreibzugriff.",
+            tr!("Could not write calendar file. Close the file if open, or choose another writable folder.", "Die Kalenderdatei konnte nicht geschrieben werden. Schließe eine geöffnete Datei oder wähle einen anderen Ordner mit Schreibzugriff."),
         )
     }
 }

@@ -72,7 +72,10 @@ impl Watch {
     fn new(search: &SavedSearch) -> Result<Self> {
         ensure!(
             !search.sources.is_empty() && !search.query.trim().is_empty(),
-            "Bitte zuerst eine Suche mit Rolle und Quellen speichern."
+            tr!(
+                "First save a search with a role and sources.",
+                "Bitte zuerst eine Suche mit Rolle und Quellen speichern."
+            )
         );
         Ok(Self {
             approval: signature(search),
@@ -132,8 +135,10 @@ impl Config {
         let mut file = tempfile::NamedTempFile::new_in(path.parent().unwrap())?;
         serde_json::to_writer(&mut file, self)?;
         file.as_file().sync_all()?;
-        file.persist(path)
-            .context("Automatik konnte nicht gespeichert werden.")?;
+        file.persist(path).context(tr!(
+            "Could not save automation settings.",
+            "Automatik konnte nicht gespeichert werden."
+        ))?;
         Ok(())
     }
 }
@@ -182,7 +187,11 @@ impl State {
                 ..Default::default()
             },
             Err(_) => Self {
-                problem: "Automatik-Datei nicht lesbar. Alle Freigaben sind pausiert.".into(),
+                problem: tr!(
+                    "Cannot read automation settings. All permissions paused.",
+                    "Automatik-Datei nicht lesbar. Alle Freigaben sind pausiert."
+                )
+                .into(),
                 ..Default::default()
             },
         }
@@ -300,7 +309,8 @@ impl App {
             return;
         }
         if let Err(e) = self.tick(now) {
-            self.automation.problem = format!("Automatik pausiert · {e}");
+            self.automation.problem =
+                tr_format!("Automation paused · {e}", "Automatik pausiert · {e}");
             self.automation.next = now + 60;
         }
     }
@@ -457,7 +467,10 @@ impl App {
                 let received = match messages.try_recv() {
                     Ok(result) => result,
                     Err(mpsc::TryRecvError::Empty) => return Ok(false),
-                    Err(_) => Err(anyhow!("Ordnerprüfung unterbrochen")),
+                    Err(_) => Err(anyhow!(tr!(
+                        "Folder check interrupted",
+                        "Ordnerprüfung unterbrochen"
+                    ))),
                 };
                 let Some(mut mail) = self
                     .automation

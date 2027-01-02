@@ -109,7 +109,11 @@ impl App {
                     app.error = error;
                 }
                 if transfer.cancelled() {
-                    app.status = "Vorgang abgebrochen · bestehende Daten unverändert".into();
+                    app.status = tr!(
+                        "Canceled · Existing data unchanged",
+                        "Vorgang abgebrochen · bestehende Daten unverändert"
+                    )
+                    .into();
                     return Ok(());
                 }
                 result?(app)
@@ -128,7 +132,7 @@ impl App {
             ui.spinner();
             announce(&ui.label(&self.task.label), accesskit::Live::Polite);
             if transfer.can_cancel() {
-                let cancel = ui.button("Vorgang abbrechen");
+                let cancel = ui.button(tr!("Cancel operation", "Vorgang abbrechen"));
                 if ui.memory(|m| m.focused()) != Some(cancel.id) {
                     cancel.request_focus();
                 }
@@ -136,12 +140,21 @@ impl App {
                     transfer.cancel();
                 }
             } else if transfer.cancelled() {
-                announce(&ui.label("Abbruch läuft …"), accesskit::Live::Polite);
+                announce(
+                    &ui.label(tr!("Canceling…", "Abbruch läuft …")),
+                    accesskit::Live::Polite,
+                );
             } else {
-                ui.label("Die Daten werden abschließend gespeichert und geöffnet. Bitte warten.");
+                ui.label(tr!(
+                    "Saving and opening your data. Please wait.",
+                    "Die Daten werden abschließend gespeichert und geöffnet. Bitte warten."
+                ));
             }
             if self.closing {
-                ui.label("Das Fenster bleibt bis zum Abschluss oder Abbruch geöffnet.");
+                ui.label(tr!(
+                    "The window stays open until the task ends or you cancel.",
+                    "Das Fenster bleibt bis zum Abschluss oder Abbruch geöffnet."
+                ));
             }
         });
         focus_ring(ctx);
@@ -153,12 +166,18 @@ impl App {
         self.settled()?;
         self.save_all()?;
         self.run_transfer(
-            "Sicherung wird erstellt und geprüft …",
+            tr!(
+                "Creating and verifying backup…",
+                "Sicherung wird erstellt und geprüft …"
+            ),
             Anchor::Backup,
             move |db, _, _, _| {
                 db.backup(output.path())?;
                 Ok(Box::new(|app| {
-                    app.saved("SQLite-Sicherung erstellt · enthält persönliche Daten");
+                    app.saved(tr!(
+                        "SQLite backup created · Contains personal data",
+                        "SQLite-Sicherung erstellt · enthält persönliche Daten"
+                    ));
                     Ok(())
                 }))
             },
@@ -178,10 +197,10 @@ impl App {
         self.data.confirmed = false;
         let recovery = self.choosing_profile();
         let path = path.to_owned();
-        self.run_transfer("Sicherung wird geprüft …", Anchor::Restore, move |db, transfer, _, _| {
+        self.run_transfer(tr!("Checking backup…", "Sicherung wird geprüft …"), Anchor::Restore, move |db, transfer, _, _| {
             let checked = Candidate::open_with(&path, transfer);
             let mut backup = if recovery {
-                checked.context("Die Sicherung konnte nicht geprüft werden. Bitte eine andere JobFINDER-Sicherung auswählen.")?
+                checked.context(tr!("Cannot verify backup. Choose another JobFINDER backup.", "Die Sicherung konnte nicht geprüft werden. Bitte eine andere JobFINDER-Sicherung auswählen."))?
             } else {
                 checked?
             };
@@ -191,7 +210,7 @@ impl App {
                 app.data.revision = app.restore_revision();
                 app.data.backup = Some(backup);
                 app.return_to_data(Anchor::Comparison);
-                app.saved("Sicherung geprüft · bitte die angezeigten Profile kontrollieren");
+                app.saved(tr!("Backup verified · Review the profiles shown", "Sicherung geprüft · bitte die angezeigten Profile kontrollieren"));
                 Ok(())
             }))
         })
@@ -211,21 +230,21 @@ impl App {
         self.revoke(None)?;
         let recovery = self.choosing_profile();
         self.run_transfer(
-            "Vorherigen Stand sichern und Sicherung wiederherstellen …", Anchor::Comparison,
+            tr!("Back up current data and restore…", "Vorherigen Stand sichern und Sicherung wiederherstellen …"), Anchor::Comparison,
             move |db, transfer, old, data| {
-                let backup = data.backup.as_mut().context("Bitte Sicherung auswählen.")?;
+                let backup = data.backup.as_mut().context(tr!("Select a backup.", "Bitte Sicherung auswählen."))?;
                 let changed = backup.refresh_current(db);
                 transfer.check()?;
                 if changed || edited {
                     return Ok(Box::new(|app| {
                         app.data.revision = app.restore_revision();
-                        app.status = "Lokale Daten geändert. Bitte den Vergleich erneut prüfen.".into();
+                        app.status = tr!("Local data changed. Review the comparison again.", "Lokale Daten geändert. Bitte den Vergleich erneut prüfen.").into();
                         Ok(())
                     }));
                 }
                 let pause = recovery || backup.has_schedule();
                 let saved = if recovery {
-                    db.restore_with_choice(backup, true).context("Wiederherstellung fehlgeschlagen. Bitte Schreibrechte und freien Speicher prüfen und JobFINDER neu starten.")?
+                    db.restore_with_choice(backup, true).context(tr!("Restore failed. Check write permissions and free space, then restart JobFINDER.", "Wiederherstellung fehlgeschlagen. Bitte Schreibrechte und freien Speicher prüfen und JobFINDER neu starten."))?
                 } else {
                     db.restore(backup)?
                 };
@@ -234,8 +253,7 @@ impl App {
                 Ok(Box::new(move |app| {
                     app.discard_inputs();
                     app.install_replacement(state)?;
-                    app.status = format!(
-                        "Sicherung wiederhergestellt · Vorheriger Stand: {}",
+                    app.status = tr_format!("Backup restored · Previous version: {}", "Sicherung wiederhergestellt · Vorheriger Stand: {}",
                         saved.display()
                     );
                     Ok(())
@@ -250,7 +268,10 @@ impl App {
         let current = (self.id != 0).then_some(self.id);
         let path = path.to_owned();
         self.run_transfer(
-            "Daten aus der früheren Version übernehmen …",
+            tr!(
+                "Import data from a previous version…",
+                "Daten aus der früheren Version übernehmen …"
+            ),
             Anchor::Legacy,
             move |db, _, old, _| {
                 let (id, report) = db.import(&path, current)?;
@@ -258,7 +279,11 @@ impl App {
                 let state = Replacement::load(db, Some(id));
                 Ok(Box::new(move |app| {
                     app.install_replacement(state)?;
-                    app.status = "Import abgeschlossen · Bericht prüfen".into();
+                    app.status = tr!(
+                        "Import complete · Review report",
+                        "Import abgeschlossen · Bericht prüfen"
+                    )
+                    .into();
                     app.data.report = report;
                     app.return_to_data(Anchor::Report);
                     Ok(())
@@ -274,7 +299,10 @@ impl App {
         self.confirm_delete = false;
         self.revoke(Some(id))?;
         self.run_transfer(
-            "Sicherung erstellen und Profil löschen …",
+            tr!(
+                "Back up and delete profile…",
+                "Sicherung erstellen und Profil löschen …"
+            ),
             Anchor::Backup,
             move |db, _, old, _| {
                 let pause = db.remaining_schedule(id)?;
@@ -283,7 +311,8 @@ impl App {
                 let state = Replacement::load(db, pause.then_some(0));
                 Ok(Box::new(move |app| {
                     app.install_replacement(state)?;
-                    app.status = format!(
+                    app.status = tr_format!(
+                        "Profile deleted · The previous backup still contains it: {}",
                         "Profil gelöscht · Die Sicherung davor enthält es noch: {}",
                         saved.display()
                     );
@@ -298,7 +327,7 @@ impl App {
             Ok(state) => state.install(self),
             Err(error) => {
                 self.recover_transfer();
-                return Err(error.context("Die Änderung ist gespeichert, aber die Anzeige konnte nicht geladen werden. Bitte JobFINDER neu starten."));
+                return Err(error.context(tr!("Change saved. Could not load the listing. Restart JobFINDER.", "Die Änderung ist gespeichert, aber die Anzeige konnte nicht geladen werden. Bitte JobFINDER neu starten.")));
             }
         }
         Ok(())

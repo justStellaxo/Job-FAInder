@@ -71,17 +71,23 @@ impl Metadata {
 
     fn fields(&self, expires: &str) -> String {
         let deadline = if self.expired() {
-            "Abgelaufen seit"
+            tr!("Expired on", "Abgelaufen seit")
         } else {
-            "Frist"
+            tr!("Deadline", "Frist")
         };
         [
-            ("Veröffentlicht", self.published.as_str()),
-            ("Aktualisiert laut Quelle", &self.updated),
+            (tr!("Posted", "Veröffentlicht"), self.published.as_str()),
+            (
+                tr!("Updated by source", "Aktualisiert laut Quelle"),
+                &self.updated,
+            ),
             (deadline, expires),
-            ("Vertrag", &self.contract_label()),
-            ("Sprache", &self.language_label()),
-            ("Vergütung laut Quelle", &self.salary_label()),
+            (tr!("Contract", "Vertrag"), &self.contract_label()),
+            (tr!("Language", "Sprache"), &self.language_label()),
+            (
+                tr!("Pay according to source", "Vergütung laut Quelle"),
+                &self.salary_label(),
+            ),
         ]
         .into_iter()
         .filter(|(_, s)| !s.is_empty())
@@ -1140,7 +1146,13 @@ impl Workspace {
 
 /// Score and explanation of a saved job that the profile excludes by now.
 pub fn excluded(reason: String) -> (u32, Vec<String>) {
-    (0, vec![format!("Vom Profil ausgeschlossen: {reason}")])
+    (
+        0,
+        vec![tr_format!(
+            "Excluded by profile: {reason}",
+            "Vom Profil ausgeschlossen: {reason}"
+        )],
+    )
 }
 
 /// A missing value is not evidence of a change. Ignore differences in whitespace.
@@ -1155,21 +1167,30 @@ pub fn demo() -> Vec<Job> {
             "Nordlicht Beispiel GmbH",
             "Berlin",
             true,
-            "Rust, SQL, Git, PostgreSQL und Linux. Flexible Arbeitszeiten.",
+            tr!(
+                "Rust, SQL, Git, PostgreSQL and Linux. Flexible hours.",
+                "Rust, SQL, Git, PostgreSQL und Linux. Flexible Arbeitszeiten."
+            ),
         ),
         (
             "Data Analyst",
             "Beispiel Labor",
             "Hamburg",
             false,
-            "Python, SQL und Excel. Vollzeit vor Ort.",
+            tr!(
+                "Python, SQL and Excel. Full-time, on-site.",
+                "Python, SQL und Excel. Vollzeit vor Ort."
+            ),
         ),
         (
             "Frontend Engineer",
             "Muster Studio",
             "München",
             true,
-            "TypeScript und React. Erfahrung mit Designsystemen.",
+            tr!(
+                "TypeScript and React. Experience with design systems.",
+                "TypeScript und React. Erfahrung mit Designsystemen."
+            ),
         ),
     ]
     .into_iter()

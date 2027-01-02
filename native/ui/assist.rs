@@ -113,17 +113,23 @@ fn target(e: &Entry) -> Option<Target> {
 /// The browser result is unknown at this point, so the label claims no submission.
 fn hand_over(e: &mut Entry, file: &str, text: String, send: bool) {
     let mode = if send {
-        "Absenden freigegeben"
+        tr!("Submission approved", "Absenden freigegeben")
     } else {
-        "nur ausfüllen"
+        tr!("fill only", "nur ausfüllen")
     };
     keep_text(
         e,
-        &format!("Für Browserassistenz bereitgestellt · {file} · {mode}"),
+        &tr_format!(
+            "Ready for browser assistant · {file} · {mode}",
+            "Für Browserassistenz bereitgestellt · {file} · {mode}"
+        ),
         text,
     );
     retain_unsent_details(e);
-    log(e, format!("{} → Versand prüfen", e.status));
+    log(
+        e,
+        tr_format!("{} → Check submission", "{} → Versand prüfen", e.status),
+    );
     if e.channel.is_empty() {
         e.channel = "Browserassistenz".into();
     }
@@ -140,24 +146,34 @@ fn settle(e: &mut Entry, before: &Entry, contact: &Contact, outcome: &Outcome) {
         let full = format!("{} {}", contact.first.trim(), contact.last.trim());
         let mut answers = vec![];
         for (label, value) in [
-            ("Vorname", contact.first.trim()),
-            ("Nachname", contact.last.trim()),
+            (tr!("First name", "Vorname"), contact.first.trim()),
+            (tr!("Last name", "Nachname"), contact.last.trim()),
             ("Name", &full),
-            ("E-Mail", contact.email.trim()),
-            ("Telefon", contact.phone.trim()),
+            (tr!("Email", "E-Mail"), contact.email.trim()),
+            (tr!("Phone", "Telefon"), contact.phone.trim()),
         ] {
             if !value.is_empty() && outcome.filled.iter().any(|name| label == name) {
                 answers.push(format!("{label}: {value}"));
             }
         }
         if !answers.is_empty() {
-            v.text.push_str("\n\nVon der App ausgefüllt\n");
+            v.text.push_str(tr!(
+                "\n\nFilled in by the app\n",
+                "\n\nVon der App ausgefüllt\n"
+            ));
             v.text.push_str(&answers.join("\n"));
         }
     }
 
-    let mut text = format!("Browserassistenz: {}", outcome.text);
-    for (label, list) in [("Ausgefüllt", &outcome.filled), ("Offen", &outcome.open)] {
+    let mut text = tr_format!(
+        "Browser assistant: {}",
+        "Browserassistenz: {}",
+        outcome.text
+    );
+    for (label, list) in [
+        (tr!("Filled in", "Ausgefüllt"), &outcome.filled),
+        (tr!("Open", "Offen"), &outcome.open),
+    ] {
         if !list.is_empty() {
             text.push_str(&format!(" {label}: {}.", list.join("; ")));
         }
@@ -189,12 +205,23 @@ fn settle(e: &mut Entry, before: &Entry, contact: &Contact, outcome: &Outcome) {
 fn browser_result(ui: &mut Ui, outcome: &Outcome) {
     design::paragraph(ui, &outcome.text);
     if !outcome.filled.is_empty() {
-        ui.label(format!("Ausgefüllt: {}", outcome.filled.join(", ")));
+        ui.label(tr_format!(
+            "Filled in: {}",
+            "Ausgefüllt: {}",
+            outcome.filled.join(", ")
+        ));
     }
     if !outcome.open.is_empty() {
-        ui.label(design::bold(ui, "Im Browser noch offen", 17.));
+        ui.label(design::bold(
+            ui,
+            tr!("Still open in browser", "Im Browser noch offen"),
+            17.,
+        ));
         if outcome.open.len() >= 30 {
-            ui.label("Hier stehen höchstens 30 Hinweise. Prüfe alle Fragen im Browser.");
+            ui.label(tr!(
+                "Up to 30 notices shown. Review all questions in your browser.",
+                "Hier stehen höchstens 30 Hinweise. Prüfe alle Fragen im Browser."
+            ));
         }
         for question in &outcome.open {
             design::paragraph(ui, format!("•  {question}"));
@@ -203,15 +230,25 @@ fn browser_result(ui: &mut Ui, outcome: &Outcome) {
 }
 
 fn check_delivery(ui: &mut Ui, locked: bool) {
-    design::badge(ui, "Versand prüfen", design::Tone::Warning);
+    design::badge(
+        ui,
+        tr!("Check submission", "Versand prüfen"),
+        design::Tone::Warning,
+    );
     design::paragraph(
         ui,
-        "Prüfe im Browser und im Postfach, ob die Bewerbung eingegangen ist. Sende sie bei Unsicherheit nicht erneut ab.",
+        tr!(
+            "Check your browser and inbox for confirmation. If in doubt, don’t submit again.",
+            "Prüfe im Browser und im Postfach, ob die Bewerbung eingegangen ist. Sende sie bei Unsicherheit nicht erneut ab."
+        ),
     );
     if !locked {
         design::hint(
             ui,
-            "Sobald du sicher bist, ändere oben den Status der Bewerbung.",
+            tr!(
+                "Once you’re sure, update the application status above.",
+                "Sobald du sicher bist, ändere oben den Status der Bewerbung."
+            ),
         );
     }
 }
@@ -253,7 +290,7 @@ impl App {
         let status = &self.w.entries[&owner].status;
         if owner != key && sent(status) {
             self.assist.invalidate();
-            ui.small("Für einen anderen Fundort dieser Stelle gibt es schon eine Bewerbung oder einen ungeklärten Versand. Bitte dort prüfen.");
+            ui.small(tr!("Check the other listing for this job. An application or unconfirmed submission already exists there.", "Für einen anderen Fundort dieser Stelle gibt es schon eine Bewerbung oder einen ungeklärten Versand. Bitte dort prüfen."));
             return Ok(());
         }
         let open = matches!(status.as_str(), "Neu" | "Merkliste" | "In Arbeit");
@@ -268,7 +305,10 @@ impl App {
             } else if open {
                 design::hint(
                     ui,
-                    "Bewerbung über die Originalanzeige abschließen. Danach den Status hier aktualisieren.",
+                    tr!(
+                        "Apply through the original listing, then update the status here.",
+                        "Bewerbung über die Originalanzeige abschließen. Danach den Status hier aktualisieren."
+                    ),
                 );
             }
             return Ok(());
@@ -287,11 +327,20 @@ impl App {
         current: Option<Target>,
         reservation: Option<String>,
     ) -> Result<()> {
-        design::section(ui, "Einzelbewerbung im sichtbaren Browser");
+        design::section(
+            ui,
+            tr!(
+                "Single application in a visible browser",
+                "Einzelbewerbung im sichtbaren Browser"
+            ),
+        );
         let e = &self.w.entries[key];
         let status = &self.w.entries[owner].status;
         if self.assist.running {
-            ui.label("Die Assistenz arbeitet gerade im Browser.");
+            ui.label(tr!(
+                "The assistant is working in the browser.",
+                "Die Assistenz arbeitet gerade im Browser."
+            ));
             return Ok(());
         }
         if let Some(address) = reservation {
@@ -316,13 +365,17 @@ impl App {
                 {
                     browser_result(ui, result);
                 }
-                ui.label(format!(
+                ui.label(tr_format!(
+                    "Status “{status}” · Assistant remains locked.",
                     "Status „{status}“ · Die Assistenz bleibt gesperrt."
                 ));
             } else {
                 design::hint(
                     ui,
-                    "Diese Stelle ist ignoriert. Über „Wiederherstellen“ kannst du sie erneut bearbeiten.",
+                    tr!(
+                        "You ignored this job. Select “Restore” to edit it again.",
+                        "Diese Stelle ist ignoriert. Über „Wiederherstellen“ kannst du sie erneut bearbeiten."
+                    ),
                 );
             }
             return Ok(());
@@ -342,14 +395,17 @@ impl App {
             ui,
             design::bold(
                 ui,
-                "Schon beim Ausfüllen können Kontaktdaten und Lebenslauf an den Anbieter gehen.",
+                tr!("Filling the form may already send contact details and your resume to the provider.", "Schon beim Ausfüllen können Kontaktdaten und Lebenslauf an den Anbieter gehen."),
                 17.,
             )
             .color(ui.visuals().warn_fg_color),
         );
         design::explanation(
             ui,
-            "Ohne eindeutig passenden Stellentitel füllt die App nichts aus. Anmeldung, Sicherheitsabfragen und weitere Fragen übernimmst du selbst.",
+            tr!(
+                "The app fills nothing unless the job title clearly matches. Handle logins, security prompts and other questions yourself.",
+                "Ohne eindeutig passenden Stellentitel füllt die App nichts aus. Anmeldung, Sicherheitsabfragen und weitere Fragen übernimmst du selbst."
+            ),
         );
         ui.add_space(4.);
         // Keep the contact fields first in the tab order at either width.
@@ -366,17 +422,20 @@ impl App {
         let repeated = self.detail.restrict_submission();
         ui.separator();
         if self.detail.applied_before() {
-            ui.label("Für diese Stelle gibt es schon eine Bewerbung. Die App kann nur ausfüllen. Prüfe, ob du dich erneut bewerben möchtest.");
+            ui.label(tr!("An application already exists. The app can only fill in fields. Check whether you want to apply again.", "Für diese Stelle gibt es schon eine Bewerbung. Die App kann nur ausfüllen. Prüfe, ob du dich erneut bewerben möchtest."));
         } else if self.detail.lookup_failed {
-            ui.label("Frühere Bewerbungen konnten nicht geprüft werden. Die App kann nur ausfüllen. Öffne die Stelle für eine neue Prüfung erneut.");
+            ui.label(tr!("Could not check previous applications. The app can only fill in fields. Reopen this job to check again.", "Frühere Bewerbungen konnten nicht geprüft werden. Die App kann nur ausfüllen. Öffne die Stelle für eine neue Prüfung erneut."));
         } else if repeated {
-            ui.label("Für diesen Formularlink ist bereits eine Bewerbung vermerkt. Die App kann nur ausfüllen. Prüfe im Browser, ob der Link zur neuen Stelle führt.");
+            ui.label(tr!("This form link already has an application. The app can only fill in fields. Check that the link opens the new job in your browser.", "Für diesen Formularlink ist bereits eine Bewerbung vermerkt. Die App kann nur ausfüllen. Prüfe im Browser, ob der Link zur neuen Stelle führt."));
         } else if !target.submits() {
-            ui.label("Die Anzeige liegt auf der Seite des Arbeitgebers. Das Greenhouse-Formular kannst du ausfüllen lassen und im Browser selbst absenden.");
+            ui.label(tr!("This listing is on the employer’s website. The assistant can fill the Greenhouse form for you to submit in the browser.", "Die Anzeige liegt auf der Seite des Arbeitgebers. Das Greenhouse-Formular kannst du ausfüllen lassen und im Browser selbst absenden."));
         }
         ui.checkbox(
             &mut self.assist.checked,
-            "Stelle, Kontaktdaten und Datei geprüft",
+            tr!(
+                "Job, contact details and file checked",
+                "Stelle, Kontaktdaten und Datei geprüft"
+            ),
         );
         if !self.assist.checked
             || self.assist.offer.as_ref().is_some_and(|(send, check)| {
@@ -390,13 +449,22 @@ impl App {
             check.display(ui);
             let (title, hint) = if *send {
                 (
-                    "2 · Einmaligen Versand freigeben",
-                    "Nur „Jetzt einmal absenden“ erlaubt der App, diese Bewerbung zu versenden. Offene Fragen beantwortest du selbst im Browser.",
+                    tr!(
+                        "2 · Allow one submission",
+                        "2 · Einmaligen Versand freigeben"
+                    ),
+                    tr!(
+                        "Only “Submit once now” lets the app submit this application. Answer remaining questions yourself in the browser.",
+                        "Nur „Jetzt einmal absenden“ erlaubt der App, diese Bewerbung zu versenden. Offene Fragen beantwortest du selbst im Browser."
+                    ),
                 )
             } else {
                 (
-                    "2 · Im Browser weiterarbeiten",
-                    "Die App füllt bekannte Felder aus. Du prüfst die Angaben und sendest selbst im Browser ab.",
+                    tr!("2 · Continue in browser", "2 · Im Browser weiterarbeiten"),
+                    tr!(
+                        "The app fills known fields. You review the details and submit in your browser.",
+                        "Die App füllt bekannte Felder aus. Du prüfst die Angaben und sendest selbst im Browser ab."
+                    ),
                 )
             };
             design::section(ui, title);
@@ -404,32 +472,43 @@ impl App {
             let mut cancel = false;
             ui.horizontal_wrapped(|ui| {
                 let proceed = if *send {
-                    ui.button("Jetzt einmal absenden").clicked()
+                    ui.button(tr!("Submit once now", "Jetzt einmal absenden"))
+                        .clicked()
                 } else {
-                    primary(ui, "Jetzt nur ausfüllen")
+                    primary(ui, tr!("Fill only now", "Jetzt nur ausfüllen"))
                 };
                 if proceed {
                     action = Some(*send);
                 }
-                cancel = ui.button("Zurück zur Prüfung").clicked();
+                cancel = ui
+                    .button(tr!("Back to review", "Zurück zur Prüfung"))
+                    .clicked();
             });
             if cancel {
                 self.assist.offer = None;
             }
         } else {
-            design::section(ui, "1 · Anzeige prüfen");
+            design::section(ui, tr!("1 · Review listing", "1 · Anzeige prüfen"));
             design::paragraph(
                 ui,
-                "Die App prüft zuerst die Stellenliste, ohne Bewerbungsdaten zu übertragen. Erst danach entscheidest du, ob du fortfährst.",
+                tr!(
+                    "First the app checks the job board without sending application data. You then decide whether to continue.",
+                    "Die App prüft zuerst die Stellenliste, ohne Bewerbungsdaten zu übertragen. Erst danach entscheidest du, ob du fortfährst."
+                ),
             );
             ui.add_enabled_ui(self.assist.checked, |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    if primary(ui, "Nur ausfüllen") {
+                    if primary(ui, tr!("Fill only", "Nur ausfüllen")) {
                         action = Some(false);
                     }
                     if target.submits()
                         && !repeated
-                        && ui.button("Diese Bewerbung einmal absenden").clicked()
+                        && ui
+                            .button(tr!(
+                                "Submit this application once",
+                                "Diese Bewerbung einmal absenden"
+                            ))
+                            .clicked()
                     {
                         action = Some(true);
                     }
@@ -443,21 +522,28 @@ impl App {
     }
 
     fn form_contact(&mut self, ui: &mut Ui) -> Result<()> {
-        ui.label(design::bold(ui, "Kontaktdaten", 18.));
+        ui.label(design::bold(
+            ui,
+            tr!("Contact details", "Kontaktdaten"),
+            18.,
+        ));
         design::hint(
             ui,
-            "Vorname, Nachname und E-Mail sind erforderlich. Änderungen werden lokal für das ganze Profil gespeichert.",
+            tr!(
+                "First name, last name and email are required. Changes are saved locally for this profile.",
+                "Vorname, Nachname und E-Mail sind erforderlich. Änderungen werden lokal für das ganze Profil gespeichert."
+            ),
         );
         let contact = &mut self.w.profile.contact;
         let mut changed = design::fields(
             ui,
-            ("Vorname", &mut contact.first),
-            ("Nachname", &mut contact.last),
+            (tr!("First name", "Vorname"), &mut contact.first),
+            (tr!("Last name", "Nachname"), &mut contact.last),
         );
         changed |= design::fields(
             ui,
-            ("E-Mail", &mut contact.email),
-            ("Telefon", &mut contact.phone),
+            (tr!("Email", "E-Mail"), &mut contact.email),
+            (tr!("Phone", "Telefon"), &mut contact.phone),
         );
         if changed {
             self.assist.invalidate();
@@ -467,7 +553,11 @@ impl App {
     }
 
     fn form_document(&mut self, ui: &mut Ui, key: &str) -> Option<bool> {
-        ui.label(design::bold(ui, "Lebenslauf für das Formular", 18.));
+        ui.label(design::bold(
+            ui,
+            tr!("Resume for the form", "Lebenslauf für das Formular"),
+            18.,
+        ));
 
         let p = &self.w.profile;
         let e = &self.w.entries[key];
@@ -481,22 +571,42 @@ impl App {
                 ui.radio_value(
                     &mut draft,
                     false,
-                    format!("Original „{}“, unverändert", file.name),
+                    tr_format!(
+                        "Original “{}”, unchanged",
+                        "Original „{}“, unverändert",
+                        file.name
+                    ),
                 );
             }
             ui.add_enabled_ui(ready, |ui| {
-                ui.radio_value(&mut draft, true, "Entwurf für diese Stelle als Word-Datei")
+                ui.radio_value(
+                    &mut draft,
+                    true,
+                    tr!(
+                        "Draft for this job as a Word file",
+                        "Entwurf für diese Stelle als Word-Datei"
+                    ),
+                )
             });
         });
         if !ready {
             design::hint(
                 ui,
                 if !e.draft.trim().is_empty() && !self.selected_draft(e) {
-                    "Für die Word-Datei oben das Original-PDF abwählen und den Entwurf prüfen."
+                    tr!(
+                        "To create a Word file, deselect the original PDF above and review the draft.",
+                        "Für die Word-Datei oben das Original-PDF abwählen und den Entwurf prüfen."
+                    )
                 } else if p.cv_file.is_none() {
-                    "Importiere einen Lebenslauf als PDF oder Word-Datei oder erstelle und bestätige oben den Entwurf."
+                    tr!(
+                        "Import a PDF or Word resume, or create and confirm the draft above.",
+                        "Importiere einen Lebenslauf als PDF oder Word-Datei oder erstelle und bestätige oben den Entwurf."
+                    )
                 } else {
-                    "Für eine angepasste Fassung erstelle und bestätige oben den Entwurf."
+                    tr!(
+                        "For a tailored version, create and confirm the draft above.",
+                        "Für eine angepasste Fassung erstelle und bestätige oben den Entwurf."
+                    )
                 },
             );
         }
@@ -528,35 +638,54 @@ impl App {
             .as_ref()
             .filter(|result| matches!(result.stage, Stage::Filled | Stage::Unclear));
         if last.is_some_and(|result| result.stage == Stage::Filled) {
-            design::section(ui, "Im Browser weiterarbeiten");
+            design::section(ui, tr!("Continue in browser", "Im Browser weiterarbeiten"));
         } else {
             check_delivery(ui, true);
         }
         if let Some(result) = last {
             browser_result(ui, result);
         }
-        design::hint(ui, format!("Versandsperre für: {address}"));
-        design::section(ui, "Ergebnis festhalten");
+        design::hint(
+            ui,
+            tr_format!(
+                "Submission blocked for {address}",
+                "Versandsperre für: {address}"
+            ),
+        );
+        design::section(ui, tr!("Record outcome", "Ergebnis festhalten"));
         design::paragraph(
             ui,
-            "Die App erkennt spätere Schritte im Browser nicht. Hier vermerkst du das Ergebnis, ohne etwas zu versenden.",
+            tr!(
+                "The app cannot track later browser actions. Record the outcome here without submitting anything.",
+                "Die App erkennt spätere Schritte im Browser nicht. Hier vermerkst du das Ergebnis, ohne etwas zu versenden."
+            ),
         );
         let entry = &self.w.entries[key];
         if entry.status == "Versand prüfen" {
-            let valid = proposed_date(ui, entry, "Für den Nachweis gilt der");
+            let valid = proposed_date(
+                ui,
+                entry,
+                tr!("This report uses the", "Für den Nachweis gilt der"),
+            );
             if entry.applied_on.is_empty() {
                 design::hint(
                     ui,
-                    "Wenn du die Bewerbung früher abgeschickt hast, ändere zuerst das Datum.",
+                    tr!(
+                        "If you applied earlier, change the date first.",
+                        "Wenn du die Bewerbung früher abgeschickt hast, ändere zuerst das Datum."
+                    ),
                 );
             }
-            if design::link(ui, "Bewerbungsdatum ändern").clicked() {
+            if design::link(ui, tr!("Edit application date", "Bewerbungsdatum ändern")).clicked() {
                 self.detail.request = Some(Section::ProofDate);
             }
             if ui
                 .add_enabled(
                     !self.assist.unsent && valid,
-                    egui::Button::new("Ich habe die Bewerbung abgesendet"),
+                    egui::Button::new(tr!(
+                        "I submitted the application",
+                        "Ich habe die Bewerbung abgesendet"
+                    )),
                 )
                 .clicked()
             {
@@ -568,27 +697,40 @@ impl App {
         ui.separator();
         ui.checkbox(
             &mut self.assist.unsent,
-            "Geprüft: Es wurde keine Bewerbung abgesendet",
+            tr!(
+                "Verified: no application was submitted",
+                "Geprüft: Es wurde keine Bewerbung abgesendet"
+            ),
         );
         design::explanation(
             ui,
-            "Lass die Sperre bei Unsicherheit bestehen, um eine doppelte Bewerbung zu vermeiden. Beim Aufheben speichert die App bisherige Angaben zu Datum und Bewerbungsweg im Verlauf.",
+            tr!(
+                "If in doubt, keep the block to prevent duplicate applications. Removing it saves the previous date and application method in history.",
+                "Lass die Sperre bei Unsicherheit bestehen, um eine doppelte Bewerbung zu vermeiden. Beim Aufheben speichert die App bisherige Angaben zu Datum und Bewerbungsweg im Verlauf."
+            ),
         );
         if ui
-            .add_enabled(self.assist.unsent, egui::Button::new("Sperre aufheben"))
+            .add_enabled(
+                self.assist.unsent,
+                egui::Button::new(tr!("Unblock", "Sperre aufheben")),
+            )
             .clicked()
         {
             let mut e = self.w.entries[key].clone();
             log(
                 &mut e,
-                "Versandsperre aufgehoben · laut Nutzer nichts abgesendet".into(),
+                tr!(
+                    "Unblocked · You confirmed nothing was submitted.",
+                    "Versandsperre aufgehoben · laut Nutzer nichts abgesendet"
+                )
+                .into(),
             );
             if e.status == "Versand prüfen" {
                 set_status(&mut e, "In Arbeit");
             }
             e.form_address.clear();
             self.db.withdraw_form(self.id, key, &e, None, &address)
-                .map_err(|err| err.context("Sperre bleibt erhalten. Bitte Schreibrechte und Speicherplatz prüfen und erneut versuchen."))?;
+                .map_err(|err| err.context(tr!("Submission remains blocked. Check write permissions and free space, then try again.", "Sperre bleibt erhalten. Bitte Schreibrechte und Speicherplatz prüfen und erneut versuchen.")))?;
             self.assist.invalidate();
             self.assist.last = None;
             self.w.entries.insert(key.to_owned(), e);
@@ -610,7 +752,10 @@ impl App {
                 && self.assist.reviewed.as_ref() == Some(&self.review_form(key, &target, draft))
                 && (!draft || self.approved && self.selected_draft(&self.w.entries[key]))
                 && (!send || target.submits() && !self.detail.restrict_submission()),
-            "Bitte die Stelle, Kontaktdaten und Datei erneut prüfen."
+            tr!(
+                "Review the job, contact details and file again.",
+                "Bitte die Stelle, Kontaktdaten und Datei erneut prüfen."
+            )
         );
         let p = &self.w.profile;
         let contact = p.contact.clone();
@@ -618,13 +763,16 @@ impl App {
             !contact.first.trim().is_empty()
                 && !contact.last.trim().is_empty()
                 && contact.email.contains('@'),
-            "Name und E-Mail prüfen."
+            tr!("Check name and email.", "Name und E-Mail prüfen.")
         );
         let e = &self.w.entries[key];
         self.task_free()?;
         ensure!(
             self.selected.as_deref() == Some(key) && !self.db.locked(target.address())?,
-            "Diese Bewerbung ist bereits gesperrt. Bitte den Versand prüfen."
+            tr!(
+                "This application is already locked. Check submission.",
+                "Diese Bewerbung ist bereits gesperrt. Bitte den Versand prüfen."
+            )
         );
         if !self
             .assist
@@ -643,7 +791,10 @@ impl App {
         }
         ensure!(
             self.assist.browser_installed(),
-            "Chrome oder Chromium fehlt. Die Stelle bleibt für die Assistenz verfügbar."
+            tr!(
+                "Chrome or Chromium is missing. You can still use the assistant later.",
+                "Chrome oder Chromium fehlt. Die Stelle bleibt für die Assistenz verfügbar."
+            )
         );
         let (name, bytes, text) = match &p.cv_file {
             Some(file) if !draft => (
@@ -652,8 +803,11 @@ impl App {
                 p.cv.clone(),
             ),
             _ => (
-                "Lebenslauf.docx".into(),
-                cv::render(std::path::Path::new("Lebenslauf.docx"), &e.draft)?,
+                tr!("Resume.docx", "Lebenslauf.docx").into(),
+                cv::render(
+                    std::path::Path::new(tr!("Resume.docx", "Lebenslauf.docx")),
+                    &e.draft,
+                )?,
                 e.draft.clone(),
             ),
         };
@@ -677,7 +831,10 @@ impl App {
         let assist = self.assist.assistant();
         let (id, key) = (self.id, key.to_owned());
         self.launch_firm(
-            "Browser läuft · Bitte das Formular dort prüfen",
+            tr!(
+                "Browser open · Check the form there",
+                "Browser läuft · Bitte das Formular dort prüfen"
+            ),
             move || {
                 let title = &before.job.title;
                 let outcome = assist(

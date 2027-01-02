@@ -152,35 +152,53 @@ impl Paste {
         design::explanation(
             ui,
             if cfg!(target_os = "macos") {
-                "Öffne dein Profil bei LinkedIn, XING oder Greenhouse. Blende alle Abschnitte ein. Mit ⌘A und ⌘C kopierst du die Seite, hier fügst du sie mit ⌘V ein."
+                tr!(
+                    "Open your LinkedIn, XING or Greenhouse profile. Expand every section. Copy the page with ⌘A and ⌘C, then paste here with ⌘V.",
+                    "Öffne dein Profil bei LinkedIn, XING oder Greenhouse. Blende alle Abschnitte ein. Mit ⌘A und ⌘C kopierst du die Seite, hier fügst du sie mit ⌘V ein."
+                )
             } else {
-                "Öffne dein Profil bei LinkedIn, XING oder Greenhouse. Blende alle Abschnitte ein. Mit Strg+A und Strg+C kopierst du die Seite, hier fügst du sie mit Strg+V ein."
+                tr!(
+                    "Open your LinkedIn, XING or Greenhouse profile. Expand every section. Copy the page with Ctrl+A and Ctrl+C, then paste here with Ctrl+V.",
+                    "Öffne dein Profil bei LinkedIn, XING oder Greenhouse. Blende alle Abschnitte ein. Mit Strg+A und Strg+C kopierst du die Seite, hier fügst du sie mit Strg+V ein."
+                )
             },
         );
-        let edited = editor(ui, "Profiltext", &mut self.raw, &mut self.focus).changed();
+        let edited = editor(
+            ui,
+            tr!("Profile text", "Profiltext"),
+            &mut self.raw,
+            &mut self.focus,
+        )
+        .changed();
         if edited {
             self.review = None;
             self.problem.clear();
         } else if self.review.is_some() {
             design::hint(
                 ui,
-                "Änderst du den Ursprungstext, wird die bisherige Vorschau mit deinen Korrekturen ersetzt.",
+                tr!(
+                    "Editing the source text replaces the existing preview and your corrections.",
+                    "Änderst du den Ursprungstext, wird die bisherige Vorschau mit deinen Korrekturen ersetzt."
+                ),
             );
         }
         let pasted =
             edited && ui.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Paste(_))));
         let mut step = if pasted { Step::Preview } else { Step::Wait };
         ui.horizontal_wrapped(|ui| {
-            if primary(ui, "Vorschau") {
+            if primary(ui, tr!("Preview", "Vorschau")) {
                 step = Step::Preview;
             }
-            if ui.button("Abbrechen").clicked() {
+            if ui.button(tr!("Cancel", "Abbrechen")).clicked() {
                 step = Step::Cancel;
             }
         });
         design::hint(
             ui,
-            "Auch eigener Lebenslauftext ist möglich. Der Text bleibt hier auf dem Rechner. Bitte keine Anmeldedaten oder fremden Profile einfügen.",
+            tr!(
+                "You can paste your own resume text. It stays on this computer. Avoid login details or other people’s profiles.",
+                "Auch eigener Lebenslauftext ist möglich. Der Text bleibt hier auf dem Rechner. Bitte keine Anmeldedaten oder fremden Profile einfügen."
+            ),
         );
         step
     }
@@ -222,17 +240,25 @@ impl Paste {
         let p = &mut review.preview;
         design::explanation(
             ui,
-            format!(
+            tr_format!(
+                "Skipped {} lines. Remove incorrect or unrelated details. Importing the resume confirms its contents.",
                 "{} Zeilen ausgelassen. Entferne fremde oder falsche Angaben. Der übernommene Lebenslauf gilt als von dir bestätigt.",
                 p.excluded
             ),
         );
-        if editor(ui, "Lebenslauftext prüfen", &mut p.text, &mut self.focus).changed() {
+        if editor(
+            ui,
+            tr!("Review resume text", "Lebenslauftext prüfen"),
+            &mut p.text,
+            &mut self.focus,
+        )
+        .changed()
+        {
             self.problem.clear();
             review.refresh();
         }
         let p = &review.preview;
-        if first && field(ui, "Profilname", &mut review.name) {
+        if first && field(ui, tr!("Profile name", "Profilname"), &mut review.name) {
             review.auto_name = false;
             self.problem.clear();
         }
@@ -240,7 +266,7 @@ impl Paste {
         if let Some((_, label)) = &contact {
             ui.checkbox(
                 &mut review.take_contact,
-                format!("Kontakt ergänzen · {label}"),
+                tr_format!("Add contact · {label}", "Kontakt ergänzen · {label}"),
             );
         } else {
             review.take_contact = false;
@@ -248,7 +274,13 @@ impl Paste {
         let role = suggested_role(&p.headline);
         let place = suggested_place(&p.location);
         if profile.schedule.hours > 0 {
-            design::hint(ui, "Deine geplante Suche bleibt unverändert.");
+            design::hint(
+                ui,
+                tr!(
+                    "Your scheduled search stays the same.",
+                    "Deine geplante Suche bleibt unverändert."
+                ),
+            );
         }
         if profile.schedule.hours == 0
             && profile.query.trim().is_empty()
@@ -257,7 +289,7 @@ impl Paste {
         {
             ui.checkbox(
                 &mut review.take_role,
-                format!("Suchrolle übernehmen · {role}"),
+                tr_format!("Use search role · {role}", "Suchrolle übernehmen · {role}"),
             );
         } else {
             review.take_role = false;
@@ -269,26 +301,38 @@ impl Paste {
         {
             ui.checkbox(
                 &mut review.take_place,
-                format!("Suchort übernehmen · {place}"),
+                tr_format!(
+                    "Use search location · {place}",
+                    "Suchort übernehmen · {place}"
+                ),
             );
         } else {
             review.take_place = false;
         }
         let action = if first {
-            "Profil mit Lebenslauf anlegen"
+            tr!(
+                "Create profile with resume",
+                "Profil mit Lebenslauf anlegen"
+            )
         } else if !profile.cv.is_empty() || profile.cv_file.is_some() {
             design::paragraph(
                 ui,
-                "Ersetzt den Lebenslauf und die zugehörige Originaldatei. Bisherige Kenntnisse, Entwürfe, Anlagen und versandte Fassungen bleiben erhalten.",
+                tr!(
+                    "Replaces your resume and original file. Keeps existing skills, drafts, attachments and submitted versions.",
+                    "Ersetzt den Lebenslauf und die zugehörige Originaldatei. Bisherige Kenntnisse, Entwürfe, Anlagen und versandte Fassungen bleiben erhalten."
+                ),
             );
-            "Lebenslauf durch Text ersetzen"
+            tr!("Replace resume with text", "Lebenslauf durch Text ersetzen")
         } else {
-            "Als Lebenslauf übernehmen"
+            tr!("Use as resume", "Als Lebenslauf übernehmen")
         };
         if busy {
             design::hint(
                 ui,
-                "Der Text bleibt hier, bis die laufende Aufgabe abgeschlossen ist.",
+                tr!(
+                    "Text stays here until the current task finishes.",
+                    "Der Text bleibt hier, bis die laufende Aufgabe abgeschlossen ist."
+                ),
             );
         }
         ui.horizontal_wrapped(|ui| {
@@ -314,10 +358,10 @@ impl Paste {
                 }
                 return Step::Accept(next);
             }
-            if ui.button("Eingabe bearbeiten").clicked() {
+            if ui.button(tr!("Edit input", "Eingabe bearbeiten")).clicked() {
                 return Step::Edit;
             }
-            if ui.button("Verwerfen").clicked() {
+            if ui.button(tr!("Discard", "Verwerfen")).clicked() {
                 return Step::Cancel;
             }
             Step::Wait
@@ -329,8 +373,14 @@ impl Paste {
 impl App {
     pub(in crate::ui) fn profile_text_button(&mut self, ui: &mut Ui) -> bool {
         if !ui
-            .add_enabled(self.pending.is_none(), egui::Button::new("Profil einfügen"))
-            .on_hover_text("Kopierten Text von LinkedIn, XING oder Greenhouse prüfen")
+            .add_enabled(
+                self.pending.is_none(),
+                egui::Button::new(tr!("Paste profile", "Profil einfügen")),
+            )
+            .on_hover_text(tr!(
+                "Review text copied from LinkedIn, XING or Greenhouse",
+                "Kopierten Text von LinkedIn, XING oder Greenhouse prüfen"
+            ))
             .clicked()
         {
             return false;
@@ -351,14 +401,20 @@ impl App {
         let mut input = self.profile_text.take().expect("active profile import");
         ensure!(
             input.owner == self.id,
-            "Die Vorschau gehört zu einem anderen Profil."
+            tr!(
+                "This preview belongs to another profile.",
+                "Die Vorschau gehört zu einem anderen Profil."
+            )
         );
         if !input.editing_raw
             && let Some(review) = &input.review
         {
-            design::title(ui, &format!("{} · Vorschau", review.preview.source));
+            design::title(
+                ui,
+                &tr_format!("{} · Preview", "{} · Vorschau", review.preview.source),
+            );
         } else {
-            design::title(ui, "Profil einfügen");
+            design::title(ui, tr!("Paste profile", "Profil einfügen"));
         }
         let step = design::surface(ui, |ui| input.render(ui, &self.w.profile, self.busy()));
         let result = match step {
@@ -410,7 +466,7 @@ impl App {
             }
         }
         self.cv_replaced();
-        self.saved("Profiltext übernommen");
+        self.saved(tr!("Profile text imported", "Profiltext übernommen"));
         self.focus_content = Some(PageFocus::First);
         Ok(())
     }

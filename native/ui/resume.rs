@@ -154,11 +154,11 @@ impl App {
             && let Some(entry) = self.w.entries.get(&origin.key)
         {
             let title = if entry.job.title.trim().is_empty() {
-                "der Bewerbung"
+                tr!("of the application", "der Bewerbung")
             } else {
                 entry.job.title.trim()
             };
-            let back = ui.button(format!("← Zurück zu {title}"));
+            let back = ui.button(tr_format!("← Back to {title}", "← Zurück zu {title}"));
             if back.clicked() {
                 self.open_page(origin.page);
                 self.select(Some(origin.key));
@@ -173,41 +173,44 @@ impl App {
         }
         let mut action = Action::None;
         ui.horizontal_wrapped(|ui| {
-            design::title(ui, "Lebenslauf");
+            design::title(ui, tr!("Resume", "Lebenslauf"));
             if self.w.profile.cv.is_empty() {
-                if primary(ui, "Lebenslauf laden") {
+                if primary(ui, tr!("Load resume", "Lebenslauf laden")) {
                     action = Action::Load;
                 }
-            } else if !self.apply.resume.replace && primary(ui, "Lebenslauf ersetzen") {
+            } else if !self.apply.resume.replace
+                && primary(ui, tr!("Replace resume", "Lebenslauf ersetzen"))
+            {
                 action = Action::Replace;
             }
         });
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 8.;
             design::quiet_actions(ui);
-            if self
-                .apply
-                .resume
-                .section_link(ui, Panel::Contact, "Zum Kontakt")
-            {
+            if self.apply.resume.section_link(
+                ui,
+                Panel::Contact,
+                tr!("Go to contact", "Zum Kontakt"),
+            ) {
                 action = Action::Open(Panel::Contact);
             }
             let count = self.w.profile.documents.len();
-            if self
-                .apply
-                .resume
-                .section_link(ui, Panel::Documents, &format!("Anlagen ({count})"))
-            {
+            if self.apply.resume.section_link(
+                ui,
+                Panel::Documents,
+                &tr_format!("Attachments ({count})", "Anlagen ({count})"),
+            ) {
                 action = Action::Open(Panel::Documents);
             }
             if self.profile_text_button(ui) {
                 action = Action::Paste;
             }
             if !self.w.profile.cv.is_empty()
-                && self
-                    .apply
-                    .resume
-                    .section_link(ui, Panel::Skills, "Kenntnisse prüfen")
+                && self.apply.resume.section_link(
+                    ui,
+                    Panel::Skills,
+                    tr!("Review skills", "Kenntnisse prüfen"),
+                )
             {
                 action = Action::Open(Panel::Skills);
             }
@@ -231,7 +234,10 @@ impl App {
             Some(Panel::Skills) => design::surface(ui, |ui| {
                 let top = ui.cursor().top();
                 ui.horizontal_wrapped(|ui| {
-                    design::section(ui, "Kenntnisse für die Stellensuche");
+                    design::section(
+                        ui,
+                        tr!("Skills for job search", "Kenntnisse für die Stellensuche"),
+                    );
                     self.resume_top(ui);
                 });
                 focus_group(ui, requested, top, |ui| self.skills_section(ui))
@@ -249,7 +255,7 @@ impl App {
     }
 
     fn resume_top(&mut self, ui: &mut Ui) {
-        if ui.button("Zum Anfang").clicked() {
+        if ui.button(tr!("Back to top", "Zum Anfang")).clicked() {
             self.cancel_resume_actions();
             self.focus_content = Some(PageFocus::First);
         }
@@ -264,31 +270,40 @@ impl App {
             design::section(
                 ui,
                 if known {
-                    "Neue Datei"
+                    tr!("New file", "Neue Datei")
                 } else {
-                    "Datei oder Profiltext"
+                    tr!("File or profile text", "Datei oder Profiltext")
                 },
             );
             if !known {
                 design::paragraph(
                     ui,
-                    "Lade eine Datei oder füge den Text aus deinem Profil ein.",
+                    tr!(
+                        "Load a file or paste text from your profile.",
+                        "Lade eine Datei oder füge den Text aus deinem Profil ein."
+                    ),
                 );
             }
             design::explanation(
                 ui,
-                "TXT, Markdown, DOCX oder PDF. Der Text wird lokal gespeichert, bei PDF und DOCX bis 10 MB auch das Original.",
+                tr!(
+                    "TXT, Markdown, DOCX or PDF. Saves text locally and keeps original PDF and DOCX files up to 10 MB.",
+                    "TXT, Markdown, DOCX oder PDF. Der Text wird lokal gespeichert, bei PDF und DOCX bis 10 MB auch das Original."
+                ),
             );
         }
         if state.replace {
             design::paragraph(
                 ui,
-                "Text und Originaldatei werden ersetzt. Bestätigte Kenntnisse, Entwürfe, Anschreiben und festgehaltene Fassungen bleiben.",
+                tr!(
+                    "Replaces text and original file. Keeps confirmed skills, drafts, cover letters and saved versions.",
+                    "Text und Originaldatei werden ersetzt. Bestätigte Kenntnisse, Entwürfe, Anschreiben und festgehaltene Fassungen bleiben."
+                ),
             );
             focus_group(ui, action == Action::Replace, top, |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    choose = primary(ui, "Neue Datei wählen");
-                    if ui.button("Nicht ersetzen").clicked() {
+                    choose = primary(ui, tr!("Choose new file", "Neue Datei wählen"));
+                    if ui.button(tr!("Keep original", "Nicht ersetzen")).clicked() {
                         state.replace = false;
                         self.focus_content = Some(PageFocus::First);
                     }
@@ -299,7 +314,7 @@ impl App {
             && let Some(path) = self
                 .dialog
                 .clone()
-                .add_filter("Lebenslauf", &["txt", "md", "docx", "pdf"])
+                .add_filter(tr!("Resume", "Lebenslauf"), &["txt", "md", "docx", "pdf"])
                 .pick_file()
         {
             self.import_cv(&path);
@@ -339,7 +354,9 @@ impl App {
                     Some("docx") => "docx",
                     _ => "bin",
                 };
-                if ui.button("Original speichern unter").clicked()
+                if ui
+                    .button(tr!("Save original as", "Original speichern unter"))
+                    .clicked()
                     && let Some(path) = self
                         .dialog
                         .clone()
@@ -349,30 +366,40 @@ impl App {
                 {
                     documents::Output::for_format(&path, extension)?
                         .write(&self.db.profile_file(self.id, &file)?)?;
-                    self.saved("Original gespeichert");
+                    self.saved(tr!("Original saved", "Original gespeichert"));
                 }
                 Ok(())
             })
             .inner?;
         }
-        egui::CollapsingHeader::new(design::bold(ui, "Ausgelesener Text", 18.))
-            .id_salt(("cv_text", self.id))
-            .show(ui, |ui| design::paragraph(ui, &self.w.profile.cv));
+        egui::CollapsingHeader::new(design::bold(
+            ui,
+            tr!("Extracted text", "Ausgelesener Text"),
+            18.,
+        ))
+        .id_salt(("cv_text", self.id))
+        .show(ui, |ui| design::paragraph(ui, &self.w.profile.cv));
         ui.horizontal_wrapped(|ui| {
             let n = self.w.profile.confirmed.len();
             if n > 0 {
                 design::badge(
                     ui,
-                    counted(n, "Kenntnis", "Kenntnisse"),
+                    counted(n, tr!("Skill", "Kenntnis"), tr!("Skills", "Kenntnisse")),
                     design::Tone::Success,
                 );
             }
-            ui.label("Der Lebenslauftext ist bereits bestätigt.");
+            ui.label(tr!(
+                "Resume text already confirmed.",
+                "Der Lebenslauftext ist bereits bestätigt."
+            ));
         });
         if self.w.profile.cv_file.is_none() && !self.apply.resume.replace {
             design::explanation(
                 ui,
-                "Keine Originaldatei gespeichert. Für eine unveränderte Weitergabe PDF oder DOCX bis 10 MB wählen.",
+                tr!(
+                    "No original saved. Choose a PDF or DOCX up to 10 MB to share the original.",
+                    "Keine Originaldatei gespeichert. Für eine unveränderte Weitergabe PDF oder DOCX bis 10 MB wählen."
+                ),
             );
         }
         ui.separator();
@@ -387,9 +414,12 @@ impl App {
         }
         let has_cv = !self.w.profile.cv.is_empty() || self.w.profile.cv_file.is_some();
         let caption = if has_cv {
-            REMOVE_CV
+            crate::language::label(REMOVE_CV)
         } else {
-            "Bestätigungen, alle Entwürfe und Anschreiben entfernen"
+            tr!(
+                "Remove confirmations, all drafts and cover letters",
+                "Bestätigungen, alle Entwürfe und Anschreiben entfernen"
+            )
         };
         if ui
             .checkbox(
@@ -408,32 +438,48 @@ impl App {
         design::paragraph(
             ui,
             if has_cv {
-                "Entfernt auch die Originaldatei, Mailentwürfe und gespeicherte KI-Antworten. Notizen und Kontaktdaten bleiben. Aufbewahrte Fassungen können diese Dateien und Angaben weiterhin enthalten."
+                tr!(
+                    "Also removes the original file, email drafts and saved AI responses. Notes and contact details remain. Older versions may still contain these files and details.",
+                    "Entfernt auch die Originaldatei, Mailentwürfe und gespeicherte KI-Antworten. Notizen und Kontaktdaten bleiben. Aufbewahrte Fassungen können diese Dateien und Angaben weiterhin enthalten."
+                )
             } else {
-                "Entfernt auch Mailentwürfe und gespeicherte KI-Antworten. Notizen und Kontaktdaten bleiben. Aufbewahrte Fassungen können diese Angaben weiterhin enthalten."
+                tr!(
+                    "Also removes email drafts and saved AI responses. Notes and contact details remain. Previous versions may retain this information.",
+                    "Entfernt auch Mailentwürfe und gespeicherte KI-Antworten. Notizen und Kontaktdaten bleiben. Aufbewahrte Fassungen können diese Angaben weiterhin enthalten."
+                )
             },
         );
         ui.checkbox(
             &mut self.erase.versions,
-            "Auch exportierte und übergebene Fassungen entfernen",
+            tr!(
+                "Also delete exported and shared versions",
+                "Auch exportierte und übergebene Fassungen entfernen"
+            ),
         );
         ui.checkbox(
             &mut self.erase.documents,
-            "Auch Zeugnisse und andere Anlagen des Profils entfernen",
+            tr!(
+                "Also remove certificates and other profile attachments",
+                "Auch Zeugnisse und andere Anlagen des Profils entfernen"
+            ),
         );
         let folder = self.db.backups();
         let subject = if has_cv {
-            "den Lebenslauf"
+            tr!("the resume", "den Lebenslauf")
         } else {
-            "die bisherigen Daten"
+            tr!("the existing data", "die bisherigen Daten")
         };
         let warning = if folder.is_dir() {
-            format!(
+            tr_format!(
+                "Backups still contain {subject}, including manual copies and the folder {}.",
                 "Sicherungen enthalten {subject} weiter. Das gilt für eigene Kopien und den Ordner {}.",
                 folder.display()
             )
         } else {
-            format!("Selbst erstellte Sicherungen enthalten {subject} weiter.")
+            tr_format!(
+                "Manual backups still include {subject}.",
+                "Selbst erstellte Sicherungen enthalten {subject} weiter."
+            )
         };
         design::paragraph(
             ui,
@@ -443,17 +489,20 @@ impl App {
         if busy {
             design::hint(
                 ui,
-                "Vor dem Löschen bitte die laufende Suche oder Aufgabe abschließen oder abbrechen.",
+                tr!(
+                    "Finish or cancel the current search or task before deleting.",
+                    "Vor dem Löschen bitte die laufende Suche oder Aufgabe abschließen oder abbrechen."
+                ),
             );
         }
         let delete = ui
             .horizontal_wrapped(|ui| {
-                if ui.button("Abbrechen").clicked() {
+                if ui.button(tr!("Cancel", "Abbrechen")).clicked() {
                     self.confirm_delete = false;
                     self.erase = Erase::default();
                 }
-                let caption =
-                    design::bold(ui, "Endgültig löschen", 17.).color(ui.visuals().error_fg_color);
+                let caption = design::bold(ui, tr!("Delete permanently", "Endgültig löschen"), 17.)
+                    .color(ui.visuals().error_fg_color);
                 ui.add_enabled(!busy && self.confirm_delete, egui::Button::new(caption))
                     .clicked()
             })
@@ -473,9 +522,15 @@ impl App {
             self.erase = Erase::default();
             self.select(None);
             self.saved(if has_cv {
-                "Lebenslauf und zugehörige Entwürfe gelöscht"
+                tr!(
+                    "Resume and related drafts deleted",
+                    "Lebenslauf und zugehörige Entwürfe gelöscht"
+                )
             } else {
-                "Entwürfe und Bestätigungen gelöscht"
+                tr!(
+                    "Drafts and confirmations deleted",
+                    "Entwürfe und Bestätigungen gelöscht"
+                )
             });
         }
         Ok(())
@@ -493,11 +548,17 @@ impl App {
         let mut confirmed = p.confirmed.clone();
         design::paragraph(
             ui,
-            "Die Auswahl ist freiwillig und ändert deinen Lebenslauf nicht.",
+            tr!(
+                "Selection is optional and won’t change your resume.",
+                "Die Auswahl ist freiwillig und ändert deinen Lebenslauf nicht."
+            ),
         );
         design::explanation(
             ui,
-            "Gewünschte Kenntnisse aus der Suche und bestätigte Kenntnisse aus dem Lebenslauf zählen für die Passung.",
+            tr!(
+                "Desired skills from your search and confirmed resume skills count toward your match.",
+                "Gewünschte Kenntnisse aus der Suche und bestätigte Kenntnisse aus dem Lebenslauf zählen für die Passung."
+            ),
         );
         let found = &sources.known;
         for (passage, skills) in source_groups(found) {
@@ -508,7 +569,7 @@ impl App {
                 skill_boxes(ui, &skills, &mut confirmed, &preview);
                 if preview.len() < line.len() {
                     design::explanation(ui, format!("{preview} …"));
-                    egui::CollapsingHeader::new("Rest der Fundstelle")
+                    egui::CollapsingHeader::new(tr!("Rest of excerpt", "Rest der Fundstelle"))
                         .id_salt(("cv_source", self.id, skills[0]))
                         .show(ui, |ui| design::explanation(ui, &line[preview.len()..]));
                 } else {
@@ -519,7 +580,8 @@ impl App {
         let open = found.iter().filter(|(s, _)| !confirmed.contains(s)).count();
         if open > 0
             && ui
-                .button(format!(
+                .button(tr_format!(
+                    "Confirm all detected skills ({open} left)",
                     "Alle erkannten Kenntnisse bestätigen ({open} offen)"
                 ))
                 .clicked()
@@ -533,11 +595,17 @@ impl App {
         for (skills, note) in [
             (
                 &sources.conflicting,
-                "Widersprüchliche Angaben im Lebenslauf",
+                tr!(
+                    "Conflicting details in resume",
+                    "Widersprüchliche Angaben im Lebenslauf"
+                ),
             ),
             (
                 &sources.mentioned,
-                "Erwähnt, aber nicht als eigene Kenntnis belegt",
+                tr!(
+                    "Mentioned but unverified as your skill",
+                    "Erwähnt, aber nicht als eigene Kenntnis belegt"
+                ),
             ),
         ] {
             let other: Vec<_> = skills
@@ -564,12 +632,27 @@ impl App {
             }
         }
         for (previous, note) in [
-            (disputed, "Widersprüchliche Angaben im aktuellen Lebenslauf"),
+            (
+                disputed,
+                tr!(
+                    "Conflicting details in your current resume",
+                    "Widersprüchliche Angaben im aktuellen Lebenslauf"
+                ),
+            ),
             (
                 indirect,
-                "Im aktuellen Lebenslauf nicht als eigene Kenntnis belegt",
+                tr!(
+                    "Not verified as your skill in the current resume",
+                    "Im aktuellen Lebenslauf nicht als eigene Kenntnis belegt"
+                ),
             ),
-            (gone, "im aktuellen Lebenslauf nicht gefunden"),
+            (
+                gone,
+                tr!(
+                    "missing from your current resume",
+                    "im aktuellen Lebenslauf nicht gefunden"
+                ),
+            ),
         ] {
             if !previous.is_empty() {
                 ui.vertical(|ui| {
@@ -583,27 +666,48 @@ impl App {
                 });
             }
         }
-        if field(ui, "Kenntnis ergänzen", &mut state.skill) {
+        if field(ui, tr!("Add skill", "Kenntnis ergänzen"), &mut state.skill) {
             state.passage = sources.additional(&p.cv, &state.skill);
         }
         let name = state.skill.split_whitespace().collect::<Vec<_>>().join(" ");
         if name.is_empty() {
             design::hint(
                 ui,
-                "Gib eine weitere Kenntnis so ein, wie sie im Lebenslauf steht, bis zu 100 Zeichen.",
+                tr!(
+                    "Enter another skill as it appears in your resume, up to 100 characters.",
+                    "Gib eine weitere Kenntnis so ein, wie sie im Lebenslauf steht, bis zu 100 Zeichen."
+                ),
             );
         } else {
             let lower = name.to_lowercase();
             if confirmed.iter().any(|s| s.to_lowercase() == lower) {
-                design::hint(ui, "Diese Kenntnis ist schon bestätigt.");
+                design::hint(
+                    ui,
+                    tr!(
+                        "This skill is already confirmed.",
+                        "Diese Kenntnis ist schon bestätigt."
+                    ),
+                );
             } else if found.iter().any(|(s, _)| s.to_lowercase() == lower) {
                 design::hint(
                     ui,
-                    "Diese Kenntnis ist oben aufgeführt. Bitte dort bestätigen.",
+                    tr!(
+                        "This skill is listed above. Confirm it there.",
+                        "Diese Kenntnis ist oben aufgeführt. Bitte dort bestätigen."
+                    ),
                 );
             } else if let Some(passage) = &state.passage {
-                design::paragraph(ui, format!("Fundstelle im Lebenslauf: {passage}"));
-                if ui.button("Diese Kenntnis bestätigen").clicked() {
+                design::paragraph(
+                    ui,
+                    tr_format!(
+                        "Resume excerpt: {passage}",
+                        "Fundstelle im Lebenslauf: {passage}"
+                    ),
+                );
+                if ui
+                    .button(tr!("Confirm this skill", "Diese Kenntnis bestätigen"))
+                    .clicked()
+                {
                     confirmed.push(name);
                     state.skill.clear();
                     state.passage = None;
@@ -611,7 +715,10 @@ impl App {
             } else {
                 design::hint(
                     ui,
-                    "Keine eindeutige eigene Angabe. Gib die Kenntnis so ein, wie sie im Lebenslauf steht. Lernziele, Verneinungen und Widersprüche zählen nicht.",
+                    tr!(
+                        "No clear claim found. Enter the skill exactly as it appears in your resume. Learning goals, negations and contradictions don’t count.",
+                        "Keine eindeutige eigene Angabe. Gib die Kenntnis so ein, wie sie im Lebenslauf steht. Lernziele, Verneinungen und Widersprüche zählen nicht."
+                    ),
                 );
             }
         }
@@ -643,7 +750,7 @@ impl App {
 
     pub(super) fn import_cv(&mut self, path: &Path) {
         let path = path.to_owned();
-        self.launch("Lese Dokument …", move || {
+        self.launch(tr!("Reading document…", "Lese Dokument …"), move || {
             let import = cv::import(&path);
             Event::Done(Box::new(move |app| {
                 let cv::Resume {
@@ -657,9 +764,9 @@ impl App {
                 // automatically, and the next visit starts on the overview.
                 app.apply.resume.panel = Some(Panel::Skills);
                 app.status = if too_large {
-                    "Lebenslauf importiert · Original über 10 MB, nur der Text wurde gespeichert"
+                    tr!("Resume imported · Original over 10 MB, only text saved", "Lebenslauf importiert · Original über 10 MB, nur der Text wurde gespeichert")
                 } else {
-                    "Lebenslauf importiert"
+                    tr!("Resume imported", "Lebenslauf importiert")
                 }
                 .into();
                 Ok(())
@@ -670,24 +777,42 @@ impl App {
     fn contact_section(&mut self, ui: &mut Ui, requested: bool) -> Result<()> {
         let top = ui.cursor().top();
         ui.horizontal_wrapped(|ui| {
-            design::section(ui, "Kontaktdaten");
+            design::section(ui, tr!("Contact details", "Kontaktdaten"));
             self.resume_top(ui);
         });
         design::explanation(
             ui,
-            "Lokal im Profil für Anschreiben, Dateinamen, E-Mails und Formulare. Online-Formulare können Daten schon vor dem Absenden übertragen.",
+            tr!(
+                "Stored locally in your profile for cover letters, filenames, email and forms. Online forms may transmit data before submission.",
+                "Lokal im Profil für Anschreiben, Dateinamen, E-Mails und Formulare. Online-Formulare können Daten schon vor dem Absenden übertragen."
+            ),
         );
         let c = &mut self.w.profile.contact;
         let mut changed = focus_group(ui, requested, top, |ui| {
-            design::fields(ui, ("Vorname", &mut c.first), ("Nachname", &mut c.last))
+            design::fields(
+                ui,
+                (tr!("First name", "Vorname"), &mut c.first),
+                (tr!("Last name", "Nachname"), &mut c.last),
+            )
         });
         changed |= design::fields(
             ui,
-            ("Straße und Hausnummer", &mut c.street),
-            ("PLZ und Ort", &mut c.city),
+            (
+                tr!("Street address", "Straße und Hausnummer"),
+                &mut c.street,
+            ),
+            (tr!("Postal code and city", "PLZ und Ort"), &mut c.city),
         );
-        changed |= design::fields(ui, ("E-Mail", &mut c.email), ("Telefon", &mut c.phone));
-        changed |= field(ui, "Webseite oder Profil", &mut c.website);
+        changed |= design::fields(
+            ui,
+            (tr!("Email", "E-Mail"), &mut c.email),
+            (tr!("Phone", "Telefon"), &mut c.phone),
+        );
+        changed |= field(
+            ui,
+            tr!("Website or profile", "Webseite oder Profil"),
+            &mut c.website,
+        );
         if changed {
             self.assist.invalidate();
             self.approved = false;
@@ -699,9 +824,9 @@ impl App {
     fn documents_section(&mut self, ui: &mut Ui, requested: bool) -> Result<()> {
         let add = ui
             .horizontal_wrapped(|ui| {
-                design::section(ui, "Anlagen");
+                design::section(ui, tr!("Attachments", "Anlagen"));
                 self.resume_top(ui);
-                design::primary_response(ui, "Anlage hinzufügen")
+                design::primary_response(ui, tr!("Add attachment", "Anlage hinzufügen"))
             })
             .inner;
         if requested {
@@ -710,7 +835,10 @@ impl App {
         }
         design::explanation(
             ui,
-            "Zeugnisse, Fotos und Scans als PDF bis 10 MB je Datei. Die Reihenfolge gilt für jede Bewerbung.",
+            tr!(
+                "Certificates, photos and scans as PDFs up to 10 MB each. The order applies to every application.",
+                "Zeugnisse, Fotos und Scans als PDF bis 10 MB je Datei. Die Reihenfolge gilt für jede Bewerbung."
+            ),
         );
         if add.clicked()
             && let Some(paths) = self.dialog.clone().add_filter("PDF", &["pdf"]).pick_files()
@@ -731,7 +859,7 @@ impl App {
                 changed |= keyed_field(
                     &mut cols[0],
                     ("attachment", file.id),
-                    &format!("Anlage {}", i + 1),
+                    &tr_format!("Attachment {}", "Anlage {}", i + 1),
                     &mut file.name,
                 );
                 let actions = &mut cols[columns - 1];
@@ -741,20 +869,25 @@ impl App {
                 actions.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing.x = 6.;
                     design::hint(ui, documents::size(file.bytes as usize));
-                    if row_button(ui, i > 0, "Nach oben", &name) {
+                    if row_button(ui, i > 0, tr!("Move up", "Nach oben"), &name) {
                         swap = Some((i, i - 1));
                     }
-                    if row_button(ui, i + 1 < count, "Nach unten", &name) {
+                    if row_button(ui, i + 1 < count, tr!("Move down", "Nach unten"), &name) {
                         swap = Some((i, i + 1));
                     }
                     if self.apply.resume.remove == Some(file.id) {
-                        if row_button(ui, true, "Endgültig löschen", &name) {
+                        if row_button(
+                            ui,
+                            true,
+                            tr!("Delete permanently", "Endgültig löschen"),
+                            &name,
+                        ) {
                             delete = Some(i);
                         }
-                        if row_button(ui, true, "Behalten", &name) {
+                        if row_button(ui, true, tr!("Keep", "Behalten"), &name) {
                             self.apply.resume.remove = None;
                         }
-                    } else if row_button(ui, true, "Löschen", &name) {
+                    } else if row_button(ui, true, tr!("Delete", "Löschen"), &name) {
                         self.confirm_delete = false;
                         self.erase = Erase::default();
                         self.apply.resume.remove = Some(file.id);
@@ -772,9 +905,10 @@ impl App {
             self.apply.resume.remove = None;
             self.apply.saved_mail = None;
             self.approved = false;
-            self.saved(
-                "Anlage gelöscht · Sicherungen und frühere Fassungen können sie weiter enthalten",
-            );
+            self.saved(tr!(
+                "Attachment deleted · Backups and previous versions may still contain it",
+                "Anlage gelöscht · Sicherungen und frühere Fassungen können sie weiter enthalten"
+            ));
         } else if changed {
             self.apply.saved_mail = None;
             self.approved = false;
@@ -788,42 +922,47 @@ impl App {
         if paths.is_empty() {
             return;
         }
-        self.launch("Prüfe Anlagen …", move || {
-            let files: Vec<_> = paths.iter().map(|p| documents::attachment(p)).collect();
-            Event::Done(Box::new(move |app| {
-                let (mut added, mut errors) = (0, Vec::new());
-                let mut duplicates = Vec::new();
-                for file in files {
-                    let result = file.and_then(|(name, bytes)| {
-                        // This list already includes earlier choices from the same dialog.
-                        for known in &app.w.profile.documents {
-                            if known.bytes == bytes.len() as u64
-                                && app.db.profile_file(app.id, known)? == bytes
-                            {
-                                return Ok(Some(name));
+        self.launch(
+            tr!("Checking attachments…", "Prüfe Anlagen …"),
+            move || {
+                let files: Vec<_> = paths.iter().map(|p| documents::attachment(p)).collect();
+                Event::Done(Box::new(move |app| {
+                    let (mut added, mut errors) = (0, Vec::new());
+                    let mut duplicates = Vec::new();
+                    for file in files {
+                        let result = file.and_then(|(name, bytes)| {
+                            // This list already includes earlier choices from the same dialog.
+                            for known in &app.w.profile.documents {
+                                if known.bytes == bytes.len() as u64
+                                    && app.db.profile_file(app.id, known)? == bytes
+                                {
+                                    return Ok(Some(name));
+                                }
                             }
+                            app.db
+                                .add_document(app.id, &mut app.w.profile, &name, &bytes)?;
+                            app.profile_unsaved = false;
+                            Ok(None)
+                        });
+                        match result {
+                            Ok(None) => added += 1,
+                            Ok(Some(name)) => duplicates.push(name),
+                            Err(err) => errors.push(err.to_string()),
                         }
-                        app.db
-                            .add_document(app.id, &mut app.w.profile, &name, &bytes)?;
-                        app.profile_unsaved = false;
-                        Ok(None)
-                    });
-                    match result {
-                        Ok(None) => added += 1,
-                        Ok(Some(name)) => duplicates.push(name),
-                        Err(err) => errors.push(err.to_string()),
                     }
-                }
-                app.status = format!("Anlagen hinzugefügt: {added}");
-                if !duplicates.is_empty() {
-                    app.status.push_str(&format!(
-                        " · Bereits vorhanden, übersprungen: {}",
-                        duplicates.join(", ")
-                    ));
-                }
-                ensure!(errors.is_empty(), file_failures(&errors));
-                Ok(())
-            }))
-        });
+                    app.status =
+                        tr_format!("Attachments added: {added}", "Anlagen hinzugefügt: {added}");
+                    if !duplicates.is_empty() {
+                        app.status.push_str(&tr_format!(
+                            " · Already present, skipped: {}",
+                            " · Bereits vorhanden, übersprungen: {}",
+                            duplicates.join(", ")
+                        ));
+                    }
+                    ensure!(errors.is_empty(), file_failures(&errors));
+                    Ok(())
+                }))
+            },
+        );
     }
 }

@@ -30,12 +30,12 @@ pub(super) fn region(location: &str) -> Option<usize> {
 }
 
 pub(super) fn comparison(ui: &mut Ui, region: &mut Option<usize>) {
-    ui.collapsing("Gehaltsorientierung in Deutschland", |ui| {
-        design::external(ui, "Gehälter im Entgeltatlas nachschlagen", SALARIES);
+    ui.collapsing(tr!("Salary guide for Germany", "Gehaltsorientierung in Deutschland"), |ui| {
+        design::external(ui, tr!("Check salaries in Entgeltatlas", "Gehälter im Entgeltatlas nachschlagen"), SALARIES);
         ui.horizontal_wrapped(|ui| {
-            let name = "Arbeitsort für den Vergleich";
+            let name = tr!("Work location for comparison", "Arbeitsort für den Vergleich");
             ui.label(name);
-            let area = region.map_or("Region auswählen", |index| DATA[index].0);
+            let area = region.map_or(tr!("Select region", "Region auswählen"), |index| DATA[index].0);
             let select = row_combo(ui, "pay-region", area).show_ui(ui, |ui| {
                 for (i, row) in DATA.iter().enumerate() {
                     ui.selectable_value(region, Some(i), row.0);
@@ -47,11 +47,11 @@ pub(super) fn comparison(ui: &mut Ui, region: &mut Option<usize>) {
         if let Some(i) = *region {
             let (area, lo, median, hi) = DATA[i];
             let euros = |n: u16| salary::thousands(f64::from(n));
-            ui.strong(format!("{area} · Median {} € brutto im Monat", euros(median)));
-            ui.label(format!("Die mittleren 50 % verdienten zwischen {} und {} € brutto im Monat.", euros(lo), euros(hi)));
+            ui.strong(tr_format!("{area} · Median €{} gross per month", "{area} · Median {} € brutto im Monat", euros(median)));
+            ui.label(tr_format!("The middle 50% earned between €{} and €{} gross per month.", "Die mittleren 50 % verdienten zwischen {} und {} € brutto im Monat.", euros(lo), euros(hi)));
         }
-        design::explanation(ui,"Alle Berufe, sozialversicherungspflichtige Vollzeitbeschäftigte der Kerngruppe am 31.12.2025, ohne Auszubildende. Die Statistik macht keine Aussage zum Gehalt dieser Stelle.");
-        design::external(ui, "Bundesagentur für Arbeit · Entgeltstatistik 2025, Abbildung 12 (PDF)", SOURCE);
+        design::explanation(ui,tr!("All occupations, core group of full-time employees covered by social insurance on 31 Dec 2025, excluding apprentices. These figures do not indicate pay for this specific job.", "Alle Berufe, sozialversicherungspflichtige Vollzeitbeschäftigte der Kerngruppe am 31.12.2025, ohne Auszubildende. Die Statistik macht keine Aussage zum Gehalt dieser Stelle."));
+        design::external(ui, tr!("Federal Employment Agency · Pay statistics 2025, figure 12 (PDF)", "Bundesagentur für Arbeit · Entgeltstatistik 2025, Abbildung 12 (PDF)"), SOURCE);
     });
 }
 

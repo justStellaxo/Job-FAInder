@@ -33,7 +33,10 @@ impl Checked {
             ui.label(&self.message);
         } else {
             ui.colored_label(ui.visuals().error_fg_color, &self.message);
-            ui.label("Bitte die Anzeige prüfen. Diese Prüfung überträgt keine Bewerbungsdaten.");
+            ui.label(tr!(
+                "Check the listing. This check sends no application data.",
+                "Bitte die Anzeige prüfen. Diese Prüfung überträgt keine Bewerbungsdaten."
+            ));
         }
     }
 }
@@ -59,16 +62,25 @@ impl App {
             .as_ref()
             .filter(|s| sources::BOARDS.contains(&s.name.as_str()) && s.name == e.job.source)
             .cloned()
-            .context("Für diese Stelle steht keine Arbeitgeberliste zur Verfügung.")?;
+            .context(tr!(
+                "No employer job board available for this job.",
+                "Für diese Stelle steht keine Arbeitgeberliste zur Verfügung."
+            ))?;
         #[cfg(test)]
         let sample = self.detail.sample_board.take();
         self.detail.clear_link();
         self.launch_cancellable(
-            "Frage die Stellenliste des Arbeitgebers ab …",
+            tr!(
+                "Checking the employer’s job board…",
+                "Frage die Stellenliste des Arbeitgebers ab …"
+            ),
             move |cancel| {
                 #[cfg(test)]
-                let batch = sources::check(cancel)
-                    .and_then(|_| sample.unwrap_or_else(|| Err(anyhow!("Keine Testantwort."))));
+                let batch = sources::check(cancel).and_then(|_| {
+                    sample.unwrap_or_else(|| {
+                        Err(anyhow!(tr!("No test response.", "Keine Testantwort.")))
+                    })
+                });
                 #[cfg(not(test))]
                 let batch = sources::fetch(
                     &board.name,
@@ -100,9 +112,11 @@ impl App {
                             .get(&key)
                             .is_some_and(|e| e.job == job && e.board.as_ref() == Some(&board))
                     {
-                        app.status =
+                        app.status = tr!(
+                            "The listing has changed. Check it again.",
                             "Die Anzeige hat sich inzwischen geändert. Bitte nochmals prüfen."
-                                .into();
+                        )
+                        .into();
                         return Ok(());
                     }
                     let check = app.listed(&key, &status, current.as_ref())?;
@@ -149,28 +163,32 @@ impl App {
             posting_changes(&old, &new).collect::<Vec<_>>()
         } else if matches!(status, Listing::Closed { expires } if !expires.is_empty() && *expires != e.job.details.expires)
         {
-            vec!["Bewerbungsfrist"]
+            vec![tr!("Application deadline", "Bewerbungsfrist")]
         } else {
             Vec::new()
         };
         let changed = !changes.is_empty();
         let mut message = match status {
             Listing::Open if changes == ["Bewerbungsfrist"] => {
-                "Die Frist wurde aktualisiert. Bitte die Bewerbung erneut prüfen."
+                tr!("Deadline updated. Review the application again.", "Die Frist wurde aktualisiert. Bitte die Bewerbung erneut prüfen.")
             }
-            Listing::Open if changed => "Bitte die Quelle erneut durchsuchen und den neuen Stand prüfen.",
+            Listing::Open if changed => tr!("Search this source again and check for updates.", "Bitte die Quelle erneut durchsuchen und den neuen Stand prüfen."),
             Listing::Open if text_missing => {
-                "Der aktuelle Anzeigentext fehlt. Der gespeicherte Text stammt aus einer früheren Suche. Bitte die Originalanzeige prüfen."
+                tr!("Current description unavailable. Saved text is from an earlier search. Check the original listing.", "Der aktuelle Anzeigentext fehlt. Der gespeicherte Text stammt aus einer früheren Suche. Bitte die Originalanzeige prüfen.")
             }
-            Listing::Open => "noch in der Stellenliste des Arbeitgebers",
-            Listing::Closed { .. } => "Anzeige abgelaufen oder vom Arbeitgeber geschlossen",
-            Listing::Missing => "nicht mehr in der Stellenliste des Arbeitgebers",
+            Listing::Open => tr!("still on the employer’s job board", "noch in der Stellenliste des Arbeitgebers"),
+            Listing::Closed { .. } => tr!("Expired listing or closed by employer", "Anzeige abgelaufen oder vom Arbeitgeber geschlossen"),
+            Listing::Missing => tr!("no longer on the employer’s job board", "nicht mehr in der Stellenliste des Arbeitgebers"),
             Listing::Unknown => {
-                "Gültigkeit unklar. Liste nicht erreichbar oder unvollständig. Bitte direkt beim Arbeitgeber prüfen."
+                tr!("Status unclear. Job board unavailable or incomplete. Check with the employer.", "Gültigkeit unklar. Liste nicht erreichbar oder unvollständig. Bitte direkt beim Arbeitgeber prüfen.")
             }
         }.to_owned();
         if changed {
-            message = format!("Anzeige geändert ({}). {message}", changes.join(", "));
+            message = tr_format!(
+                "Listing changed ({}). {message}",
+                "Anzeige geändert ({}). {message}",
+                changes.join(", ")
+            );
             // This also applies to a separate "Anzeige noch offen?" check
             // while a previously reviewed form is waiting for its final click.
             if self.selected.as_deref() == Some(key) {
@@ -220,22 +238,43 @@ impl App {
         ui.horizontal_wrapped(|ui| {
             if web_url(&e.job.url).is_some() {
                 if supported && self.detail.link.is_none() {
-                    if design::link(ui, "Originalanzeige prüfen und öffnen").clicked() {
+                    if design::link(
+                        ui,
+                        tr!(
+                            "Check and open original listing",
+                            "Originalanzeige prüfen und öffnen"
+                        ),
+                    )
+                    .clicked()
+                    {
                         ask = Some(true);
                     }
-                } else if design::external(ui, "Originalanzeige öffnen", &e.job.url).clicked() {
+                } else if design::external(
+                    ui,
+                    tr!("Open original listing", "Originalanzeige öffnen"),
+                    &e.job.url,
+                )
+                .clicked()
+                {
                     self.detail.link = None;
                 }
             }
 
-            if supported && ui.button("Anzeige noch offen?").clicked() {
+            if supported
+                && ui
+                    .button(tr!("Still open?", "Anzeige noch offen?"))
+                    .clicked()
+            {
                 ask = Some(false);
             }
         });
         if supported && self.detail.link.is_none() && web_url(&e.job.url).is_some() {
             design::hint(
                 ui,
-                "Der erste Klick prüft die Stellenliste. Den Link zum Browser öffnest du danach selbst.",
+                tr!(
+                    "The first click checks the job board. You can open the link in your browser afterwards.",
+                    "Der erste Klick prüft die Stellenliste. Den Link zum Browser öffnest du danach selbst."
+                ),
             );
         }
         if let Some(open_link) = ask {

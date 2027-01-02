@@ -21,7 +21,7 @@ fn portal_choice<'a>(
     }
     if options.len() <= 1 {
         let selection = if choice.is_empty() {
-            "keine Angabe"
+            tr!("unspecified", "keine Angabe")
         } else {
             choice.as_str()
         };
@@ -40,20 +40,20 @@ impl App {
     /// Opening or filtering the directory has no network effect. Only the
     /// individual hyperlinks below hand an address to the browser.
     pub(super) fn portals(&mut self, ui: &mut Ui, jump: bool) -> bool {
-        section(ui, "Weitere Portale im Browser öffnen", jump, |ui| {
+        section(ui, tr!("Open more job boards in browser", "Weitere Portale im Browser öffnen"), jump, |ui| {
             let state = &mut self.finder;
             if state.portal_profile != self.id {
                 state.portal_profile = self.id;
                 state.portal_title.clear();
                 state.portal_place.clear();
             }
-            design::explanation(ui, "Der Filter bleibt lokal. Erst beim Öffnen erhält das Portal je nach Anbieter Titel, Ort oder beides. Links mit * senden keine Suchbegriffe. Suche dort von Hand.");
+            design::explanation(ui, tr!("Filtering is local. Opening a board may send the title, location or both. Links marked * send no keywords. Search those sites manually.", "Der Filter bleibt lokal. Erst beim Öffnen erhält das Portal je nach Anbieter Titel, Ort oder beides. Links mit * senden keine Suchbegriffe. Suche dort von Hand."));
             let profile = &self.w.profile;
-            portal_choice(ui, "Titel für Portale", sources::terms(&profile.query), &mut state.portal_title);
-            portal_choice(ui, "Ort für Portale", sources::places(&profile.region), &mut state.portal_place);
+            portal_choice(ui, tr!("Title for job boards", "Titel für Portale"), sources::terms(&profile.query), &mut state.portal_title);
+            portal_choice(ui, tr!("Location for job boards", "Ort für Portale"), sources::places(&profile.region), &mut state.portal_place);
             let filter = &mut state.portal_filter;
             const FILTER: &str = "Portale nach Name oder Gruppe filtern";
-            let search = field_response(ui, FILTER, FILTER, filter);
+            let search = field_response(ui, FILTER, crate::language::label(FILTER), filter);
             let query = fold(filter);
             let title = &state.portal_title;
             let place = &state.portal_place;
@@ -61,24 +61,24 @@ impl App {
             let matching: Vec<_> = portals
                 .iter()
                 .enumerate()
-                .filter(|(_, portal)| directory_match(&query, portal.name, portal.group))
+                .filter(|(_, portal)| directory_match(&query, portal.name, crate::language::label(portal.group)))
                 .collect();
             ui.horizontal_wrapped(|ui| {
                 let count = ui.label(
-                    RichText::new(format!("{} von {} Portalen", matching.len(), portals.len()))
+                    RichText::new(tr_format!("{} of {} job boards", "{} von {} Portalen", matching.len(), portals.len()))
                         .small()
                         .color(design::MUTED),
                 );
                 announce(&count, accesskit::Live::Polite);
-                if !filter.is_empty() && ui.small_button("Portalfilter zurücksetzen").clicked() {
+                if !filter.is_empty() && ui.small_button(tr!("Reset job board filters", "Portalfilter zurücksetzen")).clicked() {
                     filter.clear();
                     search.request_focus();
                     search.scroll_to_me(None);
                 }
             });
-            let capture = design::link(ui, "Gefundene Stelle von Hand erfassen").clicked();
+            let capture = design::link(ui, tr!("Add a job manually", "Gefundene Stelle von Hand erfassen")).clicked();
             if matching.is_empty() {
-                ui.label("Kein Portal gefunden. Versuche einen Namen oder eine Gruppe wie Österreich.");
+                ui.label(tr!("No matching job board. Try a name or group such as Austria.", "Kein Portal gefunden. Versuche einen Namen oder eine Gruppe wie Österreich."));
                 return capture;
             }
 
@@ -88,17 +88,17 @@ impl App {
             let no_place = (!place.is_empty()).then(|| sources::portals(title, ""));
             for group in matching.chunk_by(|a, b| a.1.group == b.1.group) {
                 ui.add_space(6.);
-                ui.label(design::bold(ui, format!("{} · {}", group[0].1.group, group.len()), 17.));
+                ui.label(design::bold(ui, format!("{} · {}", crate::language::label(group[0].1.group), group.len()), 17.));
                 ui.horizontal_wrapped(|ui| {
                     for &(i, portal) in group {
                         let description = match (
                             no_title.as_ref().is_some_and(|links| links[i].url != portal.url),
                             no_place.as_ref().is_some_and(|links| links[i].url != portal.url),
                         ) {
-                            (true, true) => format!("Im Browser mit Titel „{title}“ und Ort „{place}“ öffnen"),
-                            (true, false) => format!("Im Browser nur mit Titel „{title}“ öffnen"),
-                            (false, true) => format!("Im Browser nur mit Ort „{place}“ öffnen"),
-                            _ => "Im Browser ohne Suchbegriffe öffnen und selbst suchen".into(),
+                            (true, true) => tr_format!("Open in browser with title “{title}” and location “{place}”", "Im Browser mit Titel „{title}“ und Ort „{place}“ öffnen"),
+                            (true, false) => tr_format!("Open in browser with title “{title}” only", "Im Browser nur mit Titel „{title}“ öffnen"),
+                            (false, true) => tr_format!("Open in browser with location “{place}” only", "Im Browser nur mit Ort „{place}“ öffnen"),
+                            _ => tr!("Open in browser without keywords and search manually", "Im Browser ohne Suchbegriffe öffnen und selbst suchen").into(),
                         };
                         let mark = if portal.filled { "" } else { " *" };
                         let link = design::external(ui, &format!("{}{mark}", portal.name), &portal.url);

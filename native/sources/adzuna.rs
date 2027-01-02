@@ -33,7 +33,10 @@ impl Key {
                 .iter()
                 .all(|s| (1..=100).contains(&s.len())
                     && s.bytes().all(|b| b.is_ascii_alphanumeric())),
-            "App-ID und Schlüssel so eintragen, wie Adzuna sie anzeigt: nur Buchstaben und Ziffern."
+            tr!(
+                "Enter your Adzuna app ID and key exactly as shown, using letters and digits only.",
+                "App-ID und Schlüssel so eintragen, wie Adzuna sie anzeigt: nur Buchstaben und Ziffern."
+            )
         );
         Ok(Self {
             id: id.into(),
@@ -48,8 +51,12 @@ mod vault {
     use anyhow::{Result, anyhow};
 
     fn entry() -> Result<keyring::Entry> {
-        keyring::Entry::new("JobFINDER", "Adzuna")
-            .map_err(|_| anyhow!("Windows-Anmeldeinformationsverwaltung nicht erreichbar."))
+        keyring::Entry::new("JobFINDER", "Adzuna").map_err(|_| {
+            anyhow!(tr!(
+                "Cannot access Windows Credential Manager.",
+                "Windows-Anmeldeinformationsverwaltung nicht erreichbar."
+            ))
+        })
     }
     pub fn load() -> Option<Key> {
         let stored = entry().ok()?.get_password().ok()?;
@@ -60,15 +67,21 @@ mod vault {
     pub fn save(key: &Key) -> Result<bool> {
         entry()?
             .set_password(&format!("{} {}", key.id, key.key))
-            .map_err(|_| anyhow!("Schlüssel konnte nicht in Windows gespeichert werden."))?;
+            .map_err(|_| {
+                anyhow!(tr!(
+                    "Could not save key in Windows.",
+                    "Schlüssel konnte nicht in Windows gespeichert werden."
+                ))
+            })?;
         Ok(true)
     }
     pub fn delete() -> Result<()> {
         match entry()?.delete_credential() {
             Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-            Err(_) => Err(anyhow!(
+            Err(_) => Err(anyhow!(tr!(
+                "Could not remove key from Windows.",
                 "Schlüssel konnte nicht aus Windows gelöscht werden."
-            )),
+            ))),
         }
     }
 }
@@ -93,7 +106,10 @@ pub use vault::{delete, load, save};
 pub(super) fn url(country: &str, key: &Key, title: &str, place: &str) -> Result<Url> {
     ensure!(
         COUNTRIES.iter().any(|(code, _)| *code == country),
-        "Adzuna: Land nicht unterstützt."
+        tr!(
+            "Unsupported Adzuna country.",
+            "Adzuna: Land nicht unterstützt."
+        )
     );
     let mut url = Url::parse(&format!(
         "https://api.adzuna.com/v1/api/jobs/{country}/search/1"
@@ -117,11 +133,19 @@ fn admit(used: &mut Vec<i64>, now: i64) -> Result<()> {
     used.retain(|t| (now - 86_400 + 1..=now).contains(t));
     ensure!(
         used.len() < DAY,
-        "Tagesgrenze von {DAY} Adzuna-Anfragen erreicht. Morgen erneut versuchen."
+        "{}",
+        tr_format!(
+            "Adzuna daily limit of {DAY} requests reached. Try again tomorrow.",
+            "Tagesgrenze von {DAY} Adzuna-Anfragen erreicht. Morgen erneut versuchen."
+        )
     );
     ensure!(
         used.iter().filter(|t| **t > now - 60).count() < MINUTE,
-        "Grenze von {MINUTE} Adzuna-Anfragen pro Minute erreicht. In einer Minute erneut versuchen."
+        "{}",
+        tr_format!(
+            "Adzuna limit of {MINUTE} requests per minute reached. Retry in a minute.",
+            "Grenze von {MINUTE} Adzuna-Anfragen pro Minute erreicht. In einer Minute erneut versuchen."
+        )
     );
     used.push(now);
     Ok(())
@@ -131,7 +155,7 @@ fn admit(used: &mut Vec<i64>, now: i64) -> Result<()> {
 pub(super) fn spend(dir: Option<&Path>, now: i64) -> Result<()> {
     let mut used = USED
         .lock()
-        .map_err(|_| anyhow!("Anfragezähler gesperrt."))?;
+        .map_err(|_| anyhow!(tr!("Request counter locked.", "Anfragezähler gesperrt.")))?;
     reserve(&mut used, dir, now)
 }
 
@@ -147,11 +171,12 @@ fn reserve(used: &mut Vec<i64>, dir: Option<&Path>, now: i64) -> Result<()> {
     // overwriting it. The writer emits one to DAY ordered Unix timestamps.
     let mut next = match std::fs::symlink_metadata(&file) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => used.clone(),
-        Err(_) => return Err(anyhow!(UNREADABLE)),
+        Err(_) => return Err(anyhow!(crate::language::label(UNREADABLE))),
         Ok(meta) => {
-            ensure!(meta.is_file(), UNREADABLE);
+            ensure!(meta.is_file(), crate::language::label(UNREADABLE));
             ensure!(meta.len() <= (DAY * 22 + 1) as u64, DAMAGED);
-            let data = std::fs::read(&file).map_err(|_| anyhow!(UNREADABLE))?;
+            let data =
+                std::fs::read(&file).map_err(|_| anyhow!(crate::language::label(UNREADABLE)))?;
             let times: Vec<i64> = serde_json::from_slice(&data).map_err(|_| anyhow!(DAMAGED))?;
             ensure!(
                 (1..=DAY).contains(&times.len()) && times.is_sorted() && times[0] > 0,
@@ -159,18 +184,27 @@ fn reserve(used: &mut Vec<i64>, dir: Option<&Path>, now: i64) -> Result<()> {
             );
             ensure!(
                 times.last().is_some_and(|t| *t <= now),
-                "Adzuna-Anfragezähler enthält eine Zeit in der Zukunft. Systemzeit prüfen. Kein Abruf."
+                tr!(
+                    "Adzuna counter time is in the future. Check system clock. No request sent.",
+                    "Adzuna-Anfragezähler enthält eine Zeit in der Zukunft. Systemzeit prüfen. Kein Abruf."
+                )
             );
             ensure!(
                 used.is_empty() || *used == times,
-                "Adzuna-Anfragezähler wurde während der Suche geändert. Kein Abruf."
+                tr!(
+                    "Adzuna counter changed during search. No request sent.",
+                    "Adzuna-Anfragezähler wurde während der Suche geändert. Kein Abruf."
+                )
             );
             times
         }
     };
     admit(&mut next, now)?;
     super::cache::save_bytes(dir, &file, json!(next).to_string().as_bytes()).map_err(|_| {
-        anyhow!("Anfragezähler nicht speicherbar, deshalb kein Abruf. Freien Speicherplatz prüfen.")
+        anyhow!(tr!(
+            "Could not save counter. Check free space. No request sent.",
+            "Anfragezähler nicht speicherbar, deshalb kein Abruf. Freien Speicherplatz prüfen."
+        ))
     })?;
     *used = next;
     Ok(())

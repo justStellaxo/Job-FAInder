@@ -6,14 +6,20 @@ impl App {
         let mut config = self.automation.config.clone();
         design::explanation(
             ui,
-            "Freigegebene Suchen starten sofort und laufen für alle Profile nacheinander. Bewerbungen versendest du selbst.",
+            tr!(
+                "Approved searches start immediately and run one profile at a time. You submit applications yourself.",
+                "Freigegebene Suchen starten sofort und laufen für alle Profile nacheinander. Bewerbungen versendest du selbst."
+            ),
         );
         let mut changed = false;
         let plan = config.profiles.entry(id).or_default();
         if self.w.profile.saved_searches.is_empty() {
             design::hint(
                 ui,
-                "Unter „Stellen suchen“ zuerst eine Suche mit Quellen speichern.",
+                tr!(
+                    "Save a search with sources under “Find jobs” first.",
+                    "Unter „Stellen suchen“ zuerst eine Suche mit Quellen speichern."
+                ),
             );
         }
         let mut stop = None;
@@ -54,11 +60,11 @@ impl App {
                                 .selectable_value(
                                     &mut watch.schedule.hours,
                                     h,
-                                    format!("Alle {h} Std."),
+                                    tr_format!("Every {h} hours", "Alle {h} Std."),
                                 )
                                 .changed();
                         }
-                        ui.label("Auswahl ab");
+                        ui.label(tr!("Minimum match", "Auswahl ab"));
                         changed |= ui
                             .add(
                                 egui::Slider::new(&mut watch.schedule.min_score, 0..=100)
@@ -69,7 +75,13 @@ impl App {
                     if let Some(next) =
                         schedule::next_time(&watch.schedule).filter(|_| watch.schedule.last > 0)
                     {
-                        design::hint(ui, format!("Nächster regulärer Lauf ab {next}"));
+                        design::hint(
+                            ui,
+                            tr_format!(
+                                "Next regular run from {next}",
+                                "Nächster regulärer Lauf ab {next}"
+                            ),
+                        );
                     }
                 }
                 Ok(())
@@ -79,55 +91,87 @@ impl App {
         changed |= ui
             .checkbox(
                 &mut plan.learning,
-                "Aus Merken und Ignorieren in diesem Profil lernen",
+                tr!(
+                    "Learn from jobs I save or ignore in this profile",
+                    "Aus Merken und Ignorieren in diesem Profil lernen"
+                ),
             )
             .changed();
         design::hint(
             ui,
-            "Ausschalten entfernt den Einfluss sofort. Deine Entscheidungen bleiben gespeichert.",
+            tr!(
+                "Turning this off immediately stops using your choices. They remain saved.",
+                "Ausschalten entfernt den Einfluss sofort. Deine Entscheidungen bleiben gespeichert."
+            ),
         );
         ui.add_space(8.);
-        design::section(ui, "Posteingang");
+        design::section(ui, tr!("Inbox", "Posteingang"));
         if let Some(mail) = &plan.mailbox {
             ui.label(mail.dir.display().to_string());
-            if ui.button("Ordner trennen und Hinweise löschen").clicked() {
+            if ui
+                .button(tr!(
+                    "Disconnect folder and clear notices",
+                    "Ordner trennen und Hinweise löschen"
+                ))
+                .clicked()
+            {
                 plan.mailbox = None;
                 changed = true;
             }
         } else {
             design::explanation(
                 ui,
-                "Alle fünf Minuten lokale EML-Dateien lesen. Betreff, Zuordnung und Jobalarm-Links können persönliche Daten enthalten und bleiben auf diesem Gerät. Kein Versand, keine Statusänderung.",
+                tr!(
+                    "Read local EML files every five minutes. Subjects, matches and alert links may contain personal data and stay on this device. No emails sent or statuses changed.",
+                    "Alle fünf Minuten lokale EML-Dateien lesen. Betreff, Zuordnung und Jobalarm-Links können persönliche Daten enthalten und bleiben auf diesem Gerät. Kein Versand, keine Statusänderung."
+                ),
             );
-            if ui.button("Mailordner freigeben …").clicked()
+            if ui
+                .button(tr!("Choose email folder…", "Mailordner freigeben …"))
+                .clicked()
                 && let Some(dir) = self.dialog.clone().pick_folder()
             {
                 plan.mailbox = Some(Mailbox {
-                    dir: dir.canonicalize().context("Mailordner nicht erreichbar.")?,
+                    dir: dir.canonicalize().context(tr!(
+                        "Email folder unavailable.",
+                        "Mailordner nicht erreichbar."
+                    ))?,
                     ..Default::default()
                 });
                 changed = true;
             }
         }
         ui.add_space(8.);
-        design::section(ui, "Auf diesem Gerät");
+        design::section(ui, tr!("On this device", "Auf diesem Gerät"));
         changed |= ui
             .checkbox(
                 &mut config.notify,
-                "Systemhinweise für Treffer, Einladungen, Fristen und Ausfälle",
+                tr!(
+                    "Notify me about matches, invitations, deadlines and failures",
+                    "Systemhinweise für Treffer, Einladungen, Fristen und Ausfälle"
+                ),
             )
             .changed();
         changed |= ui
             .checkbox(
                 &mut config.background,
-                "Nach dem Schließen im Hintergrund weiterarbeiten",
+                tr!(
+                    "Keep running in the background after closing",
+                    "Nach dem Schließen im Hintergrund weiterarbeiten"
+                ),
             )
             .changed();
         #[cfg(windows)]
         {
             if config.background {
                 changed |= ui
-                    .checkbox(&mut config.startup, "Bei der Windows-Anmeldung starten")
+                    .checkbox(
+                        &mut config.startup,
+                        tr!(
+                            "Start when I sign in to Windows",
+                            "Bei der Windows-Anmeldung starten"
+                        ),
+                    )
                     .changed();
             } else {
                 config.startup = false;
@@ -171,7 +215,10 @@ impl App {
         if state.config.delivery_failed && state.config.notify {
             design::hint(
                 ui,
-                "Systemmeldungen nicht verfügbar. Neuigkeiten findest du hier.",
+                tr!(
+                    "System notifications unavailable. Check here for updates.",
+                    "Systemmeldungen nicht verfügbar. Neuigkeiten findest du hier."
+                ),
             );
         }
         let today = chrono::Local::now().date_naive().to_string();
@@ -180,7 +227,10 @@ impl App {
             if state.unavailable.contains(id) {
                 ui.colored_label(
                     Color32::DARK_RED,
-                    format!("Automatik für {name} pausiert. Das Profil ist nicht lesbar."),
+                    tr_format!(
+                        "Automation paused for {name}. Cannot read profile.",
+                        "Automatik für {name} pausiert. Das Profil ist nicht lesbar."
+                    ),
                 );
                 continue;
             }
@@ -201,7 +251,10 @@ impl App {
             if news
                 && ui
                     .add_enabled_ui(!busy, |ui| {
-                        design::link(ui, &format!("Neuigkeiten in {name}"))
+                        design::link(
+                            ui,
+                            &tr_format!("Updates in {name}", "Neuigkeiten in {name}"),
+                        )
                     })
                     .inner
                     .clicked()
@@ -232,17 +285,23 @@ impl App {
                 let retry = match watch.retry_at {
                     Some(t) => chrono::DateTime::from_timestamp(t, 0)
                         .map(|d| {
-                            format!(
+                            tr_format!(
+                                "Retry after {}",
                                 "Neuer Versuch ab {}",
                                 d.with_timezone(&chrono::Local).format("%H:%M")
                             )
                         })
                         .unwrap_or_default(),
-                    None => "Nächster Versuch im regulären Lauf".into(),
+                    None => tr!(
+                        "Retry on next scheduled run",
+                        "Nächster Versuch im regulären Lauf"
+                    )
+                    .into(),
                 };
                 design::hint(
                     ui,
-                    format!(
+                    tr_format!(
+                        "{name} · {} unavailable · {retry}",
                         "{name} · {} nicht erreichbar · {retry}",
                         watch
                             .failed
@@ -257,13 +316,17 @@ impl App {
         if plan.mailbox.as_ref().is_some_and(|m| m.failed) {
             design::hint(
                 ui,
-                "Mailordner nicht lesbar. Bitte Freigabe und Pfad prüfen.",
+                tr!(
+                    "Cannot read the email folder. Check access and path.",
+                    "Mailordner nicht lesbar. Bitte Freigabe und Pfad prüfen."
+                ),
             );
         }
         let mails = plan.mailbox.as_ref().map_or(0, |m| m.messages.len());
         ui.horizontal_wrapped(|ui| {
-            design::toggle(ui, "Heute", &mut state.expanded);
-            ui.label(format!(
+            design::toggle(ui, tr!("Today", "Heute"), &mut state.expanded);
+            ui.label(tr_format!(
+                "{checked} checked   ·   {} new   ·   {mails} messages",
                 "{checked} geprüft   ·   {} neu   ·   {mails} Nachrichten",
                 fresh.len()
             ));
@@ -295,7 +358,11 @@ impl App {
         ranked.sort_by_key(|pick| std::cmp::Reverse(pick.score));
         design::section(
             ui,
-            format!("{} passend aus den letzten Läufen", ranked.len()),
+            tr_format!(
+                "{} matches from recent searches",
+                "{} passend aus den letzten Läufen",
+                ranked.len()
+            ),
         );
         for pick in ranked.into_iter().take(5) {
             let key = pick.key;
@@ -311,9 +378,9 @@ impl App {
                 design::hint(ui, pick.reasons.join(" · "));
                 ui.horizontal_wrapped(|ui| {
                     for (label, code) in [
-                        ("Ignorieren", "Ignoriert"),
-                        ("Merken", "Merkliste"),
-                        ("Bewerbung vorbereiten", "draft"),
+                        (tr!("Ignore", "Ignorieren"), "Ignoriert"),
+                        (tr!("Save", "Merken"), "Merkliste"),
+                        (tr!("Prepare application", "Bewerbung vorbereiten"), "draft"),
                     ] {
                         if search_page::quiet_button(ui, label).clicked() {
                             action = Some(code);
@@ -334,15 +401,21 @@ impl App {
         if let Some(mail) = &plan.mailbox {
             for (i, note) in mail.messages.iter().take(5).enumerate() {
                 ui.separator();
-                ui.label(format!("{} · {}", note.category, note.subject));
+                ui.label(format!(
+                    "{} · {}",
+                    crate::language::label(&note.category),
+                    note.subject
+                ));
                 if let Some(k) = &note.key
                     && let Some(entry) = self.w.entries.get(k)
                 {
                     if design::link(
                         ui,
-                        &format!(
+                        &tr_format!(
+                            "Check match · {} at {}",
                             "Zuordnung prüfen · {} bei {}",
-                            entry.job.title, entry.job.company
+                            entry.job.title,
+                            entry.job.company
                         ),
                     )
                     .clicked()
@@ -354,13 +427,19 @@ impl App {
                 } else if note.leads.is_empty() {
                     design::hint(
                         ui,
-                        "Keine eindeutige Zuordnung. Bitte im Mailprogramm prüfen.",
+                        tr!(
+                            "No clear match. Check your email app.",
+                            "Keine eindeutige Zuordnung. Bitte im Mailprogramm prüfen."
+                        ),
                     );
                 }
                 for job in &note.leads {
-                    if design::link(ui, &format!("Hinweis übernehmen · {}", job.title))
-                        .on_hover_text(&job.url)
-                        .clicked()
+                    if design::link(
+                        ui,
+                        &tr_format!("Add lead · {}", "Hinweis übernehmen · {}", job.title),
+                    )
+                    .on_hover_text(&job.url)
+                    .clicked()
                     {
                         let e = Entry {
                             job: job.clone(),
@@ -376,12 +455,13 @@ impl App {
                             self.w.capture(key.clone(), e);
                             self.select(Some(key));
                         } else {
-                            self.status = "Hinweis schon vorhanden.".into();
+                            self.status =
+                                tr!("Lead already exists.", "Hinweis schon vorhanden.").into();
                         }
                         return Ok(true);
                     }
                 }
-                if search_page::quiet_button(ui, "Erledigt").clicked() {
+                if search_page::quiet_button(ui, tr!("Done", "Erledigt")).clicked() {
                     dismiss = Some(i);
                 }
             }
@@ -410,7 +490,10 @@ impl App {
         self.w.entries.insert(key.to_owned(), entry);
         self.select(Some(key.into()));
         self.detail.request = Some(details::Section::Letter);
-        self.saved("Anschreiben und Lebenslauf vorbereitet. Bitte beide Texte prüfen.");
+        self.saved(tr!(
+            "Cover letter and resume ready. Review both texts.",
+            "Anschreiben und Lebenslauf vorbereitet. Bitte beide Texte prüfen."
+        ));
         Ok(())
     }
 }

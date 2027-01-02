@@ -25,7 +25,8 @@ impl Incoming {
             .batch
             .report(self.accepted, processed - self.accepted, self.time);
         if interrupted {
-            report.push_str(&format!(
+            report.push_str(&tr_format!(
+                " · canceled · {} unprocessed",
                 " · abgebrochen · {} nicht bearbeitet",
                 self.jobs.len()
             ));
@@ -101,18 +102,25 @@ impl Search {
 
     pub(super) fn stop_controls(&self, ui: &mut Ui) {
         if self.cancel.all() {
-            ui.label("Abbruch läuft …");
+            ui.label(tr!("Canceling…", "Abbruch läuft …"));
             return;
         }
-        if ui.button("Gesamte Suche abbrechen").clicked() {
+        if ui
+            .button(tr!("Cancel entire search", "Gesamte Suche abbrechen"))
+            .clicked()
+        {
             self.cancel.stop_all();
         }
         if self.open.len() > 1 {
-            let label = "Quelle abbrechen";
+            let label = tr!("Stop source", "Quelle abbrechen");
             let combo = row_combo(ui, "stop_source", label).show_ui(ui, |ui| {
                 for source in &self.open {
                     let stopped = self.cancel.stopped(source);
-                    let action = if stopped { "abgebrochen" } else { "abbrechen" };
+                    let action = if stopped {
+                        tr!("canceled", "abgebrochen")
+                    } else {
+                        tr!("cancel", "abbrechen")
+                    };
                     let text = format!("{} {action}", source.label());
                     if ui
                         .add_enabled(!stopped, egui::Button::new(text).wrap())
@@ -168,8 +176,11 @@ impl App {
             Err(err) => {
                 live.answered(&source);
                 let report = sources::Batch::default().report(0, 0, time);
-                run.logs
-                    .push(format!("{}: {report} · Fehler: {err}", source.label()));
+                run.logs.push(tr_format!(
+                    "{}: {report} · Error: {err}",
+                    "{}: {report} · Fehler: {err}",
+                    source.label()
+                ));
                 run.failed.push(source);
                 return;
             }
@@ -210,9 +221,13 @@ impl App {
         } else {
             let label = part.source.label();
             live.label = if part.jobs.len() == 0 {
-                format!("Gespeicherte Stellen bei {label} abgleichen …")
+                tr_format!(
+                    "Checking saved jobs at {label}…",
+                    "Gespeicherte Stellen bei {label} abgleichen …"
+                )
             } else {
-                format!(
+                tr_format!(
+                    "{label} · {} of {} processed",
                     "{label} · {} von {} bearbeitet",
                     part.total - part.jobs.len(),
                     part.total
@@ -259,7 +274,11 @@ pub(super) fn automated(
         open.retain(|s| s != &source);
         match result {
             Err(e) => {
-                run.logs.push(format!("{}: Fehler: {e}", source.label()));
+                run.logs.push(tr_format!(
+                    "{}: Error: {e}",
+                    "{}: Fehler: {e}",
+                    source.label()
+                ));
                 run.failed.push(source);
             }
             Ok(mut batch) => {
@@ -284,8 +303,11 @@ pub(super) fn automated(
         }
     }
     for source in open {
-        run.logs
-            .push(format!("{}: Fehler: unterbrochen", source.label()));
+        run.logs.push(tr_format!(
+            "{}: Error: interrupted",
+            "{}: Fehler: unterbrochen",
+            source.label()
+        ));
         run.failed.push(source);
     }
     for (reason, title) in std::mem::take(&mut w.changes.excluded) {

@@ -154,7 +154,8 @@ pub(super) fn read(source: &str, body: &str) -> Result<Value> {
         !body.contains("<!DOCTYPE"),
         "XML mit DTD wird nicht unterstützt."
     );
-    let feed: Feed = quick_xml::de::from_str(body).map_err(|_| anyhow!("Ungültiger XML-Feed."))?;
+    let feed: Feed = quick_xml::de::from_str(body)
+        .map_err(|_| anyhow!(tr!("Invalid XML feed.", "Ungültiger XML-Feed.")))?;
     let rows = match feed {
         Feed::Personio { position } if source == "Personio" => {
             position.into_iter().map(Position::row).collect()
@@ -164,7 +165,7 @@ pub(super) fn read(source: &str, body: &str) -> Result<Value> {
             .into_iter()
             .map(|item| item.row(source, &channel.title))
             .collect(),
-        _ => bail!("Unerwartetes XML-Format."),
+        _ => bail!(tr!("Unexpected XML format.", "Unerwartetes XML-Format.")),
     };
     Ok(Value::Array(rows))
 }

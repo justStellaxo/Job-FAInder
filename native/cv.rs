@@ -60,13 +60,22 @@ pub fn import(path: &Path) -> Result<Resume> {
         extension(path).as_str(),
         "txt" | "text" | "md" | "markdown" | "docx" | "pdf"
     ) {
-        bail!("Nicht unterstütztes Format. Möglich sind TXT, MD, DOCX und PDF.");
+        bail!(tr!(
+            "Unsupported format. Use TXT, MD, DOCX or PDF.",
+            "Nicht unterstütztes Format. Möglich sind TXT, MD, DOCX und PDF."
+        ));
     }
-    let meta = fs::metadata(path).context("Die Datei konnte nicht geöffnet werden.")?;
+    let meta = fs::metadata(path).context(tr!(
+        "Could not open file.",
+        "Die Datei konnte nicht geöffnet werden."
+    ))?;
     if !meta.is_file() {
-        bail!("Der Pfad ist keine Datei.");
+        bail!(tr!("Path is not a file.", "Der Pfad ist keine Datei."));
     }
-    let file = File::open(path).context("Die Datei konnte nicht geöffnet werden.")?;
+    let file = File::open(path).context(tr!(
+        "Could not open file.",
+        "Die Datei konnte nicht geöffnet werden."
+    ))?;
     read_resume(path, file)
 }
 
@@ -76,9 +85,15 @@ fn read_resume(path: &Path, file: impl Read) -> Result<Resume> {
     let mut bytes = Vec::new();
     file.take(MAX_FILE + 1)
         .read_to_end(&mut bytes)
-        .context("Die Datei konnte nicht gelesen werden.")?;
+        .context(tr!(
+            "Could not read file.",
+            "Die Datei konnte nicht gelesen werden."
+        ))?;
     if bytes.len() as u64 > MAX_FILE {
-        bail!("Die Datei ist größer als 20 MB.");
+        bail!(tr!(
+            "File exceeds 20 MB.",
+            "Die Datei ist größer als 20 MB."
+        ));
     }
     let kind = extension(path);
     let too_large = matches!(kind.as_str(), "pdf" | "docx") && bytes.len() > documents::MAX_FILE;
@@ -89,13 +104,22 @@ fn read_resume(path: &Path, file: impl Read) -> Result<Resume> {
         _ => normalize(&decode_text(&bytes)?),
     };
     if text.len() > MAX_TEXT {
-        bail!("Der Text ist für einen Lebenslauf zu lang (höchstens 2 MB).");
+        bail!(tr!(
+            "Resume text exceeds 2 MB.",
+            "Der Text ist für einen Lebenslauf zu lang (höchstens 2 MB)."
+        ));
     }
     if !text.chars().any(char::is_alphanumeric) {
         bail!(if kind == "pdf" {
-            "Das PDF enthält keinen lesbaren Text. Gescannte PDFs (OCR) werden nicht unterstützt."
+            tr!(
+                "No readable text in this PDF. Scanned PDFs requiring OCR are unsupported.",
+                "Das PDF enthält keinen lesbaren Text. Gescannte PDFs (OCR) werden nicht unterstützt."
+            )
         } else {
-            "Die Datei enthält keinen lesbaren Text."
+            tr!(
+                "File contains no readable text.",
+                "Die Datei enthält keinen lesbaren Text."
+            )
         });
     }
     Ok(Resume {
@@ -120,7 +144,10 @@ pub fn decode_text(bytes: &[u8]) -> Result<String> {
             .iter()
             .map(|pair| unit(*pair))
             .collect();
-        String::from_utf16(&units).context("Die UTF-16-Datei ist beschädigt.")
+        String::from_utf16(&units).context(tr!(
+            "Corrupt UTF-16 file.",
+            "Die UTF-16-Datei ist beschädigt."
+        ))
     };
     if bytes.starts_with(&[0xFF, 0xFE]) {
         return utf16(u16::from_le_bytes);
@@ -129,7 +156,10 @@ pub fn decode_text(bytes: &[u8]) -> Result<String> {
         return utf16(u16::from_be_bytes);
     }
     if bytes.contains(&0) {
-        bail!("Die Datei ist keine Textdatei.");
+        bail!(tr!(
+            "Expected a text file.",
+            "Die Datei ist keine Textdatei."
+        ));
     }
     Ok(match std::str::from_utf8(bytes) {
         Ok(text) => text.to_owned(),
@@ -206,7 +236,10 @@ pub fn check_pdf(bytes: Vec<u8>) -> Result<usize> {
 
 fn read_pdf(bytes: Vec<u8>) -> Result<String> {
     let Some(pages): Option<Vec<String>> = pdf_process(TEXT, bytes)? else {
-        bail!("Das PDF konnte nicht gelesen werden. Es ist beschädigt oder passwortgeschützt.")
+        bail!(tr!(
+            "Cannot read PDF. It may be damaged or password-protected.",
+            "Das PDF konnte nicht gelesen werden. Es ist beschädigt oder passwortgeschützt."
+        ))
     };
     let mut out = String::new();
     for page in pages {
@@ -228,7 +261,7 @@ fn read_pdf(bytes: Vec<u8>) -> Result<String> {
 
 fn pdf_process<T: DeserializeOwned>(task: u8, bytes: Vec<u8>) -> Result<T> {
     if !bytes.windows(5).take(1024).any(|w| w == b"%PDF-") {
-        bail!("Die Datei ist kein gültiges PDF.");
+        bail!(tr!("Invalid PDF.", "Die Datei ist kein gültiges PDF."));
     }
     // The parser can panic, hang, exhaust memory or overflow the stack on broken
     // files. The last two would end the app, so it runs in its own process.
@@ -237,7 +270,10 @@ fn pdf_process<T: DeserializeOwned>(task: u8, bytes: Vec<u8>) -> Result<T> {
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
-        .context("Der PDF-Import konnte nicht gestartet werden.")?;
+        .context(tr!(
+            "Could not start PDF import.",
+            "Der PDF-Import konnte nicht gestartet werden."
+        ))?;
     let (input, output) = (child.stdin.take(), child.stdout.take());
     let (tx, rx) = mpsc::channel();
     thread::spawn(move || {
@@ -257,12 +293,18 @@ fn pdf_process<T: DeserializeOwned>(task: u8, bytes: Vec<u8>) -> Result<T> {
     let _ = child.kill();
     let _ = child.wait();
     let Ok(reply) = reply else {
-        bail!("Das Lesen des PDFs dauerte zu lange.");
+        bail!(tr!(
+            "Reading the PDF took too long.",
+            "Das Lesen des PDFs dauerte zu lange."
+        ));
     };
     let start = reply.windows(PDF_DONE.len()).position(|w| w == PDF_DONE);
     start
         .and_then(|at| serde_json::from_slice(&reply[at + PDF_DONE.len()..]).ok())
-        .context("Das PDF konnte nicht verarbeitet werden. Es ist beschädigt oder zu komplex.")
+        .context(tr!(
+            "Cannot process PDF. It may be damaged or too complex.",
+            "Das PDF konnte nicht verarbeitet werden. Es ist beschädigt oder zu komplex."
+        ))
 }
 
 fn pdf_command() -> Result<Command> {
@@ -311,19 +353,23 @@ pub fn with_stack<T: Send>(task: impl FnOnce() -> T + Send) -> Option<T> {
 
 fn read_docx(bytes: &[u8]) -> Result<String> {
     if bytes.starts_with(&[0xD0, 0xCF, 0x11, 0xE0]) {
-        bail!(
+        bail!(tr!(
+            "Word file is password-protected or in the old DOC format. Save as DOCX without a password.",
             "Die Word-Datei ist passwortgeschützt oder im alten DOC-Format. Bitte als DOCX ohne Passwort speichern."
-        );
+        ));
     }
-    let mut zip =
-        ZipArchive::new(Cursor::new(bytes)).context("Die Datei ist kein gültiges DOCX.")?;
+    let mut zip = ZipArchive::new(Cursor::new(bytes))
+        .context(tr!("Invalid DOCX.", "Die Datei ist kein gültiges DOCX."))?;
     let mut budget = MAX_XML;
     let types = zip_text(&mut zip, "[Content_Types].xml", &mut budget)?;
     let mut main = None;
     let mut headers = Vec::new();
     let mut reader = Reader::from_str(&types);
     loop {
-        match reader.read_event().context("Das DOCX ist beschädigt.")? {
+        match reader
+            .read_event()
+            .context(tr!("Damaged DOCX.", "Das DOCX ist beschädigt."))?
+        {
             Event::Start(e) | Event::Empty(e) if e.local_name().as_ref() == b"Override" => {
                 let kind = attribute(&e, b"ContentType").unwrap_or_default();
                 let Some(part) = attribute(&e, b"PartName") else {
@@ -340,7 +386,10 @@ fn read_docx(bytes: &[u8]) -> Result<String> {
             _ => {}
         }
     }
-    let main = main.context("Die Datei ist kein Word-Dokument (DOCX).")?;
+    let main = main.context(tr!(
+        "Expected a Word document (DOCX).",
+        "Die Datei ist kein Word-Dokument (DOCX)."
+    ))?;
     headers.sort();
     headers.dedup();
     let mut blocks: Vec<String> = Vec::new();
@@ -364,11 +413,15 @@ fn zip_text(zip: &mut ZipArchive<Cursor<&[u8]>>, name: &str, budget: &mut u64) -
         .with_context(|| format!("Im DOCX fehlt {name}."))?
         .take(*budget + 1)
         .read_to_end(&mut bytes)
-        .context("Das DOCX ist beschädigt.")?;
-    *budget = budget
-        .checked_sub(bytes.len() as u64)
-        .context("Der Inhalt des DOCX ist zu groß.")?;
-    String::from_utf8(bytes).context("Das DOCX verwendet eine nicht unterstützte Kodierung.")
+        .context(tr!("Damaged DOCX.", "Das DOCX ist beschädigt."))?;
+    *budget = budget.checked_sub(bytes.len() as u64).context(tr!(
+        "DOCX contents too large.",
+        "Der Inhalt des DOCX ist zu groß."
+    ))?;
+    String::from_utf8(bytes).context(tr!(
+        "Unsupported DOCX encoding.",
+        "Das DOCX verwendet eine nicht unterstützte Kodierung."
+    ))
 }
 
 fn attribute(e: &BytesStart, name: &[u8]) -> Option<String> {
@@ -396,10 +449,10 @@ fn docx_text(xml: &str) -> Result<String> {
     let mut lines: Vec<Vec<String>> = vec![Vec::new()];
     let mut rows: Vec<Vec<Vec<String>>> = Vec::new();
     loop {
-        match reader
-            .read_event()
-            .context("Das Word-Dokument ist beschädigt.")?
-        {
+        match reader.read_event().context(tr!(
+            "Damaged Word document.",
+            "Das Word-Dokument ist beschädigt."
+        ))? {
             Event::Start(e) => {
                 let name = e.local_name().as_ref().to_vec();
                 let parent = names.last().map_or(&b""[..], Vec::as_slice);
@@ -448,7 +501,10 @@ fn docx_text(xml: &str) -> Result<String> {
                 }
                 names.push(name);
                 if names.len() > MAX_DEPTH {
-                    bail!("Das Word-Dokument ist zu tief verschachtelt.");
+                    bail!(tr!(
+                        "Word document nesting too deep.",
+                        "Das Word-Dokument ist zu tief verschachtelt."
+                    ));
                 }
             }
             Event::End(_) => {
@@ -498,18 +554,27 @@ fn docx_text(xml: &str) -> Result<String> {
                 let text = match e.resolve_char_ref()? {
                     Some(c) => c.to_string(),
                     None => resolve_predefined_entity(&e.decode()?)
-                        .context("Das Word-Dokument enthält unzulässige XML-Entitäten.")?
+                        .context(tr!(
+                            "Invalid XML entities in Word document.",
+                            "Das Word-Dokument enthält unzulässige XML-Entitäten."
+                        ))?
                         .to_owned(),
                 };
                 push_text(&names, skip, hidden, &mut paragraphs, &text);
             }
-            Event::DocType(_) => bail!("Das Word-Dokument enthält unzulässige XML-Deklarationen."),
+            Event::DocType(_) => bail!(tr!(
+                "Invalid XML declarations in Word document.",
+                "Das Word-Dokument enthält unzulässige XML-Deklarationen."
+            )),
             Event::Eof => break,
             _ => {}
         }
     }
     if !names.is_empty() {
-        bail!("Das Word-Dokument ist unvollständig.");
+        bail!(tr!(
+            "Incomplete Word document.",
+            "Das Word-Dokument ist unvollständig."
+        ));
     }
     Ok(lines.concat().join("\n"))
 }
@@ -2312,7 +2377,7 @@ fn render_content(path: &Path, content: Content<'_>) -> Result<Vec<u8>> {
     if matches!(content, Draft(text) if text.trim().is_empty())
         || matches!(&content, Report(fields) if fields.is_empty())
     {
-        bail!("Der Text ist leer.");
+        bail!(tr!("Text is empty.", "Der Text ist leer."));
     }
     match (extension(path).as_str(), content) {
         ("docx", Draft(text)) => docx_bytes(&blocks(text)),
@@ -2327,8 +2392,14 @@ fn render_content(path: &Path, content: Content<'_>) -> Result<Vec<u8>> {
         ("md" | "markdown" | "txt" | "text", Draft(text)) => {
             Ok(format!("{}\n", text.trim_end()).into_bytes())
         }
-        (_, Report(_)) => bail!("Für den Nachweis bitte PDF oder DOCX wählen."),
-        _ => bail!("Nicht unterstütztes Exportformat. Möglich sind PDF, DOCX, MD und TXT."),
+        (_, Report(_)) => bail!(tr!(
+            "Choose PDF or DOCX for the report.",
+            "Für den Nachweis bitte PDF oder DOCX wählen."
+        )),
+        _ => bail!(tr!(
+            "Unsupported export format. Use PDF, DOCX, MD or TXT.",
+            "Nicht unterstütztes Exportformat. Möglich sind PDF, DOCX, MD und TXT."
+        )),
     }
 }
 

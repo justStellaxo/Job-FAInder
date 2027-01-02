@@ -190,7 +190,7 @@ if __name__ == "__main__":
                 "READER_PACE",
             ) if key in os.environ}
             env.update(HOME=tmp, XDG_RUNTIME_DIR=tmp, XDG_SESSION_TYPE="x11",
-                       GSETTINGS_BACKEND="memory", LANG="C.UTF-8")
+                       GSETTINGS_BACKEND="memory", LANG="C.UTF-8", LANGUAGE="de")
             command = ["xvfb-run", "-a", "dbus-run-session", "--", sys.executable,
                        Path(__file__).resolve(), "--session", Path(sys.argv[1]).resolve()]
             sys.exit(subprocess.run(command, check=False, cwd=tmp, env=env).returncode)

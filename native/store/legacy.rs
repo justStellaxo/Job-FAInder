@@ -51,15 +51,24 @@ fn stage(status: &str) -> (&'static str, u8) {
 }
 
 fn verify(db: &Connection) -> Result<()> {
-    let tables = restore::schema(db).context("Keine lesbare SQLite-Datenbank.")?;
+    let tables = restore::schema(db).context(tr!(
+        "Cannot read SQLite database.",
+        "Keine lesbare SQLite-Datenbank."
+    ))?;
     let has = |name: &str| tables.contains(&("table".into(), name.into()));
     ensure!(
         !(has("profiles") && has("attempts")),
-        "Das ist eine Sicherung dieser Version. Bitte „Sicherung wiederherstellen“ verwenden."
+        tr!(
+            "This backup is from the current version. Use “Restore backup”.",
+            "Das ist eine Sicherung dieser Version. Bitte „Sicherung wiederherstellen“ verwenden."
+        )
     );
     ensure!(
         has("alembic_version") && has("search_profiles"),
-        "Keine Datenbank der bisherigen JobFINDER-Version."
+        tr!(
+            "Expected a database from the previous JobFINDER version.",
+            "Keine Datenbank der bisherigen JobFINDER-Version."
+        )
     );
     let versions: Vec<String> = db
         .prepare("SELECT version_num FROM alembic_version")?
@@ -67,8 +76,12 @@ fn verify(db: &Connection) -> Result<()> {
         .collect::<rusqlite::Result<_>>()?;
     ensure!(
         versions == [REVISION],
-        "Datenbankstand „{}“ wird nicht unterstützt, benötigt wird „{REVISION}“.",
-        versions.join(", ")
+        "{}",
+        tr_format!(
+            "Database version “{}” unsupported. Requires “{REVISION}”.",
+            "Datenbankstand „{}“ wird nicht unterstützt, benötigt wird „{REVISION}“.",
+            versions.join(", ")
+        )
     );
     restore::check(db)
 }
@@ -205,7 +218,10 @@ impl Store {
         let mut old = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
         transfer.watch(&mut old)?;
         old.execute_batch("PRAGMA trusted_schema=OFF; BEGIN;")
-            .context("Keine lesbare SQLite-Datenbank.")?;
+            .context(tr!(
+                "Cannot read SQLite database.",
+                "Keine lesbare SQLite-Datenbank."
+            ))?;
         verify(&old)?;
         let total = |sql: &str| -> Result<usize> {
             Ok(old.query_row(&format!("SELECT count(*) FROM {sql}"), [], |r| r.get(0))?)
@@ -236,8 +252,12 @@ impl Store {
             )?;
             ensure!(
                 !taken,
-                "Profil „{}“ ist bereits vorhanden. Es wurde nichts importiert.",
-                p.name
+                "{}",
+                tr_format!(
+                    "Profile “{}” already exists. Nothing imported.",
+                    "Profil „{}“ ist bereits vorhanden. Es wurde nichts importiert.",
+                    p.name
+                )
             );
             tx.execute(
                 "INSERT INTO profiles(name,data) VALUES(?,?)",
@@ -298,7 +318,10 @@ impl Store {
             // Without its lock a form could be sent twice. Better no import at all.
             ensure!(
                 !target.is_empty(),
-                "Eine Versandsperre ist nicht lesbar. Es wurde nichts importiert."
+                tr!(
+                    "Unreadable submission block. Nothing imported.",
+                    "Eine Versandsperre ist nicht lesbar. Es wurde nichts importiert."
+                )
             );
             tx.execute("INSERT OR IGNORE INTO attempts VALUES(?)", [target])?;
             locks += 1;

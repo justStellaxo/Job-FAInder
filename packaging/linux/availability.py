@@ -133,7 +133,7 @@ if __name__ == "__main__":
             else:
                 exe = Path(sys.argv[1]).resolve()
             env = dict(PATH=os.environ["PATH"], HOME=folder, XDG_RUNTIME_DIR=folder,
-                       LANG="C.UTF-8", XDG_SESSION_TYPE="x11", GSETTINGS_BACKEND="memory")
+                       LANG="C.UTF-8", LANGUAGE="de", XDG_SESSION_TYPE="x11", GSETTINGS_BACKEND="memory")
             subprocess.run(["xvfb-run", "-a", "dbus-run-session", "--", sys.executable,
                             Path(__file__).resolve(), "--session", exe],
                            env=env, cwd=root, check=True, timeout=60)

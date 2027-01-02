@@ -148,7 +148,10 @@ pub(super) struct Page {
 
 impl Page {
     pub(super) fn for_posting(title: &str) -> Result<Self> {
-        ensure!(!title.trim().is_empty(), "Stellentitel fehlt");
+        ensure!(
+            !title.trim().is_empty(),
+            tr!("Missing job title", "Stellentitel fehlt")
+        );
         let mut page = Self::launch()?;
         page.approved_title = Some(title.to_owned());
         Ok(page)

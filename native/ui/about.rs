@@ -25,7 +25,10 @@ fn open_folder(dir: &Path) -> Result<()> {
         "xdg-open"
     };
     Command::new(program).arg(dir).spawn().map_err(|_| {
-        anyhow!("Der Datenordner lässt sich nicht öffnen. Bitte die Zugriffsrechte prüfen.")
+        anyhow!(tr!(
+            "Cannot open the data folder. Check access permissions.",
+            "Der Datenordner lässt sich nicht öffnen. Bitte die Zugriffsrechte prüfen."
+        ))
     })?;
     Ok(())
 }
@@ -35,33 +38,46 @@ impl App {
         ui.set_width(ui.available_width());
         ui.label(design::bold(
             ui,
-            format!("Installierte Version {VERSION}"),
+            tr_format!(
+                "Installed version {VERSION}",
+                "Installierte Version {VERSION}"
+            ),
             19.,
         ));
         design::hint(
             ui,
-            "Erst auf Klick fragt JobFINDER bei api.github.com nach neuen Versionen. Download und Installation startest du selbst.",
+            tr!(
+                "JobFINDER checks api.github.com for updates only when you click. You start the download and installation.",
+                "Erst auf Klick fragt JobFINDER bei api.github.com nach neuen Versionen. Download und Installation startest du selbst."
+            ),
         );
         let check_now = ui
             .horizontal_wrapped(|ui| {
                 let clicked = ui
                     .add_enabled_ui(self.pending.is_none(), |ui| {
-                        design::primary(ui, "Nach neuer Version suchen")
+                        design::primary(ui, tr!("Check for updates", "Nach neuer Version suchen"))
                     })
                     .inner;
-                design::external(ui, "Veröffentlichungen", format!("{REPOSITORY}/releases"));
+                design::external(
+                    ui,
+                    tr!("Releases", "Veröffentlichungen"),
+                    format!("{REPOSITORY}/releases"),
+                );
                 clicked
             })
             .inner;
         if check_now {
             self.about.release.clear();
-            self.launch_cancellable("Suche nach neuer Version …", |cancel| {
-                let found = check(cancel);
-                Event::Done(Box::new(move |app| {
-                    app.about.release = found?;
-                    Ok(())
-                }))
-            });
+            self.launch_cancellable(
+                tr!("Checking for updates…", "Suche nach neuer Version …"),
+                |cancel| {
+                    let found = check(cancel);
+                    Event::Done(Box::new(move |app| {
+                        app.about.release = found?;
+                        Ok(())
+                    }))
+                },
+            );
         }
         if !self.about.release.is_empty() {
             let label = ui.label(design::bold(ui, &self.about.release, 17.));
@@ -70,16 +86,18 @@ impl App {
     }
 
     pub(super) fn about(&mut self, ui: &mut Ui) -> Result<()> {
-        design::section(ui, "Über JobFINDER");
+        design::section(ui, tr!("About JobFINDER", "Über JobFINDER"));
         self.versions(ui);
         ui.horizontal_wrapped(|ui| {
-            design::external(ui, "Quelltext", REPOSITORY);
+            design::external(ui, tr!("Source code", "Quelltext"), REPOSITORY);
             design::external(
                 ui,
-                "Lizenztext",
+                tr!("License", "Lizenztext"),
                 "https://www.gnu.org/licenses/agpl-3.0.de.html",
             );
-            if ui.button("Datenordner öffnen").clicked()
+            if ui
+                .button(tr!("Open data folder", "Datenordner öffnen"))
+                .clicked()
                 && let Some(dir) = self.db.backups().parent()
             {
                 return open_folder(dir);
@@ -89,7 +107,8 @@ impl App {
         .inner?;
         design::hint(
             ui,
-            format!(
+            tr_format!(
+                "License {} · No warranty. Library licenses are in the “licenses” folder in the app directory. Location data by GeoNames (CC BY 4.0).",
                 "Lizenz {} · ohne Gewähr. Die Bibliothekslizenzen liegen im Programmordner unter „licenses“. Ortsdaten von GeoNames (CC BY 4.0).",
                 env!("CARGO_PKG_LICENSE")
             ),

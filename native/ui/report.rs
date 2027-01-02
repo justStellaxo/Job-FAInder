@@ -32,9 +32,9 @@ impl State {
     pub(super) fn back_label(&self) -> Option<String> {
         self.opened.then(|| {
             if self.month.is_empty() {
-                "← Zum Nachweis · Alle Monate".into()
+                tr!("← Report · All months", "← Zum Nachweis · Alle Monate").into()
             } else {
-                format!("← Zum Nachweis · {}", self.month)
+                tr_format!("← Back to report · {}", "← Zum Nachweis · {}", self.month)
             }
         })
     }
@@ -67,7 +67,7 @@ fn company(e: &Entry) -> Option<&str> {
 
 fn title(e: &Entry) -> Option<&str> {
     match (e.proof_title.trim(), posting(e).title.trim()) {
-        ("", "") if e.initiative => Some("Initiativbewerbung"),
+        ("", "") if e.initiative => Some(tr!("Speculative application", "Initiativbewerbung")),
         ("", "") => None,
         ("", original) => Some(original),
         (value, _) => Some(value),
@@ -79,18 +79,18 @@ fn origin(e: &Entry) -> &str {
     if !e.origin.is_empty() {
         &e.origin
     } else if e.initiative {
-        "Eigeninitiative"
+        tr!("Direct outreach", "Eigeninitiative")
     } else if posting(e).source == "Manuell" {
         ""
     } else {
-        &posting(e).source
+        crate::language::label(&posting(e).source)
     }
 }
 
 fn result(e: &Entry) -> &str {
     match e.status.as_str() {
-        "Beworben" => "Noch keine Antwort",
-        status => status,
+        "Beworben" => tr!("No reply yet", "Noch keine Antwort"),
+        status => crate::language::label(status),
     }
 }
 
@@ -98,18 +98,30 @@ fn result(e: &Entry) -> &str {
 fn missing_fields(e: &Entry) -> impl Iterator<Item = (&'static str, Section)> {
     [
         (
-            "Bewerbungsdatum",
+            tr!("Application date", "Bewerbungsdatum"),
             Section::ProofDate,
             details::date(&e.applied_on).is_none(),
         ),
-        ("Arbeitgeber", Section::ProofEmployer, company(e).is_none()),
-        ("Stelle", Section::ProofTitle, title(e).is_none()),
         (
-            "Bewerbungsweg",
+            tr!("Employer", "Arbeitgeber"),
+            Section::ProofEmployer,
+            company(e).is_none(),
+        ),
+        (
+            tr!("Job", "Stelle"),
+            Section::ProofTitle,
+            title(e).is_none(),
+        ),
+        (
+            tr!("Application method", "Bewerbungsweg"),
             Section::ProofChannel,
             e.channel.trim().is_empty(),
         ),
-        ("Fundort", Section::ProofOrigin, origin(e).trim().is_empty()),
+        (
+            tr!("Listing", "Fundort"),
+            Section::ProofOrigin,
+            origin(e).trim().is_empty(),
+        ),
     ]
     .into_iter()
     .filter_map(|(name, target, empty)| empty.then_some((name, target)))
@@ -136,13 +148,17 @@ fn cells(e: &Entry) -> [String; HEADER.len()] {
     let job = posting(e);
     [
         date.map_or(String::new(), |d| d.format("%d.%m.%Y").to_string()),
-        company(e).unwrap_or("Keine Angabe").into(),
-        title(e).unwrap_or("Keine Angabe").into(),
+        company(e)
+            .unwrap_or(tr!("Not specified", "Keine Angabe"))
+            .into(),
+        title(e)
+            .unwrap_or(tr!("Not specified", "Keine Angabe"))
+            .into(),
         job.location.clone(),
-        e.channel.clone(),
+        crate::language::label(&e.channel).into(),
         origin(e).into(),
         result(e).into(),
-        job.source.clone(),
+        crate::language::label(&job.source).into(),
         job.url.clone(),
         sources::export_credit(&job.source),
     ]
@@ -164,31 +180,51 @@ fn report_fields(name: &str, wanted: &str, list: &[(&String, &Entry)]) -> Vec<cv
         layout: Layout::Field,
     };
     let period = if wanted.is_empty() {
-        "alle Monate"
+        tr!("all months", "alle Monate")
     } else {
         wanted
     };
     let mut fields = vec![field(
         Style::Heading(1),
-        &format!("Übersicht meiner Bewerbungen, {period}"),
+        &tr_format!(
+            "My applications, {period}",
+            "Übersicht meiner Bewerbungen, {period}"
+        ),
     )];
     if !name.trim().is_empty() {
         fields.push(field(Style::Body, name));
     }
-    fields.push(field(Style::Body, &format!("Anzahl: {}", list.len())));
     fields.push(field(
         Style::Body,
-        &format!("Stand: {}", chrono::Local::now().format("%d.%m.%Y")),
+        &tr_format!("Count: {}", "Anzahl: {}", list.len()),
+    ));
+    fields.push(field(
+        Style::Body,
+        &tr_format!(
+            "As of {}",
+            "Stand: {}",
+            chrono::Local::now().format("%d.%m.%Y")
+        ),
     ));
     for (_, e) in list {
         let [date, company, title, rest @ ..] = cells(e);
-        let date = if date.is_empty() { "Ohne Datum" } else { &date };
+        let date = if date.is_empty() {
+            tr!("No date", "Ohne Datum")
+        } else {
+            &date
+        };
         let start = fields.len();
         fields.push(field(Style::Heading(3), &format!("{date}, {title}")));
-        fields.push(field(Style::Bullet, &format!("Arbeitgeber: {company}")));
+        fields.push(field(
+            Style::Bullet,
+            &tr_format!("Employer: {company}", "Arbeitgeber: {company}"),
+        ));
         for (label, value) in HEADER[3..].iter().zip(&rest) {
             if !value.trim().is_empty() {
-                fields.push(field(Style::Bullet, &format!("{label}: {value}")));
+                fields.push(field(
+                    Style::Bullet,
+                    &format!("{}: {value}", crate::language::label(label)),
+                ));
             }
         }
         let last = fields.len() - 1;
@@ -290,16 +326,22 @@ fn supplement(
                 before: before.clone(),
             });
             let old = if before.is_empty() {
-                "ohne Angabe"
+                tr!("unspecified", "ohne Angabe")
             } else {
                 &before
             };
             let new = if after.is_empty() {
-                "ohne Angabe"
+                tr!("unspecified", "ohne Angabe")
             } else {
                 &after
             };
-            details::log(e, format!("{label} · von „{old}“ auf „{new}“"));
+            details::log(
+                e,
+                tr_format!(
+                    "{label} · from “{old}” to “{new}”",
+                    "{label} · von „{old}“ auf „{new}“"
+                ),
+            );
         }
     }
     if !response.has_focus() && editing.as_ref().is_some_and(|edit| edit.id == response.id) {
@@ -325,7 +367,7 @@ pub(super) fn application_fields(
                 let edited = keyed_field(
                     ui,
                     ("applied", application),
-                    "Beworben am (JJJJ-MM-TT)",
+                    tr!("Applied on (YYYY-MM-DD)", "Beworben am (JJJJ-MM-TT)"),
                     &mut e.applied_on,
                 );
                 if edited
@@ -340,7 +382,10 @@ pub(super) fn application_fields(
                 keyed_field(
                     ui,
                     ("channel", application),
-                    "Bewerbungsweg, z. B. E-Mail oder Portal",
+                    tr!(
+                        "How you applied, e.g. email or job board",
+                        "Bewerbungsweg, z. B. E-Mail oder Portal"
+                    ),
                     &mut e.channel,
                 )
             });
@@ -348,7 +393,10 @@ pub(super) fn application_fields(
                 keyed_field(
                     ui,
                     ("origin", application),
-                    "Fundort, z. B. Portal, Aushang oder Empfehlung",
+                    tr!(
+                        "Source, e.g. job board, flyer or referral",
+                        "Fundort, z. B. Portal, Aushang oder Empfehlung"
+                    ),
                     &mut e.origin,
                 )
             });
@@ -357,7 +405,10 @@ pub(super) fn application_fields(
     if !e.applied_on.is_empty() && details::date(&e.applied_on).is_none() {
         ui.colored_label(
             Color32::DARK_RED,
-            "Bewerbungsdatum: Datum prüfen, z. B. 2027-01-15.",
+            tr!(
+                "Check application date, e.g. 2027-01-15.",
+                "Bewerbungsdatum: Datum prüfen, z. B. 2027-01-15."
+            ),
         );
     }
     changed
@@ -369,7 +420,11 @@ fn report_row(ui: &mut Ui, entry: &Entry) -> bool {
     let mut open = false;
     results::posting_row(ui, company(entry), |ui| {
         let [date, company, title, rest @ ..] = cells(entry);
-        let date = if date.is_empty() { "Ohne Datum" } else { &date };
+        let date = if date.is_empty() {
+            tr!("No date", "Ohne Datum")
+        } else {
+            &date
+        };
         ui.horizontal_wrapped(|ui| {
             open = design::link(ui, &format!("{date} · {title} · {company}")).clicked();
             let tone = if matches!(entry.status.as_str(), "Angebot" | "Gespräch") {
@@ -377,7 +432,11 @@ fn report_row(ui: &mut Ui, entry: &Entry) -> bool {
             } else {
                 design::Tone::Neutral
             };
-            design::badge(ui, format!("Ergebnis: {}", result(entry)), tone);
+            design::badge(
+                ui,
+                tr_format!("Result: {}", "Ergebnis: {}", result(entry)),
+                tone,
+            );
         });
         let info: Vec<_> = HEADER[3..]
             .iter()
@@ -389,13 +448,19 @@ fn report_row(ui: &mut Ui, entry: &Entry) -> bool {
                     && !value.trim().is_empty()
                     && !(**label == "Quelle" && value.as_str() == origin(entry))
             })
-            .map(|(label, value)| format!("{label}: {value}"))
+            .map(|(label, value)| format!("{}: {value}", crate::language::label(label)))
             .collect();
         if !info.is_empty() {
             design::explanation(ui, info.join("  ·  "));
         }
         if !entry.proof_title.trim().is_empty() || !entry.proof_company.trim().is_empty() {
-            design::hint(ui, "Enthält eigene Ergänzungen für den Nachweis.");
+            design::hint(
+                ui,
+                tr!(
+                    "Includes your additions to the report.",
+                    "Enthält eigene Ergänzungen für den Nachweis."
+                ),
+            );
         }
     });
     open
@@ -409,8 +474,12 @@ impl App {
         }
         let e = self.w.entries.get_mut(key).unwrap();
         if e.status == "Versand prüfen" {
-            design::badge(ui, "Versand ungeklärt", design::Tone::Warning);
-            ui.label("Prüfe den Eingang im Postfach oder im Bewerbungsportal. Ändere den Status erst, wenn du sicher bist. Sende die Bewerbung nicht erneut.");
+            design::badge(
+                ui,
+                tr!("Submission unclear", "Versand ungeklärt"),
+                design::Tone::Warning,
+            );
+            ui.label(tr!("Check your email or application portal for confirmation. Change status only when sure. Do not resubmit.", "Prüfe den Eingang im Postfach oder im Bewerbungsportal. Ändere den Status erst, wenn du sicher bist. Sende die Bewerbung nicht erneut."));
         }
         if !counts(e) {
             return Ok(false);
@@ -422,18 +491,18 @@ impl App {
         let mut changed = false;
         ui.push_id(("proof", self.id, key), |ui| {
             ui.separator();
-            design::section(ui, "Angaben für den Nachweis");
+            design::section(ui, tr!("Report details", "Angaben für den Nachweis"));
             if employer || role {
-                design::hint(ui, "Ergänzungen zu Firma und Stelle werden im Verlauf gespeichert. Die ursprüngliche Anzeige bleibt unverändert.");
+                design::hint(ui, tr!("Company and job additions are saved in history. The original listing stays unchanged.", "Ergänzungen zu Firma und Stelle werden im Verlauf gespeichert. Die ursprüngliche Anzeige bleibt unverändert."));
             }
             if employer {
                 changed |= Section::ProofEmployer.show(ui, request, |ui| {
-                    supplement(ui, e, "Arbeitgeber im Nachweis", |e| &mut e.proof_company, &mut self.report.editing)
+                    supplement(ui, e, tr!("Employer on report", "Arbeitgeber im Nachweis"), |e| &mut e.proof_company, &mut self.report.editing)
                 });
             }
             if role {
                 changed |= Section::ProofTitle.show(ui, request, |ui| {
-                    supplement(ui, e, "Stellentitel im Nachweis", |e| &mut e.proof_title, &mut self.report.editing)
+                    supplement(ui, e, tr!("Job title on report", "Stellentitel im Nachweis"), |e| &mut e.proof_title, &mut self.report.editing)
                 });
             }
             changed |= application_fields(ui, e, request, key, &mut self.undo);
@@ -447,7 +516,7 @@ impl App {
     }
 
     pub(super) fn report(&mut self, ui: &mut Ui) -> Result<()> {
-        design::title(ui, "Nachweis der Bewerbungen");
+        design::title(ui, tr!("Application report", "Nachweis der Bewerbungen"));
         design::surface(ui, |ui| self.report_contents(ui))
     }
 
@@ -481,13 +550,22 @@ impl App {
                 .any(|e| sent(&e.status) && posting(e).source != "Demo");
         if empty {
             self.report.month.clear();
-            design::section(ui, "Noch keine bestätigte Bewerbung");
+            design::section(
+                ui,
+                tr!(
+                    "No confirmed applications yet",
+                    "Noch keine bestätigte Bewerbung"
+                ),
+            );
             design::paragraph(
                 ui,
-                "Markiere eine versandte Bewerbung als „Beworben“. Dann erscheint sie hier.",
+                tr!(
+                    "Mark a submitted application as “Applied” to see it here.",
+                    "Markiere eine versandte Bewerbung als „Beworben“. Dann erscheint sie hier."
+                ),
             );
         } else {
-            design::explanation(ui, DISCLAIMER);
+            design::explanation(ui, crate::language::label(DISCLAIMER));
         }
         let mut applications = false;
         let previous = self.report.month.clone();
@@ -495,18 +573,23 @@ impl App {
             .horizontal_wrapped(|ui| {
                 results::choice(
                     ui,
-                    "Monat",
-                    "Alle Monate",
+                    tr!("Month", "Monat"),
+                    tr!("All months", "Alle Monate"),
                     &mut self.report.month,
                     months.into_iter(),
                 );
                 let list = chosen(&self.w, &self.report.month);
                 if empty {
-                    applications = design::primary(ui, "Bewerbungen ansehen");
+                    applications =
+                        design::primary(ui, tr!("View applications", "Bewerbungen ansehen"));
                 } else if !list.is_empty() {
                     ui.label(design::bold(
                         ui,
-                        counted(list.len(), "Bewerbung", "Bewerbungen"),
+                        counted(
+                            list.len(),
+                            tr!("Application", "Bewerbung"),
+                            tr!("Applications", "Bewerbungen"),
+                        ),
                         20.,
                     ));
                 }
@@ -536,14 +619,24 @@ impl App {
         };
         if gaps.len() > undated {
             ui.label(
-                design::bold(ui, "Der Nachweis enthält unvollständige Angaben.", 16.)
-                    .color(ui.visuals().warn_fg_color),
+                design::bold(
+                    ui,
+                    tr!(
+                        "Some report details are missing.",
+                        "Der Nachweis enthält unvollständige Angaben."
+                    ),
+                    16.,
+                )
+                .color(ui.visuals().warn_fg_color),
             );
         }
         if undated > 0 {
             design::hint(
                 ui,
-                "Bewerbungen ohne gültiges Datum erscheinen nur unter „Alle Monate“. Unten kannst du das Datum ergänzen.",
+                tr!(
+                    "Applications without a valid date appear only under “All months”. Add dates below.",
+                    "Bewerbungen ohne gültiges Datum erscheinen nur unter „Alle Monate“. Unten kannst du das Datum ergänzen."
+                ),
             );
         }
         let unclear: Vec<_> = self
@@ -556,32 +649,57 @@ impl App {
             let count = unclear.len();
             ui.colored_label(
                 ui.visuals().warn_fg_color,
-                format!(
+                tr_format!(
+                    "{} with unconfirmed submission {} excluded.",
                     "{} mit ungeklärtem Versand {} nicht enthalten.",
-                    counted(count, "Bewerbung", "Bewerbungen"),
-                    if count == 1 { "ist" } else { "sind" }
+                    counted(
+                        count,
+                        tr!("Application", "Bewerbung"),
+                        tr!("Applications", "Bewerbungen")
+                    ),
+                    if count == 1 {
+                        tr!("is", "ist")
+                    } else {
+                        tr!("are", "sind")
+                    }
                 ),
             );
         }
         let mut message = None;
         if !list.is_empty() {
-            let file = format!("Bewerbungen-{}", wanted.replace('/', "-"));
+            let file = tr_format!(
+                "Applications-{}",
+                "Bewerbungen-{}",
+                wanted.replace('/', "-")
+            );
             let file = file.trim_end_matches('-');
             ui.horizontal_wrapped(|ui| -> Result<()> {
-                if ui.button("Als Tabelle (CSV) speichern").clicked()
+                if ui
+                    .button(tr!("Save as CSV", "Als Tabelle (CSV) speichern"))
+                    .clicked()
                     && let Some(path) = self
                         .dialog
                         .clone()
-                        .add_filter("CSV-Tabelle", &["csv"])
+                        .add_filter(tr!("CSV file", "CSV-Tabelle"), &["csv"])
                         .set_file_name(format!("{file}.csv"))
                         .save_file()
                 {
-                    data::write_csv(&path, &table(HEADER, list.iter().map(|(_, e)| cells(e))))?;
-                    message = Some("Übersicht als CSV gespeichert");
+                    data::write_csv(
+                        &path,
+                        &table(
+                            HEADER.map(crate::language::label),
+                            list.iter().map(|(_, e)| cells(e)),
+                        ),
+                    )?;
+                    message = Some(tr!("Summary saved as CSV", "Übersicht als CSV gespeichert"));
                 }
                 for (label, kind, extension) in [
-                    ("Als PDF speichern", "PDF", "pdf"),
-                    ("Als Word-Datei speichern", "Word", "docx"),
+                    (tr!("Save as PDF", "Als PDF speichern"), "PDF", "pdf"),
+                    (
+                        tr!("Save as Word file", "Als Word-Datei speichern"),
+                        "Word",
+                        "docx",
+                    ),
                 ] {
                     if ui.button(label).clicked()
                         && let Some(path) = self
@@ -595,7 +713,7 @@ impl App {
                         let name = format!("{} {}", c.first, c.last);
                         let fields = report_fields(&name, wanted, &list);
                         cv::export_as(&path, extension, cv::Content::Report(fields))?;
-                        message = Some("Übersicht gespeichert");
+                        message = Some(tr!("Summary saved", "Übersicht gespeichert"));
                     }
                 }
                 Ok(())
@@ -611,15 +729,24 @@ impl App {
         if demos > 0 {
             design::hint(
                 ui,
-                format!(
+                tr_format!(
+                    "{} from the offline demo {} excluded from the report.",
                     "{} aus der Offline-Demo {} im Nachweis nicht mit.",
-                    counted(demos, "Beispiel", "Beispiele"),
-                    if demos == 1 { "zählt" } else { "zählen" }
+                    counted(
+                        demos,
+                        tr!("Example", "Beispiel"),
+                        tr!("Examples", "Beispiele")
+                    ),
+                    if demos == 1 {
+                        tr!("is", "zählt")
+                    } else {
+                        tr!("are", "zählen")
+                    }
                 ),
             );
         }
         if empty {
-            design::explanation(ui, DISCLAIMER);
+            design::explanation(ui, crate::language::label(DISCLAIMER));
             if applications {
                 self.navigate(Page::Applications, true);
             }
@@ -631,10 +758,11 @@ impl App {
             // another application to the same job has already been confirmed.
             let mut links = |ui: &mut Ui| {
                 for (key, e) in &unclear {
-                    let text = format!(
+                    let text = tr_format!(
+                        "Check submission · {} · {} · {}",
                         "Versand prüfen · {} · {} · {}",
-                        title(e).unwrap_or("Ohne Stellentitel"),
-                        company(e).unwrap_or("Keine Angabe"),
+                        title(e).unwrap_or(tr!("No job title", "Ohne Stellentitel")),
+                        company(e).unwrap_or(tr!("Not specified", "Keine Angabe")),
                         posting(e).source,
                     );
                     if design::link(ui, &text).clicked() {
@@ -645,7 +773,7 @@ impl App {
             if unclear.len() == 1 {
                 links(ui);
             } else {
-                egui::CollapsingHeader::new("Versand prüfen")
+                egui::CollapsingHeader::new(tr!("Check submission", "Versand prüfen"))
                     .id_salt(("unclear", self.id))
                     .show(ui, links);
             }
@@ -657,22 +785,38 @@ impl App {
         if !gaps.is_empty() {
             ui.separator();
             ui.vertical(|ui| {
-                design::section(ui, format!("Angaben fehlen bei {}", gaps.len()));
+                design::section(
+                    ui,
+                    tr_format!(
+                        "Details missing for {}",
+                        "Angaben fehlen bei {}",
+                        gaps.len()
+                    ),
+                );
                 design::hint(
                     ui,
-                    "Wähle eine Bewerbung, um die erste fehlende Angabe zu ergänzen.",
+                    tr!(
+                        "Choose an application to fill in the first missing detail.",
+                        "Wähle eine Bewerbung, um die erste fehlende Angabe zu ergänzen."
+                    ),
                 );
                 let focus_first = pages > 1
                     && ui
                         .horizontal_wrapped(|ui| {
-                            page_controls(ui, page, pages, "Vorherige Hinweise", "Weitere Hinweise")
+                            page_controls(
+                                ui,
+                                page,
+                                pages,
+                                tr!("Previous notices", "Vorherige Hinweise"),
+                                tr!("More notices", "Weitere Hinweise"),
+                            )
                         })
                         .inner;
                 for (i, (key, e, gaps)) in gaps.iter().skip(*page * PAGE).take(PAGE).enumerate() {
                     let text = format!(
                         "{} · {}: {}",
-                        title(e).unwrap_or("Ohne Stellentitel"),
-                        company(e).unwrap_or("Keine Angabe"),
+                        title(e).unwrap_or(tr!("No job title", "Ohne Stellentitel")),
+                        company(e).unwrap_or(tr!("Not specified", "Keine Angabe")),
                         gaps.join(", ")
                     );
                     let link = design::link(ui, &text);
@@ -690,23 +834,44 @@ impl App {
         if list.is_empty() && gaps.is_empty() && open.is_none() {
             ui.add_space(16.);
             if wanted.is_empty() {
-                design::section(ui, "Noch keine bestätigte Bewerbung");
+                design::section(
+                    ui,
+                    tr!(
+                        "No confirmed applications yet",
+                        "Noch keine bestätigte Bewerbung"
+                    ),
+                );
                 design::paragraph(
                     ui,
-                    "Sobald du eine versandte Bewerbung als „Beworben“ markierst, erscheint sie hier. Für den Nachweis kannst du dann einen Monat wählen und die Übersicht speichern.",
+                    tr!(
+                        "Mark a submitted application as “Applied” to see it here. Choose a month and save the summary for your records.",
+                        "Sobald du eine versandte Bewerbung als „Beworben“ markierst, erscheint sie hier. Für den Nachweis kannst du dann einen Monat wählen und die Übersicht speichern."
+                    ),
                 );
             } else {
-                design::section(ui, "In diesem Monat liegt keine bestätigte Bewerbung vor.");
-                design::hint(ui, "Wähle einen anderen Monat oder „Alle Monate“.");
+                design::section(
+                    ui,
+                    tr!(
+                        "No confirmed applications this month.",
+                        "In diesem Monat liegt keine bestätigte Bewerbung vor."
+                    ),
+                );
+                design::hint(
+                    ui,
+                    tr!(
+                        "Choose a different month or “All months”.",
+                        "Wähle einen anderen Monat oder „Alle Monate“."
+                    ),
+                );
             }
-            if design::primary(ui, "Bewerbungen ansehen") {
+            if design::primary(ui, tr!("View applications", "Bewerbungen ansehen")) {
                 self.navigate(Page::Applications, true);
             }
             return Ok(());
         }
         if !list.is_empty() && (!gaps.is_empty() || !unclear.is_empty()) {
             ui.add_space(6.);
-            design::section(ui, "Enthaltene Bewerbungen");
+            design::section(ui, tr!("Applications included", "Enthaltene Bewerbungen"));
         }
         for (key, e) in &list {
             if report_row(ui, e) {
@@ -717,17 +882,22 @@ impl App {
         if !all.is_empty() {
             ui.separator();
             ui.horizontal_wrapped(|ui| {
-                design::section(ui, "Zahlen");
-                design::hint(ui, "Alle Monate");
+                design::section(ui, tr!("Numbers", "Zahlen"));
+                design::hint(ui, tr!("All months", "Alle Monate"));
             });
             design::explanation(
                 ui,
-                "Aus Status und Verlauf gezählt. Antworten sind Gespräch, Angebot oder Absage. Die Zahlen sagen nichts über künftige Bewerbungen aus.",
+                tr!(
+                    "Based on status and history. Replies include interviews, offers and rejections. These figures cannot predict future outcomes.",
+                    "Aus Status und Verlauf gezählt. Antworten sind Gespräch, Angebot oder Absage. Die Zahlen sagen nichts über künftige Bewerbungen aus."
+                ),
             );
             let months = figures(all.iter().map(|(_, e)| {
                 let day = details::date(&e.applied_on);
                 (
-                    day.map_or("ohne Datum".into(), |d| d.format("%Y-%m").to_string()),
+                    day.map_or(tr!("no date", "ohne Datum").into(), |d| {
+                        d.format("%Y-%m").to_string()
+                    }),
                     *e,
                 )
             }));
@@ -735,7 +905,7 @@ impl App {
                 let origin = origin(e);
                 (
                     if origin.is_empty() {
-                        "ohne Fundort"
+                        tr!("no source", "ohne Fundort")
                     } else {
                         origin
                     }
@@ -746,17 +916,29 @@ impl App {
             let columns = if ui.available_width() >= 820. { 2 } else { 1 };
             ui.columns(columns, |cols| {
                 for (column, title, groups) in [
-                    (0, "Je Monat", months),
-                    (columns - 1, "Je Fundort", sources),
+                    (0, tr!("Per month", "Je Monat"), months),
+                    (columns - 1, tr!("Per listing", "Je Fundort"), sources),
                 ] {
                     let ui = &mut cols[column];
                     ui.label(design::bold(ui, title, 17.));
                     for (group, f) in groups {
                         ui.label(format!(
                             "{group}: {} · {} · {}",
-                            counted(f.applications, "Bewerbung", "Bewerbungen"),
-                            counted(f.answers, "Antwort", "Antworten"),
-                            counted(f.interviews, "Gespräch", "Gespräche")
+                            counted(
+                                f.applications,
+                                tr!("Application", "Bewerbung"),
+                                tr!("Applications", "Bewerbungen")
+                            ),
+                            counted(
+                                f.answers,
+                                tr!("Reply", "Antwort"),
+                                tr!("Replies", "Antworten")
+                            ),
+                            counted(
+                                f.interviews,
+                                tr!("Interview", "Gespräch"),
+                                tr!("Interviews", "Gespräche")
+                            )
                         ));
                     }
                 }

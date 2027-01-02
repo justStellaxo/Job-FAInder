@@ -42,7 +42,10 @@ pub(super) fn load(dir: &Path, source: &str, ttl: Duration, now: i64) -> Option<
 
 pub(super) fn save(dir: &Path, source: &str, entry: &Entry) -> Result<()> {
     let data = serde_json::to_vec(entry)?;
-    ensure!(data.len() as u64 <= MAX_FILE, "Feed zu groß.");
+    ensure!(
+        data.len() as u64 <= MAX_FILE,
+        tr!("Feed too large.", "Feed zu groß.")
+    );
     let path = file(dir, source);
     let reserved = path.with_extension("tmp");
     // Reserve the same staging path as older versions. A directory there

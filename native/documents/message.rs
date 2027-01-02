@@ -77,7 +77,10 @@ impl Message<'_> {
             let to = address(self.to);
             ensure!(
                 to.is_some(),
-                "Bitte genau eine E-Mail-Adresse als Empfänger eintragen."
+                tr!(
+                    "Enter exactly one recipient email address.",
+                    "Bitte genau eine E-Mail-Adresse als Empfänger eintragen."
+                )
             );
             out.push_str(&format!("To: {}\r\n", to.unwrap_or_default()));
         }
@@ -98,7 +101,10 @@ impl Message<'_> {
             ensure!(
                 name.chars()
                     .all(|c| c.is_ascii_alphanumeric() || "._-".contains(c)),
-                "Der Name der Anlage enthält unzulässige Zeichen."
+                tr!(
+                    "Invalid characters in attachment name.",
+                    "Der Name der Anlage enthält unzulässige Zeichen."
+                )
             );
             out.push_str(&format!(
                 "--{BOUNDARY}\r\nContent-Type: {kind}; name=\"{name}\"\r\nContent-Transfer-Encoding: base64\r\nContent-Disposition: attachment; filename=\"{name}\"\r\n\r\n{}",

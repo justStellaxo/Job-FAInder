@@ -926,7 +926,10 @@ pub(super) fn render(task: &Task, hints: Vec<Hint>, job: &str, cv: Option<&str>)
     }
     ensure!(
         !accepted.is_empty(),
-        "Keine eindeutigen Belege gefunden. Bitte prüfe die Ausgangstexte."
+        tr!(
+            "No clear evidence found. Check the source text.",
+            "Keine eindeutigen Belege gefunden. Bitte prüfe die Ausgangstexte."
+        )
     );
     let mut out =
         String::from("Lokale Auswertung · Bitte die ausgewählten Textstellen selbst prüfen.\n");

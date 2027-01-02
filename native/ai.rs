@@ -208,7 +208,10 @@ fn probe_result(model: &str, text: &str) -> Result<String> {
         Ok(ProbeReply { ok: true }) => Ok(format!(
             "Modell „{model}“ ist erreichbar und liefert strukturierte Antworten."
         )),
-        _ => bail!("Das Modell hat den Test nicht im erwarteten Format beantwortet."),
+        _ => bail!(tr!(
+            "Unexpected response format from the model test.",
+            "Das Modell hat den Test nicht im erwarteten Format beantwortet."
+        )),
     }
 }
 
@@ -227,8 +230,12 @@ fn analyze_at(
     let cv = cv.map(|cv| check_text(cv, "Der Lebenslauf")).transpose()?;
     let body = analysis_body(task, model, job, cv);
     let text = request(endpoint, key, &body, ANALYZE_TIMEOUT, cancel)?;
-    let analysis: Analysis = serde_json::from_str(&text)
-        .map_err(|_| anyhow!("Die KI-Antwort hat nicht das erwartete Format."))?;
+    let analysis: Analysis = serde_json::from_str(&text).map_err(|_| {
+        anyhow!(tr!(
+            "Unexpected AI response format.",
+            "Die KI-Antwort hat nicht das erwartete Format."
+        ))
+    })?;
     render(task, analysis.hints, job, cv)
 }
 
@@ -281,10 +288,16 @@ fn analysis_body(task: &Task, model: &str, job: &str, cv: Option<&str>) -> Value
 fn check_key(key: &str) -> Result<&str> {
     let key = key.trim();
     if key.is_empty() {
-        bail!("Kein OpenAI-API-Schlüssel angegeben.");
+        bail!(tr!(
+            "Enter an OpenAI API key.",
+            "Kein OpenAI-API-Schlüssel angegeben."
+        ));
     }
     if key.len() > 512 || !key.bytes().all(|b| b.is_ascii_graphic()) {
-        bail!("Der OpenAI-API-Schlüssel enthält ungültige Zeichen oder ist zu lang.");
+        bail!(tr!(
+            "OpenAI API key contains invalid characters or is too long.",
+            "Der OpenAI-API-Schlüssel enthält ungültige Zeichen oder ist zu lang."
+        ));
     }
     Ok(key)
 }
@@ -292,11 +305,14 @@ fn check_key(key: &str) -> Result<&str> {
 fn check_model(model: &str) -> Result<&str> {
     let model = model.trim();
     if model.is_empty() {
-        bail!("Kein OpenAI-Modell angegeben.");
+        bail!(tr!(
+            "Enter an OpenAI model.",
+            "Kein OpenAI-Modell angegeben."
+        ));
     }
     let allowed = |b: u8| b.is_ascii_alphanumeric() || b"-_.:".contains(&b);
     if model.len() > 128 || !model.bytes().all(allowed) {
-        bail!("Der Modellname ist ungültig.");
+        bail!(tr!("Invalid model name.", "Der Modellname ist ungültig."));
     }
     Ok(model)
 }
@@ -304,10 +320,16 @@ fn check_model(model: &str) -> Result<&str> {
 fn check_text<'a>(text: &'a str, label: &str) -> Result<&'a str> {
     let text = text.trim();
     if text.is_empty() {
-        bail!("{label} ist leer.");
+        bail!("{}", tr_format!("{label} is empty.", "{label} ist leer."));
     }
     if text.chars().count() > MAX_INPUT_CHARS {
-        bail!("{label} ist zu lang (höchstens {MAX_INPUT_CHARS} Zeichen).");
+        bail!(
+            "{}",
+            tr_format!(
+                "{label} exceeds the {MAX_INPUT_CHARS} character limit.",
+                "{label} ist zu lang (höchstens {MAX_INPUT_CHARS} Zeichen)."
+            )
+        );
     }
     Ok(text)
 }
@@ -362,11 +384,20 @@ async fn exchange(endpoint: &str, key: &str, body: &Value, timeout: Duration) ->
     let request = client.post(endpoint).bearer_auth(key).json(body);
     let mut response = request.send().await.map_err(|error| {
         if error.is_timeout() {
-            anyhow!("Zeitüberschreitung bei der Anfrage an OpenAI.")
+            anyhow!(tr!(
+                "OpenAI request timed out.",
+                "Zeitüberschreitung bei der Anfrage an OpenAI."
+            ))
         } else if error.is_connect() {
-            anyhow!("Keine Verbindung zu OpenAI. Bitte Internetverbindung prüfen.")
+            anyhow!(tr!(
+                "Cannot reach OpenAI. Check your internet connection.",
+                "Keine Verbindung zu OpenAI. Bitte Internetverbindung prüfen."
+            ))
         } else {
-            anyhow!("Die Anfrage an OpenAI ist fehlgeschlagen.")
+            anyhow!(tr!(
+                "OpenAI request failed.",
+                "Die Anfrage an OpenAI ist fehlgeschlagen."
+            ))
         }
     })?;
     let status = response.status();
@@ -384,13 +415,23 @@ async fn exchange(endpoint: &str, key: &str, body: &Value, timeout: Duration) ->
         bail!(http_error(status, &bytes));
     }
     if read.is_err() {
-        bail!("Die Antwort von OpenAI wurde unterbrochen oder kam nicht rechtzeitig an.");
+        bail!(tr!(
+            "OpenAI response interrupted or timed out.",
+            "Die Antwort von OpenAI wurde unterbrochen oder kam nicht rechtzeitig an."
+        ));
     }
     if bytes.len() as u64 > MAX_RESPONSE_BYTES {
-        bail!("Die Antwort von OpenAI ist zu groß.");
+        bail!(tr!(
+            "OpenAI response too large.",
+            "Die Antwort von OpenAI ist zu groß."
+        ));
     }
-    let data: Value = serde_json::from_slice(&bytes)
-        .map_err(|_| anyhow!("Die Antwort von OpenAI ist nicht lesbar."))?;
+    let data: Value = serde_json::from_slice(&bytes).map_err(|_| {
+        anyhow!(tr!(
+            "Cannot read the OpenAI response.",
+            "Die Antwort von OpenAI ist nicht lesbar."
+        ))
+    })?;
     output_text(&data)
 }
 
@@ -398,23 +439,47 @@ fn http_error(status: StatusCode, body: &[u8]) -> String {
     let data: Value = serde_json::from_slice(body).unwrap_or_default();
     let message = match (status.as_u16(), data["error"]["code"].as_str()) {
         (_, Some("insufficient_quota")) => {
-            "Das OpenAI-Guthaben oder Ausgabenlimit ist aufgebraucht."
+            tr!(
+                "OpenAI credit or spending limit reached.",
+                "Das OpenAI-Guthaben oder Ausgabenlimit ist aufgebraucht."
+            )
         }
         (_, Some("model_not_found")) | (404, _) => {
-            "Das Modell wurde nicht gefunden oder ist für diesen Schlüssel nicht freigegeben."
+            tr!(
+                "Model missing or unavailable for this key.",
+                "Das Modell wurde nicht gefunden oder ist für diesen Schlüssel nicht freigegeben."
+            )
         }
         (_, Some("context_length_exceeded")) | (413, _) => {
-            "Die Texte sind für dieses Modell zu lang."
+            tr!(
+                "Text too long for this model.",
+                "Die Texte sind für dieses Modell zu lang."
+            )
         }
-        (401, _) => "OpenAI hat den API-Schlüssel abgelehnt.",
-        (403, _) => "Der API-Schlüssel hat keine Berechtigung für diese Anfrage.",
-        (429, _) => "Zu viele Anfragen an OpenAI. Bitte später erneut versuchen.",
+        (401, _) => tr!(
+            "OpenAI rejected the API key.",
+            "OpenAI hat den API-Schlüssel abgelehnt."
+        ),
+        (403, _) => tr!(
+            "This API key lacks permission for the request.",
+            "Der API-Schlüssel hat keine Berechtigung für diese Anfrage."
+        ),
+        (429, _) => tr!(
+            "Too many OpenAI requests. Try again later.",
+            "Zu viele Anfragen an OpenAI. Bitte später erneut versuchen."
+        ),
         (400 | 422, _) => {
             "OpenAI hat die Anfrage abgelehnt. Das Modell unterstützt möglicherweise keine \
              strukturierten Antworten."
         }
-        (500.., _) => "OpenAI ist derzeit gestört. Bitte später erneut versuchen.",
-        _ => "OpenAI hat unerwartet geantwortet.",
+        (500.., _) => tr!(
+            "OpenAI unavailable. Try again later.",
+            "OpenAI ist derzeit gestört. Bitte später erneut versuchen."
+        ),
+        _ => tr!(
+            "Unexpected OpenAI response.",
+            "OpenAI hat unerwartet geantwortet."
+        ),
     };
     format!("{message} (HTTP {})", status.as_u16())
 }
@@ -422,9 +487,18 @@ fn http_error(status: StatusCode, body: &[u8]) -> String {
 fn output_text(data: &Value) -> Result<String> {
     if data["status"] != "completed" {
         bail!(match data["incomplete_details"]["reason"].as_str() {
-            Some("max_output_tokens") => "Die KI-Antwort wurde wegen des Längenlimits abgebrochen.",
-            Some("content_filter") => "Die KI-Antwort wurde vom Inhaltsfilter gestoppt.",
-            _ => "OpenAI hat die Antwort nicht abgeschlossen.",
+            Some("max_output_tokens") => tr!(
+                "AI response stopped at the length limit.",
+                "Die KI-Antwort wurde wegen des Längenlimits abgebrochen."
+            ),
+            Some("content_filter") => tr!(
+                "Content filter stopped the AI response.",
+                "Die KI-Antwort wurde vom Inhaltsfilter gestoppt."
+            ),
+            _ => tr!(
+                "OpenAI did not finish the response.",
+                "OpenAI hat die Antwort nicht abgeschlossen."
+            ),
         });
     }
     let mut text = String::new();
@@ -437,13 +511,19 @@ fn output_text(data: &Value) -> Result<String> {
         .flatten();
     for part in parts {
         match part["type"].as_str() {
-            Some("refusal") => bail!("Das Modell hat die Anfrage abgelehnt."),
+            Some("refusal") => bail!(tr!(
+                "The model refused the request.",
+                "Das Modell hat die Anfrage abgelehnt."
+            )),
             Some("output_text") => text.push_str(part["text"].as_str().unwrap_or_default()),
             _ => {}
         }
     }
     if text.trim().is_empty() {
-        bail!("OpenAI hat keinen Text geliefert.");
+        bail!(tr!(
+            "OpenAI returned no text.",
+            "OpenAI hat keinen Text geliefert."
+        ));
     }
     Ok(text)
 }
@@ -458,7 +538,10 @@ fn render(task: &Task, hints: Vec<Hint>, job: &str, cv: Option<&str>) -> Result<
         .take(MAX_HINTS)
         .collect();
     if hints.is_empty() {
-        bail!("Die KI hat keine Hinweise mit überprüfbaren Zitaten geliefert.");
+        bail!(tr!(
+            "The AI returned no suggestions with verifiable quotes.",
+            "Die KI hat keine Hinweise mit überprüfbaren Zitaten geliefert."
+        ));
     }
 
     let mut out = String::from(

@@ -84,10 +84,14 @@ pub fn shortlist(w: &Workspace, p: &Profile, keys: &[String], learning: bool) ->
             continue;
         }
         if reasons.is_empty() {
-            reasons.push(format!("Suchregeln erfüllt · {base} %"));
+            reasons.push(tr_format!(
+                "Search criteria met · {base}%",
+                "Suchregeln erfüllt · {base} %"
+            ));
         }
         if score != base {
-            reasons.push(format!(
+            reasons.push(tr_format!(
+                "Previous decisions for {} ({:+} points)",
                 "Frühere Entscheidungen für {} ({:+} Punkte)",
                 terms.join(", "),
                 i64::from(score) - i64::from(base)
@@ -106,19 +110,31 @@ pub fn shortlist(w: &Workspace, p: &Profile, keys: &[String], learning: bool) ->
 pub fn prepare(p: &Profile, e: &Entry) -> Result<(String, String)> {
     ensure!(
         e.letter.is_empty() && e.draft.is_empty(),
-        "Deine Entwürfe bleiben erhalten. Öffne die Stelle zum Bearbeiten."
+        tr!(
+            "Drafts kept. Open the job to edit them.",
+            "Deine Entwürfe bleiben erhalten. Öffne die Stelle zum Bearbeiten."
+        )
     );
     ensure!(
         !p.cv.trim().is_empty(),
-        "Bitte zuerst einen Lebenslauf hinterlegen."
+        tr!(
+            "Add a resume first.",
+            "Bitte zuerst einen Lebenslauf hinterlegen."
+        )
     );
     ensure!(
         e.status == "Neu" && !e.closed && !e.job.details.expired() && e.missing_since.is_empty(),
-        "Die Stelle ist nicht mehr offen."
+        tr!(
+            "This job is no longer open.",
+            "Die Stelle ist nicht mehr offen."
+        )
     );
     ensure!(
         !e.job.excerpt() && e.job.has_description(),
-        "Bitte zuerst die vollständige Anzeige übernehmen."
+        tr!(
+            "Add the full listing first.",
+            "Bitte zuerst die vollständige Anzeige übernehmen."
+        )
     );
     let comparison = cv::comparison(&p.cv, &e.job.text());
     let title = e.job.title.split_whitespace().collect::<Vec<_>>().join(" ");

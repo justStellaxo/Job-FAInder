@@ -209,7 +209,7 @@ pub fn hints(job: &Job) -> Vec<Hint> {
                     }
                 }
                 Some(Hint {
-                    label: rule.label,
+                    label: crate::language::label(rule.label),
                     passage: quote(before, m.as_str(), after),
                 })
             })

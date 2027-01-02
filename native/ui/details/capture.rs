@@ -74,14 +74,14 @@ fn hint_at<'a>(w: &'a Workspace, job: &Job) -> Result<Option<Hint<'a>>> {
                 .iter()
                 .copied()
                 .filter(|(_, e)| !e.job.hint_disagrees(job));
-            let (key, old) = matching.next().context(AMBIGUOUS)?;
+            let (key, old) = matching.next().context(crate::language::label(AMBIGUOUS))?;
             // A generic heading can be compatible without identifying a job.
             ensure!(
                 matching.next().is_none()
                     && old.job.excerpt()
                     && !job.title.trim().is_empty()
                     && !job.hint_disagrees(&old.job),
-                AMBIGUOUS
+                crate::language::label(AMBIGUOUS)
             );
             (key, old)
         }
@@ -95,7 +95,10 @@ fn hint_at<'a>(w: &'a Workspace, job: &Job) -> Result<Option<Hint<'a>>> {
 
 fn complete_hint(old: &Entry, mut job: Job, origin: &str, profile: &Profile) -> Result<Entry> {
     let hint = &old.job;
-    ensure!(hint.excerpt() && !job.excerpt(), KNOWN);
+    ensure!(
+        hint.excerpt() && !job.excerpt(),
+        crate::language::label(KNOWN)
+    );
     // A public page without hiringOrganization falls back to the host.
     // Never use that fallback in place of a company already named by the feed.
     let url = web_url(&job.url);
@@ -111,7 +114,10 @@ fn complete_hint(old: &Entry, mut job: Job, origin: &str, profile: &Profile) -> 
                 && *name != host.trim_start_matches("www.")
         });
         job.company = employer
-            .context("Bitte den Arbeitgeber aus der vollständigen Anzeige eintragen.")?
+            .context(tr!(
+                "Enter the employer from the full listing.",
+                "Bitte den Arbeitgeber aus der vollständigen Anzeige eintragen."
+            ))?
             .into();
     }
     job.fill_missing(hint);
@@ -121,11 +127,17 @@ fn complete_hint(old: &Entry, mut job: Job, origin: &str, profile: &Profile) -> 
                 .description
                 .split_whitespace()
                 .ne(hint.description.split_whitespace()),
-        "Bitte den vollständigen Anzeigentext ergänzen. Der bisherige Suchhinweis bleibt erhalten."
+        tr!(
+            "Add the full job description. Your current job lead will be kept.",
+            "Bitte den vollständigen Anzeigentext ergänzen. Der bisherige Suchhinweis bleibt erhalten."
+        )
     );
     ensure!(
         !job.title.trim().is_empty() && !job.company.trim().is_empty(),
-        "Titel und Arbeitgeber eintragen."
+        tr!(
+            "Enter title and employer.",
+            "Titel und Arbeitgeber eintragen."
+        )
     );
     let mut updated = old.clone();
     updated.original_hint = Some(Box::new(hint.clone()));
@@ -136,7 +148,10 @@ fn complete_hint(old: &Entry, mut job: Job, origin: &str, profile: &Profile) -> 
     };
     log(
         &mut updated,
-        format!("Suchhinweis aus „{source}“ durch die geprüfte Anzeige ergänzt."),
+        tr_format!(
+            "Updated the job lead from “{source}” with the reviewed listing.",
+            "Suchhinweis aus „{source}“ durch die geprüfte Anzeige ergänzt."
+        ),
     );
     if matches!(hint.source.as_str(), "SearXNG" | "Websuche" | "Jobalarm") {
         job.source = "Manuell".into();
@@ -215,7 +230,10 @@ impl App {
     fn own_entry(&self, job: Job, origin: &str, initiative: bool) -> Result<(String, Entry)> {
         ensure!(
             !job.title.trim().is_empty() && !job.company.trim().is_empty(),
-            "Titel und Arbeitgeber eintragen."
+            tr!(
+                "Enter title and employer.",
+                "Titel und Arbeitgeber eintragen."
+            )
         );
         let mut e = Entry {
             job,
@@ -225,13 +243,14 @@ impl App {
             ..Default::default()
         };
         let link = if e.job.url.is_empty() {
-            "ohne Link"
+            tr!("no link", "ohne Link")
         } else {
             &e.job.url
         };
-        let text = format!("Selbst erfasst: {link}");
+        let text = tr_format!("Added manually: {link}", "Selbst erfasst: {link}");
         log(&mut e, text);
-        outside(&self.w.profile, |k| self.w.entries.contains_key(k), e).context(KNOWN)
+        outside(&self.w.profile, |k| self.w.entries.contains_key(k), e)
+            .context(crate::language::label(KNOWN))
     }
 
     pub(in crate::ui) fn capture(
@@ -257,7 +276,7 @@ impl App {
                     && review.current(self)
                     && review.entered == job
                     && review.origin == origin,
-                CHANGED
+                crate::language::label(CHANGED)
             );
         }
         let entered_url = std::mem::take(&mut job.url);
@@ -275,7 +294,7 @@ impl App {
                 old,
                 shared_link,
             } = hint;
-            ensure!(!initiative, KNOWN);
+            ensure!(!initiative, crate::language::label(KNOWN));
             let mut updated = complete_hint(old, job.clone(), origin.trim(), &self.w.profile)?;
             let mismatch = old.job.hint_disagrees(&updated.job);
             if let Some((review, _)) = reviewed {
@@ -283,7 +302,7 @@ impl App {
                     (shared_link || mismatch)
                         && review.shared_link == shared_link
                         && &review.key == key,
-                    CHANGED
+                    crate::language::label(CHANGED)
                 );
             } else if shared_link || mismatch {
                 job.url = entered_url;
@@ -300,7 +319,10 @@ impl App {
             if matches!(reviewed, Some((_, Decision::Separate))) {
                 ensure!(
                     job.employer_name(None).is_some(),
-                    "Bitte für die weitere Stelle den Arbeitgeber von Hand eintragen."
+                    tr!(
+                        "Enter the employer for the additional job manually.",
+                        "Bitte für die weitere Stelle den Arbeitgeber von Hand eintragen."
+                    )
                 );
                 job.source = "Manuell".into();
                 job.assign_page_id(&job.key(), "");
@@ -309,12 +331,20 @@ impl App {
                 if shared_link {
                     log(
                         &mut updated,
-                        "Suchhinweis unter mehreren Stellen mit demselben Link bestätigt.".into(),
+                        tr!(
+                            "Confirmed the job lead among jobs with the same link.",
+                            "Suchhinweis unter mehreren Stellen mit demselben Link bestätigt."
+                        )
+                        .into(),
                     );
                 } else if mismatch {
                     log(
                         &mut updated,
-                        "Abweichende Angaben geprüft und dieselbe Stelle bestätigt.".into(),
+                        tr!(
+                            "Differences reviewed and same job confirmed.",
+                            "Abweichende Angaben geprüft und dieselbe Stelle bestätigt."
+                        )
+                        .into(),
                     );
                 }
                 if old.status == "Neu" && self.w.task_status(key) == "Neu" {
@@ -331,7 +361,7 @@ impl App {
                 (key.clone(), updated)
             }
         } else {
-            ensure!(reviewed.is_none(), CHANGED);
+            ensure!(reviewed.is_none(), crate::language::label(CHANGED));
             self.own_entry(job, origin, initiative)?
         };
         self.db.save_entry(self.id, &key, &e)?;
@@ -340,7 +370,7 @@ impl App {
         self.detail.invalidate();
         self.view.basis = None;
         self.error.clear();
-        self.status = "Stelle gespeichert".into();
+        self.status = tr!("Job saved", "Stelle gespeichert").into();
         self.open_profile_results(None);
         self.select(Some(key));
         Ok(Outcome::Saved)

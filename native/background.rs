@@ -30,16 +30,19 @@ fn claim(dir: &Path) -> Result<Option<File>> {
 }
 
 pub fn foreground(dir: &Path) -> Result<(File, Store)> {
-    let claim = claim(dir)?.context(
-        "Arbeitsbereich bereits geöffnet. Bitte das andere JobFINDER-Fenster verwenden.",
-    )?;
+    let claim = claim(dir)?.context(tr!(
+        "Workspace already open. Use the other JobFINDER window.",
+        "Arbeitsbereich bereits geöffnet. Bitte das andere JobFINDER-Fenster verwenden."
+    ))?;
     let limit = Instant::now() + Duration::from_secs(8);
     loop {
         match Store::open(dir) {
             Ok(db) => return Ok((claim, db)),
             Err(e)
-                if e.to_string().starts_with("Arbeitsbereich bereits geöffnet")
-                    && Instant::now() < limit =>
+                if e.to_string().starts_with(tr!(
+                    "Workspace already open",
+                    "Arbeitsbereich bereits geöffnet"
+                )) && Instant::now() < limit =>
             {
                 thread::sleep(Duration::from_millis(100))
             }
@@ -89,15 +92,24 @@ pub fn spawn() -> Result<()> {
 
 #[cfg(any(windows, test))]
 fn startup_value(exe: &Path) -> Result<String> {
-    let path = exe.to_str().context("Der Programmpfad ist ungültig.")?;
+    let path = exe.to_str().context(tr!(
+        "Invalid application path.",
+        "Der Programmpfad ist ungültig."
+    ))?;
     ensure!(
         !path.contains(['"', '\n', '\r']),
-        "Der Programmpfad ist ungültig."
+        tr!(
+            "Invalid application path.",
+            "Der Programmpfad ist ungültig."
+        )
     );
     let value = format!("\"{path}\" --background");
     ensure!(
         value.encode_utf16().count() <= 260,
-        "Der Programmpfad ist zu lang für den Windows-Start."
+        tr!(
+            "Application path too long for Windows startup.",
+            "Der Programmpfad ist zu lang für den Windows-Start."
+        )
     );
     Ok(value)
 }
@@ -122,7 +134,10 @@ fn register(key: &str, exe: Option<&Path>) -> Result<()> {
     }
     ensure!(
         cmd.status()?.success(),
-        "Windows-Start konnte nicht geändert werden."
+        tr!(
+            "Could not change Windows startup settings.",
+            "Windows-Start konnte nicht geändert werden."
+        )
     );
     Ok(())
 }
@@ -140,13 +155,20 @@ pub fn notify() -> Result<()> {
     #[cfg(windows)]
     let mut cmd = {
         let mut c = silent("powershell.exe".as_ref());
+        c.env(
+            "JOBFINDER_NOTICE",
+            tr!(
+                "New updates available. Open Today.",
+                "Es gibt Neuigkeiten. Bitte die Tagesansicht öffnen."
+            ),
+        );
         c.args(["-NoProfile","-NonInteractive","-Command",r#"$ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Windows.Forms
 $n = New-Object System.Windows.Forms.NotifyIcon
 try {
  $n.Icon = [System.Drawing.SystemIcons]::Information
  $n.Visible = $true
- $n.ShowBalloonTip(5000, 'JobFINDER', 'Es gibt Neuigkeiten. Bitte die Tagesansicht oeffnen.', [System.Windows.Forms.ToolTipIcon]::Info)
+ $n.ShowBalloonTip(5000, 'JobFINDER', $env:JOBFINDER_NOTICE, [System.Windows.Forms.ToolTipIcon]::Info)
  Start-Sleep -Seconds 6
 } finally { $n.Dispose() }"#]);
         c
@@ -156,7 +178,10 @@ try {
         let mut c = silent("osascript".as_ref());
         c.args([
             "-e",
-            r#"display notification "Bitte die Tagesansicht öffnen." with title "JobFINDER""#,
+            tr!(
+                r#"display notification "Open Today for new updates." with title "JobFINDER""#,
+                r#"display notification "Bitte die Tagesansicht öffnen." with title "JobFINDER""#
+            ),
         ]);
         c
     };
@@ -165,11 +190,20 @@ try {
         let mut c = silent("notify-send".as_ref());
         c.args([
             "JobFINDER",
-            "Es gibt Neuigkeiten. Bitte die Tagesansicht öffnen.",
+            tr!(
+                "New updates available. Open Today.",
+                "Es gibt Neuigkeiten. Bitte die Tagesansicht öffnen."
+            ),
         ]);
         c
     };
-    ensure!(cmd.status()?.success(), "Keine Systemmeldung möglich.");
+    ensure!(
+        cmd.status()?.success(),
+        tr!(
+            "System notifications unavailable.",
+            "Keine Systemmeldung möglich."
+        )
+    );
     Ok(())
 }
 

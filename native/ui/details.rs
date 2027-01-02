@@ -73,19 +73,27 @@ pub(super) fn sent(status: &str) -> bool {
 /// Only the posting that owns the text may advertise a draft. A shared
 /// submission status can belong to another posting in the same group.
 pub(super) fn source_label(entry: &Entry, status: &str) -> String {
-    let source = &entry.job.source;
+    let source = crate::language::label(&entry.job.source);
     let local = if sent(status) {
         entry.status.as_str()
     } else {
         status
     };
+    let was_sent = sent(status);
+    let status = crate::language::label(status);
     if !matches!(local, "Neu" | "Merkliste" | "In Arbeit") || apply::draft_section(entry).is_none()
     {
         format!("{source} · {status}")
-    } else if sent(status) {
-        format!("{source} · Entwurf · „{status}“ am anderen Fundort")
+    } else if was_sent {
+        tr_format!(
+            "{source} · Draft · “{status}” on another listing",
+            "{source} · Entwurf · „{status}“ am anderen Fundort"
+        )
     } else {
-        format!("{source} · {status} · Entwurf")
+        tr_format!(
+            "{source} · {status} · Draft",
+            "{source} · {status} · Entwurf"
+        )
     }
 }
 
@@ -97,13 +105,19 @@ pub(super) fn date(text: &str) -> Option<NaiveDate> {
 pub(super) fn proposed_date(ui: &mut Ui, e: &Entry, prefix: &str) -> bool {
     if e.applied_on.is_empty() {
         let today = Local::now().format("%d.%m.%Y");
-        ui.label(format!("{prefix} {today} (heute)."));
+        ui.label(tr_format!(
+            "{prefix} {today} (today).",
+            "{prefix} {today} (heute)."
+        ));
     } else if let Some(day) = date(&e.applied_on) {
         ui.label(format!("{prefix} {}.", day.format("%d.%m.%Y")));
     } else {
         ui.colored_label(
             ui.visuals().error_fg_color,
-            "Bitte korrigiere zuerst das Bewerbungsdatum.",
+            tr!(
+                "Correct the application date first.",
+                "Bitte korrigiere zuerst das Bewerbungsdatum."
+            ),
         );
         return false;
     }
@@ -121,7 +135,7 @@ pub(super) fn log(e: &mut Entry, text: String) {
 fn notes(ui: &mut Ui, e: &mut Entry, editing: &mut bool, owner: (i64, &str)) -> bool {
     // Keep the text available for the history without copying it on every redraw.
     let mut text = std::borrow::Cow::Borrowed(e.notes.as_str());
-    let label = ui.label(design::bold(ui, "Notizen", 16.)).id;
+    let label = ui.label(design::bold(ui, tr!("Notes", "Notizen"), 16.)).id;
     let response = ui
         .add(
             egui::TextEdit::multiline(&mut text)
@@ -134,7 +148,10 @@ fn notes(ui: &mut Ui, e: &mut Entry, editing: &mut bool, owner: (i64, &str)) -> 
     if changed {
         let current = text.into_owned();
         if !*editing && !e.notes.is_empty() {
-            log(e, format!("Vorherige Notiz: {}", e.notes));
+            log(
+                e,
+                tr_format!("Previous note: {}", "Vorherige Notiz: {}", e.notes),
+            );
         }
         e.notes = current;
     }
@@ -145,7 +162,13 @@ fn notes(ui: &mut Ui, e: &mut Entry, editing: &mut bool, owner: (i64, &str)) -> 
 fn archive_channel(e: &mut Entry) {
     let prior = std::mem::take(&mut e.channel);
     if !prior.trim().is_empty() {
-        log(e, format!("Bewerbungsweg vor der Korrektur: {prior}"));
+        log(
+            e,
+            tr_format!(
+                "Previous application method: {prior}",
+                "Bewerbungsweg vor der Korrektur: {prior}"
+            ),
+        );
     }
 }
 
@@ -174,7 +197,8 @@ pub(super) fn retain_unsent_details(e: &mut Entry) {
         if !e.notes.is_empty() {
             e.notes.push('\n');
         }
-        e.notes.push_str(&format!(
+        e.notes.push_str(&tr_format!(
+            "Application date with status “{}”: {prior}",
             "Bewerbungsdatum beim Status „{}“: {prior}",
             e.status
         ));
@@ -186,15 +210,23 @@ pub(super) fn set_status(e: &mut Entry, status: &str) {
     if sent(&e.status) && !sent(status) {
         if !e.applied_on.is_empty() {
             let prior = std::mem::take(&mut e.applied_on);
-            log(e, format!("Bewerbungsdatum vor der Korrektur: {prior}"));
+            log(
+                e,
+                tr_format!(
+                    "Previous application date: {prior}",
+                    "Bewerbungsdatum vor der Korrektur: {prior}"
+                ),
+            );
         }
         archive_channel(e);
         if !e.proof_company.is_empty() || !e.proof_title.is_empty() {
             log(
                 e,
-                format!(
+                tr_format!(
+                    "Report before status correction · Employer “{}” · Job “{}”",
                     "Nachweis vor der Statuskorrektur · Arbeitgeber „{}“ · Stelle „{}“",
-                    e.proof_company, e.proof_title
+                    e.proof_company,
+                    e.proof_title
                 ),
             );
             e.proof_company.clear();
@@ -214,8 +246,12 @@ pub(super) fn set_status(e: &mut Entry, status: &str) {
 pub(super) fn revert(e: &mut Entry, status: String) -> Result<()> {
     ensure!(
         !sent(&e.status) || sent(&status),
-        "„{}“ bleibt bestehen. Eine versandte Bewerbung lässt sich hier nicht zurückholen.",
-        e.status
+        "{}",
+        tr_format!(
+            "“{}” stays in place. You can’t recall a submitted application here.",
+            "„{}“ bleibt bestehen. Eine versandte Bewerbung lässt sich hier nicht zurückholen.",
+            e.status
+        )
     );
     log(e, format!("Rückgängig: {} → {status}", e.status));
     e.status = status;
@@ -224,7 +260,14 @@ pub(super) fn revert(e: &mut Entry, status: String) -> Result<()> {
 
 pub(super) fn restore_notes(e: &mut Entry, notes: String) {
     if e.notes != notes && !e.notes.is_empty() {
-        log(e, format!("Notiz vor dem Zurücknehmen: {}", e.notes));
+        log(
+            e,
+            tr_format!(
+                "Note before undo: {}",
+                "Notiz vor dem Zurücknehmen: {}",
+                e.notes
+            ),
+        );
     }
     e.notes = notes;
 }
@@ -249,29 +292,63 @@ fn changed_text(before: &str, after: &str) -> bool {
 fn posting_changes(old: &Job, new: &Job) -> impl Iterator<Item = &'static str> {
     let (a, b) = (&old.details, &new.details);
     [
-        ("Titel", old.title.as_str(), new.title.as_str()),
-        ("Arbeitgeber", &old.company, &new.company),
-        ("Ort", &old.location, &new.location),
-        ("Arbeitsmodell", old.mode().label(), new.mode().label()),
-        ("Anzeigentext", &old.description, &new.description),
-        ("Vergütung", &a.salary, &b.salary),
-        ("Vertrag", &a.contract, &b.contract),
-        ("Bewerbungsfrist", &a.expires, &b.expires),
-        ("Sprache", &a.language, &b.language),
-        ("Erfahrungsstufe", &a.level, &b.level),
-        ("Bewerbungsadresse", &a.email, &b.email),
-        ("Veröffentlichungsdatum", &a.published, &b.published),
-        ("Aktualisierungsdatum", &a.updated, &b.updated),
-        ("Quelle", &old.source, &new.source),
-        ("Stellenkennung", &old.id, &new.id),
+        (
+            tr!("Title", "Titel"),
+            old.title.as_str(),
+            new.title.as_str(),
+        ),
+        (tr!("Employer", "Arbeitgeber"), &old.company, &new.company),
+        (tr!("Location", "Ort"), &old.location, &new.location),
+        (
+            tr!("Work model", "Arbeitsmodell"),
+            old.mode().label(),
+            new.mode().label(),
+        ),
+        (
+            tr!("Job description", "Anzeigentext"),
+            &old.description,
+            &new.description,
+        ),
+        (tr!("Pay", "Vergütung"), &a.salary, &b.salary),
+        (tr!("Contract", "Vertrag"), &a.contract, &b.contract),
+        (
+            tr!("Application deadline", "Bewerbungsfrist"),
+            &a.expires,
+            &b.expires,
+        ),
+        (tr!("Language", "Sprache"), &a.language, &b.language),
+        (
+            tr!("Experience level", "Erfahrungsstufe"),
+            &a.level,
+            &b.level,
+        ),
+        (
+            tr!("Application address", "Bewerbungsadresse"),
+            &a.email,
+            &b.email,
+        ),
+        (
+            tr!("Date posted", "Veröffentlichungsdatum"),
+            &a.published,
+            &b.published,
+        ),
+        (
+            tr!("Last updated", "Aktualisierungsdatum"),
+            &a.updated,
+            &b.updated,
+        ),
+        (tr!("Source", "Quelle"), &old.source, &new.source),
+        (tr!("Job ID", "Stellenkennung"), &old.id, &new.id),
     ]
     .into_iter()
     // Line breaks and blanks vary between downloads of the same posting.
     .filter_map(|(name, before, after)| changed_text(before, after).then_some(name))
-    .chain((old.url != new.url).then_some("Zieladresse"))
+    .chain((old.url != new.url).then_some(tr!("Destination", "Zieladresse")))
     .chain(
-        (a.retained_description != b.retained_description)
-            .then_some("Verfügbarkeit des Anzeigentexts"),
+        (a.retained_description != b.retained_description).then_some(tr!(
+            "Job description availability",
+            "Verfügbarkeit des Anzeigentexts"
+        )),
     )
 }
 
@@ -326,7 +403,10 @@ impl App {
         let mut owner = self.w.status_key(key);
         ensure!(
             owner == key || !self.w.separate_applications(key),
-            "Bitte öffne die Bewerbung, deren Status du ändern möchtest."
+            tr!(
+                "Open the application whose status you want to change.",
+                "Bitte öffne die Bewerbung, deren Status du ändern möchtest."
+            )
         );
         let tracker = self.w.tracker(key);
         let revision = self
@@ -344,7 +424,10 @@ impl App {
         }
         ensure!(
             !self.handing_over(&owner),
-            "Bitte vor der Statusänderung die Rückmeldung der Browserassistenz abwarten."
+            tr!(
+                "Wait for the browser assistant to respond before changing status.",
+                "Bitte vor der Statusänderung die Rückmeldung der Browserassistenz abwarten."
+            )
         );
         let e = self.w.entries.get_mut(&owner).unwrap();
         let previous = e.status.clone();
@@ -352,7 +435,10 @@ impl App {
         if previous == "Versand prüfen" && status == "Beworben" {
             ensure!(
                 undated || date(&e.applied_on).is_some(),
-                "Bitte korrigiere zuerst das Bewerbungsdatum."
+                tr!(
+                    "Correct the application date first.",
+                    "Bitte korrigiere zuerst das Bewerbungsdatum."
+                )
             );
         }
         if let Some(address) = address {
@@ -361,7 +447,10 @@ impl App {
             // through the general save button.
             ensure!(
                 owner == key && e.status == "Versand prüfen" && status == "Beworben",
-                "Bitte die ursprüngliche Bewerbung öffnen."
+                tr!(
+                    "Open the original application.",
+                    "Bitte die ursprüngliche Bewerbung öffnen."
+                )
             );
             let mut copy = e.clone();
             copy.decision_revision = revision;
@@ -375,7 +464,7 @@ impl App {
             set_status(e, status);
         }
         let automatic_date = (undated && !e.applied_on.is_empty()).then(|| e.applied_on.clone());
-        self.status = format!("{}: {status}", e.job.title);
+        self.status = format!("{}: {}", e.job.title, crate::language::label(status));
         // A date rescued from older data must survive undoing the decision.
         self.undo = (sent(&previous) == sent(status)).then(|| Undo {
             key: owner.clone(),
@@ -405,7 +494,10 @@ impl App {
                     self.detail.lookup_failed = false;
                 }
                 Err(err) => {
-                    self.error = format!("Bewerbungen anderer Profile nicht lesbar: {err}");
+                    self.error = tr_format!(
+                        "Cannot read other profiles’ applications: {err}",
+                        "Bewerbungen anderer Profile nicht lesbar: {err}"
+                    );
                     self.detail.lookup_failed = true;
                 }
             }
@@ -456,11 +548,23 @@ impl App {
     fn cautions(&mut self, ui: &mut Ui, key: &str) -> Result<()> {
         let e = &self.w.entries[key];
         for (day, text) in [
-            (&e.missing_since, "Seit diesem Tag nicht mehr gefunden"),
-            (&e.changed_on, "Textänderung erkannt am"),
+            (
+                &e.missing_since,
+                tr!(
+                    "Missing since this date",
+                    "Seit diesem Tag nicht mehr gefunden"
+                ),
+            ),
+            (
+                &e.changed_on,
+                tr!("Text change detected on", "Textänderung erkannt am"),
+            ),
             (
                 &e.details_changed_on,
-                "Ort, Vergütung oder Frist geändert am",
+                tr!(
+                    "Location, pay or deadline changed on",
+                    "Ort, Vergütung oder Frist geändert am"
+                ),
             ),
         ] {
             if !day.is_empty() {
@@ -470,7 +574,10 @@ impl App {
         if e.closed && !e.job.details.expired() {
             ui.colored_label(
                 ui.visuals().error_fg_color,
-                "Der Arbeitgeber hat die Anzeige geschlossen.",
+                tr!(
+                    "The employer closed this listing.",
+                    "Der Arbeitgeber hat die Anzeige geschlossen."
+                ),
             );
         }
         let mut open = None;
@@ -479,9 +586,15 @@ impl App {
                 design::badge(
                     ui,
                     if self.detail.applied_before() {
-                        "Für diese Stelle gibt es schon eine Bewerbung"
+                        tr!(
+                            "You already applied for this job",
+                            "Für diese Stelle gibt es schon eine Bewerbung"
+                        )
                     } else {
-                        "Ähnliche Bewerbung bei diesem Arbeitgeber"
+                        tr!(
+                            "Similar application at this employer",
+                            "Ähnliche Bewerbung bei diesem Arbeitgeber"
+                        )
                     },
                     design::Tone::Warning,
                 );
@@ -491,11 +604,20 @@ impl App {
                             open = Some(k.clone());
                         }
                     } else {
-                        ui.label(format!("{} · Profil „{}“", p.text, p.profile));
+                        ui.label(tr_format!(
+                            "{} · Profile “{}”",
+                            "{} · Profil „{}“",
+                            p.text,
+                            p.profile
+                        ));
                     }
                 }
                 if self.detail.prior.len() > 5 {
-                    ui.small(format!("und {} weitere", self.detail.prior.len() - 5));
+                    ui.small(tr_format!(
+                        "and {} more",
+                        "und {} weitere",
+                        self.detail.prior.len() - 5
+                    ));
                 }
             });
         }
@@ -505,15 +627,16 @@ impl App {
                 continue;
             };
             ui.horizontal_wrapped(|ui| {
-                ui.small("Mögliche Dublette:");
+                ui.small(tr!("Possible duplicate:", "Mögliche Dublette:"));
                 let status = self.w.task_status(other);
                 let text = format!("{} · {}", o.job.title, source_label(o, status));
                 if design::link(ui, &text).clicked() {
                     open = Some(other.clone());
                 }
-                let split = ui.small_button("Gehört nicht zusammen");
+                let split = ui.small_button(tr!("Separate jobs", "Gehört nicht zusammen"));
                 ui.ctx().accesskit_node_builder(split.id, |node| {
-                    node.set_label(format!(
+                    node.set_label(tr_format!(
+                        "Separate jobs: {} · Listing {}",
                         "Gehört nicht zusammen: {} · Fundort {}",
                         o.job.source,
                         index + 1
@@ -526,12 +649,12 @@ impl App {
         }
         if !self.detail.cautions.is_empty() {
             ui.scope(|ui| {
-                design::badge(ui, "Vor der Bewerbung genauer prüfen", design::Tone::Warning);
+                design::badge(ui, tr!("Review before applying", "Vor der Bewerbung genauer prüfen"), design::Tone::Warning);
                 for hint in &self.detail.cautions {
                     ui.label(design::bold(ui, hint.label, 17.));
                     design::explanation(ui, format!("„{}“", hint.passage));
                 }
-                design::explanation(ui, "Automatische Textsuche. Ein Treffer beweist nichts, und ohne Treffer ist eine Anzeige nicht geprüft.");
+                design::explanation(ui, tr!("Automated text scan. Matches are inconclusive, and no matches do not guarantee a safe listing.", "Automatische Textsuche. Ein Treffer beweist nichts, und ohne Treffer ist eine Anzeige nicht geprüft."));
             });
         }
         if let Some(other) = separate {
@@ -570,21 +693,31 @@ impl App {
             if ambiguous {
                 design::hint(
                     ui,
-                    "Hier bearbeitest du nur die Unterlagen, Notizen und Termine dieses Fundorts. Für Status und Bewerbungsdatum öffne oben die jeweilige Bewerbung.",
+                    tr!(
+                        "Here you can edit documents, notes and appointments for this listing. For status and application date, open the relevant application above.",
+                        "Hier bearbeitest du nur die Unterlagen, Notizen und Termine dieses Fundorts. Für Status und Bewerbungsdatum öffne oben die jeweilige Bewerbung."
+                    ),
                 );
             } else if independent {
                 design::hint(
                     ui,
-                    "Zu dieser Stelle gibt es getrennte Bewerbungen. Status, Notiz und Aufgabe gehören jeweils zur ausgewählten Bewerbung.",
+                    tr!(
+                        "This job has separate applications. Status, notes and tasks apply to the selected application.",
+                        "Zu dieser Stelle gibt es getrennte Bewerbungen. Status, Notiz und Aufgabe gehören jeweils zur ausgewählten Bewerbung."
+                    ),
                 );
             } else {
                 design::hint(
                     ui,
-                    "Status, Notiz, Aufgabe und Wiedervorlage gelten für diese Fundorte gemeinsam. Mit „Gehört nicht zusammen“ lassen sich verschiedene Stellen trennen.",
+                    tr!(
+                        "These listings share status, notes, tasks and follow-ups. Choose “Separate jobs” to split unrelated listings.",
+                        "Status, Notiz, Aufgabe und Wiedervorlage gelten für diese Fundorte gemeinsam. Mit „Gehört nicht zusammen“ lassen sich verschiedene Stellen trennen."
+                    ),
                 );
             }
             if !ambiguous && owner != key && sent(&e.status) {
-                ui.strong(format!(
+                ui.strong(tr_format!(
+                    "Applied via {} · Status and date belong to this application",
                     "Bewerbung über {} · Status und Bewerbungsdatum gehören zu dieser Bewerbung",
                     e.job.source
                 ));
@@ -608,10 +741,10 @@ impl App {
         }
         if let Some(day) = export_follow_up {
             let text = self.follow_up_calendar(key, day)?;
-            self.save_calendar("Wiedervorlage.ics", &text)?;
+            self.save_calendar(tr!("Follow-up.ics", "Wiedervorlage.ics"), &text)?;
         }
         if let Some(text) = appointment {
-            self.save_calendar("Termin.ics", &text)?;
+            self.save_calendar(tr!("Appointment.ics", "Termin.ics"), &text)?;
         }
         if advance && self.reminders.origin.is_none() && !self.report.opened {
             if let Some(next) = self.next_new(key) {
@@ -625,11 +758,18 @@ impl App {
         if e.job.source != "Demo"
             && let Some(company) = e.employer()
         {
-            if ui.button("Firmennamen mit SearXNG recherchieren").clicked() {
+            if ui
+                .button(tr!(
+                    "Look up company name with SearXNG",
+                    "Firmennamen mit SearXNG recherchieren"
+                ))
+                .clicked()
+            {
                 let (url, company) = (self.local_url.clone(), company.to_owned());
-                self.launch_cancellable("Firmenrecherche …", move |cancel| {
-                    Event::Research(crate::search::research(&url, &company, cancel))
-                });
+                self.launch_cancellable(
+                    tr!("Researching company…", "Firmenrecherche …"),
+                    move |cancel| Event::Research(crate::search::research(&url, &company, cancel)),
+                );
                 return Ok(());
             }
             for item in &e.research {
@@ -665,7 +805,10 @@ impl App {
         let start = self.jump_links(ui, key, &e.status, &mut request);
         let handing_over = self.handing_over(owner);
         if handing_over {
-            ui.label("Die Browserassistenz läuft. Danach kannst du den Status ändern.");
+            ui.label(tr!(
+                "You can change the status once the browser assistant finishes.",
+                "Die Browserassistenz läuft. Danach kannst du den Status ändern."
+            ));
         }
         if self
             .correction
@@ -673,7 +816,11 @@ impl App {
             .is_some_and(|c| ambiguous || handing_over || !c.valid(&self.w, key))
         {
             self.correction = None;
-            self.status = "Die Bewerbung hat sich geändert. Bitte den Status erneut prüfen.".into();
+            self.status = tr!(
+                "Application changed. Check the status again.",
+                "Die Bewerbung hat sich geändert. Bitte den Status erneut prüfen."
+            )
+            .into();
         }
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 8.;
@@ -684,17 +831,17 @@ impl App {
                 ui.disable();
             }
             let mut stage = e.status.as_str();
-            let combo = row_combo(ui, "review", stage)
+            let combo = row_combo(ui, "review", crate::language::label(stage))
                 .height((ui.ctx().screen_rect().height() - 110.).clamp(170., 520.))
                 .show_ui(ui, |ui| {
                     ui.spacing_mut().interact_size.y = 30.;
                     ui.spacing_mut().item_spacing.y = 3.;
                     for &name in STAGES {
-                        ui.selectable_value(&mut stage, name, name);
+                        ui.selectable_value(&mut stage, name, crate::language::label(name));
                     }
                     reveal_focus(ui);
                 });
-            describe_combo(&combo.response, "Status", &e.status);
+            describe_combo(&combo.response, "Status", crate::language::label(&e.status));
             if stage != e.status {
                 if sent(&e.status) && !sent(stage) {
                     self.correction = Some(Correction::new(&self.w, key, stage));
@@ -706,8 +853,11 @@ impl App {
             if e.status == "Neu" {
                 let zone = ui.add_sized(
                     [180., 32.],
-                    egui::Label::new(RichText::new("← Hier wischen →").color(design::MUTED))
-                        .sense(egui::Sense::DRAG),
+                    egui::Label::new(
+                        RichText::new(tr!("← Swipe here →", "← Hier wischen →"))
+                            .color(design::MUTED),
+                    )
+                    .sense(egui::Sense::DRAG),
                 );
                 if zone.drag_started()
                     && let Some(start) = ui.input(|i| i.pointer.press_origin())
@@ -732,8 +882,8 @@ impl App {
                     }
                 }
                 for (label, status, key) in [
-                    ("← Ignorieren", "Ignoriert", Key::I),
-                    ("Merken →", "Merkliste", Key::M),
+                    (tr!("← Ignore", "← Ignorieren"), "Ignoriert", Key::I),
+                    (tr!("Save →", "Merken →"), "Merkliste", Key::M),
                 ] {
                     if ui.button(label).clicked()
                         || !self.closing
@@ -745,14 +895,18 @@ impl App {
                     }
                 }
             }
-            if e.status == "Ignoriert" && ui.button("Wiederherstellen").clicked() {
+            if e.status == "Ignoriert" && ui.button(tr!("Restore", "Wiederherstellen")).clicked() {
                 decision = Some("Neu".into());
             }
         });
         if e.status == "Neu" {
             design::hint(
                 ui,
-                format!("Alt+I ignorieren  ·  Alt+M merken  ·  {UNDO_KEY} rückgängig"),
+                tr_format!(
+                    "Alt+I ignore  ·  Alt+M save  ·  {UNDO_KEY} undo",
+                    "Alt+I ignorieren  ·  Alt+M merken  ·  {UNDO_KEY} rückgängig",
+                    UNDO_KEY = crate::language::label(UNDO_KEY)
+                ),
             );
         }
         if !ambiguous
@@ -761,8 +915,10 @@ impl App {
             && report::posting(e).source != "Demo"
         {
             ui.horizontal_wrapped(|ui| {
-                proposed_date(ui, e, "Bei „Beworben“ gilt der");
-                if design::link(ui, "Versanddatum bearbeiten").clicked() {
+                proposed_date(ui, e, tr!("“Applied” uses the", "Bei „Beworben“ gilt der"));
+                if design::link(ui, tr!("Edit submission date", "Versanddatum bearbeiten"))
+                    .clicked()
+                {
                     request = Some(Section::ProofDate);
                 }
             });
@@ -771,16 +927,32 @@ impl App {
             decision = Some("In Arbeit".into());
         }
         if let Some(stage) = self.correction.as_ref().map(|c| c.stage.clone()) {
-            design::section(ui, format!("Status auf „{stage}“ korrigieren?"));
+            design::section(
+                ui,
+                tr_format!(
+                    "Change status to “{}”?",
+                    "Status auf „{}“ korrigieren?",
+                    crate::language::label(&stage)
+                ),
+            );
             design::paragraph(
                 ui,
-                "Das zieht keine versandte Bewerbung zurück. Eine Sperre der Browserassistenz bleibt bestehen. Bisherige Angaben zu Datum und Bewerbungsweg werden in den Verlauf verschoben.",
+                tr!(
+                    "This does not withdraw a submitted application. Browser assistant blocks remain active. Previous date and application method move to history.",
+                    "Das zieht keine versandte Bewerbung zurück. Eine Sperre der Browserassistenz bleibt bestehen. Bisherige Angaben zu Datum und Bewerbungsweg werden in den Verlauf verschoben."
+                ),
             );
             ui.horizontal_wrapped(|ui| {
-                if ui.button("Status korrigieren").clicked() {
+                if ui
+                    .button(tr!("Correct status", "Status korrigieren"))
+                    .clicked()
+                {
                     decision = Some(stage);
                 }
-                if ui.button("Status beibehalten").clicked() {
+                if ui
+                    .button(tr!("Keep status", "Status beibehalten"))
+                    .clicked()
+                {
                     self.correction = None;
                 }
             });
@@ -809,24 +981,29 @@ impl App {
             let item = &self.w.entries[other];
             if self.w.task_visible(other) {
                 if item.follow_up.is_empty() {
-                    ui.small(format!(
+                    ui.small(tr_format!(
+                        "Another task at {} · undated · {}",
                         "Weitere Aufgabe bei {} · ohne Datum · {}",
-                        item.job.source, item.next_task
+                        item.job.source,
+                        item.next_task
                     ));
                 } else {
-                    ui.small(format!(
+                    ui.small(tr_format!(
+                        "Another follow-up at {} · {} · {}",
                         "Weitere Wiedervorlage bei {} · {} · {}",
-                        item.job.source, item.follow_up, item.next_task
+                        item.job.source,
+                        item.follow_up,
+                        item.next_task
                     ));
                 }
-                ui.small("Änderst du Datum oder Aufgabe, ersetzt die gemeinsame Aufgabe alle bisherigen. Mit „Gehört nicht zusammen“ kannst du die bisherigen Aufgaben wieder einzeln bearbeiten.");
+                ui.small(tr!("Changing date or task replaces all previous tasks with a shared one. Choose “Separate jobs” to edit the previous tasks individually.", "Änderst du Datum oder Aufgabe, ersetzt die gemeinsame Aufgabe alle bisherigen. Mit „Gehört nicht zusammen“ kannst du die bisherigen Aufgaben wieder einzeln bearbeiten."));
             }
         }
         let e = self.w.entries.get_mut(&tracker).unwrap();
         let split = if ui.available_width() >= 840. { 2 } else { 1 };
         let mut task_changed = false;
         let note_changed = Section::Tracking.show(ui, request, |ui| {
-            design::section(ui, "Notizen und Termine");
+            design::section(ui, tr!("Notes and appointments", "Notizen und Termine"));
             ui.columns(split, |cols| {
                 let changed = notes(
                     &mut cols[0],
@@ -840,13 +1017,13 @@ impl App {
                     task_changed |= keyed_field(
                         &mut cols[0],
                         ("follow-up", &tracker),
-                        "Wiedervorlage (JJJJ-MM-TT)",
+                        tr!("Follow-up (YYYY-MM-DD)", "Wiedervorlage (JJJJ-MM-TT)"),
                         &mut e.follow_up,
                     );
                     task_changed |= keyed_field(
                         &mut cols[fields - 1],
                         ("task", &tracker),
-                        "Nächste Aufgabe",
+                        tr!("Next task", "Nächste Aufgabe"),
                         &mut e.next_task,
                     );
                 });
@@ -857,15 +1034,26 @@ impl App {
         if follow_up.is_some() {
             design::explanation(
                 ui,
-                "Die Kalenderdatei enthält die Aufgabe mit Datum, Stelle, Arbeitgeber, Status und vollständigem Stellenlink.",
+                tr!(
+                    "The calendar file includes task, date, job, employer, status and full job link.",
+                    "Die Kalenderdatei enthält die Aufgabe mit Datum, Stelle, Arbeitgeber, Status und vollständigem Stellenlink."
+                ),
             );
         }
-        let export_follow_up =
-            follow_up.filter(|_| ui.button("Wiedervorlage als Kalenderdatei (ICS)").clicked());
+        let export_follow_up = follow_up.filter(|_| {
+            ui.button(tr!(
+                "Follow-up as calendar file (ICS)",
+                "Wiedervorlage als Kalenderdatei (ICS)"
+            ))
+            .clicked()
+        });
         if !e.follow_up.is_empty() && follow_up.is_none() {
             ui.colored_label(
                 ui.visuals().error_fg_color,
-                "Wiedervorlage: Datum prüfen, z. B. 2027-01-15.",
+                tr!(
+                    "Check follow-up date, e.g. 2027-01-15.",
+                    "Wiedervorlage: Datum prüfen, z. B. 2027-01-15."
+                ),
             );
         }
         if note_changed || task_changed {
@@ -885,9 +1073,14 @@ impl App {
             let current = e.job.with_employer(e.board.as_ref());
             let changes = posting_changes(&old, &current).collect::<Vec<_>>();
             let title = if changes.is_empty() {
-                "Anzeige bei der Bewerbung · unverändert".into()
+                tr!(
+                    "Listing at application · unchanged",
+                    "Anzeige bei der Bewerbung · unverändert"
+                )
+                .into()
             } else {
-                format!(
+                tr_format!(
+                    "Listing at application · {} changed",
                     "Anzeige bei der Bewerbung · {} geändert",
                     changes.join(", ")
                 )
@@ -900,14 +1093,17 @@ impl App {
                         "{}   /   {}   /   {}",
                         old.company,
                         old.location,
-                        old.mode().label()
+                        crate::language::label(old.mode().label())
                     ));
                     ui.label(old.details.summary());
                     attribution(ui, &old, e.board.as_ref());
                     if old.has_description() {
                         design::paragraph(ui, &old.description);
                     } else {
-                        ui.label("Kein Anzeigentext gespeichert.");
+                        ui.label(tr!(
+                            "No job description saved.",
+                            "Kein Anzeigentext gespeichert."
+                        ));
                     }
                 });
         }
@@ -918,37 +1114,42 @@ impl App {
         let (contact_changed, appointment) = self.contacts(ui, key, request);
         let e = self.w.entries.get_mut(key).unwrap();
         if !e.activity.is_empty() {
-            egui::CollapsingHeader::new(format!("Verlauf · {}", e.activity.len()))
-                .id_salt("activity")
-                .show(ui, |ui| {
-                    for item in e.activity.iter().rev() {
-                        ui.label(format!("{}  ·  {}", item.time, item.text));
-                    }
-                });
+            egui::CollapsingHeader::new(tr_format!(
+                "History · {}",
+                "Verlauf · {}",
+                e.activity.len()
+            ))
+            .id_salt("activity")
+            .show(ui, |ui| {
+                for item in e.activity.iter().rev() {
+                    ui.label(format!("{}  ·  {}", item.time, item.text));
+                }
+            });
         }
         let mut retrieve = None;
         if !e.versions.is_empty() {
-            let title = format!(
+            let title = tr_format!(
+                "Exported and shared versions · {}",
                 "Exportierte und übergebene Fassungen · {}",
                 e.versions.len()
             );
             egui::CollapsingHeader::new(title)
                 .id_salt("versions")
                 .show(ui, |ui| {
-                    ui.small("Unveränderte Kopien. Beim Löschen des Lebenslaufs fragt die App, ob sie bleiben sollen.");
+                    ui.small(tr!("Unchanged copies. When you delete your resume, the app asks whether to keep them.", "Unveränderte Kopien. Beim Löschen des Lebenslaufs fragt die App, ob sie bleiben sollen."));
                     for (i, item) in e.versions.iter().enumerate().rev() {
                         egui::CollapsingHeader::new(format!("{}  ·  {}", item.time, item.label))
                             .id_salt(i)
                             .show(ui, |ui| {
                                 if let Some(file) = &item.file {
-                                    let label = format!("Fassung speichern unter · {} · {}", file.name, documents::size(file.bytes as usize));
+                                    let label = tr_format!("Save version as · {} · {}", "Fassung speichern unter · {} · {}", file.name, documents::size(file.bytes as usize));
                                     if ui.button(label).clicked() {
                                         retrieve = Some(file.clone());
                                     }
                                 } else {
-                                    ui.small("Ältere Fassung · nur Text gespeichert.");
+                                    ui.small(tr!("Older version · text only.", "Ältere Fassung · nur Text gespeichert."));
                                 }
-                                if ui.button("Text kopieren").clicked() {
+                                if ui.button(tr!("Copy text", "Text kopieren")).clicked() {
                                     ui.ctx().copy_text(item.text.clone());
                                 }
                                 design::paragraph(ui, &item.text);
@@ -971,7 +1172,7 @@ impl App {
                 "pdf" | "docx" | "eml" | "txt" | "md" | "markdown" | "text" => &suffix,
                 _ => "bin",
             };
-            let name = documents::file_name(&["Fassung"], safe);
+            let name = documents::file_name(&[tr!("Version", "Fassung")], safe);
             if let Some(path) = self
                 .dialog
                 .clone()
@@ -982,7 +1183,10 @@ impl App {
                 let output = documents::Output::for_format(&path, safe)?;
                 let bytes = self.db.version_file(self.id, &file)?;
                 output.write(&bytes)?;
-                self.saved("Unveränderte Fassung gespeichert");
+                self.saved(tr!(
+                    "Unchanged version saved",
+                    "Unveränderte Fassung gespeichert"
+                ));
             }
         }
         Ok((export_follow_up, appointment))

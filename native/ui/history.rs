@@ -82,7 +82,11 @@ impl App {
         self.filter = Filter::default();
         self.open_page(Page::History);
         self.focus_content = Some(PageFocus::First);
-        self.status = "Dieser Suchlauf ist nicht mehr im Verlauf.".into();
+        self.status = tr!(
+            "This search is no longer in history.",
+            "Dieser Suchlauf ist nicht mehr im Verlauf."
+        )
+        .into();
     }
 
     /// Never interpret an unavailable run as an unrestricted list of jobs.
@@ -130,9 +134,16 @@ impl App {
         };
         let runs = &self.w.runs;
         ui.horizontal_wrapped(|ui| {
-            design::title(ui, "Suchverlauf");
+            design::title(ui, tr!("Search history", "Suchverlauf"));
             if !runs.is_empty() {
-                design::hint(ui, counted(runs.len(), "Suchlauf", "Suchläufe"));
+                design::hint(
+                    ui,
+                    counted(
+                        runs.len(),
+                        tr!("Search run", "Suchlauf"),
+                        tr!("Search runs", "Suchläufe"),
+                    ),
+                );
             }
         });
         let idle = self.run.is_none();
@@ -142,23 +153,41 @@ impl App {
         if runs.is_empty() {
             design::surface(ui, |ui| {
                 if idle {
-                    design::section(ui, "Noch keine Suche ausgeführt.");
+                    design::section(ui, tr!("No searches yet.", "Noch keine Suche ausgeführt."));
                     design::hint(
                         ui,
-                        "Nach deiner ersten Suche kannst du hier Treffer öffnen und fehlende Quellen erneut abfragen.",
+                        tr!(
+                            "After your first search, open results and retry missing sources here.",
+                            "Nach deiner ersten Suche kannst du hier Treffer öffnen und fehlende Quellen erneut abfragen."
+                        ),
                     );
-                    adjust = primary(ui, "Zur Suche");
+                    adjust = primary(ui, tr!("Back to search", "Zur Suche"));
                 } else if self.live.is_none() {
-                    design::section(ui, "Die erste Suche ist noch nicht gespeichert");
+                    design::section(
+                        ui,
+                        tr!(
+                            "First search not saved yet",
+                            "Die erste Suche ist noch nicht gespeichert"
+                        ),
+                    );
                     design::hint(
                         ui,
-                        "Wähle unten „Erneut speichern“, um sie in den Verlauf zu übernehmen.",
+                        tr!(
+                            "Select “Save again” below to add it to history.",
+                            "Wähle unten „Erneut speichern“, um sie in den Verlauf zu übernehmen."
+                        ),
                     );
                 } else {
-                    design::section(ui, "Die erste Suche läuft noch");
+                    design::section(
+                        ui,
+                        tr!("First search still running", "Die erste Suche läuft noch"),
+                    );
                     design::hint(
                         ui,
-                        "Nach dem Speichern erscheint hier das Ergebnis jeder Quelle.",
+                        tr!(
+                            "Once saved, results for each source will appear here.",
+                            "Nach dem Speichern erscheint hier das Ergebnis jeder Quelle."
+                        ),
                     );
                 }
             });
@@ -192,22 +221,26 @@ impl App {
                     };
                     if run.keys.is_empty() {
                         let button = if empty {
-                            design::primary_response(ui, "Suche anpassen")
+                            design::primary_response(ui, tr!("Edit search", "Suche anpassen"))
                         } else {
-                            ui.button("Suche anpassen")
+                            ui.button(tr!("Edit search", "Suche anpassen"))
                         };
                         adjust |= action(button, false);
                     } else {
                         let button = if index == 0 {
-                            design::primary_response(ui, "Treffer anzeigen")
+                            design::primary_response(ui, tr!("Show results", "Treffer anzeigen"))
                         } else {
-                            ui.button("Treffer anzeigen")
+                            ui.button(tr!("Show results", "Treffer anzeigen"))
                         };
                         if action(button, false) {
                             open = Some((index, false));
                         }
                     }
-                    if !run.fresh.is_empty() && action(ui.button("Nur neue Treffer anzeigen"), true)
+                    if !run.fresh.is_empty()
+                        && action(
+                            ui.button(tr!("Show new results only", "Nur neue Treffer anzeigen")),
+                            true,
+                        )
                     {
                         open = Some((index, true));
                     }
@@ -233,7 +266,11 @@ impl App {
         if target.is_some() {
             self.focus_content = None;
         }
-        if runs.len() > shown && ui.button("Ältere Läufe zeigen").clicked() {
+        if runs.len() > shown
+            && ui
+                .button(tr!("Show older runs", "Ältere Läufe zeigen"))
+                .clicked()
+        {
             self.history.more += PER_PAGE;
             self.focus_content = Some(PageFocus::Run(Origin::new(runs, shown, false)));
         }
@@ -260,7 +297,11 @@ impl App {
             return None;
         }
         let mut again = None;
-        let title = format!("Beobachtete Firmen · {}", boards.len());
+        let title = tr_format!(
+            "Companies you follow · {}",
+            "Beobachtete Firmen · {}",
+            boards.len()
+        );
         egui::CollapsingHeader::new(design::bold(ui, title, 17.))
             .id_salt(("employers", id))
             .show(ui, |ui| {
@@ -309,7 +350,7 @@ impl App {
                 .iter()
                 .find(|run| run.ok.contains(source) || run.failed.contains(source));
             let Some(run) = last else {
-                design::hint(ui, "Noch nicht abgefragt");
+                design::hint(ui, tr!("Not checked yet", "Noch nicht abgefragt"));
                 continue;
             };
             let fresh = run
@@ -323,18 +364,19 @@ impl App {
                 .copied()
                 .unwrap_or_default();
             let state = if run.ok.contains(source) {
-                "abgefragt"
+                tr!("checked", "abgefragt")
             } else {
-                "fehlgeschlagen oder unvollständig"
+                tr!("failed or incomplete", "fehlgeschlagen oder unvollständig")
             };
             design::hint(
                 ui,
-                format!(
+                tr_format!(
+                    "{state} on {} · {open} saved · {fresh} new · {missing} missing",
                     "{state} am {} · {open} gespeichert · {fresh} neu · {missing} nicht mehr gefunden",
                     run.time
                 ),
             );
-            let button = egui::Button::new(format!("{label} abfragen")).wrap();
+            let button = egui::Button::new(tr_format!("Search {label}", "{label} abfragen")).wrap();
             if ui.add_enabled(idle, button).clicked() {
                 again = Some(vec![source.clone()]);
             }
@@ -348,35 +390,64 @@ impl App {
 /// since the person may already have changed the current search.
 fn empty_hint(run: &Run) -> String {
     if run.logs.last().is_some_and(|s| s == "Suche abgebrochen") {
-        return "Die Suche blieb unvollständig. Du kannst sie erneut starten.".into();
+        return tr!(
+            "Search incomplete. You can run it again.",
+            "Die Suche blieb unvollständig. Du kannst sie erneut starten."
+        )
+        .into();
     }
     if !run.failed.is_empty() && run.ok.is_empty() {
-        return "Keine Quelle hat vollständig geantwortet. Wiederhole die Abfrage.".into();
+        return tr!(
+            "No source returned a complete response. Try again.",
+            "Keine Quelle hat vollständig geantwortet. Wiederhole die Abfrage."
+        )
+        .into();
     }
     let reasons = [
         (
-            "Außerhalb der Zielregion",
-            "außerhalb der Zielregion. Prüfe Ort und Umkreis.",
+            tr!("Outside target region", "Außerhalb der Zielregion"),
+            tr!(
+                "outside the target region. Check location and radius.",
+                "außerhalb der Zielregion. Prüfe Ort und Umkreis."
+            ),
         ),
         (
-            "Arbeitsort ungeklärt",
-            "ohne eindeutigen Arbeitsort. Prüfe die Zielregion in den Suchoptionen.",
+            tr!("Work location unclear", "Arbeitsort ungeklärt"),
+            tr!(
+                "without a clear work location. Check the target region in search options.",
+                "ohne eindeutigen Arbeitsort. Prüfe die Zielregion in den Suchoptionen."
+            ),
         ),
         (
-            "Keine gesuchte Rolle vollständig",
-            "ohne passende Rolle. Versuche weniger Suchwörter.",
+            tr!("No full role match", "Keine gesuchte Rolle vollständig"),
+            tr!(
+                "without a matching role. Try fewer keywords.",
+                "ohne passende Rolle. Versuche weniger Suchwörter."
+            ),
         ),
         (
-            "Suchwörter nicht vollständig im Titel",
-            "ohne passenden Titel. Prüfe die Titelvorgabe in den Suchoptionen.",
+            tr!(
+                "Title does not contain all keywords",
+                "Suchwörter nicht vollständig im Titel"
+            ),
+            tr!(
+                "without a matching title. Check title requirements in search options.",
+                "ohne passenden Titel. Prüfe die Titelvorgabe in den Suchoptionen."
+            ),
         ),
         (
-            "Reine Präsenzstelle",
-            "nur vor Ort. Prüfe die Suchoptionen.",
+            tr!("On-site only", "Reine Präsenzstelle"),
+            tr!(
+                "on-site only. Check search options.",
+                "nur vor Ort. Prüfe die Suchoptionen."
+            ),
         ),
         (
-            "Firma ausgeschlossen",
-            "wegen der Firma ausgeschlossen. Prüfe die Suchoptionen.",
+            tr!("Excluded company", "Firma ausgeschlossen"),
+            tr!(
+                "excluded by company. Check search options.",
+                "wegen der Firma ausgeschlossen. Prüfe die Suchoptionen."
+            ),
         ),
     ];
     let mut most = 0;
@@ -394,11 +465,22 @@ fn empty_hint(run: &Run) -> String {
         }
     }
     if most > 0 {
-        format!("{} {suggestion}", counted(most, "Stelle", "Stellen"))
+        format!(
+            "{} {suggestion}",
+            counted(most, tr!("Job", "Stelle"), tr!("Jobs", "Stellen"))
+        )
     } else if !run.failed.is_empty() {
-        "Einige Quellen fehlen. Wiederhole die Abfrage.".into()
+        tr!(
+            "Some sources are missing. Try again.",
+            "Einige Quellen fehlen. Wiederhole die Abfrage."
+        )
+        .into()
     } else {
-        "Keine passenden Stellen gefunden. Versuche ein anderes Stichwort.".into()
+        tr!(
+            "No matching jobs. Try another keyword.",
+            "Keine passenden Stellen gefunden. Versuche ein anderes Stichwort."
+        )
+        .into()
     }
 }
 
@@ -408,13 +490,15 @@ fn summary(ui: &mut Ui, w: &Workspace, run: &Run, excluded: usize) -> String {
         .query
         .trim_matches(|c: char| c == '·' || c.is_whitespace());
     let title = match query {
-        "" if !run.ok.is_empty() && run.ok.iter().all(|s| s.name == "Demo") => "Offline-Demo",
-        "" => "Suche ohne Stichwort",
+        "" if !run.ok.is_empty() && run.ok.iter().all(|s| s.name == "Demo") => {
+            tr!("Offline demo", "Offline-Demo")
+        }
+        "" => tr!("Search without a keyword", "Suche ohne Stichwort"),
         query => query,
     };
     let mut when = run.time.clone();
     if run.scheduled {
-        when.push_str(" · geplante Suche");
+        when.push_str(tr!(" · scheduled search", " · geplante Suche"));
     }
     ui.horizontal_wrapped(|ui| {
         design::section(ui, title);
@@ -424,7 +508,10 @@ fn summary(ui: &mut Ui, w: &Workspace, run: &Run, excluded: usize) -> String {
         ui.spacing_mut().interact_size.y = 22.;
         let hits = w.represented(&run.keys).count();
         let fresh = w.represented(&run.fresh).count();
-        let count = format!("{hits} Treffer · {fresh} neu");
+        let count = tr_format!(
+            "{hits} results · {fresh} new",
+            "{hits} Treffer · {fresh} neu"
+        );
         if fresh > 0 {
             design::badge(ui, count, design::Tone::Success);
         } else {
@@ -432,13 +519,30 @@ fn summary(ui: &mut Ui, w: &Workspace, run: &Run, excluded: usize) -> String {
         }
         let failed = run.failed.len();
         if failed > 0 {
-            design::hint(ui, format!("{excluded} ausgeschlossen"));
-            design::badge(ui, format!("{failed} Quellenfehler"), design::Tone::Warning);
+            design::hint(
+                ui,
+                tr_format!("{excluded} excluded", "{excluded} ausgeschlossen"),
+            );
+            design::badge(
+                ui,
+                tr_format!("{failed} source errors", "{failed} Quellenfehler"),
+                design::Tone::Warning,
+            );
         } else {
-            design::hint(ui, format!("{excluded} ausgeschlossen · 0 Quellenfehler"));
+            design::hint(
+                ui,
+                tr_format!(
+                    "{excluded} excluded · 0 source errors",
+                    "{excluded} ausgeschlossen · 0 Quellenfehler"
+                ),
+            );
         }
         if run.logs.last().is_some_and(|s| s == "Suche abgebrochen") {
-            design::badge(ui, "Suche abgebrochen", design::Tone::Warning);
+            design::badge(
+                ui,
+                tr!("Search canceled", "Suche abgebrochen"),
+                design::Tone::Warning,
+            );
         }
     });
     format!("{title} · {when}")
@@ -450,32 +554,47 @@ fn report(ui: &mut Ui, run: &Run) {
     if run.logs.is_empty() {
         return;
     }
-    egui::CollapsingHeader::new(format!("Quellenprotokoll · {}", run.logs.len()))
-        .id_salt("source_log")
-        .show(ui, |ui| {
-            let failed: BTreeSet<_> = run.failed.iter().map(Source::label).collect();
-            let (problems, other): (Vec<_>, Vec<_>) = run.logs.iter().partition(|line| {
-                line.split_once(": ")
-                    .is_some_and(|(source, _)| failed.contains(source))
-            });
-            let has_problems = !problems.is_empty();
-            if has_problems {
-                ui.label(
-                    design::bold(ui, "Fehlende oder unvollständige Quellen", 17.)
-                        .color(ui.visuals().error_fg_color),
-                );
-                for line in problems {
-                    log_line(ui, line);
-                }
-            }
-            if has_problems && !other.is_empty() {
-                ui.separator();
-                ui.label(design::bold(ui, "Weitere Meldungen", 17.));
-            }
-            for line in other {
+    egui::CollapsingHeader::new(tr_format!(
+        "Source log · {}",
+        "Quellenprotokoll · {}",
+        run.logs.len()
+    ))
+    .id_salt("source_log")
+    .show(ui, |ui| {
+        let failed: BTreeSet<_> = run.failed.iter().map(Source::label).collect();
+        let (problems, other): (Vec<_>, Vec<_>) = run.logs.iter().partition(|line| {
+            line.split_once(": ")
+                .is_some_and(|(source, _)| failed.contains(source))
+        });
+        let has_problems = !problems.is_empty();
+        if has_problems {
+            ui.label(
+                design::bold(
+                    ui,
+                    tr!(
+                        "Missing or incomplete sources",
+                        "Fehlende oder unvollständige Quellen"
+                    ),
+                    17.,
+                )
+                .color(ui.visuals().error_fg_color),
+            );
+            for line in problems {
                 log_line(ui, line);
             }
-        });
+        }
+        if has_problems && !other.is_empty() {
+            ui.separator();
+            ui.label(design::bold(
+                ui,
+                tr!("More messages", "Weitere Meldungen"),
+                17.,
+            ));
+        }
+        for line in other {
+            log_line(ui, line);
+        }
+    });
 }
 
 fn log_line(ui: &mut Ui, line: &str) {
@@ -499,7 +618,7 @@ fn log_line(ui: &mut Ui, line: &str) {
 }
 
 fn exclusions(ui: &mut Ui, run: &Run, excluded: usize) {
-    egui::CollapsingHeader::new(format!("Ausgeschlossene Treffer · {excluded}"))
+    egui::CollapsingHeader::new(tr_format!("Excluded results · {excluded}", "Ausgeschlossene Treffer · {excluded}"))
         .id_salt("excluded")
         .show(ui, |ui| {
             for group in &run.excluded {
@@ -509,12 +628,12 @@ fn exclusions(ui: &mut Ui, run: &Run, excluded: usize) {
                 }
                 let rest = group.count.saturating_sub(group.examples.len());
                 if rest > 0 {
-                    design::hint(ui, format!("und {rest} weitere"));
+                    design::hint(ui, tr_format!("and {rest} more", "und {rest} weitere"));
                 }
             }
             design::hint(
                 ui,
-                "Die Vorgaben stehen auf der Seite „Suche“. Eine erneute Suche berücksichtigt Änderungen.",
+                tr!("Change your criteria under “Search”. Changes take effect on your next search.", "Die Vorgaben stehen auf der Seite „Suche“. Eine erneute Suche berücksichtigt Änderungen."),
             );
         });
 }

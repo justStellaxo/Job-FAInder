@@ -113,12 +113,22 @@ const PHRASES: &[&str] = &[
 ];
 
 pub fn read(path: &Path) -> Result<Vec<Lead>> {
-    let size = path.metadata().context("Datei nicht lesbar.")?.len();
-    ensure!(size <= MAX_FILE, "Datei größer als 25 MB.");
-    let leads = parse(&std::fs::read(path).context("Datei nicht lesbar.")?);
+    let size = path
+        .metadata()
+        .context(tr!("Cannot read file.", "Datei nicht lesbar."))?
+        .len();
+    ensure!(
+        size <= MAX_FILE,
+        tr!("File exceeds 25 MB.", "Datei größer als 25 MB.")
+    );
+    let leads =
+        parse(&std::fs::read(path).context(tr!("Cannot read file.", "Datei nicht lesbar."))?);
     ensure!(
         !leads.is_empty(),
-        "Keine Links zu Stellen gefunden. Gelesen werden .eml-Dateien mit HTML-Teil."
+        tr!(
+            "No job links found. Use .eml files containing HTML.",
+            "Keine Links zu Stellen gefunden. Gelesen werden .eml-Dateien mit HTML-Teil."
+        )
     );
     Ok(leads)
 }

@@ -262,8 +262,12 @@ pub fn scan(dir: &Path, seen: &BTreeSet<String>) -> Result<Vec<Message>> {
 }
 
 fn scan_bounded(dir: &Path, seen: &BTreeSet<String>, limits: Limits) -> Result<Vec<Message>> {
-    let meta = fs::symlink_metadata(dir).context("Ordner nicht lesbar.")?;
-    ensure!(meta.is_dir(), "Pfad ist kein Ordner.");
+    let meta =
+        fs::symlink_metadata(dir).context(tr!("Cannot read folder.", "Ordner nicht lesbar."))?;
+    ensure!(
+        meta.is_dir(),
+        tr!("Path is not a folder.", "Pfad ist kein Ordner.")
+    );
 
     let max_entries = limits.max_files.saturating_mul(10).max(limits.max_files);
     let mut visited = 0;
@@ -303,7 +307,7 @@ fn collect_eml_paths(
     visited: &mut usize,
     out: &mut Vec<PathBuf>,
 ) -> Result<()> {
-    let entries = fs::read_dir(dir).context("Ordner nicht lesbar.")?;
+    let entries = fs::read_dir(dir).context(tr!("Cannot read folder.", "Ordner nicht lesbar."))?;
     let mut children: Vec<(PathBuf, fs::FileType)> = Vec::new();
     for entry in entries.flatten() {
         if *visited >= max_entries {

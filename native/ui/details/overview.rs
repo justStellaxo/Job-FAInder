@@ -13,31 +13,32 @@ pub(super) fn heading(ui: &mut Ui, e: &Entry, original: &Job, board: Option<&Sou
         || changed_text(&original.location, &e.job.location)
     {
         let role = if original.title.trim().is_empty() {
-            "Stelle ohne Titel"
+            tr!("Untitled job", "Stelle ohne Titel")
         } else {
             original.title.as_str()
         };
-        let employer = original_employer.unwrap_or("Arbeitgeber nicht angegeben");
+        let employer = original_employer
+            .unwrap_or(tr!("Employer not specified", "Arbeitgeber nicht angegeben"));
         let place = if original.location.trim().is_empty() {
-            "Ort nicht angegeben"
+            tr!("Location not specified", "Ort nicht angegeben")
         } else {
             original.location.as_str()
         };
-        design::hint(ui, "Bei der Bewerbung");
+        design::hint(ui, tr!("When applying", "Bei der Bewerbung"));
         design::section(ui, format!("{role} · {employer} · {place}"));
         ui.add_space(5.);
-        design::hint(ui, "Aktuelle Anzeige");
+        design::hint(ui, tr!("Current listing", "Aktuelle Anzeige"));
     }
     let title = if !e.job.title.trim().is_empty() {
         &e.job.title
     } else if e.initiative {
-        "Initiativbewerbung"
+        tr!("Speculative application", "Initiativbewerbung")
     } else {
-        "Stelle ohne Titel"
+        tr!("Untitled job", "Stelle ohne Titel")
     };
     design::title(ui, title);
     let place = if e.job.location.is_empty() {
-        "Ort nicht angegeben"
+        tr!("Location not specified", "Ort nicht angegeben")
     } else {
         &e.job.location
     };
@@ -47,19 +48,32 @@ pub(super) fn heading(ui: &mut Ui, e: &Entry, original: &Job, board: Option<&Sou
             format!("{}  ·  {place}", e.employer_label()),
             18.,
         ));
-        design::hint(ui, format!("{}  ·  {}", e.job.mode().label(), e.job.source));
+        design::hint(
+            ui,
+            format!(
+                "{}  ·  {}",
+                crate::language::label(e.job.mode().label()),
+                crate::language::label(&e.job.source)
+            ),
+        );
     });
     if let Some(day) = parse_date(&e.job.details.expires) {
         let today = Local::now().date_naive();
         let date = day.format("%d.%m.%Y");
         let text = if day < today {
-            format!("Bewerbungsfrist abgelaufen · {date}")
+            tr_format!(
+                "Application deadline passed · {date}",
+                "Bewerbungsfrist abgelaufen · {date}"
+            )
         } else if e.closed || !e.missing_since.is_empty() {
-            format!("Ursprüngliche Bewerbungsfrist {date}")
+            tr_format!(
+                "Original application deadline {date}",
+                "Ursprüngliche Bewerbungsfrist {date}"
+            )
         } else if day == today {
-            format!("Bewerbungsfrist heute · {date}")
+            tr_format!("Apply today · {date}", "Bewerbungsfrist heute · {date}")
         } else {
-            format!("Bewerbungsfrist {date}")
+            tr_format!("Apply by {date}", "Bewerbungsfrist {date}")
         };
         let tone = if day <= today {
             design::Tone::Warning
@@ -69,15 +83,24 @@ pub(super) fn heading(ui: &mut Ui, e: &Entry, original: &Job, board: Option<&Sou
         design::badge(ui, text, tone);
     }
     if let Some(reference) = e.job.page_reference() {
-        design::hint(ui, format!("Stellenkennung: {reference}"));
+        design::hint(
+            ui,
+            tr_format!("Job ID: {reference}", "Stellenkennung: {reference}"),
+        );
     }
     if e.initiative {
-        ui.label("Initiativbewerbung ohne ausgeschriebene Stelle");
+        ui.label(tr!(
+            "Speculative application without a listing",
+            "Initiativbewerbung ohne ausgeschriebene Stelle"
+        ));
     }
     if !e.job.has_description() && web_url(&e.job.url).is_some() {
-        ui.label("Kein Anzeigentext vorhanden. Bitte die Originalanzeige öffnen und prüfen.");
+        ui.label(tr!(
+            "Missing job description. Open and review the original listing.",
+            "Kein Anzeigentext vorhanden. Bitte die Originalanzeige öffnen und prüfen."
+        ));
     } else if e.job.excerpt() {
-        ui.label("Suchhinweis · Der Text ist nur ein Ausschnitt. Ausschreibung und Arbeitgeber direkt auf der Zielseite prüfen.");
+        ui.label(tr!("Job lead · Excerpt only. Check the listing and employer on the destination site.", "Suchhinweis · Der Text ist nur ein Ausschnitt. Ausschreibung und Arbeitgeber direkt auf der Zielseite prüfen."));
     }
     attribution(ui, &e.job, e.board.as_ref());
 }
@@ -102,7 +125,7 @@ pub(super) fn description(ui: &mut Ui, key: &str, e: &Entry, region: &mut Option
         if let Some(short) = preview(&e.job.description) {
             let disclosure = egui::CollapsingHeader::new(design::bold(
                 ui,
-                "Vollständige Stellenbeschreibung",
+                tr!("Full job description", "Vollständige Stellenbeschreibung"),
                 18.,
             ))
             .id_salt(("description", key))
@@ -111,19 +134,22 @@ pub(super) fn description(ui: &mut Ui, key: &str, e: &Entry, region: &mut Option
                 design::paragraph(ui, short);
             }
         } else {
-            design::section(ui, "Stellenbeschreibung");
+            design::section(ui, tr!("Job description", "Stellenbeschreibung"));
             design::paragraph(ui, &e.job.description);
         }
     }
     if let Some(hint) = &e.original_hint {
-        ui.collapsing("Ursprünglicher Suchhinweis", |ui| {
-            ui.label(&hint.source);
-            design::paragraph(ui, hint.text());
-            if hint.mail_notice() {
-                ui.small(&hint.description);
-            }
-            design::explanation(ui, hint.details.summary());
-        });
+        ui.collapsing(
+            tr!("Original job lead", "Ursprünglicher Suchhinweis"),
+            |ui| {
+                ui.label(&hint.source);
+                design::paragraph(ui, hint.text());
+                if hint.mail_notice() {
+                    ui.small(&hint.description);
+                }
+                design::explanation(ui, hint.details.summary());
+            },
+        );
     }
     let summary = e.job.below_heading(&e.read_facts());
     if !summary.is_empty() {
@@ -132,11 +158,14 @@ pub(super) fn description(ui: &mut Ui, key: &str, e: &Entry, region: &mut Option
     ui.horizontal_wrapped(|ui| {
         design::badge(
             ui,
-            format!("Passung zum Profil: {} %", e.score),
+            tr_format!("Profile match: {}%", "Passung zum Profil: {} %", e.score),
             design::Tone::Accent,
         );
         if !e.reasons.is_empty() {
-            let title = "Wie wird die Passung berechnet?";
+            let title = tr!(
+                "How is the match calculated?",
+                "Wie wird die Passung berechnet?"
+            );
             // A collapsing header takes its full width even in a wrapping
             // layout. Move it below the score when space is tight.
             let size = ui
@@ -166,10 +195,10 @@ pub(super) fn description(ui: &mut Ui, key: &str, e: &Entry, region: &mut Option
         }
     });
     let known: Vec<_> = [
-        ("Erfasst am", &e.first_seen),
-        ("Zuletzt geladen", &e.last_seen),
-        ("Fundort", &e.origin),
-        ("Geprüft", &e.checked),
+        (tr!("Added on", "Erfasst am"), &e.first_seen),
+        (tr!("Last loaded", "Zuletzt geladen"), &e.last_seen),
+        (tr!("Listing", "Fundort"), &e.origin),
+        (tr!("Reviewed", "Geprüft"), &e.checked),
     ]
     .into_iter()
     .filter(|(_, s)| !s.is_empty())

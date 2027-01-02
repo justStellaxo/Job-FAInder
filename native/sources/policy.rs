@@ -14,10 +14,10 @@ pub enum Access {
 impl Access {
     pub fn label(self) -> &'static str {
         match self {
-            Self::Api => "Schnittstelle",
+            Self::Api => tr!("API", "Schnittstelle"),
             Self::Feed => "Feed",
-            Self::Search => "Lokale Suche",
-            Self::External => "Nur extern",
+            Self::Search => tr!("Local search", "Lokale Suche"),
+            Self::External => tr!("External only", "Nur extern"),
         }
     }
 }

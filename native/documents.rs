@@ -38,12 +38,20 @@ pub struct Output {
 
 impl Output {
     pub fn for_format(path: &Path, extension: &str) -> Result<Self> {
-        ensure!(path.file_name().is_some(), "Der Dateiname fehlt.");
-        let mut path =
-            std::path::absolute(path).context("Bitte einen anderen Zielordner wählen.")?;
+        ensure!(
+            path.file_name().is_some(),
+            tr!("Missing filename.", "Der Dateiname fehlt.")
+        );
+        let mut path = std::path::absolute(path).context(tr!(
+            "Choose another destination folder.",
+            "Bitte einen anderen Zielordner wählen."
+        ))?;
         ensure!(
             !path.is_dir(),
-            "Bitte einen Dateinamen wählen. Der gewählte Name gehört zu einem Ordner."
+            tr!(
+                "Enter a filename. The name belongs to a folder.",
+                "Bitte einen Dateinamen wählen. Der gewählte Name gehört zu einem Ordner."
+            )
         );
         let appended = path.extension().is_none();
         if appended {
@@ -56,17 +64,26 @@ impl Output {
                         (extension, actual.as_str()),
                         ("md", "markdown") | ("txt", "text")
                     ),
-                "Die Dateiendung passt nicht zum gewählten Format. Speichere die Datei mit der Endung .{extension}."
+                "{}",
+                tr_format!(
+                    "Wrong extension for this format. Save with the .{extension} extension.",
+                    "Die Dateiendung passt nicht zum gewählten Format. Speichere die Datei mit der Endung .{extension}."
+                )
             );
         }
         // A file that appears while an export is running was never
         // selected for replacement in the dialog.
-        let new_only = !path.try_exists().context(
-            "Der Zielordner konnte nicht geprüft werden. Bitte einen anderen Ordner wählen.",
-        )?;
+        let new_only = !path.try_exists().context(tr!(
+            "Could not check destination folder. Choose another.",
+            "Der Zielordner konnte nicht geprüft werden. Bitte einen anderen Ordner wählen."
+        ))?;
         ensure!(
             !appended || new_only,
-            "Der Name mit der Endung .{extension} ist bereits vergeben. Wähle einen anderen Namen oder wähle die vorhandene Datei ausdrücklich aus."
+            "{}",
+            tr_format!(
+                "A file with the .{extension} extension already exists. Choose a new name or explicitly select the existing file.",
+                "Der Name mit der Endung .{extension} ist bereits vergeben. Wähle einen anderen Namen oder wähle die vorhandene Datei ausdrücklich aus."
+            )
         );
         Ok(Self { path, new_only })
     }
@@ -104,14 +121,14 @@ fn write_atomic(
     crate::private_files::check_output(path)?;
     let mut name = path
         .file_name()
-        .context("Der Dateiname fehlt.")?
+        .context(tr!("Missing filename.", "Der Dateiname fehlt."))?
         .to_os_string();
     name.push(format!(".{}.tmp", std::process::id()));
     let temporary = path.with_file_name(name);
     let mut file = crate::private_files::writable()
         .create_new(true)
         .open(&temporary)
-        .context("Im Zielordner kann nicht geschrieben werden. Bitte einen anderen Ordner mit Schreibzugriff wählen.")?;
+        .context(tr!("Cannot write to the destination folder. Choose a writable folder.", "Im Zielordner kann nicht geschrieben werden. Bitte einen anderen Ordner mit Schreibzugriff wählen."))?;
     let written = file.write_all(bytes).and_then(|()| file.sync_all());
     drop(file);
     if written.is_ok()
@@ -124,12 +141,12 @@ fn write_atomic(
         return tempfile::TempPath::try_from_path(temporary)?
             .persist_noclobber(path)
             .map_err(std::io::Error::from)
-            .context("Die Datei konnte nicht neu angelegt werden. Bitte einen anderen Namen oder Ordner wählen.");
+            .context(tr!("Could not create file. Choose another name or folder.", "Die Datei konnte nicht neu angelegt werden. Bitte einen anderen Namen oder Ordner wählen."));
     }
     if let Err(error) = written.and_then(|()| fs::rename(&temporary, path)) {
         let _ = fs::remove_file(&temporary);
         return Err(error).context(
-            "Die Datei konnte nicht gespeichert werden. Bitte die Datei in anderen Programmen schließen oder einen anderen Ordner wählen.",
+            tr!("Could not save file. Close it in other programs or choose another folder.", "Die Datei konnte nicht gespeichert werden. Bitte die Datei in anderen Programmen schließen oder einen anderen Ordner wählen."),
         );
     }
     Ok(())
@@ -138,10 +155,16 @@ fn write_atomic(
 fn load(path: &Path) -> Result<Vec<u8>> {
     let mut bytes = Vec::new();
     fs::File::open(path)
-        .context("Die Datei konnte nicht geöffnet werden.")?
+        .context(tr!(
+            "Could not open file.",
+            "Die Datei konnte nicht geöffnet werden."
+        ))?
         .take(MAX_FILE as u64 + 1)
         .read_to_end(&mut bytes)
-        .context("Die Datei konnte nicht gelesen werden.")?;
+        .context(tr!(
+            "Could not read file.",
+            "Die Datei konnte nicht gelesen werden."
+        ))?;
     Ok(bytes)
 }
 
@@ -176,17 +199,37 @@ pub fn attachment(path: &Path) -> Result<(String, Vec<u8>)> {
     match kind(path).as_str() {
         "pdf" => {}
         "jpg" | "jpeg" | "png" => bail!(
-            "„{name}“ ist ein Bild. Bitte zuerst als PDF speichern, in Windows über Drucken und „Microsoft Print to PDF“."
+            "{}",
+            tr_format!(
+                "“{name}” is an image. Save it as a PDF first. On Windows, print with Microsoft Print to PDF.",
+                "„{name}“ ist ein Bild. Bitte zuerst als PDF speichern, in Windows über Drucken und „Microsoft Print to PDF“."
+            )
         ),
-        _ => bail!("„{name}“ ist kein PDF. Anlagen bitte als PDF speichern."),
+        _ => bail!(
+            "{}",
+            tr_format!(
+                "“{name}” is not a PDF. Save attachments as PDF.",
+                "„{name}“ ist kein PDF. Anlagen bitte als PDF speichern."
+            )
+        ),
     }
     let bytes = load(path).with_context(|| format!("„{name}“ konnte nicht gelesen werden. Bitte die Datei und die Leserechte prüfen und erneut hinzufügen."))?;
     ensure!(
         bytes.len() <= MAX_FILE,
-        "„{name}“ ist größer als 10 MB. Bitte verkleinert speichern."
+        "{}",
+        tr_format!(
+            "“{name}” exceeds 10 MB. Save a smaller copy.",
+            "„{name}“ ist größer als 10 MB. Bitte verkleinert speichern."
+        )
     );
     crate::cv::check_pdf(bytes.clone()).map_err(|error| {
-        anyhow::anyhow!("„{name}“ – {error} Bitte ein lesbares PDF hinzufügen.")
+        anyhow::anyhow!(
+            "{}",
+            tr_format!(
+                "“{name}” – {error} Add a readable PDF.",
+                "„{name}“ – {error} Bitte ein lesbares PDF hinzufügen."
+            )
+        )
     })?;
     Ok((name, bytes))
 }
@@ -262,11 +305,17 @@ pub fn open(path: &Path) -> Result<()> {
     } else {
         Command::new("xdg-open")
     };
-    ensure!(path.is_file(), "Die Datei ist nicht mehr vorhanden.");
-    command
-        .arg(path)
-        .spawn()
-        .context("Die Datei konnte nicht geöffnet werden.")?;
+    ensure!(
+        path.is_file(),
+        tr!(
+            "File no longer available.",
+            "Die Datei ist nicht mehr vorhanden."
+        )
+    );
+    command.arg(path).spawn().context(tr!(
+        "Could not open file.",
+        "Die Datei konnte nicht geöffnet werden."
+    ))?;
     Ok(())
 }
 

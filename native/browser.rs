@@ -253,7 +253,10 @@ impl Document {
             .collect();
         ensure!(
             !ext.is_empty() && name.to_lowercase().ends_with(ext) && bytes.len() <= LIMIT,
-            "Für das Formular ist eine PDF- oder DOCX-Datei bis 10 MiB nötig."
+            tr!(
+                "The form requires a PDF or DOCX up to 10 MiB.",
+                "Für das Formular ist eine PDF- oder DOCX-Datei bis 10 MiB nötig."
+            )
         );
         Ok(Self { name, mime, bytes })
     }
@@ -271,15 +274,24 @@ pub fn assist(
     send: bool,
 ) -> Result<Outcome> {
     static ACTIVE: Mutex<()> = Mutex::new(());
-    let _guard = ACTIVE
-        .try_lock()
-        .map_err(|_| anyhow!("Eine Formularassistenz ist bereits aktiv."))?;
+    let _guard = ACTIVE.try_lock().map_err(|_| {
+        anyhow!(tr!(
+            "A form assistant is already active.",
+            "Eine Formularassistenz ist bereits aktiv."
+        ))
+    })?;
     ensure!(
         !title.trim().is_empty(),
-        "Kein Stellentitel zum Vergleichen. Bitte selbst im Browser bewerben."
+        tr!(
+            "No job title to compare. Apply manually in your browser.",
+            "Kein Stellentitel zum Vergleichen. Bitte selbst im Browser bewerben."
+        )
     );
     let mut page = cdp::Page::for_posting(title).map_err(|_| {
-        anyhow!("Chrome/Chromium konnte nicht isoliert gestartet werden. Bitte manuell bewerben.")
+        anyhow!(tr!(
+            "Could not start Chrome or Chromium in isolation. Apply manually.",
+            "Chrome/Chromium konnte nicht isoliert gestartet werden. Bitte manuell bewerben."
+        ))
     })?;
     let args = arguments(title, company, contact, cv);
     Ok(drive(

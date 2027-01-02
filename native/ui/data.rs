@@ -186,9 +186,11 @@ impl Preview {
                 preview.issues.push((record, Problem::Invalid));
             }
             if preview.samples.len() < 3 {
-                preview
-                    .samples
-                    .push(format!("Zeile {line} · {}", summary(&e)));
+                preview.samples.push(tr_format!(
+                    "Row {line} · {}",
+                    "Zeile {line} · {}",
+                    summary(&e)
+                ));
             }
             preview.accepted.push(index);
         }
@@ -197,10 +199,15 @@ impl Preview {
 
     fn counts(&self, sheet: &Sheet) -> String {
         let added = self.accepted.len();
-        format!(
+        tr_format!(
+            "{} imported · {} skipped",
             "{} übernommen · {} ausgelassen",
-            counted(added, "Stelle", "Stellen"),
-            counted(sheet.records.len() - added, "Zeile", "Zeilen")
+            counted(added, tr!("Job", "Stelle"), tr!("Jobs", "Stellen")),
+            counted(
+                sheet.records.len() - added,
+                tr!("Row", "Zeile"),
+                tr!("Rows", "Zeilen")
+            )
         )
     }
 
@@ -208,27 +215,41 @@ impl Preview {
         let (line, index) = sheet.records[record];
         let Some((e, warnings)) = index.and_then(|i| sheet.checked_entry(&sheet.rows[i])) else {
             let why = match problem {
-                Problem::Empty => "leere Zeile",
-                Problem::Extra => "mehr Werte als Spalten · Trennzeichen und Überschriften prüfen",
-                _ => "Titel und Arbeitgeber fehlen",
+                Problem::Empty => tr!("empty row", "leere Zeile"),
+                Problem::Extra => tr!(
+                    "more values than columns · check delimiter and headers",
+                    "mehr Werte als Spalten · Trennzeichen und Überschriften prüfen"
+                ),
+                _ => tr!("Missing title and employer", "Titel und Arbeitgeber fehlen"),
             };
-            return format!("Zeile {line} · ausgelassen · {why}");
+            return tr_format!(
+                "Row {line} · skipped · {why}",
+                "Zeile {line} · ausgelassen · {why}"
+            );
         };
         let mut text = match problem {
-            Problem::Existing => format!(
+            Problem::Existing => tr_format!(
+                "Row {line} · skipped · already in profile · {}",
                 "Zeile {line} · ausgelassen · bereits im Profil · {}",
                 summary(&e)
             ),
             Problem::Duplicate(first) => {
-                format!("Zeile {line} · ausgelassen · doppelt mit Zeile {first}")
+                tr_format!(
+                    "Row {line} · skipped · duplicate of row {first}",
+                    "Zeile {line} · ausgelassen · doppelt mit Zeile {first}"
+                )
             }
-            _ => format!("Zeile {line} · übernommen als „{}“", e.status),
+            _ => tr_format!(
+                "Row {line} · imported as “{}”",
+                "Zeile {line} · übernommen als „{}“",
+                e.status
+            ),
         };
         if !warnings.is_empty() {
-            text.push_str(" · Ungültig: ");
+            text.push_str(tr!(" · Invalid: ", " · Ungültig: "));
             text.push_str(&warnings.join(", "));
             if problem == Problem::Invalid {
-                text.push_str(" · nur in den Notizen");
+                text.push_str(tr!(" · in notes only", " · nur in den Notizen"));
             }
         }
         text
@@ -243,7 +264,7 @@ fn publish_csv(path: &Path, text: &str, transfer: &Transfer) -> Result<()> {
 fn write_table(output: &documents::Output, text: &str, transfer: &Transfer) -> Result<()> {
     transfer.check()?;
     output.write_when(text.as_bytes(), || transfer.commit()).context(
-        "CSV konnte nicht gespeichert werden. Datei in Excel schließen oder einen anderen Ordner mit Schreibzugriff wählen."
+        tr!("Could not save CSV. Close the file in Excel or choose another writable folder.", "CSV konnte nicht gespeichert werden. Datei in Excel schließen oder einen anderen Ordner mit Schreibzugriff wählen.")
     )
 }
 
@@ -261,7 +282,7 @@ impl App {
     pub(super) fn export_csv(&mut self, path: &Path, all: bool) -> Result<()> {
         let output = documents::Output::for_format(path, "csv")?;
         self.run_transfer(
-            "CSV-Tabelle wird gespeichert …",
+            tr!("Saving CSV…", "CSV-Tabelle wird gespeichert …"),
             Anchor::Export(all),
             move |_, transfer, w, _| {
                 let entries = w.entries.values().take_while(|_| !transfer.cancelled());
@@ -279,7 +300,10 @@ impl App {
                 };
                 write_table(&output, &table, transfer)?;
                 Ok(Box::new(|app| {
-                    app.saved("CSV exportiert · enthält Notizen und Bewerbungsstatus");
+                    app.saved(tr!(
+                        "CSV exported · Includes notes and application status",
+                        "CSV exportiert · enthält Notizen und Bewerbungsstatus"
+                    ));
                     Ok(())
                 }))
             },
@@ -290,7 +314,10 @@ impl App {
         let path = path.to_owned();
         let id = self.id;
         self.run_transfer(
-            "CSV lesen und Vorschau vorbereiten …",
+            tr!(
+                "Reading CSV and preparing preview…",
+                "CSV lesen und Vorschau vorbereiten …"
+            ),
             Anchor::Table,
             move |_, transfer, w, _| {
                 let sheet = Sheet::open(&path, transfer)?;
@@ -303,7 +330,10 @@ impl App {
                 };
                 Ok(Box::new(move |app| {
                     app.data.table = Some(table);
-                    app.saved("Tabelle gelesen · Spalten und Vorschau prüfen");
+                    app.saved(tr!(
+                        "Table loaded · Check columns and preview",
+                        "Tabelle gelesen · Spalten und Vorschau prüfen"
+                    ));
                     Ok(())
                 }))
             },
@@ -316,7 +346,7 @@ impl App {
             .data
             .table
             .as_mut()
-            .context("Bitte Tabelle auswählen.")?;
+            .context(tr!("Select a table.", "Bitte Tabelle auswählen."))?;
         table.paused = true;
         let target = table
             .sheet
@@ -326,10 +356,13 @@ impl App {
             .position(|(now, old)| now != old)
             .map_or(Anchor::Table, Anchor::Column);
         self.run_transfer(
-            "Spaltenzuordnung prüfen …",
+            tr!("Review column mapping…", "Spaltenzuordnung prüfen …"),
             target,
             move |_, transfer, w, data| {
-                let table = data.table.as_ref().context("Bitte Tabelle auswählen.")?;
+                let table = data
+                    .table
+                    .as_ref()
+                    .context(tr!("Select a table.", "Bitte Tabelle auswählen."))?;
                 let preview = Preview::new(w, &table.sheet, transfer)?;
                 let basis = basis(id, w, &table.sheet);
                 Ok(Box::new(move |app| {
@@ -339,7 +372,7 @@ impl App {
                         table.basis = basis;
                         table.paused = false;
                     }
-                    app.saved("Vorschau aktualisiert");
+                    app.saved(tr!("Preview updated", "Vorschau aktualisiert"));
                     Ok(())
                 }))
             },
@@ -348,8 +381,8 @@ impl App {
 
     fn import_table(&mut self) -> Result<()> {
         let id = self.id;
-        self.run_transfer("Tabelle prüfen und Stellen übernehmen …", Anchor::Table, move |db, transfer, w, data| {
-            let table = data.table.as_ref().context("Bitte Tabelle auswählen.")?;
+        self.run_transfer(tr!("Checking table and importing jobs…", "Tabelle prüfen und Stellen übernehmen …"), Anchor::Table, move |db, transfer, w, data| {
+            let table = data.table.as_ref().context(tr!("Select a table.", "Bitte Tabelle auswählen."))?;
             let sheet = &table.sheet;
             // A change in the profile must never silently alter the previewed list.
             let checked = Preview::new(w, sheet, transfer)?;
@@ -362,7 +395,7 @@ impl App {
                         table.page = 0;
                         table.paused = false;
                     }
-                    app.status = "Profil geändert · Vorschau bitte erneut prüfen".into();
+                    app.status = tr!("Profile changed · Review the preview again", "Profil geändert · Vorschau bitte erneut prüfen").into();
                     Ok(())
                 }));
             }
@@ -371,17 +404,17 @@ impl App {
             for &index in &checked.accepted {
                 transfer.check()?;
                 let Some(mut e) = sheet.entry(&sheet.rows[index]) else {
-                    return Err(anyhow!("Spaltenzuordnung bitte erneut prüfen."));
+                    return Err(anyhow!(tr!("Check the column mapping again.", "Spaltenzuordnung bitte erneut prüfen.")));
                 };
-                log(&mut e, "Aus einer Tabelle übernommen".into());
+                log(&mut e, tr!("Imported from a table", "Aus einer Tabelle übernommen").into());
                 let known = |k: &str| w.entries.contains_key(k) || keys.contains(k);
                 let Some((key, e)) = outside(&w.profile, known, e) else {
-                    return Err(anyhow!("Stelle bereits vorhanden. Vorschau bitte erneut prüfen."));
+                    return Err(anyhow!(tr!("Job already exists. Review the preview again.", "Stelle bereits vorhanden. Vorschau bitte erneut prüfen.")));
                 };
                 keys.insert(key.clone());
                 added.push((key, e));
             }
-            db.add_entries(id, &added).context("Tabelle konnte nicht übernommen werden. Bitte freien Speicher und Schreibrechte prüfen und erneut versuchen.")?;
+            db.add_entries(id, &added).context(tr!("Could not import table. Check free space and write permissions, then try again.", "Tabelle konnte nicht übernommen werden. Bitte freien Speicher und Schreibrechte prüfen und erneut versuchen."))?;
             let message = checked.counts(sheet);
             w.entries.extend(added);
             data.table = None;
@@ -401,24 +434,24 @@ impl App {
         let sheet = &mut table.sheet;
         let (mut run, mut cancel, mut refresh) = (false, false, false);
         ui.group(|ui| {
-            ui.strong(format!("Tabelle mit {}", counted(sheet.records.len(), "Datenzeile", "Datenzeilen")));
-            ui.label("Spalten zuordnen. Titel oder Arbeitgeber ist nötig, der Rest ist freiwillig.");
+            ui.strong(tr_format!("Table with {}", "Tabelle mit {}", counted(sheet.records.len(), tr!("Data row", "Datenzeile"), tr!("Data rows", "Datenzeilen"))));
+            ui.label(tr!("Match columns. Title or employer is required. Other fields are optional.", "Spalten zuordnen. Titel oder Arbeitgeber ist nötig, der Rest ist freiwillig."));
             for (i, ((name, _), column)) in FIELDS.iter().zip(&mut sheet.map).enumerate() {
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(*name);
+                    ui.label(crate::language::label(name));
                     let columns = sheet.header.iter().map(String::as_str);
-                    let choice = results::choice(ui, name, "Nicht übernehmen", column, columns);
+                    let choice = results::choice(ui, name, tr!("Skip", "Nicht übernehmen"), column, columns);
                     Anchor::Column(i).visit(&mut self.focus_content, choice);
                 });
             }
             if basis(self.id, &self.w, sheet) != table.basis {
-                ui.label("Die Vorschau passt noch nicht zu den gewählten Spalten oder zum Profil.");
-                refresh = !table.paused || ui.button("Vorschau aktualisieren").clicked();
-                cancel = ui.button("Tabelle verwerfen").clicked();
+                ui.label(tr!("Preview does not match the selected columns or profile yet.", "Die Vorschau passt noch nicht zu den gewählten Spalten oder zum Profil."));
+                refresh = !table.paused || ui.button(tr!("Refresh preview", "Vorschau aktualisieren")).clicked();
+                cancel = ui.button(tr!("Discard table", "Tabelle verwerfen")).clicked();
                 return;
             }
             let preview = &table.preview;
-            ui.strong(format!("Vorschau · {}", preview.counts(sheet)));
+            ui.strong(tr_format!("Preview · {}", "Vorschau · {}", preview.counts(sheet)));
             for sample in &preview.samples {
                 ui.label(sample);
             }
@@ -427,8 +460,8 @@ impl App {
                 const PAGE: usize = 10;
                 let pages = issues.len().div_ceil(PAGE);
                 let focus_first = ui.horizontal_wrapped(|ui| {
-                    ui.strong(counted(issues.len(), "Zeile mit Hinweisen", "Zeilen mit Hinweisen"));
-                    page_controls(ui, &mut table.page, pages, "Vorherige Hinweise", "Weitere Hinweise")
+                    ui.strong(counted(issues.len(), tr!("row with warnings", "Zeile mit Hinweisen"), tr!("rows with warnings", "Zeilen mit Hinweisen")));
+                    page_controls(ui, &mut table.page, pages, tr!("Previous notices", "Vorherige Hinweise"), tr!("More notices", "Weitere Hinweise"))
                 }).inner;
                 for (i, &issue) in issues.iter().skip(table.page * PAGE).take(PAGE).enumerate() {
                     let text = Preview::issue(sheet, issue);
@@ -444,13 +477,13 @@ impl App {
                         ui.label(text);
                     }
                 }
-                ui.small("Vorhandene Stellen bleiben unverändert. Spalten oben neu zuordnen oder die Tabelle korrigieren und erneut öffnen.");
+                ui.small(tr!("Existing jobs remain unchanged. Remap columns above or fix and reopen the table.", "Vorhandene Stellen bleiben unverändert. Spalten oben neu zuordnen oder die Tabelle korrigieren und erneut öffnen."));
             }
             ui.horizontal_wrapped(|ui| {
                 run = ui
-                    .add_enabled(preview.mapped, egui::Button::new("Zeilen übernehmen"))
+                    .add_enabled(preview.mapped, egui::Button::new(tr!("Import rows", "Zeilen übernehmen")))
                     .clicked();
-                cancel = ui.button("Tabelle verwerfen").clicked();
+                cancel = ui.button(tr!("Discard table", "Tabelle verwerfen")).clicked();
             });
         });
         if refresh && !cancel && !self.busy() {
@@ -460,7 +493,11 @@ impl App {
         }
         if cancel {
             self.data.table = None;
-            self.status = "Vorschau verworfen · keine Stellen übernommen".into();
+            self.status = tr!(
+                "Preview discarded · No jobs imported",
+                "Vorschau verworfen · keine Stellen übernommen"
+            )
+            .into();
             self.return_to_data(Anchor::Table);
         }
         Ok(())
@@ -470,15 +507,18 @@ impl App {
         if Anchor::Restore
             .visit(
                 &mut self.focus_content,
-                ui.button("Sicherung wiederherstellen"),
+                ui.button(tr!("Restore backup", "Sicherung wiederherstellen")),
             )
             .clicked()
             && let Some(path) = self
                 .dialog
                 .clone()
-                .set_title("JobFINDER-Sicherung zur Prüfung auswählen")
-                .add_filter("Sicherung", &["sqlite3"])
-                .add_filter("Alle Dateien", &["*"])
+                .set_title(tr!(
+                    "Choose a JobFINDER backup to verify",
+                    "JobFINDER-Sicherung zur Prüfung auswählen"
+                ))
+                .add_filter(tr!("Backup", "Sicherung"), &["sqlite3"])
+                .add_filter(tr!("All files", "Alle Dateien"), &["*"])
                 .pick_file()
         {
             self.check_backup(&path)?;
@@ -491,13 +531,19 @@ impl App {
         if Anchor::Legacy
             .visit(
                 &mut self.focus_content,
-                ui.button("Alte Datenbank importieren"),
+                ui.button(tr!(
+                    "Import previous database",
+                    "Alte Datenbank importieren"
+                )),
             )
             .clicked()
             && let Some(path) = self
                 .dialog
                 .clone()
-                .set_title("Kopie der SQLite-Datenbank (Stand 0008) auswählen")
+                .set_title(tr!(
+                    "Choose a copy of the SQLite database (version 0008)",
+                    "Kopie der SQLite-Datenbank (Stand 0008) auswählen"
+                ))
                 .pick_file()
         {
             self.import_file(&path)?;
@@ -508,8 +554,8 @@ impl App {
     }
 
     pub(super) fn recovery(&mut self, ui: &mut Ui) -> Result<()> {
-        design::title(ui, "Profil öffnen");
-        Anchor::Paused.notice(&mut self.focus_content, ui, "Geplante Suchen bleiben aus, bis du ein Profil öffnest. Dann können fällige Suchen sofort online starten.");
+        design::title(ui, tr!("Open profile", "Profil öffnen"));
+        Anchor::Paused.notice(&mut self.focus_content, ui, tr!("Scheduled searches stay off until you open a profile. Due searches can then start online immediately.", "Geplante Suchen bleiben aus, bis du ein Profil öffnest. Dann können fällige Suchen sofort online starten."));
         ui.add_space(8.);
         if design::surface(ui, |ui| self.backup_options(ui))? {
             return Ok(());
@@ -518,13 +564,20 @@ impl App {
     }
 
     fn existing_profiles(&mut self, ui: &mut Ui) -> Result<()> {
-        design::section(ui, "Vorhandene Profile");
+        design::section(ui, tr!("Existing profiles", "Vorhandene Profile"));
         design::hint(
             ui,
-            "Beim Öffnen eines Profils bleiben alle anderen Profile unverändert.",
+            tr!(
+                "Opening a profile leaves all other profiles unchanged.",
+                "Beim Öffnen eines Profils bleiben alle anderen Profile unverändert."
+            ),
         );
         for (id, name) in &self.profiles {
-            let button = egui::Button::new(format!("Profil öffnen · {name}")).wrap();
+            let button = egui::Button::new(tr_format!(
+                "Open profile · {name}",
+                "Profil öffnen · {name}"
+            ))
+            .wrap();
             if ui.add(button).clicked() {
                 return self.switch(*id);
             }
@@ -537,22 +590,32 @@ impl App {
         if self.data.backup.is_none() {
             let compact = self.settings_in_bar(ui.ctx());
             if !compact {
-                design::section(ui, "Sicherung und Wiederherstellung");
+                design::section(
+                    ui,
+                    tr!("Backup and restore", "Sicherung und Wiederherstellung"),
+                );
             }
             if !recovery {
                 let details = if compact {
-                    "Notizen und Unterlagen"
+                    tr!("Notes and documents", "Notizen und Unterlagen")
                 } else {
-                    "Notizen, Suchläufen, Lebensläufen, Anlagen und Versandsperren"
+                    tr!(
+                        "notes, search runs, resumes, attachments and submission blocks",
+                        "Notizen, Suchläufen, Lebensläufen, Anlagen und Versandsperren"
+                    )
                 };
-                let scope = RichText::new(format!(
+                let scope = RichText::new(tr_format!(
+                    "JobFINDER backs up all profiles with jobs, applications, drafts, {details}. Excludes API keys and unfinished import data.",
                     "JobFINDER sichert alle Profile mit Stellen, Bewerbungen, Entwürfen, {details}. API-Schlüssel und unfertige Eingaben beim Import sind ausgenommen."
                 ));
                 ui.label(if compact { scope.small() } else { scope });
                 ui.label(
                     design::bold(
                         ui,
-                        "Die Datei ist unverschlüsselt. Speichere sie geschützt.",
+                        tr!(
+                            "This file is unencrypted. Store it securely.",
+                            "Die Datei ist unverschlüsselt. Speichere sie geschützt."
+                        ),
                         17.,
                     )
                     .color(ui.visuals().warn_fg_color),
@@ -560,7 +623,10 @@ impl App {
             }
             design::hint(
                 ui,
-                "Erst nach Prüfung und Bestätigung werden alle lokalen Profile ersetzt.",
+                tr!(
+                    "Local profiles will be replaced only after you review and confirm.",
+                    "Erst nach Prüfung und Bestätigung werden alle lokalen Profile ersetzt."
+                ),
             );
         }
         ui.horizontal_wrapped(|ui| -> Result<()> {
@@ -569,14 +635,20 @@ impl App {
                 && Anchor::Backup
                     .visit(
                         &mut self.focus_content,
-                        design::primary_response(ui, "Sicherung aller Profile erstellen"),
+                        design::primary_response(
+                            ui,
+                            tr!("Back up all profiles", "Sicherung aller Profile erstellen"),
+                        ),
                     )
                     .clicked()
                 && let Some(path) = self
                     .dialog
                     .clone()
-                    .set_title("Unverschlüsselte Sicherung aller Profile speichern")
-                    .add_filter("JobFINDER-Sicherung", &["sqlite3"])
+                    .set_title(tr!(
+                        "Save an unencrypted backup of all profiles",
+                        "Unverschlüsselte Sicherung aller Profile speichern"
+                    ))
+                    .add_filter(tr!("JobFINDER backup", "JobFINDER-Sicherung"), &["sqlite3"])
                     .set_file_name("JobFINDER-Backup.sqlite3")
                     .save_file()
             {
@@ -597,17 +669,28 @@ impl App {
             Anchor::Comparison.notice(
                 &mut self.focus_content,
                 ui,
-                RichText::new("Vor dem Wiederherstellen prüfen").heading(),
+                RichText::new(tr!(
+                    "Review before restoring",
+                    "Vor dem Wiederherstellen prüfen"
+                ))
+                .heading(),
             );
-            design::hint(ui, format!("Ausgewählte Datei · {}", backup.file.display()));
-            ui.label("Die App übernimmt die geprüfte Kopie aus der Vorschau. Bei Änderungen bitte die Datei erneut auswählen.");
+            design::hint(
+                ui,
+                tr_format!(
+                    "Selected file · {}",
+                    "Ausgewählte Datei · {}",
+                    backup.file.display()
+                ),
+            );
+            ui.label(tr!("The app imports the reviewed preview copy. Select the file again if it changes.", "Die App übernimmt die geprüfte Kopie aus der Vorschau. Bei Änderungen bitte die Datei erneut auswählen."));
             let sides = [
                 (
-                    "Auf diesem Rechner",
+                    tr!("On this computer", "Auf diesem Rechner"),
                     backup.current.as_ref().map(|(p, n)| (p, *n)),
                 ),
                 (
-                    "Geprüfte Sicherung",
+                    tr!("Verified backup", "Geprüfte Sicherung"),
                     Some((&backup.profiles, backup.attempts)),
                 ),
             ];
@@ -615,30 +698,42 @@ impl App {
                 let (title, data) = sides[index];
                 ui.label(design::bold(ui, title, 18.));
                 let Some((profiles, attempts)) = data else {
-                    ui.label("Die lokalen Daten lassen sich nicht vollständig zählen. Die Wiederherstellung bleibt möglich.");
+                    ui.label(tr!("Some local data could not be counted. You can still restore a backup.", "Die lokalen Daten lassen sich nicht vollständig zählen. Die Wiederherstellung bleibt möglich."));
                     return;
                 };
                 ui.label(format!(
                     "{}, {}",
-                    counted(profiles.len(), "Profil", "Profile"),
-                    counted(attempts, "Versandsperre", "Versandsperren")
+                    counted(
+                        profiles.len(),
+                        tr!("Profile", "Profil"),
+                        tr!("Profiles", "Profile")
+                    ),
+                    counted(
+                        attempts,
+                        tr!("Sending blocked", "Versandsperre"),
+                        tr!("Sending restrictions", "Versandsperren")
+                    )
                 ));
                 for p in profiles {
                     ui.label(format!(
                         "{}: {}, {}, {}, {}{}",
                         p.name,
-                        counted(p.jobs, "Stelle", "Stellen"),
-                        counted(p.runs, "Suchlauf", "Suchläufe"),
+                        counted(p.jobs, tr!("Job", "Stelle"), tr!("Jobs", "Stellen")),
+                        counted(
+                            p.runs,
+                            tr!("Search run", "Suchlauf"),
+                            tr!("Search runs", "Suchläufe")
+                        ),
                         if p.unreadable {
-                            "Profil nicht lesbar"
+                            tr!("Unreadable profile", "Profil nicht lesbar")
                         } else if p.cv {
-                            "mit Lebenslauf"
+                            tr!("with resume", "mit Lebenslauf")
                         } else {
-                            "ohne Lebenslauf"
+                            tr!("without resume", "ohne Lebenslauf")
                         },
-                        counted(p.files, "Datei", "Dateien"),
+                        counted(p.files, tr!("File", "Datei"), tr!("Files", "Dateien")),
                         if p.scheduled {
-                            ", geplante Suche aktiv"
+                            tr!(", scheduled search on", ", geplante Suche aktiv")
                         } else {
                             ""
                         }
@@ -657,13 +752,14 @@ impl App {
                 side(ui, 1);
             }
             ui.separator();
-            ui.label("Alle lokalen Profile mit Stellen, Bewerbungen, Suchläufen und Unterlagen werden ersetzt. Die Versandsperren beider Seiten bleiben erhalten.");
+            ui.label(tr!("Replaces all local profiles, jobs, applications, search runs and documents. Keeps submission blocks from both copies.", "Alle lokalen Profile mit Stellen, Bewerbungen, Suchläufen und Unterlagen werden ersetzt. Die Versandsperren beider Seiten bleiben erhalten."));
             if !recovery && backup.has_schedule() {
-                ui.label("Wähle nach der Wiederherstellung ein Profil. Beim Öffnen können fällige Suchen sofort online starten.");
+                ui.label(tr!("Select a profile after restoring. Due searches can start online as soon as you open it.", "Wähle nach der Wiederherstellung ein Profil. Beim Öffnen können fällige Suchen sofort online starten."));
             }
             design::hint(
                 ui,
-                format!(
+                tr_format!(
+                    "JobFINDER first saves an unencrypted backup of your data in {}",
                     "JobFINDER sichert vorher den aktuellen Stand unverschlüsselt in {}",
                     self.db.backups().display()
                 ),
@@ -671,24 +767,29 @@ impl App {
             if backup.profiles.is_empty() {
                 ui.colored_label(
                     ui.visuals().error_fg_color,
-                    "Diese Sicherung enthält keine Profile. Danach ist die Profilliste leer.",
+                    tr!("This backup contains no profiles. Restoring it will clear your profile list.", "Diese Sicherung enthält keine Profile. Danach ist die Profilliste leer."),
                 );
             }
             if pending {
-                ui.label(design::bold(ui,"Noch nicht übernommene Stellen, Links und Vorschauen aller Profile gehen verloren. Sie sind in keiner Sicherung enthalten.",17.));
+                ui.label(design::bold(ui,tr!("Unsaved jobs, links and previews across all profiles will be lost. Backups exclude them.", "Noch nicht übernommene Stellen, Links und Vorschauen aller Profile gehen verloren. Sie sind in keiner Sicherung enthalten."),17.));
             }
             ui.checkbox(
                 &mut self.data.confirmed,
-                "Aktuelle Daten durch diese Sicherung ersetzen",
+                tr!(
+                    "Replace current data with this backup",
+                    "Aktuelle Daten durch diese Sicherung ersetzen"
+                ),
             );
             ui.horizontal_wrapped(|ui| {
                 restore = ui
                     .add_enabled(
                         self.data.confirmed,
-                        egui::Button::new("Jetzt wiederherstellen"),
+                        egui::Button::new(tr!("Restore now", "Jetzt wiederherstellen")),
                     )
                     .clicked();
-                cancel = ui.button("Wiederherstellung abbrechen").clicked();
+                cancel = ui
+                    .button(tr!("Cancel restore", "Wiederherstellung abbrechen"))
+                    .clicked();
             });
             if restore {
                 self.restore_backup()?;
@@ -698,8 +799,11 @@ impl App {
                 self.data.backup = None;
                 self.data.confirmed = false;
                 self.return_to_data(Anchor::Restore);
-                self.status =
-                    "Wiederherstellung abgebrochen. Die lokalen Daten bleiben erhalten.".into();
+                self.status = tr!(
+                    "Restore canceled. Your local data is unchanged.",
+                    "Wiederherstellung abgebrochen. Die lokalen Daten bleiben erhalten."
+                )
+                .into();
             }
             return Ok(true);
         }
@@ -716,18 +820,31 @@ impl App {
 
     fn import_and_export(&mut self, ui: &mut Ui) -> Result<bool> {
         if self.id != 0 {
-            design::section(ui, "Tabellen für dieses Profil");
+            design::section(
+                ui,
+                tr!("Tables for this profile", "Tabellen für dieses Profil"),
+            );
             design::hint(
                 ui,
-                "Exporte enthalten auch Notizen und Bewerbungsstatus. Beim Import prüfst du die Vorschau. Vorhandene Stellen bleiben erhalten.",
+                tr!(
+                    "Exports include notes and application status. Review the preview before importing. Existing jobs are kept.",
+                    "Exporte enthalten auch Notizen und Bewerbungsstatus. Beim Import prüfst du die Vorschau. Vorhandene Stellen bleiben erhalten."
+                ),
             );
             ui.horizontal_wrapped(|ui| -> Result<()> {
                 design::quiet_actions(ui);
                 for (label, file, all) in [
-                    ("Stellen als CSV exportieren", "Stellen.csv", true),
                     (
-                        "Bewerbungen, Merkliste und „In Arbeit“ als CSV exportieren",
-                        "Bewerbungen.csv",
+                        tr!("Export jobs as CSV", "Stellen als CSV exportieren"),
+                        tr!("Jobs.csv", "Stellen.csv"),
+                        true,
+                    ),
+                    (
+                        tr!(
+                            "Export applications, saved and in-progress jobs as CSV",
+                            "Bewerbungen, Merkliste und „In Arbeit“ als CSV exportieren"
+                        ),
+                        tr!("Applications.csv", "Bewerbungen.csv"),
                         false,
                     ),
                 ] {
@@ -740,7 +857,7 @@ impl App {
                         && let Some(path) = self
                             .dialog
                             .clone()
-                            .add_filter("CSV-Tabelle", &["csv"])
+                            .add_filter(tr!("CSV file", "CSV-Tabelle"), &["csv"])
                             .set_file_name(file)
                             .save_file()
                     {
@@ -750,13 +867,13 @@ impl App {
                 if Anchor::Table
                     .visit(
                         &mut self.focus_content,
-                        ui.button("Tabelle (CSV) importieren"),
+                        ui.button(tr!("Import table (CSV)", "Tabelle (CSV) importieren")),
                     )
                     .clicked()
                     && let Some(path) = self
                         .dialog
                         .clone()
-                        .add_filter("CSV-Tabelle", &["csv", "txt", "tsv"])
+                        .add_filter(tr!("CSV file", "CSV-Tabelle"), &["csv", "txt", "tsv"])
                         .pick_file()
                 {
                     self.read_table(&path)?;
@@ -777,21 +894,33 @@ impl App {
             self.focus_content,
             Some(PageFocus::Data(Anchor::Legacy | Anchor::Report))
         );
-        design::disclosure(ui, "Daten aus der früheren Version", reveal, |ui| {
-            self.legacy_import(ui)
-        })
+        design::disclosure(
+            ui,
+            tr!(
+                "Data from previous version",
+                "Daten aus der früheren Version"
+            ),
+            reveal,
+            |ui| self.legacy_import(ui),
+        )
         .unwrap_or(Ok(false))
     }
 
     fn legacy_import(&mut self, ui: &mut Ui) -> Result<bool> {
         design::hint(
             ui,
-            "Beende die alte Version und wähle eine Kopie der SQLite-Datenbank (Stand 0008). Die Kopie bleibt unverändert. Alte Profile kommen als neue Profile hinzu.",
+            tr!(
+                "Close the old version and choose a copy of the SQLite database (version 0008). The copy is unchanged. Old profiles are added as new profiles.",
+                "Beende die alte Version und wähle eine Kopie der SQLite-Datenbank (Stand 0008). Die Kopie bleibt unverändert. Alte Profile kommen als neue Profile hinzu."
+            ),
         );
         if self.id != 0 {
             design::hint(
                 ui,
-                "Hat die alte Datenbank kein Profil, werden ihre Quellen dem aktuellen Profil hinzugefügt.",
+                tr!(
+                    "If the previous database has no profile, its sources are added to this profile.",
+                    "Hat die alte Datenbank kein Profil, werden ihre Quellen dem aktuellen Profil hinzugefügt."
+                ),
             );
         }
         if self.choose_legacy(ui)? {
@@ -801,11 +930,12 @@ impl App {
             Anchor::Report.notice(
                 &mut self.focus_content,
                 ui,
-                RichText::new("Importbericht").heading(),
+                RichText::new(tr!("Import report", "Importbericht")).heading(),
             );
         }
         for c in &self.data.report {
-            ui.label(format!(
+            ui.label(tr_format!(
+                "{}: {} read · {} imported · {} skipped",
                 "{}: {} gelesen · {} übernommen · {} ausgelassen",
                 c.name,
                 c.read,

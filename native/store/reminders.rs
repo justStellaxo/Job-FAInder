@@ -56,7 +56,10 @@ impl Store {
                 [removed],
                 |r| r.get(0),
             )
-            .context("Geplante Suchen konnten nicht geprüft werden. Das Profil bleibt bestehen.")
+            .context(tr!(
+                "Could not check scheduled searches. Profile kept.",
+                "Geplante Suchen konnten nicht geprüft werden. Das Profil bleibt bestehen."
+            ))
     }
 
     /// Rebuild the same groups without reading profile data, drafts, contact
@@ -208,7 +211,10 @@ impl Store {
              WHERE id=(SELECT id FROM runs WHERE profile=? ORDER BY id DESC LIMIT 1 OFFSET ?)",
             params![id, position],
         )?;
-        ensure!(count == 1, "Suchlauf nicht gefunden.");
+        ensure!(
+            count == 1,
+            tr!("Search run not found.", "Suchlauf nicht gefunden.")
+        );
         Ok(())
     }
 }

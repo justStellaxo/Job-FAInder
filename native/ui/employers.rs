@@ -14,7 +14,10 @@ pub(super) fn choose(
 ) -> Option<Source> {
     search_page::section(
         ui,
-        format!("Arbeitgeber auswählen · {COUNT} Vorschläge"),
+        tr_format!(
+            "Select employer · {COUNT} suggestions",
+            "Arbeitgeber auswählen · {COUNT} Vorschläge"
+        ),
         jump,
         |ui| directory(ui, current, filter, more),
     )
@@ -29,10 +32,13 @@ fn directory(
 ) -> Option<Source> {
     let mut selected = None;
     const FILTER: &str = "Arbeitgeber nach Name oder Branche filtern";
-    let search = field_response(ui, FILTER, FILTER, filter);
+    let search = field_response(ui, FILTER, crate::language::label(FILTER), filter);
     design::explanation(
         ui,
-        "Der Filter bleibt lokal. Mit einem Klick rufst du die Stellenliste ohne Suchbegriffe ab. Bei Erfolg kommt sie als Live-Quelle hinzu. Listen können internationale Stellen und Anzeigen ohne Volltext enthalten.",
+        tr!(
+            "Filters stay local. Clicking fetches listings without keywords. Successful boards become live sources. Lists may include international jobs and excerpts.",
+            "Der Filter bleibt lokal. Mit einem Klick rufst du die Stellenliste ohne Suchbegriffe ab. Bei Erfolg kommt sie als Live-Quelle hinzu. Listen können internationale Stellen und Anzeigen ohne Volltext enthalten."
+        ),
     );
     if search.changed() {
         *more = 0;
@@ -49,11 +55,18 @@ fn directory(
         let count = matches.len();
         let count = ui.label(design::bold(
             ui,
-            format!("{count} von {COUNT} Arbeitgebern · {limit} angezeigt"),
+            tr_format!(
+                "{count} of {COUNT} employers · {limit} shown",
+                "{count} von {COUNT} Arbeitgebern · {limit} angezeigt"
+            ),
             16.,
         ));
         announce(&count, accesskit::Live::Polite);
-        if !filter.is_empty() && ui.small_button("Auswahl zurücksetzen").clicked() {
+        if !filter.is_empty()
+            && ui
+                .small_button(tr!("Reset selection", "Auswahl zurücksetzen"))
+                .clicked()
+        {
             filter.clear();
             *more = 0;
             search.request_focus();
@@ -62,7 +75,7 @@ fn directory(
     });
     if matches.is_empty() {
         ui.label(
-            "Keine Firma gefunden. Ändere den Filter oder nutze „Arbeitgeber hinzufügen“ für eine Karriereadresse.",
+            tr!("No company found. Change filters or use “Add employer” with a careers URL.", "Keine Firma gefunden. Ändere den Filter oder nutze „Arbeitgeber hinzufügen“ für eine Karriereadresse."),
         );
     }
     // A request to reveal more belongs only to the next pass of this directory.
@@ -78,7 +91,7 @@ fn directory(
             for (col, &&(name, sector, platform, id)) in cols.iter_mut().zip(row) {
                 let source = Source::new(platform, id);
                 let known = current.contains(&source);
-                let mark = if known { " · aktiv" } else { "" };
+                let mark = if known { tr!(" · active", " · aktiv") } else { "" };
                 let mut job = egui::text::LayoutJob::default();
                 for text in [
                     design::bold(col, name, 17.),
@@ -111,7 +124,7 @@ fn directory(
                     .on_hover_text(source.label());
                 if !known {
                     col.ctx().accesskit_node_builder(response.id, |node| {
-                        node.set_description("Stellenliste ohne Suchbegriffe abrufen und bei Erfolg als Live-Quelle hinzufügen");
+                        node.set_description(tr!("Fetch listings without keywords and add as a live source on success", "Stellenliste ohne Suchbegriffe abrufen und bei Erfolg als Live-Quelle hinzufügen"));
                     });
                 }
                 if !known && focus.is_some_and(|start| index >= start) {
@@ -127,7 +140,7 @@ fn directory(
         });
     }
     if limit < matches.len() {
-        let next = ui.button("Weitere Arbeitgeber anzeigen");
+        let next = ui.button(tr!("Show more employers", "Weitere Arbeitgeber anzeigen"));
         if focus.is_some() {
             next.request_focus();
             next.scroll_to_me(None);

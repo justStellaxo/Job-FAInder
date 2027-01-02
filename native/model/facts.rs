@@ -306,26 +306,44 @@ impl Job {
         let d = &self.details;
         let mut lines = vec![fields];
         if let Some(level) = self.level() {
-            lines.push(format!("Stufe: {level}"));
+            lines.push(tr_format!(
+                "Level: {}",
+                "Stufe: {}",
+                crate::language::label(level)
+            ));
         }
         let mut read = Vec::new();
         let mut missing = Vec::new();
         if d.retained_description {
-            lines.push("Stellentext aus einem früheren Abruf. Bitte im Original prüfen.".into());
+            lines.push(
+                tr!(
+                    "Description from a previous search. Check the original listing.",
+                    "Stellentext aus einem früheren Abruf. Bitte im Original prüfen."
+                )
+                .into(),
+            );
         } else if !self.has_description() {
-            missing.push("Stellentext");
+            missing.push(tr!("Job description", "Stellentext"));
         }
         if d.published.is_empty() {
-            missing.push("Veröffentlichungsdatum");
+            missing.push(tr!("Posting date", "Veröffentlichungsdatum"));
         }
         if d.updated.is_empty() {
-            missing.push("Aktualisierungsdatum");
+            missing.push(tr!("Update date", "Aktualisierungsdatum"));
         }
         for (name, source, text) in [
-            ("Vertrag", d.contract.as_str(), &facts.contract),
-            ("Sprache", d.language.as_str(), &facts.language),
             (
-                "Vergütung",
+                tr!("Contract", "Vertrag"),
+                d.contract.as_str(),
+                &facts.contract,
+            ),
+            (
+                tr!("Language", "Sprache"),
+                d.language.as_str(),
+                &facts.language,
+            ),
+            (
+                tr!("Pay", "Vergütung"),
                 d.source_salary().unwrap_or_default(),
                 &facts.salary,
             ),
@@ -336,14 +354,22 @@ impl Job {
             if text.is_empty() {
                 missing.push(name);
             } else {
-                read.push(format!("{name}: {text}"));
+                read.push(format!("{name}: {}", crate::language::label(text)));
             }
         }
         if !read.is_empty() {
-            lines.push(format!("Aus Text erkannt: {}", read.join(", ")));
+            lines.push(tr_format!(
+                "Detected in text: {}",
+                "Aus Text erkannt: {}",
+                read.join(", ")
+            ));
         }
         if include_missing && !missing.is_empty() {
-            lines.push(format!("Keine Angabe: {}", missing.join(", ")));
+            lines.push(tr_format!(
+                "Not specified: {}",
+                "Keine Angabe: {}",
+                missing.join(", ")
+            ));
         }
         lines.retain(|s| !s.is_empty());
         lines.join("  ·  ")

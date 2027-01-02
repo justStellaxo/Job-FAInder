@@ -92,9 +92,9 @@ fn posting_title(job: &Job, initiative: bool) -> &str {
     if !job.title.trim().is_empty() {
         &job.title
     } else if initiative {
-        "Initiativbewerbung"
+        tr!("Speculative application", "Initiativbewerbung")
     } else {
-        "Stelle ohne Titel"
+        tr!("Untitled job", "Stelle ohne Titel")
     }
 }
 
@@ -105,7 +105,7 @@ fn status_badge(ui: &mut Ui, status: &str) {
         "Beworben" | "In Arbeit" | "Merkliste" | applications::DRAFT => design::Tone::Accent,
         _ => design::Tone::Neutral,
     };
-    design::badge(ui, status, tone);
+    design::badge(ui, crate::language::label(status), tone);
 }
 
 /// Pointing at the employer opens the same record as the keyboard link.
@@ -155,7 +155,7 @@ fn filter_chip(ui: &mut Ui, label: &str) -> egui::Response {
                 .corner_radius(13.)
                 .wrap(),
         )
-        .on_hover_text("Diesen Filter entfernen")
+        .on_hover_text(tr!("Remove this filter", "Diesen Filter entfernen"))
         .on_hover_cursor(egui::CursorIcon::PointingHand);
     ui.visuals_mut().widgets = original;
     ui.spacing_mut().button_padding = padding;
@@ -189,11 +189,11 @@ fn subtle_action(ui: &mut Ui, label: &str, color: Color32) -> egui::Response {
 /// A stored run keeps its query even when the profile has changed since.
 fn list_scope(run: Option<&Run>) -> String {
     let Some(run) = run else {
-        return "Gespeicherte Stellen".into();
+        return tr!("Saved jobs", "Gespeicherte Stellen").into();
     };
     let query = run.query.trim_matches([' ', '·']);
     let label = if query.is_empty() { &run.time } else { query };
-    format!("Suchlauf · {label}")
+    tr_format!("Search run · {label}", "Suchlauf · {label}")
 }
 
 fn note_preview(ui: &mut Ui, notes: &str) {
@@ -205,7 +205,8 @@ fn note_preview(ui: &mut Ui, notes: &str) {
         }
         design::hint(
             ui,
-            format!(
+            tr_format!(
+                "Note: {}",
                 "Notiz: {}",
                 short.split_whitespace().collect::<Vec<_>>().join(" ")
             ),
@@ -279,32 +280,32 @@ impl Counts {
 
     pub(super) fn plural(&self) -> &'static str {
         match self.hints {
-            0 => "Stellen",
-            n if n == self.total => "Suchhinweise",
-            _ => "Treffer",
+            0 => tr!("Jobs", "Stellen"),
+            n if n == self.total => tr!("Job leads", "Suchhinweise"),
+            _ => tr!("Results", "Treffer"),
         }
     }
 
     pub(super) fn new_items(&self) -> String {
         match (self.total, self.hints) {
-            (1, 0) => "1 neue Stelle".into(),
-            (1, _) => "1 neuer Suchhinweis".into(),
-            (n, _) => format!("{n} neue {}", self.plural()),
+            (1, 0) => tr!("1 new job", "1 neue Stelle").into(),
+            (1, _) => tr!("1 new job lead", "1 neuer Suchhinweis").into(),
+            (n, _) => tr_format!("{n} new {}", "{n} neue {}", self.plural()),
         }
     }
 
     fn label(&self, shown: usize) -> String {
         let noun = match (self.hints, self.total, shown == self.total) {
-            (0, 1, _) => "Stelle",
-            (1, 1, _) => "Suchhinweis",
+            (0, 1, _) => tr!("Job", "Stelle"),
+            (1, 1, _) => tr!("Job lead", "Suchhinweis"),
             (0, _, _) | (_, _, true) => self.plural(),
-            (n, total, _) if n == total => "Suchhinweisen",
-            _ => "Treffern",
+            (n, total, _) if n == total => tr!("job leads", "Suchhinweisen"),
+            _ => tr!("results", "Treffern"),
         };
         if shown == self.total {
             format!("{shown} {noun}")
         } else {
-            format!("{shown} von {} {noun}", self.total)
+            tr_format!("{shown} of {} {noun}", "{shown} von {} {noun}", self.total)
         }
     }
 }
@@ -322,21 +323,25 @@ pub(super) fn choice<'a>(
         if value.is_empty() {
             all
         } else {
-            value.as_str()
+            crate::language::label(value)
         },
     )
     .height((ui.ctx().screen_rect().height() - 150.).clamp(125., 470.))
     .show_ui(ui, |ui| {
         ui.selectable_value(value, String::new(), all);
         for name in options {
-            ui.selectable_value(value, name.into(), name);
+            ui.selectable_value(value, name.into(), crate::language::label(name));
         }
         reveal_focus(ui);
     });
     describe_combo(
         &combo.response,
         name,
-        if value.is_empty() { all } else { value },
+        if value.is_empty() {
+            all
+        } else {
+            crate::language::label(value)
+        },
     );
     combo.response
 }
@@ -344,10 +349,10 @@ pub(super) fn choice<'a>(
 fn order_label(order: (bool, Option<Alphabetical>)) -> &'static str {
     use Alphabetical::{Company, Title};
     match order {
-        (true, _) => "Neueste zuerst",
-        (false, None) => "Beste Passung",
-        (false, Some(Title)) => "Titel A–Z",
-        (false, Some(Company)) => "Firma A–Z",
+        (true, _) => tr!("Newest first", "Neueste zuerst"),
+        (false, None) => tr!("Best match", "Beste Passung"),
+        (false, Some(Title)) => tr!("Title A–Z", "Titel A–Z"),
+        (false, Some(Company)) => tr!("Company A–Z", "Firma A–Z"),
     }
 }
 
@@ -365,7 +370,11 @@ fn result_order(ui: &mut Ui, c: &mut Criteria) {
         }
         reveal_focus(ui);
     });
-    describe_combo(&combo.response, "Sortierung", order_label(order));
+    describe_combo(
+        &combo.response,
+        tr!("Sort by", "Sortierung"),
+        order_label(order),
+    );
     (c.newest, c.alphabetical) = order;
 }
 
@@ -397,33 +406,54 @@ fn criteria(ui: &mut Ui, c: &mut Criteria) {
         ]);
         choice(
             ui,
-            "Quelle",
-            "Alle Quellen",
+            tr!("Source", "Quelle"),
+            tr!("All sources", "Alle Quellen"),
             &mut c.source,
             sources.copied(),
         );
         let age = AGES
             .iter()
             .find(|(days, _)| *days == c.days)
-            .map_or("Eigener Zeitraum", |(_, label)| label);
+            .map_or(tr!("Custom dates", "Eigener Zeitraum"), |(_, label)| {
+                crate::language::label(label)
+            });
         let combo = row_combo(ui, "age_filter", age).show_ui(ui, |ui| {
             for &(days, label) in AGES {
-                ui.selectable_value(&mut c.days, days, label);
+                ui.selectable_value(&mut c.days, days, crate::language::label(label));
             }
             reveal_focus(ui);
         });
-        describe_combo(&combo.response, "Alter der Anzeige", age);
+        describe_combo(
+            &combo.response,
+            tr!("Listing age", "Alter der Anzeige"),
+            age,
+        );
         for (id, all, value, classes) in [
-            ("Arbeitszeit", "Jede Arbeitszeit", &mut c.hours, HOURS),
-            ("Vertrag", "Jeder Vertrag", &mut c.contract, CONTRACTS),
-            ("Sprache", "Jede Sprache", &mut c.language, LANGUAGES),
+            (
+                tr!("Hours", "Arbeitszeit"),
+                tr!("Any hours", "Jede Arbeitszeit"),
+                &mut c.hours,
+                HOURS,
+            ),
+            (
+                tr!("Contract", "Vertrag"),
+                tr!("Any contract", "Jeder Vertrag"),
+                &mut c.contract,
+                CONTRACTS,
+            ),
+            (
+                tr!("Language", "Sprache"),
+                tr!("Any language", "Jede Sprache"),
+                &mut c.language,
+                LANGUAGES,
+            ),
         ] {
             choice(ui, id, all, value, classes.iter().map(|(label, _)| *label));
         }
         choice(
             ui,
-            "Erfahrungsstufe",
-            "Jede Stufe",
+            tr!("Experience level", "Erfahrungsstufe"),
+            tr!("Any level", "Jede Stufe"),
             &mut c.level,
             LEVELS.iter().copied(),
         );
@@ -431,26 +461,44 @@ fn criteria(ui: &mut Ui, c: &mut Criteria) {
     hairline(ui, 0);
     design::fields(
         ui,
-        ("Veröffentlicht seit (TT.MM.JJJJ)", &mut c.since),
-        ("Mindestgehalt pro Jahr", &mut c.min_salary),
+        (
+            tr!(
+                "Posted since (DD.MM.YYYY)",
+                "Veröffentlicht seit (TT.MM.JJJJ)"
+            ),
+            &mut c.since,
+        ),
+        (
+            tr!("Minimum annual salary", "Mindestgehalt pro Jahr"),
+            &mut c.min_salary,
+        ),
     );
     ui.horizontal_wrapped(|ui| {
         choice(
             ui,
-            "Währung",
+            tr!("Currency", "Währung"),
             CURRENCIES[0],
             &mut c.currency,
             CURRENCIES[1..].iter().copied(),
         );
-        ui.checkbox(&mut c.with_salary, "Nur mit Gehaltsangabe");
+        ui.checkbox(
+            &mut c.with_salary,
+            tr!("Only jobs with salary", "Nur mit Gehaltsangabe"),
+        );
         ui.checkbox(
             &mut c.hide_missing,
-            "Stellen ohne passende Angabe ausblenden",
+            tr!(
+                "Hide jobs without matching details",
+                "Stellen ohne passende Angabe ausblenden"
+            ),
         );
     });
     design::explanation(
         ui,
-        "Fehlt die Angabe der Quelle, zählt der Stellentext. Fehlende oder nicht vergleichbare Angaben bleiben sonst in der Liste. Monatsgehälter zählen zwölfmal, Stundenlöhne mit 40 Stunden pro Woche.",
+        tr!(
+            "If the source omits details, the job description is used. Missing or incomparable data stays visible. Annual pay assumes 12 months or 40 hours a week.",
+            "Fehlt die Angabe der Quelle, zählt der Stellentext. Fehlende oder nicht vergleichbare Angaben bleiben sonst in der Liste. Monatsgehälter zählen zwölfmal, Stundenlöhne mit 40 Stunden pro Woche."
+        ),
     );
 }
 
@@ -755,15 +803,15 @@ impl App {
         let mut history = false;
         let mut agenda = false;
         let title_text = if applications {
-            "Bewerbungen"
+            tr!("Applications", "Bewerbungen")
         } else {
-            "Treffer"
+            tr!("Results", "Treffer")
         };
         if applications || f.run.is_none() {
             let draw_action = |ui: &mut Ui| {
                 design::quiet_actions(ui);
                 if applications {
-                    let button = ui.button("Aufgaben und Termine");
+                    let button = ui.button(tr!("Tasks and appointments", "Aufgaben und Termine"));
                     if matches!(self.focus_content, Some(PageFocus::AgendaButton)) {
                         button.request_focus();
                         button.scroll_to_me(None);
@@ -772,7 +820,11 @@ impl App {
                     agenda = button.clicked();
                 } else if let Some(run) = self.w.runs.first().filter(|run| !run.fresh.is_empty())
                     && ui
-                        .button(format!("Neu seit dem letzten Lauf: {}", run.fresh.len()))
+                        .button(tr_format!(
+                            "New since last run: {}",
+                            "Neu seit dem letzten Lauf: {}",
+                            run.fresh.len()
+                        ))
                         .clicked()
                 {
                     f = Filter::for_run(0, true, &self.w);
@@ -797,9 +849,9 @@ impl App {
                     if !narrow {
                         ui.add_space(4.);
                     }
-                    let caption = format!("Lauf vom {}", run.time);
+                    let caption = tr_format!("Run on {}", "Lauf vom {}", run.time);
                     if f.origin.is_some() {
-                        let back = ui.button("← Zum Verlauf");
+                        let back = ui.button(tr!("← Back to history", "← Zum Verlauf"));
                         back.ctx.accesskit_node_builder(back.id, |node| {
                             node.set_description(format!("{} · {caption}", run.query));
                         });
@@ -810,7 +862,11 @@ impl App {
                     } else if f.origin.is_some() {
                         design::hint(ui, &run.time);
                     }
-                    if ui.button("Alle Läufe").on_hover_text(&caption).clicked() {
+                    if ui
+                        .button(tr!("All runs", "Alle Läufe"))
+                        .on_hover_text(&caption)
+                        .clicked()
+                    {
                         if f.origin.is_some() {
                             f = Filter::from_profile(&self.w.profile);
                         } else {
@@ -818,8 +874,15 @@ impl App {
                             f.fresh = false;
                         }
                     }
-                    let label = "Nur neu in diesem Lauf";
-                    let check = ui.checkbox(&mut f.fresh, if narrow { "Nur neu" } else { label });
+                    let label = tr!("New in this run only", "Nur neu in diesem Lauf");
+                    let check = ui.checkbox(
+                        &mut f.fresh,
+                        if narrow {
+                            tr!("New only", "Nur neu")
+                        } else {
+                            label
+                        },
+                    );
                     if narrow {
                         ui.ctx().accesskit_node_builder(check.id, |node| {
                             node.set_label(label);
@@ -831,10 +894,19 @@ impl App {
                         if f.origin.is_some() {
                             ui.colored_label(
                                 ui.visuals().error_fg_color,
-                                format!("{} Quellenfehler", run.failed.len()),
+                                tr_format!(
+                                    "{} source errors",
+                                    "{} Quellenfehler",
+                                    run.failed.len()
+                                ),
                             );
                         } else {
-                            history = ui.button("Quellenfehler im Verlauf ansehen").clicked();
+                            history = ui
+                                .button(tr!(
+                                    "See source errors in history",
+                                    "Quellenfehler im Verlauf ansehen"
+                                ))
+                                .clicked();
                         }
                     }
                 }
@@ -915,13 +987,19 @@ impl App {
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = egui::vec2(6., 5.);
                 if !active.is_empty() {
-                    design::hint(ui, "Aktive Filter:");
+                    design::hint(ui, tr!("Active filters:", "Aktive Filter:"));
                     for (label, rest) in active {
                         if filter_chip(ui, &label).clicked() {
                             f = rest;
                         }
                     }
-                    if subtle_action(ui, "Filter zurücksetzen", design::MUTED).clicked() {
+                    if subtle_action(
+                        ui,
+                        tr!("Reset filters", "Filter zurücksetzen"),
+                        design::MUTED,
+                    )
+                    .clicked()
+                    {
                         f = Filter {
                             run: f.run,
                             origin: f.origin,
@@ -938,7 +1016,12 @@ impl App {
                     }
                 }
                 if restore_query
-                    && subtle_action(ui, "Suchbegriffe wieder anwenden", ACCENT).clicked()
+                    && subtle_action(
+                        ui,
+                        tr!("Reapply search terms", "Suchbegriffe wieder anwenden"),
+                        ACCENT,
+                    )
+                    .clicked()
                 {
                     f.query.clone_from(&p.query);
                 }
@@ -946,9 +1029,9 @@ impl App {
                     && subtle_action(
                         ui,
                         if p.radius > 0 {
-                            "Umkreis der Suche anwenden"
+                            tr!("Use search radius", "Umkreis der Suche anwenden")
                         } else {
-                            "Ort der Suche anwenden"
+                            tr!("Use search location", "Ort der Suche anwenden")
                         },
                         ACCENT,
                     )
@@ -990,18 +1073,30 @@ impl App {
         let mut text = if applications && v.list.counts.total > v.list.application_groups {
             let total = v.list.counts.total;
             if count == total {
-                format!(
+                tr_format!(
+                    "{total} entries for {}",
                     "{total} Einträge für {}",
-                    counted(v.list.application_groups, "Stelle", "Stellen")
+                    counted(
+                        v.list.application_groups,
+                        tr!("Job", "Stelle"),
+                        tr!("Jobs", "Stellen")
+                    )
                 )
             } else {
-                format!("{count} von {total} Einträgen")
+                tr_format!(
+                    "{count} of {total} entries",
+                    "{count} von {total} Einträgen"
+                )
             }
         } else {
             v.list.counts.label(count)
         };
         if v.list.ignored > 0 {
-            text.push_str(&format!(" · {} ignoriert ausgeblendet", v.list.ignored));
+            text.push_str(&tr_format!(
+                " · {} ignored jobs hidden",
+                " · {} ignoriert ausgeblendet",
+                v.list.ignored
+            ));
         }
         let scope =
             (!applications).then(|| list_scope(self.filter.run.and_then(|n| self.w.runs.get(n))));
@@ -1039,7 +1134,13 @@ impl App {
         } else {
             ui.horizontal_wrapped(|ui| {
                 ui.label(design::bold(ui, text, 15.).color(NAVY));
-                if page_controls(ui, page, count.div_ceil(PER_PAGE), "Vorherige", "Weitere") {
+                if page_controls(
+                    ui,
+                    page,
+                    count.div_ceil(PER_PAGE),
+                    tr!("Previous", "Vorherige"),
+                    tr!("More", "Weitere"),
+                ) {
                     self.focus_content =
                         Some(PageFocus::Posting(v.list.keys[*page * PER_PAGE].clone()));
                 }
@@ -1051,49 +1152,80 @@ impl App {
             hairline(ui, 0);
             ui.add_space(if narrow { 4. } else { 14. });
             if v.list.text_too_long {
-                design::section(ui, "Ein Suchwort ist zu lang.");
+                design::section(
+                    ui,
+                    tr!("A search term is too long.", "Ein Suchwort ist zu lang."),
+                );
                 design::hint(
                     ui,
-                    "Kürze die Eingabe im Feld „Filtern nach“ oder entferne den Textfilter.",
+                    tr!(
+                        "Shorten “Filter by” or clear the text filter.",
+                        "Kürze die Eingabe im Feld „Filtern nach“ oder entferne den Textfilter."
+                    ),
                 );
             } else if v.list.counts.total > 0 {
-                design::section(ui, "Mit diesen Filtern gibt es keine Treffer.");
+                design::section(
+                    ui,
+                    tr!(
+                        "No results match these filters.",
+                        "Mit diesen Filtern gibt es keine Treffer."
+                    ),
+                );
                 design::hint(
                     ui,
                     if v.list.ignored > 0 {
-                        "Du kannst ignorierte Stellen einblenden oder einzelne Filter entfernen."
+                        tr!(
+                            "Show ignored jobs or remove individual filters.",
+                            "Du kannst ignorierte Stellen einblenden oder einzelne Filter entfernen."
+                        )
                     } else {
-                        "Entferne einzelne Filter oder setze alle Filter zurück."
+                        tr!(
+                            "Remove individual filters or reset all filters.",
+                            "Entferne einzelne Filter oder setze alle Filter zurück."
+                        )
                     },
                 );
             } else if applications {
-                design::section(ui, "Noch keine Bewerbungen");
+                design::section(ui, tr!("No applications yet", "Noch keine Bewerbungen"));
                 design::paragraph(
                     ui,
-                    "Sobald du eine Stelle merkst oder einen Entwurf beginnst, findest du sie hier. Nach dem Versand kannst du Antworten und Termine nachtragen.",
+                    tr!(
+                        "Saved jobs and drafts appear here. After applying, add replies and appointments.",
+                        "Sobald du eine Stelle merkst oder einen Entwurf beginnst, findest du sie hier. Nach dem Versand kannst du Antworten und Termine nachtragen."
+                    ),
                 );
-                if design::primary(ui, "Zu den Treffern") {
+                if design::primary(ui, tr!("Go to results", "Zu den Treffern")) {
                     go = Some(Page::Results);
                 }
             } else if self.filter.run.is_some() {
                 design::section(
                     ui,
                     if self.filter.fresh {
-                        "Keine neuen Stellen in diesem Lauf"
+                        tr!(
+                            "No new jobs in this run",
+                            "Keine neuen Stellen in diesem Lauf"
+                        )
                     } else {
-                        "Keine Treffer in diesem Lauf"
+                        tr!("No results in this run", "Keine Treffer in diesem Lauf")
                     },
                 );
-                if self.filter.origin.is_none() && ui.button("Suchverlauf ansehen").clicked() {
+                if self.filter.origin.is_none()
+                    && ui
+                        .button(tr!("View search history", "Suchverlauf ansehen"))
+                        .clicked()
+                {
                     go = Some(Page::History);
                 }
             } else {
-                design::section(ui, "Noch keine Treffer");
+                design::section(ui, tr!("No results yet", "Noch keine Treffer"));
                 design::paragraph(
                     ui,
-                    "Starte eine Suche oder probiere die App mit drei Beispielstellen aus.",
+                    tr!(
+                        "Start a search or try the app with three sample jobs.",
+                        "Starte eine Suche oder probiere die App mit drei Beispielstellen aus."
+                    ),
                 );
-                if design::primary(ui, "Zur Suche") {
+                if design::primary(ui, tr!("Back to search", "Zur Suche")) {
                     go = Some(Page::Search);
                 }
             }
@@ -1131,7 +1263,14 @@ impl App {
                 if n > first {
                     ui.add_space(6.);
                 }
-                ui.label(design::bold(ui, "Ohne Veröffentlichungsdatum", 15.).color(design::MUTED));
+                ui.label(
+                    design::bold(
+                        ui,
+                        tr!("No posting date", "Ohne Veröffentlichungsdatum"),
+                        15.,
+                    )
+                    .color(design::MUTED),
+                );
             }
             // The list may be one frame older than the entries.
             let Some(e) = self.w.entries.get(key) else {
@@ -1148,7 +1287,10 @@ impl App {
             let status = self.w.task_status(key);
             posting_row_with_divider(ui, e.employer(), n > first && !undated_head, |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    let help = "Stelle und Bewerbungsdetails öffnen";
+                    let help = tr!(
+                        "Open job and application details",
+                        "Stelle und Bewerbungsdetails öffnen"
+                    );
                     let title = design::rich_link(
                         ui,
                         design::bold(ui, posting_title(&e.job, e.initiative), 19.)
@@ -1183,15 +1325,20 @@ impl App {
                     }
                     if fresh {
                         if unclear || draft {
-                            design::hint(ui, "neu gefunden");
+                            design::hint(ui, tr!("newly found", "neu gefunden"));
                         } else {
-                            design::badge(ui, "neu gefunden", design::Tone::Success);
+                            design::badge(
+                                ui,
+                                tr!("newly found", "neu gefunden"),
+                                design::Tone::Success,
+                            );
                         }
                     }
                     if e.job.excerpt() {
-                        design::badge(ui, "Suchhinweis", design::Tone::Neutral);
+                        design::badge(ui, tr!("Job lead", "Suchhinweis"), design::Tone::Neutral);
                     }
-                    let score = format!("Passung zum Profil: {} %", e.score);
+                    let score =
+                        tr_format!("Profile match: {}%", "Passung zum Profil: {} %", e.score);
                     let font = egui::TextStyle::Small.resolve(ui.style());
                     let width = ui
                         .painter()
@@ -1214,12 +1361,12 @@ impl App {
                     &format!(
                         "  ·  {}  ·  {}  ·  {}",
                         if location.is_empty() {
-                            "Ort nicht angegeben"
+                            tr!("Location not specified", "Ort nicht angegeben")
                         } else {
                             &location
                         },
-                        e.job.source,
-                        e.job.mode().label()
+                        crate::language::label(&e.job.source),
+                        crate::language::label(e.job.mode().label())
                     ),
                 ) {
                     select = Some(key.clone());
@@ -1234,26 +1381,35 @@ impl App {
                         let error = ui.visuals().error_fg_color;
                         let warn = ui.visuals().warn_fg_color;
                         if d.expired() {
-                            ui.colored_label(error, "abgelaufen");
+                            ui.colored_label(error, tr!("expired", "abgelaufen"));
                         } else if e.closed {
-                            ui.colored_label(error, "geschlossen");
+                            ui.colored_label(error, tr!("closed", "geschlossen"));
                         }
                         if !e.missing_since.is_empty() {
                             ui.colored_label(
                                 error,
-                                format!("nicht mehr gefunden seit {}", e.missing_since),
+                                tr_format!(
+                                    "missing since {}",
+                                    "nicht mehr gefunden seit {}",
+                                    e.missing_since
+                                ),
                             );
                         }
                         if !e.changed_on.is_empty() {
                             ui.colored_label(
                                 warn,
-                                format!("Textänderung erkannt am {}", e.changed_on),
+                                tr_format!(
+                                    "Text change detected on {}",
+                                    "Textänderung erkannt am {}",
+                                    e.changed_on
+                                ),
                             );
                         }
                         if !e.details_changed_on.is_empty() {
                             ui.colored_label(
                                 warn,
-                                format!(
+                                tr_format!(
+                                    "Location, pay or deadline changed on {}",
                                     "Ort, Vergütung oder Frist geändert am {}",
                                     e.details_changed_on
                                 ),
@@ -1268,7 +1424,11 @@ impl App {
                                 ui.label(
                                     design::bold(
                                         ui,
-                                        format!("Wiedervorlage: {}", tracker.follow_up),
+                                        tr_format!(
+                                            "Follow-up: {}",
+                                            "Wiedervorlage: {}",
+                                            tracker.follow_up
+                                        ),
                                         15.,
                                     )
                                     .color(NAVY),
@@ -1276,7 +1436,11 @@ impl App {
                             } else {
                                 ui.colored_label(
                                     ui.visuals().warn_fg_color,
-                                    format!("Wiedervorlage prüfen: {}", tracker.follow_up),
+                                    tr_format!(
+                                        "Check follow-up: {}",
+                                        "Wiedervorlage prüfen: {}",
+                                        tracker.follow_up
+                                    ),
                                 );
                             }
                         }
@@ -1285,9 +1449,13 @@ impl App {
                         }
                         if !tracker.next_task.is_empty() {
                             ui.label(
-                                RichText::new(format!("Nächste Aufgabe: {}", tracker.next_task))
-                                    .size(15.)
-                                    .color(NAVY),
+                                RichText::new(tr_format!(
+                                    "Next task: {}",
+                                    "Nächste Aufgabe: {}",
+                                    tracker.next_task
+                                ))
+                                .size(15.)
+                                .color(NAVY),
                             );
                         }
                     });
@@ -1306,12 +1474,24 @@ impl App {
                     && amount(&c.min_salary).is_some()
                     && salary.is_none_or(|s| s.currency != currency(c))
                 {
-                    design::hint(ui, "Vergütung nicht mit dem Mindestgehalt vergleichbar");
+                    design::hint(
+                        ui,
+                        tr!(
+                            "Cannot compare pay with minimum salary",
+                            "Vergütung nicht mit dem Mindestgehalt vergleichbar"
+                        ),
+                    );
                 }
                 attribution(ui, &e.job, e.board.as_ref());
                 if !others.is_empty() {
                     ui.horizontal_wrapped(|ui| {
-                        design::hint(ui, "Vermutlich dieselbe Stelle, hier einmal gezählt:");
+                        design::hint(
+                            ui,
+                            tr!(
+                                "Possible duplicate, counted once here:",
+                                "Vermutlich dieselbe Stelle, hier einmal gezählt:"
+                            ),
+                        );
                         for other in others {
                             let source = &self.w.entries[other];
                             let status = self.w.task_status(other);

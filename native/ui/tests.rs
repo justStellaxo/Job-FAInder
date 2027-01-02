@@ -353,3 +353,57 @@ fn import_report_and_restore() -> Result<()> {
     frame(&mut app, &ctx, vec![]);
     Ok(())
 }
+
+#[test]
+fn language_switch_preserves_input_and_saved_decisions() -> Result<()> {
+    use crate::language::Preference;
+    let dir = tempfile::tempdir()?;
+    let ctx = egui::Context::default();
+    style(&ctx);
+    let mut app = App::new(Store::open(dir.path())?, false)?;
+    app.new_name = "Suche".into();
+    click(&mut app, &ctx, "English");
+    assert_eq!(Preference::load(dir.path()), Preference::English);
+    assert_eq!(app.new_name, "Suche");
+    click(&mut app, &ctx, "Create profile");
+    app.w.profile.query = "Rust".into();
+    click(&mut app, &ctx, "Start offline demo");
+    finish(&mut app)?;
+    click(&mut app, &ctx, "Rust Developer");
+    let key = app.selected.clone().unwrap();
+    click(&mut app, &ctx, "Save →");
+    assert_eq!(app.w.entries[&key].status, "Merkliste");
+    click(&mut app, &ctx, "Applications");
+    let view = frame(&mut app, &ctx, vec![]);
+    for text in [
+        "Search",
+        "Results",
+        "Applications",
+        "Report",
+        "Resume",
+        "History",
+        "Settings",
+        "Saved",
+        "Rust Developer",
+    ] {
+        assert!(
+            view.iter().any(|(s, _)| s == text),
+            "{text} missing: {view:?}"
+        );
+    }
+    click(&mut app, &ctx, "Settings");
+    click(&mut app, &ctx, "Deutsch");
+    assert_eq!(Preference::load(dir.path()), Preference::German);
+    drop(app);
+    let mut app = App::new(Store::open(dir.path())?, false)?;
+    app.language.activate();
+    assert_eq!(app.w.profile.name, "Suche");
+    assert_eq!(app.w.entries[&key].status, "Merkliste");
+    click(&mut app, &ctx, "Bewerbungen");
+    assert!(
+        frame(&mut app, &ctx, vec![])
+            .iter()
+            .any(|(s, _)| s == "Merkliste")
+    );
+    Ok(())
+}

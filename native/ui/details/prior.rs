@@ -99,13 +99,14 @@ pub fn find<'a>(
                 text: format!(
                     "{} · {} · {} · {}",
                     if e.applied_on.is_empty() {
-                        "ohne Datum"
+                        tr!("no date", "ohne Datum")
                     } else {
                         &e.applied_on
                     },
                     e.status,
                     applied.title,
-                    employer.unwrap_or("Arbeitgeber nicht angegeben")
+                    employer
+                        .unwrap_or(tr!("Employer not specified", "Arbeitgeber nicht angegeben"))
                 ),
             })
         })

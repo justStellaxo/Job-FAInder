@@ -75,23 +75,26 @@ pub struct Erase {
 fn migrate(db: &mut Connection, schema: &[&str], dir: Option<&Path>) -> Result<()> {
     let version: usize = db
         .query_row("PRAGMA user_version", [], |r| r.get(0))
-        .context(UNREADABLE)?;
+        .context(crate::language::label(UNREADABLE))?;
     ensure!(
         version <= schema.len(),
-        "Neuere Datenbankversion: bitte App aktualisieren."
+        tr!(
+            "Newer database version. Update the app.",
+            "Neuere Datenbankversion: bitte App aktualisieren."
+        )
     );
     if dir.is_some() {
         // Never initialize over a truncated or unrelated database. Check only
         // the structure here. A damaged profile must not prevent opening others.
-        ensure!(version > 0, UNREADABLE);
+        ensure!(version > 0, crate::language::label(UNREADABLE));
         db.prepare(
             "SELECT p.id,p.name,p.data,e.profile,e.key,e.data,r.id,r.profile,r.data,a.target
                     FROM profiles p, entries e, runs r, attempts a LIMIT 0",
         )
-        .context(UNREADABLE)?;
+        .context(crate::language::label(UNREADABLE))?;
         if version >= 2 {
             db.prepare("SELECT id,profile,name,data FROM files LIMIT 0")
-                .context(UNREADABLE)?;
+                .context(crate::language::label(UNREADABLE))?;
         }
     }
     if version == schema.len() {
@@ -99,15 +102,17 @@ fn migrate(db: &mut Connection, schema: &[&str], dir: Option<&Path>) -> Result<(
     }
     if let Some(dir) = dir {
         restore::rescue(db, dir, &format!("vor-schema-{}", schema.len()))
-            .context("Sicherung vor der Aktualisierung fehlgeschlagen. Daten unverändert. Bitte Schreibrechte und freien Speicher prüfen.")?;
+            .context(tr!("Backup before update failed. Data unchanged. Check write permissions and free space.", "Sicherung vor der Aktualisierung fehlgeschlagen. Daten unverändert. Bitte Schreibrechte und freien Speicher prüfen."))?;
     }
-    let tx = db.transaction().context(NOT_WRITABLE)?;
+    let tx = db
+        .transaction()
+        .context(crate::language::label(NOT_WRITABLE))?;
     for step in &schema[version..] {
-        tx.execute_batch(step).context("Datenbank konnte nicht eingerichtet werden. Bitte Schreibrechte und freien Speicher prüfen.")?;
+        tx.execute_batch(step).context(tr!("Could not set up database. Check write permissions and free space.", "Datenbank konnte nicht eingerichtet werden. Bitte Schreibrechte und freien Speicher prüfen."))?;
     }
     tx.pragma_update(None, "user_version", schema.len())
-        .context(NOT_WRITABLE)?;
-    tx.commit().context(NOT_WRITABLE)?;
+        .context(crate::language::label(NOT_WRITABLE))?;
+    tx.commit().context(crate::language::label(NOT_WRITABLE))?;
     Ok(())
 }
 
@@ -155,7 +160,7 @@ fn commit_replacement(
 ) -> Result<()> {
     transfer.commit()?;
     if pause {
-        reminders::write_choice(dir, 0).context("Die Profilwahl konnte nicht zurückgesetzt werden. Daten unverändert. Bitte Schreibrechte und freien Speicher prüfen.")?;
+        reminders::write_choice(dir, 0).context(tr!("Could not reset profile selection. Data unchanged. Check write permissions and free space.", "Die Profilwahl konnte nicht zurückgesetzt werden. Daten unverändert. Bitte Schreibrechte und freien Speicher prüfen."))?;
     }
     tx.commit()?;
     Ok(())
@@ -173,8 +178,8 @@ fn workspace_connection(path: &Path) -> Result<Connection> {
         path,
         OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
     )
-    .context(NOT_WRITABLE)?;
-    configure(&db).context(UNREADABLE)?;
+    .context(crate::language::label(NOT_WRITABLE))?;
+    configure(&db).context(crate::language::label(UNREADABLE))?;
     Ok(db)
 }
 
@@ -186,48 +191,58 @@ impl Store {
         Ok(self.db.pragma_update(None, "synchronous", "OFF")?)
     }
 
+    pub(crate) fn data_dir(&self) -> &Path {
+        &self.dir
+    }
+
     pub(crate) fn automation_file(&self) -> PathBuf {
         self.dir.join("automation.json")
     }
 
     pub fn open(dir: &Path) -> Result<Self> {
-        crate::private_files::create_dir_all(dir).context(NOT_WRITABLE)?;
+        crate::private_files::create_dir_all(dir).context(crate::language::label(NOT_WRITABLE))?;
         let lock = crate::private_files::writable()
             .create(true)
             .truncate(false)
             .read(true)
             .open(dir.join("workspace.lock"))
-            .context(NOT_WRITABLE)?;
+            .context(crate::language::label(NOT_WRITABLE))?;
         if let Err(error) = fs2::FileExt::try_lock_exclusive(&lock) {
             if error.kind() == std::io::ErrorKind::WouldBlock
                 || error.raw_os_error() == fs2::lock_contended_error().raw_os_error()
             {
-                anyhow::bail!(
+                anyhow::bail!(tr!(
+                    "Workspace already open. Use or close the other JobFINDER window.",
                     "Arbeitsbereich bereits geöffnet. Bitte das andere JobFINDER-Fenster verwenden oder schließen."
-                );
+                ));
             }
-            anyhow::bail!(
+            anyhow::bail!(tr!(
+                "Cannot lock workspace. Check write permissions and file locking support.",
                 "Der Arbeitsbereich konnte nicht gesperrt werden. Bitte Schreibrechte und Unterstützung für Dateisperren prüfen."
-            );
+            ));
         }
         let lock = Arc::new(WorkspaceLock(lock));
         let path = dir.join("workspace.sqlite3");
-        if !path.try_exists().context(NOT_WRITABLE)? {
+        if !path
+            .try_exists()
+            .context(crate::language::label(NOT_WRITABLE))?
+        {
             // Create privately and publish only a complete database. A failed
             // first launch must not leave an empty file resembling data loss.
             let temp = tempfile::NamedTempFile::new_in(dir)
-                .context(NOT_WRITABLE)?
+                .context(crate::language::label(NOT_WRITABLE))?
                 .into_temp_path();
             let mut fresh = workspace_connection(&temp)?;
             migrate(&mut fresh, SCHEMA, None)?;
             drop(fresh);
-            temp.persist_noclobber(&path).context(NOT_WRITABLE)?;
+            temp.persist_noclobber(&path)
+                .context(crate::language::label(NOT_WRITABLE))?;
         }
         // SQLite may silently fall back to a read-only connection.
         crate::private_files::writable()
             .read(true)
             .open(&path)
-            .context(NOT_WRITABLE)?;
+            .context(crate::language::label(NOT_WRITABLE))?;
         let mut db = workspace_connection(&path)?;
         migrate(&mut db, SCHEMA, Some(dir))?;
         Ok(Self {
@@ -245,7 +260,7 @@ impl Store {
         let mut db = Connection::open_with_flags(
             self.dir.join("workspace.sqlite3"),
             OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-        ).context("Arbeitsbereich konnte nicht erneut geöffnet werden. Bitte Ordner und Schreibrechte prüfen.")?;
+        ).context(tr!("Cannot reopen workspace. Check folder and write permissions.", "Arbeitsbereich konnte nicht erneut geöffnet werden. Bitte Ordner und Schreibrechte prüfen."))?;
         configure(&db)?;
         transfer.watch(&mut db)?;
         Ok(Self {
@@ -260,21 +275,27 @@ impl Store {
         let mut st = self
             .db
             .prepare("SELECT id,name FROM profiles ORDER BY id")
-            .context(UNREADABLE)?;
+            .context(crate::language::label(UNREADABLE))?;
         st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
-            .context(UNREADABLE)?
+            .context(crate::language::label(UNREADABLE))?
             .collect::<rusqlite::Result<_>>()
-            .context(UNREADABLE)
+            .context(crate::language::label(UNREADABLE))
     }
 
     pub fn create(&self, p: &Profile) -> Result<i64> {
-        ensure!(!p.name.trim().is_empty(), "Profilname fehlt.");
+        ensure!(
+            !p.name.trim().is_empty(),
+            tr!("Enter a profile name.", "Profilname fehlt.")
+        );
         self.db
             .execute(
                 "INSERT INTO profiles(name,data) VALUES(?,?)",
                 params![p.name.trim(), serde_json::to_string(p)?],
             )
-            .context("Profil konnte nicht angelegt werden. Name bereits vergeben?")?;
+            .context(tr!(
+                "Could not create profile. Is the name already taken?",
+                "Profil konnte nicht angelegt werden. Name bereits vergeben?"
+            ))?;
         Ok(self.db.last_insert_rowid())
     }
 
@@ -283,7 +304,7 @@ impl Store {
         let transfer = self.transfer.clone().unwrap_or_default();
         let pause = self.remaining_schedule(id)?;
         let saved = restore::rescue_with(&self.db, &self.dir, "vor-profil-loeschung", &transfer, restore::Purpose::Restore)
-            .context("Das Profil bleibt bestehen. Die Sicherung ist nicht lesbar oder konnte nicht gespeichert werden. Bitte alle Profile und den Speicherort prüfen.")?;
+            .context(tr!("Profile kept. Could not read or save backup. Check all profiles and the destination folder.", "Das Profil bleibt bestehen. Die Sicherung ist nicht lesbar oder konnte nicht gespeichert werden. Bitte alle Profile und den Speicherort prüfen."))?;
         let tx = self.db.transaction()?;
         tx.execute("DELETE FROM profiles WHERE id=?", [id])?;
         commit_replacement(tx, &transfer, &self.dir, pause)?;
@@ -294,14 +315,17 @@ impl Store {
         crate::private_files::check_output(path)?;
         ensure!(
             !path.exists(),
-            "Neuen Dateinamen wählen. Bestehende Dateien werden nicht überschrieben."
+            tr!(
+                "Choose a new filename. Existing files are never overwritten.",
+                "Neuen Dateinamen wählen. Bestehende Dateien werden nicht überschrieben."
+            )
         );
         let transfer = self.transfer.clone().unwrap_or_default();
         let temporary = restore::snapshot(&self.db, path, &transfer, restore::Purpose::Restore)
-            .context("Die Sicherung ist nicht lesbar oder konnte nicht gespeichert werden. Bitte alle Profile und den Speicherort prüfen.")?;
+            .context(tr!("Could not read or save backup. Check all profiles and the destination folder.", "Die Sicherung ist nicht lesbar oder konnte nicht gespeichert werden. Bitte alle Profile und den Speicherort prüfen."))?;
         transfer.commit()?;
         temporary.persist_noclobber(path).context(
-            "Sicherung konnte nicht gespeichert werden. Bitte einen anderen Namen oder Ordner wählen.",
+            tr!("Could not save backup. Choose a new name or folder.", "Sicherung konnte nicht gespeichert werden. Bitte einen anderen Namen oder Ordner wählen."),
         )?;
         Ok(())
     }
@@ -318,7 +342,7 @@ impl Store {
                 w.entries.insert(key, e);
             },
             |run| w.runs.push(run),
-        ).context("Dieses Profil konnte nicht gelesen werden. Bitte ein anderes Profil öffnen oder eine Sicherung wählen.")?;
+        ).context(tr!("Cannot read this profile. Open another profile or choose a backup.", "Dieses Profil konnte nicht gelesen werden. Bitte ein anderes Profil öffnen oder eine Sicherung wählen."))?;
         // A saved board could previously be added a second time after
         // a rejected check. Preserve first occurrence and query order.
         for sources in std::iter::once(&mut w.profile.sources).chain(
@@ -344,10 +368,13 @@ impl Store {
         let changed = db.execute(
             "UPDATE profiles SET data=? WHERE id=?",
             params![serde_json::to_string(p)?, id],
-        ).context("Profil noch nicht gespeichert. Bitte freien Speicher und Schreibrechte prüfen und erneut speichern.")?;
+        ).context(tr!("Profile not saved. Check free space and write permissions, then save again.", "Profil noch nicht gespeichert. Bitte freien Speicher und Schreibrechte prüfen und erneut speichern."))?;
         ensure!(
             changed == 1,
-            "Das Profil fehlt. Bitte die Sicherung prüfen."
+            tr!(
+                "Profile missing. Check the backup.",
+                "Das Profil fehlt. Bitte die Sicherung prüfen."
+            )
         );
         Ok(())
     }
@@ -356,9 +383,9 @@ impl Store {
 
     fn write(db: &Connection, id: i64, key: &str, e: &Entry) -> Result<()> {
         db.prepare_cached("INSERT OR REPLACE INTO entries(profile,key,data) VALUES(?,?,?)")
-            .context(Self::ENTRY_ERROR)?
+            .context(crate::language::label(Self::ENTRY_ERROR))?
             .execute(params![id, key, serde_json::to_string(e)?])
-            .context(Self::ENTRY_ERROR)?;
+            .context(crate::language::label(Self::ENTRY_ERROR))?;
         Ok(())
     }
 
@@ -434,7 +461,7 @@ impl Store {
         db.execute(
             "INSERT INTO files(profile,name,data) VALUES(?,?,?)",
             params![id, name, data],
-        ).context("Datei nicht gespeichert. Bitte freien Speicher und Schreibrechte prüfen und die Datei erneut hinzufügen.")?;
+        ).context(tr!("File not saved. Check free space and write permissions, then add it again.", "Datei nicht gespeichert. Bitte freien Speicher und Schreibrechte prüfen und die Datei erneut hinzufügen."))?;
         Ok(Attachment {
             id: db.last_insert_rowid(),
             name: name.into(),
@@ -448,7 +475,7 @@ impl Store {
         self.db.query_row(
             "SELECT data FROM files WHERE id=? AND profile=? AND length(data)=?",
             params![file.id, profile, file.bytes], |row| row.get(0),
-        ).context("Die Datei fehlt in diesem Profil oder hat eine andere Größe. Bitte die Sicherung prüfen oder die Datei erneut hinzufügen.")
+        ).context(tr!("File missing or size changed. Check backup or add the file again.", "Die Datei fehlt in diesem Profil oder hat eine andere Größe. Bitte die Sicherung prüfen oder die Datei erneut hinzufügen."))
     }
 
     #[cfg(test)]
@@ -497,7 +524,10 @@ impl Store {
         original: Option<(String, Vec<u8>)>,
     ) -> Result<()> {
         const FAILED: &str = "Lebenslauf nicht gespeichert. Bitte freien Speicher und Schreibrechte prüfen und erneut versuchen.";
-        let tx = self.db.transaction().context(FAILED)?;
+        let tx = self
+            .db
+            .transaction()
+            .context(crate::language::label(FAILED))?;
         p.cv_file = original
             .map(|(name, bytes)| Self::insert_file(&tx, id, &name, &bytes))
             .transpose()?;
@@ -509,9 +539,9 @@ impl Store {
                 "DELETE FROM files WHERE id=? AND profile=?",
                 params![old.id, id],
             )
-            .context(FAILED)?;
+            .context(crate::language::label(FAILED))?;
         }
-        tx.commit().context(FAILED)?;
+        tx.commit().context(crate::language::label(FAILED))?;
         w.profile = p;
         Ok(())
     }
@@ -525,11 +555,14 @@ impl Store {
         bytes: &[u8],
     ) -> Result<()> {
         const FAILED: &str = "Anlage nicht gespeichert. Bitte freien Speicher und Schreibrechte prüfen und erneut versuchen.";
-        let tx = self.db.transaction().context(FAILED)?;
+        let tx = self
+            .db
+            .transaction()
+            .context(crate::language::label(FAILED))?;
         let mut p = profile.clone();
         p.documents.push(Self::insert_file(&tx, id, name, bytes)?);
         Self::write_profile(&tx, id, &p)?;
-        tx.commit().context(FAILED)?;
+        tx.commit().context(crate::language::label(FAILED))?;
         *profile = p;
         Ok(())
     }
@@ -542,16 +575,22 @@ impl Store {
         let file = p
             .documents
             .get(index)
-            .context("Die Anlage fehlt. Bitte die Liste erneut öffnen.")?
+            .context(tr!(
+                "Attachment missing. Reopen the list.",
+                "Die Anlage fehlt. Bitte die Liste erneut öffnen."
+            ))?
             .id;
         p.documents.remove(index);
-        let tx = self.db.transaction().context(FAILED)?;
-        Self::write_profile(&tx, id, &p).context(FAILED)?;
+        let tx = self
+            .db
+            .transaction()
+            .context(crate::language::label(FAILED))?;
+        Self::write_profile(&tx, id, &p).context(crate::language::label(FAILED))?;
         for (key, e) in &w.entries {
             if e.documents.contains(&file) {
                 let mut copy = e.clone();
                 copy.documents.retain(|d| *d != file);
-                Self::write(&tx, id, key, &copy).context(FAILED)?;
+                Self::write(&tx, id, key, &copy).context(crate::language::label(FAILED))?;
             }
         }
         if !Self::retained(w, &p, file) {
@@ -559,9 +598,9 @@ impl Store {
                 "DELETE FROM files WHERE id=? AND profile=?",
                 params![file, id],
             )
-            .context(FAILED)?;
+            .context(crate::language::label(FAILED))?;
         }
-        tx.commit().context(FAILED)?;
+        tx.commit().context(crate::language::label(FAILED))?;
         w.profile = p;
         for e in w.entries.values_mut() {
             e.documents.retain(|d| *d != file);
@@ -593,17 +632,20 @@ impl Store {
         const FAILED: &str = "Stellen nicht übernommen. Bitte freien Speicher und Schreibrechte prüfen und die Übernahme wiederholen.";
         let transfer = self.transfer.clone().unwrap_or_default();
         transfer.check()?;
-        let tx = self.db.transaction().context(FAILED)?;
+        let tx = self
+            .db
+            .transaction()
+            .context(crate::language::label(FAILED))?;
         for (key, e) in entries {
             transfer.check()?;
             tx.execute(
                 "INSERT INTO entries(profile,key,data) VALUES(?,?,?)",
                 params![id, key, serde_json::to_string(e)?],
             )
-            .context(FAILED)?;
+            .context(crate::language::label(FAILED))?;
         }
         transfer.commit()?;
-        tx.commit().context(FAILED)?;
+        tx.commit().context(crate::language::label(FAILED))?;
         Ok(())
     }
 
@@ -690,10 +732,16 @@ impl Store {
         file: Option<(&str, &[u8])>,
     ) -> Result<()> {
         let target = target(posting);
-        ensure!(!target.is_empty(), "Ungültiges Ziel.");
+        ensure!(
+            !target.is_empty(),
+            tr!("Invalid destination.", "Ungültiges Ziel.")
+        );
         let tx = self.db.transaction()?;
         tx.execute("INSERT INTO attempts VALUES(?)", [target])
-            .context("Formular bereits geöffnet. Versand manuell prüfen.")?;
+            .context(tr!(
+                "Form already open. Verify submission manually.",
+                "Formular bereits geöffnet. Versand manuell prüfen."
+            ))?;
         let mut copy = e.clone();
         copy.status = "Versand prüfen".into();
         posting.clone_into(&mut copy.form_address);

@@ -48,7 +48,7 @@ impl App {
                 reminder
                     .as_deref()
                     .or(report.as_deref())
-                    .unwrap_or("← Zur Liste"),
+                    .unwrap_or(tr!("← Back to list", "← Zur Liste")),
             );
             if std::mem::take(&mut self.focus_details) {
                 if !ui.clip_rect().contains_rect(back.rect) {
@@ -62,7 +62,8 @@ impl App {
             if let Some(first) = &self.detail.related
                 && let Some(entry) = self.w.entries.get(&first.key)
             {
-                let first_link = design::link(ui, "Zur Ausgangsstelle");
+                let first_link =
+                    design::link(ui, tr!("Back to original job", "Zur Ausgangsstelle"));
                 let source = format!("{} · {}", entry.job.title, entry.job.source);
                 ui.ctx().accesskit_node_builder(first_link.id, |node| {
                     node.set_description(source.as_str())
@@ -73,12 +74,15 @@ impl App {
             }
             if reminder.is_some() {
                 if let Some(uid) = self.selected_appointment()
-                    && design::link(ui, "Zum Termin").clicked()
+                    && design::link(ui, tr!("Go to appointment", "Zum Termin")).clicked()
                 {
                     self.detail.request = Some(Section::Appointment(uid));
                 }
-                to_list = design::link(ui, "← Zur Liste")
-                    .on_hover_text("Alle Bewerbungen des aktuellen Profils anzeigen")
+                to_list = design::link(ui, tr!("← Back to list", "← Zur Liste"))
+                    .on_hover_text(tr!(
+                        "Show all applications for this profile",
+                        "Alle Bewerbungen des aktuellen Profils anzeigen"
+                    ))
                     .clicked();
                 return;
             }
@@ -89,11 +93,20 @@ impl App {
             else {
                 return;
             };
-            design::hint(ui, format!("{} von {}", at + 1, self.row_count()));
+            design::hint(
+                ui,
+                tr_format!("{} of {}", "{} von {}", at + 1, self.row_count()),
+            );
             let label = if self.page == Page::Applications {
-                ["Vorheriger Eintrag", "Nächster Eintrag"]
+                [
+                    tr!("Previous entry", "Vorheriger Eintrag"),
+                    tr!("Next entry", "Nächster Eintrag"),
+                ]
             } else {
-                ["Vorherige Stelle", "Nächste Stelle"]
+                [
+                    tr!("Previous job", "Vorherige Stelle"),
+                    tr!("Next job", "Nächste Stelle"),
+                ]
             };
             for (index, title) in [at.checked_sub(1), at.checked_add(1)]
                 .into_iter()
@@ -208,9 +221,9 @@ impl App {
             draft.filter(|_| prepare && matches!(status, "Neu" | "Merkliste" | "In Arbeit"));
         let documents = self.has_documents(entry);
         let review = if documents {
-            Some("Zur Prüfung und Ausgabe")
+            Some(tr!("Review and export", "Zur Prüfung und Ausgabe"))
         } else if draft == Some(Section::Mail) && resume.is_none() {
-            Some("Zum E-Mail-Entwurf")
+            Some(tr!("Go to email draft", "Zum E-Mail-Entwurf"))
         } else {
             None
         };
@@ -218,36 +231,41 @@ impl App {
         ui.horizontal_wrapped(|ui| {
             if let Some(editor) = resume {
                 let label = if editor == Section::Mail {
-                    "Zum E-Mail-Entwurf"
+                    tr!("Go to email draft", "Zum E-Mail-Entwurf")
                 } else {
-                    "Entwurf weiterbearbeiten"
+                    tr!("Continue editing draft", "Entwurf weiterbearbeiten")
                 };
                 if primary(ui, label) {
                     // Without a packet, also show why the email cannot be exported.
                     *request = Some(if documents { editor } else { Section::Review });
                 }
-                if editor == Section::Mail && design::link(ui, "Zu den Unterlagen").clicked() {
+                if editor == Section::Mail
+                    && design::link(ui, tr!("Go to documents", "Zu den Unterlagen")).clicked()
+                {
                     *request = Some(Section::Documents);
                 }
             } else if prepare && matches!(status, "Neu" | "Merkliste") {
-                if primary(ui, "Bewerbung vorbereiten") {
+                if primary(ui, tr!("Prepare application", "Bewerbung vorbereiten")) {
                     start = true;
                     *request = Some(Section::Documents);
                 }
             } else if status == "In Arbeit" {
-                if primary(ui, "Unterlagen bearbeiten") {
+                if primary(ui, tr!("Edit documents", "Unterlagen bearbeiten")) {
                     *request = Some(Section::Documents);
                 }
-            } else if design::link(ui, "Zu den Unterlagen").clicked() {
+            } else if design::link(ui, tr!("Go to documents", "Zu den Unterlagen")).clicked() {
                 *request = Some(Section::Documents);
             }
             if review.is_some_and(|label| design::link(ui, label).clicked()) {
                 *request = Some(Section::Review);
             }
-            if design::link(ui, "Zu Notizen und Terminen").clicked() {
+            if design::link(ui, tr!("Notes and appointments", "Zu Notizen und Terminen")).clicked()
+            {
                 *request = Some(Section::Tracking);
             }
-            if assist::has_form(entry) && design::link(ui, "Zur Formularhilfe").clicked() {
+            if assist::has_form(entry)
+                && design::link(ui, tr!("Form assistant", "Zur Formularhilfe")).clicked()
+            {
                 *request = Some(Section::Form);
             }
         });

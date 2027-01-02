@@ -549,14 +549,23 @@ fn append(text: &mut String, line: &str, gap: bool) {
 /// them on acceptance, including when a pasted text introduces private fields.
 pub fn validate(text: &str) -> Result<()> {
     if text.len() > MAX_TEXT {
-        bail!("Der Lebenslauf ist zu lang. Bitte höchstens 2 MB übernehmen.");
+        bail!(tr!(
+            "Resume too long. Use up to 2 MB.",
+            "Der Lebenslauf ist zu lang. Bitte höchstens 2 MB übernehmen."
+        ));
     }
     if !text.chars().any(char::is_alphabetic) {
-        bail!("Der Lebenslauf braucht lesbaren Text.");
+        bail!(tr!(
+            "Your resume needs readable text.",
+            "Der Lebenslauf braucht lesbaren Text."
+        ));
     }
     for line in text.lines() {
         if PASSWORD.is_match(line) || public_links(line).len() != line.len() {
-            bail!("Entferne vor der Übernahme Anmeldefelder und Links mit privaten Zusätzen.");
+            bail!(tr!(
+                "Remove sign-in fields and links with private parameters before importing.",
+                "Entferne vor der Übernahme Anmeldefelder und Links mit privaten Zusätzen."
+            ));
         }
     }
     // Check the final text too. A corrected preview may have been
@@ -566,7 +575,10 @@ pub fn validate(text: &str) -> Result<()> {
 
 pub fn parse(raw: &str) -> Result<Preview> {
     if raw.len() > MAX_TEXT {
-        bail!("Der eingefügte Text ist zu lang. Bitte höchstens 2 MB einfügen.");
+        bail!(tr!(
+            "Text too long. Paste up to 2 MB.",
+            "Der eingefügte Text ist zu lang. Bitte höchstens 2 MB einfügen."
+        ));
     }
     let mut input = normalize(raw);
     input.retain(|c| !matches!(c, '\u{200c}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{206f}'));
@@ -593,7 +605,10 @@ pub fn parse(raw: &str) -> Result<Preview> {
         }
         out.excluded += 1;
         if PASSWORD.is_match(raw_line) {
-            bail!("Bitte nur den sichtbaren Profiltext ohne Anmeldefelder einfügen.");
+            bail!(tr!(
+                "Paste only the visible profile text without sign-in fields.",
+                "Bitte nur den sichtbaren Profiltext ohne Anmeldefelder einfügen."
+            ));
         }
         let safe = public_links(raw_line);
         if safe.len() != raw_line.len()
@@ -724,12 +739,16 @@ pub fn parse(raw: &str) -> Result<Preview> {
                 && c.phone.is_empty()
                 && out.location.is_empty()))
     {
-        bail!(
+        bail!(tr!(
+            "No profile detected. Paste the visible profile text with experience or skills. A link alone is insufficient.",
             "Kein Profil erkannt. Bitte den sichtbaren Profiltext mit Berufserfahrung oder Kenntnissen einfügen. Ein Link allein reicht nicht."
-        );
+        ));
     }
     if out.text.len() > MAX_TEXT {
-        bail!("Der aufbereitete Text ist zu lang. Bitte höchstens 2 MB einfügen.");
+        bail!(tr!(
+            "Processed text too long. Paste up to 2 MB.",
+            "Der aufbereitete Text ist zu lang. Bitte höchstens 2 MB einfügen."
+        ));
     }
     Ok(out)
 }

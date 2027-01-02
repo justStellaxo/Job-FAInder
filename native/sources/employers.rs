@@ -445,7 +445,7 @@ impl crate::model::Job {
 
     pub fn reminder_employer(&self, board: Option<&Source>) -> &str {
         self.employer_name(board)
-            .unwrap_or("Arbeitgeber nicht angegeben")
+            .unwrap_or(tr!("Employer not specified", "Arbeitgeber nicht angegeben"))
     }
 }
 
@@ -460,9 +460,13 @@ impl Entry {
             None if self.job.company.trim().is_empty()
                 || !BOARDS.contains(&self.job.source.as_str()) =>
             {
-                Cow::Borrowed("Arbeitgeber nicht angegeben")
+                Cow::Borrowed(tr!("Employer not specified", "Arbeitgeber nicht angegeben"))
             }
-            None => Cow::Owned(format!("Board-Kennung {}", self.job.company.trim())),
+            None => Cow::Owned(tr_format!(
+                "Board ID {}",
+                "Board-Kennung {}",
+                self.job.company.trim()
+            )),
         }
     }
 }

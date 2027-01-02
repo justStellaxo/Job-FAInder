@@ -404,12 +404,15 @@ pub(super) fn welcome_header(ui: &mut Ui) {
         }
         ui.heading(bold(
             ui,
-            "Dein erstes Suchprofil",
+            tr!("Your first search profile", "Dein erstes Suchprofil"),
             if tall { 40. } else { 30. },
         ));
         ui.label(
-            RichText::new("Stellen, Bewerbungen und Unterlagen bleiben auf diesem Rechner.")
-                .color(MUTED),
+            RichText::new(tr!(
+                "Jobs, applications and documents stay on this computer.",
+                "Stellen, Bewerbungen und Unterlagen bleiben auf diesem Rechner."
+            ))
+            .color(MUTED),
         );
     });
 }

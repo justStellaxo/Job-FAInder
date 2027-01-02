@@ -1056,7 +1056,11 @@ impl Region {
         for target in &self.targets {
             if let Some(wanted) = &target.foreign {
                 if found.foreign.iter().any(|address| wanted.accepts(address)) {
-                    keep(&mut inside, 0., format!("Zielregion {}", target.name));
+                    keep(
+                        &mut inside,
+                        0.,
+                        tr_format!("Target region {}", "Zielregion {}", target.name),
+                    );
                 }
                 continue;
             }
@@ -1066,7 +1070,7 @@ impl Region {
             let phrase = (!found.abroad || (target.places.is_empty() && target.area.is_none()))
                 && text.find(&target.phrase).is_some()
                 && !canton.is_some_and(|a| found.cantons.contains(a));
-            let hit = format!("Zielregion {}", target.name);
+            let hit = tr_format!("Target region {}", "Zielregion {}", target.name);
             if found.places.is_empty() && found.areas.is_empty() {
                 if phrase {
                     keep(&mut inside, 0., hit);
@@ -1109,7 +1113,11 @@ impl Region {
                         // Districts have their own coordinates.
                         km < 0.1 || (phrase && km < 30.)
                     };
-                    let distance = format!("{} · {km:.0} km von {center}", p.name);
+                    let distance = tr_format!(
+                        "{} · {km:.0} km from {center}",
+                        "{} · {km:.0} km von {center}",
+                        p.name
+                    );
                     if !near {
                         keep(&mut nearest, km, distance);
                     } else {

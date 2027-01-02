@@ -13,12 +13,17 @@ pub struct Bundle {
 /// Joins PDFs in the given order. Every part is checked in its own process first, so a broken
 /// file cannot end the app.
 pub fn bundle(title: &str, parts: &[(String, Vec<u8>)]) -> Result<Bundle> {
-    ensure!(!parts.is_empty(), "Keine Unterlagen ausgewählt.");
+    ensure!(
+        !parts.is_empty(),
+        tr!("No documents selected.", "Keine Unterlagen ausgewählt.")
+    );
     for (name, bytes) in parts {
         cv::check_pdf(bytes.clone()).with_context(|| format!("„{name}“"))?;
     }
-    cv::with_stack(|| join(title, parts.iter().map(|(_, bytes)| bytes.as_slice())))
-        .context("Die PDF-Dateien konnten nicht verbunden werden.")?
+    cv::with_stack(|| join(title, parts.iter().map(|(_, bytes)| bytes.as_slice()))).context(tr!(
+        "Could not merge PDFs.",
+        "Die PDF-Dateien konnten nicht verbunden werden."
+    ))?
 }
 
 /// Number of pages of a PDF, or why it cannot become part of a bundle.
@@ -47,25 +52,30 @@ fn join<'a>(title: &str, parts: impl Iterator<Item = &'a [u8]>) -> Result<Bundle
 fn append(bytes: &[u8], out: &mut Document, tree: ObjectId, kids: &mut Vec<Object>) -> Result<()> {
     let mut from = Document::load_mem(bytes)
         .ok()
-        .context("Das PDF ist beschädigt.")?;
+        .context(tr!("Damaged PDF.", "Das PDF ist beschädigt."))?;
     if from.was_encrypted() || from.trailer.has(b"Encrypt") {
-        bail!(
+        bail!(tr!(
+            "PDF encrypted or protected against changes. Save an unprotected copy.",
             "Das PDF ist verschlüsselt oder gegen Änderungen geschützt. Bitte ohne Schutz speichern."
-        );
+        ));
     }
     if let Ok(form) = from
         .catalog()
         .and_then(|c| from.get_dict_in_dict(c, b"AcroForm"))
         && (form.has(b"XFA") || matches!(form.get(b"NeedAppearances"), Ok(Object::Boolean(true))))
     {
-        bail!(
+        bail!(tr!(
+            "This PDF contains a form rendered by the viewer. Print to a new PDF first.",
             "Das PDF enthält ein Formular, dessen Inhalt erst das Leseprogramm darstellt. Bitte über Drucken als neues PDF speichern."
-        );
+        ));
     }
     let pages: Vec<ObjectId> = from.page_iter().collect();
     ensure!(
         !pages.is_empty(),
-        "Das PDF ist beschädigt oder enthält keine Seiten."
+        tr!(
+            "PDF damaged or empty.",
+            "Das PDF ist beschädigt oder enthält keine Seiten."
+        )
     );
     let mut ids: HashMap<ObjectId, ObjectId> = HashMap::new();
     let mut open = Vec::new();
@@ -80,7 +90,10 @@ fn append(bytes: &[u8], out: &mut Document, tree: ObjectId, kids: &mut Vec<Objec
             }
         }
         if !page.has(b"MediaBox") {
-            bail!("Das PDF ist beschädigt: Seitengröße fehlt.");
+            bail!(tr!(
+                "Damaged PDF: missing page size.",
+                "Das PDF ist beschädigt: Seitengröße fehlt."
+            ));
         }
         page.remove(b"AA");
         page.remove(b"Parent");

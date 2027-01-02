@@ -15,8 +15,14 @@ use tempfile::{NamedTempFile, TempDir, TempPath};
 pub(super) fn check(db: &Connection) -> Result<()> {
     let state: String = db
         .query_row("PRAGMA integrity_check(1)", [], |r| r.get(0))
-        .context("Keine lesbare SQLite-Datenbank.")?;
-    ensure!(state == "ok", "Die Datenbank ist beschädigt.");
+        .context(tr!(
+            "Cannot read SQLite database.",
+            "Keine lesbare SQLite-Datenbank."
+        ))?;
+    ensure!(
+        state == "ok",
+        tr!("Damaged database.", "Die Datenbank ist beschädigt.")
+    );
     Ok(())
 }
 
@@ -41,7 +47,9 @@ pub(super) fn snapshot(
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
     let temporary = NamedTempFile::new_in(dir)?.into_temp_path();
-    let name = temporary.to_str().context("Pfad nicht lesbar.")?;
+    let name = temporary
+        .to_str()
+        .context(tr!("Cannot read path.", "Pfad nicht lesbar."))?;
     db.execute("VACUUM INTO ?1", [name])?;
     transfer.check()?;
     let mut copy =
@@ -78,13 +86,19 @@ pub(super) fn rescue_with(
 
 /// A leftover journal means missing or half-written data.
 pub(super) fn closed(source: &Path) -> Result<()> {
-    ensure!(source.is_file(), "Datei nicht gefunden.");
+    ensure!(
+        source.is_file(),
+        tr!("File not found.", "Datei nicht gefunden.")
+    );
     for suffix in ["-wal", "-journal"] {
         let mut name = source.as_os_str().to_owned();
         name.push(suffix);
         ensure!(
             std::fs::metadata(name).map_or(0, |m| m.len()) == 0,
-            "Die Datenbank ist noch geöffnet oder wurde nicht sauber geschlossen. Programm beenden und erneut kopieren."
+            tr!(
+                "Database still open or not closed cleanly. Close the app and copy it again.",
+                "Die Datenbank ist noch geöffnet oder wurde nicht sauber geschlossen. Programm beenden und erneut kopieren."
+            )
         );
     }
     Ok(())
@@ -95,23 +109,27 @@ fn private_copy(source: &Path, transfer: &Transfer) -> Result<(TempDir, PathBuf)
     closed(source)?;
     let temp = crate::private_files::tempdir_in(&std::env::temp_dir(), "jobfinder-restore-")?;
     let path = temp.path().join("copy.sqlite3");
-    let mut input = File::open(source)
-        .context("Datei konnte nicht gelesen werden. Bitte die Leserechte prüfen.")?;
+    let mut input = File::open(source).context(tr!(
+        "Cannot read file. Check read permissions.",
+        "Datei konnte nicht gelesen werden. Bitte die Leserechte prüfen."
+    ))?;
     let mut output = crate::private_files::writable()
         .create_new(true)
         .open(&path)?;
     let mut buffer = vec![0; 128 * 1024];
     loop {
         transfer.check()?;
-        let n = input.read(&mut buffer).context(
-            "Sicherung konnte nicht vollständig gelesen werden. Bitte eine andere Kopie wählen.",
-        )?;
+        let n = input.read(&mut buffer).context(tr!(
+            "Cannot read entire backup. Choose another copy.",
+            "Sicherung konnte nicht vollständig gelesen werden. Bitte eine andere Kopie wählen."
+        ))?;
         if n == 0 {
             break;
         }
-        output.write_all(&buffer[..n]).context(
-            "Für die Prüfung fehlt eine Arbeitskopie. Bitte den freien Speicher prüfen.",
-        )?;
+        output.write_all(&buffer[..n]).context(tr!(
+            "Cannot create a working copy for verification. Check free space.",
+            "Für die Prüfung fehlt eine Arbeitskopie. Bitte den freien Speicher prüfen."
+        ))?;
     }
     Ok((temp, path))
 }
@@ -197,7 +215,10 @@ impl Candidate {
         let mut db = Connection::open(&path)?;
         transfer.watch(&mut db)?;
         db.execute_batch("PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF;")
-            .context("Keine lesbare SQLite-Datenbank.")?;
+            .context(tr!(
+                "Cannot read SQLite database.",
+                "Keine lesbare SQLite-Datenbank."
+            ))?;
         check(&db)?;
         let (profiles, attempts, last_file) = contents(&mut db, transfer)?;
         Ok(Self {
@@ -218,12 +239,18 @@ fn contents(db: &mut Connection, transfer: &Transfer) -> Result<(Vec<Summary>, u
     let found = schema(db)?;
     ensure!(
         !found.iter().any(|(_, name)| name == "alembic_version"),
-        "Das ist eine Datenbank der bisherigen Version. Bitte „Alte Datenbank importieren“ verwenden."
+        tr!(
+            "This database is from the previous version. Use “Import previous database”.",
+            "Das ist eine Datenbank der bisherigen Version. Bitte „Alte Datenbank importieren“ verwenden."
+        )
     );
     let version: usize = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
     ensure!(
         version <= SCHEMA.len(),
-        "Neuere Datenbankversion: bitte App aktualisieren."
+        tr!(
+            "Newer database version. Update the app.",
+            "Neuere Datenbankversion: bitte App aktualisieren."
+        )
     );
     let mut tables = vec!["profiles", "entries", "runs", "attempts"];
     if version >= 2 {
@@ -234,20 +261,31 @@ fn contents(db: &mut Connection, transfer: &Transfer) -> Result<(Vec<Summary>, u
             && tables
                 .iter()
                 .all(|t| found.contains(&("table".into(), t.to_string()))),
-        "Keine JobFINDER-Sicherung: erwartete Tabellen fehlen."
+        tr!(
+            "Missing tables. Choose a JobFINDER backup.",
+            "Keine JobFINDER-Sicherung: erwartete Tabellen fehlen."
+        )
     );
     ensure!(
         found.iter().all(|(kind, _)| kind == "table"),
-        "Sicherung enthält unbekannte Datenbankobjekte."
+        tr!(
+            "Backup contains unknown database objects.",
+            "Sicherung enthält unbekannte Datenbankobjekte."
+        )
     );
     transfer.check()?;
-    migrate(db, SCHEMA, None)
-        .context("Sicherung lässt sich nicht auf den aktuellen Stand bringen.")?;
+    migrate(db, SCHEMA, None).context(tr!(
+        "Cannot upgrade backup.",
+        "Sicherung lässt sich nicht auf den aktuellen Stand bringen."
+    ))?;
     ensure!(
         db.query_row("PRAGMA foreign_key_check", [], |_| Ok(()))
             .optional()?
             .is_none(),
-        "Sicherung enthält Stellen, Suchläufe oder Dateien ohne Profil."
+        tr!(
+            "Backup contains jobs, searches or files without a profile.",
+            "Sicherung enthält Stellen, Suchläufe oder Dateien ohne Profil."
+        )
     );
     let mut last_file: i64 = db.query_row(
         "SELECT coalesce(max(seq), 0) FROM sqlite_sequence WHERE name='files'",
@@ -371,13 +409,22 @@ impl Store {
             &transfer,
             Purpose::Rescue,
         )
-        .context("Sicherung des aktuellen Stands fehlgeschlagen. Daten unverändert.")?;
+        .context(tr!(
+            "Could not back up current state. Data unchanged.",
+            "Sicherung des aktuellen Stands fehlgeschlagen. Daten unverändert."
+        ))?;
         transfer.check()?;
-        let path = backup.path.to_str().context("Pfad nicht lesbar.")?;
+        let path = backup
+            .path
+            .to_str()
+            .context(tr!("Cannot read path.", "Pfad nicht lesbar."))?;
         self.db.execute("ATTACH DATABASE ?1 AS backup", [path])?;
         let result = self.replace(&transfer, backup.last_file, pause);
         let detached = self.db.execute_batch("DETACH DATABASE backup");
-        result.context("Wiederherstellung fehlgeschlagen. Daten unverändert.")?;
+        result.context(tr!(
+            "Restore failed. Data unchanged.",
+            "Wiederherstellung fehlgeschlagen. Daten unverändert."
+        ))?;
         detached?;
         Ok(saved)
     }

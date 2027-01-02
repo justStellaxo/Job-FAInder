@@ -43,7 +43,10 @@ fn start(cancel: &AtomicBool) -> Result<(Sidecar, String)> {
     };
     ensure!(
         exe.is_file(),
-        "SearXNG fehlt neben der App. Bundle installieren oder lokale URL angeben."
+        tr!(
+            "SearXNG missing. Install the bundle or enter a local URL.",
+            "SearXNG fehlt neben der App. Bundle installieren oder lokale URL angeben."
+        )
     );
     // The port is free only until the listener closes. If another process takes
     // it first, the sidecar exits and a new port is tried.
@@ -52,7 +55,10 @@ fn start(cancel: &AtomicBool) -> Result<(Sidecar, String)> {
             return Ok(ready);
         }
     }
-    bail!("SearXNG wurde beim Start beendet.")
+    bail!(tr!(
+        "SearXNG exited during startup.",
+        "SearXNG wurde beim Start beendet."
+    ))
 }
 
 /// `None` if the process ended before it was ready.
@@ -71,7 +77,10 @@ fn launch(exe: &Path, cancel: &AtomicBool) -> Result<Option<(Sidecar, String)>> 
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()
-            .context("SearXNG konnte nicht gestartet werden.")?,
+            .context(tr!(
+                "Could not start SearXNG.",
+                "SearXNG konnte nicht gestartet werden."
+            ))?,
     );
     let base = format!("http://127.0.0.1:{port}");
     let client = reqwest::blocking::Client::builder()
@@ -95,7 +104,10 @@ fn launch(exe: &Path, cancel: &AtomicBool) -> Result<Option<(Sidecar, String)>> 
         }
         std::thread::sleep(Duration::from_millis(150));
     }
-    bail!("SearXNG nach 45 Sekunden nicht bereit.")
+    bail!(tr!(
+        "SearXNG not ready after 45 seconds.",
+        "SearXNG nach 45 Sekunden nicht bereit."
+    ))
 }
 
 pub fn smoke() -> Result<()> {
@@ -120,7 +132,10 @@ pub fn smoke() -> Result<()> {
                             .as_str()
                             .is_some_and(|s| s.trim().ends_with("= 42")))
                 ),
-        "SearXNG: Lokale Testabfrage fehlgeschlagen."
+        tr!(
+            "SearXNG local test query failed.",
+            "SearXNG: Lokale Testabfrage fehlgeschlagen."
+        )
     );
     Ok(())
 }
@@ -207,12 +222,18 @@ fn endpoint(local_url: &str, cancel: &AtomicBool) -> Result<(Option<Sidecar>, St
         let (child, base) = start(cancel)?;
         Ok((Some(child), base))
     } else {
-        let url = web_url(&base).context("Lokale SearXNG-URL prüfen.")?;
+        let url = web_url(&base).context(tr!(
+            "Check the local SearXNG URL.",
+            "Lokale SearXNG-URL prüfen."
+        ))?;
         ensure!(
             matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"))
                 && url.query().is_none()
                 && url.fragment().is_none(),
-            "Nur lokale SearXNG-Instanzen erlaubt."
+            tr!(
+                "Only local SearXNG instances are allowed.",
+                "Nur lokale SearXNG-Instanzen erlaubt."
+            )
         );
         Ok((None, base))
     }
@@ -234,11 +255,17 @@ pub fn research(local_url: &str, company: &str, cancel: &AtomicBool) -> Result<V
     let reply = request
         .send()
         .and_then(|r| r.error_for_status())
-        .map_err(|_| anyhow::anyhow!("Firmenrecherche fehlgeschlagen. SearXNG prüfen."))?;
+        .map_err(|_| {
+            anyhow::anyhow!(tr!(
+                "Company research failed. Check SearXNG.",
+                "Firmenrecherche fehlgeschlagen. SearXNG prüfen."
+            ))
+        })?;
     let data: serde_json::Value = serde_json::from_reader(reply.take(2_000_000))?;
-    let rows = data["results"]
-        .as_array()
-        .context("Keine Suchergebnisse im JSON-Format.")?;
+    let rows = data["results"].as_array().context(tr!(
+        "No JSON search results.",
+        "Keine Suchergebnisse im JSON-Format."
+    ))?;
     let references: Vec<_> = rows
         .iter()
         .filter_map(|r| {
@@ -261,9 +288,10 @@ pub fn research(local_url: &str, company: &str, cancel: &AtomicBool) -> Result<V
             .as_array()
             .is_some_and(|engines| !engines.is_empty())
     {
-        bail!(
+        bail!(tr!(
+            "Search engines failed during company research. Saved companies are unchanged. Try again later.",
             "Bei der Firmenrecherche sind Suchmaschinen ausgefallen. Gespeicherte Firmenquellen bleiben erhalten. Bitte später erneut versuchen."
-        );
+        ));
     }
     Ok(references)
 }
@@ -280,21 +308,36 @@ pub fn probe(local_url: &str, cancel: &AtomicBool) -> Result<String> {
     sources::check(cancel)?;
     let reply = request
         .send()
-        .map_err(|_| anyhow::anyhow!("SearXNG nicht erreichbar."))?;
+        .map_err(|_| anyhow::anyhow!(tr!("Cannot reach SearXNG.", "SearXNG nicht erreichbar.")))?;
     match reply.status().as_u16() {
         200 => (),
-        403 => bail!("JSON gesperrt. search.formats in SearXNG prüfen."),
-        429 => bail!("Zu viele Anfragen. Später erneut versuchen."),
-        code => bail!("SearXNG meldet HTTP {code}."),
+        403 => bail!(tr!(
+            "JSON disabled. Check search.formats in SearXNG.",
+            "JSON gesperrt. search.formats in SearXNG prüfen."
+        )),
+        429 => bail!(tr!(
+            "Too many requests. Try again later.",
+            "Zu viele Anfragen. Später erneut versuchen."
+        )),
+        code => bail!(
+            "{}",
+            tr_format!(
+                "SearXNG returned HTTP {code}.",
+                "SearXNG meldet HTTP {code}."
+            )
+        ),
     }
-    let data: serde_json::Value =
-        serde_json::from_reader(reply.take(2_000_000)).context("Ungültige SearXNG-Antwort.")?;
+    let data: serde_json::Value = serde_json::from_reader(reply.take(2_000_000)).context(tr!(
+        "Invalid SearXNG response.",
+        "Ungültige SearXNG-Antwort."
+    ))?;
     let n = data["results"]
         .as_array()
-        .context("Trefferliste fehlt.")?
+        .context(tr!("Missing results list.", "Trefferliste fehlt."))?
         .len();
     let failed = data["unresponsive_engines"].as_array().map_or(0, Vec::len);
-    Ok(format!(
+    Ok(tr_format!(
+        "SearXNG connected · {n} results · {failed} search engines failed",
         "SearXNG erreichbar · {n} Treffer · {failed} ausgefallene Suchmaschinen"
     ))
 }
@@ -352,11 +395,17 @@ impl Request {
             let begin = Instant::now();
             // Report skipped sources too, so that they can be repeated.
             let result = if cancel.stopped(s) {
-                Err(anyhow::anyhow!("abgebrochen, nicht abgefragt"))
+                Err(anyhow::anyhow!(tr!(
+                    "canceled, not queried",
+                    "abgebrochen, nicht abgefragt"
+                )))
             } else if s.name == "Adzuna"
                 && let Some(reason) = &adzuna_stop
             {
-                Err(anyhow::anyhow!("Nicht abgefragt. {reason}"))
+                Err(anyhow::anyhow!(
+                    "{}",
+                    tr_format!("Not queried. {reason}", "Nicht abgefragt. {reason}")
+                ))
             } else {
                 if tx.send(Event::Progress(s.label())).is_err() {
                     return;

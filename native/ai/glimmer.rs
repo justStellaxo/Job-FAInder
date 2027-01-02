@@ -215,7 +215,10 @@ impl Glimmer {
     fn ready(&self) -> Result<()> {
         match self.request_window() {
             None => {
-                bail!("Wähle zuerst bei der Stelle oder in den Einstellungen „Glimmer testen“.")
+                bail!(tr!(
+                    "Select “Test Glimmer” on the job page or in Settings first.",
+                    "Wähle zuerst bei der Stelle oder in den Einstellungen „Glimmer testen“."
+                ))
             }
             Some(left) if left.is_zero() => Err(AccessRejected::Ending.into()),
             Some(_) => Ok(()),
@@ -267,12 +270,16 @@ impl Glimmer {
             (24..=512).contains(&token.len())
                 && !token.starts_with("sk-")
                 && token.bytes().all(|b| b.is_ascii_graphic()),
-            "Bitte den lokalen Zugang für JobFINDER mit 24 bis 512 druckbaren ASCII-Zeichen ohne Leerzeichen eingeben. Ein OpenAI-Schlüssel ist hier ungültig."
+            tr!(
+                "Enter local JobFINDER credentials using 24–512 printable ASCII characters without spaces. OpenAI keys are invalid here.",
+                "Bitte den lokalen Zugang für JobFINDER mit 24 bis 512 druckbaren ASCII-Zeichen ohne Leerzeichen eingeben. Ein OpenAI-Schlüssel ist hier ungültig."
+            )
         );
         until_cancelled(self.exchange(token, body, timeout), cancel).unwrap_or_else(|| {
-            Err(anyhow!(
+            Err(anyhow!(tr!(
+                "Could not prepare local connection.",
                 "Die lokale Verbindung konnte nicht vorbereitet werden."
-            ))
+            )))
         })
     }
 
@@ -292,7 +299,12 @@ impl Glimmer {
             .connect_timeout(Duration::from_secs(15))
             .timeout(timeout)
             .build()
-            .map_err(|_| anyhow!("Die lokale Verbindung konnte nicht vorbereitet werden."))?;
+            .map_err(|_| {
+                anyhow!(tr!(
+                    "Could not prepare local connection.",
+                    "Die lokale Verbindung konnte nicht vorbereitet werden."
+                ))
+            })?;
         let mut request = client
             .post(self.endpoint())
             .header("X-Project", "jobfainder")
@@ -337,7 +349,10 @@ impl Glimmer {
         }
         ensure!(
             response.content_length().unwrap_or_default() <= MAX_RESPONSE_BYTES,
-            "Die lokale Antwort ist zu groß."
+            tr!(
+                "Local response too large.",
+                "Die lokale Antwort ist zu groß."
+            )
         );
         let received = if status == StatusCode::OK {
             let session = session(response.headers(), sent, self.session.is_none())?;
@@ -360,7 +375,10 @@ impl Glimmer {
         while let Some(chunk) = response.chunk().await.map_err(network_error)? {
             ensure!(
                 chunk.len() <= MAX_RESPONSE_BYTES as usize - bytes.len(),
-                "Die lokale Antwort ist zu groß."
+                tr!(
+                    "Local response too large.",
+                    "Die lokale Antwort ist zu groß."
+                )
             );
             bytes.extend_from_slice(&chunk);
         }
@@ -434,15 +452,23 @@ fn chat(source: &Value, budget: u32) -> Value {
 }
 
 fn checked_analysis(task: &Task, text: &str, job: &str, cv: Option<&str>) -> Result<String> {
-    let analysis: Analysis = serde_json::from_str(text)
-        .map_err(|_| anyhow!("Glimmer hat die Hinweise nicht im vereinbarten Format geliefert."))?;
+    let analysis: Analysis = serde_json::from_str(text).map_err(|_| {
+        anyhow!(tr!(
+            "Glimmer returned instructions in an unexpected format.",
+            "Glimmer hat die Hinweise nicht im vereinbarten Format geliefert."
+        ))
+    })?;
     grounded::render(task, analysis.hints, job, cv)
 }
 
 fn request_id() -> Result<String> {
     let mut bytes = [0u8; 16];
-    getrandom::fill(&mut bytes)
-        .map_err(|_| anyhow!("Es konnte keine Auftragskennung erstellt werden."))?;
+    getrandom::fill(&mut bytes).map_err(|_| {
+        anyhow!(tr!(
+            "Could not create request ID.",
+            "Es konnte keine Auftragskennung erstellt werden."
+        ))
+    })?;
     bytes[6] = (bytes[6] & 0x0f) | 0x40;
     bytes[8] = (bytes[8] & 0x3f) | 0x80;
     let s = format!("{:032x}", u128::from_be_bytes(bytes));
@@ -469,23 +495,53 @@ fn network_error(error: reqwest::Error) -> anyhow::Error {
 fn local_error(status: StatusCode, code: Option<&str>) -> &'static str {
     match (status.as_u16(), code) {
         (413, _) | (_, Some("context_length_exceeded")) => {
-            "Die Texte sind für Glimmer zu lang. Du musst die Originale nicht kürzen. Du kannst die Anzeige ohne Lebenslauf auswerten oder deine Unterlagen von Hand bearbeiten."
+            tr!(
+                "Text too long for Glimmer. Keep your originals. Analyze the listing without a resume or edit your documents manually.",
+                "Die Texte sind für Glimmer zu lang. Du musst die Originale nicht kürzen. Du kannst die Anzeige ohne Lebenslauf auswerten oder deine Unterlagen von Hand bearbeiten."
+            )
         }
         (422, _) | (_, Some("unsupported_schema" | "unsupported_capability")) => {
-            "Glimmer unterstützt das benötigte Antwortformat nicht."
+            tr!(
+                "Glimmer does not support the required response format.",
+                "Glimmer unterstützt das benötigte Antwortformat nicht."
+            )
         }
         (502, Some("output_length_exceeded")) => TOO_LONG,
         (502, Some("content_filtered")) => FILTERED,
         (502, Some("invalid_response")) => {
-            "Glimmer konnte die Antwort nicht im vereinbarten Format abschließen. Du kannst die Unterlagen von Hand bearbeiten."
+            tr!(
+                "Glimmer could not finish in the required format. You can edit documents manually.",
+                "Glimmer konnte die Antwort nicht im vereinbarten Format abschließen. Du kannst die Unterlagen von Hand bearbeiten."
+            )
         }
-        (429, _) => "Glimmer ist gerade ausgelastet. Bitte später erneut versuchen.",
-        (499, _) => "Der lokale Auftrag wurde abgebrochen.",
-        (_, Some("insufficient_vram")) => "Für Glimmer ist zu wenig Grafikspeicher frei.",
-        (503, _) => "Das lokale Glimmer-Modell ist nicht verfügbar.",
-        (408 | 504, _) => "Die Zeit für die lokale Anfrage ist abgelaufen.",
-        (300..=399, _) => "Eine Weiterleitung an ein anderes Ziel wurde verhindert.",
-        _ => "Glimmer konnte die lokale Anfrage nicht bearbeiten.",
+        (429, _) => tr!(
+            "Glimmer is busy. Try again later.",
+            "Glimmer ist gerade ausgelastet. Bitte später erneut versuchen."
+        ),
+        (499, _) => tr!(
+            "Local task canceled.",
+            "Der lokale Auftrag wurde abgebrochen."
+        ),
+        (_, Some("insufficient_vram")) => tr!(
+            "Insufficient graphics memory for Glimmer.",
+            "Für Glimmer ist zu wenig Grafikspeicher frei."
+        ),
+        (503, _) => tr!(
+            "Local Glimmer model unavailable.",
+            "Das lokale Glimmer-Modell ist nicht verfügbar."
+        ),
+        (408 | 504, _) => tr!(
+            "Local request timed out.",
+            "Die Zeit für die lokale Anfrage ist abgelaufen."
+        ),
+        (300..=399, _) => tr!(
+            "Prevented a redirect to another destination.",
+            "Eine Weiterleitung an ein anderes Ziel wurde verhindert."
+        ),
+        _ => tr!(
+            "Glimmer could not process the local request.",
+            "Glimmer konnte die lokale Anfrage nicht bearbeiten."
+        ),
     }
 }
 
@@ -512,18 +568,28 @@ struct Message {
 }
 
 fn decode(bytes: &[u8]) -> Result<String> {
-    let response: Reply = serde_json::from_slice(bytes)
-        .map_err(|_| anyhow!("Glimmer hat keine eindeutige Textantwort geliefert."))?;
+    let response: Reply = serde_json::from_slice(bytes).map_err(|_| {
+        anyhow!(tr!(
+            "Glimmer did not return a single text response.",
+            "Glimmer hat keine eindeutige Textantwort geliefert."
+        ))
+    })?;
     let [choice] = response.choices;
     ensure!(
         response.model == MODEL && choice.index == 0,
-        "Die lokale Modell- oder Antwortkennung stimmt nicht."
+        tr!(
+            "Invalid local model or response ID.",
+            "Die lokale Modell- oder Antwortkennung stimmt nicht."
+        )
     );
     match choice.finish_reason.as_str() {
         "stop" => {}
         "length" => bail!(TOO_LONG),
         "content_filter" => bail!(FILTERED),
-        _ => bail!("Glimmer hat die Antwort nicht vollständig abgeschlossen."),
+        _ => bail!(tr!(
+            "Glimmer returned an incomplete response.",
+            "Glimmer hat die Antwort nicht vollständig abgeschlossen."
+        )),
     }
     let message = choice.message;
     ensure!(
@@ -532,7 +598,10 @@ fn decode(bytes: &[u8]) -> Result<String> {
             && message.function_call.is_none()
             && message.tool_calls.is_none_or(|calls| calls.is_empty())
             && !message.content.trim().is_empty(),
-        "Die lokale Antwort ist leer, abgelehnt oder enthält einen Werkzeugaufruf."
+        tr!(
+            "Local response empty, refused or contains a tool call.",
+            "Die lokale Antwort ist leer, abgelehnt oder enthält einen Werkzeugaufruf."
+        )
     );
     Ok(message.content)
 }

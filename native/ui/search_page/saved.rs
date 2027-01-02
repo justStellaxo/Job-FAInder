@@ -30,10 +30,16 @@ enum Action {
 
 fn available_name(profile: &Profile, input: &str, except: Option<&str>) -> Result<String> {
     let name = input.trim();
-    ensure!(!name.is_empty(), "Bitte der Suche einen Namen geben.");
+    ensure!(
+        !name.is_empty(),
+        tr!("Name the search.", "Bitte der Suche einen Namen geben.")
+    );
     ensure!(
         !name.chars().any(char::is_control),
-        "Bitte den Namen in einer Zeile eingeben."
+        tr!(
+            "Enter the name on one line.",
+            "Bitte den Namen in einer Zeile eingeben."
+        )
     );
     let fold = |s: &str| s.nfc().collect::<String>().to_lowercase();
     let key = fold(name);
@@ -42,7 +48,10 @@ fn available_name(profile: &Profile, input: &str, except: Option<&str>) -> Resul
             .saved_searches
             .keys()
             .any(|other| Some(other.as_str()) != except && fold(other) == key),
-        "Diesen Namen gibt es schon. Anderen Namen wählen oder die gespeicherte Suche gezielt aktualisieren."
+        tr!(
+            "Name already in use. Choose another or update the saved search.",
+            "Diesen Namen gibt es schon. Anderen Namen wählen oder die gespeicherte Suche gezielt aktualisieren."
+        )
     );
     Ok(name.into())
 }
@@ -50,14 +59,23 @@ fn available_name(profile: &Profile, input: &str, except: Option<&str>) -> Resul
 fn capture(profile: &Profile) -> Result<SavedSearch> {
     ensure!(
         profile.has_query(),
-        "Bitte zuerst eine Rolle oder ein Stichwort eintragen."
+        tr!(
+            "Enter a role or keyword first.",
+            "Bitte zuerst eine Rolle oder ein Stichwort eintragen."
+        )
     );
     let filter = Filter {
         criteria: profile.criteria.clone(),
         ..Default::default()
     };
     if let Some(problem) = filter.problems().first() {
-        anyhow::bail!("Bitte die Trefferfilter prüfen. {problem}");
+        anyhow::bail!(
+            "{}",
+            tr_format!(
+                "Check the result filters. {problem}",
+                "Bitte die Trefferfilter prüfen. {problem}"
+            )
+        );
     }
     Ok(SavedSearch::capture(profile))
 }
@@ -79,15 +97,22 @@ impl Editor {
             action = self.existing(ui, profile);
             ui.separator();
         }
-        field(ui, "Name der neuen Suche", &mut self.name);
+        field(
+            ui,
+            tr!("New search name", "Name der neuen Suche"),
+            &mut self.name,
+        );
         design::explanation(
             ui,
-            "Du speicherst Suchfelder, Quellen und Trefferfilter in diesem Profil.",
+            tr!(
+                "Save search fields, sources and result filters in this profile.",
+                "Du speicherst Suchfelder, Quellen und Trefferfilter in diesem Profil."
+            ),
         );
         let create = if saved.is_empty() {
-            primary(ui, "Als neue Suche speichern")
+            primary(ui, tr!("Save as new search", "Als neue Suche speichern"))
         } else {
-            quiet_button(ui, "Als neue Suche speichern").clicked()
+            quiet_button(ui, tr!("Save as new search", "Als neue Suche speichern")).clicked()
         };
         if create { Some(Action::Create) } else { action }
     }
@@ -110,7 +135,11 @@ impl Editor {
                 }
                 reveal_focus(ui);
             });
-        describe_combo(&combo.response, "Gespeicherte Suche", &self.selected);
+        describe_combo(
+            &combo.response,
+            tr!("Saved search", "Gespeicherte Suche"),
+            &self.selected,
+        );
         let name = &self.selected;
         let search = &saved[name];
         let mut summary = vec![search.query.clone()];
@@ -120,27 +149,34 @@ impl Editor {
                 summary.push(format!("{} km", search.radius));
             }
         }
-        summary.push(counted(search.sources.len(), "Quelle", "Quellen"));
+        summary.push(counted(
+            search.sources.len(),
+            tr!("Source", "Quelle"),
+            tr!("Sources", "Quellen"),
+        ));
         ui.label(design::bold(ui, summary.join(" · "), 17.));
         design::explanation(
             ui,
-            "Laden ersetzt die aktuellen Suchfelder, Quellen und Trefferfilter. Es startet keine Suche.",
+            tr!(
+                "Loading replaces the current search fields, sources and filters without starting a search.",
+                "Laden ersetzt die aktuellen Suchfelder, Quellen und Trefferfilter. Es startet keine Suche."
+            ),
         );
         ui.horizontal_wrapped(|ui| {
-            if primary(ui, "Suche laden") {
+            if primary(ui, tr!("Load search", "Suche laden")) {
                 if profile.schedule.hours > 0 {
                     self.confirm = Some(Confirm::Schedule);
                 } else {
                     action = Some(Action::Load { scheduled: false });
                 }
             }
-            if quiet_button(ui, "Aktualisieren").clicked() {
+            if quiet_button(ui, tr!("Refresh", "Aktualisieren")).clicked() {
                 self.confirm = Some(Confirm::Update);
             }
-            if quiet_button(ui, "Umbenennen").clicked() {
+            if quiet_button(ui, tr!("Rename", "Umbenennen")).clicked() {
                 self.confirm = Some(Confirm::Rename(name.clone()));
             }
-            if quiet_button(ui, "Löschen").clicked() {
+            if quiet_button(ui, tr!("Delete", "Löschen")).clicked() {
                 self.confirm = Some(Confirm::Delete);
             }
         });
@@ -150,39 +186,51 @@ impl Editor {
         ui.add_space(4.);
         let (button, choice) = match confirm {
             Confirm::Rename(new_name) => {
-                field(ui, "Neuer Name der Suche", new_name);
-                ("Namen speichern", Action::Rename(new_name.clone()))
+                field(ui, tr!("Rename search", "Neuer Name der Suche"), new_name);
+                (
+                    tr!("Save name", "Namen speichern"),
+                    Action::Rename(new_name.clone()),
+                )
             }
             Confirm::Delete => {
-                ui.label(format!(
+                ui.label(tr_format!(
+                    "Delete “{name}”? Results and current search fields will be kept.",
                     "„{name}“ löschen? Treffer und aktuelle Suchfelder bleiben erhalten."
                 ));
-                ("Suche löschen", Action::Delete)
+                (tr!("Delete search", "Suche löschen"), Action::Delete)
             }
             Confirm::Update => {
-                ui.label(format!(
+                ui.label(tr_format!(
+                    "Replace “{name}” with your current search fields, sources and result filters?",
                     "„{name}“ durch die aktuellen Suchfelder, Quellen und Trefferfilter ersetzen?"
                 ));
-                ("Suche ersetzen", Action::Update)
+                (tr!("Replace search", "Suche ersetzen"), Action::Update)
             }
             Confirm::Schedule if profile.schedule.hours > 0 => {
                 let schedule = &profile.schedule;
                 ui.label(design::bold(
                     ui,
-                    format!(
+                    tr_format!(
+                        "Use “{name}” for the scheduled search every {} hours?",
                         "„{name}“ für die geplante Suche alle {} Stunden übernehmen?",
                         schedule.hours
                     ),
                     17.,
                 ));
                 if schedule::due(schedule, Utc::now().timestamp()) {
-                    ui.label("Der nächste Lauf beginnt erst nach einem vollen Intervall.");
+                    ui.label(tr!(
+                        "The next run starts after a full interval.",
+                        "Der nächste Lauf beginnt erst nach einem vollen Intervall."
+                    ));
                 }
                 let targets = search.sources.iter().map(Source::label).collect::<Vec<_>>();
                 if targets.is_empty() {
-                    ui.label("Ohne Quellen kann die geplante Suche nicht laufen.");
+                    ui.label(tr!(
+                        "Scheduled searches need at least one source.",
+                        "Ohne Quellen kann die geplante Suche nicht laufen."
+                    ));
                 } else {
-                    ui.label(format!("Quellen: {}", targets.join(", ")));
+                    ui.label(tr_format!("Sources: {}", "Quellen: {}", targets.join(", ")));
                 }
                 if search
                     .sources
@@ -191,11 +239,17 @@ impl Editor {
                 {
                     design::explanation(
                         ui,
-                        "Websuche und Adzuna erhalten bei Auswahl Suchbegriffe und Ort. Die Websuche leitet beides an Suchmaschinen weiter.",
+                        tr!(
+                            "When selected, web search and Adzuna receive keywords and location. Web search forwards both to search engines.",
+                            "Websuche und Adzuna erhalten bei Auswahl Suchbegriffe und Ort. Die Websuche leitet beides an Suchmaschinen weiter."
+                        ),
                     );
                 }
                 (
-                    "Laden und für geplante Suche übernehmen",
+                    tr!(
+                        "Load and use for scheduled search",
+                        "Laden und für geplante Suche übernehmen"
+                    ),
                     Action::Load { scheduled: true },
                 )
             }
@@ -208,7 +262,7 @@ impl Editor {
             if ui.button(button).clicked() {
                 action = Some(choice);
             }
-            if quiet_button(ui, "Abbrechen").clicked() {
+            if quiet_button(ui, tr!("Cancel", "Abbrechen")).clicked() {
                 self.confirm = None;
             }
         });
@@ -219,19 +273,27 @@ impl Editor {
 impl App {
     pub(super) fn saved_searches(&mut self, ui: &mut Ui) -> Result<()> {
         let enabled = !self.busy();
-        let action = section(ui, "Gespeicherte Suchen", false, |ui| {
-            if !enabled {
-                ui.label("Nach Abschluss der laufenden Aufgabe wieder verfügbar.");
-            }
-            ui.add_enabled_ui(enabled, |ui| {
+        let action = section(
+            ui,
+            tr!("Saved searches", "Gespeicherte Suchen"),
+            false,
+            |ui| {
+                if !enabled {
+                    ui.label(tr!(
+                        "Available when the current task finishes.",
+                        "Nach Abschluss der laufenden Aufgabe wieder verfügbar."
+                    ));
+                }
+                ui.add_enabled_ui(enabled, |ui| {
                 design::hint(
                     ui,
-                    "Gespeicherte Suchen lassen sich unter Einstellungen › Automatik überwachen.",
+                    tr!("Monitor saved searches under Settings › Automation.", "Gespeicherte Suchen lassen sich unter Einstellungen › Automatik überwachen."),
                 );
                 self.finder.saved.controls(ui, &self.w.profile)
             })
             .inner
-        });
+            },
+        );
         if let Some(action) = action.flatten() {
             self.edit_search(action)?;
         }
@@ -247,7 +309,10 @@ impl App {
         if !matches!(action, Action::Create) {
             ensure!(
                 profile.saved_searches.contains_key(&name),
-                "Bitte eine gespeicherte Suche wählen."
+                tr!(
+                    "Select a saved search.",
+                    "Bitte eine gespeicherte Suche wählen."
+                )
             );
         }
         let load = matches!(action, Action::Load { .. });
@@ -257,32 +322,38 @@ impl App {
                 name = available_name(&profile, &self.finder.saved.name, None)?;
                 let saved = capture(&profile)?;
                 profile.saved_searches.insert(name.clone(), saved);
-                format!("Suche „{name}“ gespeichert")
+                tr_format!("Search “{name}” saved", "Suche „{name}“ gespeichert")
             }
             Action::Rename(new) => {
                 let new = available_name(&profile, &new, Some(&name))?;
                 let saved = profile.saved_searches.remove(&name).unwrap();
                 name = new;
                 profile.saved_searches.insert(name.clone(), saved);
-                format!("Suche in „{name}“ umbenannt")
+                tr_format!("Search renamed to “{name}”", "Suche in „{name}“ umbenannt")
             }
             Action::Delete => {
                 profile.saved_searches.remove(&name);
-                format!("Suche „{name}“ gelöscht")
+                tr_format!("Search “{name}” deleted", "Suche „{name}“ gelöscht")
             }
             Action::Update => {
                 let saved = capture(&profile)?;
                 profile.saved_searches.insert(name.clone(), saved);
-                format!("Suche „{name}“ aktualisiert")
+                tr_format!("Search “{name}” updated", "Suche „{name}“ aktualisiert")
             }
             Action::Load { scheduled } => {
                 ensure!(
                     profile.schedule.hours == 0 || scheduled,
-                    "Bitte die Übernahme für die geplante Suche bestätigen."
+                    tr!(
+                        "Confirm the change to your scheduled search.",
+                        "Bitte die Übernahme für die geplante Suche bestätigen."
+                    )
                 );
                 ensure!(
                     !self.profile_unsaved,
-                    "Bitte das Profil zuerst erneut speichern."
+                    tr!(
+                        "Save the profile again first.",
+                        "Bitte das Profil zuerst erneut speichern."
+                    )
                 );
                 let now = Utc::now().timestamp();
                 if schedule::due(&profile.schedule, now) {
@@ -291,7 +362,10 @@ impl App {
                     profile.schedule.last = now;
                 }
                 profile.saved_searches[&name].clone().apply(&mut profile);
-                format!("Suche „{name}“ geladen. Noch keine Abfrage gestartet.")
+                tr_format!(
+                    "Loaded “{name}”. Search has not started yet.",
+                    "Suche „{name}“ geladen. Noch keine Abfrage gestartet."
+                )
             }
         };
         if !load && !create {

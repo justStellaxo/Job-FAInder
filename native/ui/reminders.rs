@@ -175,7 +175,7 @@ impl<'a> Posting<'a> {
         if !follow_up.is_empty() {
             let day = details::date(follow_up);
             let what = match task.trim() {
-                "" => "Wiedervorlage",
+                "" => tr!("Follow-up", "Wiedervorlage"),
                 task => task,
             };
             if window.agenda || day.is_some_and(|d| d <= today) {
@@ -204,14 +204,14 @@ impl<'a> Posting<'a> {
             out.push(Due {
                 day: Some(day),
                 kind: Kind::Deadline,
-                what: "Bewerbungsfrist laut Anzeige",
+                what: tr!("Deadline in listing", "Bewerbungsfrist laut Anzeige"),
                 posting: self,
             });
         }
         for (index, a) in appointments.iter().enumerate() {
             if let Some(start) = a.starts_at().filter(|t| horizon.contains(&t.date())) {
                 let what = match a.title.trim() {
-                    "" => "Termin",
+                    "" => tr!("Appointment", "Termin"),
                     title => title,
                 };
                 out.push(Due {
@@ -231,7 +231,7 @@ impl App {
     fn change_task(&mut self, key: &str, action: Action, today: NaiveDate) -> Result<()> {
         let mut entry = self.w.entries[key].clone();
         let task = match entry.next_task.trim() {
-            "" => "Wiedervorlage",
+            "" => tr!("Follow-up", "Wiedervorlage"),
             text => text,
         };
         let prior = if entry.follow_up.is_empty() {
@@ -242,17 +242,29 @@ impl App {
         let calendar = entry.follow_up_uid.is_some();
         let message = match action {
             Action::Complete => {
-                details::log(&mut entry, format!("Erledigt · {prior}"));
+                details::log(
+                    &mut entry,
+                    tr_format!("Done · {prior}", "Erledigt · {prior}"),
+                );
                 entry.next_task.clear();
                 entry.follow_up.clear();
                 entry.follow_up_uid = None;
-                "Aufgabe erledigt und im Verlauf gespeichert"
+                tr!(
+                    "Task completed and saved to history",
+                    "Aufgabe erledigt und im Verlauf gespeichert"
+                )
             }
             Action::Tomorrow => {
                 let day = today + Days::new(1);
-                details::log(&mut entry, format!("Auf {day} verschoben · {prior}"));
+                details::log(
+                    &mut entry,
+                    tr_format!("Moved to {day} · {prior}", "Auf {day} verschoben · {prior}"),
+                );
                 entry.follow_up = day.to_string();
-                "Wiedervorlage auf morgen verschoben"
+                tr!(
+                    "Follow-up moved to tomorrow",
+                    "Wiedervorlage auf morgen verschoben"
+                )
             }
         };
         entry.follow_up_revision = entry.follow_up_revision.saturating_add(1);
@@ -262,8 +274,10 @@ impl App {
         self.view.basis = None;
         self.saved(message);
         if calendar {
-            self.status
-                .push_str(" · Externen Kalender bei Bedarf selbst aktualisieren");
+            self.status.push_str(tr!(
+                " · Update your external calendar if needed",
+                " · Externen Kalender bei Bedarf selbst aktualisieren"
+            ));
         }
         Ok(())
     }
@@ -289,12 +303,15 @@ impl App {
     pub(super) fn reminder_back_label(&self) -> Option<String> {
         let origin = self.reminders.origin.as_ref()?;
         if origin.page == Page::Applications {
-            return Some("← Zu Aufgaben und Terminen".into());
+            return Some(tr!("← Tasks and appointments", "← Zu Aufgaben und Terminen").into());
         }
         let profile = self.profiles.iter().find(|(id, _)| *id == origin.profile);
         Some(match profile {
-            Some((id, name)) if *id != self.id => format!("← Zur Suche · Profil „{name}“"),
-            _ => "← Zur Suche".into(),
+            Some((id, name)) if *id != self.id => tr_format!(
+                "← Search · Profile “{name}”",
+                "← Zur Suche · Profil „{name}“"
+            ),
+            _ => tr!("← Back to search", "← Zur Suche").into(),
         })
     }
 
@@ -316,16 +333,20 @@ impl App {
 
     pub(super) fn agenda(&mut self, ui: &mut Ui) -> Result<()> {
         ui.spacing_mut().item_spacing = egui::vec2(10., 6.);
-        if ui.button("← Zu Bewerbungen").clicked() {
+        if ui
+            .button(tr!("← Back to applications", "← Zu Bewerbungen"))
+            .clicked()
+        {
             self.reminders.agenda = false;
             self.focus_content = Some(PageFocus::AgendaButton);
             return Ok(());
         }
         ui.horizontal_wrapped(|ui| {
-            design::title(ui, "Aufgaben und Termine");
+            design::title(ui, tr!("Tasks and appointments", "Aufgaben und Termine"));
             design::inline_hint(
                 ui,
-                format!(
+                tr_format!(
+                    "Profile “{}” · Ignores list filters",
                     "Profil „{}“ · unabhängig von den Listenfiltern",
                     self.w.profile.name
                 ),
@@ -334,10 +355,10 @@ impl App {
         design::surface(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 for (category, label) in [
-                    (Category::All, "Alle"),
-                    (Category::Tasks, "Aufgaben"),
-                    (Category::Appointments, "Termine"),
-                    (Category::Deadlines, "Fristen"),
+                    (Category::All, tr!("All", "Alle")),
+                    (Category::Tasks, tr!("Tasks", "Aufgaben")),
+                    (Category::Appointments, tr!("Appointments", "Termine")),
+                    (Category::Deadlines, tr!("Deadlines", "Fristen")),
                 ] {
                     if ui
                         .selectable_value(&mut self.reminders.category, category, label)
@@ -425,15 +446,26 @@ impl App {
                 design::section(
                     ui,
                     match state.category {
-                        Category::All => "Keine offenen Aufgaben, Termine oder Fristen",
-                        Category::Tasks => "Keine offenen Aufgaben",
-                        Category::Appointments => "Keine anstehenden Termine",
-                        Category::Deadlines => "Keine anstehenden Bewerbungsfristen",
+                        Category::All => tr!(
+                            "No open tasks, appointments or deadlines",
+                            "Keine offenen Aufgaben, Termine oder Fristen"
+                        ),
+                        Category::Tasks => tr!("No open tasks", "Keine offenen Aufgaben"),
+                        Category::Appointments => {
+                            tr!("No upcoming appointments", "Keine anstehenden Termine")
+                        }
+                        Category::Deadlines => tr!(
+                            "No upcoming application deadlines",
+                            "Keine anstehenden Bewerbungsfristen"
+                        ),
                     },
                 );
                 design::explanation(
                     ui,
-                    "Unter „Notizen und Termine“ kannst du Aufgaben und Termine ergänzen. Fristen stammen aus offenen Anzeigen mit dem Status „Merkliste“ oder „In Arbeit“.",
+                    tr!(
+                        "Add tasks and appointments under “Notes and appointments”. Deadlines come from open jobs marked “Saved” or “In progress”.",
+                        "Unter „Notizen und Termine“ kannst du Aufgaben und Termine ergänzen. Fristen stammen aus offenen Anzeigen mit dem Status „Merkliste“ oder „In Arbeit“."
+                    ),
                 );
             }
             return Ok(false);
@@ -467,9 +499,15 @@ impl App {
             ui.spacing_mut().item_spacing.y = 5.;
             if !agenda {
                 let title = if due.iter().any(|r| r.kind == Kind::Deadline) {
-                    "Aufgaben, Termine und Bewerbungsfristen"
+                    tr!(
+                        "Tasks, appointments and deadlines",
+                        "Aufgaben, Termine und Bewerbungsfristen"
+                    )
                 } else {
-                    "Fällige Wiedervorlagen und Termine"
+                    tr!(
+                        "Follow-ups and appointments due",
+                        "Fällige Wiedervorlagen und Termine"
+                    )
                 };
                 design::section(ui, format!("{title}: {}", due.len()));
                 if pages > 1 {
@@ -477,7 +515,8 @@ impl App {
                     if profiles.len() > 1 {
                         design::hint(
                             ui,
-                            format!(
+                            tr_format!(
+                                "Profiles with tasks or appointments: {}",
                                 "Profile mit Aufgaben oder Terminen: {}",
                                 profiles.into_iter().collect::<Vec<_>>().join(", ")
                             ),
@@ -488,11 +527,29 @@ impl App {
             if pages > 1 {
                 let before = *page;
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(format!("Seite {} von {pages}", *page + 1));
-                    if *page > 0 && ui.button("Vorherige Termine und Aufgaben").clicked() {
+                    ui.label(tr_format!(
+                        "Page {} of {pages}",
+                        "Seite {} von {pages}",
+                        *page + 1
+                    ));
+                    if *page > 0
+                        && ui
+                            .button(tr!(
+                                "Previous appointments and tasks",
+                                "Vorherige Termine und Aufgaben"
+                            ))
+                            .clicked()
+                    {
                         *page -= 1;
                     }
-                    if *page + 1 < pages && ui.button("Weitere Termine und Aufgaben").clicked() {
+                    if *page + 1 < pages
+                        && ui
+                            .button(tr!(
+                                "More appointments and tasks",
+                                "Weitere Termine und Aufgaben"
+                            ))
+                            .clicked()
+                    {
                         *page += 1;
                     }
                 });
@@ -545,7 +602,10 @@ impl App {
         }
         ensure!(
             self.w.entries.contains_key(&origin.row.key),
-            "Stelle nicht mehr vorhanden. Bitte die Übersicht erneut öffnen."
+            tr!(
+                "Job no longer available. Reopen the overview.",
+                "Stelle nicht mehr vorhanden. Bitte die Übersicht erneut öffnen."
+            )
         );
         self.open_page(Page::Applications);
         self.select(Some(origin.row.key.clone()));
@@ -599,7 +659,7 @@ fn other_profiles<'a>(
     window: Window,
 ) -> bool {
     if unavailable {
-        ui.colored_label(Color32::DARK_RED, "Weitere Profile konnten nicht auf Aufgaben, Termine und Fristen geprüft werden. Bitte die Profile einzeln öffnen.");
+        ui.colored_label(Color32::DARK_RED, tr!("Could not check other profiles for tasks, appointments and deadlines. Open each profile individually.", "Weitere Profile konnten nicht auf Aufgaben, Termine und Fristen geprüft werden. Bitte die Profile einzeln öffnen."));
     }
     let local = due.len();
     for r in others {
@@ -607,9 +667,15 @@ fn other_profiles<'a>(
     }
     if due.len() > local && !show_others {
         let label = if due[local..].iter().any(|r| r.kind == Kind::Deadline) {
-            "Aufgaben, Termine und Fristen anderer Profile anzeigen"
+            tr!(
+                "Show tasks, appointments and deadlines in other profiles",
+                "Aufgaben, Termine und Fristen anderer Profile anzeigen"
+            )
         } else {
-            "Wiedervorlagen und Termine anderer Profile anzeigen"
+            tr!(
+                "Show follow-ups and appointments in other profiles",
+                "Wiedervorlagen und Termine anderer Profile anzeigen"
+            )
         };
         if ui.button(label).clicked() {
             return true;
@@ -653,17 +719,18 @@ impl Due<'_> {
                     link.scroll_to_me(None);
                 }
                 if link
-                    .on_disabled_hover_text(
-                        "Profilwechsel nach Abschluss der laufenden Aufgabe möglich.",
-                    )
+                    .on_disabled_hover_text(tr!(
+                        "You can switch profiles when the current task finishes.",
+                        "Profilwechsel nach Abschluss der laufenden Aufgabe möglich."
+                    ))
                     .clicked()
                 {
                     action = Some(RowAction::Open);
                 }
                 if local && matches!(self.kind, Kind::FollowUp | Kind::Undated) {
                     for (name, change) in [
-                        ("Erledigt", Action::Complete),
-                        ("Auf morgen", Action::Tomorrow),
+                        (tr!("Done", "Erledigt"), Action::Complete),
+                        (tr!("Tomorrow", "Auf morgen"), Action::Tomorrow),
                     ] {
                         if matches!(change, Action::Tomorrow) && self.day.is_some_and(|d| d > today)
                         {
@@ -697,9 +764,13 @@ impl Due<'_> {
             egui::TextFormat::simple(design::weight(ui, 17.), ACCENT),
         );
         text.append(
-            &format!(
+            &tr_format!(
+                " · Profile “{}” · {} · {} · {}",
                 " · Profil „{}“ · {} · {} · {}",
-                p.name, p.title, p.company, p.status
+                p.name,
+                p.title,
+                p.company,
+                crate::language::label(p.status)
             ),
             0.,
             egui::TextFormat::simple(egui::FontId::proportional(15.), design::MUTED),
@@ -720,9 +791,9 @@ impl Due<'_> {
             .map(|day| {
                 let formatted = day.format("%d.%m.%Y");
                 if day == today {
-                    format!("Heute · {formatted}")
+                    tr_format!("Today · {formatted}", "Heute · {formatted}")
                 } else if day < today {
-                    format!("Überfällig · {formatted}")
+                    tr_format!("Overdue · {formatted}", "Überfällig · {formatted}")
                 } else {
                     formatted.to_string()
                 }
@@ -730,12 +801,16 @@ impl Due<'_> {
             .unwrap_or_default();
         let when = match self.kind {
             Kind::Appointment(time, ..) => {
-                format!("Termin · {date} um {} Uhr", time.format("%H:%M"))
+                tr_format!(
+                    "Appointment · {date} at {}",
+                    "Termin · {date} um {} Uhr",
+                    time.format("%H:%M")
+                )
             }
-            Kind::Deadline => format!("Frist · {date}"),
-            Kind::FollowUp => format!("Aufgabe · {date}"),
-            Kind::Undated => "Aufgabe · ohne Datum".into(),
-            Kind::Invalid => "Aufgabe · Datum prüfen".into(),
+            Kind::Deadline => tr_format!("Deadline · {date}", "Frist · {date}"),
+            Kind::FollowUp => tr_format!("Task · {date}", "Aufgabe · {date}"),
+            Kind::Undated => tr!("Task · no date", "Aufgabe · ohne Datum").into(),
+            Kind::Invalid => tr!("Task · check date", "Aufgabe · Datum prüfen").into(),
         };
         let tone = if self.kind == Kind::Invalid || self.day.is_some_and(|day| day < today) {
             design::Tone::Warning
@@ -745,17 +820,21 @@ impl Due<'_> {
             design::Tone::Neutral
         };
         let status = if entry.job.source.is_empty() {
-            p.status.to_owned()
+            crate::language::label(p.status).to_owned()
         } else {
-            format!("{} · {}", p.status, entry.job.source)
+            format!(
+                "{} · {}",
+                crate::language::label(p.status),
+                crate::language::label(&entry.job.source)
+            )
         };
         ui.horizontal_wrapped(|ui| {
             design::badge(ui, &when, tone);
             design::hint(ui, &status);
         });
         let title = match p.title.trim() {
-            "" if entry.initiative => "Initiativbewerbung",
-            "" => "Stelle ohne Titel",
+            "" if entry.initiative => tr!("Speculative application", "Initiativbewerbung"),
+            "" => tr!("Untitled job", "Stelle ohne Titel"),
             title => title,
         };
         let mut text = egui::text::LayoutJob::default();

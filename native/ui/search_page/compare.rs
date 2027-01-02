@@ -36,9 +36,15 @@ impl Pending {
         let r = &self.review;
         let mut action = Action::Wait;
         let heading = if r.shared_link {
-            "Mehrere Stellen mit demselben Link"
+            tr!(
+                "Multiple jobs with the same link",
+                "Mehrere Stellen mit demselben Link"
+            )
         } else {
-            "Gleicher Link, andere Angaben"
+            tr!(
+                "Same link, different details",
+                "Gleicher Link, andere Angaben"
+            )
         };
         let label = ui.label(design::bold(ui, heading, 18.));
         announce(&label, accesskit::Live::Polite);
@@ -57,39 +63,55 @@ impl Pending {
             .join(" · ")
         };
         if r.shared_link {
-            ui.label(format!(
-                "Deine Angaben passen zu einem Suchhinweis aus „{}“. Prüfe, ob du diesen Hinweis ergänzen möchtest.",
+            ui.label(tr_format!("Your details match a job lead from “{}”. Check whether you want to update it.", "Deine Angaben passen zu einem Suchhinweis aus „{}“. Prüfe, ob du diesen Hinweis ergänzen möchtest.",
                 r.previous.source
             ));
         }
-        ui.label(format!(
+        ui.label(tr_format!(
+            "Saved as “{}” · {}",
             "Gespeichert als „{}“ · {}",
             r.status,
             describe(&r.previous)
         ));
-        ui.label(format!("Neue Angaben · {}", describe(&r.entered)));
+        ui.label(tr_format!(
+            "New details · {}",
+            "Neue Angaben · {}",
+            describe(&r.entered)
+        ));
         design::hint(
             ui,
-            "Eine weitere Stelle erhält eigene Notizen und Entwürfe. Ergänze die bisherige Stelle nur, wenn es um dieselbe Bewerbung geht.",
+            tr!(
+                "A separate job gets its own notes and drafts. Update the existing job only for the same application.",
+                "Eine weitere Stelle erhält eigene Notizen und Entwürfe. Ergänze die bisherige Stelle nur, wenn es um dieselbe Bewerbung geht."
+            ),
         );
         let separate = !r.entered.title.trim().is_empty()
             && r.entered
                 .employer_name(None)
                 .is_some_and(|s| !s.trim().is_empty());
         if !separate {
-            ui.label("Für eine weitere Stelle bitte Titel und Arbeitgeber von Hand eintragen.");
+            ui.label(tr!(
+                "For another job, enter the title and employer manually.",
+                "Für eine weitere Stelle bitte Titel und Arbeitgeber von Hand eintragen."
+            ));
         }
         ui.horizontal_wrapped(|ui| {
             if ui
-                .add_enabled(separate, egui::Button::new("Als weitere Stelle speichern"))
+                .add_enabled(
+                    separate,
+                    egui::Button::new(tr!("Save as another job", "Als weitere Stelle speichern")),
+                )
                 .clicked()
             {
                 action = Action::Save(Decision::Separate);
             }
-            if ui.button("Dieselbe Stelle ergänzen").clicked() {
+            if ui
+                .button(tr!("Update the same job", "Dieselbe Stelle ergänzen"))
+                .clicked()
+            {
                 action = Action::Save(Decision::Same);
             }
-            if quiet_button(ui, "Zurück zur Eingabe").clicked() {
+            if quiet_button(ui, tr!("Back to input", "Zurück zur Eingabe")).clicked() {
                 action = Action::Cancel;
             }
         });
@@ -133,9 +155,10 @@ impl App {
                 .take()
                 .filter(|p| p.preview == preview && p.current(self))
             else {
-                return Err(anyhow!(
+                return Err(anyhow!(tr!(
+                    "Details changed. Review the job again.",
                     "Die Angaben haben sich geändert. Bitte die Stelle erneut prüfen."
-                ));
+                )));
             };
             self.capture_reviewed(job, origin, initiative, Some((&pending.review, choice)))?
         } else {

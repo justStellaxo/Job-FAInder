@@ -49,13 +49,20 @@ pub fn check_output(path: &Path) -> anyhow::Result<()> {
         .to_ascii_lowercase();
     if matches!(
         name.as_str(),
-        "workspace.sqlite3" | "workspace.lock" | "foreground.lock" | "automation.json"
+        "workspace.sqlite3"
+            | "workspace.lock"
+            | "foreground.lock"
+            | "automation.json"
+            | "language.txt"
     ) || name.starts_with("workspace.sqlite3-")
     {
         let dir = path.parent().unwrap_or_else(|| Path::new("."));
         anyhow::ensure!(
             !dir.join("workspace.lock").try_exists()?,
-            "Diese Datei gehört zum Arbeitsbereich von JobFINDER. Bitte einen anderen Namen oder Ordner wählen."
+            tr!(
+                "JobFINDER uses this file. Choose a different name or folder.",
+                "Diese Datei gehört zum Arbeitsbereich von JobFINDER. Bitte einen anderen Namen oder Ordner wählen."
+            )
         );
     }
     Ok(())

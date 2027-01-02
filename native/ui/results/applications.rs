@@ -11,8 +11,8 @@ fn preparation(e: &Entry) -> Option<&'static str> {
     } else {
         match e.documents.len() {
             0 => None,
-            1 => Some("Anlage ausgewählt"),
-            _ => Some("Anlagen ausgewählt"),
+            1 => Some(tr!("attachment selected", "Anlage ausgewählt")),
+            _ => Some(tr!("attachments selected", "Anlagen ausgewählt")),
         }
     }
 }
@@ -148,7 +148,10 @@ impl App {
                 if n > first {
                     ui.add_space(6.);
                 }
-                ui.label(design::bold(ui, "Ohne Bewerbungsdatum", 15.).color(design::MUTED));
+                ui.label(
+                    design::bold(ui, tr!("No application date", "Ohne Bewerbungsdatum"), 15.)
+                        .color(design::MUTED),
+                );
             }
             let Some(e) = self.w.entries.get(key) else {
                 continue;
@@ -162,9 +165,9 @@ impl App {
             } else if let Some(text) = prepared {
                 text
             } else if has_appointment(e) {
-                "Termin"
+                tr!("Appointment", "Termin")
             } else {
-                "Aufgabe"
+                tr!("Task", "Aufgabe")
             };
             let tracker = self.w.tracker(key);
             let task = &self.w.entries[&tracker];
@@ -193,20 +196,20 @@ impl App {
                             && let Some(text) = prepared
                             && label != text
                         {
-                            design::hint(ui, text);
+                            design::hint(ui, crate::language::label(text));
                         }
                     });
                     ui.horizontal_wrapped(|ui| {
-                        let company = employer.unwrap_or("Arbeitgeber nicht angegeben");
+                        let company = employer.unwrap_or(tr!("Employer not specified", "Arbeitgeber nicht angegeben"));
                         let location = if job.location.is_empty() {
-                            "Ort nicht angegeben"
+                            tr!("Location not specified", "Ort nicht angegeben")
                         } else {
                             &job.location
                         };
                         if employer_line(
                             ui,
                             company,
-                            &format!("  ·  {location}  ·  {}", job.source),
+                            &format!("  ·  {location}  ·  {}", crate::language::label(&job.source)),
                         ) {
                             open = Some(key.clone());
                         }
@@ -215,19 +218,19 @@ impl App {
                         if self.w.separate_applications(key) {
                             design::hint(
                                 ui,
-                                "Zu dieser Stelle gibt es bereits mehrere Bewerbungen.",
+                                tr!("You have multiple applications for this job.", "Zu dieser Stelle gibt es bereits mehrere Bewerbungen."),
                             );
                         } else {
                             design::hint(
                                 ui,
-                                format!("Anderer Fundort: {} · {}", owner.job.source, owner.status),
+                                tr_format!("Another listing: {} · {}", "Anderer Fundort: {} · {}", crate::language::label(&owner.job.source), crate::language::label(&owner.status)),
                             );
                         }
                     }
                     if status == "Versand prüfen" {
                         ui.colored_label(
                             ui.visuals().warn_fg_color,
-                            "Eingang klären, bevor du dich erneut bewirbst.",
+                            tr!("Check receipt before applying again.", "Eingang klären, bevor du dich erneut bewirbst."),
                         );
                     } else if job != &e.job
                         && details::differs(
@@ -235,18 +238,18 @@ impl App {
                             &e.job.with_employer(e.board.as_ref()),
                         )
                     {
-                        design::hint(ui, "Die Anzeige hat sich seit der Bewerbung geändert.");
+                        design::hint(ui, tr!("The listing has changed since you applied.", "Die Anzeige hat sich seit der Bewerbung geändert."));
                     }
                     if !details::sent(status) {
                         if e.closed || job.details.expired() || !e.missing_since.is_empty() {
                             ui.colored_label(
                                 ui.visuals().warn_fg_color,
-                                "Verfügbarkeit der Stelle prüfen",
+                                tr!("Check if job is still open", "Verfügbarkeit der Stelle prüfen"),
                             );
                         } else if let Some(day) = parse_date(&job.details.expires) {
                             design::hint(
                                 ui,
-                                format!("Bewerbungsfrist: {}", day.format("%d.%m.%Y")),
+                                tr_format!("Application deadline: {}", "Bewerbungsfrist: {}", day.format("%d.%m.%Y")),
                             );
                         }
                     }
@@ -270,7 +273,7 @@ impl App {
                         ui.label(
                             design::bold(
                                 ui,
-                                format!("Nächster Termin: {}{name}", when.format("%d.%m.%Y %H:%M")),
+                                tr_format!("Next appointment: {}{name}", "Nächster Termin: {}{name}", when.format("%d.%m.%Y %H:%M")),
                                 15.,
                             )
                             .color(NAVY),
@@ -281,7 +284,7 @@ impl App {
                             ui.label(
                                 design::bold(
                                     ui,
-                                    format!("Wiedervorlage: {}", day.format("%d.%m.%Y")),
+                                    tr_format!("Follow-up: {}", "Wiedervorlage: {}", day.format("%d.%m.%Y")),
                                     15.,
                                 )
                                 .color(NAVY),
@@ -289,13 +292,13 @@ impl App {
                         } else {
                             ui.colored_label(
                                 ui.visuals().warn_fg_color,
-                                format!("Wiedervorlage prüfen: {}", task.follow_up),
+                                tr_format!("Check follow-up: {}", "Wiedervorlage prüfen: {}", task.follow_up),
                             );
                         }
                     }
                     if !task.next_task.trim().is_empty() {
                         ui.label(
-                            RichText::new(format!("Nächste Aufgabe: {}", task.next_task))
+                            RichText::new(tr_format!("Next task: {}", "Nächste Aufgabe: {}", task.next_task))
                                 .size(15.)
                                 .color(NAVY),
                         );
@@ -303,9 +306,9 @@ impl App {
                     note_preview(ui, &task.notes);
                     if details::sent(status) && status != "Versand prüfen" {
                         if let Some(day) = details::date(&e.applied_on) {
-                            design::hint(ui, format!("Beworben am {}", day.format("%d.%m.%Y")));
+                            design::hint(ui, tr_format!("Applied on {}", "Beworben am {}", day.format("%d.%m.%Y")));
                         } else {
-                            ui.colored_label(ui.visuals().warn_fg_color, "Bewerbungsdatum prüfen");
+                            ui.colored_label(ui.visuals().warn_fg_color, tr!("Check application date", "Bewerbungsdatum prüfen"));
                         }
                     }
                     if columns == 1 {

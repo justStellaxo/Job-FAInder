@@ -65,10 +65,11 @@ fn labels(raw: &str, lookup: impl Fn(&str) -> String) -> String {
     for part in raw.split_inclusive(separators) {
         let code = part.trim_end_matches(separators).trim();
         let name = lookup(code);
+        let name = crate::language::label(if name.is_empty() { code } else { &name });
         if name.is_empty() {
             result.push_str(part);
         } else {
-            result.push_str(&part.replacen(code, &name, 1));
+            result.push_str(&part.replacen(code, name, 1));
         }
     }
     result
@@ -86,7 +87,11 @@ impl Metadata {
                 && region.chars().all(|c| c.is_ascii_alphabetic())
                 && !language(base).is_empty()
             {
-                return format!("{} ({})", language(base), region.to_ascii_uppercase());
+                return format!(
+                    "{} ({})",
+                    crate::language::label(language(base)),
+                    region.to_ascii_uppercase()
+                );
             }
             language(code).into()
         })
@@ -107,7 +112,12 @@ impl Metadata {
             "hour" | "hourly" | "perhour" | "perhoursalary" => "Stunde",
             _ => return salary.to_owned(),
         };
-        format!("{} pro {unit}", amount.trim_end())
+        tr_format!(
+            "{} per {}",
+            "{} pro {}",
+            amount.trim_end(),
+            crate::language::label(unit)
+        )
     }
 }
 

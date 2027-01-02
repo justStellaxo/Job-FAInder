@@ -57,7 +57,11 @@ fn file_failures(messages: &[String]) -> String {
     let count = messages.len().min(3);
     let mut text = messages[..count].join(" · ");
     if messages.len() > count {
-        text.push_str(&format!(" · und {} weitere", messages.len() - count));
+        text.push_str(&tr_format!(
+            " · and {} more",
+            " · und {} weitere",
+            messages.len() - count
+        ));
     }
     text
 }
@@ -70,14 +74,18 @@ fn attribution(ui: &mut Ui, job: &Job, board: Option<&Source>) {
         ui.horizontal_wrapped(|ui| {
             let label = match job.source.as_str() {
                 "Euro Remote Talent" => "Jobs by Euro Remote Talent".into(),
-                _ => format!("Stelle bei {}", job.source),
+                _ => tr_format!("Job at {}", "Stelle bei {}", job.source),
             };
             design::external(ui, &label, &job.url);
             if job.source == "Nomado24" {
                 design::external(ui, "Powered by Nomado24", "https://www.nomado24.de");
             }
             if job.source == "Karriere.NRW" {
-                design::external(ui, "Datensatz bei Open.NRW", sources::NRW_DATASET);
+                design::external(
+                    ui,
+                    tr!("Dataset on Open.NRW", "Datensatz bei Open.NRW"),
+                    sources::NRW_DATASET,
+                );
                 design::external(ui, "dl-de/by-2-0", sources::NRW_LICENSE);
             }
         });
@@ -147,7 +155,11 @@ fn page_controls(ui: &mut Ui, page: &mut usize, pages: usize, previous: &str, ne
     if pages <= 1 {
         return false;
     }
-    ui.label(format!("Seite {} von {pages}", *page + 1));
+    ui.label(tr_format!(
+        "Page {} of {pages}",
+        "Seite {} von {pages}",
+        *page + 1
+    ));
     let back = ui.add_enabled(*page > 0, egui::Button::new(previous));
     let forward = ui.add_enabled(*page + 1 < pages, egui::Button::new(next));
     if back.clicked() {
@@ -373,6 +385,7 @@ const PAGES: &[(Page, &str)] = &[
 ];
 
 pub(super) struct App {
+    language: crate::language::Preference,
     automation: automation::State,
     pub(super) feeds: Option<PathBuf>,
     /// Parent for modal file pickers, set only while rendering the current frame.
@@ -535,12 +548,13 @@ impl App {
         } else {
             match db.load(last) {
                 Ok(w) => (last, w, String::new()),
-                Err(_) => (0, Workspace::default(), "Das zuletzt verwendete Profil ist nicht lesbar. Bitte ein anderes Profil öffnen oder eine Sicherung wählen.".into()),
+                Err(_) => (0, Workspace::default(), tr!("Cannot read the last profile. Open another profile or choose a backup.", "Das zuletzt verwendete Profil ist nicht lesbar. Bitte ein anderes Profil öffnen oder eine Sicherung wählen.").into()),
             }
         };
         let reminders = reminders::State::load(&db, id, profiles.len());
         let schedule = schedule::State::load(&w);
         Ok(Self {
+            language: crate::language::Preference::load(db.data_dir()),
             automation: automation::State::load(&db),
             feeds: None,
             dialog: Default::default(),
@@ -623,7 +637,10 @@ impl App {
     fn settled(&self) -> Result<()> {
         ensure!(
             !self.busy(),
-            "Während einer Suche oder Aufgabe nicht möglich. Erst abwarten oder abbrechen."
+            tr!(
+                "Wait for the current search or task to finish, or cancel it.",
+                "Während einer Suche oder Aufgabe nicht möglich. Erst abwarten oder abbrechen."
+            )
         );
         Ok(())
     }
@@ -632,8 +649,12 @@ impl App {
     fn task_free(&self) -> Result<()> {
         ensure!(
             self.pending.is_none(),
-            "„{}“ läuft noch. Erst abwarten oder abbrechen.",
-            self.task.label
+            "{}",
+            tr_format!(
+                "“{}” is running. Wait or cancel it first.",
+                "„{}“ läuft noch. Erst abwarten oder abbrechen.",
+                self.task.label
+            )
         );
         Ok(())
     }
@@ -732,7 +753,7 @@ impl App {
         self.schedule = schedule::State::load(&self.w);
         self.reminders = reminders;
         if self.db.remember_profile(id).is_err() {
-            self.error = "Zuletzt geöffnetes Profil konnte nicht gespeichert werden. Schreibrechte im Datenordner prüfen.".into();
+            self.error = tr!("Could not save your last opened profile. Check write permissions in the data folder.", "Zuletzt geöffnetes Profil konnte nicht gespeichert werden. Schreibrechte im Datenordner prüfen.").into();
         }
         self.run_notice = false;
         self.history = Default::default();
@@ -844,7 +865,7 @@ impl App {
         {
             self.unsaved.insert(key.into());
             self.close_unsaved = false;
-            return Err(err.context("Änderung noch nicht gespeichert. Bitte freien Speicher und Schreibrechte prüfen und erneut speichern."));
+            return Err(err.context(tr!("Change not saved. Check free space and write permissions, then save again.", "Änderung noch nicht gespeichert. Bitte freien Speicher und Schreibrechte prüfen und erneut speichern.")));
         }
         self.unsaved.remove(key);
         Ok(())
@@ -861,7 +882,7 @@ impl App {
         }
         if std::mem::take(&mut self.profile_unsaved) {
             self.error.clear();
-            self.status = "Profil gespeichert".into();
+            self.status = tr!("Profile saved", "Profil gespeichert").into();
         }
         Ok(())
     }
@@ -885,7 +906,7 @@ impl App {
         }
         if let Err(err) = self.db.save_entries(self.id, &self.w, &self.unsaved) {
             self.close_unsaved = false;
-            return Err(err.context("Änderung noch nicht gespeichert. Bitte freien Speicher und Schreibrechte prüfen und erneut speichern."));
+            return Err(err.context(tr!("Change not saved. Check free space and write permissions, then save again.", "Änderung noch nicht gespeichert. Bitte freien Speicher und Schreibrechte prüfen und erneut speichern.")));
         }
         self.unsaved.clear();
         Ok(())
@@ -912,7 +933,7 @@ impl App {
         })?;
         self.switch(id)?;
         self.reminders.show_others = false;
-        self.status = "Profil angelegt".into();
+        self.status = tr!("Profile created", "Profil angelegt").into();
         Ok(())
     }
 
@@ -965,7 +986,8 @@ impl App {
 
     fn launch_ai(&mut self, label: &str, f: impl FnOnce(&AtomicBool) -> Event + Send + 'static) {
         if let Some(provider) = self.ai_running.upgrade() {
-            self.error = format!(
+            self.error = tr_format!(
+                "Wait for the current {provider} request to finish before starting another.",
                 "Eine {provider}-Anfrage läuft noch. Bitte vor einer weiteren Anfrage den Abschluss abwarten."
             );
             return;
@@ -989,8 +1011,7 @@ impl App {
         if self.pending.is_none()
             && let Some(provider) = self.ai_running.upgrade()
         {
-            let hint = ui.small(format!(
-                "Die abgebrochene {provider}-Anfrage wird noch beendet. Danach ist hier eine neue Anfrage möglich."
+            let hint = ui.small(tr_format!("Wait for the canceled {provider} request to finish before starting a new one.", "Die abgebrochene {provider}-Anfrage wird noch beendet. Danach ist hier eine neue Anfrage möglich."
             ));
             announce(&hint, accesskit::Live::Polite);
         }
@@ -1045,19 +1066,31 @@ impl App {
     }
 
     fn start_search(&mut self, sources: Vec<Source>, scheduled: bool) -> Result<()> {
-        ensure!(self.live.is_none(), "Es läuft bereits eine Suche.");
+        ensure!(
+            self.live.is_none(),
+            tr!(
+                "A search is already running.",
+                "Es läuft bereits eine Suche."
+            )
+        );
         ensure!(
             self.run.is_none(),
-            "Der letzte Suchlauf ist noch nicht gespeichert. Erst „Erneut speichern“ wählen."
+            tr!(
+                "The latest search is unsaved. Select “Save again” first.",
+                "Der letzte Suchlauf ist noch nicht gespeichert. Erst „Erneut speichern“ wählen."
+            )
         );
         ensure!(
             !sources.is_empty(),
-            "Mindestens eine Quelle auswählen oder Demo starten."
+            tr!(
+                "Select a source or start the demo.",
+                "Mindestens eine Quelle auswählen oder Demo starten."
+            )
         );
         let p = &self.w.profile;
         ensure!(
             p.has_query() || sources[0].name == "Demo",
-            "Bitte Suchbegriff eintragen."
+            tr!("Enter a search term.", "Bitte Suchbegriff eintragen.")
         );
         self.persist_profile()?;
         let p = &self.w.profile;
@@ -1091,7 +1124,7 @@ impl App {
             batch: None,
             profile: p.clone(),
             open: sources,
-            label: "Suche startet …".into(),
+            label: tr!("Starting search…", "Suche startet …").into(),
             from: (!scheduled).then_some(self.page),
         });
         if !scheduled {
@@ -1116,9 +1149,10 @@ impl App {
                         // Reload the committed state, never save a blank placeholder.
                         self.recover_transfer();
                     }
-                    anyhow::bail!(
+                    anyhow::bail!(tr!(
+                        "The background task returned no response. Check your input and try again.",
                         "Die Hintergrundaufgabe hat keine Antwort geliefert. Bitte die Eingaben prüfen und den Vorgang wiederholen."
-                    )
+                    ))
                 }
             };
             self.pending = None;
@@ -1132,7 +1166,7 @@ impl App {
         match event {
             Event::Progress(name) => {
                 if let Some(live) = &mut self.live {
-                    live.label = format!("Suche bei {name} …");
+                    live.label = tr_format!("Searching {name}…", "Suche bei {name} …");
                 }
             }
             Event::Batch(source, result, time) => self.add_batch(source, result, time),
@@ -1146,10 +1180,15 @@ impl App {
                 let text = match result {
                     Err(error) if key.is_none() => {
                         // Glimmer already includes the recovery options in this error.
-                        self.probe_result = format!("Verbindungstest fehlgeschlagen. {error}");
+                        self.probe_result = tr_format!(
+                            "Connection test failed. {error}",
+                            "Verbindungstest fehlgeschlagen. {error}"
+                        );
                         if !error.is::<ai::glimmer::AccessRejected>() {
-                            self.probe_result
-                                .push_str(" Bitte die Angaben prüfen und den Test wiederholen.");
+                            self.probe_result.push_str(tr!(
+                                " Check your details and retry the test.",
+                                " Bitte die Angaben prüfen und den Test wiederholen."
+                            ));
                         }
                         return Err(anyhow!(self.probe_result.clone()));
                     }
@@ -1166,7 +1205,13 @@ impl App {
                     let title = key.as_ref().and_then(|k| self.w.entries.get(k));
                     self.status = title.map_or_else(
                         || text.clone(),
-                        |e| format!("Ergebnis liegt bei der Stelle bereit: {}", e.job.title),
+                        |e| {
+                            tr_format!(
+                                "Result available on the job: {}",
+                                "Ergebnis liegt bei der Stelle bereit: {}",
+                                e.job.title
+                            )
+                        },
                     );
                     self.late = Some((key, text));
                 }
@@ -1176,7 +1221,11 @@ impl App {
                 if let Some(key) = self.task.key.take()
                     && let Some(e) = self.w.entries.get_mut(&key)
                 {
-                    self.status = format!("{} Firmenquellen gefunden", refs.len());
+                    self.status = tr_format!(
+                        "{} company sources found",
+                        "{} Firmenquellen gefunden",
+                        refs.len()
+                    );
                     e.research = refs;
                     self.save(&key)?;
                 }
@@ -1195,8 +1244,11 @@ impl App {
             live.interrupt_batch(run);
         }
         for source in live.open {
-            run.logs
-                .push(format!("{}: Fehler: nicht abgefragt", source.label()));
+            run.logs.push(tr_format!(
+                "{}: Error: not queried",
+                "{}: Fehler: nicht abgefragt",
+                source.label()
+            ));
             run.failed.push(source);
         }
         for keys in [&mut run.keys, &mut run.fresh] {
@@ -1237,15 +1289,20 @@ impl App {
         run.notice = update.summary;
         self.db
             .save_run(self.id, None, run)
-            .map_err(|err| err.context("Suchlauf noch nicht gespeichert. Bitte freien Speicher und Schreibrechte prüfen und erneut speichern."))?;
-        let short = run.logs.iter().filter(|s| s.contains("gekürzt")).count();
-        self.status = format!(
+            .map_err(|err| err.context(tr!("Search not saved. Check free space and write permissions, then save again.", "Suchlauf noch nicht gespeichert. Bitte freien Speicher und Schreibrechte prüfen und erneut speichern.")))?;
+        let short = run
+            .logs
+            .iter()
+            .filter(|s| s.contains("gekürzt") || s.contains("shortened"))
+            .count();
+        self.status = tr_format!(
+            "{} results · {} new · {} source errors · {short} shortened{}",
             "{} Treffer · {} neu · {} Quellenfehler · {short} gekürzt{}",
             self.w.represented(&run.keys).count(),
             run.fresh.len(),
             run.failed.len(),
             if run.logs.last().is_some_and(|s| s == "Suche abgebrochen") {
-                " · abgebrochen"
+                tr!(" · canceled", " · abgebrochen")
             } else {
                 ""
             }
@@ -1300,7 +1357,11 @@ impl App {
                     })
             })
             .inner;
-        describe_combo(&combo.response, "Suchprofil", &self.w.profile.name);
+        describe_combo(
+            &combo.response,
+            tr!("Search profile", "Suchprofil"),
+            &self.w.profile.name,
+        );
         if id != self.id {
             self.save_all()?;
             self.switch(id)?;
@@ -1332,7 +1393,7 @@ impl App {
 
     fn compact_bar(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
-            let menu = ui.menu_button("Menü", |ui| {
+            let menu = ui.menu_button(tr!("Menu", "Menü"), |ui| {
                 // At twice the usual scale a single column would put Settings
                 // below the screen. Keep the same targets and reading order.
                 let screen = ui.ctx().screen_rect();
@@ -1356,13 +1417,17 @@ impl App {
                         }
                         reveal_focus(ui);
                     });
-                describe_scroll(ui.ctx(), menu.id, "Seitennavigation");
+                describe_scroll(
+                    ui.ctx(),
+                    menu.id,
+                    tr!("Page navigation", "Seitennavigation"),
+                );
             });
             if self.focus_content.is_some() {
                 menu.response.request_focus();
             }
             if self.settings_in_bar(ui.ctx()) {
-                ui.heading(design::bold(ui, "Einstellungen", 18.));
+                ui.heading(design::bold(ui, tr!("Settings", "Einstellungen"), 18.));
             }
             if self.id == 0 {
                 design::brand(ui);
@@ -1386,6 +1451,7 @@ impl App {
     fn page_button(&mut self, ui: &mut Ui, i: usize, popup: bool) {
         const NEED_PROFILE: &str = "Zuerst unter „Suche“ ein Profil anlegen.";
         let (page, label) = PAGES[i];
+        let label = crate::language::label(label);
         if page == Page::Settings && !popup {
             let bottom = ui.clip_rect().bottom();
             let gap = (bottom - ui.cursor().top() - 70.).max(12.);
@@ -1396,19 +1462,19 @@ impl App {
         let button = ui
             .add_enabled_ui(enabled, |ui| design::page_button(ui, page, label, current))
             .inner
-            .on_disabled_hover_text(NEED_PROFILE)
+            .on_disabled_hover_text(crate::language::label(NEED_PROFILE))
             .on_hover_text(format!(
                 "{label}  ·  {}+{}",
                 if cfg!(target_os = "macos") {
                     "⌘"
                 } else {
-                    "Strg"
+                    tr!("Ctrl", "Strg")
                 },
                 i + 1
             ));
         if !enabled {
             ui.ctx().accesskit_node_builder(button.id, |node| {
-                node.set_description(NEED_PROFILE);
+                node.set_description(crate::language::label(NEED_PROFILE));
             });
         }
         if current && self.focus_content.is_some() {
@@ -1459,7 +1525,7 @@ impl App {
 
     fn undo(&mut self) -> Result<()> {
         let Some(undo) = self.undo.take() else {
-            self.status = "Keine Entscheidung zum Zurücknehmen. Eine versandte Bewerbung lässt sich hier nicht zurückholen.".into();
+            self.status = tr!("No decision to undo. Submitted applications cannot be recalled here.", "Keine Entscheidung zum Zurücknehmen. Eine versandte Bewerbung lässt sich hier nicht zurückholen.").into();
             return Ok(());
         };
         let Some(e) = self.w.entries.get_mut(&undo.key) else {
@@ -1469,7 +1535,12 @@ impl App {
         if undo.automatic_date.as_ref() == Some(&e.applied_on) {
             e.applied_on.clear();
         }
-        self.status = format!("Zurückgenommen: {} ist wieder „{}“", e.job.title, e.status);
+        self.status = tr_format!(
+            "Undone: {} is back to “{}”",
+            "Zurückgenommen: {} ist wieder „{}“",
+            e.job.title,
+            crate::language::label(&e.status)
+        );
         let group = self.w.group(&undo.key);
         if group.contains(&undo.tracker)
             && let Some(notes) = self.w.entries.get_mut(&undo.tracker)
@@ -1510,12 +1581,20 @@ impl App {
     fn first_profile(&mut self, ui: &mut Ui) -> Result<()> {
         design::welcome_header(ui);
         ui.add_space(20.);
-        let label = ui.label(design::bold(ui, "Profilname", 16.)).id;
+        let label = ui
+            .label(design::bold(ui, tr!("Profile name", "Profilname"), 16.))
+            .id;
         let name = ui
             .add(
                 egui::TextEdit::singleline(&mut self.new_name)
                     .id_salt("first-profile")
-                    .hint_text(RichText::new("z. B. Berufseinstieg Köln").color(design::MUTED))
+                    .hint_text(
+                        RichText::new(tr!(
+                            "e.g. Entry-level jobs in Cologne",
+                            "z. B. Berufseinstieg Köln"
+                        ))
+                        .color(design::MUTED),
+                    )
                     .margin(egui::Margin::symmetric(12, 9))
                     .desired_width(f32::INFINITY),
             )
@@ -1523,7 +1602,7 @@ impl App {
         let create = ui
             .vertical_centered(|ui| {
                 ui.add_space(6.);
-                primary(ui, "Profil anlegen")
+                primary(ui, tr!("Create profile", "Profil anlegen"))
             })
             .inner;
         if create || (name.lost_focus() && pressed_once(ui.ctx(), Modifiers::NONE, Key::Enter)) {
@@ -1537,7 +1616,13 @@ impl App {
         ui.separator();
         ui.add_space(6.);
         ui.vertical_centered(|ui| {
-            design::hint(ui, "Du hast bereits ein Profil oder eine Sicherung?");
+            design::hint(
+                ui,
+                tr!(
+                    "Already have a profile or backup?",
+                    "Du hast bereits ein Profil oder eine Sicherung?"
+                ),
+            );
         });
         ui.horizontal_wrapped(|ui| -> Result<()> {
             design::quiet_actions(ui);
@@ -1556,10 +1641,14 @@ impl App {
         ui.vertical_centered(|ui| {
             design::hint(
                 ui,
-                "Beende die alte Version und wähle eine Kopie ihrer Datenbank.",
+                tr!(
+                    "Close the old version and choose a copy of its database.",
+                    "Beende die alte Version und wähle eine Kopie ihrer Datenbank."
+                ),
             );
         });
-        Ok(())
+        ui.add_space(10.);
+        self.language_switch(ui)
     }
 
     fn content(&mut self, ui: &mut Ui) -> Result<()> {
@@ -1749,7 +1838,7 @@ impl App {
                         }
                         reveal_focus(ui);
                     });
-                    describe_scroll(ctx, nav.id, "Seitennavigation");
+                    describe_scroll(ctx, nav.id, tr!("Page navigation", "Seitennavigation"));
                 });
         }
         if std::mem::take(&mut self.forget_editors) {
@@ -1874,7 +1963,7 @@ impl App {
                         }
                         page_keys(ui);
                     });
-                describe_scroll(ctx, content.id, "Seiteninhalt");
+                describe_scroll(ctx, content.id, tr!("Page content", "Seiteninhalt"));
             });
         if self.closing && self.data.transfer.is_none() {
             self.ask_to_close(ctx);
@@ -1907,13 +1996,17 @@ impl App {
                         });
                         reveal_focus(ui);
                     });
-                describe_scroll(ctx, scroll.id, "Status und Meldungen");
+                describe_scroll(
+                    ctx,
+                    scroll.id,
+                    tr!("Status and messages", "Status und Meldungen"),
+                );
             });
     }
 
     fn status_controls(&mut self, ui: &mut Ui) -> Result<()> {
         // Put recovery actions before any potentially long text.
-        if !self.error.is_empty() && ui.button("Schließen").clicked() {
+        if !self.error.is_empty() && ui.button(tr!("Close", "Schließen")).clicked() {
             self.error.clear();
         }
         let lost_run = self.run.is_some() && self.live.is_none();
@@ -1922,24 +2015,26 @@ impl App {
             || !self.unsaved_reports.is_empty()
             || self.profile_unsaved
         {
-            if ui.button("Erneut speichern").clicked() {
+            if ui.button(tr!("Save again", "Erneut speichern")).clicked() {
                 self.save_all()?;
                 self.error.clear();
             } else {
                 if self.profile_unsaved {
-                    ui.strong("Profil nicht gespeichert");
+                    ui.strong(tr!("Profile not saved", "Profil nicht gespeichert"));
                 }
                 if lost_run {
-                    ui.strong("Suchlauf nicht gespeichert");
+                    ui.strong(tr!("Search run not saved", "Suchlauf nicht gespeichert"));
                 }
                 if !self.unsaved.is_empty() {
-                    ui.strong(format!(
+                    ui.strong(tr_format!(
+                        "Unsaved jobs: {}",
                         "Nicht gespeicherte Stellen: {}",
                         self.unsaved.len()
                     ));
                 }
                 if !self.unsaved_reports.is_empty() {
-                    ui.strong(format!(
+                    ui.strong(tr_format!(
+                        "Unsaved AI responses: {}",
                         "Nicht gespeicherte KI-Antworten: {}",
                         self.unsaved_reports.len()
                     ));
@@ -1953,10 +2048,13 @@ impl App {
             && let Some(run) = self.w.runs.first()
         {
             if run.keys.is_empty() {
-                if ui.button("Suchverlauf ansehen").clicked() {
+                if ui
+                    .button(tr!("View search history", "Suchverlauf ansehen"))
+                    .clicked()
+                {
                     self.open_empty_run();
                 }
-            } else if ui.button("Treffer ansehen").clicked() {
+            } else if ui.button(tr!("View results", "Treffer ansehen")).clicked() {
                 self.run_notice = false;
                 self.show_run(0, false);
             }
@@ -1970,7 +2068,8 @@ impl App {
                     // A decorative widget would consume the live region's
                     // ID and silence Orca when the message returns to ready.
                     ui.add_space(18.);
-                    let label = ui.label(RichText::new("Bereit").color(design::MUTED));
+                    let label =
+                        ui.label(RichText::new(tr!("Ready", "Bereit")).color(design::MUTED));
                     ui.painter().circle_filled(
                         label.rect.left_center() - egui::vec2(14., 0.),
                         3.5,
@@ -1983,7 +2082,10 @@ impl App {
                 announce(&label, accesskit::Live::Polite);
             }
         } else {
-            let label = ui.colored_label(Color32::DARK_RED, format!("Fehler: {}", self.error));
+            let label = ui.colored_label(
+                Color32::DARK_RED,
+                tr_format!("Error: {}", "Fehler: {}", self.error),
+            );
             announce(&label, accesskit::Live::Assertive);
         }
         if self.page != Page::Search || self.selected.is_some() {
@@ -1994,8 +2096,12 @@ impl App {
         {
             let title: String = e.job.title.chars().take(40).collect();
             if ui
-                .button(format!("Rückgängig: {title} → {}", undo.status))
-                .on_hover_text(UNDO_KEY)
+                .button(tr_format!(
+                    "Undo: {title} → {}",
+                    "Rückgängig: {title} → {}",
+                    crate::language::label(&undo.status)
+                ))
+                .on_hover_text(crate::language::label(UNDO_KEY))
                 .clicked()
             {
                 self.undo()?;
@@ -2013,9 +2119,9 @@ impl App {
         if self.pending.is_some() {
             ui.spinner();
             announce(&ui.label(&self.task.label), accesskit::Live::Polite);
-            if !self.task.firm && ui.button("Aufgabe abbrechen").clicked() {
+            if !self.task.firm && ui.button(tr!("Cancel task", "Aufgabe abbrechen")).clicked() {
                 self.cancel_task();
-                self.status = "Aufgabe abgebrochen. Eine angefangene Mappe oder Maildatei wird nicht gespeichert. Bereits gesendete Anfragen können beim Anbieter zählen.".into();
+                self.status = tr!("Task canceled. Unfinished packets or emails are discarded. Providers may count requests already sent.", "Aufgabe abgebrochen. Eine angefangene Mappe oder Maildatei wird nicht gespeichert. Bereits gesendete Anfragen können beim Anbieter zählen.").into();
             }
         }
     }
@@ -2047,30 +2153,29 @@ impl App {
             egui::Modal::new(closing).area(egui::Modal::default_area(closing).fade_in(false));
         let answer = dialog.show(ctx, |ui| {
             ui.set_max_width(ctx.screen_rect().width().min(460.) - 40.);
-            ui.heading("JobFINDER schließen?");
+            ui.heading(tr!("Close JobFINDER?", "JobFINDER schließen?"));
             if self.unfinished_input() {
-                ui.label("Angefangene Stellen, Eingaben, Vorschauen und Jobalarm-Links in allen Profilen gehen beim Schließen verloren.");
+                ui.label(tr!("Closing will discard unfinished jobs, input, previews and job alert links across all profiles.", "Angefangene Stellen, Eingaben, Vorschauen und Jobalarm-Links in allen Profilen gehen beim Schließen verloren."));
             }
             if self.live.is_some() {
-                ui.label("Die Suche läuft noch. Alle bisherigen Treffer bleiben gespeichert. Offene Quellen lassen sich im Verlauf wiederholen.");
+                ui.label(tr!("Search still running. All results so far are saved. Retry unfinished sources in History.", "Die Suche läuft noch. Alle bisherigen Treffer bleiben gespeichert. Offene Quellen lassen sich im Verlauf wiederholen."));
             }
             if must_wait {
                 ui.label(&self.task.label);
-                ui.label("Bitte den Abschluss abwarten. Danach können Sie das Fenster schließen.");
+                ui.label(tr!("Wait for the task to finish before closing the window.", "Bitte den Abschluss abwarten. Danach können Sie das Fenster schließen."));
             } else if self.pending.is_some() {
-                ui.label(format!(
-                    "Noch nicht fertig: {} Das Ergebnis geht verloren.",
+                ui.label(tr_format!("Still running: {} The result will be lost.", "Noch nicht fertig: {} Das Ergebnis geht verloren.",
                     self.task.label
                 ));
             }
             ui.horizontal_wrapped(|ui| {
-                let stay = ui.button("Geöffnet lassen");
+                let stay = ui.button(tr!("Keep open", "Geöffnet lassen"));
                 if ui.memory(|m| m.focused()).is_none() {
                     stay.request_focus();
                 }
                 if stay.clicked() {
                     Some(false)
-                } else if !must_wait && ui.button("Beenden und schließen").clicked() {
+                } else if !must_wait && ui.button(tr!("Stop and close", "Beenden und schließen")).clicked() {
                     Some(true)
                 } else {
                     None
@@ -2109,7 +2214,10 @@ impl App {
             && !self.close_unsaved
             && let Err(err) = self.save_all()
         {
-            self.error = format!("{err} · Erneutes Schließen verwirft die Änderung.");
+            self.error = tr_format!(
+                "{err} · Closing again will discard the change.",
+                "{err} · Erneutes Schließen verwirft die Änderung."
+            );
             self.close_unsaved = true;
             return false;
         }
@@ -2149,9 +2257,10 @@ impl eframe::App for App {
         if !self.smoke && self.background_enabled() && crate::background::spawn().is_err() {
             rfd::MessageDialog::new()
                 .set_title("JobFINDER")
-                .set_description(
-                    "Hintergrundbetrieb konnte nicht starten. Bitte JobFINDER erneut öffnen.",
-                )
+                .set_description(tr!(
+                    "Could not start background mode. Reopen JobFINDER.",
+                    "Hintergrundbetrieb konnte nicht starten. Bitte JobFINDER erneut öffnen."
+                ))
                 .show();
         }
     }

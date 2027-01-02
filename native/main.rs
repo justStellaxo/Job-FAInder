@@ -1,5 +1,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+#[macro_use]
+mod language;
 mod advisor;
 mod ai;
 mod background;
@@ -36,10 +38,11 @@ fn run() -> Result<()> {
         tmp.path().to_owned()
     } else {
         ProjectDirs::from("dev", "JobFAInder", "JobFAInder")
-            .context("Kein lokales Datenverzeichnis")?
+            .context(tr!("No local data folder", "Kein lokales Datenverzeichnis"))?
             .data_local_dir()
             .to_owned()
     };
+    language::Preference::load(&dir).activate();
     if !smoke && std::env::args().nth(1).as_deref() == Some("--background") {
         return background::run(&dir);
     }
@@ -58,7 +61,10 @@ fn run() -> Result<()> {
                 eframe::icon_data::from_png_bytes(include_bytes!(
                     "../packaging/windows/jobfinder.png"
                 ))
-                .context("Das Programmsymbol ist beschädigt. Bitte JobFINDER neu installieren.")?,
+                .context(tr!(
+                    "Damaged application icon. Reinstall JobFINDER.",
+                    "Das Programmsymbol ist beschädigt. Bitte JobFINDER neu installieren."
+                ))?,
             ),
         ..Default::default()
     };
@@ -70,7 +76,7 @@ fn run() -> Result<()> {
             Ok(Box::new(app))
         }),
     )
-    .map_err(|_| anyhow::anyhow!("Das Fenster konnte nicht geöffnet werden. Bitte die grafische Sitzung und den Grafiktreiber prüfen."))
+    .map_err(|_| anyhow::anyhow!(tr!("Could not open window. Check your desktop session and graphics driver.", "Das Fenster konnte nicht geöffnet werden. Bitte die grafische Sitzung und den Grafiktreiber prüfen.")))
 }
 
 fn main() -> std::process::ExitCode {

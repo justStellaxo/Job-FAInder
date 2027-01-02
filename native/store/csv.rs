@@ -83,7 +83,7 @@ pub fn csv_with_scores<'a>(
     let rows = entries
         .into_iter()
         .map(|e| cells(e, &e.job, e, &e.follow_up, score(e)));
-    table(HEADER, rows)
+    table(HEADER.map(crate::language::label), rows)
 }
 
 impl Workspace {
@@ -125,7 +125,7 @@ impl Workspace {
                 };
                 Some(cells(e, job, tracking, follow_up, score))
             });
-        table(HEADER, rows)
+        table(HEADER.map(crate::language::label), rows)
     }
 }
 
@@ -140,7 +140,7 @@ fn cells(
     let score = score.to_string();
     let credit = crate::sources::export_credit(&job.source);
     let row: [&str; HEADER.len()] = [
-        &e.status,
+        crate::language::label(&e.status),
         &job.title,
         // Retain the source field verbatim, including leading control
         // characters which cell() must escape for spreadsheet readers.
@@ -149,13 +149,13 @@ fn cells(
             other => other.unwrap_or_default(),
         },
         &job.location,
-        job.mode().label(),
-        &job.source,
+        crate::language::label(job.mode().label()),
+        crate::language::label(&job.source),
         &e.origin,
         &job.url,
         &score,
         &e.applied_on,
-        &e.channel,
+        crate::language::label(&e.channel),
         follow_up,
         &tracking.notes,
         &d.published,
@@ -199,20 +199,46 @@ pub const FIELDS: [(&str, &[&str]); 11] = [
     ),
     (
         "Originallink",
-        &["originallink", "link", "url", "adresse der anzeige"],
+        &[
+            "originallink",
+            "original link",
+            "link",
+            "url",
+            "adresse der anzeige",
+        ],
     ),
-    ("Status", &["status", "stand", "ergebnis"]),
+    ("Status", &["status", "stand", "ergebnis", "outcome"]),
     (
         "Beworben am",
-        &["beworben am", "bewerbungsdatum", "datum", "date", "applied"],
+        &[
+            "beworben am",
+            "bewerbungsdatum",
+            "datum",
+            "date",
+            "applied",
+            "applied on",
+        ],
     ),
     (
         "Bewerbungsweg",
-        &["bewerbungsweg", "weg", "art der bewerbung", "channel"],
+        &[
+            "bewerbungsweg",
+            "weg",
+            "art der bewerbung",
+            "channel",
+            "application method",
+        ],
     ),
     (
         "Fundort",
-        &["fundort", "gefunden über", "quelle", "portal", "source"],
+        &[
+            "fundort",
+            "gefunden über",
+            "quelle",
+            "portal",
+            "listing",
+            "source",
+        ],
     ),
     (
         "Wiedervorlage",
@@ -222,7 +248,7 @@ pub const FIELDS: [(&str, &[&str]); 11] = [
         "Notizen",
         &["notizen", "notiz", "bemerkung", "bemerkungen", "notes"],
     ),
-    ("Nächste Aufgabe", &["nächste aufgabe"]),
+    ("Nächste Aufgabe", &["nächste aufgabe", "next task"]),
 ];
 
 const MAX_BYTES: usize = 10_000_000;
@@ -332,7 +358,11 @@ impl Sheet {
         }
         ensure!(
             !quoted,
-            "Zeile {start}: Schließendes Anführungszeichen fehlt."
+            "{}",
+            tr_format!(
+                "Row {start}: missing closing quote.",
+                "Zeile {start}: Schließendes Anführungszeichen fehlt."
+            )
         );
         // A final newline ends the last record. It does not start a blank one.
         if !text.ends_with(['\r', '\n']) {
@@ -368,14 +398,20 @@ impl Sheet {
 
     fn parse(data: &[u8], transfer: &Transfer) -> Result<Self> {
         transfer.check()?;
-        ensure!(data.len() <= MAX_BYTES, "Die Tabelle ist größer als 10 MB.");
+        ensure!(
+            data.len() <= MAX_BYTES,
+            tr!("Table exceeds 10 MB.", "Die Tabelle ist größer als 10 MB.")
+        );
         let text = cv::decode_text(data)?;
         let text = text.trim_start_matches('\u{feff}');
         let mut sheet = Self::default();
         sheet.split(text, separator(text), transfer)?;
         ensure!(
             !sheet.records.is_empty() && sheet.header.len() > 1,
-            "Keine Tabelle erkannt. Erwartet werden Überschriften in der ersten Zeile und mindestens zwei Spalten."
+            tr!(
+                "Expected a header row and at least two columns.",
+                "Keine Tabelle erkannt. Erwartet werden Überschriften in der ersten Zeile und mindestens zwei Spalten."
+            )
         );
         for (i, name) in sheet.header.iter_mut().enumerate() {
             transfer.check()?;
@@ -454,11 +490,15 @@ impl Sheet {
         // What does not fit its field stays readable in the notes.
         let mut warnings = Vec::new();
         let mut odd = |name: &str, value: &str| {
-            warnings.push(format!("{name} „{value}“"));
+            let name = crate::language::label(name);
+            warnings.push(tr_format!("{name} “{value}”", "{name} „{value}“"));
             if !e.notes.is_empty() {
                 e.notes.push('\n');
             }
-            e.notes.push_str(&format!("{name} laut Import: {value}"));
+            e.notes.push_str(&tr_format!(
+                "{name} from import: {value}",
+                "{name} laut Import: {value}"
+            ));
         };
         let mut date = |name: &str, value: &str| {
             if value.is_empty() {
@@ -479,9 +519,12 @@ impl Sheet {
                 odd("Link", &url);
             }
         }
-        let status = if status == "Noch keine Antwort"
+        let status = if (status == "Noch keine Antwort"
             && self.map[4] == "Ergebnis"
-            && self.header == MONTHLY_REPORT
+            && self.header == MONTHLY_REPORT)
+            || (status == "No reply yet"
+                && self.map[4] == "Outcome"
+                && self.header == MONTHLY_REPORT.map(crate::language::english))
         {
             "Beworben"
         } else {
@@ -491,7 +534,10 @@ impl Sheet {
             None
         } else {
             let lower = status.to_lowercase();
-            STAGES.iter().find(|s| s.to_lowercase() == lower)
+            STAGES.iter().find(|s| {
+                s.to_lowercase() == lower
+                    || crate::language::english(s).eq_ignore_ascii_case(status)
+            })
         };
         if known.is_none() && !status.is_empty() {
             odd("Status", status);
@@ -504,7 +550,13 @@ impl Sheet {
             None => "Beworben".into(),
         };
         if !application_status(&e.status) && !e.applied_on.is_empty() {
-            odd("Bewerbungsdatum ohne passenden Status", &applied);
+            odd(
+                tr!(
+                    "Application date without a matching status",
+                    "Bewerbungsdatum ohne passenden Status"
+                ),
+                &applied,
+            );
             e.applied_on.clear();
         }
         Some((e, warnings))

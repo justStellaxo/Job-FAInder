@@ -35,7 +35,10 @@ impl Transfer {
     }
 
     pub fn check(&self) -> Result<()> {
-        ensure!(!self.cancelled(), "Vorgang abgebrochen.");
+        ensure!(
+            !self.cancelled(),
+            tr!("Operation canceled.", "Vorgang abgebrochen.")
+        );
         Ok(())
     }
 
@@ -43,7 +46,10 @@ impl Transfer {
     pub fn commit(&self) -> Result<()> {
         if !self.claim(COMMITTING) {
             self.check()?;
-            anyhow::bail!("Dieser Vorgang wurde bereits abgeschlossen.");
+            anyhow::bail!(tr!(
+                "This operation has already finished.",
+                "Dieser Vorgang wurde bereits abgeschlossen."
+            ));
         }
         Ok(())
     }

@@ -63,7 +63,7 @@ fn preview(input: &str) -> String {
 
 fn radius_label(km: u32) -> String {
     if km == 0 {
-        "Nur Ortsname".into()
+        tr!("City name only", "Nur Ortsname").into()
     } else {
         format!("{km} km")
     }
@@ -91,21 +91,38 @@ pub(super) fn radius_controls(
     }
     let before = *km;
     ui.horizontal_wrapped(|ui| {
-        ui.label(RichText::new("Umkreis").small().color(design::MUTED));
+        ui.label(
+            RichText::new(tr!("Radius", "Umkreis"))
+                .small()
+                .color(design::MUTED),
+        );
         let combo = row_combo(ui, "radius", &radius_label(*km)).show_ui(ui, |ui| {
             for &value in RADII {
                 ui.selectable_value(km, value, radius_label(value));
             }
             reveal_focus(ui);
         });
-        describe_combo(&combo.response, "Umkreis", &radius_label(*km));
-        design::inline_hint(ui, "Ortsdaten: GeoNames (CC BY 4.0)");
+        describe_combo(
+            &combo.response,
+            tr!("Radius", "Umkreis"),
+            &radius_label(*km),
+        );
+        design::inline_hint(
+            ui,
+            tr!(
+                "Location data: GeoNames (CC BY 4.0)",
+                "Ortsdaten: GeoNames (CC BY 4.0)"
+            ),
+        );
     });
     let km = *km;
     if km > 0 && targets.is_empty() {
         ui.colored_label(
             ui.visuals().warn_fg_color,
-            "Für den Umkreis fehlt ein Ort oder eine Postleitzahl unter „Ort oder Region“.",
+            tr!(
+                "Enter a city or postal code in “Location or region” to use a radius.",
+                "Für den Umkreis fehlt ein Ort oder eine Postleitzahl unter „Ort oder Region“."
+            ),
         );
     }
     let mut chosen = None;
@@ -116,16 +133,28 @@ pub(super) fn radius_controls(
         match t.places[..] {
             [] if t.is_area() => design::hint(
                 ui,
-                format!("„{}“ zählt als ganze Fläche, ohne Umkreis.", t.name),
+                tr_format!(
+                    "“{}” covers the full area without a radius.",
+                    "„{}“ zählt als ganze Fläche, ohne Umkreis.",
+                    t.name
+                ),
             ),
             [] => design::hint(
                 ui,
-                format!(
+                tr_format!(
+                    "“{}” is missing from the location data. Only text will be compared.",
                     "„{}“ steht nicht in den Ortsdaten und wird nur als Text verglichen.",
                     t.name
                 ),
             ),
-            [p] => design::hint(ui, format!("{km} km Luftlinie um {}", t.describe(p))),
+            [p] => design::hint(
+                ui,
+                tr_format!(
+                    "Within {km} km of {}",
+                    "{km} km Luftlinie um {}",
+                    t.describe(p)
+                ),
+            ),
             _ => {
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing = egui::vec2(6., 5.);
@@ -137,7 +166,11 @@ pub(super) fn radius_controls(
                     widgets.inactive.bg_stroke = egui::Stroke::new(1.0_f32, design::LINE);
                     ui.label(design::bold(
                         ui,
-                        format!("„{}“ gibt es mehrfach. Gemeint ist:", t.name),
+                        tr_format!(
+                            "Several matches for “{}”. Choose one:",
+                            "„{}“ gibt es mehrfach. Gemeint ist:",
+                            t.name
+                        ),
                         15.,
                     ));
                     for p in t.places.iter().take(8) {
@@ -154,7 +187,13 @@ pub(super) fn radius_controls(
                         }
                     }
                     if t.places.len() > 8 {
-                        design::hint(ui, "Sonst Postleitzahl oder Bundesland ergänzen.");
+                        design::hint(
+                            ui,
+                            tr!(
+                                "Otherwise, add a postal code or state.",
+                                "Sonst Postleitzahl oder Bundesland ergänzen."
+                            ),
+                        );
                     }
                 });
             }
@@ -320,12 +359,16 @@ impl Filter {
         let c = &self.criteria;
         let mut out = Vec::new();
         if !c.since.trim().is_empty() && parse_date(&c.since).is_none() {
-            out.push(
-                "Datum nicht lesbar und nicht angewendet. Beispiel: 2027-01-15 oder 15.01.2027",
-            );
+            out.push(tr!(
+                "Invalid date. Filter skipped. Example: 2027-01-15 or 15.01.2027",
+                "Datum nicht lesbar und nicht angewendet. Beispiel: 2027-01-15 oder 15.01.2027"
+            ));
         }
         if !c.min_salary.trim().is_empty() && salary::amount(&c.min_salary).is_none() {
-            out.push("Mindestgehalt nicht lesbar und nicht angewendet. Beispiel: 50.000");
+            out.push(tr!(
+                "Invalid minimum salary. Filter skipped. Example: 50000",
+                "Mindestgehalt nicht lesbar und nicht angewendet. Beispiel: 50.000"
+            ));
         }
         out
     }
@@ -348,18 +391,22 @@ impl Filter {
             chip(format!("Text: {preview}"), |f| f.text.clear());
         }
         if !self.stage.is_empty() {
-            chip(format!("Status: {}", self.stage), |f| f.stage.clear());
+            chip(
+                format!("Status: {}", crate::language::label(&self.stage)),
+                |f| f.stage.clear(),
+            );
         }
         if !self.query.is_empty() {
-            chip(format!("Suche: {}", preview(&self.query)), |f| {
-                f.query.clear()
-            });
+            chip(
+                tr_format!("Search: {}", "Suche: {}", preview(&self.query)),
+                |f| f.query.clear(),
+            );
         }
         if (self.radius > 0 || self.require_region) && !self.region.trim().is_empty() {
             let label = if self.radius > 0 {
-                format!("Umkreis: {}", radius_label(self.radius))
+                tr_format!("Radius: {}", "Umkreis: {}", radius_label(self.radius))
             } else {
-                format!("Ort: {}", preview(&self.region))
+                tr_format!("Location: {}", "Ort: {}", preview(&self.region))
             };
             chip(label, |f| {
                 f.require_region = false;
@@ -368,67 +415,99 @@ impl Filter {
             });
         }
         if c.min_score > 0 {
-            chip(format!("Passung ab {} %", c.min_score), |f| {
-                f.criteria.min_score = 0
-            });
+            chip(
+                tr_format!("At least {}%", "Passung ab {} %", c.min_score),
+                |f| f.criteria.min_score = 0,
+            );
         }
         if !c.level.is_empty() {
-            chip(format!("Stufe: {}", c.level), |f| f.criteria.level.clear());
+            chip(
+                tr_format!("Level: {}", "Stufe: {}", crate::language::label(&c.level)),
+                |f| f.criteria.level.clear(),
+            );
         }
         if c.remote {
-            chip("Remote oder hybrid".into(), |f| f.criteria.remote = false);
-        }
-        if c.remote_only {
-            chip("Nur als remote eingestuft".into(), |f| {
-                f.criteria.remote_only = false
+            chip(tr!("Remote or hybrid", "Remote oder hybrid").into(), |f| {
+                f.criteria.remote = false
             });
         }
+        if c.remote_only {
+            chip(
+                tr!("Remote only", "Nur als remote eingestuft").into(),
+                |f| f.criteria.remote_only = false,
+            );
+        }
         if c.active_only {
-            chip("Nur aktive Stellen".into(), |f| {
+            chip(tr!("Active jobs only", "Nur aktive Stellen").into(), |f| {
                 f.criteria.active_only = false
             });
         }
         if !c.source.is_empty() {
-            chip(format!("Quelle: {}", c.source), |f| {
-                f.criteria.source.clear()
-            });
+            chip(
+                tr_format!(
+                    "Source: {}",
+                    "Quelle: {}",
+                    crate::language::label(&c.source)
+                ),
+                |f| f.criteria.source.clear(),
+            );
         }
         if c.days > 0 {
             let label = AGES.iter().find(|(d, _)| *d == c.days);
             chip(
-                label.map_or_else(|| format!("Letzte {} Tage", c.days), |(_, s)| (*s).into()),
+                label.map_or_else(
+                    || tr_format!("Last {} days", "Letzte {} Tage", c.days),
+                    |(_, s)| crate::language::label(s).into(),
+                ),
                 |f| f.criteria.days = 0,
             );
         }
         if let Some(date) = parse_date(&c.since) {
-            chip(format!("Seit {}", date.format("%d.%m.%Y")), |f| {
-                f.criteria.since.clear()
-            });
+            chip(
+                tr_format!("Since {}", "Seit {}", date.format("%d.%m.%Y")),
+                |f| f.criteria.since.clear(),
+            );
         }
         if !c.hours.is_empty() {
-            chip(c.hours.clone(), |f| f.criteria.hours.clear());
-        }
-        if !c.contract.is_empty() {
-            chip(c.contract.clone(), |f| f.criteria.contract.clear());
-        }
-        if !c.language.is_empty() {
-            chip(format!("Sprache: {}", c.language), |f| {
-                f.criteria.language.clear()
+            chip(crate::language::label(&c.hours).to_owned(), |f| {
+                f.criteria.hours.clear()
             });
         }
+        if !c.contract.is_empty() {
+            chip(crate::language::label(&c.contract).to_owned(), |f| {
+                f.criteria.contract.clear()
+            });
+        }
+        if !c.language.is_empty() {
+            chip(
+                tr_format!(
+                    "Language: {}",
+                    "Sprache: {}",
+                    crate::language::label(&c.language)
+                ),
+                |f| f.criteria.language.clear(),
+            );
+        }
         if let Some(min) = salary::amount(&c.min_salary) {
-            let label = format!("Ab {} {} pro Jahr", salary::thousands(min), currency(c));
+            let label = tr_format!(
+                "From {} {} per year",
+                "Ab {} {} pro Jahr",
+                salary::thousands(min),
+                currency(c)
+            );
             chip(label, |f| f.criteria.min_salary.clear());
         }
         if c.with_salary {
-            chip("Nur mit Gehaltsangabe".into(), |f| {
-                f.criteria.with_salary = false
-            });
+            chip(
+                tr!("Only jobs with salary", "Nur mit Gehaltsangabe").into(),
+                |f| f.criteria.with_salary = false,
+            );
         }
         if c.hide_missing {
-            chip("Ohne Angabe ausgeblendet".into(), |f| {
-                f.criteria.hide_missing = false
-            });
+            chip(
+                tr!("Missing details hidden", "Ohne Angabe ausgeblendet").into(),
+                |f| f.criteria.hide_missing = false,
+            );
         }
         out
     }

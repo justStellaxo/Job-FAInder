@@ -79,10 +79,19 @@ fn search_input(ui: &mut Ui, edit: egui::TextEdit<'_>, place: bool) -> egui::Res
 fn location(ui: &mut Ui, region: &mut String) -> bool {
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing.y = 4.;
-        let label = ui.label(design::bold(ui, "Ort oder Region", 16.)).id;
+        let label = ui
+            .label(design::bold(
+                ui,
+                tr!("Location or region", "Ort oder Region"),
+                16.,
+            ))
+            .id;
         let edit = egui::TextEdit::singleline(region)
             .id_salt(("field", "Ort oder Region"))
-            .hint_text(RichText::new("Stadt, Region oder PLZ").color(design::MUTED));
+            .hint_text(
+                RichText::new(tr!("City, region or postal code", "Stadt, Region oder PLZ"))
+                    .color(design::MUTED),
+            );
         search_input(ui, edit, true).labelled_by(label).changed()
     })
     .inner
@@ -91,7 +100,13 @@ fn location(ui: &mut Ui, region: &mut String) -> bool {
 fn edit(ui: &mut Ui, editor: &mut Editor, loaded: bool) -> egui::Response {
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing.y = 4.;
-        let label = ui.label(design::bold(ui, "Rolle oder Stichwörter", 16.)).id;
+        let label = ui
+            .label(design::bold(
+                ui,
+                tr!("Role or keywords", "Rolle oder Stichwörter"),
+                16.,
+            ))
+            .id;
         let id = ui.make_persistent_id("role-input");
         // TextEdit processes all events in order. Put the complete query in
         // the field before Ctrl+A so a same-frame paste or keystroke replaces
@@ -108,13 +123,23 @@ fn edit(ui: &mut Ui, editor: &mut Editor, loaded: bool) -> egui::Response {
         }
         let input = egui::TextEdit::singleline(&mut editor.draft)
             .id(id)
-            .hint_text(RichText::new("Begriff mit Enter hinzufügen").color(design::MUTED));
+            .hint_text(
+                RichText::new(tr!(
+                    "Press Enter to add a term",
+                    "Begriff mit Enter hinzufügen"
+                ))
+                .color(design::MUTED),
+            );
         let r = search_input(ui, input, false).labelled_by(label);
         ui.ctx().accesskit_node_builder(r.id, |node| {
-            node.set_description("Mit Enter oder Komma hinzufügen. Mit der Rücktaste den letzten Begriff bearbeiten.");
+            node.set_description(tr!(
+                "Press Enter or comma to add. Press Backspace to edit the last term.",
+                "Mit Enter oder Komma hinzufügen. Mit der Rücktaste den letzten Begriff bearbeiten."
+            ));
         });
         r
-    }).inner
+    })
+    .inner
 }
 
 fn cursor(r: &egui::Response, text: &str) {
@@ -145,7 +170,7 @@ fn chips(ui: &mut Ui, terms: &[String]) -> Option<usize> {
             if chars.next().is_some() {
                 caption.push('…');
             }
-            let label = format!("{word} entfernen");
+            let label = tr_format!("Remove {word}", "{word} entfernen");
             let r = ui.add(
                 egui::Button::new(design::bold(ui, format!("{caption}  ×"), 16.).color(ACCENT))
                     .corner_radius(15.)

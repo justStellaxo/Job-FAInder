@@ -25,7 +25,10 @@ struct Reply {
 fn allowed(url: &Url) -> Result<&str> {
     ensure!(
         url.scheme() == "https" && url.port().is_none(),
-        "Nur https-Adressen ohne Portangabe werden gelesen."
+        tr!(
+            "Only HTTPS URLs without an explicit port are supported.",
+            "Nur https-Adressen ohne Portangabe werden gelesen."
+        )
     );
     let host = match url.host() {
         Some(Host::Domain(host)) => host,
@@ -48,7 +51,10 @@ fn allowed(url: &Url) -> Result<&str> {
     ensure!(
         host.rsplit_once('.')
             .is_some_and(|(_, top)| !top.is_empty() && !local.contains(&top)),
-        "Nur öffentliche Internetadressen werden gelesen."
+        tr!(
+            "Only public internet addresses are supported.",
+            "Nur öffentliche Internetadressen werden gelesen."
+        )
     );
     if let Some(portal) = policy::portal(host) {
         bail!(
@@ -91,11 +97,19 @@ fn load(url: &Url, cancel: &AtomicBool) -> Result<Reply> {
     let host = allowed(url)?;
     let addresses: Vec<SocketAddr> = (host, 443)
         .to_socket_addrs()
-        .map_err(|_| anyhow!("Adresse nicht gefunden. Link und Internetzugang prüfen."))?
+        .map_err(|_| {
+            anyhow!(tr!(
+                "Address not found. Check link and internet access.",
+                "Adresse nicht gefunden. Link und Internetzugang prüfen."
+            ))
+        })?
         .collect();
     ensure!(
         !addresses.is_empty() && addresses.iter().all(|a| public(a.ip())),
-        "Die Adresse führt in ein privates Netz und wird nicht gelesen."
+        tr!(
+            "Address points to a private network. Request blocked.",
+            "Die Adresse führt in ein privates Netz und wird nicht gelesen."
+        )
     );
     // The checked addresses are the ones used, a second lookup could differ.
     let client = Client::builder().resolve_to_addrs(host, &addresses);
@@ -127,16 +141,26 @@ fn open(url: &Url, get: &mut impl FnMut(&Url) -> Result<Reply>) -> Result<(Url, 
             .join(&reply.location)
             .ok()
             .filter(|n| n.host().is_some());
-        let next = next.context("Die Seite leitet auf eine ungültige Adresse weiter.")?;
+        let next = next.context(tr!(
+            "Page redirects to an invalid address.",
+            "Die Seite leitet auf eine ungültige Adresse weiter."
+        ))?;
         ensure!(
             next.host() == url.host(),
-            "Die Seite leitet zu {} weiter. Link im Browser öffnen und die Adresse von dort einfügen.",
-            next.host_str().unwrap_or_default()
+            "{}",
+            tr_format!(
+                "Page redirects to {}. Open it in your browser and paste the destination URL.",
+                "Die Seite leitet zu {} weiter. Link im Browser öffnen und die Adresse von dort einfügen.",
+                next.host_str().unwrap_or_default()
+            )
         );
         allowed(&next)?;
         url = next;
     }
-    bail!("Die Seite leitet zu oft weiter. Die Stelle bitte von Hand erfassen.")
+    bail!(tr!(
+        "Too many redirects. Add the job manually.",
+        "Die Seite leitet zu oft weiter. Die Stelle bitte von Hand erfassen."
+    ))
 }
 
 fn matches(pattern: &str, path: &str) -> bool {
@@ -251,11 +275,17 @@ fn permitted(robots: &str, url: &Url) -> Result<Duration> {
     };
     ensure!(
         rules.into_iter().max().is_none_or(|(_, allow)| allow),
-        "Die Seite erlaubt keinen automatischen Abruf (robots.txt). Die Stelle bitte von Hand erfassen."
+        tr!(
+            "Site disallows automatic access (robots.txt). Add the job manually.",
+            "Die Seite erlaubt keinen automatischen Abruf (robots.txt). Die Stelle bitte von Hand erfassen."
+        )
     );
     ensure!(
         delay <= Duration::from_secs(20),
-        "Die Wartezeit in robots.txt ist zu lang oder unklar. Die Stelle bitte von Hand erfassen."
+        tr!(
+            "Crawl delay in robots.txt unclear or too long. Add the job manually.",
+            "Die Wartezeit in robots.txt ist zu lang oder unklar. Die Stelle bitte von Hand erfassen."
+        )
     );
     Ok(delay)
 }
@@ -363,17 +393,30 @@ fn visit(
     match page.status {
         200..=299 => (),
         404 | 410 => bail!(
-            "Die Anzeige ist nicht mehr online (HTTP {}). Link im Browser prüfen.",
-            page.status
+            "{}",
+            tr_format!(
+                "Listing offline (HTTP {}). Check link in browser.",
+                "Die Anzeige ist nicht mehr online (HTTP {}). Link im Browser prüfen.",
+                page.status
+            )
         ),
         code => {
-            bail!("Die Seite lehnt den Abruf ab (HTTP {code}). Die Stelle bitte von Hand erfassen.")
+            bail!(
+                "{}",
+                tr_format!(
+                    "Site refused access (HTTP {code}). Add the job manually.",
+                    "Die Seite lehnt den Abruf ab (HTTP {code}). Die Stelle bitte von Hand erfassen."
+                )
+            )
         }
     }
     let jobs = postings(&url, &page.body);
     ensure!(
         !jobs.is_empty(),
-        "Die Seite enthält keine maschinenlesbare Stellenanzeige (JobPosting). Die Stelle bitte von Hand erfassen; der Link ist schon eingetragen."
+        tr!(
+            "No machine-readable listing (JobPosting). Add the job manually. The link is already filled in.",
+            "Die Seite enthält keine maschinenlesbare Stellenanzeige (JobPosting). Die Stelle bitte von Hand erfassen; der Link ist schon eingetragen."
+        )
     );
     Ok(jobs)
 }

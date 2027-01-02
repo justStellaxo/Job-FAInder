@@ -19,7 +19,7 @@ fn shown(term: &str, found: &str) -> String {
     if fold(term) == fold(found) {
         term.into()
     } else {
-        format!("{term} (als „{found}“)")
+        tr_format!("{term} (as “{found}”)", "{term} (als „{found}“)")
     }
 }
 
@@ -100,7 +100,8 @@ fn stamp(input: impl Hash) -> u64 {
 fn text_rules(p: &Profile) -> u64 {
     stamp((
         env!("CARGO_PKG_VERSION"),
-        9_u8, // Rule revision within a release series.
+        9_u8,                      // Rule revision within a release series.
+        crate::language::german(), // Cached explanations follow the interface.
         [&p.query, &p.skills, &p.exclude],
         &p.confirmed,
         p.targeted,
@@ -195,7 +196,11 @@ impl<'a> Rating<'a> {
                 continue;
             };
             if fold(found) != fold(&p.name) {
-                notes.push(format!("„{found}“ als {} erkannt", p.name));
+                notes.push(tr_format!(
+                    "Recognized “{found}” as {}",
+                    "„{found}“ als {} erkannt",
+                    p.name
+                ));
             }
         }
         (hits, notes)
@@ -223,12 +228,15 @@ impl<'a> Rating<'a> {
         let p = self.profile;
         let mode = job.mode();
         if p.remote && mode == Mode::Onsite {
-            return Err("Reine Präsenzstelle".into());
+            return Err(tr!("On-site only", "Reine Präsenzstelle").into());
         }
         if !self.exclude.is_empty() {
             let company = Text::heading(&job.company);
             if let Some((name, _)) = self.exclude.iter().find(|(_, t)| company.names_company(t)) {
-                return Err(format!("Firma ausgeschlossen: {name}"));
+                return Err(tr_format!(
+                    "Excluded company: {name}",
+                    "Firma ausgeschlossen: {name}"
+                ));
             }
         }
         let heading = plain(&job.title);
@@ -270,18 +278,35 @@ impl<'a> Rating<'a> {
                 }
             }
             if !in_title.is_empty() {
-                reasons.push(format!("Im Titel: {}", in_title.join(", ")));
+                reasons.push(tr_format!(
+                    "In title: {}",
+                    "Im Titel: {}",
+                    in_title.join(", ")
+                ));
             }
             if !in_text.is_empty() {
-                reasons.push(format!("Nur im Text: {}", in_text.join(", ")));
+                reasons.push(tr_format!(
+                    "Only in description: {}",
+                    "Nur im Text: {}",
+                    in_text.join(", ")
+                ));
             }
             reasons.extend(notes);
-            reasons.push(format!("Suchbegriffe {points:.0}/50"));
+            reasons.push(tr_format!(
+                "Keywords {points:.0}/50",
+                "Suchbegriffe {points:.0}/50"
+            ));
         } else if !self.roles.is_empty() {
             return Err(if p.require_title {
-                "Suchwörter nicht vollständig im Titel"
+                tr!(
+                    "Title does not contain all keywords",
+                    "Suchwörter nicht vollständig im Titel"
+                )
             } else {
-                "Keine gesuchte Rolle vollständig im Titel oder Text"
+                tr!(
+                    "No full role match in title or text",
+                    "Keine gesuchte Rolle vollständig im Titel oder Text"
+                )
             }
             .into());
         }
@@ -302,28 +327,42 @@ impl<'a> Rating<'a> {
             let enough = self.skills.len().min(ENOUGH);
             let points = 30. * found.len().min(enough) as f64 / enough as f64;
             if !found.is_empty() {
-                reasons.push(format!("In der Anzeige: {}", found.join(", ")));
+                reasons.push(tr_format!(
+                    "In listing: {}",
+                    "In der Anzeige: {}",
+                    found.join(", ")
+                ));
             }
             // A missing text is no evidence against the job and none for it.
             let gap = if !job.has_description() {
-                Some("Stellentext fehlt")
+                Some(tr!("Missing description", "Stellentext fehlt"))
             } else if job.excerpt() {
-                Some("Nur Suchausschnitt")
+                Some(tr!("Search excerpt only", "Nur Suchausschnitt"))
             } else {
                 None
             };
             if let Some(gap) = gap.filter(|_| points < 15.) {
                 skill_points = Some(15.);
-                reasons.push(format!("{gap} · Kenntnisse offen 15/30"));
+                reasons.push(tr_format!(
+                    "{gap} · Skills unknown 15/30",
+                    "{gap} · Kenntnisse offen 15/30"
+                ));
             } else {
                 skill_points = Some(points);
                 absent.extend(missing);
                 let rule = if found.len() < enough {
-                    format!(" · {} gefunden, volle Punkte ab {enough}", found.len())
+                    tr_format!(
+                        " · {} found, full score from {enough}",
+                        " · {} gefunden, volle Punkte ab {enough}",
+                        found.len()
+                    )
                 } else {
                     String::new()
                 };
-                reasons.push(format!("Kenntnisse {points:.0}/30{rule}"));
+                reasons.push(tr_format!(
+                    "Skills {points:.0}/30{rule}",
+                    "Kenntnisse {points:.0}/30{rule}"
+                ));
             }
         }
         if !absent.is_empty() {
@@ -332,15 +371,22 @@ impl<'a> Rating<'a> {
             let more = absent.len().saturating_sub(6);
             absent.truncate(6);
             if more > 0 {
-                absent.push(format!("{more} weitere"));
+                absent.push(tr_format!("{more} more", "{more} weitere"));
             }
-            reasons.push(format!(
+            reasons.push(tr_format!(
+                "Missing from listing: {}",
                 "Nicht in der Anzeige gefunden: {}",
                 absent.join(", ")
             ));
         }
         if p.remote && mode == Mode::Unknown {
-            reasons.push("Homeoffice unklar · in der Anzeige prüfen".into());
+            reasons.push(
+                tr!(
+                    "Remote policy unclear · Check listing",
+                    "Homeoffice unklar · in der Anzeige prüfen"
+                )
+                .into(),
+            );
         }
         Ok(TextScore {
             role: role_points,
@@ -362,10 +408,18 @@ impl<'a> Rating<'a> {
             let points = match fit.inside {
                 Some(true) => 20,
                 Some(false) if self.profile.require_region => {
-                    return Err(format!("Außerhalb der Zielregion: {}", fit.text));
+                    return Err(tr_format!(
+                        "Outside target region: {}",
+                        "Außerhalb der Zielregion: {}",
+                        fit.text
+                    ));
                 }
                 None if self.profile.targeted && self.profile.require_region => {
-                    return Err(format!("Arbeitsort ungeklärt: {}", fit.text));
+                    return Err(tr_format!(
+                        "Work location unclear: {}",
+                        "Arbeitsort ungeklärt: {}",
+                        fit.text
+                    ));
                 }
                 _ if mode == Mode::Remote => 10,
                 Some(false) => 0,
@@ -373,7 +427,7 @@ impl<'a> Rating<'a> {
             };
             score += f64::from(points);
             let text = if fit.inside != Some(true) && mode == Mode::Remote {
-                "Remote statt Zielregion".into()
+                tr!("Remote outside target region", "Remote statt Zielregion").into()
             } else {
                 fit.text
             };

@@ -93,16 +93,17 @@ impl Summary {
 
     fn message(&self, installed: &str) -> String {
         let Some(current) = parse(installed) else {
-            return "Die installierte Version lässt sich nicht vergleichen. Bitte „Veröffentlichungen“ ansehen.".into();
+            return tr!("Cannot compare the installed version. See “Releases”.", "Die installierte Version lässt sich nicht vergleichen. Bitte „Veröffentlichungen“ ansehen.").into();
         };
         if let Some(release) = &self.latest
             && release.version.cmp_precedence(&current).is_gt()
         {
-            let mut message = format!(
+            let mut message = tr_format!(
+                "Version {}{} is available.",
                 "Neue Version {}{} ist erschienen.",
                 release.version,
                 if release.preview {
-                    " (Vorabversion)"
+                    tr!(" (pre-release)", " (Vorabversion)")
                 } else {
                     ""
                 }
@@ -111,19 +112,25 @@ impl Summary {
                 && let Some(v) = &self.stable
                 && v.cmp_precedence(&current).is_gt()
             {
-                message.push_str(&format!(" Auch die reguläre Version {v} ist verfügbar."));
+                message.push_str(&tr_format!(
+                    " Stable version {v} is also available.",
+                    " Auch die reguläre Version {v} ist verfügbar."
+                ));
             }
             if self.incomplete {
                 message.push(' ');
-                message.push_str(INCOMPLETE);
+                message.push_str(crate::language::label(INCOMPLETE));
             }
             message
         } else if self.incomplete {
-            INCOMPLETE.into()
+            crate::language::label(INCOMPLETE).into()
         } else if self.latest.is_none() {
-            "Es gibt noch keine Veröffentlichung.".into()
+            tr!("No releases yet.", "Es gibt noch keine Veröffentlichung.").into()
         } else {
-            format!("Version {current} ist aktuell.")
+            tr_format!(
+                "Version {current} is up to date.",
+                "Version {current} ist aktuell."
+            )
         }
     }
 }
@@ -136,17 +143,28 @@ fn has_next(headers: &HeaderMap, page: usize, count: usize) -> Result<bool> {
     }
     let mut next = false;
     for link in headers.get_all(LINK) {
-        for part in link.to_str().context(INCOMPLETE)?.split(',') {
-            let (target, attrs) = part.trim().split_once('>').context(INCOMPLETE)?;
+        for part in link
+            .to_str()
+            .context(crate::language::label(INCOMPLETE))?
+            .split(',')
+        {
+            let (target, attrs) = part
+                .trim()
+                .split_once('>')
+                .context(crate::language::label(INCOMPLETE))?;
             let rel = attrs
                 .split(';')
                 .map(str::trim)
                 .find_map(|s| s.strip_prefix("rel="))
-                .context(INCOMPLETE)?
+                .context(crate::language::label(INCOMPLETE))?
                 .trim_matches('"');
             if rel == "next" {
-                let url = url::Url::parse(target.strip_prefix('<').context(INCOMPLETE)?)
-                    .context(INCOMPLETE)?;
+                let url = url::Url::parse(
+                    target
+                        .strip_prefix('<')
+                        .context(crate::language::label(INCOMPLETE))?,
+                )
+                .context(crate::language::label(INCOMPLETE))?;
                 ensure!(
                     url.scheme() == "https"
                         && url.host_str() == Some("api.github.com")
@@ -154,11 +172,14 @@ fn has_next(headers: &HeaderMap, page: usize, count: usize) -> Result<bool> {
                             .query_pairs()
                             .any(|(key, value)| key == "page"
                                 && value.parse::<usize>() == Ok(page + 1)),
-                    INCOMPLETE
+                    crate::language::label(INCOMPLETE)
                 );
                 next = true;
             } else {
-                ensure!(matches!(rel, "prev" | "first" | "last"), INCOMPLETE);
+                ensure!(
+                    matches!(rel, "prev" | "first" | "last"),
+                    crate::language::label(INCOMPLETE)
+                );
             }
         }
     }
@@ -175,17 +196,22 @@ fn read_page(
     let mut block = [0; 16_384];
     loop {
         sources::check(cancel)?;
-        ensure!(Instant::now() < deadline, INCOMPLETE);
+        ensure!(
+            Instant::now() < deadline,
+            crate::language::label(INCOMPLETE)
+        );
         let limit = block.len().min(*remaining + 1);
-        let n = body.read(&mut block[..limit]).context(INCOMPLETE)?;
+        let n = body
+            .read(&mut block[..limit])
+            .context(crate::language::label(INCOMPLETE))?;
         if n == 0 {
             break;
         }
-        ensure!(n <= *remaining, INCOMPLETE);
+        ensure!(n <= *remaining, crate::language::label(INCOMPLETE));
         *remaining -= n;
         bytes.extend_from_slice(&block[..n]);
     }
-    serde_json::from_slice(&bytes).context(INCOMPLETE)
+    serde_json::from_slice(&bytes).context(crate::language::label(INCOMPLETE))
 }
 
 fn query<R: Read>(
@@ -194,34 +220,50 @@ fn query<R: Read>(
 ) -> Result<String> {
     let path = REPOSITORY
         .strip_prefix("https://github.com/")
-        .context(INCOMPLETE)?;
+        .context(crate::language::label(INCOMPLETE))?;
     let mut summary = Summary::default();
     let mut remaining = MAX_BYTES;
     let deadline = Instant::now() + TIMEOUT;
     for page in 1..=MAX_PAGES {
         sources::check(cancel)?;
         let timeout = deadline.saturating_duration_since(Instant::now());
-        ensure!(!timeout.is_zero() && remaining > 0, INCOMPLETE);
+        ensure!(
+            !timeout.is_zero() && remaining > 0,
+            crate::language::label(INCOMPLETE)
+        );
         let address =
             format!("https://api.github.com/repos/{path}/releases?per_page={PER_PAGE}&page={page}");
         let (code, headers, body) = send(&address, timeout)?;
         match code {
             200 => (),
-            300..=399 => bail!(
+            300..=399 => bail!(tr!(
+                "Update checks do not follow redirects. See “Releases”.",
                 "Die Versionssuche folgt keiner Weiterleitung. Bitte „Veröffentlichungen“ ansehen."
+            )),
+            403 | 429 => bail!(tr!(
+                "GitHub is not accepting requests. Try again later.",
+                "GitHub nimmt gerade keine Anfragen an. Später erneut suchen."
+            )),
+            _ => bail!(
+                "{}",
+                tr_format!(
+                    "GitHub returned HTTP {code}. Check “Releases”.",
+                    "GitHub meldet HTTP {code}. Seite „Veröffentlichungen“ prüfen."
+                )
             ),
-            403 | 429 => bail!("GitHub nimmt gerade keine Anfragen an. Später erneut suchen."),
-            _ => bail!("GitHub meldet HTTP {code}. Seite „Veröffentlichungen“ prüfen."),
         }
         let rows = read_page(body, &mut remaining, cancel, deadline)?;
-        ensure!(rows.len() <= PER_PAGE, INCOMPLETE);
+        ensure!(rows.len() <= PER_PAGE, crate::language::label(INCOMPLETE));
         summary.add(&rows);
         sources::check(cancel)?;
-        ensure!(Instant::now() < deadline, INCOMPLETE);
+        ensure!(
+            Instant::now() < deadline,
+            crate::language::label(INCOMPLETE)
+        );
         if !has_next(&headers, page, rows.len())? {
             return Ok(summary.message(VERSION));
         }
-        ensure!(!rows.is_empty(), INCOMPLETE);
+        ensure!(!rows.is_empty(), crate::language::label(INCOMPLETE));
     }
     summary.incomplete = true;
     Ok(summary.message(VERSION))
@@ -235,14 +277,22 @@ pub(super) fn check(cancel: &AtomicBool) -> Result<String> {
         .redirect(reqwest::redirect::Policy::none())
         .retry(reqwest::retry::never())
         .build()
-        .context("Versionssuche konnte nicht vorbereitet werden.")?;
+        .context(tr!(
+            "Could not prepare the update check.",
+            "Versionssuche konnte nicht vorbereitet werden."
+        ))?;
     query(cancel, |address, timeout| {
         let reply = client
             .get(address)
             .timeout(timeout)
             .header("Accept", "application/vnd.github+json")
             .send()
-            .map_err(|_| anyhow!("GitHub ist nicht erreichbar. Bitte später erneut versuchen."))?;
+            .map_err(|_| {
+                anyhow!(tr!(
+                    "Cannot reach GitHub. Try again later.",
+                    "GitHub ist nicht erreichbar. Bitte später erneut versuchen."
+                ))
+            })?;
         Ok((reply.status().as_u16(), reply.headers().clone(), reply))
     })
 }

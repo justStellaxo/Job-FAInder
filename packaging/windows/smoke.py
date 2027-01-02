@@ -103,6 +103,10 @@ def main(inspect=None) -> None:
     with tempfile.TemporaryDirectory(prefix="JobFINDER desktop ") as root:
         exe = prepare(Path(root))
         database = workspace / "workspace.sqlite3"
+        if inspect is not None:
+            # UI Automation exercises the German control names.
+            workspace.mkdir(parents=True, exist_ok=True)
+            (workspace / "language.txt").write_text("de", encoding="utf-8")
         exercise(exe, database, False, inspect)
         # Reuse the schema created by the actual exe. No internet source can run.
         with sqlite3.connect(database, uri=False) as db:

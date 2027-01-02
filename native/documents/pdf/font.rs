@@ -97,12 +97,17 @@ fn embed(doc: &mut Document, chars: &[char], bold: bool) -> Result<ObjectId> {
     let mut mapping = vec![0, 0];
     let mut widths: Vec<Object> = Vec::new();
     for &c in chars {
-        let id = glyph(c, bold).context("Zeichen in der PDF-Schrift fehlt.")?;
+        let id = glyph(c, bold).context(tr!(
+            "Character missing from PDF font.",
+            "Zeichen in der PDF-Schrift fehlt."
+        ))?;
         mapping.extend(subset.remap(id.0).to_be_bytes());
         widths.push((width(c, bold) as i32).into());
     }
-    let bytes = subsetter::subset(FILES[usize::from(bold)], 0, &subset)
-        .context("Die PDF-Schrift konnte nicht eingebettet werden.")?;
+    let bytes = subsetter::subset(FILES[usize::from(bold)], 0, &subset).context(tr!(
+        "Could not embed PDF font.",
+        "Die PDF-Schrift konnte nicht eingebettet werden."
+    ))?;
     let file = doc.add_object(Stream::new(
         dictionary! { "Length1" => bytes.len() as i64 },
         bytes,

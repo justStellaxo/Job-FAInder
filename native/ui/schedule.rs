@@ -176,7 +176,7 @@ impl Notice {
     fn text(&self) -> String {
         let mut text = self.matching.new_items();
         if self.min_score > 0 {
-            text.push_str(&format!(" ab {} %", self.min_score));
+            text.push_str(&tr_format!(" from {}%", " ab {} %", self.min_score));
         }
         text
     }
@@ -255,14 +255,22 @@ impl App {
                 };
             }
             let text = notice.text();
-            let mut description = format!("{text} · geplante Suche vom {}", run.time);
+            let mut description = tr_format!(
+                "{text} · scheduled search on {}",
+                "{text} · geplante Suche vom {}",
+                run.time
+            );
             if notice.matching.total < notice.all.total {
-                description.push_str(&format!(" · insgesamt {}", notice.all.new_items()));
+                description.push_str(&tr_format!(
+                    " · {} total",
+                    " · insgesamt {}",
+                    notice.all.new_items()
+                ));
             }
             let on_search = self.page == Page::Search && self.selected.is_none();
             let mut line = |ui: &mut Ui| {
                 let compact = ui.max_rect().width() < 700. && !on_search;
-                let mut caption = format!("Neue {} ansehen", notice.all.plural());
+                let mut caption = tr_format!("View new {}", "Neue {} ansehen", notice.all.plural());
                 if compact {
                     // This action opens all fresh results, even below the threshold.
                     caption.push_str(&format!(" ({})", notice.all.total));
@@ -285,7 +293,10 @@ impl App {
                     open = Some(n);
                     done = Some(at);
                 }
-                if ui.button("Hinweis ausblenden").clicked() {
+                if ui
+                    .button(tr!("Dismiss notice", "Hinweis ausblenden"))
+                    .clicked()
+                {
                     done = Some(at);
                 }
             };
@@ -301,7 +312,7 @@ impl App {
         if let Some(at) = done {
             let n = self.schedule.unseen[at];
             if self.w.runs[n].unread && self.db.dismiss_notice(self.id, n).is_err() {
-                self.error = "Hinweis konnte nicht ausgeblendet werden. Bitte freien Speicher und Schreibrechte prüfen und erneut versuchen.".into();
+                self.error = tr!("Could not dismiss this notice. Check free space and write permissions, then try again.", "Hinweis konnte nicht ausgeblendet werden. Bitte freien Speicher und Schreibrechte prüfen und erneut versuchen.").into();
                 return;
             }
             self.w.runs[n].unread = false;
@@ -314,32 +325,42 @@ impl App {
     }
 
     pub(super) fn schedule_settings(&mut self, ui: &mut Ui) -> Result<()> {
-        design::section(ui, "Geplante Suche");
+        design::section(ui, tr!("Scheduled search", "Geplante Suche"));
         design::explanation(
             ui,
-            "Die Suche läuft, solange JobFINDER geöffnet und dieses Profil gewählt ist. War die App geschlossen, wird höchstens eine Suche nachgeholt. Es wird nie automatisch beworben.",
+            tr!(
+                "Search runs while JobFINDER is open with this profile selected. After closing, at most one missed search runs on return. Applications are never submitted automatically.",
+                "Die Suche läuft, solange JobFINDER geöffnet und dieses Profil gewählt ist. War die App geschlossen, wird höchstens eine Suche nachgeholt. Es wird nie automatisch beworben."
+            ),
         );
         let s = &mut self.w.profile.schedule;
         let before = s.clone();
         ui.horizontal_wrapped(|ui| {
             let label = |hours| {
                 let known = HOURS.iter().find(|(h, _)| *h == hours);
-                known.map_or_else(|| format!("Alle {hours} Stunden"), |(_, l)| (*l).into())
+                known.map_or_else(
+                    || tr_format!("Every {hours} hours", "Alle {hours} Stunden"),
+                    |(_, l)| crate::language::label(l).into(),
+                )
             };
-            ui.label("Abstand");
+            ui.label(tr!("Interval", "Abstand"));
             let text = label(s.hours);
             let combo = row_combo(ui, "schedule_hours", &text).show_ui(ui, |ui| {
                 for &(hours, name) in HOURS {
-                    ui.selectable_value(&mut s.hours, hours, name);
+                    ui.selectable_value(&mut s.hours, hours, crate::language::label(name));
                 }
                 reveal_focus(ui);
             });
-            describe_combo(&combo.response, "Abstand der geplanten Suche", &text);
+            describe_combo(
+                &combo.response,
+                tr!("Scheduled search interval", "Abstand der geplanten Suche"),
+                &text,
+            );
             if s.hours > 0 {
-                ui.label("Hinweis bei");
+                ui.label(tr!("Notify me about", "Hinweis bei"));
                 let label = |score| match score {
-                    0 => "jeder neuen Stelle".into(),
-                    n => format!("neuen Stellen ab {n} %"),
+                    0 => tr!("every new job", "jeder neuen Stelle").into(),
+                    n => tr_format!("new jobs matching at least {n}%", "neuen Stellen ab {n} %"),
                 };
                 let text = label(s.min_score);
                 let combo = row_combo(ui, "schedule_score", &text).show_ui(ui, |ui| {
@@ -348,7 +369,11 @@ impl App {
                     }
                     reveal_focus(ui);
                 });
-                describe_combo(&combo.response, "Hinweis bei", &text);
+                describe_combo(
+                    &combo.response,
+                    tr!("Notify me about", "Hinweis bei"),
+                    &text,
+                );
             }
         });
         if *s != before {
@@ -367,16 +392,29 @@ impl App {
             let missing_access =
                 p.sources.iter().any(|s| s.name == "Adzuna") && self.finder.access().is_none();
             if missing_access {
-                ui.label("Adzuna wird ausgelassen, weil die Zugangsdaten fehlen.");
+                ui.label(tr!(
+                    "Skipping Adzuna because credentials are missing.",
+                    "Adzuna wird ausgelassen, weil die Zugangsdaten fehlen."
+                ));
                 if p.sources.iter().all(|s| s.name == "Adzuna") {
-                    ui.label("Die geplante Suche wartet auf einen Zugang oder eine andere Quelle.");
+                    ui.label(tr!(
+                        "Scheduled search waiting for credentials or another source.",
+                        "Die geplante Suche wartet auf einen Zugang oder eine andere Quelle."
+                    ));
                     return Ok(());
                 }
             }
             if p.sources.is_empty() || !p.has_query() {
-                ui.label("Ergänze unter „Suche“ die fehlenden Suchbegriffe oder Quellen.");
+                ui.label(tr!(
+                    "Add the missing keywords or sources under “Search”.",
+                    "Ergänze unter „Suche“ die fehlenden Suchbegriffe oder Quellen."
+                ));
             } else {
-                design::badge(ui, format!("Nächste Suche ab {time}"), design::Tone::Accent);
+                design::badge(
+                    ui,
+                    tr_format!("Next search from {time}", "Nächste Suche ab {time}"),
+                    design::Tone::Accent,
+                );
             }
         }
         Ok(())

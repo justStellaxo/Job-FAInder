@@ -26,7 +26,10 @@ fn recipients(ui: &mut Ui, profile: &Profile, sources: &[Source]) {
     if titles.is_empty() {
         design::hint(
             ui,
-            "Trage vor der Wiederholung auf der Suchseite eine Rolle ein.",
+            tr!(
+                "Enter a role on the Search page before retrying.",
+                "Trage vor der Wiederholung auf der Suchseite eine Rolle ein."
+            ),
         );
         return;
     }
@@ -40,7 +43,8 @@ fn recipients(ui: &mut Ui, profile: &Profile, sources: &[Source]) {
     if sources.iter().any(|s| s.name == "SearXNG") {
         design::hint(
             ui,
-            format!(
+            tr_format!(
+                "On retry, SearXNG forwards this to search engines · {}",
                 "SearXNG gibt bei Wiederholung an Suchmaschinen weiter · {}",
                 details(&profile.region)
             ),
@@ -53,7 +57,8 @@ fn recipients(ui: &mut Ui, profile: &Profile, sources: &[Source]) {
             .unwrap_or_default();
         design::hint(
             ui,
-            format!(
+            tr_format!(
+                "On retry, {} receives your credentials and search details · {}",
                 "{} erhält bei Wiederholung deine Zugangsdaten und Suchangaben · {}",
                 source.label(),
                 details(place)
@@ -77,7 +82,11 @@ impl State {
     ) -> Option<Vec<Source>> {
         let all = ui.add_enabled(
             idle,
-            egui::Button::new("Fehlende Quellen mit aktuellem Profil wiederholen").wrap(),
+            egui::Button::new(tr!(
+                "Retry missing sources with current profile",
+                "Fehlende Quellen mit aktuellem Profil wiederholen"
+            ))
+            .wrap(),
         );
         let single = retry_one(ui, failed, idle);
         let picked = if all.clicked() {
@@ -108,7 +117,11 @@ impl State {
             let warning = ui.label(
                 design::bold(
                     ui,
-                    format!("Derzeit nicht ausgewählt · {}", removed.join(", ")),
+                    tr_format!(
+                        "Currently unselected · {}",
+                        "Derzeit nicht ausgewählt · {}",
+                        removed.join(", ")
+                    ),
                     17.,
                 )
                 .color(ui.visuals().warn_fg_color),
@@ -117,11 +130,14 @@ impl State {
             recipients(ui, profile, &retry.sources);
             design::hint(
                 ui,
-                "Nur für diesen Lauf erlauben? Deine Quellenauswahl bleibt unverändert.",
+                tr!(
+                    "Allow for this run only? Your selected sources won’t change.",
+                    "Nur für diesen Lauf erlauben? Deine Quellenauswahl bleibt unverändert."
+                ),
             );
             let mut answer = None;
             ui.horizontal_wrapped(|ui| {
-                let cancel = ui.button("Nicht wiederholen");
+                let cancel = ui.button(tr!("Don’t retry", "Nicht wiederholen"));
                 if std::mem::take(&mut retry.reveal) {
                     cancel.request_focus();
                     cancel.scroll_to_me(None);
@@ -132,7 +148,10 @@ impl State {
                         .request_discard("Return to the search retry button");
                     answer = Some(false);
                 }
-                if ui.button("Einmalig wiederholen").clicked() {
+                if ui
+                    .button(tr!("Retry once", "Einmalig wiederholen"))
+                    .clicked()
+                {
                     answer = Some(true);
                 }
             });
@@ -171,7 +190,7 @@ fn retry_one(ui: &mut Ui, failed: &[Source], idle: bool) -> Option<(Source, egui
     let mut buttons = |ui: &mut Ui| {
         ui.horizontal_wrapped(|ui| {
             for source in failed {
-                let label = format!("Nur {} wiederholen", source.label());
+                let label = tr_format!("Retry {} only", "Nur {} wiederholen", source.label());
                 let choice = ui.add_enabled(idle, egui::Button::new(label).wrap());
                 if choice.clicked() {
                     again = Some((source.clone(), choice.id));
@@ -182,7 +201,10 @@ fn retry_one(ui: &mut Ui, failed: &[Source], idle: bool) -> Option<(Source, egui
     if failed.len() <= 3 {
         buttons(ui);
     } else {
-        ui.collapsing("Einzelne Quelle wiederholen", buttons);
+        ui.collapsing(
+            tr!("Retry one source", "Einzelne Quelle wiederholen"),
+            buttons,
+        );
     }
     again
 }

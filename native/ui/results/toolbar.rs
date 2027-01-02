@@ -2,8 +2,8 @@
 use super::*;
 
 fn remote(ui: &mut Ui, c: &mut Criteria) {
-    if ui.checkbox(&mut c.remote, "Remote oder hybrid")
-        .on_hover_text("Unbekannte Angaben bleiben sichtbar, bis du sie unter den weiteren Filtern ausblendest.")
+    if ui.checkbox(&mut c.remote, tr!("Remote or hybrid", "Remote oder hybrid"))
+        .on_hover_text(tr!("Jobs with missing details stay visible until you hide them under More filters.", "Unbekannte Angaben bleiben sichtbar, bis du sie unter den weiteren Filtern ausblendest."))
         .changed() && c.remote {
         c.remote_only = false;
     }
@@ -13,24 +13,46 @@ fn minimum(ui: &mut Ui, c: &mut Criteria) {
     let label = SCORES
         .iter()
         .find(|(score, _)| *score == c.min_score)
-        .map_or("Eigene Mindestpassung", |(_, label)| label);
+        .map_or(
+            tr!("Custom minimum match", "Eigene Mindestpassung"),
+            |(_, label)| crate::language::label(label),
+        );
     let combo = row_combo(ui, "min_score", label).show_ui(ui, |ui| {
         for &(score, label) in SCORES {
-            ui.selectable_value(&mut c.min_score, score, label);
+            ui.selectable_value(&mut c.min_score, score, crate::language::label(label));
         }
         reveal_focus(ui);
     });
-    describe_combo(&combo.response, "Mindestpassung", label);
+    describe_combo(
+        &combo.response,
+        tr!("Minimum match", "Mindestpassung"),
+        label,
+    );
 }
 
 fn order(ui: &mut Ui, c: &mut Criteria, applications: bool) {
     if applications {
-        ui.label(RichText::new("Sortierung").small().color(design::MUTED));
-        ui.radio_value(&mut c.newest, false, "Wiedervorlagen zuerst");
-        ui.radio_value(&mut c.newest, true, "Neueste Bewerbung zuerst");
+        ui.label(
+            RichText::new(tr!("Sort by", "Sortierung"))
+                .small()
+                .color(design::MUTED),
+        );
+        ui.radio_value(
+            &mut c.newest,
+            false,
+            tr!("Follow-ups first", "Wiedervorlagen zuerst"),
+        );
+        ui.radio_value(
+            &mut c.newest,
+            true,
+            tr!("Latest application first", "Neueste Bewerbung zuerst"),
+        );
     } else {
         result_order(ui, c);
-        ui.checkbox(&mut c.show_ignored, "Ignorierte zeigen");
+        ui.checkbox(
+            &mut c.show_ignored,
+            tr!("Show ignored", "Ignorierte zeigen"),
+        );
     }
 }
 
@@ -43,17 +65,26 @@ pub(super) fn options(ui: &mut Ui, c: &mut Criteria, applications: bool) {
     ui.horizontal_wrapped(|ui| {
         remote(ui, c);
         if ui
-            .checkbox(&mut c.remote_only, "Nur als remote eingestuft")
+            .checkbox(
+                &mut c.remote_only,
+                tr!("Remote only", "Nur als remote eingestuft"),
+            )
             .changed()
             && c.remote_only
         {
             c.remote = false;
         }
-        ui.checkbox(&mut c.active_only, "Nur aktive Stellen");
+        ui.checkbox(
+            &mut c.active_only,
+            tr!("Active jobs only", "Nur aktive Stellen"),
+        );
     });
     design::explanation(
         ui,
-        "„Remote möglich“ kann einzelne Präsenztage einschließen. „Aktiv“ blendet abgelaufene, geschlossene und nicht mehr gefundene Stellen aus. Der Filter startet keinen neuen Abruf.",
+        tr!(
+            "“Remote option” may include on-site days. “Active” hides expired, closed and missing listings. Filtering does not fetch new data.",
+            "„Remote möglich“ kann einzelne Präsenztage einschließen. „Aktiv“ blendet abgelaufene, geschlossene und nicht mehr gefundene Stellen aus. Der Filter startet keinen neuen Abruf."
+        ),
     );
 }
 
@@ -77,7 +108,7 @@ pub(super) fn filters(
                 ui.spacing_mut().item_spacing.x = 7.;
             }
             let label = ui
-                .label(RichText::new("Filtern nach").small().color(design::MUTED))
+                .label(RichText::new(tr!("Filter by", "Filtern nach")).small().color(design::MUTED))
                 .id;
             let width = if narrow {
                 // The status fits beside the term at 200 %. The second row
@@ -93,13 +124,13 @@ pub(super) fn filters(
                         .id_salt("filter-term")
                         .margin(egui::Margin::symmetric(10, 6))
                         .desired_width(width)
-                        .hint_text(RichText::new("Rolle, Firma, Ort").color(design::MUTED)),
+                        .hint_text(RichText::new(tr!("Role, company, location", "Rolle, Firma, Ort")).color(design::MUTED)),
                 )
                 .labelled_by(label);
             choice(
                 ui,
-                "Statusfilter",
-                "Alle Status",
+                tr!("Status filter", "Statusfilter"),
+                tr!("All statuses", "Alle Status"),
                 &mut f.stage,
                 applications
                     .then_some(applications::DRAFT)
@@ -111,8 +142,8 @@ pub(super) fn filters(
                             .filter(|name| !applications || !matches!(*name, "Neu" | "Ignoriert")),
                     ),
             );
-            let more = design::toggle(ui, "Weitere Filter", &mut expanded).on_hover_text(
-                "Passung, Arbeitsmodell, Sortierung, Quelle, Datum, Vertrag, Sprache, Stufe und Gehalt",
+            let more = design::toggle(ui, tr!("More filters", "Weitere Filter"), &mut expanded).on_hover_text(
+                tr!("Match, work model, sorting, source, date, contract, language, level and salary", "Passung, Arbeitsmodell, Sortierung, Quelle, Datum, Vertrag, Sprache, Stufe und Gehalt"),
             );
             // The count is only known after applying any edits made this frame.
             // Leave the rest of this line free so short counts align with the toolbar.
@@ -130,12 +161,12 @@ pub(super) fn filters(
         let c = &f.criteria;
         let mut active = Vec::new();
         if applications && c.newest {
-            active.push("Neueste Bewerbung zuerst");
+            active.push(tr!("Latest application first", "Neueste Bewerbung zuerst"));
         } else if !applications && (c.newest || c.alphabetical.is_some()) {
             active.push(order_label((c.newest, c.alphabetical)));
         }
         if !applications && c.show_ignored && f.origin.is_none() {
-            active.push("Mit ignorierten Stellen");
+            active.push(tr!("Include ignored jobs", "Mit ignorierten Stellen"));
         }
         if !active.is_empty() {
             ui.horizontal_wrapped(|ui| {

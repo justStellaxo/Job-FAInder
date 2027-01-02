@@ -44,18 +44,28 @@ impl App {
                     .profiles
                     .iter()
                     .find(|(id, _)| *id == profile)
-                    .map_or("anderem Profil", |(_, name)| name.as_str());
-                design::badge(ui, "Formular bereits verwendet", design::Tone::Warning);
+                    .map_or(tr!("another profile", "anderem Profil"), |(_, name)| {
+                        name.as_str()
+                    });
+                design::badge(
+                    ui,
+                    tr!("Form already used", "Formular bereits verwendet"),
+                    design::Tone::Warning,
+                );
                 design::paragraph(
                     ui,
-                    format!(
+                    tr_format!(
+                        "This block belongs to another application in profile “{name}”. Check submission there. This job remains unchanged.",
                         "Die Versandsperre gehört zu einer anderen Bewerbung im Profil „{name}“. Prüfe dort den Versand. Diese Stelle bleibt unverändert."
                     ),
                 );
                 if ui
                     .add_enabled(
                         !self.busy(),
-                        egui::Button::new("Ursprüngliche Bewerbung öffnen"),
+                        egui::Button::new(tr!(
+                            "Open original application",
+                            "Ursprüngliche Bewerbung öffnen"
+                        )),
                     )
                     .clicked()
                 {
@@ -66,7 +76,10 @@ impl App {
                     }
                     ensure!(
                         self.w.entries.contains_key(&original),
-                        "Bitte die Bewerbung im ursprünglichen Profil öffnen."
+                        tr!(
+                            "Open the application in the original profile.",
+                            "Bitte die Bewerbung im ursprünglichen Profil öffnen."
+                        )
                     );
                     self.open_page(Page::Applications);
                     self.select(Some(original));
@@ -76,7 +89,10 @@ impl App {
             FormOwner::Ambiguous => {
                 design::paragraph(
                     ui,
-                    "Mehrere Bewerbungen verweisen auf dasselbe Formular. Die Sperre bleibt bestehen. Prüfe den Eingang im Portal und die Bewerbungen in allen Profilen.",
+                    tr!(
+                        "Multiple applications link to the same form. Submission remains blocked. Check the portal and all profiles for confirmation.",
+                        "Mehrere Bewerbungen verweisen auf dasselbe Formular. Die Sperre bleibt bestehen. Prüfe den Eingang im Portal und die Bewerbungen in allen Profilen."
+                    ),
                 );
             }
             FormOwner::Missing => {
@@ -84,31 +100,41 @@ impl App {
                 return Ok(false);
             }
             FormOwner::Unassigned => {
-                design::badge(ui, "Versandsperre ohne Zuordnung", design::Tone::Warning);
+                design::badge(
+                    ui,
+                    tr!("Unmatched submission block", "Versandsperre ohne Zuordnung"),
+                    design::Tone::Warning,
+                );
                 design::paragraph(
                     ui,
-                    "Die Sperre gilt für alle Profile. Nach einem Import, einer Wiederherstellung oder einer Profillöschung kann die ursprüngliche Bewerbung fehlen. Prüfe alle Profile, das Postfach und das Portal. Bei Unsicherheit die Sperre beibehalten.",
+                    tr!(
+                        "Submission is blocked for all profiles. Importing, restoring or deleting profiles may remove the original application. Check all profiles, your inbox and the portal. Keep the block if unsure.",
+                        "Die Sperre gilt für alle Profile. Nach einem Import, einer Wiederherstellung oder einer Profillöschung kann die ursprüngliche Bewerbung fehlen. Prüfe alle Profile, das Postfach und das Portal. Bei Unsicherheit die Sperre beibehalten."
+                    ),
                 );
                 design::hint(ui, address);
                 ui.checkbox(
                     &mut self.assist.unsent,
-                    "Alle Profile geprüft. Über dieses Formular wurde keine Bewerbung abgesendet.",
+                    tr!("All profiles checked. No application was submitted using this form.", "Alle Profile geprüft. Über dieses Formular wurde keine Bewerbung abgesendet."),
                 );
                 if ui
                     .add_enabled(
                         self.assist.unsent,
-                        egui::Button::new("Sperre für alle Profile aufheben"),
+                        egui::Button::new(tr!(
+                            "Unblock for all profiles",
+                            "Sperre für alle Profile aufheben"
+                        )),
                     )
                     .clicked()
                 {
                     self.db.clear_unassigned_form(address)?;
                     self.assist.invalidate();
-                    self.saved("Versandsperre für alle Profile aufgehoben. Den Status bei Bedarf oben korrigieren.");
+                    self.saved(tr!("Submission unblocked for all profiles. Correct the status above if needed.", "Versandsperre für alle Profile aufgehoben. Den Status bei Bedarf oben korrigieren."));
                 }
                 return Ok(false);
             }
         }
-        ui.add_enabled(false, egui::Button::new("Sperre aufheben"));
+        ui.add_enabled(false, egui::Button::new(tr!("Unblock", "Sperre aufheben")));
         Ok(false)
     }
 }
