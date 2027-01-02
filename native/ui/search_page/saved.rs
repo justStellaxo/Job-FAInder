@@ -80,14 +80,14 @@ impl Editor {
             ui.separator();
         }
         field(ui, "Name der neuen Suche", &mut self.name);
-        design::hint(
+        design::explanation(
             ui,
             "Du speicherst Suchfelder, Quellen und Trefferfilter in diesem Profil.",
         );
         let create = if saved.is_empty() {
             primary(ui, "Als neue Suche speichern")
         } else {
-            ui.button("Als neue Suche speichern").clicked()
+            quiet_button(ui, "Als neue Suche speichern").clicked()
         };
         if create { Some(Action::Create) } else { action }
     }
@@ -122,7 +122,7 @@ impl Editor {
         }
         summary.push(counted(search.sources.len(), "Quelle", "Quellen"));
         ui.label(design::bold(ui, summary.join(" · "), 17.));
-        design::hint(
+        design::explanation(
             ui,
             "Laden ersetzt die aktuellen Suchfelder, Quellen und Trefferfilter. Es startet keine Suche.",
         );
@@ -134,13 +134,13 @@ impl Editor {
                     action = Some(Action::Load { scheduled: false });
                 }
             }
-            if ui.button("Aktualisieren").clicked() {
+            if quiet_button(ui, "Aktualisieren").clicked() {
                 self.confirm = Some(Confirm::Update);
             }
-            if ui.button("Umbenennen").clicked() {
+            if quiet_button(ui, "Umbenennen").clicked() {
                 self.confirm = Some(Confirm::Rename(name.clone()));
             }
-            if ui.button("Löschen").clicked() {
+            if quiet_button(ui, "Löschen").clicked() {
                 self.confirm = Some(Confirm::Delete);
             }
         });
@@ -208,7 +208,7 @@ impl Editor {
             if ui.button(button).clicked() {
                 action = Some(choice);
             }
-            if ui.button("Abbrechen").clicked() {
+            if quiet_button(ui, "Abbrechen").clicked() {
                 self.confirm = None;
             }
         });
@@ -219,22 +219,16 @@ impl Editor {
 impl App {
     pub(super) fn saved_searches(&mut self, ui: &mut Ui) -> Result<()> {
         let enabled = !self.busy();
-        let section = egui::CollapsingHeader::new("Gespeicherte Suchen")
-            .id_salt(("saved_searches", self.id))
-            .show(ui, |ui| {
-                if !enabled {
-                    ui.label("Nach Abschluss der laufenden Aufgabe wieder verfügbar.");
-                }
-                ui.add_enabled_ui(enabled, |ui| {
-                    self.finder.saved.controls(ui, &self.w.profile)
-                })
-                .inner
-            });
-        ui.ctx()
-            .accesskit_node_builder(section.header_response.id, |node| {
-                node.set_expanded(section.body_returned.is_some());
-            });
-        if let Some(action) = section.body_returned.flatten() {
+        let action = section(ui, "Gespeicherte Suchen", false, |ui| {
+            if !enabled {
+                ui.label("Nach Abschluss der laufenden Aufgabe wieder verfügbar.");
+            }
+            ui.add_enabled_ui(enabled, |ui| {
+                self.finder.saved.controls(ui, &self.w.profile)
+            })
+            .inner
+        });
+        if let Some(action) = action.flatten() {
             self.edit_search(action)?;
         }
         Ok(())

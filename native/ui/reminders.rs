@@ -597,11 +597,7 @@ impl Due<'_> {
         let (text, label): (egui::WidgetText, String) = if let Some(entry) = entry {
             self.agenda_label(ui, today, entry)
         } else {
-            let label = self.search_label();
-            (
-                RichText::new(&label).color(ACCENT).underline().into(),
-                label,
-            )
+            self.search_label(ui)
         };
         let mut action = None;
         ui.push_id((p.profile, p.key, self.kind), |ui| {
@@ -644,17 +640,29 @@ impl Due<'_> {
         action
     }
 
-    fn search_label(&self) -> String {
+    fn search_label(&self, ui: &Ui) -> (egui::WidgetText, String) {
         let p = self.posting;
         let day = self.day.expect("Startup reminders always have a date");
         let time = match self.kind {
             Kind::Appointment(time, ..) => format!("{day} {}", time.format("%H:%M")),
             _ => day.to_string(),
         };
-        format!(
-            "{time} · {} · Profil „{}“ · {} · {} · {}",
-            self.what, p.name, p.title, p.company, p.status
-        )
+        let mut text = egui::text::LayoutJob::default();
+        text.append(
+            &format!("{time} · {}", self.what),
+            0.,
+            egui::TextFormat::simple(design::weight(ui, 17.), ACCENT),
+        );
+        text.append(
+            &format!(
+                " · Profil „{}“ · {} · {} · {}",
+                p.name, p.title, p.company, p.status
+            ),
+            0.,
+            egui::TextFormat::simple(egui::FontId::proportional(15.), design::MUTED),
+        );
+        let label = text.text.clone();
+        (text.into(), label)
     }
 
     fn agenda_label(

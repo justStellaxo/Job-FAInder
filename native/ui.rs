@@ -1490,7 +1490,7 @@ impl App {
     }
 
     fn welcome(&mut self, ui: &mut Ui) -> Result<()> {
-        let width = ui.available_width().min(550.);
+        let width = ui.available_width().min(496.);
         let offset = (ui.available_width() - width) / 2.;
         ui.add_space(((ui.clip_rect().height() - 510.) * 0.4).max(0.));
         ui.horizontal_top(|ui| {

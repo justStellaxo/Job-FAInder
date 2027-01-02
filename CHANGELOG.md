@@ -1,5 +1,18 @@
 # Änderungen
 
+## Noch nicht veröffentlicht
+
+- JobFINDER zeigt die Suche und die Listen auf weißem Grund. Beim ersten Start
+  steht der Profilname im Mittelpunkt. Unter **Einstellungen** lassen sich
+  **Weiteres Suchprofil anlegen**, **Daten aus der früheren Version** und
+  **Version und Lizenz** einzeln öffnen.
+- **Quellen und Importe** bündelt die Firmenquellen, Adzuna und Jobalarm-Mails.
+  Die Links für Arbeitgeber, Portale und eigene Stellen öffnen den passenden
+  Bereich direkt.
+- In den Treffern steht der Umkreis unter **Weitere Filter**. Ein aktiver
+  Umkreis bleibt sichtbar und lässt sich mit dem × entfernen. Bei mehrdeutigen
+  Ortsnamen fragt JobFINDER weiterhin direkt nach.
+
 ## [0.5.0](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.5.0) · Vorabversion vom 31.12.2026
 
 Pakete gibt es für Windows, Linux und macOS mit Apple Silicon. Diese Version

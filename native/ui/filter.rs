@@ -1,4 +1,4 @@
-use super::{RichText, Ui, describe_combo, design, reveal_focus, row_combo};
+use super::{RichText, Ui, describe_combo, design, egui, reveal_focus, row_combo};
 #[cfg(test)]
 use crate::model::Job;
 use crate::model::{
@@ -72,9 +72,26 @@ fn radius_label(km: u32) -> String {
 /// Radius around the places of `region`, with a choice where a name is ambiguous.
 /// Returns whether one of the two values changed.
 pub(super) fn radius(ui: &mut Ui, region: &mut String, km: &mut u32) -> bool {
-    let before = (region.clone(), *km);
+    radius_controls(ui, region, km, true)
+}
+
+/// Keep the distance editable beside an ambiguous or missing place even
+/// when the rest of the filters are closed.
+pub(super) fn radius_controls(
+    ui: &mut Ui,
+    region: &mut String,
+    km: &mut u32,
+    expanded: bool,
+) -> bool {
+    let targets = geo::targets(region);
+    let needs_choice = targets.iter().any(|t| t.places.len() > 1);
+    let no_center = *km > 0 && (targets.is_empty() || targets.iter().any(|t| t.places.is_empty()));
+    if !expanded && !needs_choice && !no_center {
+        return false;
+    }
+    let before = *km;
     ui.horizontal_wrapped(|ui| {
-        ui.label("Umkreis");
+        ui.label(RichText::new("Umkreis").small().color(design::MUTED));
         let combo = row_combo(ui, "radius", &radius_label(*km)).show_ui(ui, |ui| {
             for &value in RADII {
                 ui.selectable_value(km, value, radius_label(value));
@@ -84,44 +101,60 @@ pub(super) fn radius(ui: &mut Ui, region: &mut String, km: &mut u32) -> bool {
         describe_combo(&combo.response, "Umkreis", &radius_label(*km));
         design::inline_hint(ui, "Ortsdaten: GeoNames (CC BY 4.0)");
     });
-    let targets = geo::targets(region);
-    if *km > 0 && targets.is_empty() {
-        ui.label("Für den Umkreis fehlt ein Ort oder eine Postleitzahl unter „Ort oder Region“.");
+    let km = *km;
+    if km > 0 && targets.is_empty() {
+        ui.colored_label(
+            ui.visuals().warn_fg_color,
+            "Für den Umkreis fehlt ein Ort oder eine Postleitzahl unter „Ort oder Region“.",
+        );
     }
     let mut chosen = None;
     for t in &targets {
-        if *km == 0 && t.places.len() < 2 {
+        if km == 0 && t.places.len() < 2 {
             continue;
         }
         match t.places[..] {
-            [] if t.is_area() => {
-                ui.small(format!(
-                    "„{}“ zählt als ganze Fläche, ohne Umkreis.",
-                    t.name
-                ));
-            }
-            [] => {
-                ui.small(format!(
+            [] if t.is_area() => design::hint(
+                ui,
+                format!("„{}“ zählt als ganze Fläche, ohne Umkreis.", t.name),
+            ),
+            [] => design::hint(
+                ui,
+                format!(
                     "„{}“ steht nicht in den Ortsdaten und wird nur als Text verglichen.",
                     t.name
-                ));
-            }
-            [p] => {
-                design::hint(ui, format!("{km} km Luftlinie um {}", t.describe(p)));
-            }
+                ),
+            ),
+            [p] => design::hint(ui, format!("{km} km Luftlinie um {}", t.describe(p))),
             _ => {
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(
-                        RichText::new(format!("„{}“ gibt es mehrfach. Gemeint ist:", t.name))
-                            .strong(),
-                    );
+                    ui.spacing_mut().item_spacing = egui::vec2(6., 5.);
+                    ui.spacing_mut().button_padding = egui::vec2(10., 3.);
+                    ui.spacing_mut().interact_size.y = 26.;
+                    let fill = ui.visuals().faint_bg_color;
+                    let widgets = &mut ui.visuals_mut().widgets;
+                    widgets.inactive.weak_bg_fill = fill;
+                    widgets.inactive.bg_stroke = egui::Stroke::new(1.0_f32, design::LINE);
+                    ui.label(design::bold(
+                        ui,
+                        format!("„{}“ gibt es mehrfach. Gemeint ist:", t.name),
+                        15.,
+                    ));
                     for p in t.places.iter().take(8) {
-                        if ui.small_button(t.describe(p)).clicked() {
+                        if ui
+                            .add(
+                                egui::Button::new(RichText::new(t.describe(p)).small())
+                                    .corner_radius(13.)
+                                    .wrap(),
+                            )
+                            .on_hover_cursor(egui::CursorIcon::PointingHand)
+                            .clicked()
+                        {
                             chosen = Some((t.range.clone(), t.choice(p)));
                         }
                     }
                     if t.places.len() > 8 {
-                        ui.small("Sonst Postleitzahl oder Bundesland ergänzen.");
+                        design::hint(ui, "Sonst Postleitzahl oder Bundesland ergänzen.");
                     }
                 });
             }
@@ -129,8 +162,10 @@ pub(super) fn radius(ui: &mut Ui, region: &mut String, km: &mut u32) -> bool {
     }
     if let Some((range, name)) = chosen {
         region.replace_range(range, &name);
+        true
+    } else {
+        before != km
     }
-    before != (region.clone(), *km)
 }
 
 /// Whether the source names the wanted class; `None` if it names none of them.

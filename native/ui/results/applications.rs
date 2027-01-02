@@ -143,8 +143,12 @@ impl App {
         ui.ctx().request_repaint_after(Duration::from_secs(60));
         let mut open = None;
         for (n, key) in list.keys.iter().enumerate().skip(first).take(PER_PAGE) {
-            if n == list.undated.max(first) {
-                ui.strong("Ohne Bewerbungsdatum");
+            let undated_head = n == list.undated.max(first);
+            if undated_head {
+                if n > first {
+                    ui.add_space(6.);
+                }
+                ui.label(design::bold(ui, "Ohne Bewerbungsdatum", 15.).color(design::MUTED));
             }
             let Some(e) = self.w.entries.get(key) else {
                 continue;
@@ -165,7 +169,7 @@ impl App {
             let tracker = self.w.tracker(key);
             let task = &self.w.entries[&tracker];
             let employer = job.employer_name(e.board.as_ref());
-            posting_row(ui, employer, |ui| {
+            posting_row_with_divider(ui, employer, n > first && !undated_head, |ui| {
                 // Keep the title and source together. On wide screens
                 // align dates and next steps across the whole work list.
                 let columns = if ui.available_width() >= 710. { 2 } else { 1 };
@@ -173,8 +177,10 @@ impl App {
                     let ui = &mut cols[0];
                     ui.horizontal_wrapped(|ui| {
                         let title = posting_title(job, e.initiative);
-                        let link = design::rich_link(ui, design::bold(ui, title, 21.).color(NAVY), true);
-                        if matches!(&self.focus_content, Some(PageFocus::Posting(old)) if old == key) {
+                        let link =
+                            design::rich_link(ui, design::bold(ui, title, 19.).color(NAVY), true);
+                        if matches!(&self.focus_content, Some(PageFocus::Posting(old)) if old == key)
+                        {
                             link.request_focus();
                             link.scroll_to_me(None);
                             self.focus_content = None;
@@ -261,19 +267,25 @@ impl App {
                         } else {
                             format!(" · {title}")
                         };
-                        ui.label(design::bold(
-                            ui,
-                            format!("Nächster Termin: {}{name}", when.format("%d.%m.%Y %H:%M")),
-                            16.,
-                        ));
+                        ui.label(
+                            design::bold(
+                                ui,
+                                format!("Nächster Termin: {}{name}", when.format("%d.%m.%Y %H:%M")),
+                                15.,
+                            )
+                            .color(NAVY),
+                        );
                     }
                     if self.w.follow_up_visible(&tracker) {
                         if let Some(day) = details::date(&task.follow_up) {
-                            ui.label(design::bold(
-                                ui,
-                                format!("Wiedervorlage: {}", day.format("%d.%m.%Y")),
-                                16.,
-                            ));
+                            ui.label(
+                                design::bold(
+                                    ui,
+                                    format!("Wiedervorlage: {}", day.format("%d.%m.%Y")),
+                                    15.,
+                                )
+                                .color(NAVY),
+                            );
                         } else {
                             ui.colored_label(
                                 ui.visuals().warn_fg_color,
@@ -282,7 +294,11 @@ impl App {
                         }
                     }
                     if !task.next_task.trim().is_empty() {
-                        ui.label(format!("Nächste Aufgabe: {}", task.next_task));
+                        ui.label(
+                            RichText::new(format!("Nächste Aufgabe: {}", task.next_task))
+                                .size(15.)
+                                .color(NAVY),
+                        );
                     }
                     note_preview(ui, &task.notes);
                     if details::sent(status) && status != "Versand prüfen" {

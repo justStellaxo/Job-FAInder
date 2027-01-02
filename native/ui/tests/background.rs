@@ -55,6 +55,7 @@ fn removing_the_adzuna_key_stops_only_its_pending_countries() -> Result<()> {
     let tx = running(&mut app, vec![de.clone(), at.clone(), demo.clone()]);
     ctx.style_mut(|s| s.animation_time = 0.);
     for label in [
+        "Quellen und Importe",
         "Adzuna mit eigenem Schlüssel durchsuchen",
         "Zugangsdaten löschen",
     ] {

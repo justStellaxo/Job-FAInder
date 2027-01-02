@@ -86,7 +86,7 @@ fn individual_portal_links_announce_which_terms_the_browser_receives() -> Result
 #[test]
 fn employer_directory_can_reset_an_empty_selection_and_shows_the_total() -> Result<()> {
     let dir = tempfile::tempdir()?;
-    let (mut app, ctx) = start(dir.path())?;
+    let (mut app, ctx) = compact_search(dir.path())?;
     app.finder.employer_filter = "unbekanntes unternehmen".into();
     click(&mut app, &ctx, "Arbeitgeber wählen");
     assert!(sees(&mut app, &ctx, "0 von 88 Arbeitgebern · 0 angezeigt"));
@@ -345,5 +345,71 @@ fn clearing_the_portal_filter_keeps_the_editor_ready_for_typing() -> Result<()> 
     );
     assert_eq!(app.finder.portal_filter, "Pflege");
     assert!(app.w.profile.query.is_empty() && !app.busy());
+    Ok(())
+}
+
+#[test]
+fn filled_search_hides_empty_hint_and_keeps_secondary_sections_disclosed_on_demand() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = compact_search(dir.path())?;
+    ctx.enable_accesskit();
+    assert!(sees(
+        &mut app,
+        &ctx,
+        "Mehrere Rollen oder Orte mit Kommas trennen"
+    ));
+    app.w.profile.query = "Pflege".into();
+    app.w.profile.sources = vec![Source::new("Arbeitnow", "")];
+    assert!(!sees(
+        &mut app,
+        &ctx,
+        "Mehrere Rollen oder Orte mit Kommas trennen"
+    ));
+    assert!(sees(&mut app, &ctx, "Live suchen  ·  1 Quelle"));
+    assert!(sees(&mut app, &ctx, "Offline-Demo starten"));
+    assert!(sees(&mut app, &ctx, "Suchoptionen"));
+    let states = |app: &mut App| {
+        let out = ctx.run(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, TALL)),
+                ..Default::default()
+            },
+            |ctx| app.render(ctx),
+        );
+        out.platform_output
+            .accesskit_update
+            .unwrap()
+            .nodes
+            .into_iter()
+            .filter_map(|(_, n)| Some((n.label()?.to_owned(), n.is_expanded())))
+            .collect::<std::collections::BTreeMap<_, _>>()
+    };
+    let initial = states(&mut app);
+    assert_eq!(initial["Quellen und Importe"], Some(false));
+    assert!(!initial.contains_key("Arbeitgeber hinzufügen"));
+    assert!(!initial.contains_key("Jobalarm-Mails einlesen (.eml)"));
+    click(&mut app, &ctx, "Quellen und Importe");
+    let closed = states(&mut app);
+    assert_eq!(closed["Quellen und Importe"], Some(true));
+    for label in [
+        "Arbeitgeber hinzufügen",
+        "Adzuna mit eigenem Schlüssel durchsuchen",
+        "Regeln und Obergrenzen der Quellen",
+        "Weitere Portale im Browser öffnen",
+        "Eigene Stelle erfassen: per Link oder von Hand",
+        "Jobalarm-Mails einlesen (.eml)",
+    ] {
+        assert_eq!(closed.get(label).copied().flatten(), Some(false), "{label}");
+    }
+    click(&mut app, &ctx, "Regeln und Obergrenzen der Quellen");
+    let opened = states(&mut app);
+    assert_eq!(
+        opened
+            .get("Regeln und Obergrenzen der Quellen")
+            .copied()
+            .flatten(),
+        Some(true)
+    );
+    assert!(!app.busy());
     Ok(())
 }

@@ -16,6 +16,7 @@ pub(super) struct State {
     roles: roles::Editor,
     options: bool,
     show_sources: bool,
+    show_tools: bool,
     saved: saved::Editor,
     /// The name belongs only to the board being added. Store it with the
     /// profile once the check succeeds or the user accepts a failed check.
@@ -164,9 +165,23 @@ enum Jump {
     Manual,
 }
 
-fn shortcuts(ui: &mut Ui, show_sources: &mut bool) -> Jump {
+/// Use the shared quiet secondary style for an individual button without
+/// changing text inputs or adjacent controls.
+pub(super) fn quiet_button(ui: &mut Ui, label: &str) -> egui::Response {
+    let saved = ui.visuals().widgets.clone();
+    design::quiet_actions(ui);
+    let response = ui
+        .add(egui::Button::new(label))
+        .on_hover_cursor(egui::CursorIcon::PointingHand);
+    ui.visuals_mut().widgets = saved;
+    response
+}
+
+fn shortcuts(ui: &mut Ui, show_sources: &mut bool, show_tools: &mut bool) -> Jump {
     let mut jump = Jump::None;
     ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = 16.;
+        ui.style_mut().override_text_style = Some(egui::TextStyle::Small);
         let sources = design::link(ui, "Live-Quellen wählen");
         if sources.clicked() {
             *show_sources = !*show_sources;
@@ -185,6 +200,12 @@ fn shortcuts(ui: &mut Ui, show_sources: &mut bool) -> Jump {
         if design::link(ui, "Stelle erfassen").clicked() {
             jump = Jump::Manual;
         }
+        // Open the target directly, even if the infrequent tools are hidden.
+        if matches!(jump, Jump::Employers | Jump::Portals | Jump::Manual) {
+            *show_tools = true;
+        }
+        design::toggle(ui, "Quellen und Importe", show_tools)
+            .on_hover_text("Firmenquellen, Adzuna, Portale und Jobalarm-Mails");
     });
     jump
 }
@@ -192,13 +213,18 @@ fn shortcuts(ui: &mut Ui, show_sources: &mut bool) -> Jump {
 /// A shortcut opens the same section as its header. Tab continues inside it.
 pub(super) fn section<T>(
     ui: &mut Ui,
-    title: impl Into<egui::WidgetText>,
+    title: impl Into<String>,
     jump: bool,
     body: impl FnOnce(&mut Ui) -> T,
 ) -> Option<T> {
-    let response = egui::CollapsingHeader::new(title)
+    let response = egui::CollapsingHeader::new(RichText::new(title).color(design::MUTED))
         .open(jump.then_some(true))
-        .show(ui, body);
+        .show(ui, |ui| {
+            ui.add_space(4.);
+            let out = body(ui);
+            ui.add_space(6.);
+            out
+        });
     ui.ctx()
         .accesskit_node_builder(response.header_response.id, |node| {
             node.set_expanded(response.body_returned.is_some());
@@ -260,37 +286,53 @@ impl App {
     }
 
     pub(super) fn search_page(&mut self, ui: &mut Ui) -> Result<()> {
-        ui.horizontal_wrapped(|ui| {
-            design::title(ui, "Stellen suchen");
-            design::inline_hint(ui, "Mehrere Rollen oder Orte mit Kommas trennen.");
-        });
-        if let Some(selected) = design::surface(ui, |ui| self.search_form(ui))? {
+        let compact = ui.available_width() < 680. || ui.clip_rect().height() < 620.;
+        design::title(ui, "Stellen suchen");
+        if !compact {
+            ui.add_space(24.);
+        }
+        // A responsive form can consume different auto IDs. Isolate it so
+        // keyboard focus on a source survives a change of window width.
+        if let Some(selected) = ui.scope(|ui| self.search_form(ui)).inner? {
             return self.search(selected);
         }
-        let jump = shortcuts(ui, &mut self.finder.show_sources);
+        ui.add_space(if compact { 6. } else { 14. });
+        let jump = shortcuts(
+            ui,
+            &mut self.finder.show_sources,
+            &mut self.finder.show_tools,
+        );
         if self.finder.show_sources {
+            ui.add_space(if compact { 4. } else { 8. });
+            ui.separator();
             design::surface(ui, |ui| self.select_sources(ui, jump == Jump::Sources))?;
         }
         if self.schedule.has_notice() {
+            ui.add_space(if compact { 4. } else { 8. });
+            ui.separator();
             design::surface(ui, |ui| self.notices(ui));
         }
-        if self.page != Page::Search || self.due(ui)? {
+        if self.page != Page::Search || self.due(ui)? || !self.finder.show_tools {
             return Ok(());
         }
 
+        ui.add_space(if compact { 8. } else { 20. });
+        ui.separator();
+        ui.add_space(if compact { 6. } else { 14. });
+
         // Leave enough room for both the directory and the manual editor.
         // Keep the column scope on resize so open sections retain their IDs.
-        let columns = if ui.available_width() >= 880. { 2 } else { 1 };
+        let columns = if ui.available_width() >= 820. { 2 } else { 1 };
         ui.columns(columns, |cols| {
-            design::surface(&mut cols[0], |ui| {
-                self.source_settings(ui, jump == Jump::Employers)
-            })?;
-            design::surface(&mut cols[columns - 1], |ui| {
-                design::section(ui, "Weitere Stellen");
-                let capture = self.portals(ui, jump == Jump::Portals);
-                self.own_job(ui, capture || jump == Jump::Manual)?;
-                self.alerts(ui)
-            })
+            self.source_settings(&mut cols[0], jump == Jump::Employers)?;
+            let extra = &mut cols[columns - 1];
+            if columns == 1 {
+                extra.add_space(if compact { 6. } else { 12. });
+            }
+            design::hint(extra, "Weitere Stellen");
+            let capture = self.portals(extra, jump == Jump::Portals);
+            self.own_job(extra, capture || jump == Jump::Manual)?;
+            self.alerts(extra)
         })
     }
 
@@ -313,14 +355,20 @@ impl App {
             p.focus_search(p.region != previous_place);
         }
         changed |= radius_changed;
+        if p.query.trim().is_empty() && p.region.trim().is_empty() {
+            design::hint(ui, "Mehrere Rollen oder Orte mit Kommas trennen.");
+        }
         let ready = self.finder.ready_sources(&p.sources);
         if ready.len() < p.sources.len() {
-            ui.label("Adzuna wird ausgelassen, weil die Zugangsdaten fehlen.");
+            ui.label(
+                RichText::new("Adzuna wird ausgelassen, weil die Zugangsdaten fehlen.")
+                    .color(design::Tone::Warning.colors().1),
+            );
         }
         let web = ready.iter().any(|s| s.name == "SearXNG");
         let adzuna = ready.iter().any(|s| s.name == "Adzuna");
         if web || adzuna {
-            design::hint(
+            design::explanation(
                 ui,
                 match (web, adzuna) {
                     (true, true) => {
@@ -335,18 +383,20 @@ impl App {
                 },
             );
         } else if ready.is_empty() {
-            design::hint(
+            design::explanation(
                 ui,
                 "Starte mit der Websuche und öffentlichen Stellenlisten oder wähle einzelne Quellen.",
             );
         } else {
-            design::hint(
+            design::explanation(
                 ui,
                 "JobFINDER ruft die Stellenlisten ohne Suchbegriffe ab und filtert sie auf diesem Rechner.",
             );
         }
+        ui.add_space(4.);
         let mut selected = None;
         ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 12.;
             if self.run.is_some() {
                 ui.disable();
             }
@@ -371,12 +421,16 @@ impl App {
                     selected = Some(ready);
                 }
             }
-            if ui.button("Offline-Demo starten").clicked() {
+            if quiet_button(ui, "Offline-Demo starten").clicked() {
                 selected = Some(vec![Source::new("Demo", "")]);
             }
-            design::toggle(ui, "Suchoptionen", &mut self.finder.options);
+            design::toggle(ui, "Suchoptionen", &mut self.finder.options)
+                .on_hover_cursor(egui::CursorIcon::PointingHand);
         });
         if self.finder.options {
+            ui.add_space(4.);
+            ui.separator();
+            ui.add_space(2.);
             ui.horizontal_wrapped(|ui| {
                 changed |= ui
                     .checkbox(&mut p.require_title, "Alle Suchwörter im Titel")
@@ -397,7 +451,7 @@ impl App {
                 ("Gewünschte Kenntnisse, kommagetrennt", &mut p.skills),
                 ("Firmen ausschließen, kommagetrennt", &mut p.exclude),
             );
-            design::hint(
+            design::explanation(
                 ui,
                 "Neue Suchläufe lassen ausgeschlossene Firmen aus. Bereits gespeicherte Stellen bleiben erhalten.",
             );
@@ -437,17 +491,18 @@ impl App {
         {
             design::hint(ui, format!("Nächste geplante Suche ab {time}"));
         }
+        ui.add_space(2.);
         self.saved_searches(ui)?;
         Ok(None)
     }
 
     fn source_settings(&mut self, ui: &mut Ui, jump: bool) -> Result<()> {
-        design::section(ui, "Quellen");
+        design::hint(ui, "Quellen");
         self.boards(ui, jump)?;
         self.adzuna(ui)?;
         let p = &self.w.profile;
-        ui.collapsing("Regeln und Obergrenzen der Quellen", |ui| {
-            // Include earlier runs even for boards that are no longer in the profile.
+        section(ui, "Regeln und Obergrenzen der Quellen", false, |ui| {
+            // Include earlier runs even for boards that are not in the profile anymore.
             let known: BTreeSet<_> = p
                 .sources
                 .iter()
@@ -494,7 +549,7 @@ impl App {
         let p = &mut self.w.profile;
         let was_complete = self.finder.complete(p);
         design::section(ui, "Websuche und Stellenlisten");
-        design::hint(
+        design::explanation(
             ui,
             "SearXNG leitet Suchbegriffe und Orte an Suchmaschinen weiter. Alle Stellenlisten filtert JobFINDER lokal.",
         );
@@ -517,6 +572,9 @@ impl App {
         };
         // A separate row distinguishes the one external query from local filters.
         toggle(ui, Source::new("SearXNG", ""));
+        ui.add_space(2.);
+        ui.separator();
+        ui.add_space(2.);
         // A single wrapping row keeps every checkbox at the same place in
         // the widget tree when the number of visible columns changes. With
         // a separate Ui per row a resize could focus a different service.
@@ -589,7 +647,9 @@ impl App {
                     reveal_focus(ui);
                 });
                 describe_combo(&combo.response, "Plattform", &self.platform);
-                if ui.button("Prüfen und hinzufügen").clicked() && !self.board.trim().is_empty() {
+                if quiet_button(ui, "Prüfen und hinzufügen").clicked()
+                    && !self.board.trim().is_empty()
+                {
                     check = Some(board(&self.platform, self.board.trim()));
                     input = Some((self.platform.clone(), self.board.clone()));
                 }
@@ -625,20 +685,23 @@ impl App {
                             check = Some(Ok(source.clone()));
                             input = self.finder.checked_input.clone();
                         }
-                        dismiss = ui.button("Nicht hinzufügen").clicked();
+                        dismiss = quiet_button(ui, "Nicht hinzufügen").clicked();
                     });
                 }
             });
         }
         if let Some((source, reason)) = &self.finder.rejected {
             let source = source.clone();
-            ui.label(format!("{}: {reason}", source.label()));
+            ui.label(
+                RichText::new(format!("{}: {reason}", source.label()))
+                    .color(design::Tone::Warning.colors().1),
+            );
             let mut accept = false;
             ui.horizontal_wrapped(|ui| {
                 accept = ui
                     .add_enabled(named, egui::Button::new("Trotzdem hinzufügen"))
                     .clicked();
-                dismiss = ui.button("Nicht hinzufügen").clicked();
+                dismiss = quiet_button(ui, "Nicht hinzufügen").clicked();
             });
             if accept {
                 self.add_checked_board(source)?;
@@ -753,13 +816,17 @@ impl App {
         }
         let hints = self.seen_boards();
         if !hints.is_empty() {
-            ui.collapsing(
+            section(
+                ui,
                 format!("Boards aus der Websuche · {}", hints.len()),
+                false,
                 |ui| {
-                    ui.label("Diese Arbeitgeber kamen in Webtreffern vor. Je nach Board sind auch Anzeigen ohne Stellentext enthalten.");
+                    design::explanation(
+                        ui,
+                        "Diese Arbeitgeber kamen in Webtreffern vor. Je nach Board sind auch Anzeigen ohne Stellentext enthalten.",
+                    );
                     for source in hints {
-                        if ui
-                            .button(format!("Prüfen und hinzufügen: {}", source.label()))
+                        if quiet_button(ui, &format!("Prüfen und hinzufügen: {}", source.label()))
                             .clicked()
                         {
                             check = Some(Ok(source));
@@ -886,6 +953,7 @@ impl App {
                 self.status = text;
             }
             Err(err) => {
+                self.finder.show_tools = true;
                 self.status = "Board nicht hinzugefügt".into();
                 self.finder.rejected = Some((source, err.to_string()));
             }
@@ -898,89 +966,110 @@ impl App {
         let was_complete = self.finder.complete(&self.w.profile);
         let mut changed = false;
         let mut result = Ok(());
-        ui.collapsing("Adzuna mit eigenem Schlüssel durchsuchen", |ui| {
-            design::paragraph(ui, "Bei einer Suche erhält Adzuna Titel, Ort und deine Zugangsdaten.");
-            design::explanation(ui, "Adzuna bündelt Stellen aus Deutschland, Österreich und der Schweiz. Die Texte sind Auszüge. Geschätzte Gehälter sind gekennzeichnet.");
-            ui.horizontal_wrapped(|ui| {
-                super::adzuna::logo(ui, "de");
-                design::external(ui, "Schlüssel bei Adzuna", "https://developer.adzuna.com");
-                design::external(ui, "API-Bedingungen", "https://developer.adzuna.com/docs/terms_of_service");
-            });
-            let state = &mut self.finder;
-            if !access {
-                field(ui, "App-ID", &mut state.app_id);
-                let label = ui.label(design::bold(ui, "App-Schlüssel", 16.)).id;
-                ui.add(
-                    egui::TextEdit::singleline(&mut state.app_key)
-                        .id_salt("adzuna-key")
-                        .margin(egui::Margin::symmetric(10, 7))
-                        .password(true)
-                        .desired_width(f32::INFINITY),
-                )
-                .labelled_by(label);
-                design::hint(ui, if cfg!(windows) {
-                    "Gespeichert wird in der Windows-Anmeldeinformationsverwaltung, nicht in den Profildaten oder Sicherungen."
-                } else {
-                    "Gilt nur für diese Sitzung und wird nicht gespeichert."
+        section(
+            ui,
+            "Adzuna mit eigenem Schlüssel durchsuchen",
+            false,
+            |ui| {
+                design::paragraph(
+                    ui,
+                    "Bei einer Suche erhält Adzuna Titel, Ort und deine Zugangsdaten.",
+                );
+                design::explanation(
+                    ui,
+                    "Adzuna bündelt Stellen aus Deutschland, Österreich und der Schweiz. Die Texte sind Auszüge. Geschätzte Gehälter sind gekennzeichnet.",
+                );
+                ui.horizontal_wrapped(|ui| {
+                    super::adzuna::logo(ui, "de");
+                    design::external(ui, "Schlüssel bei Adzuna", "https://developer.adzuna.com");
+                    design::external(
+                        ui,
+                        "API-Bedingungen",
+                        "https://developer.adzuna.com/docs/terms_of_service",
+                    );
                 });
-                let shared = self.profiles.len() > 1 || self.w.profile.schedule.hours > 0;
-                let activate = if shared {
-                    ui.label("Der Zugang gilt für alle Profile. Wo Adzuna schon ausgewählt ist, können fällige Suchen sofort Titel und Ort übermitteln.");
-                    "Für alle Profile und geplanten Suchen übernehmen"
-                } else {
-                    "Zugangsdaten übernehmen"
-                };
-                if ui.button(activate).clicked() {
-                    result = Access::new(&state.app_id, &state.app_key).and_then(|key| {
-                        let kept = adzuna::save(&key)?;
-                        state.access = OnceCell::from(Some(key));
-                        state.app_id.clear();
-                        state.app_key.clear();
+                let state = &mut self.finder;
+                if !access {
+                    field(ui, "App-ID", &mut state.app_id);
+                    let label = ui.label(design::bold(ui, "App-Schlüssel", 16.)).id;
+                    ui.add(
+                        egui::TextEdit::singleline(&mut state.app_key)
+                            .id_salt("adzuna-key")
+                            .margin(egui::Margin::symmetric(10, 7))
+                            .password(true)
+                            .desired_width(f32::INFINITY),
+                    )
+                    .labelled_by(label);
+                    design::hint(
+                        ui,
+                        if cfg!(windows) {
+                            "Gespeichert wird in der Windows-Anmeldeinformationsverwaltung, nicht in den Profildaten oder Sicherungen."
+                        } else {
+                            "Gilt nur für diese Sitzung und wird nicht gespeichert."
+                        },
+                    );
+                    let shared = self.profiles.len() > 1 || self.w.profile.schedule.hours > 0;
+                    let activate = if shared {
+                        ui.label("Der Zugang gilt für alle Profile. Wo Adzuna schon ausgewählt ist, können fällige Suchen sofort Titel und Ort übermitteln.");
+                        "Für alle Profile und geplanten Suchen übernehmen"
+                    } else {
+                        "Zugangsdaten übernehmen"
+                    };
+                    if ui.button(activate).clicked() {
+                        result = Access::new(&state.app_id, &state.app_key).and_then(|key| {
+                            let kept = adzuna::save(&key)?;
+                            state.access = OnceCell::from(Some(key));
+                            state.app_id.clear();
+                            state.app_key.clear();
+                            self.forget_editors = true;
+                            self.status = if kept {
+                                "Adzuna-Zugangsdaten gespeichert. Jetzt Länder wählen."
+                            } else {
+                                "Adzuna-Zugangsdaten gelten für diese Sitzung. Jetzt Länder wählen."
+                            }
+                            .into();
+                            Ok(())
+                        });
+                    }
+                    return;
+                }
+                let chosen = &mut self.w.profile.sources;
+                ui.label("Die Länderauswahl gilt für dieses Profil.");
+                ui.horizontal_wrapped(|ui| {
+                    for (code, country) in adzuna::COUNTRIES {
+                        let source = Source::new("Adzuna", code);
+                        let mut on = chosen.contains(&source);
+                        if ui.checkbox(&mut on, *country).changed() {
+                            changed = true;
+                            if on {
+                                chosen.push(source);
+                            } else {
+                                chosen.retain(|s| s != &source);
+                            }
+                        }
+                    }
+                });
+                design::explanation(
+                    ui,
+                    "Wenn du den Zugang löschst, endet die Adzuna-Suche in allen Profilen. Andere Quellen bleiben aktiv.",
+                );
+                if ui.button("Zugangsdaten löschen").clicked() {
+                    result = adzuna::delete();
+                    if result.is_ok() {
+                        state.access = OnceCell::from(None);
                         self.forget_editors = true;
-                        self.status = if kept {
-                            "Adzuna-Zugangsdaten gespeichert. Jetzt Länder wählen."
-                        } else {
-                            "Adzuna-Zugangsdaten gelten für diese Sitzung. Jetzt Länder wählen."
+                        if let Some(live) = &self.live {
+                            for source in live.open.iter().filter(|s| s.name == "Adzuna") {
+                                live.cancel.stop(source);
+                            }
                         }
-                        .into();
-                        Ok(())
-                    });
-                }
-                return;
-            }
-            let chosen = &mut self.w.profile.sources;
-            ui.label("Die Länderauswahl gilt für dieses Profil.");
-            ui.horizontal_wrapped(|ui| {
-                for (code, country) in adzuna::COUNTRIES {
-                    let source = Source::new("Adzuna", code);
-                    let mut on = chosen.contains(&source);
-                    if ui.checkbox(&mut on, *country).changed() {
+                        chosen.retain(|s| s.name != "Adzuna");
                         changed = true;
-                        if on {
-                            chosen.push(source);
-                        } else {
-                            chosen.retain(|s| s != &source);
-                        }
+                        self.status = "Adzuna-Zugangsdaten für alle Profile gelöscht. Bereits gesendete Anfragen lassen sich nicht zurückholen.".into();
                     }
                 }
-            });
-            design::explanation(ui, "Wenn du den Zugang löschst, endet die Adzuna-Suche in allen Profilen. Andere Quellen bleiben aktiv.");
-            if ui.button("Zugangsdaten löschen").clicked() {
-                result = adzuna::delete();
-                if result.is_ok() {
-                    state.access = OnceCell::from(None);
-                    self.forget_editors = true;
-                    if let Some(live) = &self.live {
-                        for source in live.open.iter().filter(|s| s.name == "Adzuna") {
-                            live.cancel.stop(source);
-                        }
-                    }
-                    chosen.retain(|s| s.name != "Adzuna");
-                    changed = true;
-                    self.status = "Adzuna-Zugangsdaten für alle Profile gelöscht. Bereits gesendete Anfragen lassen sich nicht zurückholen.".into();
-                }
-            }
-        });
+            },
+        );
         if changed {
             self.save_search_edit(was_complete)?;
         }
@@ -1059,7 +1148,9 @@ impl App {
                         }
                     });
                 }
+                ui.add_space(6.);
                 ui.separator();
+                ui.add_space(4.);
                 design::section(ui, "Von Hand erfassen");
                 design::hint(
                     ui,
@@ -1074,11 +1165,14 @@ impl App {
                     &mut self.finder.initiative,
                     "Initiativbewerbung ohne ausgeschriebene Stelle",
                 );
-                ui.label(if self.finder.initiative {
-                "Nur der Arbeitgeber ist erforderlich. Ohne Titel wird „Initiativbewerbung“ eingetragen."
-            } else {
-                "Für eine neue Stelle sind Stellentitel und Arbeitgeber erforderlich."
-            });
+                design::hint(
+                    ui,
+                    if self.finder.initiative {
+                        "Nur der Arbeitgeber ist erforderlich. Ohne Titel wird „Initiativbewerbung“ eingetragen."
+                    } else {
+                        "Für eine neue Stelle sind Stellentitel und Arbeitgeber erforderlich."
+                    },
+                );
                 design::fields(
                     ui,
                     ("Stellentitel", &mut self.manual.title),
@@ -1087,7 +1181,10 @@ impl App {
                 field(ui, "Ort", &mut self.manual.location);
                 ui.checkbox(&mut self.manual.remote, "Remote möglich");
                 text_area(ui, "Stellentext", &mut self.manual.description, 4);
-                ui.small("Für einen gespeicherten Suchhinweis mit demselben Link kannst du hier den vollständigen Text ergänzen. Der Bewerbungsstand bleibt erhalten.");
+                design::explanation(
+                    ui,
+                    "Für einen gespeicherten Suchhinweis mit demselben Link kannst du hier den vollständigen Text ergänzen. Der Bewerbungsstand bleibt erhalten.",
+                );
                 if let Some(p) = pending
                     .as_mut()
                     .filter(|p| p.preview.is_none() && p.current(self))
@@ -1156,10 +1253,15 @@ impl App {
 
     fn alerts(&mut self, ui: &mut Ui) -> Result<()> {
         let mut take = false;
-        ui.collapsing("Jobalarm-Mails einlesen (.eml)", |ui| {
-            design::explanation(ui, "Speichere Jobalarme als .eml-Dateien. JobFINDER liest Titel, Link, Absender-Domain und Datum aus und öffnet keinen Link.");
-            if ui.button("Mails auswählen").clicked()
-                && let Some(paths) = self.dialog.clone()
+        section(ui, "Jobalarm-Mails einlesen (.eml)", false, |ui| {
+            design::explanation(
+                ui,
+                "Speichere Jobalarme als .eml-Dateien. JobFINDER liest Titel, Link, Absender-Domain und Datum aus und öffnet keinen Link.",
+            );
+            if quiet_button(ui, "Mails auswählen").clicked()
+                && let Some(paths) = self
+                    .dialog
+                    .clone()
                     .add_filter("E-Mail", &["eml"])
                     .pick_files()
             {
@@ -1168,10 +1270,17 @@ impl App {
             if self.finder.leads.is_empty() {
                 return;
             }
+            ui.add_space(4.);
             ui.separator();
             design::section(ui, "Links auswählen");
-            design::hint(ui, "Prüfe vor der Übernahme, welche Links zu Stellen führen.");
-            ui.label("Weiterleitungslinks können persönliche Kennungen enthalten. Übernommene Links werden lokal gespeichert und können in Exporten und Sicherungen stehen.");
+            design::hint(
+                ui,
+                "Prüfe vor der Übernahme, welche Links zu Stellen führen.",
+            );
+            design::explanation(
+                ui,
+                "Weiterleitungslinks können persönliche Kennungen enthalten. Übernommene Links werden lokal gespeichert und können in Exporten und Sicherungen stehen.",
+            );
             let leads = &mut self.finder.leads;
             for (on, lead) in leads.iter_mut() {
                 ui.checkbox(on, &lead.title);
@@ -1190,7 +1299,7 @@ impl App {
             }
             let chosen = leads.iter().filter(|(on, _)| *on).count();
             ui.horizontal_wrapped(|ui| {
-                if ui.button("Alle auswählen").clicked() {
+                if quiet_button(ui, "Alle auswählen").clicked() {
                     leads.iter_mut().for_each(|(on, _)| *on = true);
                 }
                 take = ui
@@ -1203,7 +1312,7 @@ impl App {
                         }),
                     )
                     .clicked();
-                if ui.button("Liste verwerfen").clicked() {
+                if quiet_button(ui, "Liste verwerfen").clicked() {
                     leads.clear();
                 }
             });
@@ -1396,7 +1505,15 @@ mod tests {
         items.iter().any(|(s, ..)| s.contains(part))
     }
 
+    /// These tests exercise the individual import and directory panels.
     fn start(dir: &std::path::Path) -> Result<(App, egui::Context)> {
+        let (mut app, ctx) = compact_search(dir)?;
+        click(&mut app, &ctx, "Quellen und Importe");
+        assert!(app.finder.show_tools);
+        Ok((app, ctx))
+    }
+
+    fn compact_search(dir: &std::path::Path) -> Result<(App, egui::Context)> {
         let mut app = App::new(Store::open(dir)?, false)?;
         app.new_name = "Test".into();
         app.create()?;
@@ -2158,6 +2275,7 @@ mod tests {
         assert!(app.finder.access().is_some());
         app.switch(first)?;
         assert!(app.finder.access().is_some());
+        click(&mut app, &ctx, "Quellen und Importe");
         click(&mut app, &ctx, "Adzuna mit eigenem Schlüssel durchsuchen");
         click(&mut app, &ctx, "Zugangsdaten löschen");
         assert!(app.finder.access().is_none());
@@ -2191,6 +2309,7 @@ mod tests {
         );
         // Simulate the same key being available through the Windows vault.
         app.finder.set_test_access(Access::new("Test", "NurTest")?);
+        click(&mut app, &ctx, "Quellen und Importe");
         click(&mut app, &ctx, "Adzuna mit eigenem Schlüssel durchsuchen");
         click(&mut app, &ctx, "Zugangsdaten löschen");
         app.switch(first)?;

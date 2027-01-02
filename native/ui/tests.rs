@@ -184,6 +184,7 @@ fn partial_results_do_not_disappear_on_error() -> Result<()> {
         items.iter().any(|(s, _)| s.contains(needle))
     };
     assert!(!shown(&mut app, "zuletzt erfolgreich"));
+    click(&mut app, &ctx, "Quellen und Importe");
     click(&mut app, &ctx, "Regeln und Obergrenzen der Quellen");
     std::thread::sleep(Duration::from_millis(150));
     assert!(shown(&mut app, "zuletzt erfolgreich"));

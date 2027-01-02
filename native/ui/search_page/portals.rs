@@ -64,7 +64,11 @@ impl App {
                 .filter(|(_, portal)| directory_match(&query, portal.name, portal.group))
                 .collect();
             ui.horizontal_wrapped(|ui| {
-                let count = ui.label(format!("{} von {} Portalen", matching.len(), portals.len()));
+                let count = ui.label(
+                    RichText::new(format!("{} von {} Portalen", matching.len(), portals.len()))
+                        .small()
+                        .color(design::MUTED),
+                );
                 announce(&count, accesskit::Live::Polite);
                 if !filter.is_empty() && ui.small_button("Portalfilter zurücksetzen").clicked() {
                     filter.clear();
@@ -83,7 +87,7 @@ impl App {
             let no_title = (!title.is_empty()).then(|| sources::portals("", place));
             let no_place = (!place.is_empty()).then(|| sources::portals(title, ""));
             for group in matching.chunk_by(|a, b| a.1.group == b.1.group) {
-                ui.add_space(4.);
+                ui.add_space(6.);
                 ui.label(design::bold(ui, format!("{} · {}", group[0].1.group, group.len()), 17.));
                 ui.horizontal_wrapped(|ui| {
                     for &(i, portal) in group {

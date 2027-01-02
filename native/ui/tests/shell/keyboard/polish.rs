@@ -584,3 +584,27 @@ fn short_hints_move_to_a_fresh_line_together_in_a_narrow_window() -> Result<()> 
     );
     Ok(())
 }
+
+#[test]
+fn results_keep_the_selected_distance_visible_without_the_editor() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = demo_app(dir.path())?;
+    app.w.profile.region = "Hamburg".into();
+    app.w.profile.radius = 25;
+    app.open_page(Page::Results);
+    let has_radius = |out: &FullOutput| {
+        let tree = nodes(out);
+        tree.values()
+            .any(|node| node.role() == Role::ComboBox && name(&tree, node) == "Umkreis")
+    };
+    let initial = settled(&mut app, &ctx, NORMAL);
+    assert!(!has_radius(&initial));
+    assert!(find(&initial, "Umkreis: 25 km ×").is_some());
+    press_at(&mut app, &ctx, NORMAL, "Weitere Filter");
+    assert!(has_radius(&settled(&mut app, &ctx, NORMAL)));
+    press_at(&mut app, &ctx, NORMAL, "Weitere Filter");
+    press_at(&mut app, &ctx, NORMAL, "Umkreis: 25 km ×");
+    assert_eq!(app.filter.radius, 0);
+    assert_eq!(app.w.profile.radius, 25);
+    Ok(())
+}

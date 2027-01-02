@@ -22,6 +22,72 @@ fn insert(terms: &mut Vec<String>, input: &str) {
     );
 }
 
+/// Keep the icons inside the text margins. They are decorative and never
+/// intercept clicks or alter the editor's keyboard and accessibility IDs.
+fn search_input(ui: &mut Ui, edit: egui::TextEdit<'_>, place: bool) -> egui::Response {
+    let tall = ui.clip_rect().height() >= 620.;
+    let icon = ui.available_width() >= 274.;
+    let margin = egui::Margin {
+        left: if icon { 40 } else { 12 },
+        ..egui::Margin::symmetric(12, if tall { 12 } else { 7 })
+    };
+    let v = ui.visuals_mut();
+    for state in [
+        &mut v.widgets.inactive,
+        &mut v.widgets.hovered,
+        &mut v.widgets.active,
+    ] {
+        state.corner_radius = egui::CornerRadius::same(12);
+    }
+    let response = ui.add(edit.margin(margin).desired_width(f32::INFINITY));
+    if icon {
+        // TextEdit returns its inner text rectangle in egui 0.31.
+        let c = (response.rect + margin).left_center() + egui::vec2(21., 0.);
+        let ink = if response.has_focus() {
+            ACCENT
+        } else {
+            design::MUTED
+        };
+        let pen = egui::Stroke::new(1.7_f32, ink);
+        let painter = ui.painter();
+        if place {
+            let at = |x, y| c + egui::vec2(x, y);
+            let curve = |side: f32| {
+                egui::epaint::CubicBezierShape::from_points_stroke(
+                    [
+                        at(0., 9.),
+                        at(4. * side, 4.),
+                        at(13. * side, -8.),
+                        at(0., -8.),
+                    ],
+                    false,
+                    Color32::TRANSPARENT,
+                    pen,
+                )
+            };
+            painter.add(curve(1.));
+            painter.add(curve(-1.));
+            painter.circle_stroke(at(0., -2.), 2.2, pen);
+        } else {
+            painter.circle_stroke(c - egui::vec2(1.5, 1.5), 6.25, pen);
+            painter.line_segment([c + egui::vec2(3., 3.), c + egui::vec2(8., 8.)], pen);
+        }
+    }
+    response
+}
+
+fn location(ui: &mut Ui, region: &mut String) -> bool {
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 4.;
+        let label = ui.label(design::bold(ui, "Ort oder Region", 16.)).id;
+        let edit = egui::TextEdit::singleline(region)
+            .id_salt(("field", "Ort oder Region"))
+            .hint_text(RichText::new("Stadt, Region oder PLZ").color(design::MUTED));
+        search_input(ui, edit, true).labelled_by(label).changed()
+    })
+    .inner
+}
+
 fn edit(ui: &mut Ui, editor: &mut Editor, loaded: bool) -> egui::Response {
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing.y = 4.;
@@ -40,13 +106,10 @@ fn edit(ui: &mut Ui, editor: &mut Editor, loaded: bool) -> egui::Response {
         if loaded || select {
             egui::text_edit::TextEditState::default().store(ui.ctx(), id);
         }
-        let r = ui.add(
-            egui::TextEdit::singleline(&mut editor.draft)
-                .id(id)
-                .hint_text(RichText::new("Begriff mit Enter hinzufügen").color(design::MUTED))
-                .margin(egui::Margin::symmetric(10, 7))
-                .desired_width(f32::INFINITY),
-        ).labelled_by(label);
+        let input = egui::TextEdit::singleline(&mut editor.draft)
+            .id(id)
+            .hint_text(RichText::new("Begriff mit Enter hinzufügen").color(design::MUTED));
+        let r = search_input(ui, input, false).labelled_by(label);
         ui.ctx().accesskit_node_builder(r.id, |node| {
             node.set_description("Mit Enter oder Komma hinzufügen. Mit der Rücktaste den letzten Begriff bearbeiten.");
         });
@@ -74,7 +137,7 @@ fn chips(ui: &mut Ui, terms: &[String]) -> Option<usize> {
         let fill = ui.visuals().faint_bg_color;
         let widgets = &mut ui.visuals_mut().widgets;
         widgets.inactive.weak_bg_fill = fill;
-        widgets.inactive.bg_stroke = egui::Stroke::new(1.0_f32, design::LINE);
+        widgets.inactive.bg_stroke = egui::Stroke::NONE;
         widgets.hovered.bg_stroke = egui::Stroke::new(1.0_f32, ACCENT);
         for (index, word) in terms.iter().enumerate() {
             let mut chars = word.chars();
@@ -121,7 +184,7 @@ impl Editor {
         let columns = if ui.available_width() < 500. { 1 } else { 2 };
         let (r, place_changed) = ui.columns(columns, |cols| {
             let r = edit(&mut cols[0], self, loaded);
-            (r, field(&mut cols[columns - 1], "Ort oder Region", region))
+            (r, location(&mut cols[columns - 1], region))
         });
         let enter = r.lost_focus() && pressed_once(ui.ctx(), Modifiers::NONE, Key::Enter);
         let paste = r.changed()
@@ -168,16 +231,21 @@ impl Editor {
         // A distance change only affects the local filter, whereas changing
         // the place also changes what the scheduled sources will receive.
         let show_radius = *radius > 0 || !region.trim().is_empty();
-        let columns = if ui.available_width() >= 750. && show_radius {
-            2
+        let (remove, radius_changed) = if !self.terms.is_empty() || show_radius {
+            ui.add_space(2.);
+            let columns = if ui.available_width() >= 750. && show_radius {
+                2
+            } else {
+                1
+            };
+            ui.columns(columns, |cols| {
+                let remove = chips(&mut cols[0], &self.terms);
+                let changed = show_radius && filter::radius(&mut cols[columns - 1], region, radius);
+                (remove, changed)
+            })
         } else {
-            1
+            (None, false)
         };
-        let (remove, radius_changed) = ui.columns(columns, |cols| {
-            let remove = chips(&mut cols[0], &self.terms);
-            let changed = show_radius && filter::radius(&mut cols[columns - 1], region, radius);
-            (remove, changed)
-        });
         if let Some(index) = remove {
             self.terms.remove(index);
             edited = true;

@@ -99,6 +99,8 @@ def exercise(d, exe, root):
         press("Return")
         reach("Alle Suchwörter im Titel", "check box")
         reach("Zielregion erforderlich", "check box")
+        reach("Quellen und Importe", "toggle button")
+        press("Return")
         reach("Arbeitgeber hinzufügen", "button")
         press("Return")
         # Source selection follows the primary action. Check its active
@@ -158,7 +160,8 @@ def session(exe):
         "Statusfilter", "Rolle oder Stichwörter", "Ort oder Region",
         "Rolle oder Stichwörter", "Ort oder Region", "Nur Ortsname.", "Offline-Demo starten",
         "Suchoptionen", "Alle Suchwörter im Titel", "check box not checked.",
-        "Zielregion erforderlich", "check box checked.", "Arbeitgeber hinzufügen", "Greenhouse.",
+        "Zielregion erforderlich", "check box checked.", "Quellen und Importe",
+        "Arbeitgeber hinzufügen", "Greenhouse.",
         "Rolle oder Stichwörter", "Ort oder Region", "Offline-Demo starten",
         "1 Treffer · 0 neu · 0 Quellenfehler · 0 gekürzt",
         "Treffer", "toggle button pressed.", "Statusfilter", "combo box.", "Alle Status.",

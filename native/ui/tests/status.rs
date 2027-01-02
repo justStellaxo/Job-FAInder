@@ -256,6 +256,7 @@ fn refused_manual_entry_keeps_the_input_and_explains_how_to_retry() -> Result<()
     app.manual.company = "Testbetrieb".into();
     let before = app.w.entries.len();
     let db = rusqlite::Connection::open(dir.path().join("workspace.sqlite3"))?;
+    press_at(&mut app, &ctx, TALL, "Quellen und Importe");
     press_at(&mut app, &ctx, TALL, "Eigene Stelle erfassen");
     block_write(&db, "INSERT ON entries")?;
     press_at(&mut app, &ctx, TALL, "Auf die Merkliste setzen");

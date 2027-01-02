@@ -89,7 +89,7 @@ impl Pending {
             if ui.button("Dieselbe Stelle ergänzen").clicked() {
                 action = Action::Save(Decision::Same);
             }
-            if ui.button("Zurück zur Eingabe").clicked() {
+            if quiet_button(ui, "Zurück zur Eingabe").clicked() {
                 action = Action::Cancel;
             }
         });
