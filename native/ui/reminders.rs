@@ -4,6 +4,28 @@ use super::*;
 use crate::store::Reminder;
 use chrono::{Days, Local, NaiveDate, NaiveTime};
 
+pub(super) fn has_due(w: &Workspace, today: NaiveDate) -> bool {
+    let mut rows = Vec::new();
+    for item in w.reminder_entries() {
+        let e = item.entry;
+        Posting::local(0, w, item.key, item.status).collect(
+            &mut rows,
+            Window {
+                today,
+                agenda: false,
+            },
+            item.follow_up,
+            &e.next_task,
+            &e.appointments,
+            item.deadline,
+        );
+        if rows.iter().any(|r| r.day.is_some_and(|day| day <= today)) {
+            return true;
+        }
+    }
+    false
+}
+
 const PER_PAGE: usize = 5;
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]

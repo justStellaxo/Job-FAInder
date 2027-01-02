@@ -307,6 +307,9 @@ impl App {
             ui.separator();
             design::surface(ui, |ui| self.select_sources(ui, jump == Jump::Sources))?;
         }
+        if self.daily(ui)? {
+            return Ok(());
+        }
         if self.schedule.has_notice() {
             ui.add_space(if compact { 4. } else { 8. });
             ui.separator();

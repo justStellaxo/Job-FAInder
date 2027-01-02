@@ -241,3 +241,58 @@ impl App {
         self.save_entries()
     }
 }
+
+/// Process completed requests from a named search in a private workspace.
+/// A disconnected worker also leaves a visible failure for each missing source.
+pub(super) fn automated(
+    w: &mut Workspace,
+    p: &mut Profile,
+    run: &mut Run,
+    mut open: Vec<Source>,
+    batches: Vec<Event>,
+) -> usize {
+    let mut checked = 0;
+    for event in batches {
+        let Event::Batch(source, result, time) = event else {
+            continue;
+        };
+        open.retain(|s| s != &source);
+        match result {
+            Err(e) => {
+                run.logs.push(format!("{}: Fehler: {e}", source.label()));
+                run.failed.push(source);
+            }
+            Ok(mut batch) => {
+                let jobs = std::mem::take(&mut batch.jobs).into_iter();
+                checked += jobs.len();
+                let compare = sources::BOARDS.contains(&source.name.as_str());
+                let mut part = Incoming {
+                    source,
+                    batch,
+                    total: jobs.len(),
+                    jobs,
+                    time,
+                    accepted: 0,
+                    compare,
+                    after: None,
+                    keep_pages: false,
+                };
+                let mut left = usize::MAX;
+                part.apply(w, p, run, &mut left);
+                part.done(run, false);
+            }
+        }
+    }
+    for source in open {
+        run.logs
+            .push(format!("{}: Fehler: unterbrochen", source.label()));
+        run.failed.push(source);
+    }
+    for (reason, title) in std::mem::take(&mut w.changes.excluded) {
+        run.exclude(reason, title);
+    }
+    run.keys.sort();
+    run.keys.dedup();
+    run.fresh = w.fresh_groups(&w.changes.fresh);
+    checked
+}

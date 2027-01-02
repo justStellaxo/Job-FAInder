@@ -435,6 +435,24 @@ abgewählt, fragt die App nach deiner Zustimmung. **Einmalig wiederholen** gilt
 nur für diesen Lauf. Mit **Nicht wiederholen** kannst du abbrechen.
 Die gespeicherte Auswahl bleibt in beiden Fällen unverändert.
 
+### Automatik im Entwicklungsstand nach 0.5.0
+
+1. Speichere unter **Stellen suchen › Gespeicherte Suchen** eine Suche mit Rolle, Ort und Quellen. Prüfe jede Quelle, bevor du sie regelmäßig abfragen lässt.
+2. Öffne **Einstellungen › Automatik**. Setze ein Häkchen neben die gewünschte Suche. Sie beginnt sofort und läuft danach alle 24 Stunden. Du kannst 6 oder 12 Stunden und einen anderen Mindestwert wählen. Wiederhole das bei Bedarf in weiteren Profilen. Das Umbenennen, Aktualisieren oder Löschen einer Suche beendet ihre Freigabe.
+3. Aktiviere bei Bedarf **Nach dem Schließen im Hintergrund weiterarbeiten**. Öffne JobFINDER wie gewohnt, um die Laufzeit zu ändern oder den Hintergrundbetrieb auszuschalten. Unter Windows kannst du zusätzlich den Start bei der Anmeldung aktivieren. Vor einem Umzug des Programms beide Optionen abschalten. Der Rechner muss eingeschaltet und dein Benutzer angemeldet sein.
+4. Über **Heute** siehst du die Zahl der geprüften Anzeigen und der neuen Stellen im aktuellen Profil. Die Auswahl zeigt bis zu fünf passende offene Treffer aus den letzten Läufen. Merken oder Ignorieren macht Platz für weitere Vorschläge. Der Verlauf enthält auch Treffer unter der Hinweisschwelle.
+5. Mit **Bewerbung vorbereiten** entstehen aus der Anzeige und dem hinterlegten Lebenslauf zwei lokale Entwürfe. Prüfe den Brief und den Lebenslauf bei der Stelle. Vorhandene Texte bleiben erhalten. Die App versendet keine Bewerbung.
+
+**Lernen** ist je Profil abschaltbar. Merken und Ignorieren wirken auf ähnliche Titel und Arbeitgeber mit höchstens zehn Punkten. Ein ausgeschlossener Arbeitgeber, eine abgelaufene Anzeige oder eine bereits zu schwache Bewertung lässt sich dadurch nicht aufwerten.
+
+**Posteingang** liest alle fünf Minuten einen selbst gewählten Ordner mit lokal synchronisierten EML-Dateien einschließlich Unterordnern bis zur vierten Ebene. Wähle einen eigenen Bewerbungsordner. Die App liest Betreff und Nachrichtentext für die Einordnung. Sie speichert bis zu 100 Hinweise samt möglichen Zuordnungen und Jobalarm-Links. Prüfe Vorschläge im Mailprogramm. Absender lassen sich fälschen und Links können persönliche Kennungen enthalten. Ein Klick auf einen Suchhinweis speichert die Stelle lokal. Das Trennen löscht die Hinweise und die Liste erkannter Nachrichten. Bereits übernommene Stellen bleiben erhalten.
+
+**Systemhinweise** melden neue passende Stellen, Einladungen, heute fällige Aufgaben und anhaltende Quellenfehler ohne persönliche Angaben. Linux benötigt dafür `notify-send`. Ausgefallene Quellen werden nach fünf und weiteren 30 Minuten erneut versucht. Ein erfolgreicher Abruf mit null Treffern gilt als Erfolg.
+
+**Datenschutz** · Die Datei `automation.json` im persönlichen Datenordner enthält Freigaben, Ordnerpfad, Zeitpunkte und lokale Hinweise. Schütze sie wie die Datenbank. Die Datenbanksicherung enthält diese Datei nicht. Nach einer Wiederherstellung musst du Suchaufträge und Mailordner neu freigeben. Vor dem Kopieren des kompletten Datenordners den Hintergrundbetrieb abschalten.
+
+### Einzelne Suche bei geöffnetem Fenster
+
 Die **Geplante Suche** ist anfangs aus. Sie läuft alle 6, 12 oder 24 Stunden
 nur in der geöffneten App mit dem gewählten Profil. Eine verpasste Suche wird
 höchstens einmal nachgeholt. Nach Änderungen an Rolle oder Ort wartet

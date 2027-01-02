@@ -224,6 +224,10 @@ impl App {
                 ui.label("Nach Abschluss der laufenden Aufgabe wieder verfügbar.");
             }
             ui.add_enabled_ui(enabled, |ui| {
+                design::hint(
+                    ui,
+                    "Gespeicherte Suchen lassen sich unter Einstellungen › Automatik überwachen.",
+                );
                 self.finder.saved.controls(ui, &self.w.profile)
             })
             .inner
@@ -290,6 +294,9 @@ impl App {
                 format!("Suche „{name}“ geladen. Noch keine Abfrage gestartet.")
             }
         };
+        if !load && !create {
+            self.forget_watch(&self.finder.saved.selected.clone())?;
+        }
         self.db.save_profile(self.id, &profile)?;
         self.w.profile = profile;
         self.profile_unsaved = false;

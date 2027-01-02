@@ -186,6 +186,10 @@ impl Store {
         Ok(self.db.pragma_update(None, "synchronous", "OFF")?)
     }
 
+    pub(crate) fn automation_file(&self) -> PathBuf {
+        self.dir.join("automation.json")
+    }
+
     pub fn open(dir: &Path) -> Result<Self> {
         crate::private_files::create_dir_all(dir).context(NOT_WRITABLE)?;
         let lock = crate::private_files::writable()
@@ -387,9 +391,19 @@ impl Store {
         workspace: impl Into<Option<&'a Workspace>>,
         run: &Run,
     ) -> Result<()> {
+        self.write_run(id, workspace.into(), run, &run.keys)
+    }
+
+    pub(crate) fn write_run<'a>(
+        &mut self,
+        id: i64,
+        workspace: Option<&Workspace>,
+        run: &Run,
+        touched: impl IntoIterator<Item = &'a String>,
+    ) -> Result<()> {
         let tx = self.db.transaction()?;
-        if let Some(w) = workspace.into() {
-            for k in &run.keys {
+        if let Some(w) = workspace {
+            for k in touched {
                 Self::write(&tx, id, k, &w.entries[k])?;
             }
         }

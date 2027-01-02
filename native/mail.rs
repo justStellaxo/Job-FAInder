@@ -1,6 +1,7 @@
 //! Job alert mails from local .eml files. Links are kept as search hints and never opened.
 //! Nothing else of a mail leaves this module: title, link, sender domain and date.
 
+pub mod inbox;
 use crate::Job;
 use crate::model::{names_job, web_url};
 use anyhow::{Context, Result, ensure};

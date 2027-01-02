@@ -26,6 +26,10 @@ impl App {
         if ui.add_enabled_ui(profiles_free, |ui| self.data(ui)).inner? {
             return Ok(());
         }
+        if self.id != 0 {
+            design::disclosure(ui, "Automatik", false, |ui| self.automation_settings(ui))
+                .transpose()?;
+        }
         let new_profile = |ui: &mut Ui| {
             design::hint(
                 ui,

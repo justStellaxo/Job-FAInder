@@ -7,7 +7,7 @@ mod pdf;
 mod review;
 
 pub use bundle::{bundle, pages};
-pub use letter::{conflicting_addressee, letter, mail_text, recipient, subject};
+pub use letter::{conflicting_addressee, letter, mail_text, prepared_letter, recipient, subject};
 pub use message::{Message, address};
 pub use pdf::{list, pdf, pdf_blocks, unsupported};
 pub use review::{CvFacts, Evidence, evidence_for, placeholders, questions_for, requirements};

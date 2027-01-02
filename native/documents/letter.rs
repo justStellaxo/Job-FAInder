@@ -111,6 +111,15 @@ pub fn subject(entry: &Entry) -> String {
 /// Letter with sender, company, date, subject, salutation and closing. What only the applicant
 /// can say stays open in square brackets.
 pub fn letter(contact: &Contact, entry: &Entry, today: NaiveDate) -> String {
+    prepared_letter(
+        contact,
+        entry,
+        today,
+        "[Warum diese Stelle und dieses Unternehmen?]\n\n[Welche Erfahrungen aus dem Lebenslauf passen dazu?]\n\n[Falls gefragt: Eintrittstermin und Gehaltsvorstellung]",
+    )
+}
+
+pub fn prepared_letter(contact: &Contact, entry: &Entry, today: NaiveDate, body: &str) -> String {
     let name = full_name(contact);
     let reach = [&contact.phone, &contact.email, &contact.website]
         .map(|s| s.trim())
@@ -147,9 +156,7 @@ pub fn letter(contact: &Contact, entry: &Entry, today: NaiveDate) -> String {
         date,
         format!("**{}**", subject(entry)),
         salutation(entry),
-        "[Warum diese Stelle und dieses Unternehmen?]".into(),
-        "[Welche Erfahrungen aus dem Lebenslauf passen dazu?]".into(),
-        "[Falls gefragt: Eintrittstermin und Gehaltsvorstellung]".into(),
+        body.into(),
         "Mit freundlichen Grüßen".into(),
         name,
     ]

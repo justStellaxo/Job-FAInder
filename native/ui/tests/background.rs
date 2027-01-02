@@ -951,3 +951,56 @@ fn scheduled_posting_refresh_expires_cv_permission_only_for_the_changed_selectio
     assert!(!app.include_cv);
     Ok(())
 }
+
+#[test]
+fn automation_from_settings_to_review_and_opt_out() -> Result<()> {
+    use super::shell::{find, output, press_at};
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = app(dir.path())?;
+    ctx.style_mut(|s| s.animation_time = 0.);
+    app.w.profile.cv = "Alex Beispiel\nKenntnisse: Rust und SQL".into();
+    app.w.profile.saved_searches.insert(
+        "Entwicklung".into(),
+        SavedSearch {
+            query: "Rust".into(),
+            require_title: true,
+            sources: vec![Source::new("Demo", "")],
+            ..Default::default()
+        },
+    );
+    app.persist_profile()?;
+    let size = egui::vec2(1180., 2400.);
+    app.open_page(Page::Settings);
+    press_at(&mut app, &ctx, size, "Automatik");
+    press_at(&mut app, &ctx, size, "Entwicklung");
+    let limit = Instant::now() + Duration::from_secs(8);
+    while app.w.runs.is_empty() {
+        output(&mut app, &ctx, size, vec![]);
+        ensure!(
+            Instant::now() < limit,
+            "Automatik startet nicht · {}",
+            app.error
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    app.open_page(Page::Search);
+    press_at(&mut app, &ctx, size, "Heute");
+    let out = output(&mut app, &ctx, size, vec![]);
+    assert!(find(&out, "Rust Developer").is_some());
+    press_at(&mut app, &ctx, size, "Bewerbung vorbereiten");
+    assert!(app.error.is_empty(), "{}", app.error);
+    let key = app.selected.clone().unwrap();
+    let saved = app.db.load(app.id)?;
+    assert!(!saved.entries[&key].draft.is_empty());
+    assert!(!saved.entries[&key].letter.is_empty());
+    assert_eq!(saved.entries[&key].status, "Neu");
+    app.open_page(Page::Settings);
+    if find(&output(&mut app, &ctx, size, vec![]), "Entwicklung").is_none() {
+        press_at(&mut app, &ctx, size, "Automatik");
+    }
+    press_at(&mut app, &ctx, size, "Entwicklung");
+    drop(app);
+    let mut app = App::new(Store::open(dir.path())?, false)?;
+    assert!(find(&output(&mut app, &ctx, size, vec![]), "Heute").is_none());
+    Ok(())
+}

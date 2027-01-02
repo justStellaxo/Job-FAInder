@@ -208,6 +208,7 @@ impl App {
         let edited = self.data.revision != self.restore_revision();
         self.data.confirmed = false;
         self.save_all()?;
+        self.revoke(None)?;
         let recovery = self.choosing_profile();
         self.run_transfer(
             "Vorherigen Stand sichern und Sicherung wiederherstellen …", Anchor::Comparison,
@@ -271,6 +272,7 @@ impl App {
         self.save_all()?;
         let id = self.id;
         self.confirm_delete = false;
+        self.revoke(Some(id))?;
         self.run_transfer(
             "Sicherung erstellen und Profil löschen …",
             Anchor::Backup,

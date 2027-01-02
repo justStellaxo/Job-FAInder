@@ -1,6 +1,8 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod advisor;
 mod ai;
+mod background;
 mod browser;
 mod cv;
 mod documents;
@@ -38,7 +40,11 @@ fn run() -> Result<()> {
             .data_local_dir()
             .to_owned()
     };
-    let mut app = ui::App::new(store::Store::open(&dir)?, smoke)?;
+    if !smoke && std::env::args().nth(1).as_deref() == Some("--background") {
+        return background::run(&dir);
+    }
+    let (_claim, db) = background::foreground(&dir)?;
+    let mut app = ui::App::new(db, smoke)?;
     app.feeds = Some(dir.join("feeds"));
     // Only now is it certain that no other instance uses the folders.
     if !smoke {

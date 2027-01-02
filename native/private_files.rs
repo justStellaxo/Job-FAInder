@@ -47,8 +47,10 @@ pub fn check_output(path: &Path) -> anyhow::Result<()> {
         .unwrap_or_default()
         .trim_end_matches(['.', ' '])
         .to_ascii_lowercase();
-    if matches!(name.as_str(), "workspace.sqlite3" | "workspace.lock")
-        || name.starts_with("workspace.sqlite3-")
+    if matches!(
+        name.as_str(),
+        "workspace.sqlite3" | "workspace.lock" | "foreground.lock" | "automation.json"
+    ) || name.starts_with("workspace.sqlite3-")
     {
         let dir = path.parent().unwrap_or_else(|| Path::new("."));
         anyhow::ensure!(

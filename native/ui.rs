@@ -2,6 +2,7 @@ mod about;
 mod adzuna;
 mod apply;
 mod assist;
+mod automation;
 mod data;
 mod design;
 use design::primary;
@@ -372,6 +373,7 @@ const PAGES: &[(Page, &str)] = &[
 ];
 
 pub(super) struct App {
+    automation: automation::State,
     pub(super) feeds: Option<PathBuf>,
     /// Parent for modal file pickers, set only while rendering the current frame.
     dialog: rfd::FileDialog,
@@ -539,6 +541,7 @@ impl App {
         let reminders = reminders::State::load(&db, id, profiles.len());
         let schedule = schedule::State::load(&w);
         Ok(Self {
+            automation: automation::State::load(&db),
             feeds: None,
             dialog: Default::default(),
             db,
@@ -1671,6 +1674,8 @@ impl App {
         if self.transfer_panel(ctx) {
             return;
         }
+        self.automatic_tick();
+        self.automation.wake(ctx);
         if !self.smoke
             && let Err(err) = self.scheduled()
         {
@@ -2141,5 +2146,13 @@ impl eframe::App for App {
     /// Not every system returns from the event loop and drops the app.
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         self.finish_typing();
+        if !self.smoke && self.background_enabled() && crate::background::spawn().is_err() {
+            rfd::MessageDialog::new()
+                .set_title("JobFINDER")
+                .set_description(
+                    "Hintergrundbetrieb konnte nicht starten. Bitte JobFINDER erneut öffnen.",
+                )
+                .show();
+        }
     }
 }
