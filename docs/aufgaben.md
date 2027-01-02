@@ -1,5 +1,7 @@
 # Aufgaben und noch offene Prüfungen
 
+[Automatik · acht Funktionen und Abnahme](automatik.md)
+
 Stand 31.12.2026. Die [Einzelprüfung der bisherigen 172 Kriterien](abnahme-kriterien.md)
 nennt zu jedem Punkt die Anforderung, den Stand und den Beleg. Zum Nachlesen
 gibt es die [Bedienungsanleitung](rust-desktop.md), die
