@@ -77,7 +77,13 @@ def exercise(d, exe, root):
         reach("Profil anlegen", "button")
         press("Return")
         pump(0.6)
-        # Exercise the scroll view even when the optional controls are folded.
+        # With the import tools folded the empty form fits at 850 × 590.
+        # Give Xvfb a short viewport so Orca must still announce the scroll
+        # view. Restore the normal minimum once both fields are reached.
+        app.configure(width=850, height=340)
+        d.sync()
+        pump(0.7)
+        reach("Ort oder Region", "entry")
         app.configure(width=850, height=590)
         d.sync()
         pump(0.7)
