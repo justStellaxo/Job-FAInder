@@ -2,6 +2,20 @@
 
 ## Noch nicht veröffentlicht
 
+[Die neue Oberfläche in sechs Bildern](docs/automatik-rundgang.md) · [Automatik einrichten](docs/rust-desktop.md#automatik-im-entwicklungsstand-nach-050)
+
+- Unter **Einstellungen → Automatik** lassen sich gespeicherte Suchen für
+  mehrere Profile freigeben. Auf Wunsch laufen sie bei geschlossenem Fenster
+  weiter. Unter Windows ist ein Start bei der Anmeldung möglich.
+- **Heute** zeigt passende Stellen mit den Gründen für die Auswahl. Wer möchte,
+  kann frühere Entscheidungen im selben Profil berücksichtigen lassen.
+- **Bewerbung vorbereiten** erstellt lokale Entwürfe für Anschreiben und
+  Lebenslauf. Vorhandene Texte bleiben erhalten. Du entscheidest über den Versand.
+- Ein freigegebener lokaler EML-Ordner liefert Hinweise auf Jobalarme, Absagen
+  und Einladungen. Die Zuordnung zu Bewerbungen prüfst du selbst.
+- Bei Ausfällen versucht JobFINDER die betroffenen Quellen zweimal erneut.
+  Systemhinweise für Treffer, Einladungen, Fristen und Ausfälle sind optional.
+
 - JobFINDER zeigt die Suche und die Listen auf weißem Grund. Beim ersten Start
   steht der Profilname im Mittelpunkt. Unter **Einstellungen** lassen sich
   **Weiteres Suchprofil anlegen**, **Daten aus der früheren Version** und

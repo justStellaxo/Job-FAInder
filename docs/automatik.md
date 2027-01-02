@@ -1,5 +1,7 @@
 # Automatik für die tägliche Stellensuche
 
+[Rundgang mit Beispieldaten](automatik-rundgang.md) · [Einrichtung](rust-desktop.md#automatik-im-entwicklungsstand-nach-050)
+
 Arbeitsplan und Abnahme vom 02.01.2027. Ausgangspunkt ist 078206e.
 Ziel ist eine kurze Tagesübersicht mit begründeten Empfehlungen, neuen Nachrichten und Fristen.
 Alle Freigaben sind freiwillig. Bewerbungen, externe Formulare, Links und Versand bleiben in der Hand der Person am Rechner.
@@ -115,6 +117,6 @@ Am 02.01.2027 bestanden `cargo fmt --check`, `cargo clippy --locked --all-target
 
 > was meinst du brauchen wir drigend noch damit das als autmatisches tool zu gebrauchen ist
 
-Für die freigegebenen Suchen, die lokale Postauswertung und die Entwurfserstellung gibt es nach der Nachprüfung keinen weiteren dringenden Funktionsbefund. Die Freigabe auf den Hauptzweig setzt noch die erfolgreiche Plattformprüfung des Kandidaten voraus.
+Für die freigegebenen Suchen, die lokale Postauswertung und die Entwurfserstellung gibt es nach der Nachprüfung keinen weiteren dringenden Funktionsbefund. Der [Plattformtest unter Windows und Linux](https://github.com/justStellaxo/Job-FAInder/actions/runs/53230369652) bestand. Der geprüfte Stand [3a48c40](https://github.com/justStellaxo/Job-FAInder/commit/3a48c40110c0e55531ef01b7f04d612e95aa9f3e) wurde am 02.01.2027 auf `master` übernommen.
 
 **Grenzen der Abnahme.** Windows prüft die Autostart-Registrierung in einem eigenen Testschlüssel. Eine echte Anmeldung am persönlichen Rechner und die Darstellung von Meldungen bei aktivem Ruhemodus sind damit nicht geprüft. Die Ordneranbindung setzt einen lokalen EML-Export oder eine entsprechende Synchronisation voraus. Sie unterstützt keine direkte Anmeldung bei einem Mailanbieter. Die Einordnung ist ein Vorschlag. Es gab keinen Test mit privaten Nachrichten, echten Bewerbungen oder tatsächlichem Versand.

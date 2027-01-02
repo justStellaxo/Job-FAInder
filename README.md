@@ -1,29 +1,28 @@
 <p align="center">
-  <img src="packaging/windows/jobfinder.png" width="64" height="64" alt="">
+  <img src="packaging/windows/jobfinder.png" width="72" height="72" alt="">
 </p>
 <h1 align="center">JobFINDER</h1>
 <p align="center">
-  Finde passende Stellen, bereite Bewerbungen vor und behalte deine Termine im Blick.<br>
-  Für Windows, Linux und macOS. JobFINDER speichert deine Profile lokal.
+  Finde passende Stellen und behalte jede Bewerbung bis zum Gespräch im Blick.<br>
+  Windows · Linux · macOS
 </p>
 <p align="center">
-  <a href="#download"><strong>Download 0.5.0</strong></a> ·
-  <a href="#einblicke">Bilder</a> ·
-  <a href="docs/rundgang.md">Rundgang</a> ·
-  <a href="docs/rust-desktop.md">Anleitung</a> ·
-  <a href="CHANGELOG.md">Änderungen</a>
+  <a href="#download"><strong>Download 0.5.0</strong></a> &nbsp; · &nbsp;
+  <a href="#einblicke">Automatik entdecken</a> &nbsp; · &nbsp;
+  <a href="docs/automatik-rundgang.md">Rundgang</a> &nbsp; · &nbsp;
+  <a href="docs/rust-desktop.md">Handbuch</a>
 </p>
 
-[![Bewerbungen in JobFINDER mit Bearbeitungsstand, Wiedervorlagen und dem nächsten Gespräch](docs/bilder/bewerbungen.png)](docs/bilder/bewerbungen.png)
+[![Fünf Bewerbungen im Profil Design Hamburg. Neben jedem Status stehen der nächste Termin oder die nächste Aufgabe.](docs/bilder/automatik/bewerbungen.png)](docs/bilder/automatik/bewerbungen.png)
 
-Die Bilder zeigen **JobFINDER 0.5.0** mit erfundenen Daten.
+<p align="center">
+  <sub>Vorschau der neuen Oberfläche mit Beispieldaten · <a href="docs/rundgang.md">So sieht Version 0.5.0 aus</a></sub>
+</p>
 
 ## Download
 
-**Vor dem Update** die App schließen und den [gesamten Datenordner sichern](docs/rust-desktop.md#wechsel-auf-050).
-Beim Wechsel von 0.4.0 oder 0.4.1 entsteht keine automatische Sicherung.
-Von 0.2.0 oder 0.1.x aus wird die Datenbank beim ersten Start umgestellt.
-Danach können diese älteren Versionen den Arbeitsbereich nicht mehr öffnen.
+Die **Vorabversion 0.5.0** kannst du ohne Konto nutzen. Die neue Oberfläche und die
+[Automatik](#einblicke) gibt es bisher [im Quellcode](#entwickeln).
 
 | System | Paket 0.5.0 | Start nach dem vollständigen Entpacken |
 | --- | --- | --- |
@@ -31,14 +30,23 @@ Danach können diese älteren Versionen den Arbeitsbereich nicht mehr öffnen.
 | Linux x86_64 | [TAR.GZ](https://github.com/justStellaxo/Job-FAInder/releases/download/v0.5.0/JobFINDER-0.5.0-Linux-x86_64.tar.gz) | `./JobFINDER/jobfinder` |
 | macOS mit Apple Silicon | [TAR.GZ](https://github.com/justStellaxo/Job-FAInder/releases/download/v0.5.0/JobFINDER-0.5.0-Darwin-arm64.tar.gz) | `JobFINDER.app` |
 
-Die [Vorabversion 0.5.0](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.5.0)
-enthält zu jedem Archiv eine SHA-256-Prüfsumme. Die Pakete haben keine
-Herausgebersignatur. Windows kann beim ersten Start warnen, macOS kann
-den Start wegen fehlender Notarisierung blockieren.
+Zum Ausprobieren lege ein Profil an und wähle **Offline-Demo starten**.
+Die drei Beispielstellen kannst du ohne Internet testen.
 
-**Offline ausprobieren** · Lege nach dem Start ein Suchprofil an und wähle
-**Offline-Demo starten**. An drei Beispielstellen kannst du die App ohne
-Konto und ohne Internet testen.
+**Vor dem Update** schließe die App und [sichere den gesamten Datenordner](docs/rust-desktop.md#wechsel-auf-050).
+
+<details>
+<summary>Versionswechsel, Prüfsummen und Startwarnungen</summary>
+
+Beim Wechsel von 0.4.0 oder 0.4.1 entsteht keine automatische Sicherung.
+Von 0.2.0 oder 0.1.x aus wird die Datenbank beim ersten Start umgestellt.
+Danach können diese älteren Versionen den Arbeitsbereich nicht mehr öffnen.
+
+Die Pakete sind unsigniert. Windows kann beim ersten Start warnen, macOS kann
+den Start blockieren. Auf der [Downloadseite mit Prüfsummen](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.5.0)
+findest du zu jedem Archiv die passende SHA-256-Datei.
+
+</details>
 
 <details>
 <summary>Hinweise, falls du noch 0.1.2 verwendest</summary>
@@ -62,47 +70,38 @@ Konto und ohne Internet testen.
 
 ## Einblicke
 
-Öffne ein Bild in voller Größe oder begleite Lea bei ihrer
-[Stellensuche in Hamburg](docs/rundgang.md).
+**46 Anzeigen geprüft. Drei neu. Zwei passen zu Lea.**
 
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <strong>Rollen und Umkreis festlegen</strong><br>
-      <a href="docs/bilder/suche.png"><img src="docs/bilder/suche.png" alt="Zwei Rollen und ein Umkreis von 25 km um Hamburg"></a>
-    </td>
-    <td width="50%" valign="top">
-      <strong>Treffer vergleichen</strong><br>
-      <a href="docs/bilder/treffer.png"><img src="docs/bilder/treffer.png" alt="Treffer mit Filtern, Arbeitsmodell und Passung zum Profil"></a>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <strong>Eine Stelle prüfen</strong><br>
-      <a href="docs/bilder/stelle.png"><img src="docs/bilder/stelle.png" alt="Stellenbeschreibung mit Status, Passung und Notizen"></a>
-    </td>
-    <td width="50%" valign="top">
-      <strong>Kenntnisse auswählen</strong><br>
-      <a href="docs/bilder/lebenslauf.png"><img src="docs/bilder/lebenslauf.png" alt="Kenntnisse aus dem Lebenslauf mit ihren Textstellen"></a>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <strong>Aufgaben und Termine planen</strong><br>
-      <a href="docs/bilder/termine.png"><img src="docs/bilder/termine.png" alt="Ein Gespräch und drei Aufgaben nach Datum sortiert"></a>
-    </td>
-    <td width="50%" valign="top">
-      <strong>Monatsnachweis erstellen</strong><br>
-      <a href="docs/bilder/nachweis.png"><img src="docs/bilder/nachweis.png" alt="Bestätigte Bewerbungen mit ihren Ergebnissen und Export als CSV, PDF oder Word"></a>
-    </td>
-  </tr>
-</table>
+Lea sucht eine Stelle im Produktdesign rund um Hamburg. JobFINDER prüft ihre
+gespeicherten Suchen im Hintergrund. Unter **Heute** sieht sie, welche Stellen
+zu ihr passen und welche ihrer Kenntnisse in der Anzeige gefragt sind.
+
+[![Die Tagesansicht zeigt zwei passende Stellen, die Gründe für die Auswahl und die Aktionen Ignorieren, Merken und Bewerbung vorbereiten.](docs/bilder/automatik/heute.png)](docs/bilder/automatik/heute.png)
+
+Unter **Einstellungen → Automatik**
+kannst du einzelne Suchen freigeben, auch für mehrere Profile. Auf Wunsch läuft
+die Suche bei geschlossenem Fenster weiter. Unter Windows kann sie schon bei
+der Anmeldung starten.
+
+- **Treffer auswählen.** Mit *Merken* und *Ignorieren* kannst du künftige Empfehlungen im jeweiligen Profil beeinflussen.
+- **Unterlagen vorbereiten.** Ein Klick erstellt Entwürfe für Anschreiben und Lebenslauf. Du prüfst die Texte und entscheidest über den Versand.
+- **Antworten zuordnen.** JobFINDER erkennt Jobalarme, Einladungen und Absagen in einem freigegebenen lokalen Ordner mit EML-Dateien. Dein Mailpasswort bleibt bei dir.
+
+<p align="center">
+  <a href="docs/bilder/automatik/treffer.png"><img width="49%" src="docs/bilder/automatik/treffer.png" alt="Treffer nach Rolle und Umkreis filtern und die Passung vergleichen"></a>
+  <a href="docs/bilder/automatik/termine.png"><img width="49%" src="docs/bilder/automatik/termine.png" alt="Das nächste Gespräch und drei Aufgaben in zeitlicher Reihenfolge"></a>
+</p>
+<p align="center">
+  <a href="docs/automatik-rundgang.md"><strong>Leas Stellensuche in sechs Bildern</strong></a> &nbsp; · &nbsp;
+  <a href="docs/rust-desktop.md#automatik-im-entwicklungsstand-nach-050">Automatik einrichten</a> &nbsp; · &nbsp;
+  <a href="CHANGELOG.md">Alle Änderungen</a>
+</p>
 
 ## Daten und Dienste
 
 - **Lokal arbeiten.** Stellen, Notizen und Unterlagen liegen in deinem Profil.
   Sichere den Datenordner und bewahre Exporte und Sicherungen geschützt auf.
-  Du entscheidest, wann du eine Bewerbung abschickst.
+  Für die Stellensuche brauchst du kein JobFINDER-Konto.
 - **Online suchen.** Wähle [öffentliche Stellenlisten](docs/feeds.md),
   [Arbeitgeber](docs/arbeitgeber.md) oder [Portale im Browser](docs/portale.md).
   Für die Websuche ist SearXNG im Paket enthalten. Der lokale Dienst auf
@@ -129,8 +128,15 @@ mit DFlash-2 als Standard. Der Weg über vLLM für Blackwell-Karten
 
 ## Entwickeln
 
-JobFINDER ist eine Desktop-App in Rust mit egui und SQLite. Mit
-`cargo run --locked` startest du den abgebildeten Stand aus dem Quellcode.
+JobFINDER ist eine Desktop-App in Rust mit egui und SQLite. Für die neue
+Oberfläche und die Automatik starte den Entwicklungsstand mit einer aktuellen
+stabilen Rust-Version im Projektordner.
+
+```sh
+cargo run --locked
+```
+
+[Automatik und Abnahmetests](docs/automatik.md) · [Projektstand](docs/aufgaben.md) · [Lizenz](#lizenz)
 
 <details>
 <summary>Entwicklungsumgebung, Tests und Paketbau</summary>
