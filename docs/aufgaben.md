@@ -2,6 +2,14 @@
 
 [Automatik · acht Funktionen und Abnahme](automatik.md)
 
+**02.01.2027 · Sprachauswahl im Entwicklungsstand.** Die App übernimmt
+Deutsch als bevorzugte Systemsprache und startet andernfalls auf Englisch.
+Die [Anleitung](rust-desktop.md#language-and-first-steps-in-the-development-build)
+beschreibt die geräteweite Auswahl. Tests prüfen die Erkennung, den Wechsel
+bei ungespeicherten Eingaben, die Übernahme vorhandener Bewerbungsstände und
+den CSV-Austausch zwischen beiden Sprachen. Die veröffentlichten 0.5.0-Pakete
+bleiben unverändert.
+
 Stand 31.12.2026. Die [Einzelprüfung der bisherigen 172 Kriterien](abnahme-kriterien.md)
 nennt zu jedem Punkt die Anforderung, den Stand und den Beleg. Zum Nachlesen
 gibt es die [Bedienungsanleitung](rust-desktop.md), die

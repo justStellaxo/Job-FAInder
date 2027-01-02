@@ -1,5 +1,38 @@
 # JobFINDER Desktop · 0.5.0
 
+## Language and first steps in the development build
+
+The version after 0.5.0 follows your system language at launch. German is
+used for German locales such as `de-DE`, `de-AT` and `de-CH`. English is
+the default for all other locales and when the system has no preference.
+
+1. Choose **System**, **English** or **Deutsch** on the welcome screen.
+   You can change this later in **Settings → Language** or
+   **Einstellungen → Sprache**. The app saves the choice in `language.txt`
+   in the local data folder, separately from profile backups.
+2. Enter a profile name and choose **Create profile**. Select **Start offline
+   demo** for three example jobs. A live search only uses selected sources.
+3. Open a job in **Results** and choose **Save**. Use **Applications** to
+   track drafts, follow-ups and interviews. Confirm a submission only after
+   checking that it went through.
+4. To schedule a saved search, enable it in **Settings → Automation**.
+   Background operation and reading a local email folder are optional.
+5. Under **Settings**, choose **Back up all profiles** and keep the
+   unencrypted file in a secure place.
+
+A language change affects new templates, controls and reports. The app
+preserves the original wording of existing notes, drafts, saved messages,
+source quotes and listings. The 0.5.0 download has a German interface.
+
+## Sprache im Entwicklungsstand nach 0.5.0
+
+JobFINDER startet bei deutscher Systemsprache auf Deutsch, sonst auf Englisch.
+Wähle beim ersten Start oder unter **Einstellungen → Sprache** zwischen
+**System**, **English** und **Deutsch**. Die Auswahl gilt sofort für alle
+Profile. Sie liegt als `language.txt` im lokalen Datenordner und bleibt beim
+Wiederherstellen einer Profilsicherung erhalten. **System** folgt wieder der
+Sprache des Geräts. Eigene Texte und vorhandene Entwürfe bleiben unverändert.
+
 ## Start
 
 Entpacke das ganze Archiv. Unter Windows öffnest du `JobFINDER\jobfinder.exe`,

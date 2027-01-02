@@ -2,6 +2,13 @@
 
 ## Noch nicht veröffentlicht
 
+- English is now the default interface language. German systems start in
+  German. Choose **System**, **English** or **Deutsch** at first launch or
+  in **Settings → Language**. The choice is saved on this device.
+- Bei deutscher Systemsprache öffnet sich die App auf Deutsch, sonst auf
+  Englisch. Die Auswahl unter **Einstellungen → Sprache** gilt für alle
+  Profile. CSV-Importe erkennen beide Sprachen unabhängig von der Auswahl.
+
 [Die neue Oberfläche in sechs Bildern](docs/automatik-rundgang.md) · [Automatik einrichten](docs/rust-desktop.md#automatik-im-entwicklungsstand-nach-050)
 
 - Unter **Einstellungen → Automatik** lassen sich gespeicherte Suchen für

@@ -2,144 +2,121 @@
   <img src="packaging/windows/jobfinder.png" width="72" height="72" alt="">
 </p>
 <h1 align="center">JobFINDER</h1>
+<p align="center"><strong>English</strong> &nbsp; · &nbsp; <a href="README.de.md">Deutsch</a></p>
 <p align="center">
-  Finde passende Stellen und behalte jede Bewerbung bis zum Gespräch im Blick.<br>
+  Find jobs that fit. Track each application from the first draft to the interview.<br>
   Windows · Linux · macOS
 </p>
 <p align="center">
   <a href="#download"><strong>Download 0.5.0</strong></a> &nbsp; · &nbsp;
-  <a href="#einblicke">Automatik entdecken</a> &nbsp; · &nbsp;
-  <a href="docs/automatik-rundgang.md">Rundgang</a> &nbsp; · &nbsp;
-  <a href="docs/rust-desktop.md">Handbuch</a>
+  <a href="#language">Language</a> &nbsp; · &nbsp;
+  <a href="#a-day-with-jobfinder">Explore automation</a> &nbsp; · &nbsp;
+  <a href="#run-the-latest-code">Run the latest code</a>
 </p>
 
-[![Fünf Bewerbungen im Profil Design Hamburg. Neben jedem Status stehen der nächste Termin oder die nächste Aufgabe.](docs/bilder/automatik/bewerbungen.png)](docs/bilder/automatik/bewerbungen.png)
+[![Five applications in a Hamburg design profile. Each job shows its status and next action or interview.](docs/images/desktop/applications.png)](docs/images/desktop/applications.png)
 
 <p align="center">
-  <sub>Vorschau der neuen Oberfläche mit Beispieldaten · <a href="docs/rundgang.md">So sieht Version 0.5.0 aus</a></sub>
+  <sub>Development preview with sample data · <a href="docs/rundgang.md">See the 0.5.0 release (German)</a></sub>
 </p>
+
+## Language
+
+The [current source build](#run-the-latest-code) opens in **English** by default. If your system’s preferred language is German, JobFINDER opens in **German**, including on Austrian and Swiss German systems.
+
+Choose **System**, **English** or **Deutsch** on the welcome screen or under **Settings → Language**. The change applies immediately to every profile on this device and survives a restart. Choose **System** to follow your device again.
+
+<details>
+<summary>Where to find the switch and what changes</summary>
+
+[![The language switch below the profile setup form with System selected.](docs/images/desktop/start.png)](docs/images/desktop/start.png)
+
+In German, go to **Einstellungen → Sprache**. New templates and reports follow your choice. Existing notes, drafts, imported documents and original listings keep their wording. Changing languages leaves your searches, application history and job statuses intact.
+
+</details>
 
 ## Download
 
-Die **Vorabversion 0.5.0** kannst du ohne Konto nutzen. Die neue Oberfläche und die
-[Automatik](#einblicke) gibt es bisher [im Quellcode](#entwickeln).
+The **0.5.0 pre-release** runs without a JobFINDER account. Its interface is in German. The language switch, redesigned desktop and background automation are available in the [source build](#run-the-latest-code).
 
-| System | Paket 0.5.0 | Start nach dem vollständigen Entpacken |
+| Platform | Package | After extracting the entire archive, open |
 | --- | --- | --- |
 | Windows x64 | [ZIP](https://github.com/justStellaxo/Job-FAInder/releases/download/v0.5.0/JobFINDER-0.5.0-Windows-AMD64.zip) | `JobFINDER\jobfinder.exe` |
 | Linux x86_64 | [TAR.GZ](https://github.com/justStellaxo/Job-FAInder/releases/download/v0.5.0/JobFINDER-0.5.0-Linux-x86_64.tar.gz) | `./JobFINDER/jobfinder` |
-| macOS mit Apple Silicon | [TAR.GZ](https://github.com/justStellaxo/Job-FAInder/releases/download/v0.5.0/JobFINDER-0.5.0-Darwin-arm64.tar.gz) | `JobFINDER.app` |
+| macOS on Apple silicon | [TAR.GZ](https://github.com/justStellaxo/Job-FAInder/releases/download/v0.5.0/JobFINDER-0.5.0-Darwin-arm64.tar.gz) | `JobFINDER.app` |
 
-Zum Ausprobieren lege ein Profil an und wähle **Offline-Demo starten**.
-Die drei Beispielstellen kannst du ohne Internet testen.
+For a first look, create a profile and choose **Start offline demo** (*Offline-Demo starten* in 0.5.0). Explore three sample jobs without an internet connection.
 
-**Vor dem Update** schließe die App und [sichere den gesamten Datenordner](docs/rust-desktop.md#wechsel-auf-050).
+**Before upgrading**, close the app and [back up the entire data folder](docs/rust-desktop.md#wechsel-auf-050).
 
 <details>
-<summary>Versionswechsel, Prüfsummen und Startwarnungen</summary>
+<summary>Upgrades, checksums and startup warnings</summary>
 
-Beim Wechsel von 0.4.0 oder 0.4.1 entsteht keine automatische Sicherung.
-Von 0.2.0 oder 0.1.x aus wird die Datenbank beim ersten Start umgestellt.
-Danach können diese älteren Versionen den Arbeitsbereich nicht mehr öffnen.
+Upgrading from 0.4.0 or 0.4.1 does not create an automatic backup. When upgrading from 0.2.0 or 0.1.x, the first launch migrates the database. Those older versions can no longer open the migrated workspace.
 
-Die Pakete sind unsigniert. Windows kann beim ersten Start warnen, macOS kann
-den Start blockieren. Auf der [Downloadseite mit Prüfsummen](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.5.0)
-findest du zu jedem Archiv die passende SHA-256-Datei.
+The packages are unsigned. Windows may show a warning and macOS may block the first launch. Each archive has a matching SHA-256 file on the [release page](https://github.com/justStellaxo/Job-FAInder/releases/tag/v0.5.0).
 
 </details>
 
 <details>
-<summary>Hinweise, falls du noch 0.1.2 verwendest</summary>
+<summary>Important precautions if you still use 0.1.2</summary>
 
-- Fülle Bewerbungsformulare von Hand aus. Die bisherige Assistenz kann
-  trotz abweichendem Stellentitel Daten eintragen und beim Absenden
-  offene Fragen oder Einwilligungen übersehen. Prüfe eine Versandsperre
-  immer in dem Profil, in dem die Bewerbung begonnen wurde.
-- Wenn ein Profil unlesbar ist, kann auch eine als erfolgreich gemeldete
-  Sicherung für die App unbrauchbar sein. Lösche in diesem Fall kein Profil.
-  Beende die App und bewahre den ganzen Datenordner samt Sicherungen auf.
-- Starte die App nach einem Profilwechsel oder nach dem Entfernen eines
-  Zugangsschlüssels neu. „Rückgängig“ kann sonst alte Eingaben wieder einfügen.
-- Schalte geplante Suchen vor dem Ändern von Suchbegriffen und dem Löschen
-  von Profilen aus. Wiederhole eine fehlgeschlagene Suche nur, wenn die
-  damaligen Dienste deine aktuellen Suchbegriffe erhalten dürfen.
-- Vergleiche Titel und Firma vor einer Bewerbung, besonders wenn mehrere
-  Stellen dieselbe Internetadresse verwenden.
+- Fill in application forms manually. The old assistant may fill a form for a different title or miss unanswered questions or consent boxes. Check a submission block in the profile that started the application.
+- If a profile is unreadable, even a backup marked successful may be unusable. Keep every profile. Close the app and preserve the entire data folder, including backups.
+- Restart after changing profiles or removing a key. Otherwise Undo may restore old input.
+- Turn off scheduled searches before changing keywords or deleting profiles. Retry a failed search only if its original providers may receive your current search terms.
+- Check the title and employer before applying, especially when jobs share a URL.
 
 </details>
 
-## Einblicke
+## A day with JobFINDER
 
-**46 Anzeigen geprüft. Drei neu. Zwei passen zu Lea.**
+**46 listings checked. Three new. Two matches to review.**
 
-Lea sucht eine Stelle im Produktdesign rund um Hamburg. JobFINDER prüft ihre
-gespeicherten Suchen im Hintergrund. Unter **Heute** sieht sie, welche Stellen
-zu ihr passen und welche ihrer Kenntnisse in der Anzeige gefragt sind.
+Lea is looking for a product design role near Hamburg. She saves her search and enables it under **Settings → Automation**. The next morning, **Today** shows two matches and explains which skills each listing mentions.
 
-[![Die Tagesansicht zeigt zwei passende Stellen, die Gründe für die Auswahl und die Aktionen Ignorieren, Merken und Bewerbung vorbereiten.](docs/bilder/automatik/heute.png)](docs/bilder/automatik/heute.png)
+[![Today shows two design jobs, how they match, and actions to ignore, save or prepare an application.](docs/images/desktop/today.png)](docs/images/desktop/today.png)
 
-Unter **Einstellungen → Automatik**
-kannst du einzelne Suchen freigeben, auch für mehrere Profile. Auf Wunsch läuft
-die Suche bei geschlossenem Fenster weiter. Unter Windows kann sie schon bei
-der Anmeldung starten.
-
-- **Treffer auswählen.** Mit *Merken* und *Ignorieren* kannst du künftige Empfehlungen im jeweiligen Profil beeinflussen.
-- **Unterlagen vorbereiten.** Ein Klick erstellt Entwürfe für Anschreiben und Lebenslauf. Du prüfst die Texte und entscheidest über den Versand.
-- **Antworten zuordnen.** JobFINDER erkennt Jobalarme, Einladungen und Absagen in einem freigegebenen lokalen Ordner mit EML-Dateien. Dein Mailpasswort bleibt bei dir.
+- **Choose what runs.** Enable searches individually across profiles. Optionally keep them running after the window closes, or start at sign-in on Windows.
+- **Refine suggestions.** Turn on learning for a profile to let saved and ignored jobs influence future recommendations.
+- **Prepare an application.** Start a cover letter and resume draft together. Review each claim and decide when to submit.
+- **Keep track of replies.** Connect a local folder of EML files to identify job alerts, interview invitations and rejections. JobFINDER needs no mailbox password.
 
 <p align="center">
-  <a href="docs/bilder/automatik/treffer.png"><img width="49%" src="docs/bilder/automatik/treffer.png" alt="Treffer nach Rolle und Umkreis filtern und die Passung vergleichen"></a>
-  <a href="docs/bilder/automatik/termine.png"><img width="49%" src="docs/bilder/automatik/termine.png" alt="Das nächste Gespräch und drei Aufgaben in zeitlicher Reihenfolge"></a>
+  <a href="docs/images/desktop/results.png"><img width="49%" src="docs/images/desktop/results.png" alt="Filter results by role, distance and application status"></a>
+  <a href="docs/images/desktop/schedule.png"><img width="49%" src="docs/images/desktop/schedule.png" alt="Upcoming interview and three follow-up tasks in date order"></a>
 </p>
 <p align="center">
-  <a href="docs/automatik-rundgang.md"><strong>Leas Stellensuche in sechs Bildern</strong></a> &nbsp; · &nbsp;
-  <a href="docs/rust-desktop.md#automatik-im-entwicklungsstand-nach-050">Automatik einrichten</a> &nbsp; · &nbsp;
-  <a href="CHANGELOG.md">Alle Änderungen</a>
+  <a href="docs/automatik-rundgang.md">Six-screen tour (German)</a> &nbsp; · &nbsp;
+  <a href="docs/rust-desktop.md#automatik-im-entwicklungsstand-nach-050">Automation guide (German)</a> &nbsp; · &nbsp;
+  <a href="CHANGELOG.md">Changelog</a>
 </p>
 
-## Daten und Dienste
+## Data and services
 
-- **Lokal arbeiten.** Stellen, Notizen und Unterlagen liegen in deinem Profil.
-  Sichere den Datenordner und bewahre Exporte und Sicherungen geschützt auf.
-  Für die Stellensuche brauchst du kein JobFINDER-Konto.
-- **Online suchen.** Wähle [öffentliche Stellenlisten](docs/feeds.md),
-  [Arbeitgeber](docs/arbeitgeber.md) oder [Portale im Browser](docs/portale.md).
-  Für die Websuche ist SearXNG im Paket enthalten. Der lokale Dienst auf
-  `127.0.0.1` gibt Suchbegriffe an Suchmaschinen weiter. Die
-  [Anleitung zur Suche](docs/rust-desktop.md#stellen-finden) beschreibt den Datenfluss.
-- **KI ist optional.** Für Stellenanalyse, Gesprächsfragen und
-  [Änderungsvorschläge am Lebenslauf](docs/rust-desktop.md#lebenslauf-mit-ki-anpassen)
-  kannst du [Glimmer auf deinem Rechner](tools/glimmer/README.md) oder
-  OpenAI mit eigenem, kostenpflichtigem API-Schlüssel nutzen. Bei einer
-  Anfrage an OpenAI erhält der Dienst die Stellenanzeige und nur mit deiner
-  Zustimmung auch den vollständigen Lebenslauftext samt darin enthaltenen
-  Kontaktdaten. Vorschläge für den Lebenslauf prüfst du einzeln.
+- **On your device.** Jobs, notes and documents live in your local profile. Keep backups and exported files in a secure place. They are unencrypted.
+- **Online search.** Choose [public feeds](docs/feeds.md), [employer boards](docs/arbeitgeber.md) or [browser portals](docs/portale.md). The bundled SearXNG service runs on `127.0.0.1` and forwards search terms to search engines. The [search guide](docs/rust-desktop.md#stellen-finden) explains which providers receive what.
+- **Optional AI.** Analyze listings, prepare interview questions and review [resume edits](docs/rust-desktop.md#lebenslauf-mit-ki-anpassen) with [local Glimmer](tools/glimmer/README.md) or a paid OpenAI API key. OpenAI requests include the job listing. Sharing the full resume, including any contact details in it, requires your consent. You choose which edits to accept.
 
 <details>
-<summary>Glimmer unter Linux einrichten</summary>
+<summary>Local Glimmer on Linux</summary>
 
-Glimmer benötigt eine NVIDIA-Grafikkarte, eine separate Laufzeit und
-Modellgewichte. Ab 0.5.0 ist der [Weg für Karten mit 24 GB](tools/glimmer/README.md#den-passenden-weg-finden)
-enthalten. Er wurde auf einer NVIDIA L4 geprüft und verwendet llama.cpp
-mit DFlash-2 als Standard. Der Weg über vLLM für Blackwell-Karten
-[wartet noch auf den Gerätetest](docs/lokale-kipruefung.md).
+Glimmer needs an NVIDIA GPU, a separate runtime and model weights. Since 0.5.0, the [24 GB setup](tools/glimmer/README.md#den-passenden-weg-finden) uses llama.cpp and DFlash-2 by default. It was tested on an NVIDIA L4. The vLLM setup for Blackwell GPUs [still needs hardware testing](docs/lokale-kipruefung.md).
 
 </details>
 
-## Entwickeln
+## Run the latest code
 
-JobFINDER ist eine Desktop-App in Rust mit egui und SQLite. Für die neue
-Oberfläche und die Automatik starte den Entwicklungsstand mit einer aktuellen
-stabilen Rust-Version im Projektordner.
+JobFINDER is a native Rust desktop app built with egui and SQLite. Install current stable Rust and run this in the repository root.
 
 ```sh
 cargo run --locked
 ```
 
-[Automatik und Abnahmetests](docs/automatik.md) · [Projektstand](docs/aufgaben.md) · [Lizenz](#lizenz)
+For web search, [build SearXNG](packaging/searxng/README.md) so the debug app can find it under `dist/searxng/`, or enter the URL of a local JSON-enabled SearXNG instance in Settings.
 
 <details>
-<summary>Entwicklungsumgebung, Tests und Paketbau</summary>
+<summary>Tests, development and packaging</summary>
 
 ```sh
 cargo fmt --check
@@ -147,19 +124,9 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 ```
 
-Öffne in RustRover das Projektverzeichnis und wähle **JobFINDER (Debug)**.
-Die geteilte [Run-Konfiguration](.run/JobFINDER.run.xml) startet
-`cargo run --locked --bin jobfinder`.
+In RustRover, open the repository and choose **JobFINDER (Debug)**. The [shared run configuration](.run/JobFINDER.run.xml) runs `cargo run --locked --bin jobfinder`.
 
-Der Cargo-Build allein enthält die App. Für die Websuche in der Entwicklung
-[SearXNG bauen](packaging/searxng/README.md), dann findet die Debug-Version es
-unter `dist/searxng/`. Alternativ in den Einstellungen eine eigene lokale
-SearXNG-Adresse mit JSON-Unterstützung eintragen.
-
-### Paket bauen
-
-Die folgenden Schritte laufen auf dem jeweiligen Zielsystem mit CPython 3.12.
-Unter Windows kannst du `python` durch `py -3.12` ersetzen.
+Build on each target platform with CPython 3.12. On Windows, you can use `py -3.12` in place of `python`.
 
 ```sh
 cargo build --locked --release
@@ -168,66 +135,38 @@ python packaging/searxng/smoke.py
 python packaging/bundle.py
 ```
 
-Archiv und Prüfsumme liegen danach unter `dist/`. Python ist nur zum Bauen
-nötig, nicht zum Starten. Das Linux-Paket enthält zusätzlich fünf lesbare
-Python-Dateien des optionalen [Glimmer-Dienstes](tools/glimmer/README.md).
-Modell und Laufzeit gehören nicht dazu.
+The archive and checksum appear in `dist/`. The desktop app runs without Python. The Linux package includes five Python source files for the optional [Glimmer service](tools/glimmer/README.md). Install the runtime and model separately.
 
-Windows und Linux sind feste Testplattformen. GitHub Actions prüft sowohl
-die Rust-App als auch den Betrieb aus dem entpackten Archiv. Den
-[macOS-Bau](.github/workflows/desktop.yml) startet man separat.
-Die Option `create_draft` im selben Workflow erzeugt für Windows und Linux
-einen unveröffentlichten Vorabentwurf zur Version in `Cargo.toml`.
-Die Veröffentlichung bleibt manuell. Für den lokalen Paketbau gibt es eine
-[Anleitung zu Signierung und Notarisierung](docs/signierung.md).
+GitHub Actions tests the app and extracted packages on Windows and Linux. Start [macOS builds](.github/workflows/desktop.yml) separately. The same workflow’s `create_draft` option prepares an unpublished Windows and Linux pre-release using the version in `Cargo.toml`. Publish it manually. See [signing and notarization](docs/signierung.md) for local packages.
 
-Laufen auf einem Windows-Rechner noch andere Programme mit Vorrang, baut
-[`quiet.ps1`](packaging/windows/quiet.ps1) mit niedrigster Priorität und zwei Jobs.
+On a busy Windows machine, [quiet.ps1](packaging/windows/quiet.ps1) uses the lowest process priority and two build jobs.
 
 </details>
 
 <details>
-<summary>Projektstruktur, Prüfberichte und frühere Versionen</summary>
+<summary>Project map, test reports and previous versions</summary>
 
-| Ordner | Inhalt |
+| Directory | Contents |
 | --- | --- |
-| `native/` | Oberfläche, Suche, Bewertung, Speicher, Lebenslauf, KI und Browser |
-| `packaging/` | Paketbau und SearXNG-Dienst |
-| `tools/glimmer/` | Optionaler lokaler KI-Dienst für Linux und seine Prüfungen |
-| `docs/` | Bedienung, Abnahme, Prüfberichte |
+| `native/` | Desktop UI, search, ranking, storage, resumes, AI and browser integration |
+| `packaging/` | Desktop packages and SearXNG service |
+| `tools/glimmer/` | Optional local AI service for Linux and its tests |
+| `docs/` | Guides, acceptance criteria and test reports, primarily in German |
 
-- [Bedienung, Daten und Sicherung](docs/rust-desktop.md)
-- [Arbeitgeber](docs/arbeitgeber.md), [Pinpoint](docs/boards.md), [weitere Feeds](docs/feeds.md), [Adzuna](docs/adzuna.md) und [externe Portale](docs/portale.md)
-- [Quellenprüfung](docs/quellenpruefung.md) und [Dokumentenprüfung](docs/dokumentenpruefung.md)
-- [Jobalarme](docs/jobalarmpruefung.md), [Berufsbezeichnungen](docs/berufspruefung.md) und [Linux mit Orca](docs/screenreaderpruefung.md)
-- [Formularprüfung](docs/formularpruefung.md) und [lokale Abnahme mit eigenen Testdaten](docs/lokale-abnahme.md)
-- [Bewerbungsassistenz und Grenzen](docs/rust-browser.md)
-- [Funktionsstand und Prüfungen](docs/rust-abnahme.md)
-- [Aufgabenliste](docs/aufgaben.md) und [Änderungen](CHANGELOG.md)
-- [Anforderungen und Marktvergleich](docs/anforderungsabgleich.md)
-- [Ablauf vom Einstieg zum Nachweis](docs/weiterentwicklung.md) und [Prüfung der 172 Kriterien](docs/abnahme-kriterien.md)
+- [Desktop manual](docs/rust-desktop.md) · [Automation and acceptance tests](docs/automatik.md) · [Project status](docs/aufgaben.md)
+- [Employers](docs/arbeitgeber.md) · [Pinpoint](docs/boards.md) · [Feeds](docs/feeds.md) · [Adzuna](docs/adzuna.md) · [Browser portals](docs/portale.md)
+- [Source checks](docs/quellenpruefung.md) · [Document checks](docs/dokumentenpruefung.md) · [Job alerts](docs/jobalarmpruefung.md) · [Job titles](docs/berufspruefung.md) · [Linux with Orca](docs/screenreaderpruefung.md)
+- [Form tests](docs/formularpruefung.md) · [Local acceptance](docs/lokale-abnahme.md) · [Browser assistant and limits](docs/rust-browser.md) · [Feature verification](docs/rust-abnahme.md)
+- [Requirements and market comparison](docs/anforderungsabgleich.md) · [From setup to report](docs/weiterentwicklung.md) · [172 acceptance criteria](docs/abnahme-kriterien.md)
 
-### Frühere Python-Version
-
-Die früheren Web- und Qt-Anwendungen wurden entfernt. Ihr letzter Stand ist Commit `0267f08`.
-Ihre Unterlagen liegen unter [`docs/archiv/`](docs/archiv/), die Prüfberichte zu
-[UI](docs/audit-ui.md) und [Standalone](docs/audit-standalone.md) beschreiben
-ebenfalls diesen alten Stand. Eine alte Datenbank lässt sich in den
-Einstellungen teilweise importieren.
+The former Python web and Qt apps last appeared in commit `0267f08`. Their [archived documentation](docs/archiv/), [UI audit](docs/audit-ui.md) and [standalone audit](docs/audit-standalone.md) cover that older code. Settings supports partial imports from the previous database.
 
 </details>
 
-## Lizenz
+## License
 
 Copyright (C) 2026 justStellaxo
 
-JobFINDER ist freie Software unter der
-[GNU Affero General Public License](LICENSE), Version 3 oder nach Wahl jeder
-späteren Version (`AGPL-3.0-or-later`). Es gibt **keine Gewährleistung**.
-Wer eine veränderte Fassung weitergibt oder über ein Netzwerk anbietet, muss
-deren Quellcode bereitstellen. SearXNG und die Rust-Bibliotheken behalten ihre
-eigenen Lizenzen. Für die bisherigen Pakete der Reihe 0.1.x gibt es zwei
-[ergänzende Schriftlizenzen für Hack und Emoji Icon Font](docs/schriftlizenzen-0.1.txt).
-Bei neu gebauten Paketen stehen sie in `licenses/rust-crates.txt`. Die Ortsdaten in
-`native/data/places.zip` stammen von [GeoNames](https://www.geonames.org)
-([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)) und wurden gekürzt.
+JobFINDER is free software under the [GNU Affero General Public License](LICENSE), version 3 or later (`AGPL-3.0-or-later`), **without warranty**. If you distribute a modified version or offer it over a network, you must make its source available. SearXNG and Rust dependencies retain their respective licenses.
+
+The 0.1.x packages have [additional Hack and Emoji Icon Font licenses](docs/schriftlizenzen-0.1.txt). New packages include them in `licenses/rust-crates.txt`. The location data in `native/data/places.zip` is an abridged version of [GeoNames](https://www.geonames.org) data, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
