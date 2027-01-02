@@ -184,6 +184,7 @@ impl App {
         });
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 8.;
+            design::quiet_actions(ui);
             if self
                 .apply
                 .resume

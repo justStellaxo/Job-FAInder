@@ -42,6 +42,7 @@ impl App {
         let mut original = None;
         let mut to_list = false;
         ui.horizontal_wrapped(|ui| {
+            design::quiet_actions(ui);
             ui.spacing_mut().item_spacing.x = 8.;
             let back = ui.button(
                 reminder

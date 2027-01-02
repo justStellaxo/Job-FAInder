@@ -263,3 +263,43 @@ fn a_new_csv_preview_returns_to_the_column_that_was_remapped() -> Result<()> {
     assert_eq!(app.db.load(app.id)?.entries.len(), 3);
     Ok(())
 }
+
+#[test]
+fn secondary_settings_open_only_on_request_and_keep_the_profile_name() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let size = egui::vec2(1180., 4000.);
+    let (mut app, ctx) = settings(dir.path(), size)?;
+    ctx.style_mut(|s| s.animation_time = 0.);
+    let sections = [
+        (
+            "Daten aus der früheren Version",
+            "Alte Datenbank importieren",
+        ),
+        ("Weiteres Suchprofil anlegen", "Neuer Profilname"),
+        ("Version und Lizenz", "Nach neuer Version suchen"),
+    ];
+    for (title, control) in sections {
+        let out = settled(&mut app, &ctx, size);
+        assert!(find(&out, control).is_none());
+        assert_eq!(find(&out, title).unwrap().is_expanded(), Some(false));
+        press_at(&mut app, &ctx, size, title);
+        let out = settled(&mut app, &ctx, size);
+        assert_eq!(find(&out, title).unwrap().is_expanded(), Some(true));
+        assert!(find(&out, control).is_some());
+        if control == "Neuer Profilname" {
+            press_at(&mut app, &ctx, size, control);
+            output(&mut app, &ctx, size, vec![Input::Text("Studio".into())]);
+        }
+        press_at(&mut app, &ctx, size, title);
+        assert!(find(&settled(&mut app, &ctx, size), control).is_none());
+    }
+    press_at(&mut app, &ctx, size, sections[1].0);
+    let out = settled(&mut app, &ctx, size);
+    assert_eq!(
+        find(&out, "Neuer Profilname").unwrap().value(),
+        Some("Studio")
+    );
+    assert_eq!(app.profiles.len(), 1);
+    assert!(!app.busy());
+    Ok(())
+}

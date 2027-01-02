@@ -6,18 +6,18 @@ use eframe::egui::{
     TextStyle, Ui, pos2, vec2,
 };
 
-pub(super) const CANVAS: Color32 = Color32::from_rgb(245, 247, 252);
-pub(super) const RAIL: Color32 = Color32::WHITE;
-pub(super) const LINE: Color32 = Color32::from_rgb(222, 227, 239);
-pub(super) const MUTED: Color32 = Color32::from_rgb(82, 96, 121);
-const OUTLINE: Color32 = Color32::from_rgb(124, 135, 159);
-const SELECTED: Color32 = Color32::from_rgb(234, 236, 255);
-const HOVER: Color32 = Color32::from_rgb(238, 241, 249);
-const PRIMARY_HOVER: Color32 = Color32::from_rgb(53, 61, 170);
-const PRIMARY_ACTIVE: Color32 = Color32::from_rgb(40, 46, 135);
+pub(super) const CANVAS: Color32 = Color32::WHITE;
+pub(super) const RAIL: Color32 = Color32::from_rgb(248, 248, 250);
+pub(super) const LINE: Color32 = Color32::from_rgb(229, 229, 234);
+pub(super) const MUTED: Color32 = Color32::from_rgb(99, 99, 108);
+const OUTLINE: Color32 = Color32::from_rgb(139, 140, 148);
+const SELECTED: Color32 = Color32::from_rgb(229, 241, 255);
+const HOVER: Color32 = Color32::from_rgb(238, 239, 242);
+const PRIMARY_HOVER: Color32 = Color32::from_rgb(0, 83, 171);
+const PRIMARY_ACTIVE: Color32 = Color32::from_rgb(0, 65, 138);
 // egui uses the same corner radius for buttons and 16-point checkboxes.
 // Leave a straight edge on checkboxes so they differ from radio buttons.
-const CONTROL_RADIUS: CornerRadius = CornerRadius::same(5);
+const CONTROL_RADIUS: CornerRadius = CornerRadius::same(6);
 const BOLD: &str = "Carlito Bold";
 
 #[derive(Clone, Copy)]
@@ -72,22 +72,22 @@ pub fn style(ctx: &egui::Context) {
     v.panel_fill = CANVAS;
     v.window_fill = Color32::WHITE;
     v.extreme_bg_color = Color32::WHITE;
-    v.faint_bg_color = CANVAS;
+    v.faint_bg_color = RAIL;
     v.override_text_color = Some(NAVY);
-    v.selection.bg_fill = Color32::from_rgb(215, 220, 255);
+    v.selection.bg_fill = Color32::from_rgb(210, 231, 254);
     v.selection.stroke = Stroke::new(1.5_f32, ACCENT);
     v.hyperlink_color = ACCENT;
     v.window_stroke = Stroke::new(1.0_f32, LINE);
     v.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, LINE);
     v.widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, MUTED);
     v.widgets.noninteractive.corner_radius = CornerRadius::same(10);
-    v.window_corner_radius = CornerRadius::same(12);
+    v.window_corner_radius = CornerRadius::same(16);
     v.menu_corner_radius = CornerRadius::same(9);
     v.warn_fg_color = Tone::Warning.colors().1;
     v.error_fg_color = Color32::from_rgb(171, 45, 59);
     for (state, fill, border) in [
         (&mut v.widgets.inactive, Color32::WHITE, OUTLINE),
-        (&mut v.widgets.hovered, CANVAS, ACCENT),
+        (&mut v.widgets.hovered, HOVER, ACCENT),
         (&mut v.widgets.active, SELECTED, ACCENT),
         (&mut v.widgets.open, HOVER, ACCENT),
     ] {
@@ -131,7 +131,8 @@ pub(super) fn bold(ui: &Ui, text: impl Into<String>, size: f32) -> RichText {
 }
 
 pub(super) fn title(ui: &mut Ui, text: &str) {
-    ui.heading(bold(ui, text, 30.));
+    let large = ui.max_rect().width() >= 700. && ui.clip_rect().height() >= 680.;
+    ui.heading(bold(ui, text, if large { 38. } else { 30. }));
 }
 
 pub(super) fn section(ui: &mut Ui, text: impl Into<String>) {
@@ -141,16 +142,11 @@ pub(super) fn section(ui: &mut Ui, text: impl Into<String>) {
 /// One full-width group per task. Keep the same UI scope and editor IDs
 /// when the window is resized or zoomed.
 pub(super) fn surface<T>(ui: &mut Ui, contents: impl FnOnce(&mut Ui) -> T) -> T {
-    let padding = if ui.available_width() < 680. || ui.clip_rect().height() < 620. {
-        10
-    } else {
-        16
-    };
+    let roomy = ui.available_width() >= 680. && ui.clip_rect().height() >= 620.;
+    // Let adjacent sections share one white page. Preserve horizontal space
+    // for the content, especially when zoomed or in a pair of columns.
     egui::Frame::NONE
-        .fill(Color32::WHITE)
-        .stroke(Stroke::new(1.0_f32, LINE))
-        .corner_radius(13)
-        .inner_margin(padding)
+        .inner_margin(egui::Margin::symmetric(0, if roomy { 16 } else { 9 }))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             contents(ui)
@@ -187,7 +183,7 @@ pub(super) fn badge(ui: &mut Ui, text: impl Into<String>, tone: Tone) -> Respons
     }
     egui::Frame::NONE
         .fill(fill)
-        .corner_radius(7)
+        .corner_radius(12)
         .inner_margin(egui::Margin::symmetric(8, 2))
         .show(ui, |ui| {
             ui.add(egui::Label::new(RichText::new(text).font(font).color(ink)).wrap())
@@ -277,13 +273,31 @@ pub(super) fn fields(ui: &mut Ui, a: (&str, &mut String), b: (&str, &mut String)
     })
 }
 
+/// Keep configuration fields out of the default tab order. An import can
+/// return here even when it was started outside Settings.
+pub(super) fn disclosure<T>(
+    ui: &mut Ui,
+    label: &str,
+    reveal: bool,
+    body: impl FnOnce(&mut Ui) -> T,
+) -> Option<T> {
+    let section = egui::CollapsingHeader::new(bold(ui, label, 18.))
+        .open(reveal.then_some(true))
+        .show(ui, body);
+    ui.ctx()
+        .accesskit_node_builder(section.header_response.id, |node| {
+            node.set_expanded(section.body_returned.is_some());
+        });
+    section.body_returned
+}
+
 /// Selected buttons otherwise revert to square corners in egui.
 pub(super) fn panel_button(ui: &mut Ui, label: &str, active: bool) -> Response {
-    ui.add(
-        egui::Button::new(label)
-            .selected(active)
-            .corner_radius(CONTROL_RADIUS),
-    )
+    let saved = ui.visuals().widgets.clone();
+    quiet_actions(ui);
+    let response = ui.add(egui::Button::new(label).selected(active).corner_radius(10));
+    ui.visuals_mut().widgets = saved;
+    response
 }
 
 /// An action that reveals additional controls without navigating or fetching.
@@ -313,12 +327,15 @@ pub(super) fn primary_response(ui: &mut Ui, label: &str) -> Response {
     widgets.inactive.weak_bg_fill = ACCENT;
     widgets.hovered.weak_bg_fill = PRIMARY_HOVER;
     widgets.active.weak_bg_fill = PRIMARY_ACTIVE;
+    let padding = ui.spacing().button_padding;
+    ui.spacing_mut().button_padding.x = 18.;
     let button = ui.add(
         egui::Button::new(caption)
-            .corner_radius(8.)
+            .corner_radius(19.)
             .stroke(Stroke::NONE)
             .min_size(vec2(0., 38.)),
     );
+    ui.spacing_mut().button_padding = padding;
     ui.visuals_mut().widgets = original;
     button.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
@@ -334,7 +351,7 @@ pub(super) fn brand(ui: &mut Ui) {
         p.circle_stroke(c, 8.3, pen);
         p.line_segment([c + vec2(6., 6.), c + vec2(11., 11.)], pen);
         check(p, c, 4., Color32::from_rgb(151, 252, 219));
-        ui.label(bold(ui, "JobFINDER", 24.));
+        ui.label(bold(ui, "JobFINDER", 22.));
     });
 }
 
@@ -349,44 +366,67 @@ fn check(p: &egui::Painter, c: Pos2, size: f32, ink: Color32) {
     ));
 }
 
-/// A small stack of documents beside the first-run form. At narrow widths
-/// the same space is better used by the title and the profile name.
+/// A pair of pages and a magnifier echo the app icon. Keep the artwork
+/// decorative so keyboard navigation starts directly in the profile field.
 pub(super) fn welcome_header(ui: &mut Ui) {
-    let heading = |ui: &mut Ui| {
-        title(ui, "Erstes Suchprofil einrichten");
-        ui.label("Dein Profil speichert Stellen, Bewerbungen und Unterlagen auf diesem Rechner.");
-    };
-    if ui.available_width() < 505. {
-        heading(ui);
-        return;
-    }
-    ui.horizontal_top(|ui| {
-        ui.vertical(|ui| {
-            ui.set_width(ui.available_width() - 112.);
-            heading(ui);
-        });
-        let (r, _) = ui.allocate_exact_size(vec2(96., 80.), egui::Sense::hover());
-        let p = ui.painter();
-        let c = r.center();
-        p.circle_filled(c, 39., SELECTED);
-        let page = Rect::from_center_size(c - vec2(4., 1.), vec2(46., 55.));
-        p.rect_filled(page.translate(vec2(9., -5.)), 6., ACCENT);
-        p.rect(
-            page,
-            6.,
-            Color32::WHITE,
-            Stroke::new(1.6_f32, ACCENT),
-            egui::StrokeKind::Inside,
-        );
-        for (y, w) in [(-15., 14.), (-4., 27.), (3., 22.), (10., 16.)] {
-            let line = Rect::from_min_size(page.center() + vec2(-14., y), vec2(w, 3.));
-            p.rect_filled(line, 2., if y < -10. { ACCENT } else { LINE });
+    ui.vertical_centered(|ui| {
+        let tall = ui.clip_rect().height() >= 660.;
+        if tall {
+            let (r, _) = ui.allocate_exact_size(vec2(96., 88.), egui::Sense::hover());
+            let p = ui.painter();
+            let c = r.center();
+            let page = Rect::from_center_size(c - vec2(8., 1.), vec2(52., 65.));
+            p.rect_filled(page.translate(vec2(10., -7.)), 10., SELECTED);
+            p.rect(
+                page,
+                10.,
+                Color32::WHITE,
+                Stroke::new(2.0_f32, ACCENT),
+                egui::StrokeKind::Inside,
+            );
+            for (y, w) in [(-17., 16.), (-6., 31.), (3., 19.), (12., 13.)] {
+                let line = Rect::from_min_size(page.center() + vec2(-15., y), vec2(w, 3.));
+                p.rect_filled(
+                    line,
+                    2.,
+                    if y < -10. {
+                        ACCENT
+                    } else {
+                        Color32::from_rgb(170, 205, 244)
+                    },
+                );
+            }
+            let lens = c + vec2(15., 12.);
+            p.line_segment([lens, lens + vec2(23., 23.)], Stroke::new(6.0_f32, ACCENT));
+            p.circle(lens, 18., ACCENT, Stroke::new(3.0_f32, Color32::WHITE));
+            check(p, lens, 7., Color32::WHITE);
+            ui.add_space(8.);
         }
-        let seal = c + vec2(17., 17.);
-        let (fill, ink) = Tone::Success.colors();
-        p.circle(seal, 14., fill, Stroke::new(2.0_f32, Color32::WHITE));
-        check(p, seal, 6., ink);
+        ui.heading(bold(
+            ui,
+            "Dein erstes Suchprofil",
+            if tall { 40. } else { 30. },
+        ));
+        ui.label(
+            RichText::new("Stellen, Bewerbungen und Unterlagen bleiben auf diesem Rechner.")
+                .color(MUTED),
+        );
     });
+}
+
+/// De-emphasise secondary actions without changing button roles, hit areas
+/// or focus handling. Apply only to groups of buttons, never to text inputs.
+pub(super) fn quiet_actions(ui: &mut Ui) {
+    let v = ui.visuals_mut();
+    v.widgets.inactive.weak_bg_fill = Color32::from_rgb(243, 244, 246);
+    v.widgets.inactive.bg_stroke = Stroke::NONE;
+    for state in [
+        &mut v.widgets.inactive,
+        &mut v.widgets.hovered,
+        &mut v.widgets.active,
+    ] {
+        state.corner_radius = CornerRadius::same(10);
+    }
 }
 
 /// Keep the icon out of the accessible name. Each row is a single button.
@@ -429,7 +469,11 @@ pub(super) fn page_button(ui: &mut Ui, page: Page, label: &str, active: bool) ->
             egui::StrokeKind::Inside,
         );
     }
-    let ink = if active { ACCENT } else { NAVY };
+    let ink = if active {
+        ACCENT
+    } else {
+        Color32::from_rgb(58, 58, 62)
+    };
     if active {
         let marker = Rect::from_min_size(r.left_center() + vec2(0., -10.), vec2(3., 20.));
         p.rect_filled(marker, 2., ACCENT);
@@ -441,9 +485,9 @@ pub(super) fn page_button(ui: &mut Ui, page: Page, label: &str, active: bool) ->
         if active { ink } else { MUTED },
     );
     let font = if active {
-        weight(ui, 18.)
+        weight(ui, 17.)
     } else {
-        FontId::proportional(18.)
+        FontId::proportional(17.)
     };
     p.text(
         r.left_center() + vec2(43., -0.5),

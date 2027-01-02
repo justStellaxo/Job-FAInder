@@ -26,8 +26,7 @@ impl App {
         if ui.add_enabled_ui(profiles_free, |ui| self.data(ui)).inner? {
             return Ok(());
         }
-        let create = design::surface(ui, |ui| {
-            design::section(ui, "Suchprofile");
+        let new_profile = |ui: &mut Ui| {
             design::hint(
                 ui,
                 "Jedes Profil hat eigene Stellen, Bewerbungen und Unterlagen. Deine anderen Profile bleiben erhalten.",
@@ -38,7 +37,13 @@ impl App {
                 ui.button("Profil anlegen").clicked()
             })
             .inner
-        });
+        };
+        let create = if self.id == 0 {
+            design::surface(ui, new_profile)
+        } else {
+            design::disclosure(ui, "Weiteres Suchprofil anlegen", false, new_profile)
+                .unwrap_or(false)
+        };
         if create {
             self.create()?;
             return Ok(());
@@ -64,7 +69,7 @@ impl App {
             ui.separator();
             self.local_data(ui);
         });
-        design::surface(ui, |ui| self.about(ui))?;
+        design::disclosure(ui, "Version und Lizenz", false, |ui| self.about(ui)).transpose()?;
         // Separate irreversible actions from setup and ordinary profile changes.
         if self.id != 0
             && design::surface(ui, |ui| {

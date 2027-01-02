@@ -564,6 +564,7 @@ impl App {
             );
         }
         ui.horizontal_wrapped(|ui| -> Result<()> {
+            design::quiet_actions(ui);
             if !recovery
                 && Anchor::Backup
                     .visit(
@@ -721,6 +722,7 @@ impl App {
                 "Exporte enthalten auch Notizen und Bewerbungsstatus. Beim Import prüfst du die Vorschau. Vorhandene Stellen bleiben erhalten.",
             );
             ui.horizontal_wrapped(|ui| -> Result<()> {
+                design::quiet_actions(ui);
                 for (label, file, all) in [
                     ("Stellen als CSV exportieren", "Stellen.csv", true),
                     (
@@ -771,7 +773,17 @@ impl App {
             }
             ui.separator();
         }
-        design::section(ui, "Daten aus der früheren Version");
+        let reveal = matches!(
+            self.focus_content,
+            Some(PageFocus::Data(Anchor::Legacy | Anchor::Report))
+        );
+        design::disclosure(ui, "Daten aus der früheren Version", reveal, |ui| {
+            self.legacy_import(ui)
+        })
+        .unwrap_or(Ok(false))
+    }
+
+    fn legacy_import(&mut self, ui: &mut Ui) -> Result<bool> {
         design::hint(
             ui,
             "Beende die alte Version und wähle eine Kopie der SQLite-Datenbank (Stand 0008). Die Kopie bleibt unverändert. Alte Profile kommen als neue Profile hinzu.",

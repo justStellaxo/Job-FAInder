@@ -44,8 +44,8 @@ use std::{
     time::Duration,
 };
 
-const ACCENT: Color32 = Color32::from_rgb(65, 73, 193);
-const NAVY: Color32 = Color32::from_rgb(26, 36, 61);
+const ACCENT: Color32 = Color32::from_rgb(0, 96, 191);
+const NAVY: Color32 = Color32::from_rgb(29, 29, 31);
 
 fn counted(n: usize, one: &str, many: &str) -> String {
     format!("{n} {}", if n == 1 { one } else { many })
@@ -332,7 +332,7 @@ fn focus_ring(ctx: &egui::Context) {
     {
         ctx.layer_painter(r.layer_id).rect_stroke(
             r.interact_rect.expand(2.),
-            4.,
+            9.,
             egui::Stroke::new(2_f32, NAVY),
             egui::StrokeKind::Outside,
         );
@@ -1283,6 +1283,8 @@ impl App {
         let combo = ui
             .add_enabled_ui(!self.busy(), |ui| {
                 ui.set_width(width);
+                design::quiet_actions(ui);
+                ui.visuals_mut().widgets.inactive.weak_bg_fill = Color32::WHITE;
                 egui::ComboBox::from_id_salt("profile")
                     .width(width)
                     .selected_text(&self.w.profile.name)
@@ -1308,11 +1310,9 @@ impl App {
         design::brand(ui);
         ui.add_space(18.);
         if self.id != 0 {
-            ui.label(design::bold(ui, "Suchprofil", 15.).color(design::MUTED));
             self.profile_chooser(ui)?;
             ui.add_space(10.);
         }
-        ui.separator();
         ui.add_space(4.);
         self.page_buttons(ui, false);
         Ok(())
@@ -1387,8 +1387,6 @@ impl App {
             let bottom = ui.clip_rect().bottom();
             let gap = (bottom - ui.cursor().top() - 70.).max(12.);
             ui.add_space(gap);
-            ui.separator();
-            ui.add_space(4.);
         }
         let enabled = self.page_enabled(page);
         let current = page == self.page;
@@ -1492,20 +1490,14 @@ impl App {
     }
 
     fn welcome(&mut self, ui: &mut Ui) -> Result<()> {
-        let width = ui.available_width().min(610.);
+        let width = ui.available_width().min(550.);
         let offset = (ui.available_width() - width) / 2.;
-        ui.add_space(((ui.clip_rect().height() - 490.) * 0.38).max(0.));
+        ui.add_space(((ui.clip_rect().height() - 510.) * 0.4).max(0.));
         ui.horizontal_top(|ui| {
             ui.add_space(offset);
             ui.vertical(|ui| {
                 ui.set_width(width);
-                design::surface(ui, |ui| {
-                    let padding = if width >= 535. { 14 } else { 2 };
-                    egui::Frame::NONE
-                        .inner_margin(padding)
-                        .show(ui, |ui| self.first_profile(ui))
-                        .inner
-                })
+                self.first_profile(ui)
             })
             .inner
         })
@@ -1514,7 +1506,7 @@ impl App {
 
     fn first_profile(&mut self, ui: &mut Ui) -> Result<()> {
         design::welcome_header(ui);
-        ui.add_space(10.);
+        ui.add_space(20.);
         let label = ui.label(design::bold(ui, "Profilname", 16.)).id;
         let name = ui
             .add(
@@ -1526,46 +1518,44 @@ impl App {
             )
             .labelled_by(label);
         let create = ui
-            .horizontal_wrapped(|ui| {
-                let create = primary(ui, "Profil anlegen");
-                design::hint(
-                    ui,
-                    "Kein Konto nötig. Die Offline-Demo findest du in der Suche.",
-                );
-                create
+            .vertical_centered(|ui| {
+                ui.add_space(6.);
+                primary(ui, "Profil anlegen")
             })
             .inner;
         if create || (name.lost_focus() && pressed_once(ui.ctx(), Modifiers::NONE, Key::Enter)) {
             return self.create();
         }
-        ui.add_space(8.);
+        ui.add_space(if ui.clip_rect().height() >= 660. {
+            30.
+        } else {
+            12.
+        });
         ui.separator();
-        ui.add_space(4.);
-        design::section(ui, "Vorhandene Daten verwenden");
-        let paste = ui
-            .horizontal_wrapped(|ui| {
-                let paste = self.profile_text_button(ui);
-                design::hint(
-                    ui,
-                    "Eigenen Text von LinkedIn, XING oder Greenhouse kopieren.",
-                );
-                paste
-            })
-            .inner;
-        if paste {
-            return Ok(());
-        }
-        ui.add_space(5.);
+        ui.add_space(6.);
+        ui.vertical_centered(|ui| {
+            design::hint(ui, "Du hast bereits ein Profil oder eine Sicherung?");
+        });
         ui.horizontal_wrapped(|ui| -> Result<()> {
-            self.choose_backup(ui)?;
-            self.choose_legacy(ui)?;
+            design::quiet_actions(ui);
+            ui.style_mut().override_text_style = Some(egui::TextStyle::Small);
+            ui.visuals_mut().override_text_color = Some(ACCENT);
+            ui.visuals_mut().widgets.inactive.weak_bg_fill = Color32::TRANSPARENT;
+            ui.spacing_mut().button_padding.x = 10.;
+            ui.spacing_mut().item_spacing.x = 8.;
+            if !self.profile_text_button(ui) {
+                self.choose_backup(ui)?;
+                self.choose_legacy(ui)?;
+            }
             Ok(())
         })
         .inner?;
-        design::hint(
-            ui,
-            "Beende die alte Version und wähle eine Kopie ihrer Datenbank.",
-        );
+        ui.vertical_centered(|ui| {
+            design::hint(
+                ui,
+                "Beende die alte Version und wähle eine Kopie ihrer Datenbank.",
+            );
+        });
         Ok(())
     }
 
@@ -1820,18 +1810,18 @@ impl App {
                         // Cap the line length on large displays while retaining the
                         // same editor scope at every window size and zoom level.
                         let margin = if compact {
-                            12
+                            24
                         } else if ui.available_width() < 850. {
                             16
                         } else {
-                            26
+                            44
                         };
                         let top = if compact {
                             8
                         } else if ui.clip_rect().height() < 720. {
                             14
                         } else {
-                            24
+                            38
                         };
                         let width = ui.available_width().min(1180.);
                         let inset = (ui.available_width() - width) / 2.;
