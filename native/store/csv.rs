@@ -568,6 +568,73 @@ mod tests {
     use super::*;
 
     #[test]
+    fn english_exports_round_trip_in_both_languages() -> Result<()> {
+        use crate::language::Preference;
+        Preference::English.activate();
+        let mut job = Job {
+            title: "Suche".into(),
+            company: "Arbeitgeber".into(),
+            url: "https://example.org/1".into(),
+            ..Default::default()
+        };
+        job.details.contract = "fulltime_permanent".into();
+        job.details.language = "de".into();
+        let entries = STAGES
+            .iter()
+            .map(|stage| Entry {
+                job: job.clone(),
+                status: (*stage).to_owned(),
+                origin: "Flyer".into(),
+                notes: "Gespräch".into(),
+                next_task: "Angebot".into(),
+                ..Default::default()
+            })
+            .collect::<Vec<_>>();
+        let output = csv(&entries);
+        let report = table(
+            MONTHLY_REPORT.map(crate::language::label),
+            [[
+                "2027-01-02",
+                "Company",
+                "Job",
+                "Berlin",
+                "Email",
+                "Flyer",
+                "No reply yet",
+                "Manual",
+                "",
+                "",
+            ]
+            .map(str::to_owned)],
+        );
+        assert!(output.contains("Full-time, permanent"));
+        assert!(output.contains("German"));
+        for lang in [Preference::English, Preference::German] {
+            lang.activate();
+            let sheet = Sheet::read(output.as_bytes())?;
+            assert_eq!(sheet.rows.len(), entries.len());
+            for (row, original) in sheet.rows.iter().zip(&entries) {
+                let (e, warnings) = sheet.checked_entry(row).unwrap();
+                assert!(warnings.is_empty(), "{warnings:?}");
+                assert_eq!(e.status, original.status);
+                assert_eq!(e.origin, original.origin);
+                assert_eq!(e.job.title, job.title);
+                assert_eq!(e.job.company, job.company);
+                assert_eq!(e.job.url, job.url);
+                assert_eq!(e.notes, original.notes);
+                assert_eq!(e.next_task, original.next_task);
+            }
+            let sheet = Sheet::read(report.as_bytes())?;
+            let e = sheet.entry(&sheet.rows[0]).unwrap();
+            assert_eq!(e.status, "Beworben");
+            assert_eq!(e.applied_on, "2027-01-02");
+            let other = Sheet::read(b"Job;Outcome;Date\nTest;No reply yet;2027-01-02")?;
+            assert_eq!(other.entry(&other.rows[0]).unwrap().status, "Merkliste");
+        }
+        Ok(())
+    }
+
+    #[test]
     fn csv_pending_reply_is_only_a_submission_in_our_monthly_report() -> Result<()> {
         let report = "Datum;Arbeitgeber;Stelle;Ort;Bewerbungsweg;Fundort;Ergebnis;Quelle;Originallink;Quellenhinweis";
         for (header, result, mapping, sent) in [

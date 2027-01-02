@@ -66,10 +66,11 @@ pub fn conflicting_addressee(entry: &Entry) -> bool {
             return false;
         }
         let greeting = format!("Guten Tag {name},");
+        let english = format!("Dear {name},");
         mail.body
             .lines()
             .chain(entry.letter.lines())
-            .any(|line| line.trim() == greeting)
+            .any(|line| line.trim() == greeting || line.trim() == english)
             || entry
                 .letter
                 .lines()
@@ -83,8 +84,8 @@ pub fn conflicting_addressee(entry: &Entry) -> bool {
 /// A name says nothing about the form of address, so it is used without one.
 fn salutation(entry: &Entry) -> String {
     match addressee(entry) {
-        "" => "Sehr geehrte Damen und Herren,".into(),
-        name => format!("Guten Tag {name},"),
+        "" => tr!("Dear Hiring Team,", "Sehr geehrte Damen und Herren,").into(),
+        name => tr_format!("Dear {name},", "Guten Tag {name},"),
     }
 }
 
@@ -97,14 +98,19 @@ fn initiative_title(title: &str) -> bool {
 
 pub fn subject(entry: &Entry) -> String {
     let title = entry.job.title.trim();
-    if initiative_title(title) {
+    if title.eq_ignore_ascii_case("Initiativbewerbung") {
+        tr!("Speculative application", "Initiativbewerbung").into()
+    } else if initiative_title(title) {
         title.into()
     } else if !entry.initiative {
-        format!("Bewerbung als {title}")
+        tr_format!("Application for {title}", "Bewerbung als {title}")
     } else if title.is_empty() {
-        "Initiativbewerbung".into()
+        tr!("Speculative application", "Initiativbewerbung").into()
     } else {
-        format!("Initiativbewerbung als {title}")
+        tr_format!(
+            "Speculative application for {title}",
+            "Initiativbewerbung als {title}"
+        )
     }
 }
 
@@ -115,7 +121,10 @@ pub fn letter(contact: &Contact, entry: &Entry, today: NaiveDate) -> String {
         contact,
         entry,
         today,
-        "[Warum diese Stelle und dieses Unternehmen?]\n\n[Welche Erfahrungen aus dem Lebenslauf passen dazu?]\n\n[Falls gefragt: Eintrittstermin und Gehaltsvorstellung]",
+        tr!(
+            "[Why this role and company?]\n\n[Which experience from your resume is relevant?]\n\n[If requested, include your start date and salary expectations.]",
+            "[Warum diese Stelle und dieses Unternehmen?]\n\n[Welche Erfahrungen aus dem Lebenslauf passen dazu?]\n\n[Falls gefragt: Eintrittstermin und Gehaltsvorstellung]"
+        ),
     )
 }
 
@@ -150,14 +159,16 @@ pub fn prepared_letter(contact: &Contact, entry: &Entry, today: NaiveDate, body:
     [
         block(&[&name, &contact.street, &contact.city, &reach]),
         block(&[
-            entry.employer().unwrap_or("[Name des Arbeitgebers]"),
+            entry
+                .employer()
+                .unwrap_or(tr!("[Employer name]", "[Name des Arbeitgebers]")),
             person,
         ]),
         date,
         format!("**{}**", subject(entry)),
         salutation(entry),
         body.into(),
-        "Mit freundlichen Grüßen".into(),
+        tr!("Kind regards,", "Mit freundlichen Grüßen").into(),
         name,
     ]
     .into_iter()
@@ -168,17 +179,21 @@ pub fn prepared_letter(contact: &Contact, entry: &Entry, today: NaiveDate, body:
 
 pub fn mail_text(contact: &Contact, entry: &Entry) -> String {
     let what = if entry.initiative || initiative_title(entry.job.title.trim()) {
-        format!("meine {}", subject(entry))
+        tr_format!("my {}", "meine {}", subject(entry))
     } else {
-        format!(
+        tr_format!(
+            "my application for the position of {}",
             "meine Bewerbungsunterlagen für die Stelle „{}“",
             entry.job.title.trim()
         )
     };
     [
         salutation(entry),
-        format!("anbei sende ich Ihnen {what}."),
-        "Mit freundlichen Grüßen".into(),
+        tr_format!(
+            "Please find {what} attached.",
+            "anbei sende ich Ihnen {what}."
+        ),
+        tr!("Kind regards,", "Mit freundlichen Grüßen").into(),
         [full_name(contact), contact.phone.trim().into()]
             .into_iter()
             .filter(|s| !s.is_empty())
@@ -305,6 +320,8 @@ mod tests {
         let today = NaiveDate::from_ymd_opt(2027, 1, 5).unwrap();
         let evidence = crate::documents::evidence(&entry, &Default::default(), today);
         assert!(evidence.statements.is_empty());
+        entry.letter = "Dear Kim A,".into();
+        assert!(conflicting_addressee(&entry));
         entry.letter = "Guten Tag Kim A,".into();
         assert!(conflicting_addressee(&entry));
         entry.job.company = "Beispiel GmbH".into();

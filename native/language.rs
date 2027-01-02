@@ -377,6 +377,42 @@ pub(crate) fn english(key: &str) -> &str {
         "Adzuna-Anfragezähler nicht lesbar. Dateizugriff prüfen. Kein Abruf." => {
             "Cannot read Adzuna counter. Check file access. No request sent."
         }
+        "Anschreiben" => "Cover letter",
+        "Zeugnisse" => "Certificates",
+        "Gehaltsvorstellung" => "Salary expectations",
+        "Eintrittstermin" => "Start date",
+        "Führerschein" => "Driving license",
+        "Arbeitsproben" => "Work samples",
+        "Führungszeugnis" => "Criminal record check",
+        "E-Mail-Betreff" => "Email subject",
+        "E-Mail-Text" => "Email body",
+        "Firma (nur laut Anzeige)" => "Company (from listing only)",
+        "Aufgaben" => "Responsibilities",
+        "Anforderungen" => "Requirements",
+        "Im Lebenslauf erwähnt · unbestätigt" => "Mentioned in resume · Unverified",
+        "Im Lebenslauf nicht gefunden" => "Missing from resume",
+        "Offene Fragen" => "Open questions",
+        "Wahrscheinliche Fragen" => "Likely questions",
+        "Fragen zu den Aufgaben" => "Questions about the role",
+        "Mögliche Beispiele aus dem Lebenslauf · unbestätigt" => {
+            "Possible resume examples · Unverified"
+        }
+        "Ehrliche Antwort vorbereiten" => "Prepare an honest answer",
+        "Eigene Rückfragen" => "Questions to ask",
+        "Zur Firma (nur laut Anzeige)" => "About the company (from listing only)",
+        "Mögliche Beispiele aus deinem Lebenslauf" => "Possible examples from your resume",
+        "Belege aus deinem Lebenslauf" => "Evidence from your resume",
+        "Anzeige" => "Listing",
+        "Wunsch" => "Preferred",
+        "Pflicht" => "Required",
+        "Keine Pflicht" => "Optional",
+        "Obergrenze" => "Upper limit",
+        "Untergrenze" => "Lower limit",
+        "Voraussetzungen" => "Requirements",
+        "Widersprüchliche Überschrift" => "Conflicting heading",
+        "Die Stellenanzeige" => "Job description",
+        "Der Lebenslauf" => "Resume",
+        "Der vorgeschlagene Lebenslauf" => "Suggested resume",
         other => other,
     }
 }

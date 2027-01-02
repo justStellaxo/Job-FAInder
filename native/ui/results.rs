@@ -317,20 +317,32 @@ pub(super) fn choice<'a>(
     value: &mut String,
     options: impl Iterator<Item = &'a str>,
 ) -> egui::Response {
+    choice_with(ui, name, all, value, options, crate::language::label)
+}
+
+// Imported column names are user data, even when they match a status or a filter.
+pub(super) fn choice_with<'a>(
+    ui: &mut Ui,
+    name: &str,
+    all: &str,
+    value: &mut String,
+    options: impl Iterator<Item = &'a str>,
+    display: fn(&str) -> &str,
+) -> egui::Response {
     let combo = row_combo(
         ui,
         name,
         if value.is_empty() {
             all
         } else {
-            crate::language::label(value)
+            display(value)
         },
     )
     .height((ui.ctx().screen_rect().height() - 150.).clamp(125., 470.))
     .show_ui(ui, |ui| {
         ui.selectable_value(value, String::new(), all);
         for name in options {
-            ui.selectable_value(value, name.into(), crate::language::label(name));
+            ui.selectable_value(value, name.into(), display(name));
         }
         reveal_focus(ui);
     });
@@ -340,7 +352,7 @@ pub(super) fn choice<'a>(
         if value.is_empty() {
             all
         } else {
-            crate::language::label(value)
+            display(value)
         },
     );
     combo.response

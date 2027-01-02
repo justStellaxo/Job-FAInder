@@ -699,7 +699,10 @@ fn comparison(
             return None;
         }
         return Some((
-            format!("Für {term} wurde im vorgelegten Text kein eindeutiger Beleg gefunden."),
+            tr_format!(
+                "No clear evidence for {term} in the supplied text.",
+                "Für {term} wurde im vorgelegten Text kein eindeutiger Beleg gefunden."
+            ),
             None,
         ));
     }
@@ -730,9 +733,15 @@ fn comparison(
     let names = if first.is_empty() {
         last.clone()
     } else {
-        format!("{} und {last}", first.join(", "))
+        tr_format!("{} and {last}", "{} und {last}", first.join(", "))
     };
-    Some((format!("Beide Textstellen nennen {names}."), Some(evidence)))
+    Some((
+        tr_format!(
+            "Both excerpts mention {names}.",
+            "Beide Textstellen nennen {names}."
+        ),
+        Some(evidence),
+    ))
 }
 
 fn valid_hint(hint: &Hint, resume: Option<&Source>) -> bool {
@@ -836,17 +845,19 @@ fn clarification(job: &Source, resume: &Source, sentence: &str, term: &str) -> O
         return None;
     }
     if reference.excluded || EXCLUDED.is_match(&reference.clean) {
-        return Some(format!(
+        return Some(tr_format!(
+            "A negative statement about {term} does not prove experience.",
             "Eine verneinte Angabe zu {term} ist kein Nachweis eigener Erfahrung."
         ));
     }
     if LEARNING.is_match(&reference.clean) && uncertain(&reference.clean) {
-        return Some(format!(
+        return Some(tr_format!(
+            "A learning goal alone does not demonstrate experience with {term}. If you have used {term}, describe a specific task.",
             "Ein Lernziel allein belegt keine Praxis mit {term}. Falls du {term} schon eingesetzt hast, kannst du eine konkrete Aufgabe nennen."
         ));
     }
     (PERIOD.is_match(sentence) && PRACTICE.is_match(sentence) && !PERIOD.is_match(&reference.clean))
-        .then(|| format!("Die Nennung von {term} allein belegt keinen Zeitraum. Prüfe, welche Dauer aus deinen Unterlagen hervorgeht."))
+        .then(|| tr_format!("Mentioning {term} alone does not establish duration. Check the dates in your documents.", "Die Nennung von {term} allein belegt keinen Zeitraum. Prüfe, welche Dauer aus deinen Unterlagen hervorgeht."))
 }
 
 pub(super) fn render(task: &Task, hints: Vec<Hint>, job: &str, cv: Option<&str>) -> Result<String> {
@@ -915,12 +926,17 @@ pub(super) fn render(task: &Task, hints: Vec<Hint>, job: &str, cv: Option<&str>)
             existing_reference = true;
         }
     }
-    let warning = "Die Angaben sind widersprüchlich. Bitte prüfe die Ausgangstexte.";
+    let warning = tr!(
+        "Details conflict. Check the original texts.",
+        "Die Angaben sind widersprüchlich. Bitte prüfe die Ausgangstexte."
+    );
     if accepted.is_empty() && conflict {
         anyhow::bail!(warning);
     }
-    let gap_notice =
-        "Das Thema wird im Lebenslauf bereits erwähnt. Ob eine Lücke besteht, bleibt offen.";
+    let gap_notice = tr!(
+        "Your resume already mentions this topic. A gap could not be established.",
+        "Das Thema wird im Lebenslauf bereits erwähnt. Ob eine Lücke besteht, bleibt offen."
+    );
     if accepted.is_empty() && existing_reference {
         anyhow::bail!(gap_notice);
     }
@@ -931,8 +947,10 @@ pub(super) fn render(task: &Task, hints: Vec<Hint>, job: &str, cv: Option<&str>)
             "Keine eindeutigen Belege gefunden. Bitte prüfe die Ausgangstexte."
         )
     );
-    let mut out =
-        String::from("Lokale Auswertung · Bitte die ausgewählten Textstellen selbst prüfen.\n");
+    let mut out = String::from(tr!(
+        "Local analysis · Review the selected excerpts.\n",
+        "Lokale Auswertung · Bitte die ausgewählten Textstellen selbst prüfen.\n"
+    ));
     if conflict {
         out.push_str(warning);
         out.push('\n');
@@ -963,13 +981,20 @@ pub(super) fn render(task: &Task, hints: Vec<Hint>, job: &str, cv: Option<&str>)
             Category::Match => "Belege aus deinem Lebenslauf",
             _ => title,
         };
-        out.push_str(&format!("\n{title}\n"));
+        out.push_str(&format!("\n{}\n", crate::language::label(title)));
         for item in items {
             let tag = job.rule(&item.job_quote);
-            let label = if tag.is_empty() { "Anzeige" } else { tag };
-            out.push_str(&format!("• {label} „{}“\n", item.job_quote));
+            let label = crate::language::label(if tag.is_empty() { "Anzeige" } else { tag });
+            out.push_str(&tr_format!(
+                "• {label} “{}”\n",
+                "• {label} „{}“\n",
+                item.job_quote
+            ));
             if let Some(text) = &item.cv_quote {
-                out.push_str(&format!("  Lebenslauf „{text}“\n"));
+                out.push_str(&tr_format!(
+                    "  Resume “{text}”\n",
+                    "  Lebenslauf „{text}“\n"
+                ));
             }
             if !item.statement.is_empty() {
                 out.push_str(&format!("  {}\n", item.statement));
@@ -979,9 +1004,15 @@ pub(super) fn render(task: &Task, hints: Vec<Hint>, job: &str, cv: Option<&str>)
     if accepted.len() < total {
         let skipped = total - accepted.len();
         if skipped == 1 {
-            out.push_str("\nEin Hinweis wurde ausgelassen.\n");
+            out.push_str(tr!(
+                "\nOne suggestion omitted.\n",
+                "\nEin Hinweis wurde ausgelassen.\n"
+            ));
         } else {
-            out.push_str(&format!("\n{skipped} Hinweise wurden ausgelassen.\n"));
+            out.push_str(&tr_format!(
+                "\n{skipped} suggestions omitted.\n",
+                "\n{skipped} Hinweise wurden ausgelassen.\n"
+            ));
         }
     }
     Ok(out)

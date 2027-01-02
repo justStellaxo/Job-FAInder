@@ -138,16 +138,23 @@ pub fn prepare(p: &Profile, e: &Entry) -> Result<(String, String)> {
     );
     let comparison = cv::comparison(&p.cv, &e.job.text());
     let title = e.job.title.split_whitespace().collect::<Vec<_>>().join(" ");
-    let mut body = format!("ich bewerbe mich auf die ausgeschriebene Position „{title}“.");
-    let mut draft = format!("**Lebenslauf · {title}**\n\n");
+    let mut body = tr_format!(
+        "I am applying for the position of {title}.",
+        "ich bewerbe mich auf die ausgeschriebene Position „{title}“."
+    );
+    let mut draft = tr_format!("**Resume · {title}**\n\n", "**Lebenslauf · {title}**\n\n");
     if !comparison.matched.is_empty() && !comparison.evidence.is_empty() {
         let skills = comparison.matched.join(", ");
-        body.push_str(&format!(
+        body.push_str(&tr_format!(
+            " I would welcome the opportunity to use my skills in {skills} on your team.",
             " Gerne möchte ich meine Kenntnisse in den Bereichen {skills} bei Ihnen einsetzen."
         ));
-        draft.push_str(&format!("**Passende Kenntnisse**\n{skills}\n\n"));
+        draft.push_str(&tr_format!(
+            "**Relevant skills**\n{skills}\n\n",
+            "**Passende Kenntnisse**\n{skills}\n\n"
+        ));
     }
-    body.push_str("\n\nIch freue mich darauf, Ihnen im Gespräch mehr über meine bisherigen Aufgaben zu erzählen.");
+    body.push_str(tr!("\n\nI look forward to discussing my experience with you.", "\n\nIch freue mich darauf, Ihnen im Gespräch mehr über meine bisherigen Aufgaben zu erzählen."));
     draft.push_str(&p.cv);
     let letter =
         documents::prepared_letter(&p.contact, e, chrono::Local::now().date_naive(), &body);

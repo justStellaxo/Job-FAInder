@@ -1141,7 +1141,7 @@ impl App {
                 }
                 for (name, quote) in wanted {
                     let mut have = e.ready.iter().any(|r| r == name);
-                    if ui.checkbox(&mut have, *name).changed() {
+                    if ui.checkbox(&mut have, crate::language::label(name)).changed() {
                         if have {
                             e.ready.push(name.to_string());
                         } else {
@@ -1281,7 +1281,10 @@ impl App {
                 // Editing the message can replace a claim at the same position.
                 ui.push_id(("claim", *revision, position), |ui| {
                     ui.spacing_mut().item_spacing.y = 4.;
-                    ui.label(design::bold(ui, statement.document, 16.).color(ACCENT));
+                    ui.label(
+                        design::bold(ui, crate::language::label(statement.document), 16.)
+                            .color(ACCENT),
+                    );
                     design::paragraph(ui, &statement.text);
                     for note in &statement.notes {
                         design::hint(ui, note.as_str());
@@ -1298,7 +1301,8 @@ impl App {
                         ui.ctx().accesskit_node_builder(response.id, |node| {
                             node.set_description(format!(
                                 "{} · {}",
-                                statement.document, statement.text
+                                crate::language::label(statement.document),
+                                statement.text
                             ));
                         });
                         if focus_pending && !*checked {

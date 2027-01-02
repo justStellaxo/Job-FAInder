@@ -2,7 +2,12 @@
 //! The complete, verified sentence is already shown directly above each question.
 use super::{Category, EXCLUDED, LazyLock, Regex, condition, cv};
 
-const GENERAL: &str = "Wie wirkt sich das im Arbeitsalltag Ihres Teams aus?";
+fn general_question() -> &'static str {
+    tr!(
+        "How does this affect your team’s day-to-day work?",
+        "Wie wirkt sich das im Arbeitsalltag Ihres Teams aus?"
+    )
+}
 
 pub(super) fn question(category: Category, sentence: &str, job: &super::Source) -> String {
     let topic = cv::bullet(sentence)
@@ -13,9 +18,17 @@ pub(super) fn question(category: Category, sentence: &str, job: &super::Source) 
         if category == Category::Question
             && (lower.contains("teilzeit") || lower.contains("rufbereitschaft"))
         {
-            return "Welche Arbeitszeiten sind für diese Stelle vorgesehen?".into();
+            return tr!(
+                "What hours does this role involve?",
+                "Welche Arbeitszeiten sind für diese Stelle vorgesehen?"
+            )
+            .into();
         }
-        return "Was bedeutet diese Einschränkung für die tägliche Arbeit?".into();
+        return tr!(
+            "What does this constraint mean for daily work?",
+            "Was bedeutet diese Einschränkung für die tägliche Arbeit?"
+        )
+        .into();
     }
     match category {
         Category::Question => {
@@ -23,9 +36,13 @@ pub(super) fn question(category: Category, sentence: &str, job: &super::Source) 
             match cv::skills(topic).as_slice() {
                 // "Rust is a plus" says nothing about its purpose there.
                 [term]
-                    if general == GENERAL && matches!(condition(topic), "Pflicht" | "Wunsch") =>
+                    if general == general_question()
+                        && matches!(condition(topic), "Pflicht" | "Wunsch") =>
                 {
-                    format!("Wofür wird {term} im Arbeitsalltag gebraucht?")
+                    tr_format!(
+                        "How do you use {term} in everyday work?",
+                        "Wofür wird {term} im Arbeitsalltag gebraucht?"
+                    )
                 }
                 _ => general.into(),
             }
@@ -106,11 +123,23 @@ pub(super) fn onboarding(sentence: &str, job: &super::Source) -> Option<&'static
         support_known |= SUPPORT.is_match(&text);
     }
     Some(match (time_known, support_known) {
-        (true, true) => "Mit welchen Aufgaben beginnt die Einarbeitung?",
-        (true, false) => "Wird die Einarbeitung begleitet, und wenn ja, wie?",
-        (false, true) => "Wie lange dauert die Einarbeitung?",
+        (true, true) => tr!(
+            "What tasks does onboarding start with?",
+            "Mit welchen Aufgaben beginnt die Einarbeitung?"
+        ),
+        (true, false) => tr!(
+            "Is there a mentor during onboarding? How does that work?",
+            "Wird die Einarbeitung begleitet, und wenn ja, wie?"
+        ),
+        (false, true) => tr!(
+            "How long is onboarding?",
+            "Wie lange dauert die Einarbeitung?"
+        ),
         (false, false) => {
-            "Wie viel Zeit und welche Unterstützung sind für die Einarbeitung vorgesehen?"
+            tr!(
+                "How much time and support do you offer for onboarding?",
+                "Wie viel Zeit und welche Unterstützung sind für die Einarbeitung vorgesehen?"
+            )
         }
     })
 }
@@ -147,9 +176,15 @@ fn follow_up(lower: &str, job: &super::Source) -> &'static str {
             })
         };
         if working_hours(lower) || known_elsewhere() {
-            return "Auf welche Tage verteilt sich die Arbeitszeit?";
+            return tr!(
+                "Which days would I work?",
+                "Auf welche Tage verteilt sich die Arbeitszeit?"
+            );
         }
-        return "Wie viele Wochenstunden sind für die Teilzeitstelle vorgesehen?";
+        return tr!(
+            "How many hours per week is this part-time job?",
+            "Wie viele Wochenstunden sind für die Teilzeitstelle vorgesehen?"
+        );
     }
     if lower.contains("rufbereitschaft") {
         static CYCLE: LazyLock<Regex> = LazyLock::new(|| {
@@ -164,11 +199,20 @@ fn follow_up(lower: &str, job: &super::Source) -> &'static str {
                 (text.contains("tausch") || text.contains("vertretung"))
                     && (passage.excluded || EXCLUDED.is_match(&text))
             }) {
-                return "Wie früh gibt das Team den Dienstplan für die Rufbereitschaft bekannt?";
+                return tr!(
+                    "How far ahead does the team publish the on-call schedule?",
+                    "Wie früh gibt das Team den Dienstplan für die Rufbereitschaft bekannt?"
+                );
             }
-            return "Wie lässt sich ein Tausch der Rufbereitschaft im Team vereinbaren?";
+            return tr!(
+                "How do team members swap on-call shifts?",
+                "Wie lässt sich ein Tausch der Rufbereitschaft im Team vereinbaren?"
+            );
         }
-        return "Wie häufig fällt die Rufbereitschaft pro Person an?";
+        return tr!(
+            "How often is each person on call?",
+            "Wie häufig fällt die Rufbereitschaft pro Person an?"
+        );
     }
     static MOBILE_WORK: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(concat!(
@@ -180,9 +224,12 @@ fn follow_up(lower: &str, job: &super::Source) -> &'static str {
         .unwrap()
     });
     if MOBILE_WORK.is_match(lower) {
-        return "Wie stimmt das Team ab, wann und wo mobil gearbeitet werden kann?";
+        return tr!(
+            "How does the team agree on when and where to work remotely?",
+            "Wie stimmt das Team ab, wann und wo mobil gearbeitet werden kann?"
+        );
     }
-    GENERAL
+    general_question()
 }
 
 pub(super) fn language(term: &str) -> bool {
@@ -204,10 +251,14 @@ pub(super) fn language(term: &str) -> bool {
 fn skill_exercise(topic: &str, lower: &str) -> String {
     let terms = cv::skills(topic);
     if lower.contains(" oder ") || condition(topic) == "Alternative" {
-        return "Welche der genannten Möglichkeiten würden Sie wählen und warum?".into();
+        return tr!(
+            "Which of these options would you choose and why?",
+            "Welche der genannten Möglichkeiten würden Sie wählen und warum?"
+        )
+        .into();
     }
     let [term] = terms.as_slice() else {
-        return "Wie würden Sie an einer praktischen Aufgabe zeigen, dass Sie diese Anforderung erfüllen?".into();
+        return tr!("How would you demonstrate this requirement in practice?", "Wie würden Sie an einer praktischen Aufgabe zeigen, dass Sie diese Anforderung erfüllen?").into();
     };
     match term.as_str() {
         _ if language(term) => {
@@ -218,40 +269,53 @@ fn skill_exercise(topic: &str, lower: &str) -> String {
                         .iter()
                         .any(|s| lower.contains(s)))
             {
-                return format!(
+                return tr_format!(
+                    "How would you identify the main points in a text in {term}?",
                     "Wie würden Sie die wichtigsten Angaben in einem Text auf {term} herausarbeiten?"
                 );
             }
             if lower.contains("schrift") || lower.contains("schreib") {
-                return format!(
+                return tr_format!(
+                    "How would you write a message in {term} explaining a delay?",
                     "Wie würden Sie auf {term} schriftlich erklären, weshalb sich ein Termin verschiebt?"
                 );
             }
             if lower.contains("verstehen") || lower.contains("hörverstehen") {
-                return format!(
+                return tr_format!(
+                    "When hearing an announcement in {term}, what do you listen for first?",
                     "Wenn Sie eine Durchsage auf {term} hören, auf welche Angaben achten Sie zuerst?"
                 );
             }
             if lower.contains("mündlich") || lower.contains("sprech") || lower.contains("telefon")
             {
-                return format!("Wie würden Sie auf {term} einen Arbeitsablauf mündlich erklären?");
+                return tr_format!(
+                    "How would you explain a work process aloud in {term}?",
+                    "Wie würden Sie auf {term} einen Arbeitsablauf mündlich erklären?"
+                );
             }
-            format!("Wie würden Sie auf {term} nachfragen, wenn ein Arbeitsauftrag unklar ist?")
+            tr_format!(
+                "How would you ask for clarification in {term}?",
+                "Wie würden Sie auf {term} nachfragen, wenn ein Arbeitsauftrag unklar ist?"
+            )
         }
         "SQL" | "PostgreSQL" | "MySQL" | "SQLite" => {
-            format!(
+            tr_format!(
+                "How would you find duplicate entries with {term} and verify the result?",
                 "Wie würden Sie mit {term} doppelte Einträge finden und das Ergebnis überprüfen?"
             )
         }
-        "Excel" => format!(
+        "Excel" => tr_format!(
+            "How would you check for incomplete rows in a table using {term}?",
             "Wie würden Sie in {term} prüfen, ob eine Tabelle unvollständige Zeilen enthält?"
         ),
         _ if condition(topic) == "Wunsch" => {
-            format!(
+            tr_format!(
+                "What would you practice first for {term}, and how would you track your progress?",
                 "Was würden Sie zum Thema {term} zuerst üben und wie würden Sie Ihre Fortschritte prüfen?"
             )
         }
-        _ => format!(
+        _ => tr_format!(
+            "How would you use {term} for a specific task and check the result?",
             "Wie würden Sie {term} für eine konkrete Aufgabe einsetzen und das Ergebnis prüfen?"
         ),
     }
@@ -271,10 +335,18 @@ fn task_exercise(topic: &str, lower: &str) -> String {
         .unwrap()
     });
     if COUNT.is_match(lower) {
-        return "Wie würden Sie bei einer Abweichung zwischen Zählung und erfasstem Bestand vorgehen?".into();
+        return tr!(
+            "How would you handle a discrepancy between an inventory count and the records?",
+            "Wie würden Sie bei einer Abweichung zwischen Zählung und erfasstem Bestand vorgehen?"
+        )
+        .into();
     }
     if PLANT_CARE.is_match(lower) {
-        return "Woran würden Sie erkennen, welche Pflanzen zuerst Pflege brauchen?".into();
+        return tr!(
+            "How would you decide which plants need care first?",
+            "Woran würden Sie erkennen, welche Pflanzen zuerst Pflege brauchen?"
+        )
+        .into();
     }
 
     // Only move the verb in a simple clause with an unambiguous object.
@@ -313,12 +385,19 @@ fn task_exercise(topic: &str, lower: &str) -> String {
             })
             .unwrap_or((object, ""));
         return match verb {
-            "planen" | "koordinieren" | "organisieren" => format!(
+            "planen" | "koordinieren" | "organisieren" => tr_format!(
+                "How would you prioritize “{object} {prefix}{verb}” if two urgent requests arrived at once?",
                 "Wie würden Sie {object} {prefix}{verb}, wenn zwei dringende Anfragen gleichzeitig eingehen?"
             ),
-            _ => format!("Worauf würden Sie achten, wenn Sie {object} {prefix}{verb}?"),
+            _ => tr_format!(
+                "What would you watch for when performing this task: “{object} {prefix}{verb}”?",
+                "Worauf würden Sie achten, wenn Sie {object} {prefix}{verb}?"
+            ),
         };
     }
-    "Was würden Sie zuerst klären und woran würden Sie erkennen, dass die Aufgabe erledigt ist?"
-        .into()
+    tr!(
+        "What would you clarify first, and how would you know the task was complete?",
+        "Was würden Sie zuerst klären und woran würden Sie erkennen, dass die Aufgabe erledigt ist?"
+    )
+    .into()
 }

@@ -440,7 +440,7 @@ impl App {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(crate::language::label(name));
                     let columns = sheet.header.iter().map(String::as_str);
-                    let choice = results::choice(ui, name, tr!("Skip", "Nicht übernehmen"), column, columns);
+                    let choice = results::choice_with(ui, crate::language::label(name), tr!("Skip", "Nicht übernehmen"), column, columns, |text| text);
                     Anchor::Column(i).visit(&mut self.focus_content, choice);
                 });
             }

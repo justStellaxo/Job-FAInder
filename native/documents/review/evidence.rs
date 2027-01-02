@@ -405,8 +405,7 @@ impl<'a> Stations<'a> {
             .collect();
         found.push((
             lines.iter().map(|(line, _)| *line).collect(),
-            format!(
-                "Diese Angaben stehen im Lebenslauf in verschiedenen Stationen: {}. Bestätige die Zuordnung nur, wenn sie stimmt.",
+            tr_format!("Your resume lists these details under different positions: {}. Confirm only if the grouping is correct.", "Diese Angaben stehen im Lebenslauf in verschiedenen Stationen: {}. Bestätige die Zuordnung nur, wenn sie stimmt.",
                 entries.join(" und ")
             ),
         ));
@@ -630,7 +629,10 @@ pub fn evidence_for(
                         document,
                         text,
                         notes: vec![note],
-                        confirmations: vec![("Zuordnung dieser Angaben".into(), false)],
+                        confirmations: vec![(
+                            tr!("How these details are grouped", "Zuordnung dieser Angaben").into(),
+                            false,
+                        )],
                     };
                     mixed.push((pieces.len(), statement));
                 }
@@ -640,7 +642,10 @@ pub fn evidence_for(
             if matches!(document, "Anschreiben" | "E-Mail-Text")
                 && matches!(
                     line,
-                    "Sehr geehrte Damen und Herren," | "Guten Tag," | "Guten Tag"
+                    "Sehr geehrte Damen und Herren,"
+                        | "Guten Tag,"
+                        | "Guten Tag"
+                        | "Dear Hiring Team,"
                 )
             {
                 continue;
@@ -713,8 +718,7 @@ pub fn evidence_for(
     let restricted = facts.limited_skills(&texts);
     let restriction = |skill: &str| {
         restricted.get(skill).map(|line| {
-            format!(
-                "{skill} · Im Lebenslauf nur eingeschränkt angegeben „{line}“. Bestätige die Aussage nur, wenn sie ohne diese Einschränkung stimmt."
+            tr_format!("{skill} · Your resume qualifies this claim: “{line}”. Confirm only if true without that qualification.", "{skill} · Im Lebenslauf nur eingeschränkt angegeben „{line}“. Bestätige die Aussage nur, wenn sie ohne diese Einschränkung stimmt."
             )
         })
     };
@@ -730,13 +734,19 @@ pub fn evidence_for(
             continue;
         }
         let note = if let Some(line) = cv.passage(&term) {
-            format!("{term} · Fundstelle im Lebenslauf „{line}“")
+            tr_format!(
+                "{term} · Resume excerpt “{line}”",
+                "{term} · Fundstelle im Lebenslauf „{line}“"
+            )
         } else if let Some(line) = posting.passage(&term) {
             result.posting.push(term.clone());
-            format!("{term} · Nur in der Anzeige „{line}“")
+            tr_format!(
+                "{term} · Only in listing “{line}”",
+                "{term} · Nur in der Anzeige „{line}“"
+            )
         } else {
             result.missing.push(term.clone());
-            format!("{term} · Kein Beleg gefunden")
+            tr_format!("{term} · No evidence found", "{term} · Kein Beleg gefunden")
         };
         notes.insert(term, note);
     }
@@ -757,17 +767,27 @@ pub fn evidence_for(
             note
         } else if !gaps.contains(&skill) {
             let from = if p.confirmed.contains(&skill) {
-                "Im Profil bestätigt · Lebenslauf"
+                tr!(
+                    "Confirmed in profile · Resume",
+                    "Im Profil bestätigt · Lebenslauf"
+                )
             } else {
-                "Eigene Angabe im Lebenslauf"
+                tr!("Your resume", "Eigene Angabe im Lebenslauf")
             };
             format!("{skill} · {from}{}", quote(known))
         } else if requested.iter().any(|(s, _)| s == &skill) {
             result.posting.push(skill.clone());
-            format!("{skill} · Nur in der Anzeige{}", quote(&requested))
+            tr_format!(
+                "{skill} · Only in listing{}",
+                "{skill} · Nur in der Anzeige{}",
+                quote(&requested)
+            )
         } else {
             result.skills.push(skill.clone());
-            format!("{skill} · Kein Beleg gefunden")
+            tr_format!(
+                "{skill} · No evidence found",
+                "{skill} · Kein Beleg gefunden"
+            )
         };
         notes.insert(skill, note);
     }
@@ -775,8 +795,7 @@ pub fn evidence_for(
     for name in &passages.conflicting {
         notes.insert(
             name.clone(),
-            format!(
-                "{name} · Widersprüchliche Angaben im Lebenslauf. Bestätige die Aussage nur, wenn sie aktuell stimmt. Sonst ändere den Text."
+            tr_format!("{name} · Conflicting resume details. Confirm only if currently accurate. Otherwise edit the text.", "{name} · Widersprüchliche Angaben im Lebenslauf. Bestätige die Aussage nur, wenn sie aktuell stimmt. Sonst ändere den Text."
             ),
         );
     }
@@ -796,7 +815,10 @@ pub fn evidence_for(
             result.statements.push(Statement {
                 document,
                 text: sentence.to_owned(),
-                notes: vec![format!("Wörtlich aus dem Lebenslauf „{line}“")],
+                notes: vec![tr_format!(
+                    "Quoted from resume “{line}”",
+                    "Wörtlich aus dem Lebenslauf „{line}“"
+                )],
                 confirmations: vec![],
             });
             continue;
@@ -834,13 +856,22 @@ pub fn evidence_for(
                     && cv::skill_source(sentence, skill).is_some()
                 {
                     sources.push(restriction(skill).unwrap_or_else(|| {
-                        format!("{skill} · Im Profil bestätigt · Lebenslauf „{line}“")
+                        tr_format!(
+                            "{skill} · Confirmed in profile · Resume “{line}”",
+                            "{skill} · Im Profil bestätigt · Lebenslauf „{line}“"
+                        )
                     }));
                 }
             }
         }
         if sources.is_empty() {
-            sources.push("Keine Fundstelle erkannt. Bitte anhand deiner Unterlagen prüfen.".into());
+            sources.push(
+                tr!(
+                    "No evidence found. Check your documents.",
+                    "Keine Fundstelle erkannt. Bitte anhand deiner Unterlagen prüfen."
+                )
+                .into(),
+            );
         }
         // A match on a single term does not prove its meaning in this sentence.
         // Confirming a new degree cannot turn "5 Projekte" into "5 Jahre".
@@ -853,9 +884,13 @@ pub fn evidence_for(
             }
         } else if confirmations.is_empty() || !keywords.is_empty() {
             let label = if confirmations.is_empty() {
-                "Ganzen Satz".into()
+                tr!("Entire sentence", "Ganzen Satz").into()
             } else {
-                format!("„{}“ in diesem Zusammenhang", keywords.join("“, „"))
+                tr_format!(
+                    "“{}” in this context",
+                    "„{}“ in diesem Zusammenhang",
+                    keywords.join("“, „")
+                )
             };
             confirmations.push((label, false));
         }
@@ -1703,7 +1738,11 @@ fn employer_period_and_role_from_different_jobs_need_a_check_in_every_document()
             let open = pending(TWO_JOBS, draft, letter);
             assert!(!open.is_empty(), "{text}");
             for (label, note) in open {
-                assert_eq!(label, "Zuordnung dieser Angaben", "{text}");
+                assert_eq!(
+                    label,
+                    tr!("How these details are grouped", "Zuordnung dieser Angaben"),
+                    "{text}"
+                );
                 assert!(note.contains("verschiedenen Stationen"), "{note}");
                 assert!(note.contains("„Beispiel GmbH · 2015 – 2016 · Sachbearbeitung“"));
                 assert!(note.contains("„Muster AG · 2016 – 2024 · Teamleitung“"));
@@ -1755,7 +1794,9 @@ fn omitting_reordering_and_reformatting_whole_jobs_needs_no_check() {
     ] {
         let moved = |open: Vec<(String, String)>| {
             open.into_iter()
-                .filter(|(label, _)| label == "Zuordnung dieser Angaben")
+                .filter(|(label, _)| {
+                    label == tr!("How these details are grouped", "Zuordnung dieser Angaben")
+                })
                 .count()
         };
         assert_eq!(moved(pending(TWO_JOBS, &draft, "")), 0, "{draft}");

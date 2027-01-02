@@ -267,11 +267,17 @@ pub fn questions_for(
     }
     let mut out: Vec<String> = asked(&job.description)
         .into_iter()
-        .map(|line| format!("Womit belegst du „{line}“?"))
+        .map(|line| {
+            tr_format!(
+                "What evidence supports “{line}”?",
+                "Womit belegst du „{line}“?"
+            )
+        })
         .collect();
     for skill in skills.into_iter().take(20 - out.len()) {
         if sources.conflicting.contains(&skill) {
-            out.push(format!(
+            out.push(tr_format!(
+                "Conflicting resume details. Which statement about {skill} is current?",
                 "Widersprüchliche Angaben im Lebenslauf. Welche Angabe zu {skill} gilt aktuell?"
             ));
             continue;
@@ -284,18 +290,19 @@ pub fn questions_for(
             .filter(|line| !line.is_empty());
         match (confirmed.contains(&skill), quote) {
             (true, Some(line)) => {
-                out.push(format!("{skill} · Im Profil bestätigt · Lebenslauf „{line}“"));
-                out.push(format!("Welches Beispiel zeigt deine Erfahrung mit {skill}?"));
+                out.push(tr_format!("{skill} · Confirmed in profile · Resume “{line}”", "{skill} · Im Profil bestätigt · Lebenslauf „{line}“"));
+                out.push(tr_format!("What example shows your experience with {skill}?", "Welches Beispiel zeigt deine Erfahrung mit {skill}?"));
             }
-            (true, None) => out.push(format!("{skill} · Im Profil bestätigt, ohne aktuelle Fundstelle. Welches Beispiel passt zur Stelle?")),
-            (false, Some(line)) => out.push(format!("{skill} · Eigene Angabe im Lebenslauf „{line}“. Welches Beispiel passt zur Stelle?")),
-            (false, None) => out.push(format!("{skill} steht in der Anzeige. Eigene Erfahrung ist nicht belegt. Welche Einarbeitung ist vorgesehen?")),
+            (true, None) => out.push(tr_format!("{skill} · Confirmed in profile, no current source. Which example fits the job?", "{skill} · Im Profil bestätigt, ohne aktuelle Fundstelle. Welches Beispiel passt zur Stelle?")),
+            (false, Some(line)) => out.push(tr_format!("{skill} · Your resume says “{line}”. What example fits this job?", "{skill} · Eigene Angabe im Lebenslauf „{line}“. Welches Beispiel passt zur Stelle?")),
+            (false, None) => out.push(tr_format!("The listing mentions {skill}. Your experience is unverified. What training is available?", "{skill} steht in der Anzeige. Eigene Erfahrung ist nicht belegt. Welche Einarbeitung ist vorgesehen?")),
         }
     }
-    out.push(format!(
+    out.push(tr_format!(
+        "Why {}?",
         "Warum {}?",
         if job.company.trim().is_empty() {
-            "dieses Unternehmen"
+            tr!("this company", "dieses Unternehmen")
         } else {
             job.company.trim()
         }
@@ -305,15 +312,24 @@ pub fn questions_for(
     for (open, question) in [
         (
             details.salary.is_empty(),
-            "Rückfrage: Welcher Gehaltsrahmen ist vorgesehen?",
+            tr!(
+                "What is the salary range?",
+                "Rückfrage: Welcher Gehaltsrahmen ist vorgesehen?"
+            ),
         ),
         (
             details.contract.is_empty(),
-            "Rückfrage: Ist die Stelle unbefristet, mit wie vielen Stunden?",
+            tr!(
+                "Is this a permanent position? How many hours per week?",
+                "Rückfrage: Ist die Stelle unbefristet, mit wie vielen Stunden?"
+            ),
         ),
         (
             job.mode() == Mode::Unknown,
-            "Rückfrage: Wie viel Arbeit ist vor Ort nötig, wie viel mobil möglich?",
+            tr!(
+                "How much of the work is on-site and how much can be remote?",
+                "Rückfrage: Wie viel Arbeit ist vor Ort nötig, wie viel mobil möglich?"
+            ),
         ),
     ] {
         if open {
