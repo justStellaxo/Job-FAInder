@@ -70,3 +70,51 @@ Abschlussfrage nach jedem Durchgang
 > was meinst du brauchen wir drigend noch damit das als autmatisches tool zu gebrauchen ist
 
 Für jeden dringenden Befund Funktion, Fehlerfall, Prüfablauf und Bestehensbedingung ergänzen. Erst nach Behebung und erneuter Abnahme den geprüften Stand auf den vorhandenen Hauptzweig übernehmen.
+
+## Erste Abnahme und Nachprüfung
+
+Die erste vollständige Prüfung deckte eine verschobene Tastaturreihenfolge und einen verdeckten Importbericht auf. Der neue Bereich folgt jetzt der Datensicherung. Danach bestanden alle 1.316 regulären Tests, Formatierung, Clippy und der Linux-Fenstertest. Der Quellstand ist b7d512d.
+
+Beim Durchgehen der Abschlussfrage ergaben sich drei weitere dringende Fälle. Diese ergänzen die acht Gates.
+
+- **G2 und G4 · Nachricht im anderen Profil.** Bei offenem A einen Treffer und eine Einladung für B einspielen. Prüfen, dass ein kurzer Hinweis auf B sichtbar wird und mit einem Klick zu dessen Tagesansicht führt. Das Fenster darf das Profil nie selbständig wechseln.
+- **G2 und G7 · Beschädigtes Profil.** In einem temporären Arbeitsbereich drei Suchen freigeben. Die Daten des mittleren Profils gezielt unlesbar machen. Die anderen beiden müssen weiterlaufen. Die App muss den Ausfall anzeigen und darf keine Abfragen mit Ersatzdaten schicken.
+- **G1 und G6 · Freigaben nach einem Datenwechsel.** Freigegebene Suche und Mailordner anlegen, eine Datenbanksicherung wiederherstellen und mit denselben Profilnummern neu öffnen. Ohne erneute Freigabe müssen neue Suchen und Ordnerzugriffe ausbleiben. Eine reine Vorschau darf bestehende Freigaben nicht ändern.
+
+## Reproduzierbare Prüfungen
+
+Im Projektordner sind alle folgenden Filter mit `cargo test --locked <Filter>` ausführbar. Die Rust-Tests erzeugen die Profile, Anzeigen und Maildateien selbst. Es werden weder ein Modell noch ein echtes Postfach benötigt.
+
+| Gate | Testfilter | Geprüftes Verhalten |
+| --- | --- | --- |
+| G1 | `headless_worker_yields`, `windows_startup_quotes` | Ohne Freigabe inaktiv, exklusiver Zugriff, Übernahme und Abschalten, Pfad mit Leerzeichen und ungültige Werte |
+| G1 unter Windows | `register_and_remove_in_an_isolated_test_key` | Zweimal eintragen, Ziel mit Argument auslesen, entfernen und Fehlen bestätigen |
+| G2 | `profiles_and_saved_searches`, `automation_opens_the_other` | Intervalle, Nachholen, mehrere Profile, Name und Eingabefelder unverändert, direkter Sprung zur Nachricht |
+| G3 | `exact_cutoff_expiry` | Grenzwert, Doppelung, Firmenausschluss und abgelaufene Anzeige |
+| G4 | `deadlines_are_opt_in`, `automation_from_settings` | Tageswechsel, Sperre gegen doppelte Meldungen, Fehler des Systemdienstes und zugängliche Übersicht |
+| G5 | `pair_uses_only`, `automation_from_settings` | Textbelege, keine negierten Kenntnisse übernehmen, beide Entwürfe speichern, keine Statusänderung |
+| G6 | `mail::inbox::`, `mailbox_requires_consent`, `backup_preview_preserves` | MIME, mehrdeutige Zuordnung, ungültige Dateien, Widerruf, Wiederherstellung |
+| G7 | `partial_failures_retry`, `broken_profile_does_not_block` | Zwei zeitlich begrenzte Wiederholungen, Erholung, isolierter Profilfehler |
+| G8 | `feedback_is_bounded` | Begrenzter Einfluss, Begründung, Profiltrennung, Abschalten und harter Ausschluss |
+
+### Prüfung mit echtem Fenster unter Linux
+
+Nach `cargo build --locked` in einer Umgebung mit Xvfb und Python-Xlib ausführen.
+
+```sh
+timeout 90 xvfb-run -a -s '-screen 0 1650x1200x24' python3 packaging/linux/automation.py target/debug/jobfinder
+```
+
+Der Test öffnet ein eigenes temporäres Profil, schließt das Fenster zunächst ohne und dann mit Freigabe, prüft die Prozesssperren und legt erst nach dem Schließen eine Einladung ab. Beim erneuten Öffnen muss die Oberfläche den Arbeitsbereich übernehmen. Nach dem Abschalten muss die Sperre frei und die Einladung genau einmal gespeichert sein.
+
+## Ergebnis der zweiten lokalen Abnahme
+
+Am 02.01.2027 bestanden `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings` und `cargo test --locked` mit **1.319 bestandenen Tests und null Fehlern**. 19 gesonderte Prüfungen gehören nicht zum regulären Lauf. Der erneute Fenstertest unter Linux bestand ebenfalls. Die drei Nachprüfungen sind grün. Tastaturfokus und Importbericht blieben erreichbar.
+
+**Abschlussfrage**
+
+> was meinst du brauchen wir drigend noch damit das als autmatisches tool zu gebrauchen ist
+
+Für die freigegebenen Suchen, die lokale Postauswertung und die Entwurfserstellung gibt es nach der Nachprüfung keinen weiteren dringenden Funktionsbefund. Die Freigabe auf den Hauptzweig setzt noch die erfolgreiche Plattformprüfung des Kandidaten voraus.
+
+**Grenzen der Abnahme.** Windows prüft die Autostart-Registrierung in einem eigenen Testschlüssel. Eine echte Anmeldung am persönlichen Rechner und die Darstellung von Meldungen bei aktivem Ruhemodus sind damit nicht geprüft. Die Ordneranbindung setzt einen lokalen EML-Export oder eine entsprechende Synchronisation voraus. Sie unterstützt keine direkte Anmeldung bei einem Mailanbieter. Die Einordnung ist ein Vorschlag. Es gab keinen Test mit privaten Nachrichten, echten Bewerbungen oder tatsächlichem Versand.

@@ -554,6 +554,42 @@ impl App {
     }
 }
 
+fn collect_other<'a>(r: &'a Reminder, out: &mut Vec<Due<'a>>, window: Window) {
+    Posting {
+        profile: r.profile,
+        name: &r.name,
+        key: &r.key,
+        title: &r.title,
+        company: &r.company,
+        status: &r.status,
+    }
+    .collect(
+        out,
+        window,
+        &r.follow_up,
+        &r.next_task,
+        &r.appointments,
+        r.deadline,
+    );
+}
+
+impl State {
+    pub(super) fn other_due(&self, id: i64, today: NaiveDate) -> bool {
+        let mut rows = Vec::new();
+        for r in self.others.iter().filter(|r| r.profile == id) {
+            collect_other(
+                r,
+                &mut rows,
+                Window {
+                    today,
+                    agenda: false,
+                },
+            );
+        }
+        rows.iter().any(|r| r.day.is_some_and(|day| day <= today))
+    }
+}
+
 fn other_profiles<'a>(
     ui: &mut Ui,
     others: &'a [Reminder],
@@ -567,22 +603,7 @@ fn other_profiles<'a>(
     }
     let local = due.len();
     for r in others {
-        Posting {
-            profile: r.profile,
-            name: &r.name,
-            key: &r.key,
-            title: &r.title,
-            company: &r.company,
-            status: &r.status,
-        }
-        .collect(
-            due,
-            window,
-            &r.follow_up,
-            &r.next_task,
-            &r.appointments,
-            r.deadline,
-        );
+        collect_other(r, due, window);
     }
     if due.len() > local && !show_others {
         let label = if due[local..].iter().any(|r| r.kind == Kind::Deadline) {

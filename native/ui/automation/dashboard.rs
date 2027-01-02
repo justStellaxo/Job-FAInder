@@ -163,6 +163,7 @@ impl App {
     }
 
     pub(in crate::ui) fn daily(&mut self, ui: &mut Ui) -> Result<bool> {
+        let busy = self.busy();
         let state = &mut self.automation;
         if !state.problem.is_empty() {
             ui.colored_label(Color32::DARK_RED, &state.problem);
@@ -173,13 +174,53 @@ impl App {
                 "Systemmeldungen nicht verfügbar. Neuigkeiten findest du hier.",
             );
         }
+        let today = chrono::Local::now().date_naive().to_string();
+        let mut switch = None;
+        for (id, name) in &self.profiles {
+            if state.unavailable.contains(id) {
+                ui.colored_label(
+                    Color32::DARK_RED,
+                    format!("Automatik für {name} pausiert. Das Profil ist nicht lesbar."),
+                );
+                continue;
+            }
+            if *id == self.id {
+                continue;
+            }
+            let Some(other) = state.config.profiles.get(id) else {
+                continue;
+            };
+            let news = other
+                .watches
+                .values()
+                .any(|w| !w.failed.is_empty() || (w.day == today && !w.fresh.is_empty()))
+                || other
+                    .mailbox
+                    .as_ref()
+                    .is_some_and(|m| m.failed || !m.messages.is_empty());
+            if news
+                && ui
+                    .add_enabled_ui(!busy, |ui| {
+                        design::link(ui, &format!("Neuigkeiten in {name}"))
+                    })
+                    .inner
+                    .clicked()
+            {
+                switch = Some(*id);
+            }
+        }
+        if let Some(id) = switch {
+            self.switch(id)?;
+            self.automation.expanded = true;
+            return Ok(true);
+        }
         let Some(plan) = state.config.profiles.get(&self.id) else {
             return Ok(false);
         };
         if plan.watches.is_empty() && plan.mailbox.is_none() {
             return Ok(false);
         }
-        let today = chrono::Local::now().date_naive().to_string();
+
         let mut checked = 0;
         let mut fresh = BTreeSet::new();
         for (name, watch) in &plan.watches {

@@ -271,3 +271,59 @@ fn headless_worker_yields_to_the_window_and_preserves_a_complete_run() -> Result
     assert!(!app.background_enabled());
     Ok(())
 }
+
+#[test]
+fn broken_profile_does_not_block_others_or_send_a_fallback_request() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, a, b) = fixture(dir.path())?;
+    let mut profile = app.w.profile.clone();
+    profile.name = "Beispiel C".into();
+    let c = app.db.create(&profile)?;
+    app.profiles = app.db.profiles()?;
+    for id in [a, b, c] {
+        approve(&mut app, id, "Rust")?;
+    }
+    rusqlite::Connection::open(dir.path().join("workspace.sqlite3"))?
+        .execute("UPDATE profiles SET data='invalid' WHERE id=?", [b])?;
+    app.configure(|c| c.notify = true)?;
+    let (_tx, rx) = mpsc::channel();
+    app.automation.delivery = Some(rx);
+    drain(&mut app, chrono::Utc::now().timestamp())?;
+    assert_eq!(app.db.load(a)?.runs.len(), 1);
+    assert_eq!(app.db.load(c)?.runs.len(), 1);
+    assert!(app.automation.unavailable.contains(&b));
+    assert_eq!(
+        app.automation.config.profiles[&b].watches["Rust"]
+            .schedule
+            .last,
+        0
+    );
+    Ok(())
+}
+
+#[test]
+fn backup_preview_preserves_consent_and_restore_revokes_it_even_for_reused_ids() -> Result<()> {
+    use crate::ui::tests::finish;
+    let dir = tempfile::tempdir()?;
+    let (mut app, a, _) = fixture(dir.path())?;
+    let backup = dir.path().join("copy.sqlite3");
+    app.db.backup(&backup)?;
+    approve(&mut app, a, "Rust")?;
+    app.configure(|c| {
+        c.profiles.entry(a).or_default().mailbox = Some(Mailbox {
+            dir: dir.path().to_owned(),
+            ..Default::default()
+        })
+    })?;
+    app.check_backup(&backup)?;
+    finish(&mut app)?;
+    assert!(app.automation.config.profiles[&a].mailbox.is_some());
+    app.restore_backup()?;
+    finish(&mut app)?;
+    drop(app);
+    let mut app = App::new(Store::open(dir.path())?, false)?;
+    assert!(app.automation.config.profiles.is_empty());
+    drain(&mut app, chrono::Utc::now().timestamp())?;
+    assert!(app.db.load(a)?.runs.is_empty());
+    Ok(())
+}

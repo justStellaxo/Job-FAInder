@@ -1004,3 +1004,46 @@ fn automation_from_settings_to_review_and_opt_out() -> Result<()> {
     assert!(find(&output(&mut app, &ctx, size, vec![]), "Heute").is_none());
     Ok(())
 }
+
+#[test]
+fn automation_opens_the_other_profiles_news_only_on_request() -> Result<()> {
+    use super::shell::{find, output, press_at};
+    let dir = tempfile::tempdir()?;
+    let (mut app, ctx) = app(dir.path())?;
+    ctx.style_mut(|s| s.animation_time = 0.);
+    let first = app.id;
+    let mut profile = Profile {
+        name: "Beispiel B".into(),
+        ..Default::default()
+    };
+    profile.saved_searches.insert(
+        "Entwicklung".into(),
+        SavedSearch {
+            query: "Rust".into(),
+            require_title: true,
+            sources: vec![Source::new("Demo", "")],
+            ..Default::default()
+        },
+    );
+    let second = app.db.create(&profile)?;
+    app.switch(second)?;
+    let size = egui::vec2(1180., 2400.);
+    app.open_page(Page::Settings);
+    press_at(&mut app, &ctx, size, "Automatik");
+    press_at(&mut app, &ctx, size, "Entwicklung");
+    app.switch(first)?;
+    let limit = Instant::now() + Duration::from_secs(8);
+    loop {
+        let out = output(&mut app, &ctx, size, vec![]);
+        assert_eq!(app.id, first);
+        if find(&out, "Neuigkeiten in Beispiel B").is_some() {
+            break;
+        }
+        ensure!(Instant::now() < limit, "Hinweis auf Profil fehlt");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    press_at(&mut app, &ctx, size, "Neuigkeiten in Beispiel B");
+    assert_eq!(app.id, second);
+    assert!(find(&output(&mut app, &ctx, size, vec![]), "Rust Developer").is_some());
+    Ok(())
+}

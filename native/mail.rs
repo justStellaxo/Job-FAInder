@@ -1,5 +1,5 @@
 //! Job alert mails from local .eml files. Links are kept as search hints and never opened.
-//! Nothing else of a mail leaves this module: title, link, sender domain and date.
+//! Manual imports return links only. The optional folder reader also classifies replies locally.
 
 pub mod inbox;
 use crate::Job;

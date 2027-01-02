@@ -170,6 +170,7 @@ pub(super) struct State {
     delivery: Option<Receiver<bool>>,
     next: i64,
     problem: String,
+    unavailable: BTreeSet<i64>,
     pub(super) expanded: bool,
 }
 
@@ -234,6 +235,9 @@ impl App {
     }
 
     pub(super) fn revoke(&mut self, id: Option<i64>) -> Result<()> {
+        self.automation
+            .unavailable
+            .retain(|bad| id.is_some_and(|id| id != *bad));
         if id.is_none_or(|id| self.automation.pending.as_ref().is_some_and(|p| p.id == id)) {
             self.automation.pending = None;
         }
@@ -329,9 +333,26 @@ impl App {
             if !self.profiles.iter().any(|p| p.0 == id) {
                 continue;
             }
-            if let Some(mail) = &plan.mailbox
-                && (now.saturating_sub(mail.checked) >= 300 || mail.checked > now + 3600)
-            {
+            let due_mail = plan.mailbox.as_ref().filter(|mail| {
+                now.saturating_sub(mail.checked) >= 300 || mail.checked > now + 3600
+            });
+            if due_mail.is_none() && !plan.watches.values().any(|watch| watch.due(now)) {
+                continue;
+            }
+            // One unreadable profile must not starve the remaining queue.
+            let loaded;
+            let profile = if id == self.id {
+                &self.w.profile
+            } else {
+                let Ok(w) = self.db.load(id) else {
+                    self.automation.unavailable.insert(id);
+                    continue;
+                };
+                loaded = w;
+                &loaded.profile
+            };
+            self.automation.unavailable.remove(&id);
+            if let Some(mail) = due_mail {
                 let (dir, seen) = (mail.dir.clone(), mail.seen.clone());
                 let (tx, messages) = mpsc::channel();
                 std::thread::spawn(move || {
@@ -348,13 +369,6 @@ impl App {
                 if !watch.due(now) {
                     continue;
                 }
-                let loaded;
-                let profile = if id == self.id {
-                    &self.w.profile
-                } else {
-                    loaded = self.db.load(id)?;
-                    &loaded.profile
-                };
                 let Some(search) = profile
                     .saved_searches
                     .get(name)
@@ -416,16 +430,12 @@ impl App {
             {
                 continue;
             }
-            let other;
-            if reminders::has_due(
-                if *id == self.id {
-                    &self.w
-                } else {
-                    other = self.db.load(*id)?;
-                    &other
-                },
-                today,
-            ) {
+            let due = if *id == self.id {
+                reminders::has_due(&self.w, today)
+            } else {
+                self.reminders.other_due(*id, today)
+            };
+            if due {
                 ids.push(*id);
             }
         }
